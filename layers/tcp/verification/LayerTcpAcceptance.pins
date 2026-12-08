@@ -4063,7 +4063,7 @@ spec TcpWireSpec TcpProtoSpec.sackBlocks 14280531175023378309
 spec TcpProtoSpec.Endpoint TcpProtoSpec.sackHistStep 4906758740805619782
 spec TcpProtoSpec.Endpoint TcpProtoSpec.sackIsLost 14970683666602519955
 spec TcpProtoSpec TcpProtoSpec.sackPriorQueued 10766027066782975359
-spec TcpProtoSpec TcpProtoSpec.sackTrigger 7564133538587816188
+spec TcpProtoSpec TcpProtoSpec.sackTrigger 8294224897254237792
 spec TcpProtoSpec.Endpoint TcpProtoSpec.sackedBlocksSinceRto 11232586397922289517
 spec TcpProtoSpec.Endpoint TcpProtoSpec.sameDeferredSynStall 4871186173081764834
 spec TcpProtoSpec.Endpoint TcpProtoSpec.sameR1Stall 7580700069769373246
