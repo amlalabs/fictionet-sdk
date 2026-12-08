@@ -75,6 +75,17 @@ def ListenClean (l : List (CallsEv Msg)) (nm : Nat) (bound : conn.Bound) (inc : 
   (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
     x.pair = none)
 
+private theorem r2Ok_of_noSend_noTimer {Message : Type} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} (noSend : ∀ (i : Nat) (x : Tx) (m : SendMore), tr[i]? ≠ some (Entry.sent x m))
+    (noTimer : ∀ (i t : Nat), tr[i]? ≠ some (Entry.timerExpired t)) : R2Ok cfg a tr := by
+  refine ⟨fun i x m present => absurd present (noSend i x m),
+    fun i t present => absurd present (noTimer i t), ?_⟩
+  rintro ⟨p, e⟩ member
+  obtain ⟨i, _, _, present⟩ := prefixes_take_sub member
+  cases e with
+  | sent x m => exact (noSend i x m present).elim
+  | _ => trivial
+
 /-- Listener reads return no octets, including successful empty reads. -/
 theorem receivedStream_nil_of_listenClean {M : Type} {bound : conn.Bound}
     {tr : List (Entry M)} (clean : ∀ e ∈ tr, ListenEntryOk bound e) :
@@ -213,8 +224,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     · intro i t r present; exact absurd present (noRtt i t r)
     · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
     · intro i j x m z n y _ present; exact absurd present (noSent i x m)
-    · exact ⟨fun i s n present => absurd present (noSent i s n),
-        fun i t present => absurd present (noTimer i t)⟩
+    · exact r2Ok_of_noSend_noTimer noSent noTimer
     · intro i t c _ present; exact absurd present (noWire i (.closed t c))
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
@@ -524,7 +534,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     -- 6. R1Ok
     · intro i j x m z n y _ hi; exact absurd hi (hno_sent i x m)
     -- 7. R2Ok
-    · refine ⟨fun j z n hj => absurd hj (hno_sent j z n), fun i t0 hi => absurd hi (hno_tmr i t0)⟩
+    · exact r2Ok_of_noSend_noTimer hno_sent hno_tmr
     -- 8. TimeoutCloseOk
     · intro i t0 c _ hi; exact absurd hi (hno_wire i (.closed t0 c))
     -- 9. KeepAliveOk
