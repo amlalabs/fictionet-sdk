@@ -102,7 +102,10 @@ theorem arrive_open_with_ce_ece_rfc
       | .options (general := general) .. =>
         exact ⟨false, _, _, haw, general, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
       | .plain (pick := pick) .. => rw [hpick] at pick; cases pick
-    | .stale (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
+    | .discarded (fresh := fresh') (discard := discard) =>
+      have result := Library.ok_inj (fresh.symm.trans fresh')
+      rw [← result] at discard
+      cases discard
   suffices core : ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → s1.incarnation.ecn.ece_owed = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → s1 = c) by
     cases aw

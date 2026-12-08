@@ -31,17 +31,17 @@ theorem time_wait_handoff_eq {M B E R O : Type}
         let rows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         let old ← rows.row host.rows slot
         match old with
-        | none => ok (core.result.Result.Ok (false, none))
+        | none => ok (false, none)
         | some previous =>
           match previous.incarnation.state with
           | .TimeWait =>
             let selected ← Tcp.find_for_with true mem host net source destination
             match selected with
-            | none => ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
+            | none => ok (previous.settings.offer_timestamps, none)
             | some listener =>
               let row ← rows.row host.rows listener
               match row with
-              | none => ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
+              | none => ok (previous.settings.offer_timestamps, none)
               | some next =>
                 let offers := next.settings.offer_timestamps
                 let fresh ← arrive.Conn.may_hand_off_time_wait
@@ -50,10 +50,10 @@ theorem time_wait_handoff_eq {M B E R O : Type}
                   previous seg offers
                 if fresh then
                   let refuse ← Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg mss net mtu
-                  if refuse then ok (core.result.Result.Err ()) else ok (core.result.Result.Ok (offers, some listener))
-                else ok (core.result.Result.Ok (offers, none))
-          | _ => ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
-      else ok (core.result.Result.Ok (false, none))) := by
+                  if refuse then ok (previous.settings.offer_timestamps, none) else ok (offers, some listener)
+                else ok (offers, none)
+          | _ => ok (previous.settings.offer_timestamps, none)
+      else ok (false, none)) := by
   unfold Tcp.time_wait_handoff
   rw [TcpLayerHas.has_eq, bind_ok]
   split
@@ -82,7 +82,7 @@ theorem time_wait_handoff_non_tw_eq {M B E R O : Type}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows slot = ok (some row))
     (notTimeWait : row.incarnation.state ≠ .TimeWait) :
     Tcp.time_wait_handoff mem host slot net source destination seg mss mtu =
-      ok (core.result.Result.Ok (rowSynOffer row seg, none)) := by
+      ok (rowSynOffer row seg, none) := by
   rw [time_wait_handoff_eq]
   by_cases syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true
   · cases state : row.incarnation.state
@@ -109,7 +109,8 @@ theorem time_wait_handoff_listener_check {M B E R O : Type}
       ok blocked) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
       seg decoded.options.mss 0#u32 =
-      (if blocked then ok (.Err ()) else ok (.Ok (next.settings.offer_timestamps, some listener))) := by
+      (if blocked then ok (previous.settings.offer_timestamps, none)
+        else ok (next.settings.offer_timestamps, some listener)) := by
   rw [time_wait_handoff_eq]
   simp only [syn, ↓reduceIte, donorRead, bind_ok, donorState, findListener, listenerRead, fresh, sendRoom]
 
@@ -122,7 +123,7 @@ theorem time_wait_handoff_selected {M B E R O : Type}
     (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
     (donorState : previous.incarnation.state = .TimeWait)
     (accepted : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) :
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener)) :
     ∃ next,
       Tcp.find_for_with true mem host net decoded.fields.source_port
         decoded.fields.destination_port = ok (some listener) ∧
@@ -153,7 +154,7 @@ theorem time_wait_handoff_selected {M B E R O : Type}
           | true => simp at branch
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at branch
-            have chosen := core.result.Result.Ok.inj (Result.ok_injective branch)
+            have chosen := Result.ok_injective branch
             obtain ⟨offer, same⟩ := Prod.mk.inj chosen
             obtain rfl := Option.some.inj same
             exact ⟨next, lookup, read, offer, offer ▸ fresh, room⟩

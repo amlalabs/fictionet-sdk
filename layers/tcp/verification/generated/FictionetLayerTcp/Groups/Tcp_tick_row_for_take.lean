@@ -234,393 +234,13 @@ def Tcp.take_general_with_mtu
                   seg_ts_present 0#u32 seg_ts_ecr
               ok (Arrived.Closed, self3)
           | some at2 =>
-            let r ←
+            let (tw_offers, handed) ←
               Tcp.time_wait_handoff memoryMemoryInst self2 at2 network
                 decoded.fields.source_port decoded.fields.destination_port
                 { seg with stamps := o } decoded.options.mss mtu
-            match r with
-            | core.result.Result.Ok p =>
-              let (tw_offers, handed) := p
-              let at1 ←
-                match handed with
-                | none => ok at2
-                | some listener => ok listener
-              let s ←
-                memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-                  self2.owed
-              let i1 := Slice.len s
-              if self2.owed_len = i1
-              then
-                let b2 ←
-                  Tcp.row_would_owe_reset memoryMemoryInst self2 at1
-                    { seg with stamps := o }
-                if b2
-                then ok (Arrived.Untaken, self2)
-                else
-                  let b3 ←
-                    if mtu = 0#u32
-                    then
-                      Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
-                        { seg with stamps := o } decoded.options.mss
-                    else
-                      Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
-                        self2 at1 { seg with stamps := o } decoded.options.mss
-                        network mtu
-                  if b3
-                  then ok (Arrived.Untaken, self2)
-                  else
-                    let (t, b4, prev_max) ←
-                      match handed with
-                      | none => ok (self2.rows, self2.reports_owed, none)
-                      | some _ =>
-                        do
-                        let (o3, row_mut_back) ←
-                          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                            self2.rows at2
-                        match o3 with
-                        | none =>
-                          let t1 := row_mut_back none
-                          ok (t1, self2.reports_owed, none)
-                        | some row =>
-                          let row1 ←
-                            conn.Conn.end_time_wait
-                              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                              row
-                          let t1 := row_mut_back (some row1)
-                          ok (t1, true, some row.incarnation.send.max)
-                    let (o3, row_mut_back) ←
-                      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                        t at1
-                    let (t1, reply, reported, rst_tos, rst_hop, rst_ts_val) ←
-                      match o3 with
-                      | none =>
-                        let t2 := row_mut_back none
-                        ok (t2, arrive.Reply.None, false, 0#u8, none, 0#u32)
-                      | some row =>
-                        do
-                        let (row1, r1) ←
-                          if mtu = 0#u32
-                          then
-                            do
-                            let (r2, row2) ←
-                              arrive_row_with
-                                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                row self2.key decoded { seg with stamps := o }
-                                bytes network decoded.fields.source_port
-                                decoded.fields.destination_port ce tw_offers
-                                now1
-                            ok (row2, r2)
-                          else
-                            do
-                            let (r2, row2) ←
-                              arrive_row_with_mtu
-                                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                row self2.key decoded { seg with stamps := o }
-                                bytes network decoded.fields.source_port
-                                decoded.fields.destination_port ce tw_offers
-                                now1 mtu
-                            ok (row2, r2)
-                        let row2 ←
-                          match prev_max with
-                          | none => ok row1
-                          | some prev_max1 =>
-                            do
-                            let (s1, b5) ←
-                              match row1.incarnation.state with
-                              | conn.State.Closed =>
-                                ok (conn.State.Closed, false)
-                              | conn.State.Listen =>
-                                ok (conn.State.Listen, false)
-                              | conn.State.SynSent =>
-                                ok (conn.State.SynSent, false)
-                              | conn.State.SynReceived =>
-                                ok (conn.State.SynReceived, true)
-                              | conn.State.Established =>
-                                ok (conn.State.Established, false)
-                              | conn.State.FinWait1 =>
-                                ok (conn.State.FinWait1, false)
-                              | conn.State.FinWait2 =>
-                                ok (conn.State.FinWait2, false)
-                              | conn.State.CloseWait =>
-                                ok (conn.State.CloseWait, false)
-                              | conn.State.Closing =>
-                                ok (conn.State.Closing, false)
-                              | conn.State.LastAck =>
-                                ok (conn.State.LastAck, false)
-                              | conn.State.TimeWait =>
-                                ok (conn.State.TimeWait, false)
-                            if b5
-                            then
-                              conn.Conn.refresh_cold_mask
-                                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                {
-                                  row1
-                                    with
-                                    incarnation :=
-                                      { row1.incarnation with state := s1 },
-                                    reopen :=
-                                      { from_tw := true, prev_max := prev_max1
-                                      }
-                                }
-                            else
-                              ok
-                                {
-                                  row1
-                                    with
-                                    incarnation :=
-                                      { row1.incarnation with state := s1 }
-                                }
-                        let b5 ←
-                          match row2.incarnation.state with
-                          | conn.State.Closed => ok true
-                          | conn.State.Listen => ok true
-                          | conn.State.SynSent => ok false
-                          | conn.State.SynReceived => ok false
-                          | conn.State.Established => ok false
-                          | conn.State.FinWait1 => ok false
-                          | conn.State.FinWait2 => ok false
-                          | conn.State.CloseWait => ok false
-                          | conn.State.Closing => ok false
-                          | conn.State.LastAck => ok false
-                          | conn.State.TimeWait => ok false
-                        let (t2, i2, o4, i3) ←
-                          if b5
-                          then
-                            let t3 := row_mut_back (some row2)
-                            ok (t3, 0#u8, none, 0#u32)
-                          else
-                            do
-                            let tos ←
-                              conn.Conn.tx_tos
-                                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                row2 0#u64 0#u64 arrive.RST
-                            let ts_val ←
-                              conn.Conn.reset_tsval
-                                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                                row2
-                            let t3 := row_mut_back (some row2)
-                            ok (t3, tos, row2.settings.hop_limit, ts_val)
-                        ok (t2, r1, row2.reports.pending, i2, o4, i3)
-                    let b5 ← if reported
-                               then ok true
-                               else ok b4
-                    let b6 ←
-                      match reply with
-                      | arrive.Reply.None => ok true
-                      | arrive.Reply.Reset _ => ok false
-                      | arrive.Reply.ResetAck _ => ok false
-                    if b6
-                    then
-                      ok (Arrived.Row at1,
-                        { self2 with rows := t1, reports_owed := b5 })
-                    else
-                      let ends ←
-                        ends_of network decoded.fields.source_port
-                          decoded.fields.destination_port
-                      let self3 ←
-                        Tcp.owe_with_ts memoryMemoryInst
-                          { self2 with rows := t1, reports_owed := b5 } ends
-                          reply rst_tos rst_hop seg_ts_present rst_ts_val
-                          seg_ts_ecr
-                      ok (Arrived.Row at1, self3)
-              else
-                let (t, b2, prev_max) ←
-                  match handed with
-                  | none => ok (self2.rows, self2.reports_owed, none)
-                  | some _ =>
-                    do
-                    let (o3, row_mut_back) ←
-                      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                        self2.rows at2
-                    match o3 with
-                    | none =>
-                      let t1 := row_mut_back none
-                      ok (t1, self2.reports_owed, none)
-                    | some row =>
-                      let row1 ←
-                        conn.Conn.end_time_wait
-                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          row
-                      let t1 := row_mut_back (some row1)
-                      ok (t1, true, some row.incarnation.send.max)
-                let (o3, row_mut_back) ←
-                  memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                    t at1
-                let (t1, reply, reported, rst_tos, rst_hop, rst_ts_val) ←
-                  match o3 with
-                  | none =>
-                    let t2 := row_mut_back none
-                    ok (t2, arrive.Reply.None, false, 0#u8, none, 0#u32)
-                  | some row =>
-                    do
-                    let (row1, r1) ←
-                      if mtu = 0#u32
-                      then
-                        do
-                        let (r2, row2) ←
-                          arrive_row_with
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            row self2.key decoded { seg with stamps := o }
-                            bytes network decoded.fields.source_port
-                            decoded.fields.destination_port ce tw_offers now1
-                        ok (row2, r2)
-                      else
-                        do
-                        let (r2, row2) ←
-                          arrive_row_with_mtu
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            row self2.key decoded { seg with stamps := o }
-                            bytes network decoded.fields.source_port
-                            decoded.fields.destination_port ce tw_offers now1
-                            mtu
-                        ok (row2, r2)
-                    let row2 ←
-                      match prev_max with
-                      | none => ok row1
-                      | some prev_max1 =>
-                        do
-                        let (s1, b3) ←
-                          match row1.incarnation.state with
-                          | conn.State.Closed => ok (conn.State.Closed, false)
-                          | conn.State.Listen => ok (conn.State.Listen, false)
-                          | conn.State.SynSent =>
-                            ok (conn.State.SynSent, false)
-                          | conn.State.SynReceived =>
-                            ok (conn.State.SynReceived, true)
-                          | conn.State.Established =>
-                            ok (conn.State.Established, false)
-                          | conn.State.FinWait1 =>
-                            ok (conn.State.FinWait1, false)
-                          | conn.State.FinWait2 =>
-                            ok (conn.State.FinWait2, false)
-                          | conn.State.CloseWait =>
-                            ok (conn.State.CloseWait, false)
-                          | conn.State.Closing =>
-                            ok (conn.State.Closing, false)
-                          | conn.State.LastAck =>
-                            ok (conn.State.LastAck, false)
-                          | conn.State.TimeWait =>
-                            ok (conn.State.TimeWait, false)
-                        if b3
-                        then
-                          conn.Conn.refresh_cold_mask
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            {
-                              row1
-                                with
-                                incarnation :=
-                                  { row1.incarnation with state := s1 },
-                                reopen :=
-                                  { from_tw := true, prev_max := prev_max1 }
-                            }
-                        else
-                          ok
-                            {
-                              row1
-                                with
-                                incarnation :=
-                                  { row1.incarnation with state := s1 }
-                            }
-                    let b3 ←
-                      match row2.incarnation.state with
-                      | conn.State.Closed => ok true
-                      | conn.State.Listen => ok true
-                      | conn.State.SynSent => ok false
-                      | conn.State.SynReceived => ok false
-                      | conn.State.Established => ok false
-                      | conn.State.FinWait1 => ok false
-                      | conn.State.FinWait2 => ok false
-                      | conn.State.CloseWait => ok false
-                      | conn.State.Closing => ok false
-                      | conn.State.LastAck => ok false
-                      | conn.State.TimeWait => ok false
-                    let (t2, i2, o4, i3) ←
-                      if b3
-                      then
-                        let t3 := row_mut_back (some row2)
-                        ok (t3, 0#u8, none, 0#u32)
-                      else
-                        do
-                        let tos ←
-                          conn.Conn.tx_tos
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            row2 0#u64 0#u64 arrive.RST
-                        let ts_val ←
-                          conn.Conn.reset_tsval
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            row2
-                        let t3 := row_mut_back (some row2)
-                        ok (t3, tos, row2.settings.hop_limit, ts_val)
-                    ok (t2, r1, row2.reports.pending, i2, o4, i3)
-                let b3 ← if reported
-                           then ok true
-                           else ok b2
-                let b4 ←
-                  match reply with
-                  | arrive.Reply.None => ok true
-                  | arrive.Reply.Reset _ => ok false
-                  | arrive.Reply.ResetAck _ => ok false
-                if b4
-                then
-                  ok (Arrived.Row at1,
-                    { self2 with rows := t1, reports_owed := b3 })
-                else
-                  let ends ←
-                    ends_of network decoded.fields.source_port
-                      decoded.fields.destination_port
-                  let self3 ←
-                    Tcp.owe_with_ts memoryMemoryInst
-                      { self2 with rows := t1, reports_owed := b3 } ends reply
-                      rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
-                  ok (Arrived.Row at1, self3)
-            | core.result.Result.Err _ => ok (Arrived.Row at2, self2)
-        else
-          let r ←
-            Tcp.time_wait_handoff memoryMemoryInst self2 «at» network
-              decoded.fields.source_port decoded.fields.destination_port
-              { seg with stamps := o } decoded.options.mss mtu
-          match r with
-          | core.result.Result.Ok p =>
-            let (tw_offers, handed) := p
             let at1 ←
               match handed with
-              | none => ok «at»
+              | none => ok at2
               | some listener => ok listener
             let s ←
               memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
@@ -651,10 +271,10 @@ def Tcp.take_general_with_mtu
                     | none => ok (self2.rows, self2.reports_owed, none)
                     | some _ =>
                       do
-                      let (o2, row_mut_back) ←
+                      let (o3, row_mut_back) ←
                         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                          self2.rows «at»
-                      match o2 with
+                          self2.rows at2
+                      match o3 with
                       | none =>
                         let t1 := row_mut_back none
                         ok (t1, self2.reports_owed, none)
@@ -668,21 +288,21 @@ def Tcp.take_general_with_mtu
                             row
                         let t1 := row_mut_back (some row1)
                         ok (t1, true, some row.incarnation.send.max)
-                  let (o2, row_mut_back) ←
+                  let (o3, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                       t at1
                   let (t1, reply, reported, rst_tos, rst_hop, rst_ts_val) ←
-                    match o2 with
+                    match o3 with
                     | none =>
                       let t2 := row_mut_back none
                       ok (t2, arrive.Reply.None, false, 0#u8, none, 0#u32)
                     | some row =>
                       do
-                      let (row1, r1) ←
+                      let (row1, r) ←
                         if mtu = 0#u32
                         then
                           do
-                          let (r2, row2) ←
+                          let (r1, row2) ←
                             arrive_row_with
                               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -691,10 +311,10 @@ def Tcp.take_general_with_mtu
                               row self2.key decoded { seg with stamps := o }
                               bytes network decoded.fields.source_port
                               decoded.fields.destination_port ce tw_offers now1
-                          ok (row2, r2)
+                          ok (row2, r1)
                         else
                           do
-                          let (r2, row2) ←
+                          let (r1, row2) ←
                             arrive_row_with_mtu
                               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -704,7 +324,7 @@ def Tcp.take_general_with_mtu
                               bytes network decoded.fields.source_port
                               decoded.fields.destination_port ce tw_offers now1
                               mtu
-                          ok (row2, r2)
+                          ok (row2, r1)
                       let row2 ←
                         match prev_max with
                         | none => ok row1
@@ -770,7 +390,7 @@ def Tcp.take_general_with_mtu
                         | conn.State.Closing => ok false
                         | conn.State.LastAck => ok false
                         | conn.State.TimeWait => ok false
-                      let (t2, i2, o3, i3) ←
+                      let (t2, i2, o4, i3) ←
                         if b5
                         then
                           let t3 := row_mut_back (some row2)
@@ -793,7 +413,7 @@ def Tcp.take_general_with_mtu
                               row2
                           let t3 := row_mut_back (some row2)
                           ok (t3, tos, row2.settings.hop_limit, ts_val)
-                      ok (t2, r1, row2.reports.pending, i2, o3, i3)
+                      ok (t2, r, row2.reports.pending, i2, o4, i3)
                   let b5 ← if reported
                              then ok true
                              else ok b4
@@ -822,10 +442,10 @@ def Tcp.take_general_with_mtu
                 | none => ok (self2.rows, self2.reports_owed, none)
                 | some _ =>
                   do
-                  let (o2, row_mut_back) ←
+                  let (o3, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                      self2.rows «at»
-                  match o2 with
+                      self2.rows at2
+                  match o3 with
                   | none =>
                     let t1 := row_mut_back none
                     ok (t1, self2.reports_owed, none)
@@ -839,21 +459,21 @@ def Tcp.take_general_with_mtu
                         row
                     let t1 := row_mut_back (some row1)
                     ok (t1, true, some row.incarnation.send.max)
-              let (o2, row_mut_back) ←
+              let (o3, row_mut_back) ←
                 memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                   t at1
               let (t1, reply, reported, rst_tos, rst_hop, rst_ts_val) ←
-                match o2 with
+                match o3 with
                 | none =>
                   let t2 := row_mut_back none
                   ok (t2, arrive.Reply.None, false, 0#u8, none, 0#u32)
                 | some row =>
                   do
-                  let (row1, r1) ←
+                  let (row1, r) ←
                     if mtu = 0#u32
                     then
                       do
-                      let (r2, row2) ←
+                      let (r1, row2) ←
                         arrive_row_with
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -862,10 +482,10 @@ def Tcp.take_general_with_mtu
                           row self2.key decoded { seg with stamps := o } bytes
                           network decoded.fields.source_port
                           decoded.fields.destination_port ce tw_offers now1
-                      ok (row2, r2)
+                      ok (row2, r1)
                     else
                       do
-                      let (r2, row2) ←
+                      let (r1, row2) ←
                         arrive_row_with_mtu
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -874,7 +494,7 @@ def Tcp.take_general_with_mtu
                           row self2.key decoded { seg with stamps := o } bytes
                           network decoded.fields.source_port
                           decoded.fields.destination_port ce tw_offers now1 mtu
-                      ok (row2, r2)
+                      ok (row2, r1)
                   let row2 ←
                     match prev_max with
                     | none => ok row1
@@ -935,7 +555,7 @@ def Tcp.take_general_with_mtu
                     | conn.State.Closing => ok false
                     | conn.State.LastAck => ok false
                     | conn.State.TimeWait => ok false
-                  let (t2, i2, o3, i3) ←
+                  let (t2, i2, o4, i3) ←
                     if b3
                     then
                       let t3 := row_mut_back (some row2)
@@ -958,7 +578,7 @@ def Tcp.take_general_with_mtu
                           row2
                       let t3 := row_mut_back (some row2)
                       ok (t3, tos, row2.settings.hop_limit, ts_val)
-                  ok (t2, r1, row2.reports.pending, i2, o3, i3)
+                  ok (t2, r, row2.reports.pending, i2, o4, i3)
               let b3 ← if reported
                          then ok true
                          else ok b2
@@ -980,7 +600,367 @@ def Tcp.take_general_with_mtu
                     { self2 with rows := t1, reports_owed := b3 } ends reply
                     rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
                 ok (Arrived.Row at1, self3)
-          | core.result.Result.Err _ => ok (Arrived.Row «at», self2)
+        else
+          let (tw_offers, handed) ←
+            Tcp.time_wait_handoff memoryMemoryInst self2 «at» network
+              decoded.fields.source_port decoded.fields.destination_port
+              { seg with stamps := o } decoded.options.mss mtu
+          let at1 ←
+            match handed with
+            | none => ok «at»
+            | some listener => ok listener
+          let s ←
+            memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+              self2.owed
+          let i1 := Slice.len s
+          if self2.owed_len = i1
+          then
+            let b2 ←
+              Tcp.row_would_owe_reset memoryMemoryInst self2 at1
+                { seg with stamps := o }
+            if b2
+            then ok (Arrived.Untaken, self2)
+            else
+              let b3 ←
+                if mtu = 0#u32
+                then
+                  Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
+                    { seg with stamps := o } decoded.options.mss
+                else
+                  Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
+                    self2 at1 { seg with stamps := o } decoded.options.mss
+                    network mtu
+              if b3
+              then ok (Arrived.Untaken, self2)
+              else
+                let (t, b4, prev_max) ←
+                  match handed with
+                  | none => ok (self2.rows, self2.reports_owed, none)
+                  | some _ =>
+                    do
+                    let (o2, row_mut_back) ←
+                      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                        self2.rows «at»
+                    match o2 with
+                    | none =>
+                      let t1 := row_mut_back none
+                      ok (t1, self2.reports_owed, none)
+                    | some row =>
+                      let row1 ←
+                        conn.Conn.end_time_wait
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row
+                      let t1 := row_mut_back (some row1)
+                      ok (t1, true, some row.incarnation.send.max)
+                let (o2, row_mut_back) ←
+                  memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                    t at1
+                let (t1, reply, reported, rst_tos, rst_hop, rst_ts_val) ←
+                  match o2 with
+                  | none =>
+                    let t2 := row_mut_back none
+                    ok (t2, arrive.Reply.None, false, 0#u8, none, 0#u32)
+                  | some row =>
+                    do
+                    let (row1, r) ←
+                      if mtu = 0#u32
+                      then
+                        do
+                        let (r1, row2) ←
+                          arrive_row_with
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            row self2.key decoded { seg with stamps := o }
+                            bytes network decoded.fields.source_port
+                            decoded.fields.destination_port ce tw_offers now1
+                        ok (row2, r1)
+                      else
+                        do
+                        let (r1, row2) ←
+                          arrive_row_with_mtu
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            row self2.key decoded { seg with stamps := o }
+                            bytes network decoded.fields.source_port
+                            decoded.fields.destination_port ce tw_offers now1
+                            mtu
+                        ok (row2, r1)
+                    let row2 ←
+                      match prev_max with
+                      | none => ok row1
+                      | some prev_max1 =>
+                        do
+                        let (s1, b5) ←
+                          match row1.incarnation.state with
+                          | conn.State.Closed => ok (conn.State.Closed, false)
+                          | conn.State.Listen => ok (conn.State.Listen, false)
+                          | conn.State.SynSent =>
+                            ok (conn.State.SynSent, false)
+                          | conn.State.SynReceived =>
+                            ok (conn.State.SynReceived, true)
+                          | conn.State.Established =>
+                            ok (conn.State.Established, false)
+                          | conn.State.FinWait1 =>
+                            ok (conn.State.FinWait1, false)
+                          | conn.State.FinWait2 =>
+                            ok (conn.State.FinWait2, false)
+                          | conn.State.CloseWait =>
+                            ok (conn.State.CloseWait, false)
+                          | conn.State.Closing =>
+                            ok (conn.State.Closing, false)
+                          | conn.State.LastAck =>
+                            ok (conn.State.LastAck, false)
+                          | conn.State.TimeWait =>
+                            ok (conn.State.TimeWait, false)
+                        if b5
+                        then
+                          conn.Conn.refresh_cold_mask
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            {
+                              row1
+                                with
+                                incarnation :=
+                                  { row1.incarnation with state := s1 },
+                                reopen :=
+                                  { from_tw := true, prev_max := prev_max1 }
+                            }
+                        else
+                          ok
+                            {
+                              row1
+                                with
+                                incarnation :=
+                                  { row1.incarnation with state := s1 }
+                            }
+                    let b5 ←
+                      match row2.incarnation.state with
+                      | conn.State.Closed => ok true
+                      | conn.State.Listen => ok true
+                      | conn.State.SynSent => ok false
+                      | conn.State.SynReceived => ok false
+                      | conn.State.Established => ok false
+                      | conn.State.FinWait1 => ok false
+                      | conn.State.FinWait2 => ok false
+                      | conn.State.CloseWait => ok false
+                      | conn.State.Closing => ok false
+                      | conn.State.LastAck => ok false
+                      | conn.State.TimeWait => ok false
+                    let (t2, i2, o3, i3) ←
+                      if b5
+                      then
+                        let t3 := row_mut_back (some row2)
+                        ok (t3, 0#u8, none, 0#u32)
+                      else
+                        do
+                        let tos ←
+                          conn.Conn.tx_tos
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            row2 0#u64 0#u64 arrive.RST
+                        let ts_val ←
+                          conn.Conn.reset_tsval
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            row2
+                        let t3 := row_mut_back (some row2)
+                        ok (t3, tos, row2.settings.hop_limit, ts_val)
+                    ok (t2, r, row2.reports.pending, i2, o3, i3)
+                let b5 ← if reported
+                           then ok true
+                           else ok b4
+                let b6 ←
+                  match reply with
+                  | arrive.Reply.None => ok true
+                  | arrive.Reply.Reset _ => ok false
+                  | arrive.Reply.ResetAck _ => ok false
+                if b6
+                then
+                  ok (Arrived.Row at1,
+                    { self2 with rows := t1, reports_owed := b5 })
+                else
+                  let ends ←
+                    ends_of network decoded.fields.source_port
+                      decoded.fields.destination_port
+                  let self3 ←
+                    Tcp.owe_with_ts memoryMemoryInst
+                      { self2 with rows := t1, reports_owed := b5 } ends reply
+                      rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
+                  ok (Arrived.Row at1, self3)
+          else
+            let (t, b2, prev_max) ←
+              match handed with
+              | none => ok (self2.rows, self2.reports_owed, none)
+              | some _ =>
+                do
+                let (o2, row_mut_back) ←
+                  memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                    self2.rows «at»
+                match o2 with
+                | none =>
+                  let t1 := row_mut_back none
+                  ok (t1, self2.reports_owed, none)
+                | some row =>
+                  let row1 ←
+                    conn.Conn.end_time_wait
+                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                      row
+                  let t1 := row_mut_back (some row1)
+                  ok (t1, true, some row.incarnation.send.max)
+            let (o2, row_mut_back) ←
+              memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                t at1
+            let (t1, reply, reported, rst_tos, rst_hop, rst_ts_val) ←
+              match o2 with
+              | none =>
+                let t2 := row_mut_back none
+                ok (t2, arrive.Reply.None, false, 0#u8, none, 0#u32)
+              | some row =>
+                do
+                let (row1, r) ←
+                  if mtu = 0#u32
+                  then
+                    do
+                    let (r1, row2) ←
+                      arrive_row_with
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row self2.key decoded { seg with stamps := o } bytes
+                        network decoded.fields.source_port
+                        decoded.fields.destination_port ce tw_offers now1
+                    ok (row2, r1)
+                  else
+                    do
+                    let (r1, row2) ←
+                      arrive_row_with_mtu
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row self2.key decoded { seg with stamps := o } bytes
+                        network decoded.fields.source_port
+                        decoded.fields.destination_port ce tw_offers now1 mtu
+                    ok (row2, r1)
+                let row2 ←
+                  match prev_max with
+                  | none => ok row1
+                  | some prev_max1 =>
+                    do
+                    let (s1, b3) ←
+                      match row1.incarnation.state with
+                      | conn.State.Closed => ok (conn.State.Closed, false)
+                      | conn.State.Listen => ok (conn.State.Listen, false)
+                      | conn.State.SynSent => ok (conn.State.SynSent, false)
+                      | conn.State.SynReceived =>
+                        ok (conn.State.SynReceived, true)
+                      | conn.State.Established =>
+                        ok (conn.State.Established, false)
+                      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+                      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+                      | conn.State.CloseWait =>
+                        ok (conn.State.CloseWait, false)
+                      | conn.State.Closing => ok (conn.State.Closing, false)
+                      | conn.State.LastAck => ok (conn.State.LastAck, false)
+                      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+                    if b3
+                    then
+                      conn.Conn.refresh_cold_mask
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        {
+                          row1
+                            with
+                            incarnation :=
+                              { row1.incarnation with state := s1 },
+                            reopen :=
+                              { from_tw := true, prev_max := prev_max1 }
+                        }
+                    else
+                      ok
+                        {
+                          row1
+                            with
+                            incarnation :=
+                              { row1.incarnation with state := s1 }
+                        }
+                let b3 ←
+                  match row2.incarnation.state with
+                  | conn.State.Closed => ok true
+                  | conn.State.Listen => ok true
+                  | conn.State.SynSent => ok false
+                  | conn.State.SynReceived => ok false
+                  | conn.State.Established => ok false
+                  | conn.State.FinWait1 => ok false
+                  | conn.State.FinWait2 => ok false
+                  | conn.State.CloseWait => ok false
+                  | conn.State.Closing => ok false
+                  | conn.State.LastAck => ok false
+                  | conn.State.TimeWait => ok false
+                let (t2, i2, o3, i3) ←
+                  if b3
+                  then
+                    let t3 := row_mut_back (some row2)
+                    ok (t3, 0#u8, none, 0#u32)
+                  else
+                    do
+                    let tos ←
+                      conn.Conn.tx_tos
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row2 0#u64 0#u64 arrive.RST
+                    let ts_val ←
+                      conn.Conn.reset_tsval
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row2
+                    let t3 := row_mut_back (some row2)
+                    ok (t3, tos, row2.settings.hop_limit, ts_val)
+                ok (t2, r, row2.reports.pending, i2, o3, i3)
+            let b3 ← if reported
+                       then ok true
+                       else ok b2
+            let b4 ←
+              match reply with
+              | arrive.Reply.None => ok true
+              | arrive.Reply.Reset _ => ok false
+              | arrive.Reply.ResetAck _ => ok false
+            if b4
+            then
+              ok (Arrived.Row at1,
+                { self2 with rows := t1, reports_owed := b3 })
+            else
+              let ends ←
+                ends_of network decoded.fields.source_port
+                  decoded.fields.destination_port
+              let self3 ←
+                Tcp.owe_with_ts memoryMemoryInst
+                  { self2 with rows := t1, reports_owed := b3 } ends reply
+                  rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
+              ok (Arrived.Row at1, self3)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:

@@ -571,73 +571,96 @@ def arrive.Conn.arrive_open_with
     arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self seg tw_offers
-  let b ←
+  let (self1, seg1, discard) ←
     match o with
-    | none => ok false
-    | some b1 => if b1
-                 then ok false
-                 else ok true
-  if b
-  then ok (arrive.Reply.None, self)
+    | none => ok (self, seg, false)
+    | some fresh =>
+      if fresh
+      then
+        do
+        let (s, b) ←
+          match self.incarnation.agreed.stamps with
+          | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+          | conn.Stamps.On => ok (conn.Stamps.On, true)
+        let (s1, b1) ←
+          if b
+          then
+            let discard1 := core.option.Option.is_none seg.stamps
+            ok (seg, discard1)
+          else ok (seg, false)
+        ok
+          ({
+             self
+               with
+               incarnation :=
+                 {
+                   self.incarnation
+                     with
+                     agreed := { self.incarnation.agreed with stamps := s }
+                 }
+           }, s1, b1)
+      else ok (self, seg, true)
+  if discard
+  then ok (arrive.Reply.None, self1)
   else
     let crossing ←
       arrive.Conn.crossing_awaited coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    let has_ack ← arrive.has seg.flags arrive.ACK
-    let (e, b1) ←
-      match self.incarnation.agreed.ecn with
+        coreconvertAsMutESliceRunInst self1
+    let has_ack ← arrive.has seg1.flags arrive.ACK
+    let (e, b) ←
+      match self1.incarnation.agreed.ecn with
       | conn.Ecn.Off => ok (conn.Ecn.Off, false)
       | conn.Ecn.On => ok (conn.Ecn.On, true)
-    let (s, b2) ←
-      match self.incarnation.agreed.sack with
+    let (s, b1) ←
+      match self1.incarnation.agreed.sack with
       | conn.Sack.Off => ok (conn.Sack.Off, false)
       | conn.Sack.On => ok (conn.Sack.On, true)
-    let (self1, reply) ←
-      if ((b2 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b1)
+    let (self2, reply) ←
+      if ((b1 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b)
       then
         do
-        let (reply1, self2) ←
+        let (reply1, self3) ←
           arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              self
+              self1
                 with
                 incarnation :=
                   {
-                    self.incarnation
+                    self1.incarnation
                       with
                       agreed :=
-                        { self.incarnation.agreed with sack := s, ecn := e }
+                        { self1.incarnation.agreed with sack := s, ecn := e }
                   }
-            } seg bytes decoded.options.sack decoded.options.sack_len ce
-        ok (self2, reply1)
+            } seg1 bytes decoded.options.sack decoded.options.sack_len ce
+        ok (self3, reply1)
       else
         do
-        let (reply1, self2) ←
+        let (reply1, self3) ←
           arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             {
-              self
+              self1
                 with
                 incarnation :=
                   {
-                    self.incarnation
+                    self1.incarnation
                       with
                       agreed :=
-                        { self.incarnation.agreed with sack := s, ecn := e }
+                        { self1.incarnation.agreed with sack := s, ecn := e }
                   }
-            } seg bytes
-        ok (self2, reply1)
+            } seg1 bytes
+        ok (self3, reply1)
     if crossing
     then
-      let self2 ←
+      let self3 ←
         arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg
-      ok (reply, self2)
-    else ok (reply, self1)
+          coreconvertAsMutESliceRunInst self2 seg1
+      ok (reply, self3)
+    else ok (reply, self2)
 
 end fictionet_layer_tcp

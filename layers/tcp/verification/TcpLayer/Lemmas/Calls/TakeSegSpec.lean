@@ -477,7 +477,7 @@ local notation "handoffTo(" mem ", " s ", " rs ", " network ", " bytes ", " now
     Tcp.tick_row_for_take mem s origin now = ok (false, afterTick) ∧
     Tcp.time_wait_handoff mem afterTick origin network decoded.fields.source_port
       decoded.fields.destination_port segment decoded.options.mss 0#u32 =
-        ok (.Ok (offers, some idx)))
+        ok (offers, some idx))
 
 private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -627,7 +627,7 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
            (∃ listener afterTick offers, arrived = .Row listener ∧
              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (false, afterTick) ∧
              Tcp.time_wait_handoff mem afterTick idx0 _ decoded.fields.source_port
-               decoded.fields.destination_port sg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) by
+               decoded.fields.destination_port sg decoded.options.mss 0#u32 = ok (offers, some listener)) by
          rw [hh]
          obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _
            decoded.fields.source_port decoded.fields.destination_port _ (hends_of _ _) _ kept count hcnt1 hlen
@@ -664,7 +664,6 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          cases ok_inj find
          obtain ⟨ho, hl⟩ := tickOwed tick
          cases atRow with
-         | noSendRoom => exact Or.inl rfl
          | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
          | refusedSyn _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
          | @taken offers handed _ _ _ _ selected _ _ _ _ =>
@@ -688,7 +687,7 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          cases ok_inj find
          obtain ⟨ho, hl⟩ := tickOwed tick
          cases atRow with
-         | noSendRoom | taken => exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
+         | taken => exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
          | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
          | refusedSyn _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩))
 

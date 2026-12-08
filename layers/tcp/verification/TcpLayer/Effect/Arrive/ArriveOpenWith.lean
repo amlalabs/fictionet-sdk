@@ -9,7 +9,7 @@ its CE mark, and whether a listener would offer timestamps. It first asks
 `time_wait_syn_freshness` whether the segment is a SYN in the TIME-WAIT reuse
 scope:
 
-* stale (`some false`): nothing is answered and the row is kept;
+* an old SYN or a SYN missing a negotiated Timestamp leaves the row unchanged;
 * otherwise: the arrival runs on the open row. With SACK agreed, SACK blocks and
   ACK on the segment, or ECN agreed and a CE mark (`withOptions`), it runs
   `arrive_open_general_with` with the decoded SACK blocks and the CE mark;
@@ -82,16 +82,20 @@ theorem crossing_awaited_read (c : conn.Conn B E) :
   cases state : c.incarnation.state <;> cases cross : c.incarnation.send_cold.crossing <;>
     simp_all
 
-/-- A segment that is not a stale SYN in TIME-WAIT: the open-row arrival, then
-the crossed SYN,ACK when one is awaited. -/
-theorem arrive_open_with_open_eq (row : conn.Conn B E)
+/-- The existing incarnation decides whether an eligible SYN is discarded. -/
+def timeWaitSynDiscard (row : conn.Conn B E) (seg : arrive.Seg) : Option Bool → Bool
+  | none => false
+  | some fresh => !fresh ||
+      ((match row.incarnation.agreed.stamps with | .Off => false | .On => true) && seg.stamps.isNone)
+
+/-- The native discard decision precedes the ordinary open-row arrival. -/
+theorem arrive_open_with_eq (row : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (ce twOffers : Bool) {answer : Option Bool} {crossed : Bool}
     (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
-    (notStale : answer ≠ some false)
     (crossing : arrive.Conn.crossing_awaited iR iM eR eM row = ok crossed) :
     arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
-      (do
+      (if timeWaitSynDiscard row seg answer then ok (.None, row) else do
         let (reply, row1) ←
           if withOptions row decoded seg ce then
             arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes decoded.options.sack
@@ -103,14 +107,22 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
         else ok (reply, row1)) := by
   unfold arrive.Conn.arrive_open_with
   rw [fresh, bind_ok]
-  refine (congrArg (fun result => Std.bind result _) (?_ : _ = ok false)).trans ?_
+  refine (congrArg (fun result => Std.bind result _)
+    (?_ : _ = ok (row, seg, timeWaitSynDiscard row seg answer))).trans ?_
   · cases answer with
     | none => rfl
-    | some b1 => cases b1 with
-      | false => exact absurd rfl notStale
-      | true => rfl
+    | some isFresh =>
+      cases isFresh
+      · rfl
+      · cases agreement : row.incarnation.agreed.stamps <;>
+          cases timestamp : seg.stamps <;>
+          simp [timeWaitSynDiscard, agreement, timestamp, bind_ok, uncurry_apply_pair,
+            core.option.Option.is_none]
   rw [bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, crossing, TcpLayerHas.has_eq, bind_ok]
+  simp only [uncurry_apply_pair]
+  split
+  · rfl
+  rw [crossing, bind_ok, TcpLayerHas.has_eq, bind_ok]
   refine (congrArg (fun result => Std.bind result _)
     (?_ : _ = ok (row.incarnation.agreed.ecn, openWithEcnOn row.incarnation.agreed.ecn))).trans ?_
   · cases row.incarnation.agreed.ecn <;> rfl
@@ -130,15 +142,37 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
           ok (reply, row2))
       else ok (reply, row1))
 
-/-- A stale SYN in the TIME-WAIT reuse scope: nothing answered, the row kept. -/
+/-- An arrival that reaches the ordinary open-row receive path. -/
+theorem arrive_open_with_open_eq (row : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
+    (ce twOffers : Bool) {answer : Option Bool} {crossed : Bool}
+    (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
+    (keep : timeWaitSynDiscard row seg answer = false)
+    (crossing : arrive.Conn.crossing_awaited iR iM eR eM row = ok crossed) :
+    arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
+      (do
+        let (reply, row1) ←
+          if withOptions row decoded seg ce then
+            arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes decoded.options.sack
+              decoded.options.sack_len ce
+          else arrive.Conn.arrive_open iR iM eR eM row seg bytes
+        if crossed then
+          let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
+          ok (reply, row2)
+        else ok (reply, row1)) := by
+  rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh crossing, keep]
+  rfl
+
+/-- A stale SYN in the TIME-WAIT reuse scope leaves the row unchanged. -/
 theorem arrive_open_with_stale_eq (row : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (ce twOffers : Bool)
     (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok (some false)) :
     arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
       ok (arrive.Reply.None, row) := by
-  unfold arrive.Conn.arrive_open_with
-  simp only [fresh, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh
+    (crossing_awaited_read iR iM eR eM row)]
+  rfl
 
 /-- The open-row arrival: with the decoded SACK blocks and the CE mark, or
 plain `arrive_open`. -/
@@ -161,7 +195,7 @@ inductive ArriveOpenWithRun (row : conn.Conn B E) (decoded : fictionet_proto_tcp
   /-- The open-row arrival, then the crossed SYN,ACK it awaited. -/
   | crossed {answer : Option Bool} {reply : arrive.Reply} {row1 row' : conn.Conn B E}
       (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
-      (notStale : answer ≠ some false)
+      (keep : timeWaitSynDiscard row seg answer = false)
       (crossing : arrive.Conn.crossing_awaited iR iM eR eM row = ok true)
       (path : ArriveOpenWithPath iR iM eR eM row decoded seg bytes ce reply row1)
       (synAck : arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg = ok row') :
@@ -169,12 +203,14 @@ inductive ArriveOpenWithRun (row : conn.Conn B E) (decoded : fictionet_proto_tcp
   /-- The open-row arrival, with no crossed SYN,ACK awaited. -/
   | opened {answer : Option Bool} {reply : arrive.Reply} {row' : conn.Conn B E}
       (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
-      (notStale : answer ≠ some false)
+      (keep : timeWaitSynDiscard row seg answer = false)
       (crossing : arrive.Conn.crossing_awaited iR iM eR eM row = ok false)
       (path : ArriveOpenWithPath iR iM eR eM row decoded seg bytes ce reply row') :
       ArriveOpenWithRun row decoded seg bytes ce twOffers reply row'
-  /-- A stale SYN in the reuse scope: nothing answered, the row kept. -/
-  | stale (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok (some false)) :
+  /-- The TIME-WAIT donor discards the SYN before the ordinary receive. -/
+  | discarded {answer : Option Bool}
+      (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
+      (discard : timeWaitSynDiscard row seg answer = true) :
       ArriveOpenWithRun row decoded seg bytes ce twOffers arrive.Reply.None row
 
 private theorem path_eq {row : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -207,40 +243,27 @@ theorem arrive_open_with_to_run {row : conn.Conn B E}
     unfold arrive.Conn.arrive_open_with at whole
     obtain ⟨answer, fresh, -⟩ := Library.bind_ok_inv whole
     exact ⟨answer, fresh⟩
-  by_cases hstale : answer = some false
-  · subst hstale
-    rw [arrive_open_with_stale_eq iR iM eR eM row decoded seg bytes ce twOffers fresh] at h
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-    exact .stale fresh
-  · obtain ⟨crossed, crossing⟩ :
-        ∃ crossed, arrive.Conn.crossing_awaited iR iM eR eM row = ok crossed := by
-      have whole := h
-      unfold arrive.Conn.arrive_open_with at whole
-      rw [fresh, bind_ok] at whole
-      obtain ⟨b, hb, whole⟩ := Library.bind_ok_inv whole
-      have hbf : b = false := by
-        cases answer with
-        | none => cases Library.ok_inj hb; rfl
-        | some b1 =>
-          cases b1 with
-          | false => exact absurd rfl hstale
-          | true => cases Library.ok_inj hb; rfl
-      subst hbf
-      simp only [Bool.false_eq_true, ↓reduceIte] at whole
-      obtain ⟨crossed, crossing, -⟩ := Library.bind_ok_inv whole
-      exact ⟨crossed, crossing⟩
-    rw [arrive_open_with_open_eq iR iM eR eM row decoded seg bytes ce twOffers fresh hstale crossing] at h
+  have crossing := crossing_awaited_read iR iM eR eM row
+  let crossed := match row.incarnation.state, row.incarnation.send_cold.crossing with
+    | .SynReceived, .Awaited => true
+    | _, _ => false
+  have crossingRead : arrive.Conn.crossing_awaited iR iM eR eM row = ok crossed := crossing
+  cases discard : timeWaitSynDiscard row seg answer
+  · rw [arrive_open_with_open_eq iR iM eR eM row decoded seg bytes ce twOffers fresh discard crossingRead] at h
     obtain ⟨⟨reply1, row1⟩, path, h⟩ := Library.bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     have path' := (path_eq iR iM eR eM).mp path
     cases crossed
     · simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .opened fresh hstale crossing path'
+      exact .opened fresh discard crossingRead path'
     · simp only [↓reduceIte] at h
       obtain ⟨row2, synAck, h⟩ := Library.bind_ok_inv h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .crossed fresh hstale crossing path' synAck
+      exact .crossed fresh discard crossingRead path' synAck
+  · rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh crossingRead, discard] at h
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+    exact .discarded fresh discard
 
 theorem arrive_open_with_of_run {row : conn.Conn B E}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {bytes : Slice U8}
@@ -248,16 +271,18 @@ theorem arrive_open_with_of_run {row : conn.Conn B E}
     (run : ArriveOpenWithRun iR iM eR eM row decoded seg bytes ce twOffers reply row') :
     arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers = ok (reply, row') := by
   match run with
-  | .crossed (fresh := fresh) (notStale := notStale) (crossing := crossing) (path := path) (synAck := synAck) =>
-    rw [arrive_open_with_open_eq iR iM eR eM row decoded seg bytes ce twOffers fresh notStale crossing,
+  | .crossed (fresh := fresh) (keep := keep) (crossing := crossing) (path := path) (synAck := synAck) =>
+    rw [arrive_open_with_open_eq iR iM eR eM row decoded seg bytes ce twOffers fresh keep crossing,
       (path_eq iR iM eR eM).mpr path, bind_ok]
     simp only [uncurry_apply_pair, ↓reduceIte, synAck, bind_ok]
-  | .opened (fresh := fresh) (notStale := notStale) (crossing := crossing) (path := path) =>
-    rw [arrive_open_with_open_eq iR iM eR eM row decoded seg bytes ce twOffers fresh notStale crossing,
+  | .opened (fresh := fresh) (keep := keep) (crossing := crossing) (path := path) =>
+    rw [arrive_open_with_open_eq iR iM eR eM row decoded seg bytes ce twOffers fresh keep crossing,
       (path_eq iR iM eR eM).mpr path, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  | .stale (fresh := fresh) =>
-    exact arrive_open_with_stale_eq iR iM eR eM row decoded seg bytes ce twOffers fresh
+  | .discarded (fresh := fresh) (discard := discard) =>
+    rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh
+      (crossing_awaited_read iR iM eR eM row), discard]
+    rfl
 
 /-- The effect lemma of `Conn::arrive_open_with`. -/
 theorem arrive_open_with_effect (row : conn.Conn B E)

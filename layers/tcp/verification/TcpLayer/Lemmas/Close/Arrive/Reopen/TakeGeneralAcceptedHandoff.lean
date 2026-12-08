@@ -93,7 +93,7 @@ theorem time_wait_handoff_accepts {host : Tcp M B E R O} {donor listener : Usize
     (sendRoom : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
       ok false) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
-      seg decoded.options.mss 0#u32 = ok (.Ok (next.settings.offer_timestamps, some listener)) :=
+      seg decoded.options.mss 0#u32 = ok (next.settings.offer_timestamps, some listener) :=
   TcpEffect.time_wait_handoff_listener_check mem syn donorRead donorState findListener listenerRead fresh sendRoom
 
 /-- The listener clock advances before the SYN is taken. Its wake is disarmed,
@@ -136,7 +136,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     (listenerState : next.incarnation.state = .Listen)
     (routed : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
       decoded.fields.destination_port seg decoded.options.mss 0#u32 =
-      ok (.Ok (next.settings.offer_timestamps, some listener)))
+      ok (next.settings.offer_timestamps, some listener))
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed = ok owed)
     (room : host.owed_len = Slice.len owed →
       Tcp.row_would_owe_reset mem host listener seg = ok false ∧
@@ -272,7 +272,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     (listenerState : next.state = .Listen)
     (routed : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
       decoded.fields.destination_port seg decoded.options.mss 0#u32 =
-      ok (.Ok (next.settings.offer_timestamps, some listener)))
+      ok (next.settings.offer_timestamps, some listener))
     (noRst : (seg.flags &&& arrive.RST) = 0#u8)
     (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -330,7 +330,7 @@ theorem accepted_handoff_of_selected
     (donorSlot : SlotSome mem host donor previous)
     (timeWait : previous.state = .TimeWait)
     (selected : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) :
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener)) :
     let pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩

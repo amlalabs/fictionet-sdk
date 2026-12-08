@@ -123,15 +123,10 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool) (eff : U64) :
     Arrived → Tcp M Bf Rn Rw Ow → Prop
-  | noSendRoom
-      (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
-        decoded.fields.destination_port sg decoded.options.mss 0#u32 =
-          ok (core.result.Result.Err ())) :
-      AtRow h at_ network bytes decoded sg ce eff (.Row at_) h
   | refused {twOffers : Bool} {handed : Option Usize} {owed : Slice Owed}
       (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss 0#u32 =
-          ok (core.result.Result.Ok (twOffers, handed)))
+          ok (twOffers, handed))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref h.owed = ok owed)
       (full : h.owed_len = Slice.len owed)
       (wouldReset : Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok true) :
@@ -139,7 +134,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
   | refusedSyn {twOffers : Bool} {handed : Option Usize} {owed : Slice Owed}
       (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss 0#u32 =
-          ok (core.result.Result.Ok (twOffers, handed)))
+          ok (twOffers, handed))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref h.owed = ok owed)
       (full : h.owed_len = Slice.len owed)
       (noRowReset : Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok false)
@@ -150,7 +145,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       {h1 h' : Tcp M Bf Rn Rw Ow} {prevMax : Option U64}
       (handoff : Tcp.time_wait_handoff mem h at_ network decoded.fields.source_port
         decoded.fields.destination_port sg decoded.options.mss 0#u32 =
-          ok (core.result.Result.Ok (twOffers, handed)))
+          ok (twOffers, handed))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref h.owed = ok owed)
       (room : h.owed_len = Slice.len owed →
         Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok false ∧
@@ -365,7 +360,6 @@ set_option hygiene false in
 /-- From an `AtRow`, the translation's hand-off, reset-ring check, and arrival answer. -/
 local macro "at_row_mpr" : tactic => `(tactic| (
     cases atRow with
-    | noSendRoom handoff => rw [handoff, bind_ok]
     | @refused twOffers handed owed handoff view full wouldReset =>
       rw [handoff, bind_ok]; simp only [uncurry_apply_pair]
       cases handed <;> simp only [handoffSlot, bind_ok] at wouldReset ⊢ <;>
@@ -562,42 +556,35 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
 set_option hygiene false in
 /-- A run past the row `find_for` named, read back into `AtRow`. -/
 local macro "at_row_mp" targetSlot:ident : tactic => `(tactic| (
-    obtain ⟨decision, handoff, h⟩ := Library.bind_ok_inv h
-    cases decision with
-    | Err reason =>
-      cases reason
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .noSendRoom handoff
-    | Ok receipt =>
-      obtain ⟨twOffers, handed⟩ := receipt
-      try simp only [uncurry_apply_pair] at h
-      obtain ⟨at1, hat1, h⟩ := Library.bind_ok_inv h
-      have hat1_eq : at1 = handoffSlot handed $targetSlot := by
-        cases handed <;> simp only [handoffSlot, Option.some.injEq] at hat1 ⊢ <;> exact (Result.ok_injective hat1).symm
-      obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-      by_cases full : s2.owed_len = Slice.len owed
-      · try simp only [eq_true full, ↓reduceIte] at h
-        obtain ⟨would, wouldRun, h⟩ := Library.bind_ok_inv h
-        cases would with
+    obtain ⟨⟨twOffers, handed⟩, handoff, h⟩ := Library.bind_ok_inv h
+    try simp only [uncurry_apply_pair] at h
+    obtain ⟨at1, hat1, h⟩ := Library.bind_ok_inv h
+    have hat1_eq : at1 = handoffSlot handed $targetSlot := by
+      cases handed <;> simp only [handoffSlot, Option.some.injEq] at hat1 ⊢ <;> exact (Result.ok_injective hat1).symm
+    obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+    by_cases full : s2.owed_len = Slice.len owed
+    · try simp only [eq_true full, ↓reduceIte] at h
+      obtain ⟨would, wouldRun, h⟩ := Library.bind_ok_inv h
+      cases would with
+      | true =>
+        try simp only [↓reduceIte] at h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+        rw [hat1_eq] at wouldRun
+        exact .refused handoff view full wouldRun
+      | false =>
+        try simp only [Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨synWould, synRun, h⟩ := Library.bind_ok_inv h
+        cases synWould with
         | true =>
           try simp only [↓reduceIte] at h
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-          rw [hat1_eq] at wouldRun
-          exact .refused handoff view full wouldRun
+          rw [hat1_eq] at wouldRun synRun
+          exact .refusedSyn handoff view full wouldRun synRun
         | false =>
           try simp only [Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨synWould, synRun, h⟩ := Library.bind_ok_inv h
-          cases synWould with
-          | true =>
-            try simp only [↓reduceIte] at h
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-            rw [hat1_eq] at wouldRun synRun
-            exact .refusedSyn handoff view full wouldRun synRun
-          | false =>
-            try simp only [Bool.false_eq_true, ↓reduceIte] at h
-            arrive_mp $targetSlot
-      · try simp only [eq_false full, ↓reduceIte] at h
-        arrive_mp $targetSlot))
+          arrive_mp $targetSlot
+    · try simp only [eq_false full, ↓reduceIte] at h
+      arrive_mp $targetSlot))
 
 set_option hygiene false in
 /-- A run past the segment's timestamps, read back into `Found`. -/
@@ -814,7 +801,7 @@ theorem take_general_row_eq
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
     (handoff : Tcp.time_wait_handoff mem s2 at_ network decoded.fields.source_port
       decoded.fields.destination_port sg decoded.options.mss 0#u32 =
-        ok (core.result.Result.Ok (twOffers, none)))
+        ok (twOffers, none))
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
     (room : s2.owed_len = Slice.len owed →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧

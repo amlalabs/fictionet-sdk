@@ -395,7 +395,7 @@ theorem take_general_reset_queue_full
     (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
     (offers : Bool) (listener : Option Usize)
     (handoff : Tcp.time_wait_handoff mem stepped slot net d.fields.source_port
-      d.fields.destination_port sg d.options.mss 0#u32 = ok (core.result.Result.Ok (offers, listener)))
+      d.fields.destination_port sg d.options.mss 0#u32 = ok (offers, listener))
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring)
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped (TcpLayerTakeGeneral.handoffSlot listener slot) sg = ok legacy)

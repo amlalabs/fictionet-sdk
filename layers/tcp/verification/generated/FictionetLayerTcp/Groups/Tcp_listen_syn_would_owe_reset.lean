@@ -190,7 +190,7 @@ def Tcp.time_wait_handoff
   («at» : Std.Usize) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (seg : arrive.Seg)
   (mss : Option Std.U16) (mtu : Std.U32) :
-  Result (core.result.Result (Bool × (Option Std.Usize)) Unit)
+  Result (Bool × (Option Std.Usize))
   := do
   let b ← arrive.has seg.flags arrive.SYN
   if b
@@ -199,7 +199,7 @@ def Tcp.time_wait_handoff
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         self.rows «at»
     match o with
-    | none => ok (core.result.Result.Ok (false, none))
+    | none => ok (false, none)
     | some previous =>
       let (s, b1) ←
         match previous.incarnation.state with
@@ -220,16 +220,13 @@ def Tcp.time_wait_handoff
           Tcp.find_for_with true memoryMemoryInst self network source_port
             destination_port
         match o1 with
-        | none =>
-          ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
+        | none => ok (previous.settings.offer_timestamps, none)
         | some listener =>
           let o2 ←
             memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
               self.rows listener
           match o2 with
-          | none =>
-            ok (core.result.Result.Ok (previous.settings.offer_timestamps,
-              none))
+          | none => ok (previous.settings.offer_timestamps, none)
           | some next =>
             let b2 ←
               arrive.Conn.may_hand_off_time_wait
@@ -248,13 +245,10 @@ def Tcp.time_wait_handoff
                 Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst self
                   listener seg mss network mtu
               if b3
-              then ok (core.result.Result.Err ())
-              else
-                ok (core.result.Result.Ok (next.settings.offer_timestamps, o1))
-            else
-              ok (core.result.Result.Ok (next.settings.offer_timestamps, none))
-      else
-        ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
-  else ok (core.result.Result.Ok (false, none))
+              then ok (previous.settings.offer_timestamps, none)
+              else ok (next.settings.offer_timestamps, o1)
+            else ok (next.settings.offer_timestamps, none)
+      else ok (previous.settings.offer_timestamps, none)
+  else ok (false, none)
 
 end fictionet_layer_tcp

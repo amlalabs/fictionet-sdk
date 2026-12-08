@@ -71,7 +71,7 @@ theorem take_general_stale_time_wait_syn {M B E R O : Type}
     simp only [stale, Bool.and_false]
   have handoff : Tcp.time_wait_handoff mem stepped slot net decoded.fields.source_port
       decoded.fields.destination_port seg decoded.options.mss 0#u32 =
-      ok (.Ok (next.settings.offer_timestamps, none)) := by
+      ok (next.settings.offer_timestamps, none) := by
     rw [TcpEffect.time_wait_handoff_eq]
     simp only [hasSyn, ↓reduceIte, readRow, bind_ok, state, findListener, readListener,
       cannotHandOff, Bool.false_eq_true]
