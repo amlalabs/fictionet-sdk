@@ -120,8 +120,9 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
   have issChange : TcpLayerTopRecoverable.HandoffIssChange L cs nm c c' :=
     TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
       change (sndState c.agreed c'.proto).iss = _
-      rw [hc', TcpLayerTopRecoverable.proto_extendLast_eq,
-        TcpLayerTopHandshakeReclaim.sndState_snoc_closed])
+      rw [hc', TcpLayerTopRecoverable.proto_extendLast_eq]
+      change (sndState c.agreed (c.proto ++ [.closed t cause])).iss = _
+      rw [TcpLayerTopHandshakeReclaim.sndState_snoc_closed])
   have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
     ordinarySuffix hcs hcs'nm hcs'ne hlen (by simp [c', extendLast]) hcurr hrecAt issChange
   have nextOk := recReads_reincarnate_ok_sub (suf := [HostEv.conn nm x]) (tail := [x.ev])
