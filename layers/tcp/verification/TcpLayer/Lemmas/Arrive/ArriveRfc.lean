@@ -264,11 +264,11 @@ end ackcheck
 section resets
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-local notation "resetStateFor(" c ")" =>
-  (if (match (conn.Conn.incarnation c).state with | .SynReceived => true | _ => false) &&
-      ((match (conn.Conn.incarnation c).opened with | .Active => false | .Passive => true) &&
-       (match (conn.Conn.incarnation c).send.fin with | .None => true | .Queued | .Sent _ => false))
-    then conn.State.Listen else .Closed)
+local macro "resetStateFor(" row:term ")" : term =>
+  `(if (match (conn.Conn.incarnation $row).state with | .SynReceived => true | _ => false) &&
+         ((match (conn.Conn.incarnation $row).opened with | .Active => false | .Passive => true) &&
+          (match (conn.Conn.incarnation $row).send.fin with | .None => true | .Queued | .Sent _ => false))
+       then conn.State.Listen else conn.State.Closed)
 
 /-- A reset returns a passive SYN-RECEIVED row to LISTEN while no FIN is queued or sent. -/
 def resetStateAfter (c : conn.Conn B E) : conn.State := resetStateFor(c)
@@ -954,10 +954,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff c).mp returns
       refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => (hn ⟨synRcvd, passive, noFin⟩).elim⟩
       rw [passive_back_to_listen_state iR iM eR eM _ _ listen]
-      change .Listen = resetStateAfter c
-      change .Listen =
+      change conn.State.Listen = resetStateAfter c
+      change conn.State.Listen =
         (if TcpLayerStateRead.synReceived c.incarnation.state && TcpLayerReturnsToListen.returnsToListen c
-          then .Listen else .Closed)
+          then conn.State.Listen else conn.State.Closed)
       simp [synRcvd, TcpLayerStateRead.synReceived, returns]
     | synRcvdChallenge _ stays challenge =>
       have stays' : TcpLayerReturnsToListen.returnsToListen c = false :=
