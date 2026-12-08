@@ -30,6 +30,13 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     (ce : Bool) (clock : U64) (previous next closed prepared accepted : conn.Conn B E) : Prop where
   native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock (.Row listener) final
   distinct : listener ≠ donor
+  listener_find : Tcp.find_for_with true mem host net decoded.fields.source_port
+    decoded.fields.destination_port = ok (some listener)
+  donor_fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true
+  listener_room : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
+    ok false
   donor_end : conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst previous = ok closed
@@ -137,6 +144,9 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     (acceptedGeneration : accepted.generation = next.generation) :
     ∃ closed receiver final,
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed accepted receiver := by
+  obtain ⟨actual, selected, atListener, _, fresh, fitting⟩ :=
+    TcpEffect.time_wait_handoff_selected mem donorRead donorState routed
+  obtain rfl := Option.some.inj (Result.ok_injective (atListener.symm.trans listenerRead))
   have distinct : listener ≠ donor := by
     intro sameSlot
     rw [sameSlot, donorRead] at listenerRead
@@ -193,6 +203,9 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   refine ⟨closed, receiver, final, {
     native := ?_
     distinct := distinct
+    listener_find := selected
+    donor_fresh := fresh
+    listener_room := fitting
     donor_end := ended
     donor_read := ?_
     donor_closed := closedState
