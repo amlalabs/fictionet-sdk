@@ -45,6 +45,19 @@ theorem subLog_length_last {Secret : Type} {cfgOf : Secret → LocalConfig}
   rw [last] at events
   simpa [total] using events
 
+/-- The final indexed record read returns the whole last incarnation. -/
+theorem current_of_recReads_last {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)}
+    {cs : List (Inc Message)} {inc : Inc Message}
+    {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff)
+    (last : cs.getLast? = some inc) :
+    current cs log.length = some (inc, inc.log) := by
+  have length : log.length = ((cs.map fun c => c.own).flatten).length := by
+    simpa only [List.length_map] using congrArg List.length reads.ownEvents
+  rw [length]
+  exact TcpProtoSpec.HostCalls.Uniq.current_last cs inc last
+
 theorem entries_mem_mono {left right : List (Ev Message)} {x : Entry Message}
     (subset : ∀ e ∈ left, e ∈ right) (hx : x ∈ entries left) : x ∈ entries right := by
   induction left with
