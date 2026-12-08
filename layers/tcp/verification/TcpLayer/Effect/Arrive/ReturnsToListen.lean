@@ -34,7 +34,7 @@ theorem openedPassive_iff (row : conn.Conn B E) :
 /-- A host row's opening tag gives the native passive-open test. -/
 theorem openedPassive_of_opened (row : conn.Conn B E) :
     (match row.incarnation.opened with | .Passive => true | .Active => false) = openedPassive row := by
-  cases row.incarnation.opened <;> rfl
+  cases role : row.incarnation.opened <;> simp [openedPassive, role]
 
 /-- Whether no FIN is queued or sent: the user has not called CLOSE. -/
 def noFin (row : conn.Conn B E) : Bool :=
