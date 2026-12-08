@@ -134,7 +134,7 @@ theorem take_general_synSent_reset_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce clock rfl reachable hst sent
+    ce (TcpEffect.rowSynOffer row sg) clock rfl reachable hst sent
   have native := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_rstAck_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -356,12 +356,8 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     rw [matched.phase_eq]
     simp only [rowPhase, conn.Conn.state, conn.Conn.send, state, sent, ↓reduceIte]
   have hnm : slotRecordId at_ row ∈ names (toHostLog l) := matched.in_names
-  have hrec : RecReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (subLog (slotRecordId at_ row) (toHostLog l)) (init ++ [inc]) := by
-    have h := reads.1 (slotRecordId at_ row) hnm
-    rwa [list] at h
-  have hincOk : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    hrec.2.2.2.2.2.2.2.2 inc (by simp)
+  have hrec := reads.1 (slotRecordId at_ row) hnm
+  have hincOk := hrec.incOk inc (by rw [list]; simp)
   obtain ⟨net, hnet, -, hep⟩ := hincOk
   have hshape : ShapeOk (entries inc.log) := hep.1
   have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
