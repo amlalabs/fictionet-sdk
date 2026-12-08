@@ -29,6 +29,10 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 fn made(bytes: usize, seed: u32) -> Host {
+    made_with_flight(bytes, seed, fictionet_layer_tcp::flight_runs_for(bytes))
+}
+
+fn made_with_flight(bytes: usize, seed: u32, flight_runs: usize) -> Host {
     let config = Config {
         connections: 1,
         receive_bytes: bytes,
@@ -45,7 +49,7 @@ fn made(bytes: usize, seed: u32) -> Host {
                 vec![0; need.send_bytes],
                 vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
-                vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(need.send_bytes)],
+                vec![Run::EMPTY; flight_runs],
             )
         })
         .collect();
@@ -123,8 +127,10 @@ fn pair(v6: bool, bytes: usize) -> (Host, Host) {
 }
 
 fn pair_with_timestamps(v6: bool, bytes: usize, timestamps: bool) -> (Host, Host) {
-    let mut a = made(bytes, 1000);
-    let mut b = made(bytes, 900_000);
+    open_pair(v6, made(bytes, 1000), made(bytes, 900_000), timestamps)
+}
+
+fn open_pair(v6: bool, mut a: Host, mut b: Host, timestamps: bool) -> (Host, Host) {
     b.rows[0]
         .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
@@ -923,12 +929,10 @@ fn path_retry_includes_the_fin_of_an_oversized_data_packet() {
     );
 }
 
-#[test]
-fn path_retry_can_repair_an_oversized_fin_without_data() {
-    let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
+fn send_fin_with_three_sack_blocks(a: &mut Host, b: &mut Host) -> u32 {
     let mut out = [0; 1600];
-    crate::common::row_send(&mut b, 0, &[5]).unwrap();
-    let (len, peer_net) = crate::common::pull(&mut b, &mut out, 2).unwrap();
+    crate::common::row_send(b, 0, &[5]).unwrap();
+    let (len, peer_net) = crate::common::pull(b, &mut out, 2).unwrap();
     let peer_seq = seq_of(&out[..len]);
     for gap in [10, 20, 30] {
         let segment =
@@ -938,16 +942,40 @@ fn path_retry_can_repair_an_oversized_fin_without_data() {
     assert_eq!(a.rows[0].early.len, 3);
 
     a.rows[0].close().unwrap();
-    let (len, _) = crate::common::pull(&mut a, &mut out, 3).unwrap();
+    let (len, _) = crate::common::pull(a, &mut out, 3).unwrap();
     let seq = seq_of(&out[..len]);
     assert_eq!((len, out[13]), (56, 0x11));
+    seq
+}
 
+#[test]
+fn path_retry_can_repair_an_oversized_fin_without_data() {
+    let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
+    let seq = send_fin_with_three_sack_blocks(&mut a, &mut b);
+    let mut out = [0; 1600];
     assert_eq!(
         crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
         Effect::Kept
     );
     let (len, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
     assert_eq!((seq_of(&out[..len]), len, out[13]), (seq, 48, 0x11));
+    assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
+}
+
+#[test]
+fn an_empty_flight_arena_keeps_fin_on_ordinary_retransmission_timing() {
+    let (mut a, mut b) = open_pair(
+        false,
+        made_with_flight(16384, 1000, 0),
+        made(16384, 900_000),
+        true,
+    );
+    let seq = send_fin_with_three_sack_blocks(&mut a, &mut b);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
+        Effect::Kept
+    );
+    let mut out = [0; 1600];
     assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
 }
 
