@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
+import TcpLayer.Lemmas.Timers.Tick.LogParts
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable
@@ -78,6 +79,72 @@ theorem handoff_floor_after
     have old := AcceptedHandoff.active_other_before mem run donorLog listenerLog others otherAfter nd nl active
     rw [otherAfter _ otherListener, others _ otherDonor] at chosen
     exact ⟨j, row, inc, old, rfl, rfl, id, chosen⟩
+
+/-- The paired row writes reuse the native terminal and passive-open slot
+facts. The records supply only the history clauses they own. -/
+theorem handoff_rows_body
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (rows : RowsInv mem laws config tcpKey host cs l)
+    (donorSlot : SlotSome mem host donor previous)
+    (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after lf
+      final.clock final.reports_owed final.advice_owed donor closed)
+    (recipientClauses : RowClauses laws config tcpKey prepared)
+    (recipientWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
+      lf (slotRecordId listener accepted) prepared)
+    (recipientPassive : prepared.opened = .Passive)
+    (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
+    {close receive : Tagged Msg} {afterDonor : Nat → List (Inc Msg)}
+    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
+    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
+    (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
+    (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
+    (recordFacts : ∀ n ∈ names (toHostLog lf), ∀ inc ∈ after n,
+      TcpLayerTopTimersTickFrameRe.IncFacts inc)
+    (closedFacts : ∀ n ∈ names (toHostLog lf), ∀ inc ∈ after n,
+      ¬ ActiveRowOwns mem laws final lf n inc →
+        TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n inc) :
+    RowsBody mem laws config tcpKey final after lf := by
+  refine
+    { count_ok := ?_
+      rows := ?_
+      reopen_no_syn_data := fun n named inc member => (recordFacts n named inc member).1
+      listen_start_clean := fun n named inc member => (recordFacts n named inc member).2.1
+      all_syns_ws := fun n named inc member => (recordFacts n named inc member).2.2
+      slot_wf := ?_
+      closed_inc_ended := closedFacts
+      unique_tcb := fun _ _ _ _ different a b fa fb =>
+        AcceptedHandoff.unique_tcb mem run rows donorSlot donorTuple listenerEnds different a b fa fb
+      reopen_saved_sync := ?_ }
+  · obtain ⟨count, readCount, bound⟩ := rows.count_ok
+    exact ⟨count, run.count.trans readCount, bound⟩
+  · intro i row slot
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩
+    · subst row
+      exact donorFacts.toRowClauses
+    · subst row
+      exact AcceptedHandoff.listener_clauses mem run recipientClauses
+    · exact rows.rows i row other
+  · intro i row slot
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨isDonor, eq⟩ | ⟨isListener, eq⟩ | ⟨nd, nl, _⟩
+    · subst i
+      subst row
+      exact donorFacts.slot_wf
+    · subst i
+      subst row
+      exact AcceptedHandoff.listener_slot_wf mem run recipientWf
+    · exact AcceptedHandoff.slot_wf_other mem run rows donorLog listenerLog donorRecords listenerRecords nd nl slot
+  · intro i row inc active inherited
+    rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨nd, nl, _⟩
+    · subst row
+      exact (active.2.1 run.donor_closed).elim
+    · subst row
+      obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ accepted run.listener_refresh
+      exact ⟨run.listener_state, by rw [shape]; exact recipientPassive,
+        Or.inl (by rw [shape]; exact issuance)⟩
+    · exact rows.reopen_saved_sync i row inc (AcceptedHandoff.active_other_before mem run donorLog
+        listenerLog donorRecords listenerRecords nd nl active) inherited
 
 /-- The two-event append gives no name and marks only the accepted listener
 incarnation as the recipient. Earlier recipients keep their evidence. -/
