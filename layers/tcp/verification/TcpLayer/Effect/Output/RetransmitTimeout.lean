@@ -610,7 +610,8 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
     obtain ⟨back, hback, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     by_cases goes : (synReceived c.incarnation.state && back) = true
     · simp only [goes, ↓reduceIte] at h
-      obtain ⟨hs, rfl⟩ := Bool.and_eq_true.mp goes
+      simp only [Bool.and_eq_true] at goes
+      obtain ⟨hs, rfl⟩ := goes
       exact .listen clear elapsed hR2 (synReceived_of hs) hback h
     · have notBack := Bool.eq_false_iff.mpr goes
       simp only [notBack, Bool.false_eq_true, ↓reduceIte] at h
@@ -675,8 +676,8 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
     simp only [bind_ok, uncurry_apply_pair]
     split
-    · refine (congrArg (Aeneas.Std.bind · _) (flag_of c.incarnation.state)).trans ?_
-      rw [bind_ok]
+    · refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
+      simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (Aeneas.Std.bind · _) stays).trans ?_
       simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte]
       exact (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mpr
