@@ -113,7 +113,7 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
   all_goals first
     | exact (hp (by decide)).elim
     | simp only [TcpLayerTopFrame.Part.Same, st, ends, now, agr, iss, max, fin, settings, repair,
-        probeAt, invAck, owner, Nat.le_refl]
+        probeAt, invAck, owner, Nat.le_refl, and_self]
 
 #print axioms goSlice_parts_same
 
