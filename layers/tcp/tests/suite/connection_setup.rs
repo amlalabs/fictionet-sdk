@@ -170,6 +170,123 @@ fn rto_three_seconds_after_lost_syn_ack_passive() {
     assert_eq!(n, 5, "text goes again at 3 s");
 }
 
+#[test]
+fn passive_duplicate_syn_resends_the_original_syn_ack_at_the_paced_interval() {
+    let mut listener = passive_b();
+    let syn = bytes_of(
+        &A_TO_B,
+        &Outgoing {
+            source_port: 10000,
+            destination_port: 80,
+            sequence: 7000,
+            acknowledgment: 0,
+            flags: F_SYN,
+            window: 65535,
+            urgent: 0,
+            options: Summary::absent(),
+        },
+        &[],
+    );
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0);
+    let original = drain(&mut listener, 0);
+    assert_eq!(original.len(), 1);
+    assert_eq!(original[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    let fields = original[0].0.fields;
+    assert!(listener.rows[0].incarnation.karn.active);
+
+    for now in [100, 599, 600] {
+        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, now);
+        let replies = drain(&mut listener, now);
+        assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+        assert!(!listener.rows[0].incarnation.karn.active);
+        if now == 599 {
+            assert!(replies.is_empty());
+        } else {
+            assert_eq!(replies.len(), 1);
+            assert_eq!(replies[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+            assert_eq!(replies[0].0.fields.sequence, fields.sequence);
+            assert_eq!(replies[0].0.fields.acknowledgment, fields.acknowledgment);
+        }
+    }
+
+    assert!(drain(&mut listener, 1000).is_empty());
+    assert!(drain(&mut listener, 1599).is_empty());
+    let timed_retry = drain(&mut listener, 1600);
+    assert_eq!(timed_retry.len(), 1);
+    assert_eq!(
+        timed_retry[0].0.fields.flags & (F_SYN | F_ACK),
+        F_SYN | F_ACK
+    );
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 2_200);
+    let pending = listener.rows[0].incarnation;
+    assert_eq!(pending.send.next, pending.send.iss);
+    assert!(!pending.ack_owed);
+    let completion = from_a(
+        fields.acknowledgment,
+        fields.sequence.wrapping_add(1),
+        F_ACK,
+        Summary::absent(),
+    );
+    let _ = listener.take(&A_TO_B, &completion, Syns::Taken, 2_200);
+    let established = listener.rows[0].incarnation;
+    assert_eq!(established.state, State::Established);
+    assert_eq!(established.send.una, established.send.max);
+    assert_eq!(established.send.next, established.send.max);
+    assert!(!established.ack_owed);
+    assert!(drain(&mut listener, 2_200).is_empty());
+}
+
+#[test]
+fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
+    let mut listener = passive_b();
+    let syn = from_a(7000, 0, F_SYN, Summary::absent());
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 1);
+    let first = drain(&mut listener, 1);
+    assert_eq!(first.len(), 1);
+    let first = first[0].0.fields;
+    assert_eq!(first.flags, F_SYN | F_ACK);
+
+    let retry = listener.rows[0].incarnation.retrans;
+    let cutoff = retry.retry_since + retry.r2_syn_ms;
+    let deadline = loop {
+        let due = listener.rows[0].incarnation.timers.retransmit;
+        if due >= cutoff {
+            break due;
+        }
+        let resent = drain(&mut listener, due);
+        assert_eq!(resent.len(), 1);
+        assert_eq!(resent[0].0.fields.sequence, first.sequence);
+        assert_eq!(resent[0].0.fields.flags, F_SYN | F_ACK);
+    };
+    assert!(cutoff + 500 < deadline);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, cutoff);
+    let pending = listener.rows[0].incarnation;
+    assert_eq!(pending.send.next, pending.send.iss);
+    assert!(pending.send.next < pending.send.max);
+    assert!(!pending.ack_owed);
+    assert!(drain(&mut listener, cutoff).is_empty());
+
+    let ordinary = from_a(6999, first.sequence, F_ACK, Summary::absent());
+    let _ = listener.take(&A_TO_B, &ordinary, Syns::Taken, cutoff + 500);
+    assert!(listener.rows[0].incarnation.ack_owed);
+    let out = drain(&mut listener, cutoff + 500);
+    assert_eq!(out.len(), 1);
+    let (ack, text) = &out[0];
+    assert_eq!((ack.fields.flags, *text), (F_ACK, 0));
+    assert_eq!(
+        ack.fields.sequence,
+        fictionet_layer_tcp::wire(pending.send.max)
+    );
+    assert_eq!(ack.fields.acknowledgment, first.acknowledgment);
+    let after = listener.rows[0].incarnation;
+    assert!(!after.ack_owed);
+    assert_eq!(after.send.next, pending.send.iss);
+    assert_eq!(after.timers.retransmit, deadline);
+    assert_eq!(after.state, State::SynReceived);
+    assert!(drain(&mut listener, deadline).is_empty());
+    assert_eq!(listener.rows[0].incarnation.state, State::Listen);
+}
+
 fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 70000];
     for _ in 0..1000 {

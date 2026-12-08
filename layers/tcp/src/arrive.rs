@@ -1146,6 +1146,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
     }
 
+    /// Handles a repeated passive SYN at IRS while the SYN,ACK timer runs.
+    const fn retry_passive_syn(
+        &mut self,
+        seg: &Seg,
+        lifted_seq: u64,
+        paws: bool,
+        unsent: bool,
+    ) -> bool {
+        if !paws
+            && (seg.flags & !(ECE | CWR)) == SYN
+            && seg.text == 0
+            && lifted_seq == self.incarnation.recv.irs
+            && matches!(self.incarnation.state, State::SynReceived)
+            && self.returns_to_listen()
+        {
+            if !unsent && !self.invalid_ack_paced(0) {
+                self.incarnation.send.next = self.incarnation.send.iss;
+                self.owes = true;
+            }
+            return true;
+        }
+        false
+    }
+
     /// General RFC 9293 section 3.10.7.4 arrival path with optional incoming
     /// SACK blocks (ingested inside `arrive_ack_with` only after RFC 5961,
     /// RFC 7323 PAWS, acceptability, and ACK range checks succeed) and IP CE
@@ -1189,6 +1213,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
                     & has(seg.flags, ACK)));
         if paws | (!is_acc & !zw_allow) {
+            if self.retry_passive_syn(seg, lifted_seq, paws, unsent) {
+                return Reply::None;
+            }
             // A SYN on a synchronized connection gets the challenge ACK
             // (RFC 5961 section 4.2), paced as the ACKs of the other
             // unacceptable segments (section 7; Linux `syn_challenge`, whose
