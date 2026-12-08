@@ -43,9 +43,8 @@ SYN,ACK's options when the run marked it `Arrived` (RFC 9293 section
   incarnation);
 * `outcome_unmarked`: every classifier outcome other than the marking one
   leaves the row unmarked: a dropped segment, a reset, a return to LISTEN and
-  the reset answer keep the awaited marker, a row reopened from TIME-WAIT
-  awaits no crossing (so it does not return to TIME-WAIT here), and a
-  processed segment has neither SYN nor RST.
+  the reset answer keep the awaited marker. A processed segment has neither
+  SYN nor RST.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -67,19 +66,19 @@ variable {B E : Type}
 of them), then `crossing_syn_ack` on its row. -/
 theorem arrive_open_with_awaited_run (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
-    (ends : conn.Ends) (ce : Bool) (now : U64)
+    (ce twOffers : Bool)
     (hsr : c.incarnation.state = .SynReceived)
     (pending : c.incarnation.send_cold.crossing = .Awaited) :
     ∃ (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool),
-      arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ends ce now =
+      arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ce twOffers =
         (do
           let (reply, row) ← arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce'
           let next ← arrive.Conn.crossing_syn_ack iR iM eR eM row sg
           ok (reply, next)) ∧
       (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
   obtain ⟨sack, len, mark, run, readMark⟩ :=
-    TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_run iR iM eR eM c decoded sg bytes ends
-      ce now hsr
+    TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_run iR iM eR eM c decoded sg bytes
+      ce twOffers hsr
   refine ⟨sack, len, mark, ?_, readMark⟩
   rw [run, pending]
 
@@ -108,8 +107,8 @@ theorem unmarked_final {c1 c' : conn.Conn B E} {sg : arrive.Seg}
 
 /-- The native fact: a run of `arrive_open_general_with` on a SYN-RECEIVED row
 not marked `Arrived`, of a segment with neither SYN nor RST, leaves the row
-unmarked. `crossing_syn_ack_arrived` runs only on the SYN check and on an
-unacceptable SYN,ACK, `restore_time_wait` only on an RST or a SYN. -/
+unmarked. `crossing_syn_ack_arrived` runs on the SYN check and on an
+unacceptable SYN,ACK. -/
 def GeneralKeepsAwaited : Prop :=
   ∀ {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -121,10 +120,8 @@ def GeneralKeepsAwaited : Prop :=
     arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sackLen ce = ok (reply, c1) →
     c1.incarnation.send_cold.crossing ≠ .Arrived
 
-/-- Every classifier outcome leaves an awaited row unmarked, given that a row
-reopened from TIME-WAIT awaits no crossing SYN,ACK (it is reopened by a bare
-SYN, `reopen_from_time_wait`, never through SYN-SENT) and
-`GeneralKeepsAwaited` for a processed segment. -/
+/-- Each ordinary classifier outcome leaves an awaited row unmarked.
+A processed segment uses the shared `GeneralKeepsAwaited` frame. -/
 theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {c c1 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {t : Nat} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
@@ -133,7 +130,6 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
     (hseg : SegRel sg arv.segment)
     (hsr : c.incarnation.state = .SynReceived)
     (pending : c.incarnation.send_cold.crossing = .Awaited)
-    (reopened : c.reopen.from_tw = true → c.incarnation.send_cold.crossing ≠ .Awaited)
     (keeps : GeneralKeepsAwaited)
     (hgen : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce = ok (reply, c1))
     (hO : Outcome iR iM eR eM rb key net c c1 a p rs t bts arv sg sack sack_len reply) :
@@ -143,11 +139,11 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
   | nonProc _ _ _ _ _ _ hrow =>
     rw [hrow.eq]
     exact awaitedNot
-  | reset _ _ _ _ _ _ hrow =>
+  | reset _ _ _ _ _ hrow _ =>
     obtain ⟨-, -, _, _, hc, -⟩ := hrow
     rw [hc]
     exact awaitedNot
-  | toListenPassive _ _ _ _ hrow =>
+  | toListenPassive _ _ _ hrow _ =>
     obtain ⟨_, -, -, hnr, hr⟩ := hrow
     cases hrst : arv.segment.header.flags.rst with
     | false =>
@@ -162,8 +158,6 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
       all_goals
         simp only [queued, ↓reduceIte]
         exact awaitedNot
-  | toListenRestore _ _ hreopen _ =>
-    exact absurd pending (reopened hreopen)
   | replyRst _ _ _ hrow =>
     rw [hrow]
     exact awaitedNot
