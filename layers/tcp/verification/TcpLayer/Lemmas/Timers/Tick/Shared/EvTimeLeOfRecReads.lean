@@ -304,15 +304,14 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
       Linked (prev.map Inc.toConn) (xs.map Inc.toConn) →
       IncReopens cfgOf secret tolPpm xs →
       (∀ d ∈ xs, d.Ok cfgOf secret tolPpm cfg) →
-      (∀ p, prev = some p → ∀ ev ∈ p.log, ∀ ta, ev.time = some ta → ta ≤ t) →
       (∀ d ∈ xs, ∀ ev ∈ d.own, ∀ ta, ev.time = some ta → ta ≤ t) →
       (∀ c1 rest1, xs = c1 :: rest1 → ∀ ev ∈ c1.carried, ∀ ta, ev.time = some ta → ta ≤ t) →
       ∀ d ∈ xs, ∀ ev ∈ d.log, ∀ ta, ev.time = some ta → ta ≤ t := by
     intro prev xs
     induction xs generalizing prev with
-    | nil => intro _ _ _ _ _ _ d hd; cases hd
+    | nil => intro _ _ _ _ _ d hd; cases hd
     | cons a rest ih =>
-      intro hlk_x hre_x hok_x hprev_le hown_x hcar_a
+      intro hlk_x hre_x hok_x hown_x hcar_a
       have ha_log : ∀ ev ∈ a.log, ∀ ta, ev.time = some ta → ta ≤ t := by
         intro ev hev ta hta
         rw [Conn.log, List.mem_append] at hev
@@ -335,11 +334,7 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
               have hc := hfol.2.2; rw [hst] at hc; rw [hc] at hev; cases hev
             | listen =>
               have hc := hfol.2.2; rw [hst] at hc; rw [hc] at hev
-              unfold listenCarried at hev
-              rw [List.mem_append] at hev
-              rcases hev with h1 | h2
-              · exact ha_log ev (List.mem_of_mem_take h1) ta hta
-              · exact ha_log ev (List.mem_of_mem_drop (List.mem_of_mem_filter h2)) ta hta
+              exact ha_log ev (Uniq.mem_listenCarried hev) ta hta
             | reopened =>
               have hc := hfol.2.2; rw [hst] at hc
               obtain ⟨x, y, m, hlast, ⟨_, hcb⟩⟩ := hc
@@ -372,25 +367,16 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
                 simp [Ev.time, Entry.time] at hta; exact hta.symm
               rw [hta_eq, ← hy_eq, hyt, hx_eq]
               exact ha_log (.entry (.received x m)) ha_mem x.t rfl
-            | resumed r =>
-              have hc := hfol.2.2; rw [hst] at hc
-              obtain ⟨b0, hprev_eq, hcb, _, _⟩ := hc
-              cases prev with
-              | none => cases hprev_eq
-              | some p0 =>
-                simp only [Option.map_some, Option.some.injEq] at hprev_eq
-                have hlog_eq : b0.log = p0.log := by rw [← hprev_eq]
-                rw [hcb, hlog_eq, resumeCarried, List.mem_append] at hev
-                rcases hev with hold | hsetting
-                · exact hprev_le p0 rfl ev (List.mem_of_mem_dropLast hold) ta hta
-                · exact ha_log ev (List.mem_append_right _ (List.mem_of_mem_filter hsetting)) ta hta
+            | resumed _ =>
+              have impossible := hfol.2.2
+              rw [hst] at impossible
+              exact impossible.elim
           exact ih (some a) (by simpa using hlk_x.2) hre_x.2
             (fun u hu => hok_x u (List.mem_cons_of_mem a hu))
-            (fun p hp => by cases hp; exact ha_log)
             (fun u hu => hown_x u (List.mem_cons_of_mem a hu))
             (fun c1 rest1 h => by cases h; exact hcar_b)
             d hrest
-  exact hstep none cs hlk hre hok (fun _ h => by cases h) hown_le
+  exact hstep none cs hlk hre hok hown_le
     (fun c1 rest1 h => by
       rw [hcs0] at h; cases h; intro ev hev; rw [hcar0] at hev; cases hev)
 

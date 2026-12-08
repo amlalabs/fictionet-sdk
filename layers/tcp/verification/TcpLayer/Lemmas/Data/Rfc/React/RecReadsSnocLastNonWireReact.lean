@@ -277,6 +277,7 @@ theorem recReads_snoc_last_nonWireReact {Secret : Type}
     simp only [List.length_map, List.map_append, List.map_singleton, List.flatten_append,
       List.flatten_singleton, List.length_append] at this
     exact this
+  let extended : Inc Message := { last with own := last.own ++ [.entry e] }
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨c0, rest, hcs, hf, hc⟩ := hfirst
     cases init with
@@ -289,8 +290,8 @@ theorem recReads_snoc_last_nonWireReact {Secret : Type}
       obtain ⟨rfl, rfl⟩ := hcs
       exact ⟨a, t ++ [{ last with own := last.own ++ [.entry e] }], rfl, hf, hc⟩
   · rw [List.map_append, List.map_singleton] at hlink ⊢
-    exact TcpLayerTopRecoverable.linked_congr_last last.toConn _ rfl rfl _ _ hlink
-  · exact TcpLayerTopRecoverable.pairsLinked_congr_last last _ rfl rfl (by simp) _ hpl
+    exact TcpLayerTopRecoverable.linked_congr_last last.toConn extended.toConn rfl rfl _ _ hlink
+  · exact TcpLayerTopRecoverable.pairsLinked_congr_last last extended rfl rfl (by simp [extended]) _ hpl
   · exact incReopens_snoc_last_react he hre
   · intro c hc hend
     rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)] at hc
