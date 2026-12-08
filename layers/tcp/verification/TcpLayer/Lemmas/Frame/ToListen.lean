@@ -427,7 +427,10 @@ theorem recReads_append_same {Secret : Type} {cfgOf : Secret → LocalConfig} {s
   have empty : subLog nm suffix = [] := by
     have appended := (TcpLayerTopHandshakeHostLog.subLog_append nm log suffix).symm.trans
       (sameLog.trans (List.append_nil (subLog nm log)).symm)
-    exact List.append_left_cancel appended
+    apply List.length_eq_zero_iff.mp
+    have lengths := congrArg List.length appended
+    simp only [List.length_append, List.length_nil] at lengths
+    omega
   have inPrefix : ∀ i tag, (log ++ suffix)[i]? = some (.conn nm tag) → i < log.length := by
     intro i tag got
     by_contra outside

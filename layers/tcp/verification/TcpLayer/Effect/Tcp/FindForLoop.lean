@@ -75,7 +75,12 @@ theorem Tcp.find_for_listener_loop_eq {M B E R O : Type}
   split
   · apply congrArg (fun next => Std.bind _ next)
     funext found
-    cases found <;> rfl
+    cases found with
+    | none => simp only [bind_ok]
+    | some row =>
+      apply congrArg (fun next => Std.bind (matches_peer row net sp dp) next)
+      funext kind
+      cases kind <;> rfl
   · rfl
 
 end TcpEffect
