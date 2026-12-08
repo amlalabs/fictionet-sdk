@@ -145,8 +145,7 @@ private theorem reopen_recvOk_old
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x_reop := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hrmi := hact.2.2.2
-  have htw_proto : timeWait inc.agreed inc.proto = true := by
-    have := hrmi.state_sync h4t; rw [htw] at this; exact this.1
+  obtain ⟨htw_proto, hpf_eq, hOld⟩ := time_wait_freshness_history hR hact htw
   have hph_sync : phase inc.agreed inc.proto = .synchronized := by
     have := hrmi.phase_eq; unfold rowPhase at this; rw [htw] at this; exact this
   have hsy_t : synced inc.agreed inc.proto = true := by
@@ -154,14 +153,6 @@ private theorem reopen_recvOk_old
   obtain ⟨rs, hrs, hrs_nxt, hrs_fin, -, -⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
   have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hact.2.2.1
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hrs_fd : rs.finDone = true := by
-    unfold timeWait at htw_proto
-    have hpf_s := (Bool.and_eq_true _ _ |>.mp htw_proto).2
-    unfold peerFinSeq at hpf_s; rw [hrs] at hpf_s
-    cases hfd : rs.finDone <;> simp [hfd] at hpf_s ⊢
-  have hpf_eq : peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) := by
-    have h1 := peerFinSeq_eq_rcvNxt_sub_one het0.2.2.2.2.1 hrs hrs_fd
-    rw [← hrs_nxt]; exact h1
   have eligible : reopenTwScope row seg = true :=
     outcome.elim (fun opened => (Bool.and_eq_true_iff.mp opened.1).1) And.left
   obtain ⟨_, hack, hrst, _, _, hisInit⟩ := reopenTwScope_flags_facts eligible hfl_eq
@@ -169,27 +160,6 @@ private theorem reopen_recvOk_old
       (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val) := by
     rw [tsValues_eq_filterMap, ← hrep.ts, hstmp_eq]
     cases decoded.options.timestamps <;> rfl
-  have hOld : tsOkNow inc.agreed inc.proto = true →
-      row.agreed.stamps = .On ∧ lastTsVal inc.agreed inc.proto =
-        some (UInt32.ofNat row.ts_recent.val) := by
-    intro hTs
-    have hAgreed : inc.agreed.tsOk = true := by
-      unfold tsOkNow at hTs
-      simp only [Bool.and_eq_true] at hTs
-      exact hTs.1.1.2
-    obtain ⟨_, _, _, hStamps, _, _⟩ := hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)
-    have hOn : row.agreed.stamps = .On := by
-      rw [hAgreed] at hStamps
-      cases h : row.agreed.stamps <;> simp [h] at hStamps ⊢
-    have hTsRead := hrmi.ts_sync h4t hOn
-    refine ⟨hOn, ?_⟩
-    unfold lastTsVal
-    cases hState : tsState inc.agreed inc.proto with
-    | none =>
-      have existsState := hTsRead.1 (by rw [htw]; intro h; cases h)
-      rw [hState] at existsState
-      cases existsState
-    | some state => exact congrArg some (hTsRead.2.2.2.2.2.2 state hState).1
   have hDecision : if rfc6191Honor row.settings.offer_timestamps inc.agreed inc.proto segSpec then
       action = .reopen ∨ noSendRoom (tsUsedWith row.settings.offer_timestamps segSpec) segSpec = true ∧
         action = .replyRst

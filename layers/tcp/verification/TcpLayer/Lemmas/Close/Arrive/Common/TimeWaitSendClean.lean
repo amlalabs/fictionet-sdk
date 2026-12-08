@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.ReceiveState
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -668,6 +669,56 @@ theorem timeWait_send_facts
     rw [hsnd.2.1, hsnd.2.2.1, huna_eq_max_val]; unfold le32; simp
   exact ⟨huna_eq_max, hnxt_eq_una, hbuf_eq0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
     hiss_lt_una, at', hfin_sent, hof_eq, hat_lt_una⟩
+
+/-- The live TIME-WAIT record supplies the peer FIN and the negotiated
+timestamp used to classify a fresh SYN. -/
+theorem time_wait_freshness_history
+    {M B R O S : Type} {mem : memory.Memory M B R O S} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M B R O S} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn B R} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws host cs l i row inc) (timeWait : row.state = .TimeWait) :
+    TcpProtoSpec.timeWait inc.agreed inc.proto = true ∧
+    peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) ∧
+    (tsOkNow inc.agreed inc.proto = true → row.agreed.stamps = .On ∧
+      lastTsVal inc.agreed inc.proto = some (UInt32.ofNat row.ts_recent.val)) := by
+  have four : HasFourTuple row.state := by rw [timeWait]; trivial
+  have sent : row.state ≠ .SynSent := by rw [timeWait]; nofun
+  have phaseReads := active.matched.state_sync four
+  rw [timeWait] at phaseReads
+  obtain ⟨phaseTimeWait, _⟩ := phaseReads
+  obtain ⟨recv, receive, receiveNext, _, _, _, _⟩ := active.matched.rcv_sync four sent
+  have finPresent : (peerFinSeq inc.agreed inc.proto).isSome = true := by
+    unfold TcpProtoSpec.timeWait at phaseTimeWait
+    exact (Bool.and_eq_true_iff.mp phaseTimeWait).2
+  have finConsumed : recv.finDone = true := by
+    unfold peerFinSeq at finPresent
+    rw [receive] at finPresent
+    cases recv.finDone <;> simp_all
+  have history := reads.1 (slotRecordId i row) active.in_names
+  obtain ⟨_, _, _, endpoint⟩ := history.incOk inc (List.mem_of_getLast? active.latest)
+  have fin := TcpLayerTopCloseArriveTwSpec.peerFinSeq_eq_next_sub_one
+    (fun _ member => endpoint.valid_trace.event_ok member) receive finConsumed
+  refine ⟨phaseTimeWait, receiveNext ▸ fin, ?_⟩
+  intro timestamps
+  have agreed : inc.agreed.tsOk = true := by
+    unfold tsOkNow at timestamps
+    simp only [Bool.and_eq_true] at timestamps
+    exact timestamps.1.1.2
+  obtain ⟨_, _, _, stamps, _, _⟩ := active.matched.agreed_sync four sent
+  have on : row.agreed.stamps = .On := by
+    rw [agreed] at stamps
+    cases h : row.agreed.stamps <;> simp [h] at stamps ⊢
+  obtain ⟨timestampExists, _, _, _, _, _, timestampFields⟩ := active.matched.ts_sync four on
+  refine ⟨on, ?_⟩
+  unfold lastTsVal
+  cases timestamp : tsState inc.agreed inc.proto with
+  | none =>
+    have exists := timestampExists sent
+    rw [timestamp] at exists
+    cases exists
+  | some value => exact congrArg some (timestampFields value timestamp).1
 
 theorem timeWait_send_clean
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

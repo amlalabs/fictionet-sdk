@@ -227,7 +227,7 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
   have notAwaited : arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
     rw [TcpEffect.crossing_awaited_read]
     cases state : c.incarnation.state <;> first | rfl | exact (hns state).elim
-  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ce twOffers fresh (by decide) notAwaited]
+  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ce twOffers fresh rfl notAwaited]
   simp only [Bool.false_eq_true, ↓reduceIte]
   have pairBind (run : Result (arrive.Reply × conn.Conn B E)) :
       (do let (reply, row) ← run; ok (reply, row)) = run := by

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffHost
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.HistoryFacts
@@ -23,6 +24,30 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {cs after : Nat → List (Inc Msg)} {l lf : List (CallsEv Msg)}
+
+/-- A handoff selected by the native row meets RFC 6191 for the exact
+incoming SYN and the selected listener's timestamp offer. -/
+theorem handoff_fresh_of_native
+    {inc : Inc Msg} {wire : Segment}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws host cs l donor previous inc)
+    (timeWait : previous.state = .TimeWait)
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (sequence : wire.header.seq = UInt32.ofNat seg.seq.val)
+    (flags : wire.header.flags = Flags.ofNat seg.flags.val)
+    (timestamps : wire.tsValues.head? = seg.stamps.map fun stamp =>
+      (UInt32.ofNat stamp.1.val, UInt32.ofNat stamp.2.val)) :
+    twSynMayReopen next.settings.offer_timestamps inc.agreed inc.proto wire = true := by
+  obtain ⟨timeWaitOnWire, peerFin, oldTimestamp⟩ :=
+    TcpLayerTopCloseArriveCommon.time_wait_freshness_history reads active timeWait
+  have chosen := run.donor_fresh
+  rw [TcpLayerTier1.may_hand_off_time_wait_eq] at chosen
+  obtain ⟨scope, fresh⟩ := Bool.and_eq_true_iff.mp (Result.ok_injective chosen)
+  obtain ⟨syn, noAck, noRst, _⟩ := TcpLayerTier1.timeWaitSynScope_flags scope
+  have honor := TcpLayerTier1.timeWaitSynFresh_honor previous seg next.settings.offer_timestamps
+    inc.agreed inc.proto wire rfl sequence peerFin timestamps oldTimestamp fresh
+  simp [twSynMayReopen, Segment.isInitialSyn, timeWaitOnWire, flags, syn, noAck, noRst, honor]
 
 theorem handoff_old_name
     {donorId listenerId : Nat} {close receive report : Tagged Msg}

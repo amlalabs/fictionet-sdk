@@ -97,7 +97,7 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
   have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg twOffers hne
   have crossed : arrive.Conn.crossing_awaited bR bM eR eM c = ok false :=
     (TcpEffect.crossing_awaited_read bR bM eR eM c).trans (congrArg ok quiet)
-  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded seg bytes ce twOffers fresh (by decide) crossed]
+  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded seg bytes ce twOffers fresh rfl crossed]
   have options :
       TcpEffect.withOptions c decoded seg ce =
         (((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
