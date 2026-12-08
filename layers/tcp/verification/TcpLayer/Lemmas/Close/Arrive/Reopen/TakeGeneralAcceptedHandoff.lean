@@ -4,6 +4,7 @@ import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 open Aeneas Aeneas.Std Result
@@ -142,7 +143,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   have keptListener : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row afterDonor.rows listener =
       ok (some next) := by
     dsimp only [afterDonor]
-    rw [readAfterDonor, if_neg distinct]
+    rw [readAfterDonor, ite_eq_right distinct]
     exact listenerRead
   obtain ⟨_, putListener, read, editListener⟩ := laws.read_row_mut afterDonor.rows listener
   rw [keptListener] at read
@@ -187,14 +188,14 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   · exact .taken routed view (by simpa only [TcpLayerTakeGeneral.handoffSlot] using room)
       (.live rfl editDonor ended)
       (.live editListener arrival (.synRecv _ rfl acceptedState refresh) fields (.none rfl))
-  · rw [finalRows, readAfterListener, if_neg (Ne.symm distinct)]
-    exact (readAfterDonor donor).trans (if_pos rfl)
-  · rw [finalRows, readAfterListener, if_pos rfl]
+  · rw [finalRows, readAfterListener, ite_eq_right (Ne.symm distinct)]
+    exact (readAfterDonor donor).trans (ite_eq_left rfl)
+  · rw [finalRows, readAfterListener, ite_eq_left rfl]
   · rw [finalRows, listenerCount]
     exact donorCount
   · intro other otherDonor otherListener
-    rw [finalRows, readAfterListener, if_neg otherListener]
-    exact (readAfterDonor other).trans (if_neg otherDonor)
+    rw [finalRows, readAfterListener, ite_eq_right otherListener]
+    exact (readAfterDonor other).trans (ite_eq_right otherDonor)
   · simp only [final, TcpLayerTakeGeneral.written]
     split <;> rfl
 
