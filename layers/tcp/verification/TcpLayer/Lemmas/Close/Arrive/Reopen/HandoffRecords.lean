@@ -119,7 +119,6 @@ theorem handoff_donor_inc_facts {inc : Inc Msg} (t : Nat)
   unfold nextStart
   rw [show (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).toConn.proto =
     inc.proto ++ [.closed t .handOff] from proto, List.getLast?_concat]
-  rfl
 
 /-- The final history adds exactly the reported donor and the accepted
 listener incarnations. Both earlier prefixes keep their record facts. -/
