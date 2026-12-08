@@ -33,14 +33,15 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TimerCloseKind)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ timerCloseEntries t kind)))
     (hcond : TimerCloseCond cfg a tr t kind) :
     let tr' := tr ++ timerCloseEntries t kind
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
@@ -1159,12 +1160,12 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           have hm := List.mem_of_getElem? hi
           simp only [es, timerCloseEntries, orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at hm
           rcases hm with h | h <;> cases h
-    · exact timestampOfferOk_append
+    · exact timestampOfferOkWith_append
         (fun e member => ⟨fun x m same => (hne_sent e member x m same).elim,
           hne_recv e member⟩) hTsOffer
     · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior (hne_recv e member))
-    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith handedOff net (cfgOf secret) a q reopened) hIsn.1
         (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior (hne_sent e member)), ?_⟩
       cases kind with
       | orphanExpired => exact hIsn.2.append_expiry hcond
