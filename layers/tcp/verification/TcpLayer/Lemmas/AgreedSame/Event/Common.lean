@@ -105,6 +105,7 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     simp only [owedStep, TcpLayerTopDataAgreedIndep.demandedReply_agreed_indep a a',
       settleOwed, entersEstablished, TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
       TcpLayerTopDataAgreedIndep.established_agreed_indep a a']
+    cases demandedReply a' q x <;> rfl
   | sent tx =>
     cases owed <;> simp only [owedStep, retryAckForm_agreed a a' prior]
   | _ => rfl
