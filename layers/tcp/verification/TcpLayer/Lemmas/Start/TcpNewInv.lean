@@ -185,7 +185,7 @@ theorem tcp_new_inv
               fun _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
               fun _ _ _ _ _ _ _ _ hi => by simp [toHostLog] at hi,
               fun _ hm => by simp [toHostLog, names] at hm,
-              .nil⟩
+              .nil, fun _ _ _ _ hi => by simp [toHostLog] at hi⟩
           · -- RowsInv
             refine
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩
@@ -217,7 +217,11 @@ theorem tcp_new_inv
                   have hst := (hrow_facts _ r1 _ hs1 rfl).state
                   rw [hst] at hft1; exact False.elim hft1
                 reopen_saved_sync := fun i row _ hact =>
-                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1 }
+                  absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1
+                handOffs_complete := TcpLayerTopFrameToListen.handOffsComplete_nil
+                handoff_recipient := fun i row _ active _ =>
+                  absurd (hrow_facts i row _ active.1 rfl).state active.2.1
+                handoff_isn_floor := fun _ _ _ _ _ _ _ _ _ close => by simp [toHostLog] at close }
           · -- NotBeforeInv
             refine
               { rto_floor := fun i row _ hact =>

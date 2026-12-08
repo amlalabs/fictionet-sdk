@@ -283,7 +283,7 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
     obtain ⟨-, refreshed, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
     have back := Library.ok_inj
       ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM y).symm.trans stays)
-    rw [back] at notBack
+    rw [← back] at notBack
     exact refreshed.trans ((TcpLayerTier1.close_row_fields iR iM eR eM _ _ closeRow).1.trans
       (by rw [notBack]; rfl))
 
@@ -1321,7 +1321,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       else ok challenge
     let resetState : conn.State :=
       if (match c.incarnation.state with | .SynReceived => true | _ => false) &&
-        (c.incarnation.opened == .Passive &&
+        ((match c.incarnation.opened with | .Passive => true | .Active => false) &&
           (match c.incarnation.send.fin with | .None => true | _ => false))
       then .Listen else .Closed
     let restart : Prop := c.incarnation.state = .TimeWait ∧
