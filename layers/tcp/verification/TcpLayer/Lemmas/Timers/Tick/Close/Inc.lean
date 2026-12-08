@@ -160,7 +160,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   have stamps := timestampOfferOkWith_append
     (fun e member => by
       rcases hE e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
-        exact ⟨fun _ _ impossible => nomatch impossible, fun _ _ impossible => nomatch impossible⟩)
+        constructor <;> intro _ _ impossible <;> cases impossible)
     before.timestampOfferOk
   have actual := (htr.replace_timestampOfferOk stamps).replace_isnClockDrivenOk
     (h₂ := hostHandedOff (toHostLog l) cs nm inc) (fun _ => htr.isnClockDrivenOk rfl)
