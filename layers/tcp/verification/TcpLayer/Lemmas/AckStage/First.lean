@@ -188,7 +188,6 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
   have kc := clear_limited_fk iR iM eR eM y cleared clearRun
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 : FK y x1 := by
     have kept := SampleKeeps.fk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
