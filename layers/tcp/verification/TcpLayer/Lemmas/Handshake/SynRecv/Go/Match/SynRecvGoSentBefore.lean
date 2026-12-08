@@ -268,7 +268,7 @@ theorem synRecv_go_owed_ne {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (E
   apply hne
   unfold settleOwed
   rw [h0]
-  split <;> rfl
+  split <;> simp
 
 #print axioms synRecv_go_owed_ne
 
