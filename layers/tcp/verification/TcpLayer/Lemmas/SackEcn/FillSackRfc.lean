@@ -374,16 +374,16 @@ private theorem take_text_ecn_eq
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (pos : U64) (w : Bool)
     (h : arrive.Conn.take_text iR iM eR eM c seg bytes pos = ok (w, c')) :
-    c'.incarnation.ecn = c.incarnation.ecn ∧ c'.reopen.from_tw = c.reopen.from_tw := by
+    c'.incarnation.ecn = c.incarnation.ecn := by
   unfold arrive.Conn.take_text at h
   split at h
   · obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
     have h1 := hold_early_ecn_eq iR iM eR eM c c1 _ _ _ _ hc1
-    rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨h1.1, by rw [h1.2]⟩
+    rw [← (Prod.mk.inj (ok_inj h)).2]; exact h1.1
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; exact ⟨rfl, rfl⟩
+    · rw [← (Prod.mk.inj (ok_inj h)).2]; rfl
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -392,14 +392,14 @@ private theorem take_text_ecn_eq
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      have h1 : c1.incarnation.ecn = c.incarnation.ecn ∧ c1.reopen.from_tw = c.reopen.from_tw := by
+      have h1 : c1.incarnation.ecn = c.incarnation.ecn := by
         split at hc1
         · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
           simp only [uncurry_apply_pair, lift, bind_ok] at hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; exact ⟨rfl, rfl⟩
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]; rfl
         · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
@@ -410,59 +410,57 @@ private theorem take_text_ecn_eq
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
-          have h3 : c3.incarnation.ecn = c2.incarnation.ecn ∧ c3.reopen.from_tw = c2.reopen.from_tw := by
+          have h3 : c3.incarnation.ecn = c2.incarnation.ecn := by
             split at hc3
-            · rw [← ok_inj hc3]; exact ⟨rfl, rfl⟩
-            · have hj := join_early_held_ecn_eq iR iM eR eM _ c3 hc3; exact hj
+            · rw [← ok_inj hc3]; rfl
+            · exact (join_early_held_ecn_eq iR iM eR eM _ c3 hc3).1
           rw [← (Prod.mk.inj (ok_inj hc1)).1]
-          exact ⟨h3.1.trans h2.1, h3.2.trans (by rw [h2.2])⟩
+          exact h3.trans h2.1
       obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
       have h2 := text_taken_ecn_eq iR iM eR eM _ c2 hc2
       rw [← (Prod.mk.inj (ok_inj h)).2]
-      exact ⟨h2.1.trans h1.1, (by rw [h2.2]; exact h1.2)⟩
+      exact h2.1.trans h1
 
-/-- Text processing preserves ECN on a row without a saved TIME-WAIT incarnation. -/
+/-- Text processing preserves ECN, including when its limit triggers a reset. -/
 theorem arrive_text_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (hno_tw : c.reopen.from_tw = false)
     (h : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn := by
   cases (TcpEffect.arrive_text_effect iR iM eR eM c seg bytes c').mp h with
   | @run _ _ _ _ c1 c2 c3 _ _ _ _ urgent text finStep limit =>
-  have h1 : c1.incarnation.ecn = c.incarnation.ecn ∧ c1.reopen = c.reopen := by
+  have h1 : c1.incarnation.ecn = c.incarnation.ecn := by
     cases urgent with
-    | noted _ _ _ note => exact note_urgent_ecn_eq iR iM eR eM _ c1 _ _ note
-    | kept => exact ⟨rfl, rfl⟩
-  have h2 : c2.incarnation.ecn = c1.incarnation.ecn ∧ c2.reopen.from_tw = c1.reopen.from_tw := by
+    | noted _ _ _ note => exact (note_urgent_ecn_eq iR iM eR eM _ c1 _ _ note).1
+    | kept => rfl
+  have h2 : c2.incarnation.ecn = c1.incarnation.ecn := by
     cases text with
     | taken _ _ _ _ take => exact take_text_ecn_eq iR iM eR eM c1 c2 _ _ _ _ take
-    | shut | atNext | away | ignored => exact ⟨rfl, rfl⟩
-  have h3 : c3.incarnation.ecn = c2.incarnation.ecn ∧ c3.reopen.from_tw = c2.reopen.from_tw := by
+    | shut | atNext | away | ignored => rfl
+  have h3 : c3.incarnation.ecn = c2.incarnation.ecn := by
     cases finStep with
-    | arrived _ _ _ arrive => exact arrive_fin_ecn_eq iR iM eR eM c2 c3 arrive
-    | acked | kept => exact ⟨rfl, rfl⟩
+    | arrived _ _ _ arrive => exact (arrive_fin_ecn_eq iR iM eR eM c2 c3 arrive).1
+    | acked | kept => rfl
     | held _ _ _ _ hold =>
       obtain ⟨_, _, _, _, rfl⟩ := TcpLayerTier1.hold_fin_frame iR iM eR eM _ _ _ hold
-      exact ⟨rfl, rfl⟩
-  have hftw : c3.reopen.from_tw = false := by rw [h3.2, h2.2, h1.2, hno_tw]
+      rfl
+  have kept := h3.trans (h2.trans h1)
   cases limit with
   | reset _ h =>
     cases (TcpLayerReset.reset_effect iR iM eR eM c3 c').mp h with
-    | timeWait _ fromTw => rw [hftw] at fromTw; cases fromTw
-    | listen _ _ _ _ listen refresh =>
+    | listen _ _ listen refresh =>
       obtain ⟨_, listened, -, run, shape, -⟩ :=
         TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM c3
       obtain rfl := Library.ok_inj (listen.symm.trans run)
       subst shape
       obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
-      exact h3.1.trans (h2.1.trans h1.1)
-    | close _ _ _ _ closeRow _ _ _ _ refresh =>
+      exact kept
+    | close _ _ closeRow _ _ _ _ refresh =>
       rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
       obtain rfl := Library.ok_inj closeRow
       obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
-      exact h3.1.trans (h2.1.trans h1.1)
-  | below => rw [h3.1, h2.1, h1.1]
+      exact kept
+  | below => exact kept
 
 end TcpLayerSackEcn

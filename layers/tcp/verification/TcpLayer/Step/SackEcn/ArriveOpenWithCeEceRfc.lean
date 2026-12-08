@@ -170,19 +170,18 @@ theorem arrive_open_with_ce_ece_rfc
     refine ⟨fun _ => ?_, fun noAck => ?_⟩
     swap
     · rw [noAck] at ackSet; cases ackSet
-    obtain ⟨c2, hc2, hc2_ecn, hc2_ftw⟩ := hack_go ackSet
+    obtain ⟨c2, hc2, hc2_ecn, _⟩ := hack_go ackSet
     rw [hc2] at ackWith
     obtain rfl := (Prod.mk.inj (ok_inj ackWith)).2
     match tail with
     | .run (row2 := row2) (row3 := row3) (row4 := row4) (row5 := row5) (heard := heard)
         (stamp := stamp) (mark := mark) (text := text) (owes := owes) .. =>
     have h3 := heard_ecn_eq iR iM eR eM _ _ _ heard
-    have h4 : row3.incarnation.agreed = row2.incarnation.agreed ∧ row3.reopen = row2.reopen := by
+    have h4 : row3.incarnation.agreed = row2.incarnation.agreed := by
       match stamp with
-      | .noted (note := note) .. => exact (note_timestamp_ecn_eq iR iM eR eM _ _ _ note).2
-      | .kept .. => exact ⟨rfl, rfl⟩
-    have on3 : row3.incarnation.agreed.ecn = .On := by rw [h4.1, h3.2.1, hc2_ecn]
-    have ftw3 : row3.reopen.from_tw = false := by rw [h4.2, h3.2.2, hc2_ftw]
+      | .noted (note := note) .. => exact (note_timestamp_ecn_eq iR iM eR eM _ _ _ note).2.1
+      | .kept .. => rfl
+    have on3 : row3.incarnation.agreed.ecn = .On := by rw [h4, h3.2.1, hc2_ecn]
     match mark with
     | .unmarked (skip := skip) .. =>
       rcases skip with off | off | off
@@ -191,7 +190,7 @@ theorem arrive_open_with_ce_ece_rfc
       · rw [on3] at off; cases off
     | .marked (refresh := refresh) .. =>
       obtain ⟨_, hm5⟩ := refresh_cold_mask_eq iR iM eR eM _ row4 refresh
-      have e6 := arrive_text_ecn_eq iR iM eR eM row4 row5 seg bytes (by rw [hm5]; exact ftw3) text
+      have e6 := arrive_text_ecn_eq iR iM eR eM row4 row5 seg bytes text
       have e7 : (TcpEffect.answerOutside r.acceptable row5).incarnation.ecn = row5.incarnation.ecn := by
         unfold TcpEffect.answerOutside
         split
