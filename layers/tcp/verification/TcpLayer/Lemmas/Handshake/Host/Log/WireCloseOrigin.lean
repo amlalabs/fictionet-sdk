@@ -239,15 +239,6 @@ theorem mem_names_of_subLog_ne_nil {M : Type} {nm : Nat} {l : List (HostEv M)}
   by_contra hnm
   exact h (subLog_eq_nil_of_not_mem_names hnm)
 
-theorem mem_names_of_conn_mem {M : Type} {nm : Nat} {x : Tagged M} {l : List (HostEv M)}
-    (h : HostEv.conn nm x ∈ l) : nm ∈ names l := by
-  induction l with
-  | nil => cases h
-  | cons e rest ih =>
-    rcases List.mem_cons.mp h with rfl | hr
-    · simp [names]
-    · cases e <;> simp [names, ih hr]
-
 theorem mem_names_of_getElem?_conn {M : Type} {nm : Nat} {x : Tagged M}
     {l : List (HostEv M)} {i : Nat} (h : l[i]? = some (.conn nm x)) : nm ∈ names l :=
   mem_names_of_conn_mem (List.mem_of_getElem? h)

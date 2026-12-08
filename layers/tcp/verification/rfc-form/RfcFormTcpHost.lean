@@ -424,6 +424,15 @@ def names : List (HostEv Message) → List Nat
   | .conn nm _ :: rest => nm :: names rest
   | _ :: rest => names rest
 
+theorem mem_names_of_conn_mem {nm : Nat} {x : Tagged Message} {l : List (HostEv Message)}
+    (h : HostEv.conn nm x ∈ l) : nm ∈ names l := by
+  induction l with
+  | nil => cases h
+  | cons e rest ih =>
+    rcases List.mem_cons.mp h with rfl | hr
+    · simp [names]
+    · cases e <;> simp [names, ih hr]
+
 /-- The events of the record `nm`. -/
 def subLog (nm : Nat) : List (HostEv Message) → List (Tagged Message)
   | [] => []

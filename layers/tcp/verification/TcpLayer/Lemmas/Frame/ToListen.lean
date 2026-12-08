@@ -249,4 +249,91 @@ theorem handOffsComplete_snoc_conn_ne {L : List (HostEv Message)} {nm : Nat} {x 
     obtain rfl := HostEv.conn.inj (List.mem_singleton.mp hmem) |>.2
     exact hno t)
 
+theorem handOffsOk_append_non_handoff {L M : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (hho : HandOffsOk L cs) (hcomp : HandOffsComplete L)
+    (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (hcur : ∀ i nm0 x0 t c evs, i + 1 < L.length → L[i]? = some (.conn nm0 x0) →
+      x0.ev = .entry (.wire (.closed t .handOff)) →
+      current (cs nm0) (subLog nm0 (L.take i)).length = some (c, evs) →
+      ∃ c' evs', current (cs' nm0) (subLog nm0 (L.take i)).length = some (c', evs') ∧
+        c'.pair = c.pair ∧ c'.agreed = c.agreed ∧ entries evs' = entries evs)
+    (hheld : ∀ i < L.length, held cs' (L.take i) = held cs (L.take i))
+    (hiss : ∀ i nm0 x0 t nm' y r m c evs, i + 1 < L.length →
+      L[i]? = some (.conn nm0 x0) → x0.ev = .entry (.wire (.closed t .handOff)) →
+      current (cs nm0) (subLog nm0 (L.take i)).length = some (c, evs) →
+      L[i + 1]? = some (.conn nm' y) → y.ev = .entry (.received r m) →
+      ∀ c', incAt (cs' nm') (subLog nm' (L.take (i + 1))).length = some c' →
+        ∀ iss, (sndState c'.agreed c'.proto).iss = some iss →
+          ReopenIsnOk c.agreed (proj (entries evs)) iss) :
+    HandOffsOk (L ++ M) cs' := by
+  intro i nm0 x0 t hi hev
+  by_cases hlt : i < L.length
+  · rw [List.getElem?_append_left hlt] at hi
+    have hi1 : i + 1 < L.length := hcomp i nm0 x0 t hi hev
+    obtain ⟨c, evs, hcur0, hlis0, hrest0⟩ := hho i nm0 x0 t hi hev
+    obtain ⟨nm', y, r, m, hne', hnext0, hyev, hypair, hrt, htw, hisn0⟩ := hrest0 hi1
+    obtain ⟨c', evs', hcur', hpair', hag', hevs'⟩ := hcur i nm0 x0 t c evs hi1 hi hev hcur0
+    refine ⟨c', evs', ?_, ?_, ?_⟩
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
+      exact hcur'
+    · rw [List.take_append_of_le_length (Nat.le_of_lt hlt), hheld i hlt]
+      obtain ⟨l, hl, hltak⟩ := hlis0
+      exact ⟨l, hl, by rwa [hpair']⟩
+    · intro _
+      refine ⟨nm', y, r, m, hne', ?_, hyev, by rwa [hpair'], hrt, ?_, ?_⟩
+      · rw [List.getElem?_append_left hi1]; exact hnext0
+      · rw [hag', show proj (entries evs') = proj (entries evs) by rw [hevs']]; exact htw
+      · intro c1 hinc1 iss hiss1
+        rw [List.take_append_of_le_length (Nat.le_of_lt hi1)] at hinc1
+        rw [hag', show proj (entries evs') = proj (entries evs) by rw [hevs']]
+        exact hiss i nm0 x0 t nm' y r m c evs hi1 hi hev hcur0 hnext0 hyev c1 hinc1 iss hiss1
+  · have hge : L.length ≤ i := Nat.le_of_not_lt hlt
+    rw [List.getElem?_append_right hge] at hi
+    exact absurd hev (hM nm0 x0 t (List.mem_of_getElem? hi))
+
+theorem handOffsOk_append_same {L M : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (hho : HandOffsOk L cs) (hcomp : HandOffsComplete L)
+    (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (hcs : ∀ n ∈ names L, cs' n = cs n)
+    (hheld : ∀ i < L.length, held cs' (L.take i) = held cs (L.take i)) :
+    HandOffsOk (L ++ M) cs' := by
+  refine handOffsOk_append_non_handoff hho hcomp hM ?_ hheld ?_
+  · intro i nm0 x0 t c evs _ hi _ hcur0
+    have hmem : nm0 ∈ names L := mem_names_of_conn_mem (List.mem_of_getElem? hi)
+    exact ⟨c, evs, by rwa [hcs nm0 hmem], rfl, rfl, rfl⟩
+  · intro i nm0 x0 t nm' y r m c evs hi1 hi hev hcur0 hnext hyev c' hinc' iss hiss'
+    have hmem' : nm' ∈ names L := mem_names_of_conn_mem (List.mem_of_getElem? hnext)
+    rw [hcs nm' hmem'] at hinc'
+    obtain ⟨c0, evs0, hcur0', -, hrest⟩ := hho i nm0 x0 t hi hev
+    rw [hcur0] at hcur0'
+    obtain ⟨rfl, rfl⟩ := Option.some.inj hcur0'
+    obtain ⟨nm1, _, _, _, _, hnext1, _, _, _, _, hisn⟩ := hrest hi1
+    have hnm1 : nm1 = nm' := by
+      rw [hnext] at hnext1
+      exact (HostEv.conn.inj (Option.some.inj hnext1.symm)).1
+    subst nm1
+    exact hisn c' hinc' iss hiss'
+
+theorem handOffsOk_snoc_nonConn {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {e : HostEv Message} (hho : HandOffsOk L cs) (hcomp : HandOffsComplete L)
+    (hne : ∀ nm x, e ≠ .conn nm x) :
+    HandOffsOk (L ++ [e]) cs :=
+  handOffsOk_append_same hho hcomp (fun nm x _ hm => absurd (List.mem_singleton.mp hm).symm (hne nm x))
+    (fun _ _ => rfl) (fun _ _ => rfl)
+
+theorem handOffsOk_snoc_fresh {log : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    {nm : Nat} {x : Tagged Message}
+    (hho : HandOffsOk log cs) (hcomp : HandOffsComplete log)
+    (hfresh : nm ∉ names log)
+    (hother : ∀ n, n ≠ nm → cs' n = cs n)
+    (hheld : ∀ k ≤ log.length, held cs' (log.take k) = held cs (log.take k))
+    (hno_ho : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff))) :
+    HandOffsOk (log ++ [.conn nm x]) cs' :=
+  handOffsOk_append_same hho hcomp
+    (fun _ _ t hmem => by
+      obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp hmem)).2
+      exact hno_ho t)
+    (fun n hn => hother n (fun he => hfresh (he ▸ hn)))
+    (fun i hi => hheld i (Nat.le_of_lt hi))
+
 end TcpLayerTopFrameToListen
