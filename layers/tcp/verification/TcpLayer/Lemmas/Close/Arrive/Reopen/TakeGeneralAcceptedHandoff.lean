@@ -2,6 +2,7 @@ import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Conn.EndTimeWait
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
@@ -9,6 +10,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -245,6 +247,58 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
 
 /-- The accepted handoff is the result of the original packet's native run,
 with its clock, decode and first lookup in their original order. -/
+/-- The native positive-room route uses the ordinary listener SYN receipt
+before installing the donor's sequence floor. -/
+theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
+    {host : Tcp M B E R O} {donor listener : Usize} {previous next : conn.Conn B E}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} (ce : Bool) (clock : U64)
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
+    (donorState : previous.state = .TimeWait)
+    (listenerRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next))
+    (listenerState : next.state = .Listen)
+    (routed : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 =
+      ok (.Ok (next.settings.offer_timestamps, some listener)))
+    (noRst : (seg.flags &&& arrive.RST) = 0#u8)
+    (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded)
+    (listenerWake : next.timers.wake = seq.FAR) (listenerClock : next.now.val ≤ clock.val) :
+    ∃ closed prepared accepted final, AcceptedHandoff mem host final donor listener net bytes decoded seg
+      ce clock previous next closed prepared accepted := by
+  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+  let nextNow : conn.Conn B E := { next with now := clock }
+  obtain ⟨ends, readEnds, _, _, _⟩ :=
+    TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
+  obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec host.key ends
+  obtain ⟨initial, initRun, state, generation, _⟩ :=
+    TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws) nextNow decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted seg ends clock
+  obtain ⟨_, _, _, _, _, _, _, stamps⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
+  have usableMss : decoded.options.mss.any (fun m => decide
+      (m.val + 20 ≤ TcpProtoSpec.synHdrSize
+        (next.settings.offer_timestamps && seg.stamps.isSome))) = false := by
+    rw [stamps, Option.isSome_map]
+    exact usable
+  have listenRun := TcpLayerTopHandshakeArriveListenSyn.listen_initial_syn_of_accept bR bM eR eM
+    offsetRun noRst noAck syn noFin initRun usableMss
+  have resetFree : Tcp.row_would_owe_reset mem host listener seg = ok false := by
+    rw [TcpLayerRowWouldOweReset.listen_eq mem listenerRead listenerState noRst, noAck]
+    simp
+  have room : Tcp.listen_syn_would_owe_reset mem host listener seg decoded.options.mss = ok false := by
+    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg decoded.options.mss
+      listenerRead listenerState, usableMss, Bool.and_false, Bool.false_and]
+  obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
+    listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
+    listenerWake listenerClock readEnds listenRun state generation
+  exact ⟨closed, _, accepted, final, run⟩
+
 theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R O}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
