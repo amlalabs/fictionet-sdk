@@ -85,7 +85,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
   set nm := slotRecordId at_ row with hnm_def
   have hclk := hrel.clock_inv
   have hq := hrel.host_queue
-  have hR' := endNext_hostReads H hR hclk
+  have hR' := endNext_hostReads H hR hRows.handOffs_complete hclk
   have hclk' := endNext_clock H hclk
   have hq' := endNext_queue H hRows hq
   have hreop' := endNext_reopClean H hRows
