@@ -142,18 +142,18 @@ private theorem observed_of_positions {cs : Nat → List (Inc Msg)} {source targ
     {nm prior : Nat} {c : Inc Msg} (positions : HandOffPositions cs source target)
     (observed : hostHandedOffAtOffset source cs nm prior c = true) :
     hostHandedOffAtOffset target cs nm prior c = true := by
-  obtain ⟨i, old, x, t, c0, evs, y, r, m, k, different, hasNext, atClose, closes, active,
-    listener, atReceive, receives, yPair, cPair, time, process, eligible, offset, ownBound,
-    ownEvent, preEvs, preActive, preEnded, prePhase, preListens⟩ := hostHandedOffAtOffset_eq_true_iff.mp observed
-  obtain ⟨j, frame⟩ := positions i old x t atClose closes
-  rw [frame.sourceLog old] at active
-  rw [frame.listener c0.pair] at listener
-  rw [frame.recipientLog nm] at offset
-  exact hostHandedOffAtOffset_eq_true_iff.mpr
-    ⟨j, old, x, t, c0, evs, y, r, m, k, different, frame.hasNext.mp hasNext,
-      frame.close.symm.trans atClose, closes, active, listener, frame.received.symm.trans atReceive,
-      receives, yPair, cPair, time, process, eligible, offset, ownBound, ownEvent, preEvs,
-      preActive, preEnded, prePhase, preListens⟩
+  obtain ⟨receipt⟩ := hostHandedOffAtOffset_receipt.mp observed
+  obtain ⟨j, frame⟩ := positions receipt.index receipt.previousName receipt.close receipt.time
+    receipt.atClose receipt.closes
+  exact hostHandedOffAtOffset_receipt.mpr ⟨{
+    receipt with
+    index := j
+    hasRecipient := frame.hasNext.mp receipt.hasRecipient
+    atClose := frame.close.symm.trans receipt.atClose
+    previousCurrent := by rw [← frame.sourceLog receipt.previousName]; exact receipt.previousCurrent
+    selects := by rw [← frame.listener receipt.previous.pair]; exact receipt.selects
+    atRecipient := frame.received.symm.trans receipt.atRecipient
+    offset := by rw [← frame.recipientLog nm]; exact receipt.offset }⟩
 
 theorem hostHandedOff_insert_non_conn (pre post : List (HostEv Msg)) (cs : Nat → List (Inc Msg))
     (he : HostEv Msg) (hnc : ∀ nm x, he ≠ .conn nm x) (complete : HandOffsComplete pre) (nm : Nat) :

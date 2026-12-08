@@ -88,6 +88,25 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
     rw [← List.append_assoc, Uniq.startPrefix_snoc _ _ _ (by
       simpa only [List.append_assoc] using pastStart (tail ++ [event])), ih]
 
+private theorem hostHandedOff_listen_prefix {M : Type} {log : List (HostEv M)}
+    {cs : Nat → List (Inc M)} {nm : Nat} {c : Inc M}
+    (handed : hostHandedOff log cs nm c = true) :
+    ∃ k r m, c.own[k]? = some (.entry (.received r m)) ∧
+      r.seg.isInitialSyn = true ∧ r.d.action = .process ∧
+      let pre := c.carried ++ c.own.take k
+      ended (proj (entries pre)) = false ∧
+        phase c.agreed (proj (entries pre)) = .start ∧ listens pre = true := by
+  obtain ⟨nonempty, every⟩ := hostHandedOff_eq_true_iff.mp handed
+  obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil (incPriorLens (cs nm) c) nonempty
+  obtain ⟨receipt⟩ := hostHandedOffAtOffset_receipt.mp (every prior member)
+  have currentEq := (current_incPriorLens member receipt.ownBound).symm.trans receipt.listenerCurrent
+  have history : receipt.listenLog = c.carried ++ c.own.take receipt.ownIndex :=
+    (Prod.mk.inj (Option.some.inj currentEq)).2.symm
+  refine ⟨receipt.ownIndex, receipt.syn, receipt.more,
+    receipt.ownEvent.trans (congrArg some receipt.receives), receipt.initialSyn, receipt.processes, ?_⟩
+  rw [← history]
+  exact ⟨receipt.listenerLive, receipt.listenerStart, receipt.listenerPassivelyOpen⟩
+
 /-- A completed host handoff preserves the recipient's actual LISTEN history
 up to the accepted SYN. -/
 theorem handoff_startPrefix {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}

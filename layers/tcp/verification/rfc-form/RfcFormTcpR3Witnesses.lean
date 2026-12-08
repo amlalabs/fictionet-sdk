@@ -2825,21 +2825,39 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
       simp [cs, hoClampCs, current, inc, hoNewInc, hoListenerEvs]
     simpa only [inc, hpre0] using hcur2
   have hho_true : hostHandedOff log cs 0 inc = true := by
-    rw [hostHandedOff_singleton_iff log cs 0 inc rfl, hostHandedOffAtOffset_eq_true_iff]
-    refine ⟨9, 1, ⟨some p1, none, .entry (.wire (.closed 60 .handOff))⟩, 60, wrapTwInc,
-      wrapTwPreEntries.map Ev.entry, ⟨some p1, none, .entry (.received rx recvMore1)⟩,
-      rx, recvMore1, 2, by decide, ?_, ?_, rfl, hcur_tw, hml, ?_, rfl, rfl, rfl, rfl, rfl, ?_,
-      ?_, ?_, ?_, ?_⟩
-    · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
-    · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
-    · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
-    · rw [entries_map_entry]; exact hmay
-    · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, subLog]
-    · decide
-    · rfl
-    · refine ⟨[(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))],
-        hcur_new, by decide, by change phase _ [] = .start; exact phase_nil _,
-        by simp [listens, evOpenPassiveTag, entries, lastCall]⟩
+    rw [hostHandedOff_singleton_iff log cs 0 inc rfl, hostHandedOffAtOffset_receipt]
+    exact ⟨{
+      index := 9
+      previousName := 1
+      close := ⟨some p1, none, .entry (.wire (.closed 60 .handOff))⟩
+      time := 60
+      previous := wrapTwInc
+      previousLog := wrapTwPreEntries.map Ev.entry
+      recipient := ⟨some p1, none, .entry (.received rx recvMore1)⟩
+      syn := rx
+      more := recvMore1
+      ownIndex := 2
+      different := by decide
+      hasRecipient := by simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
+      atClose := by simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
+      closes := rfl
+      previousCurrent := hcur_tw
+      selects := hml
+      atRecipient := by simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
+      receives := rfl
+      recipientPair := rfl
+      connectionPair := rfl
+      sameTime := rfl
+      processes := rfl
+      eligible := by rw [entries_map_entry]; exact hmay
+      offset := by simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, subLog]
+      ownBound := by decide
+      ownEvent := rfl
+      listenLog := [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))]
+      listenerCurrent := hcur_new
+      listenerLive := by decide
+      listenerStart := by change phase _ [] = .start; exact phase_nil _
+      listenerPassivelyOpen := by simp [listens, evOpenPassiveTag, entries, lastCall] }⟩
   have hhandoffs : HandOffsOk log cs := by
     intro j nm x t hj hev
     have hlt : j < 12 := by
@@ -2890,10 +2908,10 @@ private theorem ord_hostHandedOff_false (rx : Rx) (iss : UInt32) :
   apply Bool.eq_false_iff.mpr
   intro h
   rw [hostHandedOff_singleton_iff (ordLog rx iss) (ordCs rx iss) 0 (hoNewInc rx iss) rfl,
-    hostHandedOffAtOffset_eq_true_iff] at h
-  obtain ⟨i, nm, x, _, _, _, _, _, _, _, other, _, atEvent, -⟩ := h
-  obtain ⟨entry, _, tagged⟩ := List.mem_map.mp (List.mem_of_getElem? atEvent)
-  exact other (HostEv.conn.inj tagged).1.symm
+    hostHandedOffAtOffset_receipt] at h
+  obtain ⟨receipt⟩ := h
+  obtain ⟨entry, _, tagged⟩ := List.mem_map.mp (List.mem_of_getElem? receipt.atClose)
+  exact receipt.different (HostEv.conn.inj tagged).1.symm
 
 /-- **Witness 2 (Ordinary passive open: clock-key formula still binds).**
 Without a hand-off, `hostHandedOff = false`: the clock-formula ISS (`(0xFFFFFFFF : UInt32)`
@@ -3013,8 +3031,13 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h1 : hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
-    obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, -⟩ := h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_receipt] at h
+    obtain ⟨receipt⟩ := h
+    have hi := receipt.atClose
+    have hx := receipt.closes
+    have hilt := receipt.hasRecipient
+    generalize receipt.close = x at hi hx
+    generalize receipt.index = i at hi hilt
     match i with
     | 0 | 1 =>
       simp [incompLog, wrapTwInc, wrapTwPreEntries, evOpenPassiveTag] at hi
@@ -3029,8 +3052,16 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h2 : hostHandedOff misPairLog (hoClampCs (hoSynAt 60) (1 : UInt32)) 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
-    obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, htwc, _, hi1, _, hy_p, hc_p, -⟩ := h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_receipt] at h
+    obtain ⟨receipt⟩ := h
+    have hi := receipt.atClose
+    have hx := receipt.closes
+    have hi1 := receipt.atRecipient
+    have hy_p := receipt.recipientPair
+    have hc_p := receipt.connectionPair
+    generalize receipt.close = x at hi hx
+    generalize receipt.recipient = y at hi1 hy_p
+    generalize receipt.index = i at hi hi1
     match i with
     | 0 | 1 =>
       simp [misPairLog, wrapTwInc, wrapTwPreEntries, evOpenPassiveTag] at hi
@@ -3050,8 +3081,18 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       (hoNewInc (hoSynAt 61) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
-    obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, _, _, hi1, hy, -, -, hrt, -⟩ := h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_receipt] at h
+    obtain ⟨receipt⟩ := h
+    have hi := receipt.atClose
+    have hx := receipt.closes
+    have hi1 := receipt.atRecipient
+    have hy := receipt.receives
+    have hrt := receipt.sameTime
+    generalize receipt.close = x at hi hx
+    generalize receipt.recipient = y at hi1 hy
+    generalize receipt.time = t at hx hrt
+    generalize receipt.syn = r at hy hrt
+    generalize receipt.index = i at hi hi1
     match i with
     | 0 | 1 =>
       simp [hoClampLog, wrapTwInc, wrapTwPreEntries, evOpenPassiveTag] at hi
@@ -3083,8 +3124,13 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     unfold hostHandedOff at h
     rw [hpr_later] at h
     simp at h
-    rw [hostHandedOffAtOffset_eq_true_iff] at h
-    obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, _, _, hi1, hy, _, _, _, _, _, hlen, hk, hget, -⟩ := h
+    rw [hostHandedOffAtOffset_receipt] at h
+    obtain ⟨receipt⟩ := h
+    have hi := receipt.atClose
+    have hx := receipt.closes
+    have hlen := receipt.offset
+    generalize receipt.close = x at hi hx
+    generalize receipt.index = i at hi hlen
     match i with
     | 0 | 1 =>
       simp [scopedLog, wrapTwInc, wrapTwPreEntries, evOpenPassiveTag] at hi
@@ -3117,8 +3163,17 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h6 : hostHandedOff nextRecvLog nextRecvCs 0 nextRecvInc = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
-    obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, _, _, hi1, hy, _, _, _, _, _, hlen, hk, hget, preEvs, hcur, _, hph, -⟩ := h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_receipt] at h
+    obtain ⟨receipt⟩ := h
+    have hi := receipt.atClose
+    have hx := receipt.closes
+    have hlen := receipt.offset
+    have hcur := receipt.listenerCurrent
+    have hph := receipt.listenerStart
+    generalize receipt.close = x at hi hx
+    generalize receipt.ownIndex = k at hlen hcur
+    generalize receipt.listenLog = preEvs at hcur hph
+    generalize receipt.index = i at hi hlen
     match i with
     | 0 | 1 | 2 | 3 =>
       simp [nextRecvLog, wrapTwInc, wrapTwPreEntries, evOpenPassiveTag] at hi

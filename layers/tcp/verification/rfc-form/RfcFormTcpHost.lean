@@ -617,36 +617,60 @@ noncomputable def hostStaleOffer (log : List (HostEv Message))
   (incPriorLens (cs nm) c).map fun prior =>
     hostOfferAtOffset log cs nm prior c entryIdx
 
-/-- For an incarnation `c` of record `nm` beginning at own-event offset `prior`,
-whether `log` contains a completed `HandOffsOk` pair whose qualifying SYN
-selected that listener and directly opened that exact incarnation in LISTEN
-(`phase = .start`, `listens = true`) at `prior + k`. -/
+/-- The two adjacent host events and the exact listener prefix for a completed handoff. -/
+structure HostHandoffAtOffset (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
+    (nm prior : Nat) (c : Inc Message) where
+  index : Nat
+  previousName : Nat
+  close : Tagged Message
+  time : Nat
+  previous : Inc Message
+  previousLog : List (Ev Message)
+  recipient : Tagged Message
+  syn : Rx
+  more : RecvMore
+  ownIndex : Nat
+  different : previousName ≠ nm
+  hasRecipient : index + 1 < log.length
+  atClose : log[index]? = some (.conn previousName close)
+  closes : close.ev = .entry (.wire (.closed time .handOff))
+  previousCurrent :
+    current (cs previousName) (subLog previousName (log.take index)).length = some (previous, previousLog)
+  selects : firstMatchingListener cs (log.take index) previous.pair = some nm
+  atRecipient : log[index + 1]? = some (.conn nm recipient)
+  receives : recipient.ev = .entry (.received syn more)
+  recipientPair : recipient.pair = some previous.pair
+  connectionPair : c.pair = previous.pair
+  sameTime : syn.t = time
+  processes : syn.d.action = .process
+  eligible : twSynMayReopen syn.d.timestampOffer previous.agreed (proj (entries previousLog)) syn.seg = true
+  offset : (subLog nm (log.take (index + 1))).length = prior + ownIndex
+  ownBound : ownIndex < c.own.length
+  ownEvent : c.own[ownIndex]? = some recipient.ev
+  listenLog : List (Ev Message)
+  listenerCurrent : current (cs nm) (prior + ownIndex) = some (c, listenLog)
+  listenerLive : ended (proj (entries listenLog)) = false
+  listenerStart : phase c.agreed (proj (entries listenLog)) = .start
+  listenerPassivelyOpen : listens listenLog = true
+
+/-- A completed handoff opens the recipient incarnation at this own-event offset. -/
 noncomputable def hostHandedOffAtOffset (log : List (HostEv Message))
     (cs : Nat → List (Inc Message)) (nm prior : Nat) (c : Inc Message) : Bool :=
   haveI := Classical.propDecidable
-  decide <|
-    ∃ i twNm x t twC twEvs y r m k,
-      twNm ≠ nm ∧
-      i + 1 < log.length ∧
-      log[i]? = some (.conn twNm x) ∧
-      x.ev = .entry (.wire (.closed t .handOff)) ∧
-      current (cs twNm) (subLog twNm (log.take i)).length = some (twC, twEvs) ∧
-      firstMatchingListener cs (log.take i) twC.pair = some nm ∧
-      log[i + 1]? = some (.conn nm y) ∧
-      y.ev = .entry (.received r m) ∧
-      y.pair = some twC.pair ∧
-      c.pair = twC.pair ∧
-      r.t = t ∧
-      r.d.action = .process ∧
-      twSynMayReopen r.d.timestampOffer twC.agreed (proj (entries twEvs)) r.seg = true ∧
-      (subLog nm (log.take (i + 1))).length = prior + k ∧
-      k < c.own.length ∧
-      c.own[k]? = some y.ev ∧
-      ∃ preEvs,
-        current (cs nm) (prior + k) = some (c, preEvs) ∧
-        ended (proj (entries preEvs)) = false ∧
-        phase c.agreed (proj (entries preEvs)) = .start ∧
-        listens preEvs = true
+  decide (Nonempty (HostHandoffAtOffset log cs nm prior c))
+
+theorem hostHandedOffAtOffset_receipt {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message} :
+    hostHandedOffAtOffset log cs nm prior c = true ↔ Nonempty (HostHandoffAtOffset log cs nm prior c) := by
+  simp only [hostHandedOffAtOffset, decide_eq_true_eq]
+
+theorem HostHandoffAtOffset.initialSyn {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message}
+    (receipt : HostHandoffAtOffset log cs nm prior c) : receipt.syn.seg.isInitialSyn = true := by
+  have eligible := receipt.eligible
+  simp only [twSynMayReopen, Bool.and_eq_true] at eligible
+  obtain ⟨⟨⟨_, initial⟩, _⟩, _⟩ := eligible
+  exact initial
 
 /-- Host-supplied TIME-WAIT hand-off observation for incarnation `c` of record `nm`.
 Every occurrence of `c` in `cs nm` (at least one) must be opened by a completed
@@ -2427,34 +2451,6 @@ private theorem incPriorLens_ne_nil_of_mem {xs : List (Inc Message)} {c : Inc Me
   rw [hemp] at hp_in
   cases hp_in
 
-theorem hostHandedOffAtOffset_eq_true_iff {log : List (HostEv Message)}
-    {cs : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message} :
-    hostHandedOffAtOffset log cs nm prior c = true ↔
-      ∃ i twNm x t twC twEvs y r m k,
-        twNm ≠ nm ∧
-        i + 1 < log.length ∧
-        log[i]? = some (.conn twNm x) ∧
-        x.ev = .entry (.wire (.closed t .handOff)) ∧
-        current (cs twNm) (subLog twNm (log.take i)).length = some (twC, twEvs) ∧
-        firstMatchingListener cs (log.take i) twC.pair = some nm ∧
-        log[i + 1]? = some (.conn nm y) ∧
-        y.ev = .entry (.received r m) ∧
-        y.pair = some twC.pair ∧
-        c.pair = twC.pair ∧
-        r.t = t ∧
-        r.d.action = .process ∧
-        twSynMayReopen r.d.timestampOffer twC.agreed (proj (entries twEvs)) r.seg = true ∧
-        (subLog nm (log.take (i + 1))).length = prior + k ∧
-        k < c.own.length ∧
-        c.own[k]? = some y.ev ∧
-        ∃ preEvs,
-          current (cs nm) (prior + k) = some (c, preEvs) ∧
-          ended (proj (entries preEvs)) = false ∧
-          phase c.agreed (proj (entries preEvs)) = .start ∧
-          listens preEvs = true := by
-  unfold hostHandedOffAtOffset
-  simp only [decide_eq_true_eq]
-
 theorem hostHandedOff_eq_true_iff {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat} {c : Inc Message} :
     hostHandedOff log cs nm c = true ↔
@@ -2463,37 +2459,16 @@ theorem hostHandedOff_eq_true_iff {log : List (HostEv Message)}
   unfold hostHandedOff
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true]
 
-/-- The recipient was listening immediately before the SYN that opened
-this incarnation. The prefix is taken from the recipient's own history. -/
-theorem hostHandedOff_listen_prefix {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    {nm : Nat} {c : Inc Message} (handed : hostHandedOff log cs nm c = true) :
-    ∃ k r m, c.own[k]? = some (.entry (.received r m)) ∧
-      r.seg.isInitialSyn = true ∧ r.d.action = .process ∧
-      let pre := c.carried ++ c.own.take k
-      ended (proj (entries pre)) = false ∧
-        phase c.agreed (proj (entries pre)) = .start ∧ listens pre = true := by
-  obtain ⟨nonempty, every⟩ := hostHandedOff_eq_true_iff.mp handed
-  obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil (incPriorLens (cs nm) c) nonempty
-  obtain ⟨_, _, _, _, _, _, y, r, m, k, _, _, _, _, _, _, _, receives, _, _, _, process, eligible, _,
-    within, own, pre, before, active, starting, listening⟩ :=
-    hostHandedOffAtOffset_eq_true_iff.mp (every prior member)
-  rw [current_incPriorLens member within, Option.some.injEq, Prod.mk.injEq] at before
-  obtain ⟨_, rfl⟩ := before
-  have syn : r.seg.isInitialSyn = true := by
-    unfold twSynMayReopen at eligible
-    simp only [Bool.and_eq_true] at eligible
-    exact eligible.1.1.2
-  exact ⟨k, r, m, own.trans (congrArg some receives), syn, process, active, starting, listening⟩
-
 theorem hostHandedOffAtOffset_of_own_nil {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message}
     (hown : c.own = []) :
     hostHandedOffAtOffset log cs nm prior c = false := by
   cases h : hostHandedOffAtOffset log cs nm prior c
   · rfl
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hk, -⟩ :=
-      hostHandedOffAtOffset_eq_true_iff.mp h
-    rw [hown] at hk; cases hk
+  · obtain ⟨receipt⟩ := hostHandedOffAtOffset_receipt.mp h
+    have bound := receipt.ownBound
+    rw [hown] at bound
+    cases bound
 
 theorem hostHandedOff_of_own_nil {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat} {c : Inc Message}
@@ -2513,14 +2488,14 @@ theorem hostHandedOff_one_record_false {nm : Nat} {tl : List (Tagged Message)}
   · exfalso
     obtain ⟨hne, hall⟩ := hostHandedOff_eq_true_iff.mp h
     obtain ⟨prior, hpr⟩ := List.exists_mem_of_ne_nil _ hne
-    obtain ⟨i, twNm, x, _, _, _, _, _, _, _, hne_tw, _, hi, -⟩ :=
-      hostHandedOffAtOffset_eq_true_iff.mp (hall prior hpr)
-    rw [List.getElem?_map] at hi
-    cases htl : tl[i]? with
-    | none => rw [htl] at hi; simp at hi
+    obtain ⟨receipt⟩ := hostHandedOffAtOffset_receipt.mp (hall prior hpr)
+    have atClose := receipt.atClose
+    rw [List.getElem?_map] at atClose
+    cases read : tl[receipt.index]? with
+    | none => rw [read] at atClose; simp at atClose
     | some y =>
-      rw [htl, Option.map_some, Option.some.injEq] at hi
-      exact hne_tw (HostEv.conn.inj hi).1.symm
+      rw [read, Option.map_some, Option.some.injEq] at atClose
+      exact receipt.different (HostEv.conn.inj atClose).1.symm
 
 private theorem hostHandedOffAtOffset_congr_step {log₁ log₂ : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {nm prior : Nat} {c₁ c₂ : Inc Message}
@@ -2553,41 +2528,62 @@ private theorem hostHandedOffAtOffset_congr_step {log₁ log₂ : List (HostEv M
       (current (cs₂ nm) (prior + k)).map (fun p => (p.1 = c₂, entries p.2)))
     (h1 : hostHandedOffAtOffset log₁ cs₁ nm prior c₁ = true) :
     hostHandedOffAtOffset log₂ cs₂ nm prior c₂ = true := by
-  obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hi1, hi, hx, hcur, hfl, hi1_ev,
-    hyev, hypair, hcpair, hrt, hproc, hts_reop, hsub_eq, hk_lt, hk_ev, preEvs,
-    hcur_nm, hend_pre, hph_pre, hlist_pre⟩ := hostHandedOffAtOffset_eq_true_iff.mp h1
-  obtain ⟨hi2, hk_lt2⟩ := hno_extra i twNm x t y k hne hi1 hi hx hi1_ev hsub_eq hk_lt
-  obtain ⟨hli, hli1, htk_i, htk_i1⟩ := hlog i hi1 hi2
-  have hi2_ev : log₂[i]? = some (.conn twNm x) := hli.symm.trans hi
-  rw [hli1] at hi1_ev; rw [htk_i] at hcur hfl; rw [htk_i1] at hsub_eq
-  have htw_eq := htw_cur i twNm x t hi1 hi2 hi hi2_ev hx
-  rw [hcur] at htw_eq
-  cases hc2 : current (cs₂ twNm) (subLog twNm (log₂.take i)).length with
-  | none => rw [hc2] at htw_eq; simp at htw_eq
-  | some p =>
-    obtain ⟨twC2, twEvs2⟩ := p
-    rw [hc2] at htw_eq
-    simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at htw_eq
-    obtain ⟨hp_tw, hag_tw, hent_tw⟩ := htw_eq
-    rw [firstMatchingListener_congr (hrec i twNm x t hi1 hi2 hi hi2_ev hx)] at hfl
-    have hself := hself_cur k hk_lt
-    rw [hcur_nm] at hself
-    cases hs2 : current (cs₂ nm) (prior + k) with
-    | none => rw [hs2] at hself; simp at hself
-    | some q =>
-      obtain ⟨c2', preEvs2⟩ := q
-      rw [hs2] at hself
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq, eq_iff_iff, true_iff] at hself
-      obtain ⟨rfl, hent_self⟩ := hself
-      have hproj_self : proj (entries preEvs2) = proj (entries preEvs) := by rw [hent_self]
-      have hlist_self : listens preEvs2 = listens preEvs := by
-        unfold listens; rw [hent_self]
-      refine hostHandedOffAtOffset_eq_true_iff.mpr
-        ⟨i, twNm, x, t, twC2, twEvs2, y, r, m, k, hne, hi2, hi2_ev, hx, hc2,
-         by rwa [← hp_tw], hi1_ev, hyev, by rwa [← hp_tw], by rw [← hpair_c, ← hp_tw, hcpair],
-         hrt, hproc, by rwa [← hag_tw, ← hent_tw], hsub_eq, hk_lt2,
-         by rwa [← hown_take k hk_lt], preEvs2, hs2,
-         by rwa [hproj_self], by rwa [← hag_c, hproj_self], by rwa [hlist_self]⟩
+  obtain ⟨receipt⟩ := hostHandedOffAtOffset_receipt.mp h1
+  obtain ⟨newSuccessor, newOwnBound⟩ := hno_extra receipt.index receipt.previousName receipt.close
+    receipt.time receipt.recipient receipt.ownIndex receipt.different receipt.hasRecipient
+    receipt.atClose receipt.closes receipt.atRecipient receipt.offset receipt.ownBound
+  obtain ⟨atCloseEq, atRecipientEq, closePrefixEq, recipientPrefixEq⟩ :=
+    hlog receipt.index receipt.hasRecipient newSuccessor
+  have atClose := atCloseEq.symm.trans receipt.atClose
+  have atRecipient := atRecipientEq.symm.trans receipt.atRecipient
+  have previousCurrent := receipt.previousCurrent
+  have selects := receipt.selects
+  have offset := receipt.offset
+  rw [closePrefixEq] at previousCurrent selects
+  rw [recipientPrefixEq] at offset
+  have previousEq := htw_cur receipt.index receipt.previousName receipt.close receipt.time
+    receipt.hasRecipient newSuccessor receipt.atClose atClose receipt.closes
+  rw [previousCurrent] at previousEq
+  cases currentPrevious : current (cs₂ receipt.previousName)
+      (subLog receipt.previousName (log₂.take receipt.index)).length with
+  | none => rw [currentPrevious] at previousEq; simp at previousEq
+  | some previous =>
+    obtain ⟨old, oldLog⟩ := previous
+    rw [currentPrevious] at previousEq
+    simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at previousEq
+    obtain ⟨pairEq, agreedEq, logEq⟩ := previousEq
+    rw [firstMatchingListener_congr (hrec receipt.index receipt.previousName receipt.close receipt.time
+      receipt.hasRecipient newSuccessor receipt.atClose atClose receipt.closes)] at selects
+    have listenerEq := hself_cur receipt.ownIndex receipt.ownBound
+    rw [receipt.listenerCurrent] at listenerEq
+    cases currentListener : current (cs₂ nm) (prior + receipt.ownIndex) with
+    | none => rw [currentListener] at listenerEq; simp at listenerEq
+    | some listener =>
+      obtain ⟨inc, listenLog⟩ := listener
+      rw [currentListener] at listenerEq
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq, eq_iff_iff, true_iff] at listenerEq
+      obtain ⟨rfl, listenEq⟩ := listenerEq
+      have protoEq : proj (entries listenLog) = proj (entries receipt.listenLog) := by rw [listenEq]
+      refine hostHandedOffAtOffset_receipt.mpr ⟨{
+        receipt with
+        previous := old
+        previousLog := oldLog
+        hasRecipient := newSuccessor
+        atClose := atClose
+        previousCurrent := currentPrevious
+        selects := by rwa [← pairEq]
+        atRecipient := atRecipient
+        recipientPair := by rw [← pairEq]; exact receipt.recipientPair
+        connectionPair := by rw [← hpair_c, ← pairEq, receipt.connectionPair]
+        eligible := by rw [← agreedEq, ← logEq]; exact receipt.eligible
+        offset := offset
+        ownBound := newOwnBound
+        ownEvent := by rw [← hown_take receipt.ownIndex receipt.ownBound]; exact receipt.ownEvent
+        listenLog := listenLog
+        listenerCurrent := currentListener
+        listenerLive := by rw [protoEq]; exact receipt.listenerLive
+        listenerStart := by rw [← hag_c, protoEq]; exact receipt.listenerStart
+        listenerPassivelyOpen := by unfold listens; rw [← listenEq]; exact receipt.listenerPassivelyOpen }⟩
 
 theorem hostHandedOff_append_same {log suf : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {n : Nat}
