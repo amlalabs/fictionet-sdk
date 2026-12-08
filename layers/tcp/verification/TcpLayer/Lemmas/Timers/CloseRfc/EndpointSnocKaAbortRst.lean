@@ -247,9 +247,9 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
   have hne_cl_to : ∀ y ∈ es, ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → y ≠ .wire (.closed t0 c) := by
     intro y hy t0 c hc; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hc with rfl | rfl <;> (rcases hy with rfl | rfl | rfl | rfl <;> simp)
-  have hne_cl_fin : ∀ y ∈ es, ∀ t0 c, (c = .finished ∨ c = .timeWaitDone) → y ≠ .wire (.closed t0 c) := by
+  have hne_cl_fin : ∀ y ∈ es, ∀ t0 c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → y ≠ .wire (.closed t0 c) := by
     intro y hy t0 c hc; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
-    rcases hc with rfl | rfl <;> (rcases hy with rfl | rfl | rfl | rfl <;> simp)
+    rcases hc with rfl | rfl | rfl <;> (rcases hy with rfl | rfl | rfl | rfl <;> simp)
   have hne_cl_uc : ∀ y ∈ es, ∀ t0, y ≠ .wire (.closed t0 .userClose) := by
     intro y hy t0; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl | rfl <;> simp

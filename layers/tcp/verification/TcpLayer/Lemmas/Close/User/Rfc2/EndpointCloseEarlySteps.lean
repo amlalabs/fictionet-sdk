@@ -1148,7 +1148,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
   have hno_other2 := noPending_other_snoc (cfg := cfg) (a := a) (tr := tr1)
     (e := .wire (.closed t .userClose)) hre2 (fun _ _ h => by cases h) (fun _ h => by cases h)
     (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h)
-    (fun _ _ hc h => by rcases hc with rfl | rfl <;> cases h) hno_other1
+    (fun _ _ hc h => by rcases hc with rfl | rfl | rfl <;> cases h) hno_other1
   refine ⟨htr1, htr2, ?_, ?_⟩
   · -- NoPendingEndpointObligations on tr2 when `queued a tr = 0`
     intro hq0
