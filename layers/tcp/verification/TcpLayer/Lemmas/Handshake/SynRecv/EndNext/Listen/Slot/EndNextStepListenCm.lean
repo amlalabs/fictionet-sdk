@@ -49,20 +49,21 @@ namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
 theorem endpointTrace_abandoned_report {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (x : Rx) (m : RecvMore) (octets : Nat)
     (action : x.d.action = .toListen)
     (positive : 0 < queued a tr) (covers : queued a tr ≤ octets)
     (time : ∀ e ∈ tr, e.time ≤ x.t)
-    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened)
+    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff)
     (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened := by
+      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened staleOffer handedOff := by
   let before := tr ++ [Entry.received x m]
   have len : before.length = tr.length + 1 := by simp [before]
   have tailIndex {i : Nat} (hi : i + 1 = before.length) : i = tr.length := by omega
   have tail : before[tr.length]? = some (.received x m) := by simp [before]
   have valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (before ++ [.report x.t (.abandoned octets)]) reopened := by
+      (before ++ [.report x.t (.abandoned octets)]) reopened staleOffer handedOff := by
     apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
       (Or.inr (Or.inr ⟨x.t, .abandoned octets, rfl⟩)) receive
     · intro e he
@@ -119,15 +120,16 @@ open TcpLayerTopTimersTickReturnReads (endIncWith) in
 the same ended incarnation. -/
 theorem endInc_passive_reset_report_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (inc : Inc Msg) (x : Rx) (m : RecvMore) (octets : Nat)
     (action : x.d.action = .toListen)
     (positive : 0 < queued inc.agreed (entries inc.log))
     (covers : queued inc.agreed (entries inc.log) ≤ octets)
     (time : ∀ e ∈ entries inc.log, e.time ≤ x.t)
-    (receive : (endInc inc x m).Ok cfgOf secret tolPpm cfg)
+    (receive : (endInc inc x m).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
     (noPending : NoPendingEndpointObligations cfg inc.agreed
       (entries (endInc inc x m).log) inc.start.isReopened) :
-    (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok cfgOf secret tolPpm cfg := by
+    (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok cfgOf secret tolPpm cfg staleOffer handedOff := by
   let endedRow := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   obtain ⟨net, network, oldOwn, oldTrace⟩ := receive
   refine ⟨net, network, ?_, ?_⟩
@@ -147,7 +149,7 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
       rfl
     rw [original] at noPending oldTrace
     change EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
-      (entries endedRow.log) inc.start.isReopened
+      (entries endedRow.log) inc.start.isReopened staleOffer handedOff
     have finished : entries endedRow.log =
         entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
       change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
@@ -259,12 +261,11 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
-    (hinc1_closed : ∃ net, network inc.pair = some net ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries (endInc inc x m).log) inc.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries (endInc inc x m).log) inc.start.isReopened)
+    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
+    (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (endInc inc x m).log) inc.start.isReopened)
     (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
@@ -285,7 +286,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (cm : U8) (ch : Bool) (hcm : (cm.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })))
-    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
       (listenNext inc x m) := by
@@ -302,15 +303,15 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     rw [toHostLog_append]
     exact (TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open nm (toHostLog l)
       ⟨some inc.pair, none, .entry (.received x m)⟩ rfl).trans haw_l
-  obtain ⟨net, hnet, hetu1, _⟩ := id hinc1_closed
+  obtain ⟨net, hnet, _, hetu1⟩ := id hinc1_ok
   have hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a := by
     refine TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop net
-      (entries (endInc inc x m).log) ?_ (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace hetu1)
+      (entries (endInc inc x m).log) ?_ hetu1.open_ok
     show (entries inc.log).Sublist (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])))
     rw [← List.append_assoc, TcpLayerTopHandshakeSynRecvBoundLocal.entries_append]
     exact List.sublist_append_left _ _
   have hv0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed [] :=
-    validTraceUntimed_nil _ _ _ _ _ hetu1.2.2.2.2.1
+    validTraceUntimed_nil _ _ _ _ _ hetu1.valid_trace
   have hrec := hR.1 nm hm.in_names
   rw [hcs_nm] at hrec
   have hnames : nm ∈ names (toHostLog (l ++ [endEv nm inc.pair x m])) := by
@@ -334,7 +335,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
   refine
     { slot := hslot, syn_recv := hst, cs_nm := hcs_nm, match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
-      inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
+      inc1_pending := hinc1_pending, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop x m,
       follows := follows_listenNext _ x m hact,
       d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop hnet x m rfl hv0
@@ -351,7 +352,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       now_le := hn',
       deferred_bit := fun h => absurd hcm h,
       tw_live := fun h => absurd hcm h,
-      rx_storage := rfl, rtt_config := rfl, from_tw := hrs.1,
+      rx_storage := rfl, rtt_config := rfl, from_tw := hrs,
       ends_eq := fun h => absurd h hnft,
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
       next_rtt_default := hRows.next_rtt_default at_ row hslot,

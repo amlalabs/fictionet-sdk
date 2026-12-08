@@ -372,8 +372,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     intro nm0 hnm0 inc0 hinc0 hno
     have hnm_l := (endNext_names H nm0).mp hnm0
     rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, hinit⟩
-    · obtain ⟨net, hnet, _, hnp⟩ := H.inc1_closed
-      refine ⟨hend1, ⟨net, hnet, ?_, ?_, fun _ => hend1, hnp, fun _ => Or.inr hend1,
+    · obtain ⟨net, hnet, _, _⟩ := H.inc1_ok
+      refine ⟨hend1, ⟨net, hnet, ?_, ?_, fun _ => hend1, H.inc1_pending, fun _ => Or.inr hend1,
         fun _ => hend1, fun _ _ _ _ _ => Or.inr (Or.inr hend1), fun _ _ _ _ _ _ _ => Or.inr hend1⟩,
         htimed _ hnm0 _ hinc0 hend1⟩
       · rw [endInc_proto]; exact owedReplies_snoc_toListen inc.agreed inc.proto x H.act

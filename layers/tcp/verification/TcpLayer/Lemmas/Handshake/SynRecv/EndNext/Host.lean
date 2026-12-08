@@ -172,42 +172,12 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
   let entry : Entry Msg := .received x m
   have named := H.match0.in_names
   have oldRecord := H.cs_nm
-  have oldReads := hR.1 nm named
   have oldLength := TcpLayerTopRecoverable.subLog_length_last hR named oldRecord
   have sameEnd : endIncWith inc [] entry = endInc inc x m := rfl
   have endEntries : entries (endInc inc x m).log = entries inc.log ++ [entry] := by
     change entries (inc.carried ++ (inc.own ++ [.entry entry])) = _
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
     rfl
-  have tuple : HasFourTuple row.state := by rw [H.syn_recv]; trivial
-  have phaseBefore : phase inc.agreed inc.proto = .synReceived := by
-    rw [H.match0.phase_eq]
-    simp [rowPhase, H.syn_recv]
-  have outsideTimeWait : timeWait inc.agreed inc.proto = false := by
-    have reading := (H.match0.state_sync tuple).1
-    rwa [H.syn_recv] at reading
-  have endedRead : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    obtain ⟨oldNet, oldNetwork, _, oldTrace⟩ :=
-      oldReads.incOk inc (by rw [oldRecord]; simp)
-    obtain ⟨net, network, events, trace⟩ := H.inc1_ok
-    have sameNet : oldNet = net := Option.some.inj (oldNetwork.symm.trans network)
-    subst oldNet
-    have notSent : ∀ tx more, entry ≠ .sent tx more := by
-      intro tx more equal
-      dsimp only [entry] at equal
-      cases equal
-    have offers := timestampOfferOkWith_snoc
-      (e := entry) (fun tx more equal => (notSent tx more equal).elim)
-      (fun rx more equal timing => by
-        rcases timing with wait | ⟨starts, _, _⟩
-        · rw [show proj (entries inc.log) = inc.proto from rfl, outsideTimeWait] at wait
-          cases wait
-        · rw [show proj (entries inc.log) = inc.proto from rfl, phaseBefore] at starts
-          cases starts) oldTrace.timestampOfferOk
-    have isn := oldTrace.isnClockDrivenOk.snoc_nonSend notSent
-    rw [← endEntries] at offers isn
-    exact ⟨net, network, events, (trace.replace_timestampOfferOk offers).replace_isnClockDrivenOk isn⟩
   have timeBefore : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ x.t := by
     intro e member t stamp
     have bound := hclk.host_time_le e member t stamp
@@ -286,7 +256,7 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
       have received := (Entry.received.inj equal).1
       subst rx
       simp only [isTwSynDrop, notSilent, decide_false, Bool.and_false])
-    (sameEnd.symm ▸ endedRead) H.d_ok (sameEnd.symm ▸ H.reopens)
+    (sameEnd.symm ▸ H.inc1_ok) H.d_ok (sameEnd.symm ▸ H.reopens)
   rw [endNext_toHostLog]
   exact result
 

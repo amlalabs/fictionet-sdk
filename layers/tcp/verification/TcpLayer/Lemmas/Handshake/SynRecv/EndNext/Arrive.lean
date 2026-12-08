@@ -216,7 +216,6 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     (hclk : ClockInv mem laws config.receive_bytes key s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
-    (_hpass : row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
@@ -229,12 +228,11 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x) :
-    (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
-    (∃ net, network inc.pair = some net ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries (endInc inc x m).log) inc.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries (endInc inc x m).log) inc.start.isReopened) ∧
+    (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (endInc inc x m).log) inc.start.isReopened ∧
     (TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
@@ -282,13 +280,13 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hnone] at hiss_some; cases hiss_some
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
   have hrec_nm := hR.1 nm hm.in_names
-  obtain ⟨net, hnet, hown_ok, htr0⟩ := hrec_nm.2.2.2.2.2.2.2.2 inc hinc_mem
+  obtain ⟨net, hnet, hown_ok, htr0⟩ := hrec_nm.incOk inc hinc_mem
   have htime_tr0 : ∀ y ∈ entries inc.log, y.time ≤ x.t := by
     intro y hy
     exact Nat.le_trans (inc_entries_time_le_of_host_le hR hclk.host_time_le hm.in_names inc hinc_mem y hy)
       hnow_le_t
   have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed inc.proto :=
-    htr0.2.2.2.2.1
+    htr0.valid_trace
   have htime_p : ∀ last0, inc.proto.getLast? = some last0 → last0.time ≤ x.t := by
     intro last0 hl0
     exact Nat.le_trans (inc_proto_time_le_of_host_le hR hclk.host_time_le hm.in_names inc hinc_mem last0
@@ -349,8 +347,13 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     · subst hnet; rfl
     · subst hnet; rfl
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened :=
-    endpointTraceUntimed_snoc_received (x := x) (m := m) htr0 hm.no_pending_obl
+      inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
+    endpointTraceUntimed_snoc_received (x := x) (m := m)
+      (originalOffer := Or.inl (by
+        change isTwSynDrop inc.agreed inc.proto x = false
+        simp only [isTwSynDrop, hntw_p, Bool.false_and]))
+      htr0 hm.no_pending_obl
       (fun
         | .inl ht => by
           change timeWait inc.agreed inc.proto = true at ht
@@ -370,7 +373,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
   refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩,
-    ⟨net, hnet, by rw [hent1]; exact htr1, by rw [hent1]; exact hnp1⟩, ?_⟩
+    by rw [hent1]; exact hnp1, ?_⟩
   · simp only [endInc, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
