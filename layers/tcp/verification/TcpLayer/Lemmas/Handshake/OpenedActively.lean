@@ -22,8 +22,9 @@ theorem openedPassively_of_active {M : Type} {tr : List (Entry M)} :
   | append_singleton tr e ih =>
     unfold openedActively openedPassively at ih ⊢
     rw [lastCall_append, lastCall_append]
-    cases e <;> first | exact ih | skip
-    case user t c => cases c <;> first | exact ih | exact fun _ => rfl | exact fun h => nomatch h
+    cases e with
+    | user _ c => cases c <;> first | exact ih | exact fun _ => rfl | exact fun h => nomatch h
+    | _ => exact ih
 
 theorem openedActively_of_settings {M : Type} (tr : List (Entry M))
     (hsettings : ∀ e ∈ tr, e.setting = true) : openedActively tr = false := by

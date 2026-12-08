@@ -83,20 +83,9 @@ theorem flight_beyond_probe_ok (inc : conn.Incarnation) :
   by_cases hp : inc.retrans.probe_at = inc.send.una <;> simp only [hp, ↓reduceIte, bind_ok] <;>
     congr 1 <;> apply decide_eq_decide.mpr <;> rw [gt_iff_lt, UScalar.lt_equiv, hs] <;> rfl
 
-/-- The end of transmitted data excludes a sent FIN's sequence number. -/
-def eceDataEnd (send : conn.Sending) : U64 :=
-  match send.fin with
-  | .Sent _ => core.num.U64.saturating_sub send.max 1#u64
-  | _ => send.max
-
 /-- The retransmission deadline ends ECN pacing and records the current data end. -/
 def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=
   { row.ecn with timer_hold := false, reduced_until := eceDataEnd row.send }
-
-theorem eceDataEnd_read (send : conn.Sending) :
-    conn.Sending.data_end send = ok (eceDataEnd send) := by
-  rewrite [conn.Sending.data_end_eq]; unfold eceDataEnd
-  cases send.fin <;> simp [bind_ok]
 
 theorem eceDataEnd_congr {a b : conn.Sending} (hf : a.fin = b.fin) (hm : a.max = b.max) :
     eceDataEnd a = eceDataEnd b := by
