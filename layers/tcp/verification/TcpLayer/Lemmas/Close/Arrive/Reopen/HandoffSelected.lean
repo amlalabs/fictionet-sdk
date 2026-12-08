@@ -7,6 +7,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpSegmentRfc (netOf)
 open TcpLayerTopInv TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveReopen
 open TcpLayerTopHandshakeArriveListenSyn TcpLayerTopHandshakeListenSynTrace
+open TcpLayerTopHandshakeArriveBase (netSwap)
+open TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
 
@@ -102,7 +104,8 @@ theorem public_handoff_of_selected_decoded
       matched.in_names waiting (by rw [listenerRecord]; simp)
   obtain ⟨endsRead, endsCall, localPort, remotePort, endsNetwork⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-  obtain rfl : endsRead = ends := Result.ok_injective (endsCall.symm.trans listenerRun.route)
+  have sameEnds : endsRead = ends := Result.ok_injective (endsCall.symm.trans listenerRun.route)
+  rw [sameEnds] at localPort remotePort endsNetwork
   have selectedPort : ends.local_port = next.ends.local_port := by
     rw [localPort]
     exact (TcpLayerDispatch.u16_ofNat_inj _ _).mp takes.1.symm
