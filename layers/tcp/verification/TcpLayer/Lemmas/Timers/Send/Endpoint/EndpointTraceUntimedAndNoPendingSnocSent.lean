@@ -28,7 +28,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Tx) (m : SendMore)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ x.t)
     (hrst_owed : x.seg.header.flags.rst = true → owedReplies a (proj tr) ≠ [])
@@ -43,7 +44,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           | some first => !first.seg.tsValues.isEmpty
           | none => passiveSynOffer a tr reopened && !syn.tsValues.isEmpty))
     (hopened : x.seg.isInitialSyn = true → openedActively tr = true) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened
+      staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
   let e : Entry M := Entry.sent x m
   let tr' : List (Entry M) := tr ++ [e]
