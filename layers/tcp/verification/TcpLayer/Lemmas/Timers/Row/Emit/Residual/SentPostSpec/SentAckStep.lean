@@ -1,30 +1,14 @@
-import TcpProtoSpec.Progress
-import FictionetLayerTcp
-import RfcFormTcpReading
-import RfcFormTcpHeldReadings
-import StorageLaws
-import RttProofs
-import TcpProtoSpec.SendStream
-import TcpSegment
-import TcpProtoSpec.Cubic
-import TcpProtoSpec.NewReno
-import TcpProtoSpec.SackRecovery
-import Pool
-import CodecMeaning.Copy
-import Endpoints
-import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.ColdMask
 import TcpLayer.Inv.TopInv.OfFrame
-import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
-import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Output.Build
+import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Output.WindowField
-import TcpLayer.Lemmas.Timers.Min5Perm
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Sub0
@@ -36,32 +20,8 @@ import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
-  appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
-  active_before active_after recordId_eq)
-open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
-  recordsInv_after)
-open TcpLayerTopRowRecovery (RowRecovery)
-open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowPath (RowPathCong)
-open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
-open TcpLayerTopTimersBurstSent (SentTup tupToConn sentTupChanged)
-open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
-  sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
-open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
-open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore emitCallsEvs
-  AuxTraceChainOk prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec)
-open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
-  emit_locAddr_of_consistent emit_isn_non_first_syn emit_isn_seated_at_clock
-  reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs sentCore_four_not_tw
-  reopenKept_of_emit rowPathCong_after_emit rowSackCong_after_emit)
-open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
+open TcpLayerScoreboard (ok_inj ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -356,7 +316,7 @@ private theorem build_nonSyn_window_bounds {B E : Type}
     b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c.incarnation.recv.next.val + b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val < seq.LIMIT.val - 1 := by
-  have hwf_eq := TcpLayerTopTimersRowEmitInputs.build_window bR bM eR eM c pl b hb
+  have hwf_eq := TcpEffect.build_window bR bM eR eM hb
   obtain ⟨w_wf, wsh_wf, fld_wf, hbw_eq, hw_run, hwsh_run, hfld_run⟩ :
       ∃ w_wf wsh_wf fld_wf,
         b.window = UScalar.cast .U16 fld_wf ∧
@@ -427,7 +387,7 @@ private theorem build_syn_window_bounds {B E : Type}
     b.window.val ≤ 1073741824 ∧
     b.window.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c.incarnation.recv.next.val + b.window.val < seq.LIMIT.val - 1 := by
-  have hwf_eq := TcpLayerTopTimersRowEmitInputs.build_window bR bM eR eM c pl b hb
+  have hwf_eq := TcpEffect.build_window bR bM eR eM hb
   obtain ⟨w_wf, fld_wf, hbw_eq, hw_run, hfld_run⟩ :
       ∃ w_wf fld_wf,
         b.window = UScalar.cast .U16 fld_wf ∧
@@ -550,10 +510,9 @@ theorem sent_ack_step {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM)
-    (c self4 self5 : conn.Conn B E) (b : output.Built) (len : Usize) (syn_fin : U8)
-    (next1 max1 : U64) (idle tc0 : Bool)
-    (ready : PreparedRowReady bR bM eR eM c b len)
-    (hsyn_fin : syn_fin = b.plan.flags &&& (arrive.SYN ||| arrive.FIN))
+    (c self4 self5 : conn.Conn B E) (b : output.Built) (endSeq : U64)
+    (idle tc0 : Bool)
+    (built : output.Conn.build bR bM eR eM c b.plan = ok (some b))
     (hcms4 : ColdMaskSound self4)
     (hrcv : self4.incarnation.recv = c.incarnation.recv)
     (hag : self4.incarnation.agreed = c.incarnation.agreed)
@@ -569,50 +528,22 @@ theorem sent_ack_step {B E : Type}
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val)
     (hnxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (hedge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
-    (hs5 : (if (b.plan.flags &&& arrive.ACK) != 0#u8 then do
-          let (i4, tc1) ←
-            if self4.incarnation.timers.ack != seq.FAR then ok (seq.FAR, true)
-            else ok (self4.incarnation.timers.ack, idle)
-          let c0 ←
-            if (syn_fin &&& arrive.SYN) != 0#u8 then
-              arrive.Conn.offered_syn bR bM eR eM
-                { self4 with
-                  incarnation := { self4.incarnation with
-                    ack_owed := false,
-                    last_ack_sent := self4.incarnation.recv.next,
-                    timers := { self4.incarnation.timers with ack := i4 },
-                    send := { self4.incarnation.send with next := next1, max := max1 },
-                    recv := { self4.incarnation.recv with unacknowledged := 0#u8 },
-                    send_cold := { self4.incarnation.send_cold with
-                      first_syn_ack := conn.FirstSynAck.Gone } } } b.window
-            else
-              arrive.Conn.offered bR bM eR eM
-                { self4 with
-                  incarnation := { self4.incarnation with
-                    ack_owed := false,
-                    last_ack_sent := self4.incarnation.recv.next,
-                    timers := { self4.incarnation.timers with ack := i4 },
-                    send := { self4.incarnation.send with next := next1, max := max1 },
-                    recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window
-          ok (c0, tc1)
-        else
-          ok ({ self4 with
-              incarnation := { self4.incarnation with
-                send := { self4.incarnation.send with next := next1, max := max1 } } }, idle)) =
-        ok (self5, tc0)) :
+    (run : TcpEffect.SentAckRun bR bM eR eM self4 b.plan b.window endSeq c.incarnation.send.max idle self5 tc0) :
     ColdMaskSound self5 ∧
     self5.incarnation.state = self4.incarnation.state ∧
     self5.reopen = self4.reopen ∧
     self5.incarnation.send.fin = self4.incarnation.send.fin ∧
     self5.incarnation.send.iss = self4.incarnation.send.iss ∧
     self5.incarnation.send.una = self4.incarnation.send.una ∧
-    self5.incarnation.send.next = next1 ∧
-    self5.incarnation.send.max = max1 ∧
+    self5.incarnation.send.next = TcpEffect.sentNextSeq self4 b.plan endSeq ∧
+    self5.incarnation.send.max = TcpEffect.sentMaxSeq self4 endSeq ∧
     self5.incarnation.send.window = self4.incarnation.send.window ∧
     self5.incarnation.agreed = self4.incarnation.agreed ∧
-    self5.incarnation.congestion = self4.incarnation.congestion ∧
+    self5.incarnation.congestion = { self4.incarnation.congestion with
+      cwnd := (TcpEffect.sentHandshakeFields self4 b.plan c.incarnation.send.max self5.incarnation.send).1 } ∧
     self5.incarnation.cc = self4.incarnation.cc ∧
-    self5.incarnation.ecn = self4.incarnation.ecn ∧
+    self5.incarnation.ecn = { self4.incarnation.ecn with
+      reduced_until := (TcpEffect.sentHandshakeFields self4 b.plan c.incarnation.send.max self5.incarnation.send).2 } ∧
     self5.incarnation.rtt = self4.incarnation.rtt ∧
     self5.incarnation.timers.retransmit = self4.incarnation.timers.retransmit ∧
     self5.incarnation.timers.persist = self4.incarnation.timers.persist ∧
@@ -647,11 +578,11 @@ theorem sent_ack_step {B E : Type}
       self5.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824 ∧
       self5.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
       self5.incarnation.recv.edge.val < seq.LIMIT.val - 1 ∧
-      ((syn_fin &&& arrive.SYN) = 0#u8 →
+      ((TcpEffect.sentSynFin b.plan &&& arrive.SYN) = 0#u8 →
         self5.incarnation.recv.edge.val =
           max c.incarnation.recv.edge.val
             (c.incarnation.recv.next.val + b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val)) ∧
-      ((syn_fin &&& arrive.SYN) ≠ 0#u8 →
+      ((TcpEffect.sentSynFin b.plan &&& arrive.SYN) ≠ 0#u8 →
         self5.incarnation.recv.edge.val =
           max c.incarnation.recv.edge.val (c.incarnation.recv.next.val + b.window.val))) ∧
     ((b.plan.flags &&& arrive.ACK) = 0#u8 →
@@ -661,53 +592,31 @@ theorem sent_ack_step {B E : Type}
       self5.incarnation.recv.unacknowledged = c.incarnation.recv.unacknowledged ∧
       self5.incarnation.recv.edge = c.incarnation.recv.edge) ∧
     self5.incarnation.send_cold.first_syn_ack =
-      if (b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (syn_fin &&& arrive.SYN) ≠ 0#u8 then
+      if (b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (TcpEffect.sentSynFin b.plan &&& arrive.SYN) ≠ 0#u8 then
         conn.FirstSynAck.Gone
       else self4.incarnation.send_cold.first_syn_ack := by
-  by_cases hack : (b.plan.flags &&& arrive.ACK) ≠ 0#u8
-  · have hkb : ((b.plan.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr hack
-    simp only [hkb, ↓reduceIte] at hs5
-    obtain ⟨⟨i4, tc1⟩, hi4, hs5⟩ := bind_ok_inv hs5; simp only [uncurry_apply_pair, lift, bind_ok] at hs5
-    have hi4_f : i4 = seq.FAR ∧ (tc1 = false → self4.incarnation.timers.ack = seq.FAR ∧ idle = false) := by
-      split at hi4
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi4); exact ⟨rfl, fun h => by cases h⟩
-      · rename_i hfar_a
-        have hfa : self4.incarnation.timers.ack = seq.FAR := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hfar_a)
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi4); exact ⟨hfa, fun hi => ⟨hfa, hi⟩⟩
-    obtain ⟨c0, hc0, hs5⟩ := bind_ok_inv hs5
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs5)
-    let base5 : conn.Conn B E :=
-      { self4 with incarnation := { self4.incarnation with
-          ack_owed := false,
-          last_ack_sent := self4.incarnation.recv.next,
-          timers := { self4.incarnation.timers with ack := i4 },
-          send := { self4.incarnation.send with next := next1, max := max1 },
-          recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }
-    by_cases hsyn : (syn_fin &&& arrive.SYN) ≠ 0#u8
-    · have hsb : ((syn_fin &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr hsyn
-      simp only [hsb, ↓reduceIte] at hc0
-      let base5syn : conn.Conn B E :=
-        { base5 with
-          incarnation.send_cold := { self4.incarnation.send_cold with
-            first_syn_ack := conn.FirstSynAck.Gone } }
+  cases run with
+  | ack_syn hack hsyn hc0 =>
+      let base5syn := TcpEffect.sentPreOfferedSyn self4 b.plan endSeq c.incarnation.send.max
       obtain ⟨edge', how, hedge'⟩ :=
         TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM base5syn b.window
         (by change self4.incarnation.recv.next.val < _; rw [hrcv]; omega)
       obtain rfl := ok_inj (how.symm.trans hc0)
       have hsyn_pl : (b.plan.flags &&& arrive.SYN) ≠ 0#u8 := fun h =>
-        hsyn (by rw [hsyn_fin]; exact (syn_fin_syn_eq b.plan.flags).mpr h)
+        hsyn (by unfold TcpEffect.sentSynFin; exact (syn_fin_syn_eq b.plan.flags).mpr h)
       obtain ⟨hbw_rm, hbw_1g, hbw_sh, hbw_lim⟩ := build_syn_window_bounds lwB c b.plan b hsyn_pl
-        hwf_rb hrx_sh hedge_1g hedge_room hnxt_le hedge_lt ready.built_ok
+        hwf_rb hrx_sh hedge_1g hedge_room hnxt_le hedge_lt built
       have hedge'_v : edge'.val = max c.incarnation.recv.edge.val
           (c.incarnation.recv.next.val + b.window.val) := by
-        simpa [base5syn, base5, hrcv] using hedge'
+        simpa [base5syn, TcpEffect.sentPreOfferedSyn, TcpEffect.sentPreOffered, hrcv] using hedge'
+      simp only [TcpEffect.sentHandshakeFields, ite_eq_left (And.intro hack hsyn)]
       refine ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fun htc => ⟨by
-          have ⟨ha, _⟩ := hi4_f.2 htc
-          change { self4.incarnation.timers with ack := i4 } = self4.incarnation.timers
-          rw [hi4_f.1, ← ha], (hi4_f.2 htc).2⟩,
-        fun _ => ⟨rfl, by change self4.incarnation.recv.next = _; rw [hrcv], hi4_f.1, rfl,
+          have ⟨ha, _⟩ := (TcpEffect.sentAckTimerChanged_eq_false self4 idle).mp htc
+          change { self4.incarnation.timers with ack := seq.FAR } = self4.incarnation.timers
+          rw [← ha], ((TcpEffect.sentAckTimerChanged_eq_false self4 idle).mp htc).2⟩,
+        fun _ => ⟨rfl, by change self4.incarnation.recv.next = _; rw [hrcv], rfl, rfl,
           by rw [hedge'_v]; exact Nat.le_max_left _ _,
           by rw [hedge'_v]; omega,
           by rw [hedge'_v]; omega,
@@ -715,27 +624,28 @@ theorem sent_ack_step {B E : Type}
           by rw [hedge'_v]; omega,
           fun h0 => absurd h0 hsyn,
           fun _ => hedge'_v⟩,
-        fun h0 => absurd h0 hack, (ite_eq_left ⟨hack, hsyn⟩).symm⟩
-    · have hsf : (syn_fin &&& arrive.SYN) = 0#u8 := Classical.not_not.mp hsyn
-      have hsb : ((syn_fin &&& arrive.SYN) != 0#u8) = false := by rw [hsf]; decide
-      simp only [hsb, Bool.false_eq_true, ↓reduceIte] at hc0
+        fun h0 => absurd h0 hack, rfl⟩
+  | ack hack hsf hc0 =>
+      let base5 := TcpEffect.sentPreOffered self4 b.plan endSeq
       obtain ⟨edge', hof, hedge'⟩ := TcpLayerTopTimersEmitSent.offered_spec bR bM eR eM base5 b.window
         (by change self4.incarnation.agreed.receive_shift.val ≤ 14; rw [hag]; exact hrx_sh)
         (by change self4.incarnation.recv.next.val < _; rw [hrcv]; omega)
       obtain rfl := ok_inj (hof.symm.trans hc0)
-      have hnosyn_pl : (b.plan.flags &&& arrive.SYN) = 0#u8 := (syn_fin_syn_eq b.plan.flags).mp (by rw [← hsyn_fin]; exact hsf)
+      have hnosyn_pl : (b.plan.flags &&& arrive.SYN) = 0#u8 := (syn_fin_syn_eq b.plan.flags).mp (by exact hsf)
       obtain ⟨hbw_rm, hbw_1g, hbw_sh, hbw_lim⟩ := build_nonSyn_window_bounds lwB c b.plan b hnosyn_pl
-        hwf_rb hrx_sh hedge_1g hedge_room hnxt_le hedge_lt ready.built_ok
+        hwf_rb hrx_sh hedge_1g hedge_room hnxt_le hedge_lt built
       have hedge'_v : edge'.val = max c.incarnation.recv.edge.val
           (c.incarnation.recv.next.val + b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val) := by
-        simpa [base5, hrcv, hag] using hedge'
+        simpa [base5, TcpEffect.sentPreOffered, hrcv, hag] using hedge'
+      have ordinary : ¬ ((b.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (TcpEffect.sentSynFin b.plan &&& arrive.SYN) ≠ 0#u8) := fun flags => flags.2 hsf
+      simp only [TcpEffect.sentHandshakeFields, ite_eq_right ordinary]
       refine ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         fun htc => ⟨by
-          have ⟨ha, _⟩ := hi4_f.2 htc
-          change { self4.incarnation.timers with ack := i4 } = self4.incarnation.timers
-          rw [hi4_f.1, ← ha], (hi4_f.2 htc).2⟩,
-        fun _ => ⟨rfl, by change self4.incarnation.recv.next = _; rw [hrcv], hi4_f.1, rfl,
+          have ⟨ha, _⟩ := (TcpEffect.sentAckTimerChanged_eq_false self4 idle).mp htc
+          change { self4.incarnation.timers with ack := seq.FAR } = self4.incarnation.timers
+          rw [← ha], ((TcpEffect.sentAckTimerChanged_eq_false self4 idle).mp htc).2⟩,
+        fun _ => ⟨rfl, by change self4.incarnation.recv.next = _; rw [hrcv], rfl, rfl,
           by rw [hedge'_v]; exact Nat.le_max_left _ _,
           by rw [hedge'_v]; omega,
           by rw [hedge'_v]; omega,
@@ -743,17 +653,11 @@ theorem sent_ack_step {B E : Type}
           by rw [hedge'_v]; omega,
           fun _ => hedge'_v,
           fun h0 => absurd hsf h0⟩,
-        fun h0 => absurd h0 hack, (ite_eq_right (fun h => h.2 hsf)).symm⟩
-  · have ha0 : (b.plan.flags &&& arrive.ACK) = 0#u8 := Classical.not_not.mp hack
-    have hkb : ((b.plan.flags &&& arrive.ACK) != 0#u8) = false := by rw [ha0]; decide
-    simp only [hkb, Bool.false_eq_true, ↓reduceIte] at hs5
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs5)
-    exact ⟨hcms4, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun htc => ⟨rfl, htc⟩,
-      fun hne => absurd ha0 hne,
-      fun _ => ⟨hao, hlas, by rw [htm],
-        by rw [hrcv], by rw [hrcv]⟩, (ite_eq_right (fun h => h.1 ha0)).symm⟩
+        fun h0 => absurd h0 hack, rfl⟩
+  | no_ack ha0 =>
+    refine ⟨hcms4, ?_⟩
+    simp [TcpEffect.sentHandshakeFields, TcpEffect.sentWithSend, ha0, hao, hlas, htm, hrcv]
+
 
 end SentPostSpec
 end TcpLayerTopTimersRowEmitResidual

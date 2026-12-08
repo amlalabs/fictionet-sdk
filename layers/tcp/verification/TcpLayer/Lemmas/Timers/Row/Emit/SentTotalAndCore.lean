@@ -217,7 +217,7 @@ theorem sent_total_and_core {B E : Type}
   obtain ⟨self4, hkarn_run, hp4, hcms4, _, hrecv4⟩ := hs4_ex
   -- Stage 5: `SentAckRun`
   have hs5_ex : ∃ (self5 : conn.Conn B E) (tc0 : Bool),
-      TcpEffect.SentAckRun bR bM eR eM self4 b.plan b.window end1 idle self5 tc0 ∧
+      TcpEffect.SentAckRun bR bM eR eM self4 b.plan b.window end1 c.incarnation.send.max idle self5 tc0 ∧
       SentCorePreserved c self5 ∧ ColdMaskSound self5 := by
     by_cases haf : (b.plan.flags &&& arrive.ACK) = 0#u8
     · exact ⟨_, idle, .no_ack haf, hp4.trans (by sent_core_rfl), hcms4⟩
@@ -229,7 +229,7 @@ theorem sent_total_and_core {B E : Type}
         exact ⟨_, TcpEffect.sentAckTimerChanged self4 idle, .ack haf hsf hof,
           (hp4.trans (by sent_core_rfl)).trans (by sent_core_rfl), hcms4⟩
       · obtain ⟨_, how, _⟩ := TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM
-          (TcpEffect.sentPreOfferedSyn self4 b.plan end1) b.window
+          (TcpEffect.sentPreOfferedSyn self4 b.plan end1 c.incarnation.send.max) b.window
           (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; omega)
         exact ⟨_, TcpEffect.sentAckTimerChanged self4 idle, .ack_syn haf hsf how,
           (hp4.trans (by sent_core_rfl)).trans (by sent_core_rfl), hcms4⟩
