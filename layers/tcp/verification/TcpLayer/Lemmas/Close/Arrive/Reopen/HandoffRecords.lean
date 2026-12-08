@@ -79,6 +79,85 @@ theorem handoff_close_donor
     active.matched.no_pending_obl active.matched.no_abort_call time hostTime active.matched.not_ended
     active.matched.not_awaiting_rst active.matched.not_pending_abort phase.1 beforeDeadline
 
+/-- Close the donor, append the recipient SYN and queue the donor's report
+using one final record map. -/
+theorem handoff_host_reads
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (beforeClock : ClockInv mem laws config.receive_bytes tcpKey host l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (rows : RowsInv mem laws config tcpKey host cs l)
+    (timing : NotBeforeInv mem laws host cs l)
+    {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting : Inc Msg}
+    (active : ActiveRowInc mem laws host cs l donor previous priorDonor)
+    (donorRecord : cs (slotRecordId donor previous) = donorPre ++ [priorDonor])
+    (listenerRecord : cs (slotRecordId listener next) = listenerPre ++ [waiting])
+    (state : previous.state = .TimeWait)
+    (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous host.clock = false)
+    {rx : Rx} {more : RecvMore} {agreed : Agreed} {bound : conn.Bound}
+    {address : Lookup.Awaits AddressesRoutes.Address}
+    (atTime : host.clock.val = rx.t)
+    (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
+    (selection : firstMatchingListener cs (toHostLog l) priorDonor.pair = some (slotRecordId listener next))
+    (donorHeld : priorDonor.pair ∈ (recordAt cs (toHostLog l) (slotRecordId donor previous)).tcbs)
+    (listenerHeld : Holds cs (toHostLog l) (slotRecordId listener next) (.listen address))
+    (takes : address.takes priorDonor.pair)
+    (pair : pairOf priorDonor.pair rx = priorDonor.pair)
+    (admitted : Lookup.discardsIngress rx.arrival = false)
+    (logged : ListenLogged (tsForNewAt cs (toHostLog l) (slotRecordId listener next))
+      rx (tcpLocalConfigOf config.receive_bytes tcpKey).dropListenSynFin)
+    (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) bound waiting)
+    (passive : listens waiting.log = true)
+    (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
+    (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
+    (openedOk : ({ waiting with pair := priorDonor.pair, agreed := agreed,
+      own := waiting.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
+        (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig) :
+    let donorId := slotRecordId donor previous
+    let listenerId := slotRecordId listener next
+    let report := reportTag rx.t .closedNormally
+    let close := closeTag rx.t .handOff
+    let receive : Tagged Msg := ⟨some priorDonor.pair, none, .entry (.received rx more)⟩
+    let opened := { waiting with pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [receive.ev] }
+    let retired := extendMany priorDonor [close.ev, report.ev]
+    let lf := l ++ handoffEvents donorId listenerId priorDonor.pair rx more
+    ∃ after, HandoffSlotFrame donorId listenerId cs after l lf close receive report ∧
+      after donorId = donorPre ++ [retired] ∧ after listenerId = listenerPre ++ [opened] ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig (toHostLog lf) after ∧
+      NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened := by
+  intro donorId listenerId report close receive opened retired lf
+  have different : donorId ≠ listenerId :=
+    TcpLayerTopFrameHost.other_id_ne (row := next) donor previous run.distinct.symm
+  have named := active.in_names
+  have listening : ∃ addr ∈ (held cs (toHostLog l)).listening, addr.takes priorDonor.pair := by
+    refine ⟨address, ?_, takes⟩
+    rw [held_eq]
+    apply List.mem_flatMap.mpr
+    refine ⟨listenerId, listenerNamed, ?_⟩
+    rw [show (recordAt cs (toHostLog l) listenerId).listening = [address] from listenerHeld]
+    exact List.mem_cons_self
+  have donorClosed := handoff_close_donor beforeClock reads rows timing active donorRecord state notDue listening atTime
+  have hostTime e seen t observed :=
+    (beforeClock.host_time_le e seen t observed).trans (le_of_eq atTime)
+  have paired := hostReads_finish_handoff (agreed := agreed) reads rows.handOffs_complete named listenerNamed
+    donorRecord listenerRecord different selection donorHeld listenerHeld takes pair admitted logged clean passive
+    fresh fits openedOk hostTime donorClosed
+  let received := fun n => if n = listenerId then listenerPre ++ [opened] else
+    csSnoc cs donorId donorPre priorDonor close.ev n
+  have donorAfter : received donorId = donorPre ++ [extendLast priorDonor close.ev] := by
+    simp only [received, different, ↓reduceIte, csSnoc]
+  have reported := hostReads_handoff_normal_report rx more (paired := received) paired rows.handOffs_complete
+    named donorAfter hostTime active.matched.no_pending_obl
+    (entries_time_le_of_hostReads reads hostTime named priorDonor (List.mem_of_getLast? active.latest))
+  let after := csSnoc received donorId donorPre (extendLast priorDonor close.ev) report.ev
+  have frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report :=
+    handoff_slot_frame l cs donorId listenerId donorPre listenerPre priorDonor opened rx more
+  refine ⟨after, frame, ?_, ?_, reported.1, reported.2⟩
+  · simp only [after, csSnoc, ↓reduceIte]
+    rfl
+  · simp only [after, csSnoc, different.symm, ↓reduceIte, received]
+
 /-- The final record map reads the donor's former sender state and the
 listener's original SYN at the same host offsets after the report. -/
 theorem handoff_reported_receipt
