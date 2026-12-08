@@ -189,7 +189,8 @@ replace it while this incarnation remains live. -/
 theorem openedActively_of_sent_initialSyn {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry M)} {reopened : Bool} {s : Segment}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hended : ended (proj tr) = false) (hs : s ∈ ourSyns (proj tr))
     (hinit : s.isInitialSyn = true) : openedActively tr = true := by
   obtain ⟨before, after, s0, split, rfl⟩ := TcpLayerTopTsSynAckPrefix.sent_of_mem_ourSyns hs
