@@ -1,7 +1,7 @@
 import FictionetLayerTcp
 import Pool
 import Library
-import TcpLayer.Effect.Assemble.Fits
+import TcpLayer.Effect.Assemble.FitsSlice
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 
@@ -22,9 +22,10 @@ theorem fits_total {E : Type} {eR : core.convert.AsRef E (Slice assemble.Run)}
     (runs : assemble.Runs E) (start stop : U64)
     (hlen : runs.len.val ≤ (lw.view runs.rows).length) :
     ∃ b, assemble.Runs.fits eR eM runs start stop = ok b := by
+  rw [TcpEffect.runs_fits_eq eR eM runs start stop (lw.as_ref runs.rows)]
   by_cases place : runs.len < Slice.len (lw.view runs.rows)
-  · exact ⟨true, (TcpEffect.runs_fits_effect eR eM runs start stop true).mpr
-      (.free (lw.as_ref runs.rows) place)⟩
+  · exact ⟨true, (TcpEffect.fits_slice_effect (lw.view runs.rows) runs.len start stop true).mpr
+      (.free place)⟩
   · obtain ⟨i, first, hi, -, -⟩ :=
       TcpLayerTopDataRunsMem.first_from_mem_spec (lw.view runs.rows) runs.len start hlen
     by_cases found : i < runs.len
@@ -32,10 +33,10 @@ theorem fits_total {E : Type} {eR : core.convert.AsRef E (Slice assemble.Run)}
         have : i.val < runs.len.val := found
         omega
       obtain ⟨run, index, -⟩ := Library.ok_of_spec (Slice.index_usize_spec (lw.view runs.rows) i hil)
-      exact ⟨_, (TcpEffect.runs_fits_effect eR eM runs start stop _).mpr
-        (.touch (lw.as_ref runs.rows) place first found index)⟩
-    · exact ⟨false, (TcpEffect.runs_fits_effect eR eM runs start stop false).mpr
-        (.past (lw.as_ref runs.rows) place first found)⟩
+      exact ⟨_, (TcpEffect.fits_slice_effect (lw.view runs.rows) runs.len start stop _).mpr
+        (.touch place first found index)⟩
+    · exact ⟨false, (TcpEffect.fits_slice_effect (lw.view runs.rows) runs.len start stop false).mpr
+        (.past place first found)⟩
 
 /-- When `fits` answers `false` on a valid table, no octet of `start..stop` is held. -/
 theorem fits_false_not_inBoard {E : Type}
@@ -51,13 +52,12 @@ theorem fits_false_not_inBoard {E : Type}
   rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hok.le_len] at hmem
   obtain ⟨k, hk_lt, hks, hke⟩ := hmem
   have hkl : k < (lw.view runs.rows).val.length := Nat.lt_of_lt_of_le hk_lt hok.le_len
-  have hrun := (TcpEffect.runs_fits_effect eR eM runs start stop false).mp hfits
+  rw [TcpEffect.runs_fits_eq eR eM runs start stop (lw.as_ref runs.rows)] at hfits
+  have hrun := (TcpEffect.fits_slice_effect (lw.view runs.rows) runs.len start stop false).mp hfits
   generalize hb : false = b at hrun
   match hrun with
   | .free .. => cases hb
-  | .touch (asRef := asRef) (first := first) (found := found) (index := index) .. =>
-    have hrows := Library.ok_inj (asRef.symm.trans (lw.as_ref runs.rows))
-    subst hrows
+  | .touch (first := first) (found := found) (index := index) .. =>
     obtain ⟨i', hfirst', -, hprev, -⟩ :=
       TcpLayerTopDataRunsMem.first_from_mem_spec (lw.view runs.rows) runs.len start hok.le_len
     have hi_eq := Library.ok_inj (hfirst'.symm.trans first)
@@ -82,9 +82,7 @@ theorem fits_false_not_inBoard {E : Type}
     · have hmono := TcpLayerTopDataRunsMem.sliceRunsOk_start_mono hok (by omega : i'.val ≤ k) hk_lt
       rw [hrun_eq] at hmono
       omega
-  | .past (asRef := asRef) (first := first) (atOrPast := atOrPast) .. =>
-    have hrows := Library.ok_inj (asRef.symm.trans (lw.as_ref runs.rows))
-    subst hrows
+  | .past (first := first) (atOrPast := atOrPast) .. =>
     obtain ⟨i', hfirst', hi'_le, hprev, -⟩ :=
       TcpLayerTopDataRunsMem.first_from_mem_spec (lw.view runs.rows) runs.len start hok.le_len
     have hi_eq := Library.ok_inj (hfirst'.symm.trans first)

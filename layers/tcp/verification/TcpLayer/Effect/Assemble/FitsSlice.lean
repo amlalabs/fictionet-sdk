@@ -74,4 +74,12 @@ theorem fits_slice_effect (rows : Slice assemble.Run) (len : Usize) (start stop 
     assemble.fits rows len start stop = ok b ↔ FitsSliceRun rows len start stop b :=
   ⟨fits_slice_to_run, fits_slice_of_run⟩
 
+/-- The table method reads its slice and uses the same fit check. -/
+theorem runs_fits_eq {E : Type} (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run)) (runs : assemble.Runs E)
+    (start stop : U64) {rows : Slice assemble.Run} (read : eR.as_ref runs.rows = ok rows) :
+    assemble.Runs.fits eR eM runs start stop = assemble.fits rows runs.len start stop := by
+  unfold assemble.Runs.fits
+  rw [read, bind_ok]
+
 end TcpEffect
