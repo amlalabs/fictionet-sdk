@@ -671,6 +671,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             let ⟨h1, h2⟩ := hack (hrec_back hrec)
             ⟨ackDeadlinesOkCalls_mono (fun e he' => List.mem_append_left _ he') h1,
               finishedAckOkCalls_mono (fun e he' => List.mem_append_left _ he') h2⟩)
+          (suffix := [he]) (appended := hthl)
+          (noHandoff := fun n x _ present => (hnc n x (List.mem_singleton.mp present).symm).elim)
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
