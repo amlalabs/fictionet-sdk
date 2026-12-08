@@ -68,7 +68,7 @@ theorem incReopens_extendOwn_live {Secret : Type} {cfgOf : Secret → LocalConfi
     (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
     (hpairs : PairsLinked (pre ++ [c]))
     (hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t)
-    (hevt : ∀ ev ∈ proj (entries evs), ev.time = t)
+    (_hevt : ∀ ev ∈ proj (entries evs), ev.time = t)
     (hntl : ∀ z, (proj (entries evs)).getLast? = some (.received z) → z.d.action ≠ .toListen)
     (hntlt : ∀ t0, (proj (entries evs)).getLast? ≠ some (.closed t0 .toListenTimeout))
     (hiss : (sndState c.agreed (c.proto ++ proj (entries evs))).iss = (sndState c.agreed c.proto).iss)
@@ -138,51 +138,9 @@ theorem incReopens_extendOwn_live {Secret : Type} {cfgOf : Secret → LocalConfi
               cases hcs : c.start with
               | fresh | listen | reopened => rw [hcs] at hres; cases hres
               | resumed r =>
-                have hpair_ba : b.pair = a.pair := by
-                  rcases hpl_x.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hst_b] at h1; cases h1
-                  · rw [hst_b] at h2; cases h2
-                have hpair_cb : c.pair = b.pair := by
-                  rcases hpl_x.2.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hcs] at h1; cases h1
-                  · rw [hcs] at h2; cases h2
-                have hfol_ab := hlk_x.1
-                have hfol_bc := hlk_x.2.1
-                have hbc_car := hfol_bc.2.2
-                rw [hcs] at hbc_car
-                obtain ⟨a', ha'_eq, hc_car, hc_ag, _⟩ := hbc_car
-                obtain rfl : a' = a.toConn := Option.some.inj ha'_eq.symm
-                have hab_car := hfol_ab.2.2
-                rw [hst_b] at hab_car
-                obtain ⟨x0, y0, m0, ha_last, _⟩ := hab_car
-                have hvalid_c' : ValidTraceUntimed cfgOf secret net tolPpm a.agreed
-                    (a.proto.dropLast ++ proj (entries (extendOwn c evs).own)) := by
-                  have h1 := hvalid' net (by rw [hpair_cb, hpair_ba]; exact hnet)
-                  rw [hc_ag] at h1
-                  have hpeq : (extendOwn c evs).proto =
-                      a.proto.dropLast ++ proj (entries (extendOwn c evs).own) := by
-                    show proj (entries (c.carried ++ (c.own ++ evs))) =
-                      (proj (entries (a.carried ++ a.own))).dropLast ++ proj (entries (c.own ++ evs))
-                    rw [hc_car, entries_append, Uniq.proj_append, resumeCarried_proj,
-                      proj_entries_dropLast_of_received ha_last]
-                    rfl
-                  rwa [hpeq] at h1
-                obtain ⟨hva, hvb, hopen, hisn, hret, hTie⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_, hTie⟩
-                refine ⟨by simpa [resumedOwn, extendOwn, hcs, Start.isResumed] using hvalid_c', ?_⟩
-                intro last hgl ev hev
-                have hst' : (extendOwn c evs).toConn.start = .resumed r := hcs
-                simp only [List.map_cons, List.map_nil, resumedOwn, hst', Start.isResumed,
-                  ↓reduceIte] at hev
-                rw [ownProto_extendOwn, List.mem_append] at hev
-                rcases hev with h1 | h2
-                · exact (hret hlast).2 last hgl ev
-                    (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
-                · rw [hevt ev h2]
-                  exact hpt_x b (List.mem_cons_of_mem a List.mem_cons_self) last
-                    (List.mem_of_getLast? hgl)
+                have impossible := hlk_x.2.1.2.2
+                rw [hcs] at impossible
+                exact impossible.elim
           · exact ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
               (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))
         | cons d rest'' =>

@@ -305,7 +305,7 @@ theorem active_open_tcb_mem_held
     rfl
   unfold held
   rw [List.mem_flatMap]
-  exact ⟨slotRecordId i row, hnm, by rw [hrecAt]; exact List.mem_cons_self⟩
+  exact ⟨slotRecordId i row, rowMatch.in_names, by rw [hrecAt]; exact List.mem_cons_self⟩
 
 theorem targetsRow_dispatch_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
