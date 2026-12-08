@@ -25,7 +25,6 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Frame.Fields
-import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
@@ -656,7 +655,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         c0 (same.symm ▸ List.mem_of_getLast? oldActive.2.2.1)]
       exact hrows.handoff_recipient j rj c0 oldActive reopened
   have floor : HandoffIsnFloor mem laws s' cs' (l ++ [ev]) := by
-    apply TcpLayerTopFrameHostRows.handoffIsnFloor_append hrows.handoff_isn_floor
+    apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
       hrows.handOffs_complete hthl noHandoff currentFrame
     intro j rj c0 active count bound chosen
     rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨different, oldActive⟩
