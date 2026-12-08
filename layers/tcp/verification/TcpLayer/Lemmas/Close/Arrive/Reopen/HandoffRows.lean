@@ -2,6 +2,8 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
+import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffHost
+import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 
@@ -303,5 +305,50 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
       rw [closedClock]
       exact belowFar
 
+
+/-- The concrete close, receive and report events share the call's clock. -/
+theorem handoff_call_clock_inv {start : Tcp M B E R O}
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (before : ClockInv mem laws config.receive_bytes tcpKey start l)
+    (hostStep : host = { start with clock := host.clock, rows := host.rows })
+    (sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem host.rows start.rows)
+    (advanced : start.clock.val ≤ host.clock.val)
+    (rx : Rx) (more : RecvMore) (atClock : host.clock.val = rx.t)
+    (belowFar : host.clock.val < seq.FAR.val)
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after
+      (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+        (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
+    (acceptedNow : accepted.now.val ≤ host.clock.val)
+    (acceptedHold : EcnHoldClock accepted host.clock) :
+    ClockInv mem laws config.receive_bytes tcpKey final
+      (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+        (endsToPair accepted.ends) rx more) := by
+  let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+    (endsToPair accepted.ends) rx more
+  let form := tcpHostForm config.receive_bytes tcpKey
+  have oldTime : form.latest l ≤ rx.t := by
+    change (tcpHostForm config.receive_bytes tcpKey).latest l ≤ rx.t
+    rw [← before.clock_eq, ← atClock]
+    exact advanced
+  have eventsTime : form.latest events = rx.t := by
+    simp [form, events, handoffEvents, Machines.Rfc.latest, TcpLayerTopCloseLog.form_time,
+      CallsEv.time, HostEv.time, Tagged.time, closeTag, closeEv, Ev.time, Entry.time, Event.time]
+  have recent : host.clock.val = form.latest (l ++ events) := by
+    rw [atClock, TcpLayerTopCloseLog.latest_append, eventsTime, Nat.max_eq_right oldTime]
+  have ordered : NonDecreasing (l ++ events) :=
+    TcpLayerTopTimersTickShared.nonDecreasing_append_list before.non_decreasing
+      (fun e member t time => (TcpLayerTopCloseLog.time_le_latest _ _ l e member t time).trans oldTime)
+      (fun _ member => handoffEvents_time member)
+  refine handoff_clock_inv run before hostStep sameRows advanced recent ordered ?_
+    belowFar donorFacts acceptedNow acceptedHold
+  intro e member t timestamp
+  rw [toHostLog_append] at member
+  rcases List.mem_append.mp member with prior | new
+  · exact (before.host_time_le e prior t timestamp).trans advanced
+  · rw [handoffEvents_log] at new
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at new
+    rw [atClock]
+    rcases new with rfl | rfl | rfl <;> exact (Option.some.inj timestamp).symm.le
 
 end TcpLayerTopCloseArriveHandoff
