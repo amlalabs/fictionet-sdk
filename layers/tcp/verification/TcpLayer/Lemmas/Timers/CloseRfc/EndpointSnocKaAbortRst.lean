@@ -68,7 +68,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
     (tr : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
     (ts : Option (UInt32 × UInt32) := none)
     (hka_cfg : (cfgOf secret).keepAliveAbortRst = true)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hne : ended (proj tr) = false)
@@ -97,7 +98,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
     let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
     let more := abortRstMore net cfg tr
     let tr' := tr ++ [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
@@ -1150,7 +1151,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           exact ⟨by omega, fun j hj => Or.inl (by omega)⟩
         · rw [List.getElem?_append_right (by omega)]; simp
     -- TimestampOfferOk
-    · exact timestampOfferOk_append (fun e member => ⟨fun x m same => by
+    · exact timestampOfferOkWith_append (fun e member => ⟨fun x m same => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl | rfl | rfl <;> try cases same
         exact hisa_false, fun x m same => by
@@ -1162,8 +1163,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl | rfl <;> cases same))
     -- IsnClockDrivenOk
-    · refine ⟨fun _ => TcpLayerTopTimersUserTimeout.property_append_of_snoc
-        (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) (hIsn.1 rfl)
+    · refine ⟨fun noHand => TcpLayerTopTimersUserTimeout.property_append_of_snoc
+        (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) (hIsn.1 noHand)
         (fun _ e member prior => by
           intro fresh pe hpe
           rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
