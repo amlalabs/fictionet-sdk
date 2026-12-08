@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
 import TcpLayer.Lemmas.Row.Reads.FirstSynAck
+import TcpLayer.Lemmas.Row.Reads.Frame.Frame
 import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
@@ -569,14 +570,15 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
       (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_,
     path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
     sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed⟩
-  exact { reads with
-    syn_sent := fun synSent => by
-      change accepted.state = .SynSent at synSent
-      rw [state] at synSent
-      cases synSent
-    reopened_settled := reopenedSettled_of_not_awaited (reads.unsent_crossing state unsent)
-    isn_due_passive := isnDuePassive_of_reopened rfl
-    syn_recv_fresh := synRecvFresh_of_kept reads.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl rfl }
+  refine RowReads.frame reads [.reopenFromTw] (by parts_same) [] (by xparts_same)
+    RObs.all (RObs.kept_of_eq rfl _) [.SynReceived] (by
+      change accepted.state ∈ [.SynReceived]
+      simp [state]) ?_
+  reads_rest
+  case reopened_settled =>
+    exact reopenedSettled_of_not_awaited (reads.unsent_crossing state unsent)
+  case isn_due_passive =>
+    exact isnDuePassive_of_reopened rfl
 
 end
 
@@ -584,4 +586,5 @@ end
 #print axioms rowReads_accept_syn
 #print axioms rowRecords_accept_syn
 #print axioms lastRecords_accept_syn
+#print axioms lastRecords_finish_listener_handoff
 end TcpLayerTopRowsInvPlusArrive
