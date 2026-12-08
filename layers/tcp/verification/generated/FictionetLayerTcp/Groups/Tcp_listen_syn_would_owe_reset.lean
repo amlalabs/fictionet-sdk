@@ -245,7 +245,7 @@ def Tcp.time_wait_handoff
                 Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst self
                   listener seg mss network mtu
               if b3
-              then ok (previous.settings.offer_timestamps, none)
+              then ok (next.settings.offer_timestamps, none)
               else ok (next.settings.offer_timestamps, o1)
             else ok (next.settings.offer_timestamps, none)
       else ok (previous.settings.offer_timestamps, none)
