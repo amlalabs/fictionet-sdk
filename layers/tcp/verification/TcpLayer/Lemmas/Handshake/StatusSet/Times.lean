@@ -186,18 +186,17 @@ theorem mem_inc_entries_time_le {Secret M : Type}
     obtain ⟨tg, htg, rfl⟩ := List.mem_map.mp hx_flat
     exact ht (.conn nm tg) (mem_conn_of_mem_subLog htg) ta (by simpa [HostEv.time] using hta)
   have hcar_le : ∀ (cs0 : List (Inc M)) (before : Option (Conn M)),
-      (∀ b, before = some b → ∀ x ∈ b.log, ∀ ta, x.time = some ta → ta ≤ t) →
       Linked before (cs0.map Inc.toConn) →
       IncReopens cfgOf secret tolPpm cs0 →
-      (∀ c ∈ cs0, c.Ok cfgOf secret tolPpm cfg) →
+      (∀ c ∈ cs0, ∃ net, network c.pair = some net) →
       (∀ c ∈ cs0, ∀ x ∈ c.own, ∀ ta, x.time = some ta → ta ≤ t) →
       (∀ a rest, cs0 = a :: rest → ∀ x ∈ a.carried, ∀ ta, x.time = some ta → ta ≤ t) →
       ∀ c ∈ cs0, ∀ x ∈ c.log, ∀ ta, x.time = some ta → ta ≤ t := by
     intro cs0
     induction cs0 with
-    | nil => intro _ _ _ _ _ _ _ _ hc; cases hc
+    | nil => intro _ _ _ _ _ _ _ hc; cases hc
     | cons a rest ih =>
-      intro before hbef hlink hreop hok hown ha_car c hc x hx ta hta
+      intro before hlink hreop hnetworks hown ha_car c hc x hx ta hta
       have ha_all : ∀ y ∈ a.log, ∀ tb, y.time = some tb → tb ≤ t := by
         intro y hy tb htb
         rcases List.mem_append.mp hy with h1 | h2
@@ -223,12 +222,8 @@ theorem mem_inc_entries_time_le {Secret M : Type}
               · exact ha_all y (List.mem_of_mem_take h1) tb htb
               · exact ha_all y (List.mem_of_mem_drop (List.mem_of_mem_filter h2)) tb htb
             | resumed =>
-              rw [hst] at hfol; obtain ⟨b, hbeq, hdrop, -⟩ := hfol
-              intro y hy tb htb
-              rw [hdrop, resumeCarried] at hy
-              rcases List.mem_append.mp hy with hy | hy
-              · exact hbef b hbeq y (List.mem_of_mem_dropLast hy) tb htb
-              · exact ha_all y (List.mem_append_right _ (List.mem_of_mem_filter hy)) tb htb
+              rw [hst] at hfol
+              exact hfol.elim
             | reopened =>
               rw [hst] at hfol
               obtain ⟨x0, y0, m0, -, _, hd_eq⟩ := hfol
@@ -238,7 +233,7 @@ theorem mem_inc_entries_time_le {Secret M : Type}
               · exact ha_all y (List.mem_of_mem_filter hy) tb htb
               rw [List.mem_singleton] at hy
               subst hy
-              obtain ⟨net, hnet, -, -⟩ := hok a List.mem_cons_self
+              obtain ⟨net, hnet⟩ := hnetworks a List.mem_cons_self
               have hre := hreop.1 hst net hnet
               obtain ⟨x1, y1, tail, hx1_last, -, hd_proto, hy1_t, -, -⟩ := hre.2.2.1
               have hy0_eq : y1 = y0 := by
@@ -257,10 +252,8 @@ theorem mem_inc_entries_time_le {Secret M : Type}
               change e1.time = x1.t at he1_t
               rw [htb_eq, hy1_t]
               exact ha_all z1 hz1 x1.t (by rw [← he1_t]; exact hz1_t)
-          exact ih (some a.toConn)
-            (fun b hb => by cases hb; exact ha_all)
-            hlink.2 hreop.2
-            (fun u hu => hok u (List.mem_cons_of_mem _ hu))
+          exact ih (some a.toConn) hlink.2 hreop.2
+            (fun u hu => hnetworks u (List.mem_cons_of_mem _ hu))
             (fun u hu => hown u (List.mem_cons_of_mem _ hu))
             (fun u vs huv => by cases huv; exact hd_car)
             c hrest x hx ta hta
@@ -268,7 +261,11 @@ theorem mem_inc_entries_time_le {Secret M : Type}
     intro a rest heq x hx
     obtain ⟨c0, r0, hc0, -, hcr⟩ := hrec.1
     rw [heq] at hc0; cases hc0; rw [hcr] at hx; cases hx
-  have hall := hcar_le (cs nm) none (fun _ h => by cases h) hrec.2.1 hrec.2.2.2.1 hrec.2.2.2.2.2.2.2.2 hown_le ha_car0 inc hinc
+  have hnetworks : ∀ c ∈ cs nm, ∃ net, network c.pair = some net := by
+    intro c hc
+    obtain ⟨net, hnet, -, -⟩ := hrec.2.2.2.2.2.2.2.2 c hc
+    exact ⟨net, hnet⟩
+  have hall := hcar_le (cs nm) none hrec.2.1 hrec.2.2.2.1 hnetworks hown_le ha_car0 inc hinc
   intro e he
   obtain ⟨x, hx, hxt⟩ := mem_entries_time inc.log e he
   exact hall x hx e.time hxt
