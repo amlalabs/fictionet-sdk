@@ -94,6 +94,68 @@ theorem answers_row {t : Rw} {net : fictionet_proto_tcp.segment.Network} {sp dp 
     obtain rfl := Option.some.inj (Result.ok_injective slot')
     exact matched
 
+/-- The listener-only scan stops at its first matching listener. Every earlier
+slot answered as a connection or had no match. -/
+theorem find_for_listener_effect (host : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (out : Option Usize) :
+    Tcp.find_for_with true mem host net sp dp = ok out ↔
+      ∃ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count ∧
+        Loop.LoopFirst count
+          (fun i => Answers mem host.rows net sp dp i .Connection ∨ Answers mem host.rows net sp dp i .No)
+          (fun i result => Answers mem host.rows net sp dp i .Listener ∧ result = some i)
+          none 0#usize out := by
+  let scan := fun count i => Tcp.find_for_with_loop true mem host.rows net sp dp count count i
+  let skips := fun i => Answers mem host.rows net sp dp i .Connection ∨ Answers mem host.rows net sp dp i .No
+  let hits := fun i result => Answers mem host.rows net sp dp i .Listener ∧ result = some i
+  have reads (count start : Usize) (result : Option Usize) :
+      scan count start = ok result ↔ Loop.LoopFirst count skips hits none start result := by
+    refine Loop.loopSearch_iff (scan count) count skips hits none ?_ ?_ start result
+    · intro i res past
+      dsimp only [scan]
+      rw [TcpEffect.Tcp.find_for_listener_loop_eq]
+      simp only [show ¬ (i < count) from past, ↓reduceIte, Result.ok.injEq, eq_comm]
+    · intro i next res below advance
+      dsimp only [scan]
+      rw [TcpEffect.Tcp.find_for_listener_loop_eq, if_pos (show i < count from below)]
+      constructor
+      · intro run
+        obtain ⟨row, read, step⟩ := Library.bind_ok_inv run
+        cases row with
+        | none =>
+          simp only [bind_ok, advance] at step
+          exact Or.inr ⟨Or.inr (Or.inl ⟨read, rfl⟩), step⟩
+        | some row =>
+          obtain ⟨kind, matched, rest⟩ := Library.bind_ok_inv step
+          cases kind with
+          | Listener => exact Or.inl ⟨Or.inr ⟨row, read, matched⟩, (Result.ok_injective rest).symm⟩
+          | Connection =>
+            simp only [advance, bind_ok] at rest
+            exact Or.inr ⟨Or.inl (Or.inr ⟨row, read, matched⟩), rest⟩
+          | No =>
+            simp only [advance, bind_ok] at rest
+            exact Or.inr ⟨Or.inr (Or.inr ⟨row, read, matched⟩), rest⟩
+      · rintro (⟨listener, rfl⟩ | ⟨pass, rest⟩)
+        · rcases listener with ⟨_, impossible⟩ | ⟨row, read, matched⟩
+          · cases impossible
+          · simp only [read, bind_ok, matched]
+        · rcases pass with connection | unmatched
+          · rcases connection with ⟨_, impossible⟩ | ⟨row, read, matched⟩
+            · cases impossible
+            · simpa only [read, bind_ok, matched, advance] using rest
+          · rcases unmatched with ⟨read, _⟩ | ⟨row, read, matched⟩
+            · simpa only [read, bind_ok, advance] using rest
+            · simpa only [read, bind_ok, matched, advance] using rest
+  change (do
+    let count ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows
+    scan count 0#usize) = ok out ↔ _
+  constructor
+  · intro run
+    obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
+    exact ⟨count, counted, (reads _ _ _).mp run⟩
+  · rintro ⟨count, counted, run⟩
+    rw [counted, bind_ok]
+    exact (reads _ _ _).mpr run
+
 /-- What the walk over `count` slots picks, given what each slot answers
 (`A j m`): the first `Connection`; else the first `Listener`, with no
 `Connection` anywhere; else none, every slot answering `No`. -/

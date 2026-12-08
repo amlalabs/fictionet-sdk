@@ -51,4 +51,31 @@ theorem Tcp.find_for_loop_eq
   simp only [Bool.false_eq_true, ↓reduceIte]
   rfl
 
+/-- In listener-only mode, an empty slot or a nonlistener advances the
+same scan. No fallback slot is set. -/
+theorem Tcp.find_for_listener_loop_eq {M B E R O : Type}
+    (mem : memory.Memory M B E R O) (rows : R)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (count at_ : Usize) :
+    Tcp.find_for_with_loop true mem rows net sp dp count count at_ =
+      (do
+        if at_ < count then
+          let row ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows at_
+          let kind ← match row with
+            | none => ok Match.No
+            | some c => matches_peer c net sp dp
+          match kind with
+          | .Listener => ok (some at_)
+          | _ =>
+            let next ← at_ + 1#usize
+            Tcp.find_for_with_loop true mem rows net sp dp count count next
+        else ok none) := by
+  conv_lhs => rw [Tcp.find_for_with_loop.eq_def]
+  have notLess : ¬ count < count := fun less => Nat.lt_irrefl _ less
+  simp only [↓reduceIte, notLess]
+  split
+  · apply congrArg (fun next => Std.bind _ next)
+    funext found
+    cases found <;> rfl
+  · rfl
+
 end TcpEffect
