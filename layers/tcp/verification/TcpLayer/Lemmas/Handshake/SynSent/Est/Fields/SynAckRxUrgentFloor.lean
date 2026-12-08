@@ -521,7 +521,8 @@ reduction (RFC 3168 section 6.1.2). -/
 theorem lastReductionOffset_snoc_keep {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (h1 : ∀ t, e ≠ .wire (.cwndReduced t)) (h2 : ∀ t, e ≠ .timerExpired t)
     (h3 : ∀ t y, e ≠ .lossDetected t y)
-    (h4 : ∀ t c, e = .congestion t c → congestionNow tr = none) :
+    (h4 : ∀ t c, e = .congestion t c → congestionNow tr = none)
+    (notRetry : ∀ x m, e = .sent x m → repeatsOutstandingSynAck a (proj tr) x.seg = false) :
     lastReductionOffset a (tr ++ [e]) = lastReductionOffset a tr := by
   unfold lastReductionOffset
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
@@ -534,6 +535,7 @@ theorem lastReductionOffset_snoc_keep {M : Type} (a : Agreed) (tr : List (Entry 
   | timerExpired t => exact absurd rfl (h2 t)
   | lossDetected t y => exact absurd rfl (h3 t y)
   | congestion t c => simp only [h4 t c rfl]
+  | sent x m => simp only [notRetry x m rfl, Bool.false_eq_true, ↓reduceIte]
   | _ => rfl
 
 /-- The `<SYN,ACK>` and its reactions record no reduction while no
@@ -545,19 +547,19 @@ theorem lastReductionOffset_estBurst {M : Type} (a : Agreed) (tr : List (Entry M
       lastReductionOffset a tr := by
   have hr : lastReductionOffset a (tr ++ [.received x m]) = lastReductionOffset a tr :=
     lastReductionOffset_snoc_keep a tr _ (fun _ h => by cases h) (fun _ h => by cases h)
-      (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   have hcr : congestionNow (tr ++ [.received x m]) = none := by
     rw [congestionNow_snoc_ne _ _ (fun _ _ h => by cases h) (fun _ _ h => by cases h), hcn]
   have hrep : ∀ (q : List (Entry M)) (n : Nat),
       lastReductionOffset a (q ++ [.report x.t (.urgent n)]) = lastReductionOffset a q :=
     fun q _ => lastReductionOffset_snoc_keep a q _ (fun _ h => by cases h) (fun _ h => by cases h)
-      (fun _ _ h => by cases h) (fun _ _ h => by cases h)
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h)
   cases rtt with
   | none =>
     have hc : lastReductionOffset a (tr ++ [.received x m] ++ [.congestion x.t cg]) =
         lastReductionOffset a tr := by
       rw [lastReductionOffset_snoc_keep a _ _ (fun _ h => by cases h) (fun _ h => by cases h)
-        (fun _ _ h => by cases h) (fun _ _ _ => hcr), hr]
+        (fun _ _ h => by cases h) (fun _ _ _ => hcr) (fun _ _ h => by cases h), hr]
     cases urg with
     | none =>
       rw [show tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst M x m none cg none =
@@ -572,13 +574,13 @@ theorem lastReductionOffset_estBurst {M : Type} (a : Agreed) (tr : List (Entry M
     have hrt : lastReductionOffset a (tr ++ [.received x m] ++ [.rtt x.t r]) =
         lastReductionOffset a tr := by
       rw [lastReductionOffset_snoc_keep a _ _ (fun _ h => by cases h) (fun _ h => by cases h)
-        (fun _ _ h => by cases h) (fun _ _ h => by cases h), hr]
+        (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ _ h => by cases h), hr]
     have hcrt : congestionNow (tr ++ [.received x m] ++ [.rtt x.t r]) = none := by
       rw [congestionNow_snoc_ne _ _ (fun _ _ h => by cases h) (fun _ _ h => by cases h), hcr]
     have hc : lastReductionOffset a (tr ++ [.received x m] ++ [.rtt x.t r] ++
         [.congestion x.t cg]) = lastReductionOffset a tr := by
       rw [lastReductionOffset_snoc_keep a _ _ (fun _ h => by cases h) (fun _ h => by cases h)
-        (fun _ _ h => by cases h) (fun _ _ _ => hcrt), hrt]
+        (fun _ _ h => by cases h) (fun _ _ _ => hcrt) (fun _ _ h => by cases h), hrt]
     cases urg with
     | none =>
       rw [show tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst M x m (some r) cg none =
