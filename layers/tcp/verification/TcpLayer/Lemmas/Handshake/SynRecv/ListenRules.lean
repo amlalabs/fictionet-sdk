@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 
 /-! # A record's listening entries read off the rows
 
@@ -37,6 +39,78 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
+
+namespace TcpLayerTopHandshakeArriveDispatch
+
+open TcpLayerTopHandshakeSpecs (MatchesPeerListen)
+
+/-! ## Peer-match ↔ `Lookup` socket-pair / listener alignment -/
+
+theorem matchesPeerListen_iff_takes {B E : Type} (row : conn.Conn B E)
+    (srcA dstA : fictionet_core.addresses.Address)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    (hnet_of : network_of srcA dstA = ok (some net)) :
+    MatchesPeerListen row net dp ↔
+      row.state = .Listen ∧
+      (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
+        Lookup.Awaits AddressesRoutes.Address).takes
+        ⟨⟨tcpToAddr dstA, UInt16.ofNat dp.val⟩, ⟨tcpToAddr srcA, UInt16.ofNat sp.val⟩⟩ := by
+  unfold MatchesPeerListen Lookup.Awaits.takes
+  cases srcA with
+  | V4 a =>
+    cases dstA with
+    | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
+    | V4 b =>
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      subst hnet_of
+      constructor
+      · rintro ⟨hst, hlp, hbd⟩
+        refine ⟨hst, by rw [hlp], ?_, fun _ h => by cases h⟩
+        intro addr ha
+        cases hrb : row.bound with
+        | Any => rw [hrb] at ha; cases ha
+        | V4 x =>
+          rw [hrb] at ha hbd; subst hbd
+          simp only [boundToAddr, Option.some.injEq] at ha; rw [← ha]; rfl
+        | V6 _ => rw [hrb] at hbd; exact False.elim hbd
+      · rintro ⟨hst, hlp, ha, -⟩
+        refine ⟨hst, (TcpLayerDispatch.u16_ofNat_inj _ _).mp hlp, ?_⟩
+        cases hrb : row.bound with
+        | Any => trivial
+        | V4 x =>
+          have h1 := ha (.v4 x.bv) (by simp [boundToAddr, hrb])
+          exact (TcpLayerDispatch.bv32_inj _ _).mp (AddressesRoutes.Address.v4.inj h1)
+        | V6 x =>
+          have h1 := ha (.v6 x.bv) (by simp [boundToAddr, hrb])
+          simp [tcpToAddr] at h1
+  | V6 a =>
+    cases dstA with
+    | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
+    | V6 b =>
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
+      subst hnet_of
+      constructor
+      · rintro ⟨hst, hlp, hbd⟩
+        refine ⟨hst, by rw [hlp], ?_, fun _ h => by cases h⟩
+        intro addr ha
+        cases hrb : row.bound with
+        | Any => rw [hrb] at ha; cases ha
+        | V4 _ => rw [hrb] at hbd; exact False.elim hbd
+        | V6 x =>
+          rw [hrb] at ha hbd; subst hbd
+          simp only [boundToAddr, Option.some.injEq] at ha; rw [← ha]; rfl
+      · rintro ⟨hst, hlp, ha, -⟩
+        refine ⟨hst, (TcpLayerDispatch.u16_ofNat_inj _ _).mp hlp, ?_⟩
+        cases hrb : row.bound with
+        | Any => trivial
+        | V4 x =>
+          have h1 := ha (.v4 x.bv) (by simp [boundToAddr, hrb])
+          simp [tcpToAddr] at h1
+        | V6 x =>
+          have h1 := ha (.v6 x.bv) (by simp [boundToAddr, hrb])
+          exact (TcpLayerDispatch.bv128_inj _ _).mp (AddressesRoutes.Address.v6.inj h1)
+
+end TcpLayerTopHandshakeArriveDispatch
 
 namespace TcpLayerTopHandshakeSynRecvListenRules
 
@@ -105,29 +179,31 @@ theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨i, row, slot, recordName, state, (List.mem_singleton.mp h).symm⟩
   · rw [connected] at h; cases h
 
-/-- Native listener-only selection and the host's minimum record name agree.
-The address conversion supplies the same matching predicate on each side. -/
+/-- Native listener-only selection and the host's minimum record name agree
+for the same addresses and decoded ports. -/
 theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {source destination : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {i : Usize}
-    {pair : Lookup.Pair AddressesRoutes.Address}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
     (rows : RowsInv mem laws config key host cs log)
-    (addresses : ∀ row : conn.Conn Bf Rn, TcpLayerTopHandshakeSpecs.MatchesPeerListen row net dp ↔
-      row.state = .Listen ∧
-      (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
-        Lookup.Awaits AddressesRoutes.Address).takes pair)
+    (netRead : network_of source destination = ok (some net))
     (find : Tcp.find_for_with true mem host net sp dp = ok (some i)) :
+    let pair : Lookup.Pair AddressesRoutes.Address :=
+      ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
     ∃ row, SlotSome mem host i row ∧ row.state = .Listen ∧
       firstMatchingListener cs (toHostLog log) pair = some (slotRecordId i row) := by
+  let pair : Lookup.Pair AddressesRoutes.Address :=
+    ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
   have matching (row : conn.Conn Bf Rn) :
       matches_peer row net sp dp = ok Match.Listener ↔ row.state = .Listen ∧
         (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
           Lookup.Awaits AddressesRoutes.Address).takes pair := by
     obtain ⟨result, native, _, listener⟩ := TcpLayerTopHandshakeSpecs.matches_peer_spec row net sp dp
     rw [native, Result.ok.injEq, listener]
-    exact addresses row
+    exact TcpLayerTopHandshakeArriveDispatch.matchesPeerListen_iff_takes row source destination
+      net sp dp netRead
   obtain ⟨count, counted, run⟩ := (TcpLayerFindFor.find_for_listener_effect host net sp dp _).mp find
   cases run with
   | @hit j _ _ below before found =>

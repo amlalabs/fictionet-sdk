@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
@@ -197,72 +198,6 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
           pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
           pending_report_pullable := fun i r inc ha => by
             rw [hrep]; exact hdue.pending_report_pullable i r inc (hact_mp i r inc ha) }⟩ }
-
-/-! ## Peer-match ↔ `Lookup` socket-pair / listener alignment -/
-
-theorem matchesPeerListen_iff_takes {B E : Type} (row : conn.Conn B E)
-    (srcA dstA : fictionet_core.addresses.Address)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (hnet_of : network_of srcA dstA = ok (some net)) :
-    MatchesPeerListen row net dp ↔
-      row.state = .Listen ∧
-      (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
-        Lookup.Awaits AddressesRoutes.Address).takes
-        ⟨⟨tcpToAddr dstA, UInt16.ofNat dp.val⟩, ⟨tcpToAddr srcA, UInt16.ofNat sp.val⟩⟩ := by
-  unfold MatchesPeerListen Lookup.Awaits.takes
-  cases srcA with
-  | V4 a =>
-    cases dstA with
-    | V6 _ => simp [TcpEffect.network_of_eq] at hnet_of
-    | V4 b =>
-      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-      subst hnet_of
-      constructor
-      · rintro ⟨hst, hlp, hbd⟩
-        refine ⟨hst, by rw [hlp], ?_, fun _ h => by cases h⟩
-        intro addr ha
-        cases hrb : row.bound with
-        | Any => rw [hrb] at ha; cases ha
-        | V4 x =>
-          rw [hrb] at ha hbd; subst hbd
-          simp only [boundToAddr, Option.some.injEq] at ha; rw [← ha]; rfl
-        | V6 _ => rw [hrb] at hbd; exact False.elim hbd
-      · rintro ⟨hst, hlp, ha, -⟩
-        refine ⟨hst, (TcpLayerDispatch.u16_ofNat_inj _ _).mp hlp, ?_⟩
-        cases hrb : row.bound with
-        | Any => trivial
-        | V4 x =>
-          have h1 := ha (.v4 x.bv) (by simp [boundToAddr, hrb])
-          exact (TcpLayerDispatch.bv32_inj _ _).mp (AddressesRoutes.Address.v4.inj h1)
-        | V6 x =>
-          have h1 := ha (.v6 x.bv) (by simp [boundToAddr, hrb])
-          simp [tcpToAddr] at h1
-  | V6 a =>
-    cases dstA with
-    | V4 _ => simp [TcpEffect.network_of_eq] at hnet_of
-    | V6 b =>
-      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet_of
-      subst hnet_of
-      constructor
-      · rintro ⟨hst, hlp, hbd⟩
-        refine ⟨hst, by rw [hlp], ?_, fun _ h => by cases h⟩
-        intro addr ha
-        cases hrb : row.bound with
-        | Any => rw [hrb] at ha; cases ha
-        | V4 _ => rw [hrb] at hbd; exact False.elim hbd
-        | V6 x =>
-          rw [hrb] at ha hbd; subst hbd
-          simp only [boundToAddr, Option.some.injEq] at ha; rw [← ha]; rfl
-      · rintro ⟨hst, hlp, ha, -⟩
-        refine ⟨hst, (TcpLayerDispatch.u16_ofNat_inj _ _).mp hlp, ?_⟩
-        cases hrb : row.bound with
-        | Any => trivial
-        | V4 x =>
-          have h1 := ha (.v4 x.bv) (by simp [boundToAddr, hrb])
-          simp [tcpToAddr] at h1
-        | V6 x =>
-          have h1 := ha (.v6 x.bv) (by simp [boundToAddr, hrb])
-          exact (TcpLayerDispatch.bv128_inj _ _).mp (AddressesRoutes.Address.v6.inj h1)
 
 /-! ## Stateless reset reply construction (`WireRoundTrip.encode`) -/
 
