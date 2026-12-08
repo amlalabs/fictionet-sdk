@@ -45,7 +45,8 @@ open TcpLayerTopFrameToListen (handOffsOk_append_non_handoff)
 open TcpLayerTopRecoverable (subLog_getElem_of_conn)
 open TcpLayerTopTimersTickReads (entry_mem_entries)
 
-private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : List (Inc M)) (inc : Inc M)
+/-- Changing the listener's pair at SYN acceptance preserves every prior host read. -/
+theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : List (Inc M)) (inc : Inc M)
     (pair' : Lookup.Pair AddressesRoutes.Address) (agreed' : Agreed) (ev : Ev M)
     (hproto : inc.proto = [])
     (hent_ok : ∀ e ∈ entries inc.log, ListenEntryOk bound e)
