@@ -80,8 +80,6 @@ theorem tagOk_abortRst (net : Network) (cfg : EndpointConfig) (tr : List (Entry 
       exact ⟨rfl, rfl, rfl⟩,
     by simp [sentTag, Ev.openCall, OpensOk]⟩
 
-/-- Every `Entry` in `entries c.log` of any `c ∈ cs nm` in a `HostReads` has its
-timestamp bounded by `t` whenever every host event in `L` has time `≤ t`. -/
 end FinishRecords
 
 end TcpLayerTopRecoverable
