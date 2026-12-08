@@ -14,6 +14,8 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Alive.SetKeepAlive
+import TcpLayer.Effect.Alive.SetKeepAliveIntvl
+import TcpLayer.Effect.Alive.SetKeepAliveProbes
 import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
@@ -91,6 +93,20 @@ theorem apply_setting_records_fields {B E : Type}
       all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
     · simp only [conn.Conn.apply_setting_eq, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok] at hset
       obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+  | KeepAliveProbes n =>
+    rewrite [conn.Conn.apply_setting_eq] at hset
+    dsimp only at hset
+    rw [TcpEffect.set_keep_alive_probes_eq] at hset
+    obtain rfl := ok_inj hset
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+  | KeepAliveIntvlMs ms =>
+    rewrite [conn.Conn.apply_setting_eq] at hset
+    dsimp only at hset
+    rw [TcpEffect.set_keep_alive_intvl_eq] at hset
+    obtain rfl := ok_inj hset
+    by_cases hi : TcpLayerIdleOn.idleOn { c with settings := { c.settings with keep_alive_intvl_ms := TcpEffect.clampedKeepAliveIntvlMs ms } } = true <;>
+      simp [hi, TcpEffect.armed] <;>
+      exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
   | R2Ms _ | R1Ms _ | FinTimeoutMs _ =>
     rw [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset

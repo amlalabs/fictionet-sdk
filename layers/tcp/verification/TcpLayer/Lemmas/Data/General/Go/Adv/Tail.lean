@@ -446,8 +446,12 @@ theorem go_tail_keep {B E : Type}
       v.keep_alive_from, v.last_heard⟩
   · obtain ⟨k1, k2, k3, hcl⟩ := heard_on_clauses (iR := iR) (iM := iM) (eR := eR) (eM := eM)
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
+    have hki63 : ({ c6 with incarnation.ack_owed := ao, owes := ow } : conn.Conn B E).settings.keep_alive_intvl_ms =
+        c3.settings.keep_alive_intvl_ms := by
+      show c6.settings.keep_alive_intvl_ms = c3.settings.keep_alive_intvl_ms
+      rw [rowSettings.settings, ← (hin hrangeInside).settings_kept, hc3eq]
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
-      hcl.congr v⟩
+      hcl.congr v hki63⟩
 
 /-- A normal ACK and its receive tail keep the release recorded before the arrival. -/
 theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}

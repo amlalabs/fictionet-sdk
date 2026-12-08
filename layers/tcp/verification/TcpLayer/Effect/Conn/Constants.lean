@@ -78,4 +78,16 @@ theorem conn.DEFAULT_R2_MS_eq : conn.DEFAULT_R2_MS = 180000#u64 := by unfold con
 
 theorem conn.DEFAULT_R2_MS_val : conn.DEFAULT_R2_MS.val = 180000 := by rw [conn.DEFAULT_R2_MS_eq]; rfl
 
+theorem conn.TCP_KEEPALIVE_INTVL_MS_eq : conn.TCP_KEEPALIVE_INTVL_MS = 75000#u64 := by
+  unfold conn.TCP_KEEPALIVE_INTVL_MS; rfl
+
+theorem conn.TCP_KEEPALIVE_INTVL_MS_val : conn.TCP_KEEPALIVE_INTVL_MS.val = 75000 := by
+  rw [conn.TCP_KEEPALIVE_INTVL_MS_eq]; rfl
+
+theorem conn.TCP_KEEPALIVE_PROBES_eq : conn.TCP_KEEPALIVE_PROBES = 9#u8 := by
+  unfold conn.TCP_KEEPALIVE_PROBES; rfl
+
+theorem conn.TCP_KEEPALIVE_PROBES_val : conn.TCP_KEEPALIVE_PROBES.val = 9 := by
+  rw [conn.TCP_KEEPALIVE_PROBES_eq]; rfl
+
 end fictionet_layer_tcp

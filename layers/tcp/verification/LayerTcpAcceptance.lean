@@ -378,6 +378,7 @@ def defCubic : congestion.Cubic :=
 def defCc : conn.Cc := { cubic := defCubic }
 def defSettings : conn.Settings :=
   { nagle := .On, r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
+    keep_alive_intvl_ms := conn.TCP_KEEPALIVE_INTVL_MS, keep_alive_probes := conn.TCP_KEEPALIVE_PROBES,
     fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
     reports := .Off, tos := 0#u8, hop_limit := none, offer_timestamps := false,
     offer_ecn := .Off, ack_delay_ms := 0#u64, algorithm := .Reno,
@@ -4250,7 +4251,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
     st.replies.length + st.aborts.length ≤ st'.replies.length + st'.aborts.length ∧
       (∀ e ∈ l, match e with
         | .closedOwe _ _ _ _ | .listenOwe _ _ _ _ _
-        | .connRstOwe _ _ _ _ _ _ _ | .abortOwe _ _ _ _ _ =>
+        | .connRstOwe _ _ _ _ _ _ _ | .abortOwe _ _ _ _ _ | .keepAliveAbortOwe _ _ _ _ _ =>
           st.replies.length + st.aborts.length < st'.replies.length + st'.aborts.length
         | _ => True) := by
   induction l generalizing st with
@@ -4283,7 +4284,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | connRstOwe _ _ _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]; simp
-        | abortOwe _ _ _ _ _ =>
+        | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]; simp
         | flushAbort _ nm =>
@@ -4343,7 +4344,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | connRstOwe _ _ _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
-        | abortOwe _ _ _ _ _ =>
+        | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
         | _ => trivial
@@ -4352,7 +4353,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | closedOwe _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | listenOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | connRstOwe _ _ _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
-        | abortOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
+        | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | _ => trivial
 
 private theorem no_sent_recv_phase_start (a : TcpProtoSpec.Agreed) (tr : List TcpProtoSpec.Event)
@@ -4681,6 +4682,9 @@ private theorem toHostLog_above_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
       exact ⟨h.1, ih h.2⟩
     | abortOwe _ _ _ _ _ | release _ _ _ =>
       simp [TcpProtoSpec.HostCalls.CallsEv.above] at h
+    | keepAliveAbortOwe _ _ _ _ _ =>
+      simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
+        TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above] using ih h.2
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
         TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above,
@@ -4703,7 +4707,7 @@ private theorem toHostLog_below_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
     | closedOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | listenOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | connRstOwe _ _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
-    | abortOwe _ _ _ _ _ =>
+    | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.below,
         TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below,
         List.flatMap_cons, List.flatMap_nil, List.nil_append]
@@ -4719,7 +4723,8 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
     (h : l.flatMap TcpProtoSpec.HostCalls.CallsEv.down = [])
     (hno : ∀ z ∈ l, (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs) ∧
       (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
-      (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr)) :
+      (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr) ∧
+      (∀ t nm p tx mr, z ≠ .keepAliveAbortOwe t nm p tx mr)) :
     ∀ d ∈ (TcpProtoSpec.HostCalls.toHostLog l).flatMap TcpProtoSpec.HostForm.HostEv.down,
       ∀ src dst b ec df m, d ≠ .conn src dst (.segment b ec df m) := by
   induction l with
@@ -4732,7 +4737,8 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
     | closedOwe t a r bs => exact absurd rfl (hz.1 t a r bs)
     | listenOwe t nm a r bs => exact absurd rfl (hz.2.1 t nm a r bs)
     | connRstOwe t nm p x m tx mr => exact absurd rfl (hz.2.2.1 t nm p x m tx mr)
-    | abortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2 t nm p tx mr)
+    | abortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2.1 t nm p tx mr)
+    | keepAliveAbortOwe t nm p tx mr => exact absurd rfl (hz.2.2.2.2 t nm p tx mr)
     | host he =>
       intro d hd
       have hhe : he.down = [] := h.1
@@ -4906,7 +4912,8 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     | closedOwe _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
     | listenOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
     | connRstOwe _ _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
-    | abortOwe _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
+    | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
+      simp [TcpProtoSpec.HostCalls.OwedState.empty] at he_not_owe
     | flushAbort _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | sendReply _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unsentReply _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
@@ -5037,13 +5044,15 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         have hpre_no_owe : ∀ z ∈ pre,
             (∀ t a r bs, z ≠ .closedOwe t a r bs) ∧ (∀ t nm a r bs, z ≠ .listenOwe t nm a r bs) ∧
             (∀ t nm p x m tx mr, z ≠ .connRstOwe t nm p x m tx mr) ∧
-            (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr) := by
+            (∀ t nm p tx mr, z ≠ .abortOwe t nm p tx mr) ∧
+            (∀ t nm p tx mr, z ≠ .keepAliveAbortOwe t nm p tx mr) := by
           intro z hz
           have hm := hno_owe z (by rw [hsplit]; exact List.mem_append_left _ hz)
-          refine ⟨?_, ?_, ?_, ?_⟩
+          refine ⟨?_, ?_, ?_, ?_, ?_⟩
           · intro t a r bs h; subst h; simp at hm
           · intro t nm a r bs h; subst h; simp at hm
           · intro t nm p x m tx mr h; subst h; simp at hm
+          · intro t nm p tx mr h; subst h; simp at hm
           · intro t nm p tx mr h; subst h; simp at hm
         have hab_pre := toHostLog_above_nil pre hpre_ab
         have hbel_pre := toHostLog_below_nil pre hpre_bel

@@ -140,7 +140,9 @@ theorem windowUpdateBackedOk_noProc (a a' : Agreed) {tr : List (Entry Message)}
   simpa only [hb, hw, ha] using hR
 
 theorem abortCloseOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
-    (h : NoProc (proj tr)) (hR : AbortCloseOk net a tr) : AbortCloseOk net a' tr := by
+    {keepAliveAbortCfg : Option EndpointConfig}
+    (h : NoProc (proj tr)) (hR : AbortCloseOk net a tr keepAliveAbortCfg) :
+    AbortCloseOk net a' tr keepAliveAbortCfg := by
   unfold AbortCloseOk at hR ⊢
   have hs : ∀ j (e : IcmpError Message),
       e.seqInFlight a (proj (tr.take j)) = e.seqInFlight a' (proj (tr.take j)) :=
@@ -156,7 +158,18 @@ theorem abortCloseOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Me
     intro j x
     unfold synSentNoRoomAbort
     rw [hp j, hst j]
-  simpa only [hs, hr, hn] using hR
+  have heo : ∀ j, earliestOutstanding a (proj (tr.take j)) =
+      earliestOutstanding a' (proj (tr.take j)) :=
+    fun j => earliestOutstanding_noProc a a' (noProc_take h j)
+  have hku : ∀ j, keepAlivesUnanswered a (proj (tr.take j)) =
+      keepAlivesUnanswered a' (proj (tr.take j)) :=
+    fun j => TcpLayerTopHandshakeSynSentAgreedRttFns.keepAlivesUnanswered_noProc a a' (noProc_take h j)
+  have hlk : ∀ j, lastKeepAliveTime a (proj (tr.take j)) =
+      lastKeepAliveTime a' (proj (tr.take j)) :=
+    fun j => TcpLayerTopHandshakeSynSentAgreedRttFns.lastKeepAliveTime_noProc a a' (noProc_take h j)
+  have hrto : ∀ (p : RtoProfile) j, rtoAfter p a (tr.take j) = rtoAfter p a' (tr.take j) :=
+    fun p j => TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc a a' p (noProc_take h j)
+  simpa only [hs, hr, hst, hn, heo, hku, hlk, hrto] using hR
 
 theorem closeCallOk_noProc (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (h : NoProc (proj tr)) (hR : CloseCallOk a tr reopened) : CloseCallOk a' tr reopened := by

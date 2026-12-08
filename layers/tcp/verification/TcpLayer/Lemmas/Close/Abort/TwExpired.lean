@@ -422,6 +422,7 @@ theorem call_abort_tw_expired
       by rw [hr1_eq]; exact hwfI.sack_board, by rw [hr1_eq]; exact hwfI.early_runs,
       by rw [hr1_eq]; exact hwfI.ack_delay_le, by rw [hr1_eq]; exact hwfI.challenge_le,
       by rw [hr1_eq]; exact hwfI.keep_alive_ms_ok, by rw [hr1_eq]; exact hwfI.user_timeout_ms_ok,
+      by rw [hr1_eq]; exact hwfI.keep_alive_intvl_ms_ok, by rw [hr1_eq]; exact hwfI.keep_alive_probes_ok,
       by rw [hr1_eq]; exact hwfI.idle_off_iff,
       (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE_eq],
         by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩),

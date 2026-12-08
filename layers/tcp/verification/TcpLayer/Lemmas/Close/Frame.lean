@@ -126,6 +126,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
       rw [h.sent_le_now t (Nat.le_trans hx ht), h.sent_le_now x.val hx]
     listen_sync := by rw [hl]; exact h.listen_sync
     syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
+    ka_owed_rxs_due := fun live owed flight probes rx member =>
+      (h.ka_owed_rxs_due live owed flight probes rx member).trans hx
     ts_sync := fun hft hst => by
       obtain ⟨t1, t2, t3, t4, t5, t6, t7⟩ := h.ts_sync hft hst
       exact ⟨t1, t2, Nat.le_trans t3 hx, t4, t5, t6, fun tc htc => by

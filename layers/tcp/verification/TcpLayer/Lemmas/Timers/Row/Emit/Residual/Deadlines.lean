@@ -47,7 +47,10 @@ theorem twAnchor_snoc_sent_in_tw (a : Agreed) (p : List Event) (tx : Tx)
 /-- `keepAliveDeadline` strictly below `seq.FAR` implies full eligibility and strict progress. -/
 theorem keepAliveDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     (hlt : keepAliveDeadline row' < seq.FAR.val)
-    (hka_pos : row'.keep_alive_ms ≠ seq.FAR → 1 ≤ row'.keep_alive_ms.val) :
+    (hka_pos : row'.keep_alive_ms ≠ seq.FAR → 1 ≤ row'.keep_alive_ms.val)
+    (_hintvl_pos : 0 < row'.probes_unanswered.val →
+      1 ≤ row'.settings.keep_alive_intvl_ms.val ∨ 1 ≤ row'.rtt.rto.val := by
+      intro _; right; omega) :
     row'.keep_alive_ms ≠ seq.FAR ∧
     row'.keep_alive_owed = conn.KeepAlive.No ∧
     (row'.state = .Established ∨ row'.state = .CloseWait ∨ row'.state = .FinWait2) ∧
@@ -55,7 +58,7 @@ theorem keepAliveDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     row'.keep_alive_from.val < keepAliveDeadline row' := by
   unfold keepAliveDeadline at hlt ⊢
   dsimp only at hlt ⊢
-  split_ifs at hlt ⊢ with hcond
+  split_ifs at hlt ⊢ with hcond hpu hlka
   · exact absurd hlt (Nat.lt_irrefl _)
   all_goals
     have hka_ne : row'.keep_alive_ms ≠ seq.FAR := fun h => hcond (Or.inl h)
@@ -66,6 +69,7 @@ theorem keepAliveDeadline_lt_far {B E : Type} (row' : conn.Conn B E)
     have howed : row'.keep_alive_owed = conn.KeepAlive.No := by
       cases ho : row'.keep_alive_owed <;> simp [ho] at hcond ⊢
     have h1 := hka_pos hka_ne
+    have hfar_gt0 : 0 < seq.FAR.val := by simp [seq.FAR_val]
     exact ⟨hka_ne, howed, helig, hmu, by omega⟩
 
 /-- `userTimeoutDeadline` strictly below `seq.FAR` implies full activity and strict progress. -/

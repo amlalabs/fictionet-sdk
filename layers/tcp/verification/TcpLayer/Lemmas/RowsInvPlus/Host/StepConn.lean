@@ -309,6 +309,7 @@ theorem step_status_or_setting_conn_plus
                rw [hpres.sacked, hpres.send]; exact hwf_i.sack_board,
             by rw [hpres.early, hpres.recv, hpres.recv_buffer]; exact hwf_i.early_runs,
             hstep.ack_delay_le, hstep.challenge_le, hstep.keep_alive_ms, hstep.user_timeout_ms,
+            hstep.keep_alive_intvl_ms, hstep.keep_alive_probes,
             hstep.idle_off_iff, fun hcl => absurd (hpres.state ▸ hcl) hne_cl,
             fun hli => ⟨hstep.listen_wake hli, inc', by rw [hid_eq]; simp [cs'], by rw [hid_eq]; exact hrm',
               by rw [hpres.generation]; exact hgen_pos⟩,

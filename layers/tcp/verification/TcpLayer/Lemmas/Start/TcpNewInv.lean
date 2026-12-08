@@ -199,6 +199,8 @@ theorem tcp_new_inv
                   refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
                     facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
                     ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
+                    (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
+                    (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
                     by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
                   · rw [facts.ack_delay]; decide
                   · rw [facts.default_settings.1, facts.default_settings.2]

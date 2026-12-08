@@ -934,6 +934,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         simp [TcpLayerSackInv.boardOf, h1_el] at hr0
   case early_last_newest =>
     exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [h1_el]; rfl)
+  case ka_owed_rxs_due =>
+    exact fun _ _ _ hp => by rw [h2_prb] at hp; cases hp
   case kept_fin_backed =>
     exact fun _ active => by
         rw [keptPeerFin_fresh row' marker] at active

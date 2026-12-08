@@ -267,7 +267,7 @@ theorem synRecv_unsent_deferred_retry_guard
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key s cs l) (notBefore : NotBeforeInv mem laws s cs l)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived) (maxIss : row.send.max = row.send.iss)
     (wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
@@ -291,14 +291,16 @@ theorem synRecv_unsent_deferred_retry_guard
   have noOrphan : TcpEffect.isFinWait2Due row eff ≠ true :=
     TcpEffect.not_fin_wait_2_due_of_state (fun waiting => conn.State.noConfusion (state.symm.trans waiting))
   have noClose : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-    ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1⟩
+    ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1,
+      TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible notBefore selected
+        (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynReceived from state])⟩
   rcases expiry with ⟨unheld, reached⟩ | ⟨held, marker, actualDue, reached⟩
   · exact .inl
       { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, idle_kept := noClose,
         retransmit_due := reached, no_outstanding := noFlight, timer_unheld := unheld, orphan_not_due := noOrphan }
   · have release : TickEcnRelease row eff :=
       { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := noTimeout,
-        retransmit_due := reached, no_outstanding := noFlight, timer_held := held, orphan_not_due := noOrphan }
+        keep_alive_abort_not_due := noClose.2.2, retransmit_due := reached, no_outstanding := noFlight, timer_held := held, orphan_not_due := noOrphan }
     exact .inr ⟨⟨release, marker⟩, actualDue⟩
 
 /-- The selected deferred retry receipts cover both expiry branches of an unsent
@@ -338,7 +340,7 @@ theorem synRecv_unsent_deferred_retry_tick_plus
   have receipt : TickRowOut mem laws config key s l h slot row s.clock closed after ∧
       TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key after cs l h
         (slotRecordId slot row) s.clock := by
-    rcases synRecv_unsent_deferred_retry_guard rows.1 selected state maxIss wake expiry noTimeout with
+    rcases synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout with
       unheld | held
     · exact deferred.unheld s after cs l h slot row closed rel reads rows nb due selected unheld tick
     · exact deferred.heldExpiry s after cs l h slot row closed rel reads rows nb due selected held tick

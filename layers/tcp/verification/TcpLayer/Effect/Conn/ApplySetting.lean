@@ -47,6 +47,14 @@ theorem conn.Conn.apply_setting_eq
     alive.Conn.set_keep_alive coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.KeepAliveIntvlMs ms =>
+    alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.KeepAliveProbes n =>
+    alive.Conn.set_keep_alive_probes coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self n
   | fictionet_interface_streams.tcp.TcpSetting.FinTimeoutMs ms =>
     alive.Conn.set_fin_timeout coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -124,6 +132,12 @@ inductive ApplySettingRun {B E : Type}
   | keepAlive {ms : U64} {after : conn.Conn B E}
       (settingRun : alive.Conn.set_keep_alive bR bM eR eM row ms = ok after) :
       ApplySettingRun bR bM eR eM row (.KeepAliveMs ms) after
+  | keepAliveIntvl {ms : U64} {after : conn.Conn B E}
+      (settingRun : alive.Conn.set_keep_alive_intvl bR bM eR eM row ms = ok after) :
+      ApplySettingRun bR bM eR eM row (.KeepAliveIntvlMs ms) after
+  | keepAliveProbes {n : U8} {after : conn.Conn B E}
+      (settingRun : alive.Conn.set_keep_alive_probes bR bM eR eM row n = ok after) :
+      ApplySettingRun bR bM eR eM row (.KeepAliveProbes n) after
   | finTimeout {ms : U64} {after : conn.Conn B E}
       (settingRun : alive.Conn.set_fin_timeout bR bM eR eM row ms = ok after) :
       ApplySettingRun bR bM eR eM row (.FinTimeoutMs ms) after
@@ -177,6 +191,10 @@ theorem conn.Conn.apply_setting_effect {B E : Type}
       exact .userTimeout (settingRun := run)
     | KeepAliveMs ms =>
       exact .keepAlive (settingRun := run)
+    | KeepAliveIntvlMs ms =>
+      exact .keepAliveIntvl (settingRun := run)
+    | KeepAliveProbes n =>
+      exact .keepAliveProbes (settingRun := run)
     | FinTimeoutMs ms =>
       exact .finTimeout (settingRun := run)
     | Reports on =>
@@ -222,6 +240,8 @@ theorem conn.Conn.apply_setting_effect {B E : Type}
     | .r2 (settingRun := settingRun) => exact settingRun
     | .userTimeout (settingRun := settingRun) => exact settingRun
     | .keepAlive (settingRun := settingRun) => exact settingRun
+    | .keepAliveIntvl (settingRun := settingRun) => exact settingRun
+    | .keepAliveProbes (settingRun := settingRun) => exact settingRun
     | .finTimeout (settingRun := settingRun) => exact settingRun
     | .reports (settingRun := settingRun) => exact settingRun
     | .tos (settingRun := settingRun) => exact settingRun

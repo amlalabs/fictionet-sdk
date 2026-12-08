@@ -177,8 +177,9 @@ theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
         ok (step, next)) :
     step = .Go := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf
-  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf
+  have hConnected := wf.connected
+  let sendRing := wf.send_ring
+  let board := wf.sack_board
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected

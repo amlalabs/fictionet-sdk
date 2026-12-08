@@ -441,11 +441,13 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     ⟨fun hrm =>
       { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
-        ts_sync := fun hf => False.elim (noPair hf) },
+        ts_sync := fun hf => False.elim (noPair hf)
+        ka_owed_rxs_due := fun hf => False.elim (noPair hf) },
      fun hrm =>
       { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
-        ts_sync := fun hf => False.elim (noPair hf) }⟩
+        ts_sync := fun hf => False.elim (noPair hf)
+        ka_owed_rxs_due := fun hf => False.elim (noPair hf) }⟩
   have hact_iff : ∀ inc,
       TcpLayerTopTimersTickSlot.ActiveAt laws cs l' at_ row2 inc ↔
       TcpLayerTopTimersTickSlot.ActiveAt laws cs l' at_ row inc := fun inc =>

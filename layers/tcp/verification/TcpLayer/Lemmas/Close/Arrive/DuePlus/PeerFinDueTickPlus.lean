@@ -212,8 +212,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
     · exact Or.inr h0
     · exact absurd hsr hco.ne_synReceived
   by_cases closes : TcpEffect.isFinWait2Due row s0.clock = true ∨
-      (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-        TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock
+      TcpLayerTopTimersTickRow.IdleCloseDue row s0.clock
   · have trigger : TcpLayerTopTimersTickCloseIdle.TickCloseAt cs slot row s0.clock := by
       by_cases orphan : TcpEffect.isFinWait2Due row s0.clock = true
       · exact Or.inr (Or.inl ⟨orphan, fun inc last =>
@@ -233,7 +232,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       reads', ⟨rows', hrec'⟩, nb', due', off, own, atNow, onTime'⟩
   · have noOrphan : TcpEffect.isFinWait2Due row s0.clock ≠ true := fun orphan => closes (Or.inl orphan)
     have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
-      ⟨fun x => closes (Or.inr (Or.inl x)), fun x => closes (Or.inr (Or.inr x))⟩
+      TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due (fun idle => closes (Or.inr idle))
     by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases houtstanding : row.send.una.val < row.send.max.val
@@ -245,12 +244,12 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             fun hsr => hco.ne_synReceived hsr.1
           obtain ⟨out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
-              hR hRows hNB hDue hRel rfl hslot hwake hnoIdle hret houtstanding hr2
+              hR hRows hNB hDue hRel rfl hslot hwake ⟨hnoIdle.1, hnoIdle.2.1⟩ hret houtstanding hr2
               (hinputs.2.1 hft houtstanding hr2).2 hnsr htick
           obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, stateOf⟩ := id out
           obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
-              hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped hwake hnoIdle
+              hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped hwake ⟨hnoIdle.1, hnoIdle.2.1⟩
               hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
           have hcl_true : closed = true := by
             rw [hdirect.1, hrow1Cl]; rfl
@@ -399,7 +398,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               hRel hslot update
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
-              fields.reset_eq hlive (Or.inl hstate)
+              (Or.inl fields.reset_eq) hlive (Or.inl hstate)
               (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
               (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
               (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
@@ -412,7 +411,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
               (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
               (fun x found => (quiet x found).2.2.2.2.1)
-              (fun owed x found => (quiet x found).2.2.2.2.2 owed)
+              (fun _ owed x found => (quiet x found).2.2.2.2.2 owed)
               reportsAfter pendingAfter hR hRows hNB hDue ?_
             intro _
             refine ⟨records, afterInc, hhostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
@@ -457,7 +456,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       · by_cases held : row.ecn.timer_hold = true
         · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row s0.clock :=
             { time_wait_not_due := hnotTw, wake_due := hwake, user_timeout_not_due := hnoIdle.1,
-              retransmit_due := hret, no_outstanding := houtstanding, timer_held := held, orphan_not_due := noOrphan }
+              keep_alive_abort_not_due := hnoIdle.2.2, retransmit_due := hret, no_outstanding := houtstanding, timer_held := held, orphan_not_due := noOrphan }
           cases marker : row.retrans.first_handoff with
           | None =>
             -- Branch 4: legacy ECN timer-hold release with `first_handoff = .None` (`closed = false`).
@@ -581,7 +580,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
         exact (show TcpLayerTopTimersTickCalm.TickCalm row s0.clock from
-          ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2, hret⟩), noOrphan⟩).withNow _
+          ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩).withNow _
       obtain ⟨out, kept, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           hRel hR hRows hNB hDue rfl hslot hdue hcalm htick

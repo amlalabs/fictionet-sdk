@@ -602,7 +602,7 @@ theorem slotWf_reopen_new
   have hwin_lt : seg.window.val < 65536 := seg.window.hBounds
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hrf.recv_buffer, hrbuf_eq]; exact ringWf_clear hrbuf0
   · rw [hrf.send_buffer, hsbuf_eq]; exact ringWf_clear hsbuf0
   · rw [hrf.recv_buffer, hrbuf_eq]; exact hrcap0
@@ -624,6 +624,10 @@ theorem slotWf_reopen_new
   · have same : c'.user_timeout_ms = row.user_timeout_ms := congrArg conn.Settings.user_timeout_ms settings
     rw [same]
     exact timeout
+  · rw [show c'.settings = row.settings from settings]
+    exact hwf0.keep_alive_intvl_ms_ok
+  · rw [show c'.settings = row.settings from settings]
+    exact hwf0.keep_alive_probes_ok
   · change c'.incarnation.idle = .Off ↔
       c'.settings.keep_alive_ms = seq.FAR ∧ c'.settings.user_timeout_ms = seq.FAR
     have idleState : c'.incarnation.idle = TcpLayerSettleIdle.idleOf row2.settings := hrf.idle

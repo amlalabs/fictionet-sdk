@@ -594,6 +594,11 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ _ r hr => (noHeld r hr).elim
   case early_last_newest => exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero rfl
+  case ka_owed_rxs_due =>
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    exact fun _ h => by
+      change sv.keep_alive_owed = conn.KeepAlive.Owed at h
+      rw [savedNative.probe_clear] at h; cases h
 
 #print axioms restoredRow_match
 

@@ -464,14 +464,16 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       all_syns_ws := fun nm' hnm' => by rw [hsame] at hnm'; exact hRows.all_syns_ws nm' hnm'
       slot_wf := fun j r' hs' => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, _, _⟩ := hRows.slot_wf j row hslot'
-          obtain ⟨_, htim, hcm⟩ := hcl hclosed
-          refine { (hRows.slot_wf j row hslot') with
+        · have hwf := hRows.slot_wf j row hslot'
+          obtain ⟨_, htim, hcm⟩ := hwf.closed hclosed
+          refine { hwf with
               closed := (fun _ => ⟨by simp [r2], htim, hcm⟩)
               listener := (fun hl => by cases hl)
               connected := (fun hf => False.elim hf) }
-        · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, hcl, hli, hft⟩ := hRows.slot_wf j r' hs0
-          refine { (hRows.slot_wf j r' hs0) with
+        · have hwf := hRows.slot_wf j r' hs0
+          have hli := hwf.listener
+          have hft := hwf.connected
+          refine { hwf with
               listener := fun hl => ?_
               connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl; exact ⟨a, inc, b, rmi_same_host _ _ hsame hm, c⟩

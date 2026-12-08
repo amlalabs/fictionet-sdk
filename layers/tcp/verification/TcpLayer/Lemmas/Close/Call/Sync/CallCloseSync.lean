@@ -1185,6 +1185,15 @@ theorem close_sync_transition
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (fun y h => by
           rw [hinc1_proto, TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
           exact h)
+    case ka_owed_rxs_due =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ka_owed_rxs_due
+      exact fun _ ho hmu hpu r hr => by
+        rw [hr1_eq'] at ho hmu hpu ⊢
+        have hr' : r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process) := by
+          have hrxs : rxs inc1.proto = rxs inc.proto := by
+            rw [hinc1_proto]; unfold rxs; rw [List.filterMap_append]; simp [Event.rx?]
+          rwa [hrxs] at hr
+        exact le_trans (hm.ka_owed_rxs_due hft_r ho hmu hpu r hr') hX.1
   have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 :=
     slotWf_close_queued hwfI hft_r hr1_eq' hfin_none hst1_ne_cl hst1_cases hX.1 hgen1
       (by rw [show slotRecordId nm.row r1 = nmId from by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1], hcs'_nm]; simp)

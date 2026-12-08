@@ -222,17 +222,39 @@ theorem idle_due_preserves_wf {B E : Type}
   cases cl with
   | true =>
     obtain ⟨_, rs, rsNone, hr'_eq⟩ := hcl_t rfl
-    subst hr'_eq
-    refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
-      fun _ => rfl, fun _ => by rewrite [conn.Timers.NONE_eq]; rfl,
-      (fun hc => by cases hc),
-      (fun hsr _ _ => by cases hsr),
-      ⟨by rewrite [conn.Timers.NONE_eq]; simp, fun _ => ⟨rfl, rfl⟩,
-       fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
-      (fun hc => by simp [HasFourTuple] at hc), hwf.now_le, (fun hc => by simp [HasFourTuple] at hc)⟩,
-      (fun hc => by cases hc), ?_⟩
+    have hst : r'.incarnation.state = conn.State.Closed := by rw [hr'_eq]
+    have hka_ms_r : r'.keep_alive_ms = row.keep_alive_ms := by rw [hr'_eq]
+    have hut_ms_r : r'.user_timeout_ms = row.user_timeout_ms := by rw [hr'_eq]
+    have hidle_r : r'.incarnation.idle = row.incarnation.idle := by rw [hr'_eq]
+    have hka_at_r : r'.incarnation.keep_alive_at = seq.FAR := by rw [hr'_eq]
+    have hut_at_r : r'.incarnation.user_timeout_at = seq.FAR := by rw [hr'_eq]
+    have hka_ow_r : r'.incarnation.keep_alive_owed = conn.KeepAlive.No := by rw [hr'_eq]
+    have htim_r : r'.incarnation.timers = conn.Timers.NONE := by rw [hr'_eq]
+    have htw_r : r'.incarnation.tw_at_far = false := by rw [hr'_eq]
+    have hnow_r : r'.now = row.now := by rw [hr'_eq]
+    have hrto_r : r'.rtt = row.rtt := by rw [hr'_eq]
+    have hreo_r : r'.reopen = rs := by rw [hr'_eq]
+    refine ⟨⟨fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
+      fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
+      by rw [show r'.idle = row.idle from hidle_r,
+             show r'.keep_alive_ms = row.keep_alive_ms from hka_ms_r,
+             show r'.user_timeout_ms = row.user_timeout_ms from hut_ms_r]; exact hwf.idle_off_iff,
+      fun _ => by change r'.incarnation.keep_alive_at = _; rw [hka_at_r],
+      fun _ => by change r'.incarnation.timers.wake = _; rw [htim_r, conn.Timers.NONE_eq],
+      fun hc => (by change r'.incarnation.state = _ at hc; rw [hst] at hc; cases hc),
+      fun hsr _ _ => (by change r'.incarnation.state = _ at hsr; rw [hst] at hsr; cases hsr),
+      ⟨by change r'.incarnation.timers.idle.val = min r'.incarnation.keep_alive_at.val r'.incarnation.user_timeout_at.val
+          rw [htim_r, hka_at_r, hut_at_r, conn.Timers.NONE_eq]; simp,
+       fun _ => ⟨by change r'.incarnation.keep_alive_at = _; exact hka_at_r,
+                 by change r'.incarnation.user_timeout_at = _; exact hut_at_r⟩,
+       fun _ => ⟨by change r'.incarnation.keep_alive_at.val = _; rw [hka_at_r]; unfold keepAliveDeadline; simp [hst],
+                 by change r'.incarnation.user_timeout_at.val = _; rw [hut_at_r]; unfold userTimeoutDeadline; simp [hst]⟩⟩,
+      fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
+      by rw [hnow_r]; exact hwf.now_le,
+      fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc)⟩,
+      fun hc => (by cases hc), ?_⟩
     have absent : rs.saved = none := by rw [← rsNone]; rewrite [conn.ReopenState.NONE_eq]; rfl
-    simp [rowMssBudget, absent]
+    simp [rowMssBudget, hst, hreo_r, absent]
   | false =>
     obtain ⟨_, hbranch⟩ := hcl_f rfl
     rcases hbranch with ⟨_, rfl⟩ | ⟨row1, ⟨ka, ut, idle_t, wake_t⟩, hr'_eq, rearmed⟩
@@ -365,8 +387,8 @@ theorem retransmit_timeout_idle_ok {B E : Type}
     IdleDeadlineOk c_res := by
   refine ⟨by rw [h1, h2, h3]; exact hidle.1, ?_, ?_, fun hnt ho => by rw [h5]; exact hidle.2.2.2 (h6 ▸ hnt) (h4 ▸ ho)⟩
   · have hne : row.incarnation.send.max ≠ row.incarnation.send.una := fun heq => by have := congrArg UScalar.val heq; omega
-    have hka1 : kaDeadline row = seq.FAR.val := by unfold kaDeadline; simp [hne]
-    have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline; rw [h8, h9]; simp [hne]
+    have hka1 : kaDeadline row = seq.FAR.val := by unfold kaDeadline keepAliveDeadline; simp [hne]
+    have hka2 : kaDeadline c_res = seq.FAR.val := by unfold kaDeadline keepAliveDeadline; rw [h8, h9]; simp [hne]
     rw [h2, hka2, ← hka1]; exact hidle.2.1
   · have hut_eq : utDeadline c_res = utDeadline row := by
       unfold utDeadline; rw [h11, h6, h10, h12, h7, h8, h9, h13]
@@ -430,7 +452,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
           let s1 ← alive.Conn.arm_idle iR iM eR eM pending
           let b1 ← seq.reached s1.incarnation.keep_alive_at now
           if b1 then do
-            let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
+            let s2 ← alive.Conn.owe_keep_alive iR iM eR eM s1 now
             alive.Conn.arm_idle iR iM eR eM s2
           else ok s1
         else ok pending) = ok after := by
@@ -525,7 +547,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
         let s1 ← alive.Conn.arm_idle iR iM eR eM pending
         let b1 ← seq.reached s1.incarnation.keep_alive_at now
         if b1 then do
-          let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
+          let s2 ← alive.Conn.owe_keep_alive iR iM eR eM s1 now
           alive.Conn.arm_idle iR iM eR eM s2
         else ok s1
       else ok pending) = ok after at run

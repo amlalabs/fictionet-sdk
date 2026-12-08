@@ -1,6 +1,8 @@
 module
 
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
+import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Seq.Constants
 
 /-! # `Settings::DEFAULT`, the one place proofs read it
 
@@ -28,6 +30,8 @@ theorem conn.Settings.DEFAULT_eq
     r2_ms := conn.DEFAULT_R2_MS,
     user_timeout_ms := seq.FAR,
     keep_alive_ms := seq.FAR,
+    keep_alive_intvl_ms := conn.TCP_KEEPALIVE_INTVL_MS,
+    keep_alive_probes := conn.TCP_KEEPALIVE_PROBES,
     fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
     reports := conn.ReportSwitch.On,
     tos := 0#u8,
@@ -40,6 +44,15 @@ theorem conn.Settings.DEFAULT_eq
     challenge_interval_ms := conn.DEFAULT_CHALLENGE_INTERVAL_MS
   }) := by
   unfold conn.Settings.DEFAULT; rfl
+
+theorem conn.Settings.DEFAULT_keep_alive_bounds :
+    (1 ≤ conn.Settings.DEFAULT.keep_alive_intvl_ms.val ∧
+      conn.Settings.DEFAULT.keep_alive_intvl_ms.val ≤ seq.FAR.val / 4) ∧
+    (2 ≤ conn.Settings.DEFAULT.keep_alive_probes.val ∧
+      conn.Settings.DEFAULT.keep_alive_probes.val ≤ 127) := by
+  rw [conn.Settings.DEFAULT_eq, conn.TCP_KEEPALIVE_INTVL_MS_eq,
+    conn.TCP_KEEPALIVE_PROBES_eq, seq.FAR_val]
+  decide
 
 end fictionet_layer_tcp
 

@@ -51,7 +51,7 @@ open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickNow
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickCalmTail
-open TcpLayerTopTimersTickRow (idleUtAtFar)
+open TcpLayerTopTimersTickRow (idleUtAtFar KeepAliveAbortDue)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -67,6 +67,7 @@ structure TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop where
   timers : TcpEffect.tickWakeDue row now = true →
     ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
     ¬ idleUtAtFar row now ∧
+    ¬ KeepAliveAbortDue row now ∧
     ¬ (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
   orphan : TcpEffect.isFinWait2Due row now ≠ true
 
@@ -136,12 +137,12 @@ theorem slotInv_tick_calm
     subst heq
     exact ⟨h0, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun inc hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle⟩
-  obtain ⟨hut, hfar, hret⟩ := hcalm.timers hw
+  obtain ⟨hut, hfar, hka, hret⟩ := hcalm.timers hw
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   have hA := slotInv_owes_true h0 hft
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
-    (fun _ => a2) hidle ⟨hut, hfar⟩
+    (fun _ => a2) hidle ⟨hut, hfar, hka⟩
   have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
   have hcl : closed = false := (Prod.mk.inj hpair).1
   have hrI : rowI = rI' := (Prod.mk.inj hpair).2
@@ -169,7 +170,9 @@ theorem slotInv_tick_calm
   have hrmiI : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) rowI inc := fun inc hm =>
     rmi_idle_kept (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
-      (Nat.le_refl _) (fun _ => Nat.le_trans a21 hle) hk
+      rfl (fun _ => Nat.le_trans a21 hle)
+      (fun hoff => (h.idle_deadlines_exact.2.2.1 hoff).1)
+      (fun hon => (h.idle_deadlines_exact.2.2.2.1 hon).1) hk
   obtain ⟨row2, hstep, a', at', pt', wt', hack_s, hpers_s, hwt, hrow1⟩ := hcf rfl
   subst hrow1
   have noRto : ¬ (rowI.timers.retransmit.val ≤ now.val ∧
@@ -228,11 +231,11 @@ theorem tick_calm_tw_keep
   · have heq := hearly ⟨hw, hcalm.timeWait⟩
     subst heq
     exact ⟨rfl, rfl⟩
-  obtain ⟨hut, hfar, hret⟩ := hcalm.timers hw
+  obtain ⟨hut, hfar, hka, hret⟩ := hcalm.timers hw
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
-    (fun _ => a2) hidle ⟨hut, hfar⟩
+    (fun _ => a2) hidle ⟨hut, hfar, hka⟩
   have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
   have hcl : closed = false := (Prod.mk.inj hpair).1
   have hrI : rowI = rI' := (Prod.mk.inj hpair).2

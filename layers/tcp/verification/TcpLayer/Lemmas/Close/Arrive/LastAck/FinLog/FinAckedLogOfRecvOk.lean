@@ -1009,7 +1009,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     rw [hproj, take_snoc_of_le (Nat.le_of_lt hlti)]
     rcases hAbortClose i t hi' with
       ⟨j, hji, t', hj⟩ | ⟨j, hji, t', bs, err, hj, hrx, htx, hrxs⟩ |
-      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+      ⟨j, hji, t', ic, hj, hh, hfl⟩ | ⟨j, hji, t', hj, hlen⟩ | ⟨j, hji, t', hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
     · exact Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩
     · exact Or.inr (Or.inl ⟨j, hji, t', bs, err, by rw [getElem?_snoc_lt (by omega)]; exact hj, hrx, htx, hrxs⟩)
     · exact Or.inr (Or.inr (Or.inl ⟨j, hji, t', ic, by rw [getElem?_snoc_lt (by omega)]; exact hj, hh,
@@ -1018,9 +1018,11 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         by rw [take_snoc_of_le (by omega)]; exact hlen⟩)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, t', by rw [getElem?_snoc_lt (by omega)]; exact hj⟩))))
     · have hjl := TcpProtoSpec.lt_of_inResponse hji
-      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
         by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rw [getElem?_snoc_lt (by omega)]; exact hj,
-        by rw [take_snoc_of_le (by omega)]; exact hab⟩))))
+        by rw [take_snoc_of_le (by omega)]; exact hab⟩)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+        keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
   · unfold RefusedOk; rw [forall_snoc]; refine ⟨hRefused, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · refine ⟨?_, ?_⟩

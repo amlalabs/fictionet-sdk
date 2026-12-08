@@ -161,7 +161,7 @@ theorem backoff_frame (x r : conn.Conn B E) (now : U64) (syn : Bool)
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨_, dueRun, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, _, _, due⟩ := TcpLayerTier1.keep_alive_due_update iR iM eR eM _ _ _ dueRun
+      obtain ⟨_, _, _, _, due⟩ := TcpLayerTier1.owe_keep_alive_update iR iM eR eM _ _ _ dueRun
       obtain ⟨_, _, _, rearmed⟩ := TcpLayerTier1.arm_idle_update iR iM eR eM _ _ run
       rw [rearmed, due, armed]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

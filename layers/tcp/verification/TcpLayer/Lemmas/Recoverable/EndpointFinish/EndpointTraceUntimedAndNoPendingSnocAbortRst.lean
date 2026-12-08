@@ -494,7 +494,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
     rw [getElem?_snoc_lt hilt] at hi
     rcases hAbortClose i ti hi with
       ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-      ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+      ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
     · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
     · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_snoc_lt (by omega)], hrec,
         by rw [htxs_eq]; exact ht1, by rw [hrxs_eq]; exact hr1⟩)
@@ -504,9 +504,11 @@ theorem endpointTraceUntimed_snoc_closed_normal
         by rwa [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]⟩)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩))))
     · have hjl := TcpProtoSpec.lt_of_inResponse hji
-      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+      exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
         by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_snoc_lt (by omega)],
-        by rwa [take_snoc_le tr e (by omega)]⟩))))
+        by rwa [take_snoc_le tr e (by omega)]⟩)))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+        keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
   · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
     rcases hpe with h | rfl; exact hRefused pe h; trivial
   · refine ⟨fun i ti hi => ?_, fun i ti hi hlv hph => ?_⟩
@@ -1160,7 +1162,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       rw [getElem?_snoc_lt hilt] at hi
       rcases hAbortClose i ti hi with
         ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1', hr1'⟩ |
-        ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+        ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
       · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_snoc_lt (by omega)], hrec,
           by rw [hproj]; exact ht1', by rw [hproj]; exact hr1'⟩)
@@ -1170,9 +1172,11 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
           by rwa [take_snoc_le tr1 rpt (by omega), take_snoc_le tr1 rpt (by omega)]⟩)))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩))))
       · have hjl := TcpProtoSpec.lt_of_inResponse hji
-        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
           by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_snoc_lt (by omega)],
-          by rwa [take_snoc_le tr1 rpt (by omega)]⟩))))
+          by rwa [take_snoc_le tr1 rpt (by omega)]⟩)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+          keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
     · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with h | rfl; exact hRefused pe h; trivial
     · refine ⟨fun i ti hi => ?_, fun i ti hi hlv hph => ?_⟩
@@ -2145,7 +2149,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       rw [getElem?_snoc_lt hilt] at hi
       rcases hAbortClose i ti hi with
         ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-        ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+        ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
       · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · -- Wait: `txs` grew by `tx`! Does `hAbortClose`'s second disjunct say `txs = []`?
         -- In that disjunct, `ended (proj tr) = true` already (because `.closed ti .abort` is at `i < tr.length`),
@@ -2171,9 +2175,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
           by rwa [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]⟩)))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩))))
       · have hjl := TcpProtoSpec.lt_of_inResponse hji
-        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
           by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_snoc_lt (by omega)],
-          by rwa [take_snoc_le tr e (by omega)]⟩))))
+          by rwa [take_snoc_le tr e (by omega)]⟩)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+          keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
     · intro pe hpe; rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with h | rfl; exact hRefused pe h; trivial
     · refine ⟨fun i ti hi => ?_, fun i ti hi hlv hph => ?_⟩

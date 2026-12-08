@@ -802,7 +802,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
         · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
-        rw [howed_eq]
+        rw [HostOwedMatch, howed_eq]
         obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
         refine ⟨ost, h1, by rw [hf_ol]; exact h2,
           fun k hk => by rw [hf_o, hf_os]; exact h3 k (by rwa [← hf_ol]), h4, ?_, ?_⟩

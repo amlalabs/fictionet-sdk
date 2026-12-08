@@ -78,6 +78,8 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
   have a10 := hwfI.challenge_le
   have a11 := hwfI.keep_alive_ms_ok
   have a12 := hwfI.user_timeout_ms_ok
+  have a12i := hwfI.keep_alive_intvl_ms_ok
+  have a12p := hwfI.keep_alive_probes_ok
   have a13 := hwfI.idle_off_iff
   have a16 := hwfI.connected
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
@@ -86,7 +88,9 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     by rw [hr1_eq']; exact a4, by rw [hr1_eq']; exact a5, by rw [hr1_eq']; exact a6,
     by rw [hr1_eq']; exact a7, by rw [hr1_eq']; exact a8, by rw [hr1_eq']; exact a9,
     by rw [hr1_eq']; exact a10, by rw [hr1_eq']; exact a11, by rw [hr1_eq']; exact a12,
-    by rw [hr1_eq']; exact a13, fun hcl => absurd hcl hst1_ne_cl,
+    by rw [hr1_eq']; exact a12i, by rw [hr1_eq']; exact a12p,
+    by rw [hr1_eq']; exact a13,
+    fun hcl => absurd hcl hst1_ne_cl,
     (fun hlis => by rcases hst1_cases with h0 | h0 | h0 <;> (rw [h0] at hlis; cases hlis)),
     fun _ => ⟨by rw [hr1_eq']; exact b1, by rw [hr1_eq']; exact b2, by rw [hr1_eq']; exact b3,
       by rw [hr1_eq']; exact b4, by rw [hr1_eq']; exact b5,

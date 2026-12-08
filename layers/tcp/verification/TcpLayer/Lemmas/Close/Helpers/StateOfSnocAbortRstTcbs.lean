@@ -420,26 +420,21 @@ theorem nextStart_of_closed {M : Type} (c : Inc M) (t : Nat) (cause : CloseCause
   rw [hp, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
   cases cause <;> simp_all
 
+theorem stateOf_ended_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
+    (aw : Option (Lookup.Awaits AddressesRoutes.Address)) (endedRecord : ended c.proto = true) :
+    (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs = [] := by
+  unfold stateOf
+  rw [TcpLayerTopRecoverable.current_last c pre]
+  change ended (proj (entries (c.carried ++ c.own))) = true at endedRecord
+  simp only [endedRecord, ↓reduceIte]
+
 theorem stateOf_end_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
     (e : Ev M) (aw : Option (Lookup.Awaits AddressesRoutes.Address))
     (hend : ended (TcpLayerTopRecoverable.extendLast c e).proto = true) :
     (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs = [] := by
-  have hcur : current (pre ++ [TcpLayerTopRecoverable.extendLast c e])
-      (TcpLayerTopRecoverable.total pre + c.own.length + 1) =
-      some (TcpLayerTopRecoverable.extendLast c e,
-        (TcpLayerTopRecoverable.extendLast c e).log) := by
-    have h1 := TcpLayerTopRecoverable.current_last (TcpLayerTopRecoverable.extendLast c e) pre
-    have hlen : (TcpLayerTopRecoverable.extendLast c e).own.length = c.own.length + 1 := by
-      simp [TcpLayerTopRecoverable.extendLast]
-    have h2 : TcpLayerTopRecoverable.total pre + c.own.length + 1 =
-        TcpLayerTopRecoverable.total pre + (TcpLayerTopRecoverable.extendLast c e).own.length := by
-      omega
-    rw [h2]; exact h1
-  unfold stateOf
-  rw [hcur]
-  simp only [show proj (entries (TcpLayerTopRecoverable.extendLast c e).log) =
-    (TcpLayerTopRecoverable.extendLast c e).proto from rfl, hend, ↓reduceIte]
+  simpa only [TcpLayerTopRecoverable.extendLast, List.length_append, List.length_singleton,
+    Nat.add_assoc] using stateOf_ended_tcbs_empty pre (TcpLayerTopRecoverable.extendLast c e) aw hend
 
 private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))

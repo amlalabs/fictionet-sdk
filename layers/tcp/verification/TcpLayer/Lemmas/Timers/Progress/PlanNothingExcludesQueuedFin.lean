@@ -442,7 +442,7 @@ theorem slotInv_denied_ack_selected
       unsent_progress := fun _ _ _ _ _ _ => Or.inl rd
       pending_reset_tracked := fun _ => ready
       pending_report_pullable := fun inc active => h.pending_report_pullable inc (hback inc active) }
-  · obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
+  · have bounds := h.slot_wf.connected
     refine { h.slot_wf with
         closed := fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four closed).elim
         listener := fun listen => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four listen).elim

@@ -389,7 +389,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
         rw [hiss_eq]; exact lt_irrefl _
       have hka_eq : kaDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           kaDeadline row := by
-        unfold kaDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
+        unfold kaDeadline keepAliveDeadline; rcases hsyn_st.1 with h1 | h1 <;> simp [h1]
       have hut_eq : utDeadline ({ row with incarnation.send := { row.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start }, incarnation.congestion := { row.incarnation.congestion with recover := start }, incarnation.isn := conn.Isn.Seated, incarnation.send_cold.urgent := urg, incarnation.isn_chosen_at := now } : conn.Conn B E) =
           utDeadline row := by
         unfold utDeadline

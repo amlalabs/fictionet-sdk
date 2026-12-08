@@ -145,7 +145,7 @@ theorem goSlice_fld_exhaust (f : Fld)
     (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
     (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed) (h72 : f ≠ .probe_at_sync)
-    (h73 : f ≠ .early_last_newest) (release : f ≠ .orphan_release) :
+    (h73 : f ≠ .early_last_newest) (release : f ≠ .orphan_release) (h74 : f ≠ .ka_owed_rxs_due) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)

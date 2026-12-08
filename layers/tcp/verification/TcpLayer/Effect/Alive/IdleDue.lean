@@ -121,19 +121,24 @@ def closeReport (row : conn.Conn B E) : conn.CloseReport :=
   if row.incarnation.send.max > row.incarnation.send.una then .UserTimeout else .Aborted
 
 /-- The timers rearmed: `keep_alive_due` when the keep-alive timer is reached at
-`now`, then `arm_idle`. -/
-inductive IdleDueRearm (row : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
-  /-- The keep-alive timer is reached. -/
+`now` (either closing the row if probe limit was reached, or running `arm_idle`). -/
+inductive IdleDueRearm (row : conn.Conn B E) (now : U64) : Bool × conn.Conn B E → Prop
+  /-- The keep-alive timer is reached and the connection stays open. -/
   | keepAlive {kept armed : conn.Conn B E}
       (keepAliveReached : seq.reached row.incarnation.keep_alive_at now = ok true)
-      (keepAlive : alive.Conn.keep_alive_due iR iM eR eM row now = ok kept)
+      (keepAlive : alive.Conn.keep_alive_due iR iM eR eM row now = ok (false, kept))
       (arm : alive.Conn.arm_idle iR iM eR eM kept = ok armed) :
-      IdleDueRearm row now armed
+      IdleDueRearm row now (false, armed)
+  /-- The keep-alive timer is reached and closes the connection. -/
+  | keepAliveClosed {closed : conn.Conn B E}
+      (keepAliveReached : seq.reached row.incarnation.keep_alive_at now = ok true)
+      (keepAlive : alive.Conn.keep_alive_due iR iM eR eM row now = ok (true, closed)) :
+      IdleDueRearm row now (true, closed)
   /-- The keep-alive timer is not reached. -/
   | noKeepAlive {armed : conn.Conn B E}
       (keepAliveReached : seq.reached row.incarnation.keep_alive_at now = ok false)
       (arm : alive.Conn.arm_idle iR iM eR eM row = ok armed) :
-      IdleDueRearm row now armed
+      IdleDueRearm row now (false, armed)
 
 /-- What a run of `idle_due` on `row` at `now` answered: whether it closed the
 row, and the row after. -/
@@ -145,23 +150,23 @@ inductive IdleDueRun (row : conn.Conn B E) (now : U64) : Bool × conn.Conn B E �
       (idleReached : seq.reached row.incarnation.timers.idle now = ok false)
       (not_at_far : ¬ UserTimeoutAtFar row now gap) :
       IdleDueRun row now (false, row)
-  /-- Only the idle timer is due: the timers are rearmed. -/
-  | rearm {gap : U64} {armed : conn.Conn B E}
+  /-- Only the idle timer is due: `keep_alive_due` runs and (unless closed) timers rearm. -/
+  | rearm {gap : U64} {out : Bool × conn.Conn B E}
       (gapCall : seq.sub0 now row.incarnation.outstanding_since = ok gap)
       (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok false)
       (idleReached : seq.reached row.incarnation.timers.idle now = ok true)
       (not_at_far : ¬ UserTimeoutAtFar row now gap)
-      (rearm : IdleDueRearm iR iM eR eM row now armed) :
-      IdleDueRun row now (false, armed)
+      (rearm : IdleDueRearm iR iM eR eM row now out) :
+      IdleDueRun row now out
   /-- The user timeout is reached but a zero-window probe was answered: data counts
-  as outstanding from `now`, and the timers are rearmed. -/
-  | answered {gap : U64} {idle : Bool} {armed : conn.Conn B E}
+  as outstanding from `now`, and the timers are rearmed (or keep-alives close). -/
+  | answered {gap : U64} {idle : Bool} {out : Bool × conn.Conn B E}
       (gapCall : seq.sub0 now row.incarnation.outstanding_since = ok gap)
       (userTimeoutReached : seq.reached row.incarnation.user_timeout_at now = ok true)
       (idleReached : seq.reached row.incarnation.timers.idle now = ok idle)
       (answered : ProbeAnswered row)
-      (rearm : IdleDueRearm iR iM eR eM { row with incarnation.outstanding_since := now } now armed) :
-      IdleDueRun row now (false, armed)
+      (rearm : IdleDueRearm iR iM eR eM { row with incarnation.outstanding_since := now } now out) :
+      IdleDueRun row now out
   /-- The user timeout ran out: the row reports why, drops its queues and closes. -/
   | close {gap : U64} {timedOut idle : Bool} {sendCleared recvCleared : ring.Ring B}
       {earlyCleared sackedCleared : assemble.Runs E} {closed : conn.Conn B E}
@@ -222,10 +227,15 @@ private theorem atFarFlag_iff (row : conn.Conn B E) (now gap : U64) :
 /-- The rearming tail as the translation writes it. -/
 private def rearmTail (row : conn.Conn B E) (now : U64) : Result (Bool × conn.Conn B E) := do
   let b4 ← seq.reached row.incarnation.keep_alive_at now
-  let self1 ←
-    if b4 then alive.Conn.keep_alive_due iR iM eR eM row now else ok row
-  let self2 ← alive.Conn.arm_idle iR iM eR eM self1
-  ok (false, self2)
+  if b4 then
+    let res ← alive.Conn.keep_alive_due iR iM eR eM row now
+    if res.1 then ok (true, res.2)
+    else
+      let self2 ← alive.Conn.arm_idle iR iM eR eM res.2
+      ok (false, self2)
+  else
+    let self1 ← alive.Conn.arm_idle iR iM eR eM row
+    ok (false, self1)
 
 /-- The closing tail as the translation writes it. -/
 private def closeTail (row : conn.Conn B E) : Result (Bool × conn.Conn B E) := do
@@ -269,23 +279,30 @@ private theorem idle_due_body (row : conn.Conn B E) (now : U64) :
 
 private theorem rearmTail_to_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn B E}
     (h : rearmTail iR iM eR eM row now = ok r) :
-    ∃ armed, r = (false, armed) ∧ IdleDueRearm iR iM eR eM row now armed := by
+    IdleDueRearm iR iM eR eM row now r := by
   unfold rearmTail at h
   obtain ⟨b4, reached, h⟩ := bind_ok_inv h
-  cases b4 <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  · obtain ⟨self2, arm, h⟩ := bind_ok_inv h
-    exact ⟨self2, (Result.ok_injective h).symm, .noKeepAlive reached arm⟩
-  · obtain ⟨self1, keep, h⟩ := bind_ok_inv h
-    obtain ⟨self2, arm, h⟩ := bind_ok_inv h
-    exact ⟨self2, (Result.ok_injective h).symm, .keepAlive reached keep arm⟩
+  cases b4 <;> simp only [Bool.false_eq_true, ↓reduceIte] at h
+  · obtain ⟨self1, arm, h⟩ := bind_ok_inv h
+    cases Result.ok_injective h
+    exact .noKeepAlive reached arm
+  · obtain ⟨⟨b5, self1⟩, keep, h⟩ := bind_ok_inv h
+    cases b5 <;> simp only [Bool.false_eq_true, ↓reduceIte] at h
+    · obtain ⟨self2, arm, h⟩ := bind_ok_inv h
+      cases Result.ok_injective h
+      exact .keepAlive reached keep arm
+    · cases Result.ok_injective h
+      exact .keepAliveClosed reached keep
 
-private theorem rearmTail_of_run {row armed : conn.Conn B E} {now : U64}
-    (rearm : IdleDueRearm iR iM eR eM row now armed) :
-    rearmTail iR iM eR eM row now = ok (false, armed) := by
+private theorem rearmTail_of_run {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
+    (rearm : IdleDueRearm iR iM eR eM row now out) :
+    rearmTail iR iM eR eM row now = ok out := by
   unfold rearmTail
   cases rearm with
   | keepAlive keepAliveReached keepAlive arm =>
-    simp only [keepAliveReached, keepAlive, arm, bind_ok, ↓reduceIte]
+    simp only [keepAliveReached, keepAlive, arm, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  | keepAliveClosed keepAliveReached keepAlive =>
+    simp only [keepAliveReached, keepAlive, bind_ok, ↓reduceIte]
   | noKeepAlive keepAliveReached arm =>
     simp only [keepAliveReached, arm, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
@@ -334,8 +351,7 @@ theorem idle_due_to_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn
     have answered := answeredIff.mp answered
     have reached : ut = true := due.resolve_right (fun far => far.not_answered answered)
     subst reached
-    obtain ⟨armed, rfl, rearm⟩ := rearmTail_to_run iR iM eR eM tail
-    exact .answered gapCall userTimeoutReached idleReached answered rearm
+    exact .answered gapCall userTimeoutReached idleReached answered (rearmTail_to_run iR iM eR eM tail)
   have closeCase : ut = true ∨ UserTimeoutAtFar row now gap → probeAnsweredFlag row = false →
       closeTail iR iM eR eM row = ok r → IdleDueRun iR iM eR eM row now r := by
     intro due notAnswered tail
@@ -356,9 +372,8 @@ theorem idle_due_to_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn
     · exact answeredCase (.inl rfl) hans h
   · -- only the idle timer: rearm, or the user timeout ran out at the end of time
     cases hf : atFarFlag row now gap <;> simp only [hf, Bool.false_eq_true, ↓reduceIte] at h
-    · obtain ⟨armed, rfl, rearm⟩ := rearmTail_to_run iR iM eR eM h
-      exact .rearm gapCall userTimeoutReached idleReached
-        (fun far => by simp [farIff.mpr far] at hf) rearm
+    · exact .rearm gapCall userTimeoutReached idleReached
+        (fun far => by simp [farIff.mpr far] at hf) (rearmTail_to_run iR iM eR eM h)
     · cases hans : probeAnsweredFlag row <;> simp only [hans, Bool.false_eq_true, ↓reduceIte] at h
       · exact closeCase (.inr (farIff.mp hf)) hans h
       · exact answeredCase (.inr (farIff.mp hf)) hans h

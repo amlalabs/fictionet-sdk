@@ -18,7 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.Helpers
-import TcpLayer.Lemmas.Data.Arrive.DuePlus.Waiting
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Waiting
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Row.IdleProbeFar
@@ -73,7 +73,6 @@ open TcpLayerTopTimersChosen
 open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
-open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopAssembly
 open TcpLayerTopFrame

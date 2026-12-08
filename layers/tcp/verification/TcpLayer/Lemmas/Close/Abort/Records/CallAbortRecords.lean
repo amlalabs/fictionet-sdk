@@ -230,7 +230,7 @@ theorem call_abort_records
         (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
     have hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1 := by
       intro cs' l'
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
       · rw [hr1_eq]; exact ringWf_clear hwfI.send_ring
       · rw [hr1_eq]; exact hwfI.recv_storage
@@ -244,6 +244,8 @@ theorem call_abort_records
       · rw [hr1_eq]; exact hwfI.challenge_le
       · rw [hr1_eq]; exact hwfI.keep_alive_ms_ok
       · rw [hr1_eq]; exact hwfI.user_timeout_ms_ok
+      · rw [hr1_eq]; exact hwfI.keep_alive_intvl_ms_ok
+      · rw [hr1_eq]; exact hwfI.keep_alive_probes_ok
       · rw [hr1_eq]; exact hwfI.idle_off_iff
       · intro _
         refine ⟨?_, ?_, ?_⟩

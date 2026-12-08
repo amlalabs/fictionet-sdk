@@ -512,7 +512,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
     (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear sendRing
   · rw [shape, layout]; exact recvCap
@@ -526,6 +526,8 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   · rw [shape, layout]; exact Nat.zero_le _
   · rw [shape, layout]; exact keepBound
   · rw [shape, layout]; exact timeoutBound
+  · rw [shape, layout, keepSettings]; exact (rows.slot_wf slot row selected).keep_alive_intvl_ms_ok
+  · rw [shape, layout, keepSettings]; exact (rows.slot_wf slot row selected).keep_alive_probes_ok
   · rw [shape, layout]; exact idle
   · rw [newState]; exact conn.State.noConfusion
   · intro _

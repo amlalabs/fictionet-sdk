@@ -299,7 +299,7 @@ theorem tick_unheld_retransmit_shape
     ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), noTw, noOrphan⟩
   obtain ⟨keptRow, keptRun⟩ := idle_due_kept_of bR bM eR eM
     ({ row with now := now, owes := true } : conn.Conn Bf Rn) now
-    (fun _ => iss) idleWf ⟨idle.1, fun far => idle.2 far⟩
+    (fun _ => iss) idleWf ⟨idle.1, fun far => idle.2.1 far, idle.2.2⟩
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (idleRun.symm.trans keptRun))
   obtain ⟨kept, _⟩ := idle_due_kept bR bM eR eM
     ({ row with now := now, owes := true } : conn.Conn Bf Rn) idleRow now

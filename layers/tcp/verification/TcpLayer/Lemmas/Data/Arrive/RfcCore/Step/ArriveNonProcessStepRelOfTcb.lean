@@ -657,6 +657,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
           hchal,
           by rw [hka_ms]; exact hwf0.keep_alive_ms_ok,
           by rw [hut_ms]; exact hwf0.user_timeout_ms_ok,
+          by rw [hsettings]; exact hwf0.keep_alive_intvl_ms_ok,
+          by rw [hsettings]; exact hwf0.keep_alive_probes_ok,
           by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
           fun hcl => absurd (hstate ▸ hcl) hne_cl,
           fun hlis => absurd (hstate ▸ hlis) hnot_lis,
@@ -873,11 +875,13 @@ theorem arrive_nonProcess_step_rel_of_tcb
           fun hoff => by rw [hka_at, hut_at, hka_owed]; exact h2 (hidle ▸ hoff),
           fun hon => ?_,
           KaOwedDue.frame h4 hka_owed (by rw [hsend]) (by rw [hsend]) hka_from hka_ms hlast_ka
-            (by rw [hrtt]) hnow_ge⟩
+            (by rw [hrtt]) hnow_ge hprobes⟩
         obtain ⟨hka_eq, hut_eq⟩ := h3 (hidle ▸ hon)
         refine ⟨?_, ?_⟩
         · unfold keepAliveDeadline at hka_eq ⊢
-          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka]; exact hka_eq
+          rw [hka_at, hstate, hka_owed, hka_ms, hsend, hka_from, hprobes, hrtt, hlast_ka,
+            hsettings, hlast_heard]
+          exact hka_eq
         · unfold userTimeoutDeadline at hut_eq ⊢
           rw [hut_at, hstate, hprobe_ans, hut_ms, hsend, hout_since, hka_ms, hprobes, hlast_heard, hka_from, hrtt]; exact hut_eq
       · exact hNB.idle_deadlines_exact i r0 hs

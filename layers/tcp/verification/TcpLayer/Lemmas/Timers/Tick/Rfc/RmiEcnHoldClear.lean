@@ -12,6 +12,7 @@ import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Frame.Fields
@@ -134,12 +135,16 @@ theorem rmi_idle_false {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hnow_ge : row.now.val ≤ now.val)
+    (hnow_eq : row.now.val = now.val)
     (hka_le : HasFourTuple row.state → row.keep_alive_from.val ≤ row.now.val)
+    (hoff_far : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR)
+    (hka_exact : row.idle = conn.Idle.On → row.keep_alive_at.val = keepAliveDeadline row)
     (hshape :
       row1 = row ∨
       ∃ r1 ka ut idle_t wake_t,
-        (r1 = row ∨ TcpEffect.KeepAliveDueRun row now r1) ∧
+        (r1 = row ∨
+          (row.keep_alive_at.val ≤ now.val ∧ row.keep_alive_at.val < seq.FAR.val ∧
+            TcpEffect.OweKeepAliveRun row now r1)) ∧
         row1 = { r1 with
           incarnation.timers := { r1.timers with idle := idle_t, wake := wake_t },
           incarnation.keep_alive_at := ka,
@@ -147,25 +152,41 @@ theorem rmi_idle_false {Bf Rn : Type}
     RowMatchesInc lwB lwE l nm row1 inc := by
   rcases hshape with rfl | ⟨r1, ka, ut, idle_t, wake_t, hr1, rfl⟩
   · exact hrm
-  have owedStep : TcpEffect.KeepAliveEligible row.incarnation.state →
+  have owedStep : row.keep_alive_at.val ≤ now.val → row.keep_alive_at.val < seq.FAR.val →
+      TcpEffect.KeepAliveEligible row.incarnation.state →
       RowMatchesInc lwB lwE l nm { row with incarnation.keep_alive_owed := conn.KeepAlive.Owed } inc := by
-    intro eligible
+    intro hle hlt eligible
     have notTimeWait : row.state ≠ .TimeWait := fun timeWait => by
       have tw : row.incarnation.state = .TimeWait := timeWait
       rcases eligible with h | h | h <;> rw [h] at tw <;> cases tw
+    have hon : row.idle = conn.Idle.On := by
+      cases hid : row.idle with
+      | On => rfl
+      | Off => have hfar := hoff_far hid; rw [hfar] at hlt; exact absurd hlt (Nat.lt_irrefl _)
+    have hdl_eq := hka_exact hon
+    obtain ⟨k1, -⟩ := KaOwedDue.at_deadline (row := row) (t := now.val) (hle := by rw [← hdl_eq]; exact hle)
+      (hlt := by rw [← hdl_eq]; exact hlt)
     refine rowMatchesInc_row_step hrm [.keepAliveOwed] (fun p untouched => ?_) ?_
     · cases p <;> first
       | exact absurd (by decide) untouched
       | simp [Part.Same, TcpLayerUser.connSynTimestampOffer]
     frame_rest
     case tw_una_max => exact fun timeWait => (notTimeWait timeWait).elim
+    case ka_owed_rxs_due =>
+      intro hft _ _ hpos r hr
+      have hpos' : 0 < row.probes_unanswered.val := hpos
+      simp only [hpos', ↓reduceIte] at k1
+      have hrx := ((hrm.alive_sync hft).2.1 hon).1 r hr
+      show r.t + row.keep_alive_ms.val ≤ row.now.val
+      have hnv : now.val = row.now.val := hnow_eq.symm
+      omega
   have kept : RowMatchesInc lwB lwE l nm r1 inc := by
-    rcases hr1 with rfl | run
+    rcases hr1 with rfl | ⟨hle, hlt, run⟩
     · exact hrm
     match run with
-    | .owed (eligible := eligible) .. => exact owedStep eligible
+    | .owed (eligible := eligible) .. => exact owedStep hle hlt eligible
     | .owedAck (wake := wake) (eligible := eligible) (delayed_ack := delayed_ack) .. =>
-      have owed := owedStep eligible
+      have owed := owedStep hle hlt eligible
       have settled := rmi_ack_persist_settle (ack_owed' := true) (ack_t' := seq.FAR)
         (persist_t' := row.timers.persist) (wake_t' := wake) owed (fun _ => rfl)
         (fun _ => Or.inr delayed_ack) (Or.inl rfl)
@@ -179,7 +200,7 @@ theorem rmi_idle_false {Bf Rn : Type}
       case alive_sync =>
         intro hft
         obtain ⟨probes, alive, answered, lka⟩ := hrm.alive_sync hft
-        have clock := le_trans (hka_le hft) hnow_ge
+        have clock := le_trans (hka_le hft) (Nat.le_of_eq hnow_eq)
         refine ⟨probes, fun enabled => ?_, answered, lka⟩
         obtain ⟨heard, retry, probe⟩ := alive enabled
         exact ⟨heard, fun r hr => le_trans (retry r hr) clock,

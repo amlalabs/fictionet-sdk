@@ -178,7 +178,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       recv_storage := by show c2.recv_buffer.storage = _; rw [hrecvBuf]
       recv_window := by show c2.recv.edge.val - c2.recv.next.val ≤ _; rw [h15]; exact env.wnd_le
       slot_wf := fun cs l => by
-        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
+        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [hrecvBuf]; exact a1
         · rw [hrecvBuf]; exact a3
         · rw [h7]; exact a4
@@ -189,6 +189,8 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
         · rw [h40, h44]; exact a10
         · rw [h32]; exact a11
         · rw [h33]; exact a12
+        · rw [h44]; exact hwf.keep_alive_intvl_ms_ok
+        · rw [h44]; exact hwf.keep_alive_probes_ok
         · rw [h22, h32, h33]; exact a13
         · intro _
           refine ⟨?_, ?_, ?_⟩

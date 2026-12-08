@@ -156,6 +156,9 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
   case sent_le_now =>
     intro t ht
     exact (hm.sent_le_now t (hNow.trans ht)).trans (hm.sent_le_now eff.val hNow).symm
+  case ka_owed_rxs_due =>
+    intro _ owed _ probes r hr
+    exact (hm.ka_owed_rxs_due four owed (hMaxIss.trans hUnaIss.symm) probes r hr).trans hNow
   case snd_sync =>
     intro _ hlt; exact (Nat.lt_irrefl _ hlt).elim
   case unsent_syn_no_syns =>

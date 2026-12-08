@@ -147,9 +147,9 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
       exact hRows.all_syns_ws _ hnm_l inc0 hinc0 hcr
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨hne_i, hs⟩
-    · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, -, -, hft0⟩ :=
-        hRows.slot_wf i row H.slot
-      refine { (hRows.slot_wf i row H.slot) with
+    · have hwf := hRows.slot_wf i row H.slot
+      have hft0 := hwf.connected
+      refine { hwf with
           closed := fun hc => (not_closed H hc).elim
           listener := fun hl => (not_listen H hl).elim
           connected := fun _ => ?_ }

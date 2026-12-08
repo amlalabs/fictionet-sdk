@@ -271,38 +271,62 @@ theorem alive_idle_due_spec {B E : Type}
     rw [hret, hack, htw, hpers]; exact hwake
   have rearmed : ∀ r0 : conn.Conn B E,
       r0 = { c with incarnation.outstanding_since := r0.incarnation.outstanding_since } →
-      ∃ c2, TcpEffect.IdleDueRearm bR bM eR eM r0 now c2 ∧ IdleDueKept c c2 := by
+      ∃ closed c2, TcpEffect.IdleDueRearm bR bM eR eM r0 now (closed, c2) ∧
+        (closed = true → IdleDueClosed lwB c c2) ∧ (closed = false → IdleDueKept c c2) := by
     intro r0 hr0
     cases hk : ((r0.incarnation.keep_alive_at <= now) && (r0.incarnation.keep_alive_at < seq.FAR))
     · obtain ⟨c2, harm, kept⟩ := armed r0 (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
         (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
-      exact ⟨c2, .noKeepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) harm, kept⟩
+      exact ⟨false, c2, .noKeepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) harm,
+        fun h => absurd h (by decide), fun _ => kept⟩
     · by_cases owed : TcpEffect.KeepAliveEligible r0.incarnation.state ∧
           r0.incarnation.send.max = r0.incarnation.send.una
-      · by_cases hack : r0.incarnation.timers.ack = seq.FAR
-        · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
-            (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
-            (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
-          exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
-            (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2 hack) harm, kept⟩
-        · have hsettle := TcpEffect.settle_eq { r0.incarnation.timers with ack := seq.FAR }
-          have hst0 : r0.incarnation.state = c.incarnation.state := by rw [hr0]
-          have hsend0 : r0.incarnation.send = c.incarnation.send := by rw [hr0]
-          have hack0 : r0.incarnation.timers.ack = c.incarnation.timers.ack := by rw [hr0]
-          obtain ⟨c2, harm, kept⟩ := armed
-            (TcpEffect.owedAckRow r0 (TcpEffect.wakeOf { r0.incarnation.timers with ack := seq.FAR }))
-            (by unfold TcpEffect.owedAckRow; rw [hr0])
-            (.owedNow (hst0 ▸ owed.1) (hsend0 ▸ owed.2) (hack0 ▸ hack) rfl rfl)
-            (by unfold TcpEffect.owedAckRow; rw [hr0])
-            (by unfold TcpEffect.owedAckRow; rw [hr0])
-            (by unfold TcpEffect.owedAckRow; rw [hr0])
-          exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
-            (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM r0 now owed.1 owed.2 hack hsettle) harm, kept⟩
+      · by_cases habort : TcpEffect.KeepAliveAbortCond r0
+        · obtain ⟨sequence, stamp, _, _, queue⟩ :=
+            TcpLayerTopCloseSpec.queue_active_reset_spec bR bM eR eM r0
+          let queued : conn.Conn B E := { r0 with
+            reset := .Owed r0.ends sequence (r0.tos &&& 252#u8) r0.hop_limit
+              (match r0.agreed.stamps with | .On => true | .Off => false)
+              (match r0.agreed.stamps with | .On => stamp | .Off => 0#u32) 0#u32 }
+          let reported := { queued with reports := { queued.reports with close := .Aborted, pending := true } }
+          obtain ⟨closed, discard, frame, reports⟩ := discard_and_close_spec (eR := eR) (eM := eM)
+            lwB reported (by change RingWf lwB r0.send_buffer; rw [hr0]; exact hwf_tx)
+              (by change RingWf lwB r0.recv_buffer; rw [hr0]; exact hwf_rx)
+          have delete : alive.Conn.delete_timed_out bR bM eR eM queued .Aborted = ok closed := discard
+          have run := TcpEffect.keep_alive_due_of_run bR bM eR eM
+            (now := now) (.abort owed.1 owed.2 habort queue delete)
+          refine ⟨true, closed, .keepAliveClosed (by rw [TcpLayerTier1.reached_eq_le_lt, hk]) run,
+            fun _ => ?_, fun impossible => by cases impossible⟩
+          unfold reported queued at frame
+          rw [hr0] at frame
+          exact { toDiscardAndCloseFrame := { frame with }, pending := by rw [reports] }
+        · by_cases hack : r0.incarnation.timers.ack = seq.FAR
+          · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
+              (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
+              (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
+            exact ⟨false, c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
+              (TcpEffect.keep_alive_due_owed_eq bR bM eR eM r0 now owed.1 owed.2 habort hack) harm,
+              fun h => absurd h (by decide), fun _ => kept⟩
+          · have hsettle := TcpEffect.settle_eq { r0.incarnation.timers with ack := seq.FAR }
+            have hst0 : r0.incarnation.state = c.incarnation.state := by rw [hr0]
+            have hsend0 : r0.incarnation.send = c.incarnation.send := by rw [hr0]
+            have hack0 : r0.incarnation.timers.ack = c.incarnation.timers.ack := by rw [hr0]
+            obtain ⟨c2, harm, kept⟩ := armed
+              (TcpEffect.owedAckRow r0 (TcpEffect.wakeOf { r0.incarnation.timers with ack := seq.FAR }))
+              (by unfold TcpEffect.owedAckRow; rw [hr0])
+              (.owedNow (hst0 ▸ owed.1) (hsend0 ▸ owed.2) (hack0 ▸ hack) rfl rfl)
+              (by unfold TcpEffect.owedAckRow; rw [hr0])
+              (by unfold TcpEffect.owedAckRow; rw [hr0])
+              (by unfold TcpEffect.owedAckRow; rw [hr0])
+            exact ⟨false, c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
+              (TcpEffect.keep_alive_due_owed_ack_eq bR bM eR eM r0 now owed.1 owed.2 habort hack hsettle) harm,
+              fun h => absurd h (by decide), fun _ => kept⟩
       · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_from := now }
           (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
           (by rw [hr0]) (by rw [hr0]) (by rw [hr0])
-        exact ⟨c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
-          (TcpEffect.keep_alive_due_restart_eq bR bM eR eM r0 now owed) harm, kept⟩
+        exact ⟨false, c2, .keepAlive (by rw [TcpLayerTier1.reached_eq_le_lt, hk])
+          (TcpEffect.keep_alive_due_restart_eq bR bM eR eM r0 now owed) harm,
+          fun h => absurd h (by decide), fun _ => kept⟩
   by_cases timedOut :
       ((c.incarnation.user_timeout_at <= now) && (c.incarnation.user_timeout_at < seq.FAR)) = true ∨
         TcpEffect.UserTimeoutAtFar c now gap
@@ -310,10 +334,10 @@ theorem alive_idle_due_spec {B E : Type}
     · have utTrue :
           ((c.incarnation.user_timeout_at <= now) && (c.incarnation.user_timeout_at < seq.FAR)) = true :=
         timedOut.resolve_right (fun far => far.not_answered answered)
-      obtain ⟨c2, rearm, kept⟩ := rearmed { c with incarnation.outstanding_since := now } rfl
-      exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+      obtain ⟨closed, c2, rearm, hcl, hkp⟩ := rearmed { c with incarnation.outstanding_since := now } rfl
+      exact ⟨closed, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
           (.answered gapCall (by rw [TcpLayerTier1.reached_eq_le_lt, utTrue]) (TcpLayerTier1.seq_reached_eq _ _) answered rearm),
-        fun h => absurd h (by decide), fun _ => kept⟩
+        hcl, hkp⟩
     · let reported := { c with reports := { c.reports with close := TcpEffect.closeReport c, pending := true } }
       obtain ⟨c1, discard, frame, reports⟩ := discard_and_close_spec (eR := eR) (eM := eM)
         lwB reported hwf_tx hwf_rx
@@ -334,10 +358,10 @@ theorem alive_idle_due_spec {B E : Type}
         fun h => absurd h (by decide),
         fun _ => { row_eq := rfl, delayed_ack := .kept rfl rfl, retransmit := rfl, time_wait := rfl, persist := rfl,
                    wake := Or.inr rfl }⟩
-    · obtain ⟨c2, rearm, kept⟩ := rearmed c rfl
-      exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
+    · obtain ⟨closed, c2, rearm, hcl, hkp⟩ := rearmed c rfl
+      exact ⟨closed, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
           (.rearm gapCall utFalse (by rw [TcpLayerTier1.reached_eq_le_lt, hi]) notFar rearm),
-        fun h => absurd h (by decide), fun _ => kept⟩
+        hcl, hkp⟩
 
 /-! ## `output.Conn.retransmit_timeout` and `output.Conn.tick` -/
 

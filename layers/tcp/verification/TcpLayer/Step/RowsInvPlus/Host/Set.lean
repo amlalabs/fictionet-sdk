@@ -53,59 +53,6 @@ section StatusSet
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-private theorem rowStepOk_of_settingWf_local {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
-    {setting : fictionet_interface_streams.tcp.TcpSetting} {t : Nat}
-    (hwf : TcpLayerTopHandshakeStatusSet.SettingWf { row with now := row'.now } row' setting)
-    (ht_le : t ≤ row'.now.val) :
-    TcpLayerTopHandshakeStatusSet.RowStepOk row row' t where
-  preserves := hwf.preserves
-  reports_urg_rem := hwf.reports_urg_rem
-  retrans_probe := hwf.retrans_probe
-  has_rx_ack := hwf.has_rx_ack
-  last_rx_ack := hwf.last_rx_ack
-  ecn_ece := hwf.ecn_ece
-  ecn_cwr := hwf.ecn_cwr
-  ecn_red := hwf.ecn_red
-  ecn_th := hwf.ecn_th
-  karn_eq := hwf.karn_eq
-  probe_ans_eq := hwf.probe_ans_eq
-  probes_le := hwf.probes_le
-  probe_clear := hwf.probe_clear
-  last_heard_ok := fun hon => (hwf.last_heard_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
-  ka_from_ok := fun hon => (hwf.ka_from_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
-  out_sync := hwf.out_sync
-  r1_adv_reports := hwf.r1_adv_reports
-  cold_mask_sound := hwf.cold_mask_sound
-  ack_delay_le := hwf.ack_delay_le
-  challenge_le := hwf.challenge_le
-  keep_alive_ms := hwf.keep_alive_ms
-  user_timeout_ms := hwf.user_timeout_ms
-  idle_off_iff := hwf.idle_off_iff
-  listen_wake := hwf.listen_wake
-  idle_times_le := hwf.idle_times_le
-  idle_deadlines := hwf.idle_deadlines
-  ut_valid := hwf.ut_valid
-  idle_pos_elig := hwf.idle_pos_elig
-  syn_opts_ok := hwf.syn_opts_ok
-  retrans_r2_syn := hwf.preserves.retrans_r2_syn
-
-private theorem tos_mask_div4_local (v : U8) : (v &&& 252#u8).val / 4 = v.val / 4 := by
-  have hbv : (v.bv &&& 252#8) >>> 2 = v.bv >>> 2 := by
-    apply BitVec.eq_of_getLsbD_eq; intro i
-    rw [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_and]
-    by_cases h : 2 + i < 8
-    · have h252 : (252#8 : BitVec 8).getLsbD (2 + i) = true := by
-        match k : 2 + i with
-        | 0 | 1 => omega
-        | 2 | 3 | 4 | 5 | 6 | 7 => rfl
-        | _ + 8 => omega
-      simp [h252]
-    · rw [BitVec.getLsbD_of_ge _ _ (Nat.le_of_not_lt h)]; simp
-  have hnat := congrArg BitVec.toNat hbv
-  simp only [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow] at hnat
-  change (v.bv &&& 252#8).toNat / 2 ^ 2 = v.bv.toNat / 2 ^ 2
-  exact hnat
-
 /-- **Field 7 (`call_set`) — EXACT `RecordsPreserved.call_set` signature.**
 Modular on `SettingPreserves` / `SettingWf` / `RowStepOk` / `SettingRecordsKept`
 (using `TcpLayerUser.set_timestamps_readback` cleanly for `.Timestamps`). -/
@@ -178,7 +125,8 @@ theorem call_set_plus
         row_now setting
         (hRows.1.cold_mask_sound nm.row row hslot)
         hwf_i.ack_delay_le hwf_i.challenge_le hwf_i.keep_alive_ms_ok
-        hwf_i.user_timeout_ms_ok hwf_i.idle_off_iff
+        hwf_i.user_timeout_ms_ok hwf_i.keep_alive_intvl_ms_ok hwf_i.keep_alive_probes_ok
+        hwf_i.idle_off_iff
         (fun hlis => (hwf_i.listener hlis).1)
         (hNB.timers_wake_eq nm.row row hslot) hiss_row
         (fun hft => Nat.le_trans ((hRows.1.connected hslot hft)).una_since hnow_ge)
@@ -222,7 +170,7 @@ theorem call_set_plus
       have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
       have hstep1 : TcpLayerTopHandshakeStatusSet.RowStepOk row row1
           ((tcpHostForm config.receive_bytes key).clock l now) :=
-        rowStepOk_of_settingWf_local (by simpa [row_now, hrow1_now] using hwf1)
+        TcpLayerTopHandshakeStatusSet.rowStepOk_of_settingWf (by simpa [row_now, hrow1_now] using hwf1)
           (by rw [ht_eq_eff, hrow1_now]; exact heff_le_now)
       have hdispatch_rfc : ∀ (uc : UserCall),
           TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc → uc ≠ .status →
@@ -277,15 +225,16 @@ theorem call_set_plus
           rw [nagle, cubic, r2, userTimeout, keepAlive, reports, tos, ttl,
             hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl]
           exact prior
-      have hdispatch_local_bump (hask : tcpSettingAsk setting = .setLocal) (hrow1_eq : row1 = row_now) :
+      have hdispatch_local_bump (hask : tcpSettingAsk setting = .setLocal) :
           CallOblPlus mem laws config key s l h now (.Set nm setting, data) := by
         have kept : row2 = row1 := stamped.kept (TcpLayerTopHandshakeStatusSet.takesOffset_of_local hask)
+        have shape := TcpLayerTopRowsInvPlusSteps.local_setting_shape _ _ _ _ happly hask
         obtain ⟨hPlus', hAt, hOT⟩ := step_local_setting_bump_plus
           (s' := { s1 with rows := back (some row2) })
-          now eff nm setting data row i_now H heff hslot hgen hne_cl
+          now eff nm setting data row row2 H heff hslot hgen hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          hcnt' (by simpa [kept, hrow1_eq] using hrow') (by simpa [row_now, hrow1_eq] using hwf1)
-          hnow_ge hnow_le hask
+          hcnt' hrow' (by rw [kept]; exact shape) (by rw [kept]; simpa [row_now, hrow1_now] using hwf1)
+          (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le) hask
         exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hPlus', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
@@ -411,7 +360,7 @@ theorem call_set_plus
           · intro hne; simp only [keepAliveNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.ka_ms_other (fun _ h0 => by cases h0)]
             exact h6 (hwf1.ka_ms_other (fun _ h0 => by cases h0) ▸ hne)
           · simp only [reportsOn, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.reports_en_eq]; exact h7
-          · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ (v.val / 4) rfl, hwf1.tos_eq]; exact (tos_mask_div4_local v).symm
+          · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ (v.val / 4) rfl, hwf1.tos_eq]; exact (TcpLayerTopHandshakeStatusSet.tos_mask_div4 v).symm
           · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.hop_limit_eq]; exact h9)
       | HopLimit hl =>
         cases hl with
@@ -430,10 +379,7 @@ theorem call_set_plus
             · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some tr _ (.setTtl 64) _ (64 : Nat) rfl, hwf1.hop_limit_eq]; rfl)
         | Set v =>
           by_cases hv : v = 0#u8
-          · have hrow1_eq : row1 = row_now := by
-              unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at happly
-              simp only [hv, ↓reduceIte, bind_ok] at happly; exact (ok_inj happly).symm
-            exact hdispatch_local_bump (by simp [tcpSettingAsk, hv]) hrow1_eq
+          · exact hdispatch_local_bump (by simp [tcpSettingAsk, hv])
           · have hv0 : v.val ≠ 0 := fun h0 => hv (UScalar.eq_of_val_eq h0)
             exact hdispatch_rfc (.setTtl v.val) trivial (by simp) (by simp [tcpSettingAsk, hv0, UserCall.toAsk])
               (fun tr ⟨h1, h2, h3, h4, h5, h6, h7, h8, _⟩ => by
@@ -448,9 +394,7 @@ theorem call_set_plus
                 · simp only [reportsOn, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.reports_en_eq]; exact h7
                 · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.tos_eq]; exact h8
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
-      | R1Ms _ =>
-        have hrow1_eq : row1 = row_now := by unfold conn.Conn.apply_setting at happly; exact (ok_inj happly).symm
-        exact hdispatch_local_bump rfl hrow1_eq
+      | R1Ms _ | KeepAliveIntvlMs _ | KeepAliveProbes _ => exact hdispatch_local_bump rfl
       | FinTimeoutMs ms =>
         exact hdispatch_typed (.setFinTimeout (min ms.val 120000)) trivial rfl
           ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,

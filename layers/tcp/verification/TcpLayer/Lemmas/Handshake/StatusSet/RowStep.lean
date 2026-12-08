@@ -109,6 +109,7 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
   probe_ans_eq    : row'.probe_answered = row.probe_answered
   probes_le       : row'.probes_unanswered.val ≤ row.probes_unanswered.val
   probe_clear     : row.keep_alive_owed = .No → row'.keep_alive_owed = .No
+  ka_owed_eq      : row'.keep_alive_owed = conn.KeepAlive.Owed → row'.keep_alive_ms = row.keep_alive_ms
   last_heard_ok   : row'.idle = conn.Idle.On → t ≤ row'.last_heard.val ∨ (row.idle = conn.Idle.On ∧ row'.last_heard = row.last_heard)
   ka_from_ok      : row'.idle = conn.Idle.On → t ≤ row'.keep_alive_from.val ∨ (row.idle = conn.Idle.On ∧ row'.keep_alive_from = row.keep_alive_from)
   out_sync        : HasFourTuple row'.state → row'.send.una.val < row'.send.max.val → row'.idle = conn.Idle.On →
@@ -120,6 +121,8 @@ structure RowStepOk {Bf Rn : Type} (row row' : conn.Conn Bf Rn) (t : Nat) : Prop
   challenge_le    : row'.challenge.count.val ≤ row'.settings.challenge_limit.val
   keep_alive_ms   : row'.keep_alive_ms = seq.FAR ∨ (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)
   user_timeout_ms : row'.user_timeout_ms = seq.FAR ∨ (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)
+  keep_alive_intvl_ms : 1 ≤ row'.settings.keep_alive_intvl_ms.val ∧ row'.settings.keep_alive_intvl_ms.val ≤ seq.FAR.val / 4
+  keep_alive_probes : 2 ≤ row'.settings.keep_alive_probes.val ∧ row'.settings.keep_alive_probes.val ≤ 127
   idle_off_iff    : row'.idle = conn.Idle.Off ↔ (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR)
   listen_wake     : row'.state = .Listen → row'.timers.wake = seq.FAR
   idle_times_le   : HasFourTuple row'.state →
@@ -159,6 +162,7 @@ theorem rowStepOk_of_settingWf {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   probe_ans_eq := hwf.probe_ans_eq
   probes_le := hwf.probes_le
   probe_clear := hwf.probe_clear
+  ka_owed_eq := hwf.ka_owed_eq
   last_heard_ok := fun hon => (hwf.last_heard_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
   ka_from_ok := fun hon => (hwf.ka_from_eq hon).imp (fun heq => by rw [heq]; exact ht_le) id
   out_sync := hwf.out_sync
@@ -168,6 +172,8 @@ theorem rowStepOk_of_settingWf {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   challenge_le := hwf.challenge_le
   keep_alive_ms := hwf.keep_alive_ms
   user_timeout_ms := hwf.user_timeout_ms
+  keep_alive_intvl_ms := hwf.keep_alive_intvl_ms
+  keep_alive_probes := hwf.keep_alive_probes
   idle_off_iff := hwf.idle_off_iff
   listen_wake := hwf.listen_wake
   idle_times_le := hwf.idle_times_le

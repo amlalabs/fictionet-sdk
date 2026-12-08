@@ -397,6 +397,8 @@ theorem slotWf_tw_stay
     hsb_inv', by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len, hstay.early]; exact h8, by rw [hstay.ack_delay_ms]; exact h9,
     hstay.challenge_le, by rw [hstay.keep_alive_ms]; exact h11,
     by rw [hstay.user_timeout_ms]; exact h12,
+    by rw [hstay.settings]; exact hwf0.keep_alive_intvl_ms_ok,
+    by rw [hstay.settings]; exact hwf0.keep_alive_probes_ok,
     by rw [hstay.idle, hstay.keep_alive_ms, hstay.user_timeout_ms]; exact h13,
     (fun h => by rw [hstay.state] at h; cases h),
     (fun h => by rw [hstay.state] at h; cases h),

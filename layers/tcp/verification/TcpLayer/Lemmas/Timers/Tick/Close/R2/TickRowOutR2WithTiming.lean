@@ -296,9 +296,14 @@ theorem tick_row_r2_rel_with_timing_cs
     · rfl
     · exfalso
       obtain ⟨hreach, _⟩ := hct' hc
-      rcases hreach with ⟨_, hle, hlt, _⟩ | hfar
+      rcases hreach with (⟨_, hle, hlt, _⟩ | hfar) | hka
       · exact hnut.1 ⟨hle, hlt⟩
       · exact hnut.2 hfar
+      · have hmax_eq := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info _ now hka.1
+          (by simpa [keepAliveDeadline, userTimeoutDeadline] using p10)).2.2.2.2.2.2.1
+        change row.send.max = row.send.una at hmax_eq
+        rw [hmax_eq] at hmax
+        exact absurd hmax (lt_irrefl _)
   obtain ⟨_, hshape⟩ := hcf' hcf0
   obtain ⟨k, f, _, _, idleDeadlines, -, hIeq⟩ := idle_kept_shape hshape
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
@@ -397,7 +402,8 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; rfl) (by rw [hrowF])
         (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
-        (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]))
+        (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
+        (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
       have hft4 := hold.slot_wf.connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,

@@ -259,9 +259,11 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
       pending_report_pullable := fun inc' ha h => by
         obtain rfl := hact inc' ha
         exact absurd hm'.no_pending_obl h }
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, _, hF⟩ := hwf
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, fun h => absurd h rNC,
-    fun h => absurd h rNL, fun hft' => ?_⟩
+  have hF := hwf.connected
+  refine { hwf with
+      closed := fun h => absurd h rNC
+      listener := fun h => absurd h rNL
+      connected := fun hft' => ?_ }
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19,
     c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, _, _, _, hg⟩ := hF hft'
   exact ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19,

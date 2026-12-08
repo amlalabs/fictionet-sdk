@@ -639,7 +639,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · exact (hClk.row_fresh_isn j rj previous).clock_mono hclk_le
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
-        rw [howed_eq]
+        rw [HostOwedMatch, howed_eq]
         obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hQ.owed_match
         refine ⟨ost, h1, by rw [hf_ol]; exact h2,
           fun k hk => by rw [hf_o, hf_os]; exact h3 k (by rwa [← hf_ol]), h4, ?_, ?_⟩

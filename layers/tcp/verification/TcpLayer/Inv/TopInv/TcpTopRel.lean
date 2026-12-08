@@ -183,10 +183,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
 asynchronous upward report synchronization (`reports_owed` + `pendingReports`).
 NOTE: `s.prepared` is intentionally NOT constrained here. -/
-structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
+abbrev HostOwedMatch (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
-    (l : List (CallsEv Msg)) : Prop where
-  owed_match : ∃ ost, owedState l = some ost ∧
+    (l : List (CallsEv Msg)) : Prop :=
+  ∃ ost, owedState l = some ost ∧
     ost.replies.length = s.owed_len.val ∧
     (∀ k, k < s.owed_len.val →
       let cap := ((owedLaw laws).view s.owed).length
@@ -206,6 +206,11 @@ structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
       row.reset = conn.Reset.Owed ends seqNo tos hop ts_p ts_v ts_e →
       ∃ entry, (slotRecordId i row, entry) ∈ ost.aborts ∧
         OwedItemMatches (abortResetOwed ends seqNo tos hop ts_p ts_v ts_e) entry)
+
+structure HostQueueInv (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (l : List (CallsEv Msg)) : Prop where
+  owed_match : HostOwedMatch mem laws s l
   deferred_rows_sync :
     (∃ i row, SlotSome mem s i row ∧
       row.state ≠ .Closed ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) →

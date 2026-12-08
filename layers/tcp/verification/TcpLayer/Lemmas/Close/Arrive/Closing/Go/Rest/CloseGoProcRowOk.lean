@@ -799,6 +799,8 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
     exact hm.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hm hft hntw)
       hscRx hscEs
+  case ka_owed_rxs_due =>
+    exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hes named.alive_sync
 
 #print axioms close_go_rowMatchesInc
 
@@ -1042,7 +1044,11 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       slot_wf := ⟨by rw [k.recv_buffer]; exact w_rr, g_sr,
         by rw [k.recv_buffer]; exact w_rc, g_sc, by rw [k.early]; exact w_ec,
         g_kc, g_sb, by rw [k.early, k.recv, k.recv_buffer]; exact w_er,
-        g_ad, g_ch, t_kam, t_utm, t_iff, fun h => absurd h hncl',
+        g_ad, g_ch, t_kam, t_utm,
+        by rw [k.settings]; exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
+        by rw [k.settings]; exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
+        t_iff,
+        fun h => absurd h hncl',
         fun h => absurd h hnl', fun _ => ⟨by rw [k.iss]; exact o_ci,
           by have := k.una_ge; have hi := congrArg UScalar.val k.iss; omega,
           g_un, g_nm, by rw [k.max]; exact o_ml,

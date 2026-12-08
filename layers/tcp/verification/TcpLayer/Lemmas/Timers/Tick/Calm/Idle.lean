@@ -60,10 +60,16 @@ adjusting the keep-alive bookkeeping and rearming the idle deadlines. -/
 def IdleKept {B E : Type} (row row' : conn.Conn B E) (now : U64) : Prop :=
   row' = row ∨ IdleRearmed row row' now
 
-/-- The user timeout is neither reached nor due by the `now = FAR` branch. -/
+/-- Neither the user timeout nor the keep-alive probe limit is due. -/
 def IdleNoClose {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
-  ¬ idleUtAtFar row now
+  ¬ idleUtAtFar row now ∧
+  ¬ KeepAliveAbortDue row now
+
+theorem IdleNoClose.of_not_due {B E : Type} {row : conn.Conn B E} {now : U64}
+    (notDue : ¬ IdleCloseDue row now) : IdleNoClose row now :=
+  ⟨fun due => notDue (.inl (.inl due)), fun far => notDue (.inl (.inr far)),
+    fun exhausted => notDue (.inr exhausted)⟩
 
 /-- `idle_due` returning `closed = false` gives `IdleKept` and `IdleNoClose`. -/
 theorem idle_due_kept {B E : Type}
@@ -83,12 +89,12 @@ theorem idle_due_kept {B E : Type}
   obtain ⟨closed, r', heq, _, hf⟩ := idle_due_spec bR bM eR eM row now hiss hidle_exact
   rw [h] at heq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj heq)
-  obtain ⟨⟨hut, hfar⟩, hshape⟩ := hf rfl
-  refine ⟨?_, hut, hfar⟩
+  obtain ⟨⟨hut, hfar, hka⟩, hshape⟩ := hf rfl
+  refine ⟨?_, hut, hfar, hka⟩
   exact hshape.imp And.right id
 
-/-- `idle_due` does not close the row when the user timeout is neither reached nor
-due by the `now = FAR` branch. -/
+/-- `idle_due` does not close the row when neither the user timeout nor the
+keep-alive probe limit is due. -/
 theorem idle_due_kept_of {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -109,9 +115,10 @@ theorem idle_due_kept_of {B E : Type}
   | true =>
     exfalso
     obtain ⟨hcase, _⟩ := ht rfl
-    rcases hcase with ⟨_, h1, h2, _⟩ | hfar
-    · exact hno.1 ⟨h1, h2⟩
-    · exact hno.2 hfar
+    rcases hcase with ⟨h1 | hfar, _⟩ | ⟨hka, _⟩
+    · exact hno.1 ⟨h1.2.1, h1.2.2.1⟩
+    · exact hno.2.1 hfar
+    · exact hno.2.2 hka
 
 /-- The fields a row kept by `idle_due` shares with its input. -/
 structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
@@ -225,19 +232,18 @@ theorem rmi_idle_kept {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hnow_ge : row.now.val ≤ now.val)
+    (hnow_eq : row.now.val = now.val)
     (hka_le : HasFourTuple row.state → row.keep_alive_from.val ≤ row.now.val)
+    (hoff_far : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR)
+    (hka_exact : row.idle = conn.Idle.On → row.keep_alive_at.val = keepAliveDeadline row)
     (h : IdleKept row row' now) :
     RowMatchesInc lwB lwE l nm row' inc := by
-  refine TcpLayerTopTimersTickRfc.rmi_idle_false hrm hnow_ge hka_le ?_
+  refine TcpLayerTopTimersTickRfc.rmi_idle_false hrm hnow_eq hka_le hoff_far hka_exact ?_
   rcases h with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact Or.inl rfl
   · have hr1 := rearmed.row_change
     rcases deadlines with ⟨ka, ut, it, wt⟩
-    refine Or.inr ⟨r1, ka, ut, it, wt, ?_, rfl⟩
-    rcases hr1 with rfl | ⟨_, _, run⟩
-    · exact Or.inl rfl
-    · exact Or.inr run
+    refine Or.inr ⟨r1, ka, ut, it, wt, hr1, rfl⟩
 
 section
 
@@ -377,7 +383,9 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
           incarnation.timers := { r1.timers with idle := it, wake := wt },
           incarnation.keep_alive_at := ka,
           incarnation.user_timeout_at := ut } inc := fun inc hm =>
-    rmi_idle_kept hm (Nat.le_of_eq (congrArg UScalar.val hnow)) keepAliveFrom
+    rmi_idle_kept hm (congrArg UScalar.val hnow) keepAliveFrom
+      (fun hoff => (h.idle_deadlines_exact.2.2.1 hoff).1)
+      (fun hon => (h.idle_deadlines_exact.2.2.2.1 hon).1)
       (Or.inr
         ⟨r1, { keep_alive_at := ka, user_timeout_at := ut, idle_at := it, wake_at := wt }, rfl, rearmed⟩)
   have hft_bounds : HasFourTuple r1.state →
@@ -409,12 +417,14 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       | owed | owedAck =>
         intro _ _
         have hnv : now.val = row.now.val := congrArg UScalar.val hnow.symm
-        obtain ⟨k1, k2, k3⟩ := KaOwedDue.at_deadline (t := now.val)
+        obtain ⟨k1, k3⟩ := KaOwedDue.at_deadline (t := now.val)
           (by rw [← hka_eq]; exact hkr) (by rw [← hka_eq]; exact hkr2)
-        show row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
-          row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
-          (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
-        exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+        rw [hnv] at k1 k3
+        refine ⟨fun hp0 => ?_, k3⟩
+        have hpr0 : row.probes_unanswered.val = 0 := by simpa [TcpEffect.owedAckRow] using hp0
+        have hnot : ¬ 0 < row.probes_unanswered.val := by omega
+        simp only [hnot, ↓reduceIte] at k1
+        exact k1
       | restart =>
         intro ho _
         exfalso

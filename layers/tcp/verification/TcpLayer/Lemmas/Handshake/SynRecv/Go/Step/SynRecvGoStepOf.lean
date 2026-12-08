@@ -456,7 +456,10 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     have hshift : sndShiftNow inc.agreed inc.proto = ({ row with now := eff } : conn.Conn Bf Rn).agreed.send_shift.val :=
       TcpLayerTopSndShift.snd_shift_now hR hlastR hm1 hft hnss hsyns
         (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) readsC.shift_off
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, s_kam, s_utm, s_iff, -, -, s_four⟩ := id timedSlot
+    have s_kam := timedSlot.keep_alive_ms_ok
+    have s_utm := timedSlot.user_timeout_ms_ok
+    have s_iff := timedSlot.idle_off_iff
+    have s_four := timedSlot.connected
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, t_kaf, t_us, t_os, t_lh,
       -, -, -, -, t_ps, -⟩ := s_four hft
     obtain ⟨d_min, d_ka, d_off, -⟩ := hNB.idle_deadlines_exact at_ row hslot

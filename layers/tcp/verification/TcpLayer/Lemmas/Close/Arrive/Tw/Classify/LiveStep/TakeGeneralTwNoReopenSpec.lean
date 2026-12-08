@@ -306,9 +306,8 @@ theorem heard_tw_go {B E : Type}
     have hka_v : keepAliveVal ({ c with
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by
-      unfold keepAliveVal
       have hs : c.incarnation.state = .TimeWait := htw
-      simp [hs, conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms]
+      simp [keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue, TcpEffect.eligibleFlag, hs]
     have hut_v : userTimeoutVal ({ c with
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by

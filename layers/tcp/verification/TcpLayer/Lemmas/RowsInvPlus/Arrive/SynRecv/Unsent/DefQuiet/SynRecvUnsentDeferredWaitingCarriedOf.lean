@@ -933,7 +933,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
       row.user_timeout_at.val < seq.FAR.val) := by
     rw [synRecv_unsent_user_timeout_far rows.1 nb selected state empty]
     exact fun timeout => (Nat.lt_irrefl _) timeout.2
-  have guard := synRecv_unsent_deferred_retry_guard rows.1 selected state maxIss wake expiry noTimeout
+  have guard := synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout
   have notR2 : ¬ RtoR2Hit row (effNow s now) := fun hit =>
     belowR2 (by rw [← clock]; exact (synRecv_r2_hit_iff rows.1 selected state).mp hit)
   obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick⟩ :=

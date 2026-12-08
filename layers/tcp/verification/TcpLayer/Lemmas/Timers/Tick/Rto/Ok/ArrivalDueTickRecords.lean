@@ -159,11 +159,10 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
   · obtain ⟨released, state, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
     exact closeOut (Or.inr (Or.inl ⟨orphan, fun inc last => arming inc last released state⟩))
   · have wake := TcpLayerTopTimersTickRelCalm.finite_wake_before_close inv due tw orphan
-    by_cases idle : (r.user_timeout_at.val ≤ s.clock.val ∧ r.user_timeout_at.val < seq.FAR.val) ∨
-        TcpLayerTopTimersTickRow.idleUtAtFar r s.clock
+    by_cases idle : TcpLayerTopTimersTickRow.IdleCloseDue r s.clock
     · exact closeOut (Or.inr (Or.inr ⟨wake, tw, orphan, idle⟩))
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r s.clock :=
-        ⟨fun x => idle (Or.inl x), fun x => idle (Or.inr x)⟩
+        TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due idle
       by_cases retransmit : r.timers.retransmit.val ≤ s.clock.val ∧
           r.timers.retransmit.val < seq.FAR.val
       · by_cases outstanding : r.send.una.val < r.send.max.val
@@ -185,11 +184,11 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                       (inputs.2.1 four outstanding hit).1 tick
                   exact ⟨out, es, kept, atNow, own, records⟩
                 · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
-                    reads rows notBefore dueBefore rel rfl present wake noIdle retransmit outstanding hit
+                    reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
                     (inputs.2.1 four outstanding hit).2
                     (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive) tick
             · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
-                reads rows notBefore dueBefore rel rfl present wake noIdle retransmit outstanding hit
+                reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
                 (inputs.2.1 four outstanding hit).2
                 (by rintro ⟨same, _⟩; exact synReceived same) tick
           · have branch : TickRtoBackoff r s.clock :=
@@ -208,6 +207,7 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
         · by_cases held : r.ecn.timer_hold = true
           · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease r s.clock :=
                 { time_wait_not_due := tw, wake_due := wake, user_timeout_not_due := noIdle.1,
+                  keep_alive_abort_not_due := noIdle.2.2,
                   retransmit_due := retransmit, no_outstanding := outstanding, timer_held := held,
                   orphan_not_due := orphan }
             cases marker : r.retrans.first_handoff with
@@ -237,7 +237,7 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold, orphan_not_due := orphan } tick
       · apply calmOut
         exact TcpLayerTopTimersTickCalm.TickCalm.withNow (row := r)
-          ⟨tw, (fun _ => ⟨noIdle.1, noIdle.2, retransmit⟩), orphan⟩ _
+          ⟨tw, (fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retransmit⟩), orphan⟩ _
 
 /-- The actual tick alternatives in source order. They read the selected
 record as `TickRecordInputs` says. A saved TIME-WAIT return reads its path

@@ -285,9 +285,13 @@ theorem zwp_probe_since_far_counterexample
       change (200#u64).val < seq.FAR.val
       rw [seq.FAR_val]
       decide
-    · refine ⟨fun h => Nat.lt_irrefl _ h.2, ?_⟩
-      intro h
-      simp [TcpLayerTopTimersTickRow.idleUtAtFar, row, sampleConn] at h
+    · refine ⟨fun h => Nat.lt_irrefl _ h.2, ?_, ?_⟩
+      · intro far
+        have time := congrArg UScalar.val far.1
+        rw [seq.FAR_val] at time
+        contradiction
+      · intro exhausted
+        simp [TcpLayerTopTimersTickRow.KeepAliveAbortDue, row, sampleConn, seq.FAR_eq] at exhausted
     · refine ⟨by decide, ?_⟩
       change (200#u64).val < seq.FAR.val
       rw [seq.FAR_val]

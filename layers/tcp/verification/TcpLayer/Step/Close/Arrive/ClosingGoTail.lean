@@ -356,7 +356,9 @@ theorem pre_text_shape {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce isAcc
     obtain ⟨k1, k2, k3, hcl⟩ := heard_on_clauses (iR := iR) (iM := iM) (eR := eR) (eM := eM)
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v35.keep_alive_owed.trans k1, v35.keep_alive_from.trans k2, v35.last_heard.trans k3,
-      hcl.congr v35⟩
+      hcl.congr v35 (by
+        rcases h5 with ⟨e, h⟩ | ⟨e, cm, h, -⟩ <;> rw [h] <;>
+          rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'])⟩
 
 #print axioms pre_text_shape
 
@@ -598,7 +600,7 @@ theorem close_tail_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   · intro hon hka hut hnb hiss hos
     obtain ⟨k1, k2, k3, hcl⟩ := h5on hon hka hut hnb hiss hos
     exact ⟨v5'.keep_alive_owed.trans k1, v5'.keep_alive_from.trans k2, v5'.last_heard.trans k3,
-      hcl.congr v5'⟩
+      hcl.congr v5' (by rw [hc']; rcases h6 with h | h <;> rw [h])⟩
 
 #print axioms close_tail_keep
 

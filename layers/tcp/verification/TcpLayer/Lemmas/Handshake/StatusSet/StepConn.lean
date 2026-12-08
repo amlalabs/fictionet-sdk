@@ -184,7 +184,7 @@ theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
     { preserves := settingPreserves_refl { row with now := clock }
       reports_urg_rem := rfl, retrans_probe := rfl, has_rx_ack := rfl, last_rx_ack := rfl,
       ecn_ece := rfl, ecn_cwr := rfl, ecn_red := rfl, ecn_th := rfl, karn_eq := rfl,
-      probe_ans_eq := rfl, probes_le := Nat.le_refl _, probe_clear := id,
+      probe_ans_eq := rfl, probes_le := Nat.le_refl _, probe_clear := id, ka_owed_eq := fun _ => rfl,
       last_heard_ok := fun hon => Or.inr ⟨hon, rfl⟩,
       ka_from_ok := fun hon => Or.inr ⟨hon, rfl⟩,
       out_sync := fun hft hlt hon => by
@@ -197,6 +197,8 @@ theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
       challenge_le := hwf_i.challenge_le,
       keep_alive_ms := hwf_i.keep_alive_ms_ok,
       user_timeout_ms := hwf_i.user_timeout_ms_ok,
+      keep_alive_intvl_ms := hwf_i.keep_alive_intvl_ms_ok,
+      keep_alive_probes := hwf_i.keep_alive_probes_ok,
       idle_off_iff := hwf_i.idle_off_iff,
       listen_wake := fun hlis => (hwf_i.listener hlis).1,
       idle_times_le := fun hft => by
@@ -205,10 +207,7 @@ theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨t1.trans later, t2.trans later, t3.trans later⟩,
       idle_deadlines := by
         obtain ⟨timer, owed, off, on, due⟩ := hnb.idle_deadlines_exact i row hslot
-        refine ⟨timer, owed, off, on, ?_⟩
-        intro keep flight
-        obtain ⟨interval, bound, probe⟩ := due keep flight
-        exact ⟨interval.trans later, bound, fun h => (probe h).trans later⟩,
+        exact ⟨timer, owed, off, on, KaOwedDue.frame due rfl rfl rfl rfl rfl rfl rfl later⟩,
       ut_valid := hnb.user_timeout_valid i row hslot,
       idle_pos_elig := fun active => by
         obtain ⟨eligible, at_, before, armed⟩ := hnb.idle_positive_and_eligible i row hslot active
@@ -649,7 +648,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 change TcpLayerSackInv.SackBoardInv (runsLaw laws) shape
                 simpa only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send] using hwf_i.sack_board,
               by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.early_runs,
-              hstep.ack_delay_le, hstep.challenge_le, hstep.keep_alive_ms, hstep.user_timeout_ms, hstep.idle_off_iff,
+              hstep.ack_delay_le, hstep.challenge_le, hstep.keep_alive_ms, hstep.user_timeout_ms,
+              hstep.keep_alive_intvl_ms, hstep.keep_alive_probes, hstep.idle_off_iff,
               fun hcl => absurd (hst_eq ▸ hcl) hne_cl,
               fun hlis => ⟨by
                 have noArm : ¬ (uc = .release ∧ shape.state = .FinWait2) := fun both =>
@@ -1048,7 +1048,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         clock_inv := hclock'
         host_queue :=
           { owed_match := by
-              rw [howed_eq]
+              rw [HostOwedMatch, howed_eq]
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
               refine ⟨ost, h1, by rw [hf_ol]; exact h2,
                 fun k hk => by rw [hf_o, hf_os]; exact h3 k (by rwa [← hf_ol]), h4, ?_, ?_⟩

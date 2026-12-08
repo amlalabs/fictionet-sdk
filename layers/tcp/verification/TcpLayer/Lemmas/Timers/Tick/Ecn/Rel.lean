@@ -209,7 +209,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       rmi_idle_kept
         (TcpLayerTopTimersTickRfc.rmi_owes_true
           (TcpLayerTopTimersTickRfc.rmi_now_bump (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle) hle0))
-        (Nat.le_refl _) (fun _ => Nat.le_trans a21 (Nat.le_trans hle hle0)) hk
+        rfl (fun _ => Nat.le_trans a21 (Nat.le_trans hle hle0))
+        (fun off => (hold.idle_deadlines_exact.2.2.1 off).1)
+        (fun on => (hold.idle_deadlines_exact.2.2.2.1 on).1) hk
     have huv : row.send.una.val = row.send.max.val := by
       have := hbr.no_outstanding; omega
     refine ⟨hB, pre, inc, hcs, hmI, hm, by rw [keptIdleFields.send]; exact a2, ?_, by rw [keptIdleFields.send]; exact a8⟩
@@ -261,14 +263,14 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := timing)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact htw))
       hRel hslot hup
-      raiseFlags_ro raiseFlags_ao g2 g3 g4 g5 (ne_closed_of_ft hft) (Or.inl g1)
+      raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5) (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
       rfl noWireClose noWireClose_nrc
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rfl)
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rw [hnow]; rfl)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (by intro e he; rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl⟩))
       he0_time
-      (by intro st e he; rw [List.mem_singleton] at he; subst he; rfl)
+      (by intro _ st e he; rw [List.mem_singleton] at he; subst he; rfl)
       ?_ ?_ hR hRows oldNotBefore oldDue ?_)
     · -- the queued reports are unchanged
       intro prs hprs hnd hmem

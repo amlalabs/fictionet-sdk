@@ -83,7 +83,9 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
     (hcold : ColdMaskSound { listenRow X rs with incarnation.cold_mask := mask })
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d) :
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d)
+    (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
+    (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
     SlotInv laws config key cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
   let listener := { listenRow X rs with incarnation.cold_mask := mask }
   change SlotInv laws config key cs' l' clk' ro' ao' i listener
@@ -187,6 +189,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       early_rows := ?_, sacked_rows := ?_, sack_board := ?_,
       early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) X.early _ _ _ rfl,
       ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_,
+      keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_,
       idle_off_iff := ?_
       closed := fun h => by cases h
       listener := fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
@@ -214,6 +217,10 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
   · show X.user_timeout_ms = seq.FAR ∨
       (1 ≤ X.user_timeout_ms.val ∧ X.user_timeout_ms.val ≤ seq.FAR.val / 4)
     rw [hut]; exact w.user_timeout_ms_ok
+  · show 1 ≤ X.settings.keep_alive_intvl_ms.val ∧ X.settings.keep_alive_intvl_ms.val ≤ seq.FAR.val / 4
+    rw [hka_intvl]; exact w.keep_alive_intvl_ms_ok
+  · show 2 ≤ X.settings.keep_alive_probes.val ∧ X.settings.keep_alive_probes.val ≤ 127
+    rw [hka_probes]; exact w.keep_alive_probes_ok
   · show X.idle = conn.Idle.Off ↔ (X.keep_alive_ms = seq.FAR ∧ X.user_timeout_ms = seq.FAR)
     rw [hidle, hka, hut]; exact w.idle_off_iff
 
@@ -239,7 +246,9 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
     (hcold : ColdMaskSound (listenRow X rs))
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d) :
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d)
+    (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
+    (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
     SlotInv laws config key cs' l' clk' ro' ao' i (listenRow X rs) := by
   have same : ({ listenRow X rs with incarnation.cold_mask := (listenRow X rs).cold_mask } :
       conn.Conn Bf Rn) = listenRow X rs := by
@@ -248,7 +257,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     rfl
   have updated := slotInv_listenRow_with_mask (listenRow X rs).cold_mask h0 hst hrs hgen hreset hclose
     hrecv hsend hrecvBuf hsendBuf hearly hsacked hretrans hackd hka hut hidle hrtt hnext_rtt hnow hro hao
-    (same.symm ▸ hcold) hlast (same.symm ▸ hm)
+    (same.symm ▸ hcold) hlast (same.symm ▸ hm) hka_intvl hka_probes
   rwa [same] at updated
 
 

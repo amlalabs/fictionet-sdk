@@ -513,13 +513,14 @@ theorem KaOwedDue.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : KaOwedD
     (owed : row'.keep_alive_owed = row.keep_alive_owed) (max : row'.send.max = row.send.max)
     (una : row'.send.una = row.send.una) (kaf : row'.keep_alive_from = row.keep_alive_from)
     (ms : row'.keep_alive_ms = row.keep_alive_ms) (lka : row'.last_keep_alive = row.last_keep_alive)
-    (rto : row'.rtt.rto = row.rtt.rto) (now : row.now.val ≤ row'.now.val) : KaOwedDue row' := by
+    (rto : row'.rtt.rto = row.rtt.rto) (now : row.now.val ≤ row'.now.val)
+    (probes : row'.probes_unanswered = row.probes_unanswered := by rfl) : KaOwedDue row' := by
   intro ho hm
   rw [owed] at ho
   rw [max, una] at hm
-  obtain ⟨k1, k2, k3⟩ := h ho hm
-  rw [kaf, ms, lka, rto]
-  exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+  obtain ⟨k1, k3⟩ := h ho hm
+  rw [probes, kaf, ms, lka, rto]
+  exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k3 hl; omega⟩
 
 /-- A row keeping the keep-alive fields and the RTO, with a clock no earlier, whose SND.MAX =
 SND.UNA was already so. -/
@@ -528,12 +529,13 @@ theorem KaOwedDue.frame_send {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : Ka
     (empty : row'.send.max = row'.send.una → row.send.max = row.send.una)
     (kaf : row'.keep_alive_from = row.keep_alive_from) (ms : row'.keep_alive_ms = row.keep_alive_ms)
     (lka : row'.last_keep_alive = row.last_keep_alive) (rto : row'.rtt.rto = row.rtt.rto)
-    (now : row.now.val ≤ row'.now.val) : KaOwedDue row' := by
+    (now : row.now.val ≤ row'.now.val)
+    (probes : row'.probes_unanswered = row.probes_unanswered := by rfl) : KaOwedDue row' := by
   intro ho hm
   rw [owed] at ho
-  obtain ⟨k1, k2, k3⟩ := h ho (empty hm)
-  rw [kaf, ms, lka, rto]
-  exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+  obtain ⟨k1, k3⟩ := h ho (empty hm)
+  rw [probes, kaf, ms, lka, rto]
+  exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k3 hl; omega⟩
 
 theorem QueuedTimerArmed.of_eqs {Bf Rn : Type} {before after : conn.Conn Bf Rn}
     (prior : QueuedTimerArmed before)

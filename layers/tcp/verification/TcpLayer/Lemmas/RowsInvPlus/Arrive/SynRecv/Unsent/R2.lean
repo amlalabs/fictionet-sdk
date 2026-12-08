@@ -421,7 +421,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       row.user_timeout_at.val < seq.FAR.val) := by
     rw [synRecv_unsent_user_timeout_far s0Rows s0NB hslot_s0 hsr empty]
     exact fun timeout => (Nat.lt_irrefl _) timeout.2
-  have guard := synRecv_unsent_deferred_retry_guard s0Rows hslot_s0 hsr maxIss wakeE expiry
+  have guard := synRecv_unsent_deferred_retry_guard s0Rows s0NB hslot_s0 hsr maxIss wakeE expiry
     noTimeout
   have hit := (synRecv_r2_hit_iff (eff := effNow s now) s0Rows hslot_s0 hsr).mpr
     (by rw [heff_val]; exact threshold)

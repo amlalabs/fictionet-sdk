@@ -179,7 +179,9 @@ theorem synRecv_unsent_due_tick_plus
       row.user_timeout_at.val < seq.FAR.val) := by
     rw [idleFar]
     exact fun due => (Nat.lt_irrefl _) due.2
-  have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock := ⟨hut, hnoUtFar⟩
+  have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
+    ⟨hut, hnoUtFar, TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
+      (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynReceived from hsr])⟩
   by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
       row.timers.retransmit.val < seq.FAR.val
   · cases hhold : row.ecn.timer_hold with
@@ -194,7 +196,7 @@ theorem synRecv_unsent_due_tick_plus
     | true =>
       have hecnBr : TickEcnRelease row s0.clock :=
         { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩, user_timeout_not_due := hut,
-          retransmit_due := hret, no_outstanding := hnotOut, timer_held := hhold, orphan_not_due := noOrphan }
+          keep_alive_abort_not_due := hnoIdle.2.2, retransmit_due := hret, no_outstanding := hnotOut, timer_held := hhold, orphan_not_due := noOrphan }
       cases hhf : row.retrans.first_handoff with
       | None =>
         -- 2. `TickEcnRelease` with `first_handoff = .None` (100% closed via `RowsInvPlus`).
@@ -256,7 +258,7 @@ theorem synRecv_unsent_due_tick_plus
   · -- 4. Calm tick (`events = []`).
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
-      exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2, hret⟩), noOrphan⟩
+      exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩
     obtain ⟨out, kept, rows', nb', due'⟩ :=
       TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
         hRel hR hRows hNB hDue rfl hslot hdue hcalm htick

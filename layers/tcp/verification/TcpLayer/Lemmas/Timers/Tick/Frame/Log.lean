@@ -35,7 +35,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 `rel_of_slot_update_log` (Frame B): the host `s'` differs from `s` in slot `at_`
 (`row` becomes `row'`, still live in the same state or closed) and in raised
 `reports_owed` / `advice_owed`; the log grows by own events `es` that the host reads
-as non-OPEN events of the row's record `nm` and that leave the owed resets alone.
+as non-OPEN events of the row's record `nm`. The caller can supply a new owed reset receipt.
 `TcpTopRel` carries over once the caller gives the new reading of the record (its
 last log `inc'` replacing the old last log), the queued reports after `es`, and the
 new row's slot facts (and, when the row closed, the facts of its ended log).
@@ -120,7 +120,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hgen : row'.generation = row.generation)
     (hends : row'.ends = row.ends)
     (hbound : row'.bound = row.bound)
-    (hreset : row'.reset = row.reset)
+    (owed : row'.reset = row.reset ∨ HostOwedMatch mem laws s' (l ++ es))
     (hlive : row.state ≠ .Closed)
     (hstate : row'.state = row.state ∨ row'.state = .Closed)
     (hdefer : row'.state ≠ .Closed → (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
@@ -132,7 +132,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
     (observed : SlotLogObservation config.receive_bytes key l es h')
     (htime : ∀ e ∈ es, e.time = some s.clock.val)
-    (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
+    (howed : row'.reset = row.reset → ∀ st, ∀ e ∈ es, owedStep st e = some st)
     (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
       (∀ r, (slotRecordId at_ row, r) ∈ prs ↔ r ∈ rowPendingReports row) →
       ∃ prs', pendingReports (l ++ es) = some prs' ∧ prs'.Nodup ∧
@@ -289,11 +289,6 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       case row_ecn_hold_clock => exact fun j r hs => (hall j r hs).row_ecn_hold_clock
       case row_fresh_isn => exact fun j r hs => (hall j r hs).row_fresh_isn
   -- HostQueueInv.
-  obtain ⟨ost, host, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
-  have host' : owedState (l ++ es) = some ost := by
-    unfold owedState at host ⊢
-    rw [owedFrom_append, host]
-    exact TcpLayerTopTimersTickShared.owedFrom_append_unchanged (howed ost)
   obtain ⟨prs, hprs0, hprs_nd, hp2, hp3⟩ := hq.pending_reports_match
   have hat_prs : ∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row := by
     intro r
@@ -307,22 +302,29 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   obtain ⟨prs', hprs', hprs'_nd, hprs'_mem⟩ := hprs prs hprs0 hprs_nd hat_prs
   have hQ' : HostQueueInv mem laws s' (l ++ es) :=
     { owed_match := by
-        refine ⟨ost, host', by rw [hup.owed_len]; exact hq1,
-          fun k hk => by rw [hup.owed_len] at hk; rw [hup.owed, hup.owed_start]; exact hq2 k hk,
-          hq3, ?_, ?_⟩
-        · intro n entry hmem
-          obtain ⟨j, r0, ends, sq, tos, hop, tp, tv, te, hs0, hidr, hrs, hm⟩ := hq4 n entry hmem
-          by_cases hj : j = at_
-          · subst hj
-            rw [hrow_at r0 hs0] at hidr hrs
-            exact ⟨j, row', ends, sq, tos, hop, tp, tv, te, (hcases j row').2 (Or.inl ⟨rfl, rfl⟩),
-              by rw [hid]; exact hidr, by rw [hreset]; exact hrs, hm⟩
-          · exact ⟨j, r0, ends, sq, tos, hop, tp, tv, te, hnew_slot j r0 hs0 hj, hidr, hrs, hm⟩
-        · intro j r ends sq tos hop tp tv te hs hrs
-          rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-          · rw [hreset] at hrs; rw [hid]
-            exact hq5 _ row ends sq tos hop tp tv te hslot hrs
-          · exact hq5 j r ends sq tos hop tp tv te hs0 hrs
+        rcases owed with hreset | newOwed
+        · obtain ⟨ost, host, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
+          have host' : owedState (l ++ es) = some ost := by
+            unfold owedState at host ⊢
+            rw [owedFrom_append, host]
+            exact TcpLayerTopTimersTickShared.owedFrom_append_unchanged (howed hreset ost)
+          refine ⟨ost, host', by rw [hup.owed_len]; exact hq1,
+            fun k hk => by rw [hup.owed_len] at hk; rw [hup.owed, hup.owed_start]; exact hq2 k hk,
+            hq3, ?_, ?_⟩
+          · intro n entry hmem
+            obtain ⟨j, r0, ends, sq, tos, hop, tp, tv, te, hs0, hidr, hrs, hm⟩ := hq4 n entry hmem
+            by_cases hj : j = at_
+            · subst hj
+              rw [hrow_at r0 hs0] at hidr hrs
+              exact ⟨j, row', ends, sq, tos, hop, tp, tv, te, (hcases j row').2 (Or.inl ⟨rfl, rfl⟩),
+                by rw [hid]; exact hidr, by rw [hreset]; exact hrs, hm⟩
+            · exact ⟨j, r0, ends, sq, tos, hop, tp, tv, te, hnew_slot j r0 hs0 hj, hidr, hrs, hm⟩
+          · intro j r ends sq tos hop tp tv te hs hrs
+            rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
+            · rw [hreset] at hrs; rw [hid]
+              exact hq5 _ row ends sq tos hop tp tv te hslot hrs
+            · exact hq5 j r ends sq tos hop tp tv te hs0 hrs
+        · exact newOwed
       deferred_rows_sync := fun ⟨j, r, hs, hst, hbit⟩ => by
         rw [hup.deferred_mask]
         rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
@@ -468,6 +470,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
+  obtain ⟨ost, host', _⟩ := hQ'.owed_match
   have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h' :=
     observed.kept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 observed.noIcmp,

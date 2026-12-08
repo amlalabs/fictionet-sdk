@@ -34,15 +34,6 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The test the translation computes for `KeepAliveEligible`. -/
-def eligibleFlag (st : conn.State) : Bool :=
-  match st with
-  | .Established | .CloseWait | .FinWait2 => true
-  | _ => false
-
-theorem eligibleFlag_iff (st : conn.State) : eligibleFlag st = true ↔ KeepAliveEligible st := by
-  cases st <;> simp [eligibleFlag, KeepAliveEligible]
-
 /-- The keep-alive deadline before the owed check. -/
 def keepAliveDue (row : conn.Conn B E) : U64 :=
   if ((row.settings.keep_alive_ms = seq.FAR) || (¬ eligibleFlag row.incarnation.state)) ||
@@ -51,7 +42,9 @@ def keepAliveDue (row : conn.Conn B E) : U64 :=
     let byIdle := core.num.U64.saturating_add row.incarnation.keep_alive_from row.settings.keep_alive_ms
     let byProbe :=
       if row.incarnation.probes_unanswered > 0#u8 then
-        greater byIdle (core.num.U64.saturating_add row.incarnation.keep_alive_from (rtoMs row))
+        let byHeard := core.num.U64.saturating_add row.incarnation.last_heard row.settings.keep_alive_ms
+        let interval := greater row.settings.keep_alive_intvl_ms (rtoMs row)
+        greater byHeard (core.num.U64.saturating_add row.incarnation.keep_alive_from interval)
       else byIdle
     if row.incarnation.last_keep_alive = seq.FAR then byProbe
     else greater byProbe (core.num.U64.saturating_add row.incarnation.last_keep_alive (rtoMs row))
@@ -78,11 +71,12 @@ abbrev armed (row : conn.Conn B E) : conn.Conn B E :=
 /-- The effect lemma of `Conn::arm_idle`. -/
 theorem arm_idle_eq (row : conn.Conn B E) : alive.Conn.arm_idle iR iM eR eM row = ok (armed row) := by
   unfold alive.Conn.arm_idle armed idleAt keepAliveAt keepAliveDue
-  cases row.incarnation.keep_alive_owed <;>
-  · obtain ⟨⟨state⟩⟩ := row
-    cases state <;>
-      simp only [eligibleFlag, bind_ok, uncurry_apply_pair, lift, rto_ms_eq, max64_eq, min64_eq,
-        user_timeout_deadline_eq, settle_eq, Bool.false_eq_true, ↓reduceIte] <;>
-      split_ifs <;> (try simp only [bind_ok]) <;> rfl
+  rw [keep_alive_eligible_eq, bind_ok]
+  simp only [decide_not, Bool.decide_coe, Bool.not_and, Bool.or_assoc, bne, Bool.beq_eq_decide_eq]
+  simp only [lift, bind_ok, rto_ms_eq, max64_eq]
+  split_ifs <;>
+    simp only [bind_ok, uncurry_apply_pair, user_timeout_deadline_eq, min64_eq, settle_eq] <;>
+    cases row.incarnation.keep_alive_owed <;>
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;> rfl
 
 end TcpEffect

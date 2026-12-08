@@ -558,8 +558,9 @@ theorem open_data_ack_facts
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
     OpenDataAckGoFacts c c2 ack step := by
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf
-  obtain ⟨_, ring, _, _, _, _, board, _, _, _, _, _, _, _, _, bounds⟩ := wf
+  have bounds := wf.connected
+  let ring := wf.send_ring
+  let board := wf.sack_board
   obtain ⟨iss, issUna, unaNext, nextMax, maxLimit, span, _, _, shift, _, _, _, recvEdge,
     _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     bounds (open_data_has_four_tuple openRow)

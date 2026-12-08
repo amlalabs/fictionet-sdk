@@ -53,6 +53,7 @@ private theorem sent_idle_deadline_step {B E : Type}
     (hrtt : c_pre6.incarnation.rtt = c.incarnation.rtt)
     (hpa : c_pre6.incarnation.probe_answered = c.incarnation.probe_answered)
     (hkms : c_pre6.settings.keep_alive_ms = c.settings.keep_alive_ms)
+    (hkintvl : c_pre6.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms)
     (hums : c_pre6.settings.user_timeout_ms = c.settings.user_timeout_ms)
     (hlh : c_pre6.incarnation.last_heard = c.incarnation.last_heard)
     (hst : c_pre6.incarnation.state = c.incarnation.state ∨
@@ -93,13 +94,22 @@ private theorem sent_idle_deadline_step {B E : Type}
           (match c_pre6.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
           c_pre6.incarnation.send.max ≠ c_pre6.incarnation.send.una ∨ c_pre6.incarnation.keep_alive_owed = conn.KeepAlive.Owed
       · have heq : kaDeadline c_pre6 = seq.FAR.val := by
-          unfold kaDeadline; rw [hkms]; dsimp only; split_ifs <;> first | rfl | contradiction
+          unfold kaDeadline keepAliveDeadline; simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered, conn.Conn.last_keep_alive,
+            conn.Conn.rtt]; rw [hkms]
+          cases owed : c_pre6.incarnation.keep_alive_owed <;>
+            simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 ⊢
+          exact ite_eq_left h1
         exact Or.inr (Or.inl heq)
-      · have hge : max (min (now.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-                (min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) ≤ kaDeadline c_pre6 ∧
+      · have hge : min (now.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤ kaDeadline c_pre6 ∧
             kaDeadline c_pre6 ≤ seq.FAR.val := by
-          unfold kaDeadline; rw [hkms, hkaf, hrtt]; dsimp only
-          split_ifs <;> first | contradiction | (constructor <;> omega)
+          unfold kaDeadline keepAliveDeadline; simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered, conn.Conn.last_keep_alive,
+            conn.Conn.rtt]; rw [hkms, hkaf, hrtt]
+          cases owed : c_pre6.incarnation.keep_alive_owed <;>
+            simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 ⊢
+          simp only [h1, hpr, ↓reduceIte]
+          split_ifs <;> (constructor <;> omega)
         obtain ⟨hge1, hge2⟩ := hge
         have hntw_c : c.incarnation.state ≠ .TimeWait := by
           intro htw; apply h1; right; left
@@ -114,9 +124,14 @@ private theorem sent_idle_deadline_step {B E : Type}
           (match c_pre6.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
           c_pre6.incarnation.send.max ≠ c_pre6.incarnation.send.una ∨ c.incarnation.keep_alive_owed = conn.KeepAlive.Owed
       · have heq : kaDeadline c_pre6 = seq.FAR.val := by
-          unfold kaDeadline; rw [hkms, hkao]; dsimp only; split_ifs <;> first | rfl | contradiction
+          unfold kaDeadline keepAliveDeadline; simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered, conn.Conn.last_keep_alive,
+            conn.Conn.rtt]; rw [hkms, hkao]
+          cases owed : c.incarnation.keep_alive_owed <;>
+            simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 ⊢
+          exact ite_eq_left h1
         rw [heq]
-        unfold kaDeadline; dsimp only
+        unfold kaDeadline keepAliveDeadline; dsimp only
         split_ifs <;> omega
       · have h2 : ¬ (c.settings.keep_alive_ms = seq.FAR ∨
             (match c.incarnation.state with | .Established | .CloseWait | .FinWait2 => true | _ => false) = false ∨
@@ -129,29 +144,14 @@ private theorem sent_idle_deadline_step {B E : Type}
             have h' := congrArg UScalar.val heq; rw [huna] at h'
             omega
           · exact h1 (Or.inr (Or.inr (Or.inr a)))
-        have heq1 : kaDeadline c_pre6 =
-            (if c.incarnation.last_keep_alive = seq.FAR then (if 0 < c.incarnation.probes_unanswered.val then
-              max (min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-                  (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-            else min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-            else max (if 0 < c.incarnation.probes_unanswered.val then
-              max (min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-                  (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-            else min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-              (min (c.incarnation.last_keep_alive.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)) := by
-          unfold kaDeadline; rw [hkms, hkao, hkaf, hpr, hrtt, hlka]; dsimp only; split_ifs <;> first | rfl | contradiction
-        have heq2 : kaDeadline c =
-            (if c.incarnation.last_keep_alive = seq.FAR then (if 0 < c.incarnation.probes_unanswered.val then
-              max (min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-                  (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-            else min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-            else max (if 0 < c.incarnation.probes_unanswered.val then
-              max (min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-                  (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-            else min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val)
-              (min (c.incarnation.last_keep_alive.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)) := by
-          unfold kaDeadline; dsimp only; split_ifs <;> first | rfl | contradiction
-        rw [heq1, heq2]
+        unfold kaDeadline keepAliveDeadline
+        simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered, conn.Conn.last_keep_alive,
+            conn.Conn.rtt]
+        rw [hkms, hkintvl, hkao, hkaf, hpr, hrtt, hlka, hlh]
+        cases owed : c.incarnation.keep_alive_owed <;>
+          simp only [owed, reduceCtorEq, Bool.false_eq_true, or_false, or_true, not_true_eq_false, ↓reduceIte] at h1 h2 ⊢
+        split_ifs <;> first | exact le_rfl | contradiction
   have hut_ok : now.val < utDeadline c_pre6 ∨ utDeadline c_pre6 = seq.FAR.val ∨
       utDeadline c ≤ utDeadline c_pre6 := by
     by_cases hums_eq : c.settings.user_timeout_ms = seq.FAR
@@ -436,7 +436,8 @@ theorem sent_step6_idle {B E : Type}
     (s5_ret : self5.incarnation.timers.retransmit = c.incarnation.timers.retransmit) (s5_id : self5.incarnation.timers.idle = c.incarnation.timers.idle)
     (s5_cm : (self5.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (s5_lka : self5.incarnation.last_keep_alive = self2.incarnation.last_keep_alive)
-    (hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6) :
+    (hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6)
+    (hkintvl : c_pre6.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms) :
     self6.incarnation.state = self5.incarnation.state ∧ self6.incarnation.ack_owed = self5.incarnation.ack_owed ∧
     self6.incarnation.resend = self5.incarnation.resend ∧ self6.incarnation.keep_alive_owed = self5.incarnation.keep_alive_owed ∧
     self6.incarnation.send = self5.incarnation.send ∧ self6.incarnation.isn = self5.incarnation.isn ∧
@@ -492,7 +493,7 @@ theorem sent_step6_idle {B E : Type}
             (by rw [cp_snd, s5_iss]) (by rw [cp_snd, s5_una]) huna_max
             (by rw [cp_snd, s5_max, hmax1_v]; exact Nat.le_max_right _ _)
             (by rw [cp_snd, s5_win]) (cp_rtt.trans s5_rtt) hpa_eq (cp_kms.trans s5_kms)
-            (cp_ums.trans s5_ums) (cp_lh.trans s5_lh) (by rw [cp_st, s5_st]; exact hs3_st)
+            hkintvl (cp_ums.trans s5_ums) (cp_lh.trans s5_lh) (by rw [cp_st, s5_st]; exact hs3_st)
             hos_pair hka_pair (by rwa [a17] at hreach)
         exact timerReached_mono_ge c.incarnation.timers.idle self6.incarnation.timers.idle now hle_c
       · rw [timerReached_of_not _ _ hreach]; exact Nat.zero_le _

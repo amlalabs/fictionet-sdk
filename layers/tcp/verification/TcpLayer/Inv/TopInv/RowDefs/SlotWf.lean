@@ -78,6 +78,10 @@ structure RowSlotWfWith
     (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4)
   user_timeout_ms_ok : row.user_timeout_ms = seq.FAR ∨
     (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4)
+  keep_alive_intvl_ms_ok : 1 ≤ row.settings.keep_alive_intvl_ms.val ∧
+    row.settings.keep_alive_intvl_ms.val ≤ seq.FAR.val / 4
+  keep_alive_probes_ok : 2 ≤ row.settings.keep_alive_probes.val ∧
+    row.settings.keep_alive_probes.val ≤ 127
   idle_off_iff : row.idle = conn.Idle.Off ↔
     (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR)
   closed : row.state = .Closed →
@@ -121,6 +125,8 @@ theorem RowSlotWfWith.frame
   challenge_le := by rw [settings, challenge]; exact h.challenge_le
   keep_alive_ms_ok := by rw [keep_alive_ms]; exact h.keep_alive_ms_ok
   user_timeout_ms_ok := by rw [user_timeout_ms]; exact h.user_timeout_ms_ok
+  keep_alive_intvl_ms_ok := by rw [settings]; exact h.keep_alive_intvl_ms_ok
+  keep_alive_probes_ok := by rw [settings]; exact h.keep_alive_probes_ok
   idle_off_iff := by rw [idle, keep_alive_ms, user_timeout_ms]; exact h.idle_off_iff
   closed := closed
   listener := listener

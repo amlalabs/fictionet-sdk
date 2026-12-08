@@ -487,6 +487,20 @@ theorem rmi_snoc_status_or_setting
       ((TcpLayerUser.connSynOfferUnsettled_iff _).mpr (.inr ⟨hsr, hcr⟩))).1
     exact TcpLayerTopInv.synRecvCrossingOffer_of_same hrm.syn_recv_crossing_offer hst hcross
       hoff rfl hsr hcr
+  case ka_owed_rxs_due =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ka_owed_rxs_due
+    dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+    rw [hproto]
+    exact fun hft ho hmu hpu r hr => by
+      have hko : row.keep_alive_owed = .Owed := by
+        cases h0 : row.keep_alive_owed with
+        | Owed => rfl
+        | No => exact absurd (hstep.probe_clear h0) (by rw [ho]; exact nofun)
+      have h1 := hrm.ka_owed_rxs_due (hst ▸ hft) hko (hpres.send ▸ hmu)
+        (Nat.lt_of_lt_of_le hpu hstep.probes_le) r hr
+      have hka_val : row'.keep_alive_ms.val = row.keep_alive_ms.val :=
+        congrArg UScalar.val (hstep.ka_owed_eq ho)
+      omega
 
 /-- `TcpTopInvPlus` twin of `TcpLayerTopHandshakeStatusSet.step_status_or_setting_conn`. -/
 theorem reopenBody_latest_settings_local {Bf Rn : Type}

@@ -288,7 +288,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
       · obtain ⟨t1, t2, t3, -⟩ := h5off hoff
         exact ⟨e.trans t1, v.keep_alive_at.trans t2, v.user_timeout_at.trans t3⟩
-      · exact (h5on hon hka hut hnb hiss hos).2.2.2.congr v
+      · exact (h5on hon hka hut hnb hiss hos).2.2.2.congr v (by rw [hc', h])
     · have e : c'.timers = c5.timers := ktm.trans (by rw [h])
       have v : IdleView c5 c' := by
         rw [hc', h]
@@ -300,7 +300,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         fun hoff => ?_, fun hon hka hut hnb hiss hos => ?_⟩
       · obtain ⟨t1, t2, t3, -⟩ := h5off hoff
         exact ⟨e.trans t1, v.keep_alive_at.trans t2, v.user_timeout_at.trans t3⟩
-      · exact (h5on hon hka hut hnb hiss hos).2.2.2.congr v
+      · exact (h5on hon hka hut hnb hiss hos).2.2.2.congr v (by rw [hc', h])
     · have e : c'.timers = tm := ktm.trans (by rw [h])
       have n5 : c5.now = c2.now := k52.now
       refine Or.inr ⟨k52.state.symm.trans htw, by rw [e]; exact hrtF, by rw [e]; exact hackF,

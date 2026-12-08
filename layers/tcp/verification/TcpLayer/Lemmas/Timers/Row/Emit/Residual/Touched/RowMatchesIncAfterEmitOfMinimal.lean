@@ -1537,6 +1537,39 @@ theorem rowMatchesInc_after_emit_of_minimal
     dsimp only [conn.Conn.recv_cold]
     rw [hcore.early_eq, hcore.recv_cold_eq]
     exact hrm0.kept_fin_backed hft hks'
+  case ka_owed_rxs_due =>
+    intro _ ho hmu hpu r hr
+    obtain ⟨hcO, hnka⟩ := TcpLayerTopTimersBurstSent.sent_keep_alive_owed _ _ _ _ s'.clock row row'
+      s'.built _hsent ready.rto_ge ho
+    have hpu_eq : row'.incarnation.probes_unanswered = row.incarnation.probes_unanswered := by
+      rw [hpost.probes_unanswered_eq]
+      cases hi : row.incarnation.idle with
+      | Off => rfl
+      | On =>
+        dsimp only
+        rw [ite_eq_right (fun h => hnka ⟨hi, h⟩)]
+    have hmax : row.send.max = row.send.una := by
+      have h1 := hcur.max_val
+      have h2 := hcur.una
+      have h3 := ready.una_max
+      have hm' : row'.incarnation.send.max.val = row'.incarnation.send.una.val := by
+        change row'.send.max = row'.send.una at hmu
+        rw [hmu]
+      apply UScalar.eq_of_val_eq
+      change row.incarnation.send.max.val = row.incarnation.send.una.val
+      rw [h2] at hm'
+      change row.incarnation.send.una.val ≤ row.incarnation.send.max.val at h3
+      omega
+    have hrx_eq : rxs inc2.proto = rxs inc.proto := by
+      rw [hproto', TcpLayerTopTimersSendRfc.rxs_snoc_sent]
+    rw [hrx_eq] at hr
+    have hms : row'.keep_alive_ms = row.keep_alive_ms := by
+      change row'.settings.keep_alive_ms = row.settings.keep_alive_ms
+      rw [hcore.settings_eq]
+    rw [hms, hcore.now_eq]
+    exact hrm0.ka_owed_rxs_due hft hcO hmax
+      (by change 0 < row'.incarnation.probes_unanswered.val at hpu; rw [hpu_eq] at hpu; exact hpu)
+      r hr
 
 end TouchedFields
 

@@ -239,7 +239,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       (fun on => (slot.idle_deadlines_exact.2.2.2.1 on).2)
       (fun on pending => ((hrm.retrans_sync four pending).2.1 on)) noIdleClose.1 ?_
     intro atFar configured pending sumAtFar
-    apply noIdleClose.2
+    apply noIdleClose.2.1
     have farPositive : 0 < seq.FAR.val := by
       rw [seq.FAR_val]
       decide
@@ -738,7 +738,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
-      fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
+      fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
@@ -751,7 +751,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent rel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
       (fun x found => (quiet x found).2.2.2.2.1)
-      (fun owed x found => (quiet x found).2.2.2.2.2 owed)
+      (fun _ owed x found => (quiet x found).2.2.2.2.2 owed)
       reportsAfter pendingAfter reads rows notBefore dueBefore ?_
     · intro _
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,

@@ -533,6 +533,8 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           rw [show after.challenge = row.challenge from hf.challenge, hA_settings]
           exact o_ch,
         by rw [hA_kam]; exact o_kam, by rw [hA_utm]; exact o_utm,
+        by rw [hA_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
+        by rw [hA_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_probes_ok,
         by rw [hA_idle, hA_kam, hA_utm]; exact o_iff,
         fun h => (by rw [hA_st] at h; cases h), fun h => (by rw [hA_st] at h; cases h),
         fun _ => ?_⟩

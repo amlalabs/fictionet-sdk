@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Effect.Alive.FinWait2
 import RfcFormTcpUniq
 import TcpLayer.Lemmas.Handshake.StatusSet.SetStamp
@@ -106,6 +107,8 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
         hwf_i.challenge_le
         hwf_i.keep_alive_ms_ok
         hwf_i.user_timeout_ms_ok
+        hwf_i.keep_alive_intvl_ms_ok
+        hwf_i.keep_alive_probes_ok
         hwf_i.idle_off_iff
         (fun hlis => (hwf_i.listener hlis).1)
         (hnb.timers_wake_eq nm.row row hslot)
@@ -212,26 +215,20 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           rw [nagle, cubic, r2, userTimeout, keepAlive, reports, tos, ttl,
             hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl]
           exact prior
-      have hdispatch_local :
-          tcpSettingAsk setting = .setLocal →
-          (row1.nagle = row.nagle ∧ row1.settings.algorithm = row.settings.algorithm ∧
-           row1.settings.r2_ms = row.settings.r2_ms ∧ row1.user_timeout_ms = row.user_timeout_ms ∧
-           row1.keep_alive_ms = row.keep_alive_ms ∧ row1.settings.reports = row.settings.reports ∧
-           row1.tos = row.tos ∧ row1.hop_limit = row.hop_limit ∧
-           row1.idle = row.idle ∧ row1.last_heard = row.last_heard ∧
-           row1.keep_alive_from = row.keep_alive_from ∧ row1.outstanding_since = row.outstanding_since ∧
-           row1.probes_unanswered = row.probes_unanswered ∧ row1.retrans.r1_advised = row.retrans.r1_advised) →
+      have hdispatch_local (hask : tcpSettingAsk setting = .setLocal) :
           CallObl mem laws config key s l h now (.Set nm setting, data) := by
-        intro hask hleq
+        have shape := TcpLayerTopRowsInvPlusSteps.local_setting_shape _ _ _ _ happly hask
         have kept : row2 = row1 := stamped.kept (takesOffset_of_local hask)
-        obtain ⟨hRel', hAt, hOT⟩ := step_local_setting
+        obtain ⟨cs, before⟩ := hRel.witness
+        obtain ⟨hRel', hAt, hOT, _⟩ := step_local_setting
           (s' := { s1 with rows := back (some row2) })
           now eff nm setting data row row2
-          hRel heff hslot hgen hne_cl
+          hRel (cs := cs) before heff hslot hgen hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' (by rw [kept]; simpa [row_now, hrow1_now] using hwf1) hts2
           (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le)
-          hask (by rw [kept]; exact hleq) (by rw [kept]; exact hr2s_fix)
+          hask (by rw [kept, shape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+          (by rw [kept]; exact hr2s_fix)
           (by rw [kept]; exact settingReadsStep_local hreads1 hask)
         exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hRel', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
@@ -379,11 +376,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_some tr _ (.setTtl 64) _ (64 : Nat) rfl, hwf1.hop_limit_eq]; rfl)
         | Set v =>
           by_cases hv : v = 0#u8
-          · have hrow1_eq : row1 = row_now := by
-              unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at happly
-              simp only [hv, ↓reduceIte, bind_ok] at happly
-              exact (ok_inj happly).symm
-            exact hdispatch_local (by simp [tcpSettingAsk, hv]) (by rw [hrow1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+          · exact hdispatch_local (by simp [tcpSettingAsk, hv])
           · have hv0 : v.val ≠ 0 := fun h0 => hv (UScalar.eq_of_val_eq h0)
             exact hdispatch_rfc (.setTtl v.val) trivial (by simp) (by simp [tcpSettingAsk, hv0, UserCall.toAsk])
               (fun tr ⟨h1, h2, h3, h4, h5, h6, h7, h8, _⟩ => by
@@ -398,12 +391,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 · simp only [reportsOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl, hwf1.reports_en_eq]; exact h7
                 · simp only [diffservNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl, hwf1.tos_eq]; exact h8
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
-      | R1Ms _ =>
-        rw [conn.Conn.apply_setting_eq] at happly
-        dsimp only at happly
-        obtain rfl := ok_inj happly
-        exact hdispatch_local rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | R1Ms _ | KeepAliveIntvlMs _ | KeepAliveProbes _ => exact hdispatch_local rfl
       | FinTimeoutMs ms =>
         exact hdispatch_typed (.setFinTimeout (min ms.val 120000)) trivial rfl
           ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,

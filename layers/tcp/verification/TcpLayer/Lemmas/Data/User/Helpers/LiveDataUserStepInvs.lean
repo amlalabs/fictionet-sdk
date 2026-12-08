@@ -132,6 +132,7 @@ theorem live_dataUser_step_invs
     (hr_ka_from : row'.keep_alive_from = row.keep_alive_from)
     (hr_lka : row'.last_keep_alive = row.last_keep_alive)
     (hr_active : row'.send_cold.active_ts_offer = row.send_cold.active_ts_offer)
+    (hr_lh : row'.last_heard = row.last_heard := by rfl)
     (hr_rtt_min : 1000 ≤ row'.rtt_config.minimum.val ∧
       row'.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
@@ -672,7 +673,7 @@ theorem live_dataUser_step_invs
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · exact ⟨hr_idle_exact.1, hr_idle_exact.2.1, hr_idle_exact.2.2.1, hr_idle_exact.2.2.2,
           KaOwedDue.frame (hnb.idle_deadlines_exact nm.row row hslot).2.2.2.2 hr_ka_owed hr_max hr_una
-            hr_ka_from hr_ka_ms hr_lka hr_rto hnow_mono⟩
+            hr_ka_from hr_ka_ms hr_lka hr_rto hnow_mono hr_probes⟩
       · exact hnb.idle_deadlines_exact i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩

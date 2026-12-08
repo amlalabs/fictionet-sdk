@@ -151,21 +151,22 @@ theorem idle_due_false_gt {B E : Type}
     exact lt_min hka_gt hut_gt
   have hka_step_gt : ∀ (c0 c1 : conn.Conn B E) (b4 : Bool),
       seq.reached row.incarnation.keep_alive_at now = ok b4 →
-      (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok c0) = ok c1 →
+      (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok (false, c0)) = ok (false, c1) →
       c0.incarnation.state = row.incarnation.state → c0.now = row.now → c0.owes = row.owes → c0.reset = row.reset →
       c0.incarnation.send = row.incarnation.send → c0.incarnation.rtt = row.incarnation.rtt → c0.incarnation.rtt_config = row.incarnation.rtt_config → c0.incarnation.agreed = row.incarnation.agreed →
       c0.incarnation.timers = row.incarnation.timers → c0.reopen = row.reopen →
       c0.settings.keep_alive_ms = row.settings.keep_alive_ms → c0.settings.user_timeout_ms = row.settings.user_timeout_ms →
+      c0.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms →
       c0.incarnation.keep_alive_from = row.incarnation.keep_alive_from → c0.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed →
       c0.incarnation.probes_unanswered = row.incarnation.probes_unanswered → c0.incarnation.probe_answered = row.incarnation.probe_answered →
       c0.incarnation.last_heard = row.incarnation.last_heard →
       c0.incarnation.last_keep_alive = row.incarnation.last_keep_alive →
       QuietKeepAliveStep row c0 c1 now := by
-    intro c0 c1 b4 hb4 hc1 hs hn ho hr hsn hrtt hrc hag htm hreo hkm hum hkf hko hpu hpa hlh hlka
+    intro c0 c1 b4 hb4 hc1 hs hn ho hr hsn hrtt hrc hag htm hreo hkm hum hki hkf hko hpu hpa hlh hlka
     cases b4 with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hc1
-      obtain rfl := ok_inj hc1
+      obtain rfl := (Prod.mk.inj (ok_inj hc1)).2
       have hgt_ka : now.val < row.incarnation.keep_alive_at.val := by
         rw [TcpLayerTier1.reached_eq_le_lt] at hb4
         have hf := ok_inj hb4
@@ -176,74 +177,51 @@ theorem idle_due_false_gt {B E : Type}
           omega
       have hka_gt_c0 : now.val < kaDeadline c0 := by
         have hkeq : kaDeadline c0 = kaDeadline row := by
-          unfold kaDeadline; rw [hkm, hs, hsn, hko, hkf, hpu, hrtt, hlka]
+          unfold kaDeadline keepAliveDeadline
+          simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
+            conn.Conn.last_keep_alive, conn.Conn.rtt]
+          rw [hkm, hs, hsn, hko, hkf, hpu, hrtt, hlka, hlh, hki]
         rw [hkeq]
         cases hi : row.incarnation.idle with
         | Off =>
-          unfold kaDeadline; simp [hidle_off hi, hnow_lt]
+          unfold kaDeadline keepAliveDeadline; simp [hidle_off hi, hnow_lt]
         | On => rw [← (hie.2.2 hi).1]; exact hgt_ka
       exact ⟨hka_gt_c0, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
         by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
         hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
     | true =>
       simp only [↓reduceIte] at hc1
-      match (TcpEffect.keep_alive_due_effect iR iM eR eM c0 now c1).mp hc1 with
+      match (TcpEffect.keep_alive_due_effect iR iM eR eM c0 now (false, c1)).mp hc1 with
       | .owed .. =>
-        refine ⟨by unfold kaDeadline; simp [hnow_lt],
+        refine ⟨by unfold kaDeadline keepAliveDeadline; simp [hnow_lt],
           hs, hn, ho, hr, hsn, hrtt, hrc, hag,
           by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
           hreo, hkm, hum, hpu, hpa, hlh, rfl, by rw [hkf]⟩
       | .owedAck .. =>
-        refine ⟨by unfold kaDeadline TcpEffect.owedAckRow; simp [hnow_lt],
+        refine ⟨by unfold kaDeadline keepAliveDeadline TcpEffect.owedAckRow; simp [hnow_lt],
           hs, hn, ho, hr, hsn, hrtt, hrc, hag,
           by unfold TcpEffect.owedAckRow; rw [htm], Or.inl rfl,
           by unfold TcpEffect.owedAckRow; rw [htm], by unfold TcpEffect.owedAckRow; rw [htm],
           hreo, hkm, hum, hpu, hpa, hlh, rfl, by unfold TcpEffect.owedAckRow; rw [hkf]⟩
       | .restart .. =>
         have hka_gt : now.val < kaDeadline ({ c0 with incarnation.keep_alive_from := now } : conn.Conn B E) := by
-          by_cases htw : row.incarnation.state = .TimeWait
-          · unfold kaDeadline; dsimp only; rw [hs, htw]; simp [hnow_lt]
-          · open Classical in
-            have hcore : ∀ (el : Bool) (lk : U64),
-                now.val <
-                  (if row.settings.keep_alive_ms = seq.FAR ∨ el = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una ∨
-                      row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
-                   then seq.FAR.val
-                   else
-                     if lk = seq.FAR then
-                       (if 0 < c0.incarnation.probes_unanswered.val then
-                         max (min (now.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                           (min (now.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-                       else min (now.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                     else max
-                       (if 0 < c0.incarnation.probes_unanswered.val then
-                         max (min (now.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                           (min (now.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-                       else min (now.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                       (min (lk.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)) := by
-              intro el lk
-              split
-              · exact hnow_lt
-              · rename_i hcond
-                have hkm_ne : row.settings.keep_alive_ms ≠ seq.FAR := fun h => hcond (Or.inl h)
-                have hkm_pos : 1 ≤ row.settings.keep_alive_ms.val := by
-                  rcases hka_ms htw with h1 | h1
-                  · exact absurd h1 hkm_ne
-                  · exact h1
-                have hbp : now.val <
-                    (if 0 < c0.incarnation.probes_unanswered.val then
-                      max (min (now.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                        (min (now.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-                    else min (now.val + row.settings.keep_alive_ms.val) seq.FAR.val) := by
-                  split
-                  · exact lt_of_lt_of_le (lt_min (by omega) hnow_lt) (le_max_left _ _)
-                  · exact lt_min (by omega) hnow_lt
-                split
-                · exact hbp
-                · exact lt_of_lt_of_le hbp (le_max_left _ _)
-            unfold kaDeadline; dsimp only
-            rw [hkm, hs, hsn, hko, hrtt]
-            exact hcore _ _
+          unfold kaDeadline keepAliveDeadline
+          simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+            conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
+            conn.Conn.last_keep_alive, conn.Conn.rtt]
+          rw [hkm, hs, hsn, hko, hrtt]
+          split_ifs with active last probes
+          · exact hnow_lt
+          all_goals
+            have enabled : row.settings.keep_alive_ms ≠ seq.FAR := fun h => active (Or.inl h)
+            have notTw : row.incarnation.state ≠ .TimeWait := by
+              intro timeWait
+              apply active
+              right; left
+              rw [timeWait]
+            have positive := (hka_ms notTw).resolve_left enabled
+            omega
         have hle_kf : row.incarnation.keep_alive_from.val ≤ now.val := by
           rw [TcpLayerTier1.reached_eq_le_lt] at hb4
           have ht := ok_inj hb4
@@ -252,51 +230,19 @@ theorem idle_due_false_gt {B E : Type}
           | Off => rw [(hie.2.1 hi).1] at ht; exact absurd ht.2 (lt_irrefl _)
           | On =>
             have hke := (hie.2.2 hi).1
-            unfold kaDeadline at hke
-            dsimp only at hke
-            open Classical in
-            have hcore : ∀ (el : Bool) (lk : U64),
-                row.incarnation.keep_alive_at.val =
-                  (if row.settings.keep_alive_ms = seq.FAR ∨ el = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una ∨
-                      row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
-                   then seq.FAR.val
-                   else
-                     if lk = seq.FAR then
-                       (if 0 < row.incarnation.probes_unanswered.val then
-                         max (min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                           (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-                       else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                     else max
-                       (if 0 < row.incarnation.probes_unanswered.val then
-                         max (min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                           (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-                       else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                       (min (lk.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)) →
-                row.incarnation.keep_alive_from.val ≤ now.val := by
-              intro el lk hke'
-              split at hke'
-              · have := ht.2; omega
-              · have hbp : min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val ≤
-                    (if 0 < row.incarnation.probes_unanswered.val then
-                      max (min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-                        (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-                    else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val) := by
-                  split
-                  · exact Nat.le_max_left _ _
-                  · exact le_refl _
-                have h1 : min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val ≤
-                    row.incarnation.keep_alive_at.val := by
-                  split at hke'
-                  · rw [hke']; exact hbp
-                  · rw [hke']; exact le_trans hbp (Nat.le_max_left _ _)
-                have := ht.1; have := ht.2; omega
-            exact hcore _ _ hke
+            unfold kaDeadline keepAliveDeadline at hke
+            simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
+              conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
+              conn.Conn.last_keep_alive, conn.Conn.rtt] at hke
+            have reached := ht.1
+            have finite := ht.2
+            split_ifs at hke <;> omega
         exact ⟨hka_gt, hs, hn, ho, hr, hsn, hrtt, hrc, hag,
           by rw [htm], Or.inr (by rw [htm]), by rw [htm], by rw [htm],
           hreo, hkm, hum, hpu, hpa, hlh, rfl, hle_kf⟩
-  have rearm_steps : ∀ (c0 c2 : conn.Conn B E), TcpEffect.IdleDueRearm iR iM eR eM c0 now c2 →
+  have rearm_steps : ∀ (c0 c2 : conn.Conn B E), TcpEffect.IdleDueRearm iR iM eR eM c0 now (false, c2) →
       ∃ b4 c1, seq.reached c0.incarnation.keep_alive_at now = ok b4 ∧
-        (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok c0) = ok c1 ∧
+        (if b4 = true then alive.Conn.keep_alive_due iR iM eR eM c0 now else ok (false, c0)) = ok (false, c1) ∧
         alive.Conn.arm_idle iR iM eR eM c1 = ok c2 := by
     intro c0 c2 rearm
     cases rearm with
@@ -316,7 +262,7 @@ theorem idle_due_false_gt {B E : Type}
   | answered _ _ _ answered rearm =>
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
     have hka_p := hka_step_gt { row with incarnation.outstanding_since := now } c1 b4 hb4 hc1
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hut_gt : now.val < utDeadline c1 := by
       unfold utDeadline
       rw [hka_p.user_timeout_ms, hka_p.state, hka_p.send, hka_p.probe_answered]
@@ -338,7 +284,7 @@ theorem idle_due_false_gt {B E : Type}
     obtain ⟨b4, c1, hb4, hc1, hc2⟩ := rearm_steps _ _ rearm
     obtain ⟨hka1, hs1, hn1, ho1, hr1, hsn1, hrtt1, hrc1, hag1, htr1, hta1, htt1, htp1, hreo1,
       hkm1, hum1, hpu1, hpa1, hlh1, hos1, hkf1⟩ := hka_step_gt row c1 b4 hb4 hc1
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     have hgt_ut_row : now.val < row.incarnation.user_timeout_at.val := by
       rw [TcpLayerTier1.reached_eq_le_lt] at hb2
       have hf := ok_inj hb2

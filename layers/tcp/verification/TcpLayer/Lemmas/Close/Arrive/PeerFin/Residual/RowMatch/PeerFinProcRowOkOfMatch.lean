@@ -611,7 +611,10 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             exact fun _ => f_smb)
       slot_wf := ⟨hring'.2.1, g_sr,
         hring'.2.2.1, g_sc, hearly_cap, g_kc, g_sb, hearly_runs,
-        g_ad, g_ch, hkam_wf, hutm_wf, hidle_iff,
+        g_ad, g_ch, hkam_wf, hutm_wf,
+        by rw [htk.settings, inRangeFacts.settings_kept]; exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
+        by rw [htk.settings, inRangeFacts.settings_kept]; exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
+        hidle_iff,
         fun h => absurd h hncl', fun h => absurd h hnl',
         fun _ => ⟨by rw [g_iss]; exact o_ci,
           by have := congrArg UScalar.val g_iss; omega,

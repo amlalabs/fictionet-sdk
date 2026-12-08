@@ -369,7 +369,9 @@ theorem pre_text_shape_any {c2 c3 c4 c5 : conn.Conn B E} {sg : arrive.Seg} {ce i
     obtain ⟨k1, k2, k3, hcl⟩ := heard_on_clauses (iR := iR) (iM := iM) (eR := eR) (eM := eM)
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v35.keep_alive_owed.trans k1, v35.keep_alive_from.trans k2, v35.last_heard.trans k3,
-      hcl.congr v35⟩
+      hcl.congr v35 (by
+        rcases h5 with ⟨e, h⟩ | ⟨e, cm, h, -⟩ <;> rw [h] <;>
+          rcases h4 with h' | ⟨v, t, h'⟩ <;> rw [h'])⟩
   · -- the ECN-Echo debt: set by a CE mark on an acceptable segment with ECN on, else `<CWR>`'s step
     have hagr4 : c4.agreed = c2.agreed := by
       rcases h4 with h | ⟨v, t, h⟩ <;> rw [h] <;> rw [hc3e]

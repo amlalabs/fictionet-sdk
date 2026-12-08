@@ -91,11 +91,12 @@ structure IdleClauses (d : conn.Conn B E) : Prop where
   idle_pos : d.timers.idle ≠ seq.FAR →
     IdleEligibleOrUserTimeoutActive d ∧ ∃ t_arm, t_arm ≤ d.now.val ∧ t_arm < d.timers.idle.val
 
-theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClauses c) :
+theorem IdleClauses.congr {c d : conn.Conn B E} (v : IdleView c d) (h : IdleClauses c)
+    (hki : d.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl) :
     IdleClauses d := by
   have hka : keepAliveDeadline d = keepAliveDeadline c := by
     simp only [keepAliveDeadline, v.state, v.keep_alive_owed, v.keep_alive_ms, v.send,
-      v.keep_alive_from, v.probes_unanswered, v.rtt, v.last_keep_alive]
+      v.keep_alive_from, v.probes_unanswered, v.rtt, v.last_keep_alive, v.last_heard, hki]
   have hut : userTimeoutDeadline d = userTimeoutDeadline c := by
     simp only [userTimeoutDeadline, v.state, v.user_timeout_ms, v.send, v.probe_answered,
       v.outstanding_since, v.keep_alive_ms, v.probes_unanswered, v.last_heard, v.keep_alive_from,

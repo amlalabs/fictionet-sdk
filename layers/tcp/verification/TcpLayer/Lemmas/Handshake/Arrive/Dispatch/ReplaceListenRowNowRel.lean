@@ -429,10 +429,12 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := fun inc =>
     ⟨fun hrm => { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
-        ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf },
+        ts_sync := fun hf => by simp [HasFourTuple, hlis] at hf
+        ka_owed_rxs_due := fun hf => by simp [HasFourTuple, hlis] at hf },
      fun hrm => { hrm with
         sent_le_now := fun _ _ => by rw [(hrm.listen_sync hlis).2.2.1]; rfl
-        ts_sync := fun hf => False.elim (noPair hf) }⟩
+        ts_sync := fun hf => False.elim (noPair hf)
+        ka_owed_rxs_due := fun hf => False.elim (noPair hf) }⟩
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hR.witness
   have hact_to_b : ∀ j r inc, ActiveRowInc mem laws s_a cs l' j r inc →
       (j = at_ ∧ r = row2 ∧ ActiveRowInc mem laws s_b cs l' at_ row inc) ∨

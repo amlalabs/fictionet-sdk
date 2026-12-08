@@ -54,7 +54,9 @@ theorem arm_idle_full_spec {B E : Type}
     (hka_ow : c.keep_alive_ms = seq.FAR → c.keep_alive_owed = conn.KeepAlive.No)
     (hiss_le : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val)
     (htimes : HasFourTuple c.state →
-      c.keep_alive_from.val ≤ c.now.val ∧ c.outstanding_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val) :
+      c.keep_alive_from.val ≤ c.now.val ∧ c.outstanding_since.val ≤ c.now.val ∧ c.last_heard.val ≤ c.now.val)
+    (hintvl_or : c.probes_unanswered = 0#u8 ∨ 1 ≤ c.settings.keep_alive_intvl_ms.val ∨
+      (HasFourTuple c.state → 1 ≤ c.rtt.rto.val) := by left; rfl) :
     ∃ ka ut idle1 w : U64,
       let c' : conn.Conn B E :=
         { c with incarnation.timers := { c.timers with idle := idle1, wake := w },
@@ -79,6 +81,7 @@ theorem arm_idle_full_spec {B E : Type}
       (min c.timers.time_wait.val (min c.timers.ack.val idle1.val))) := by
     simpa only [conn.Conn.timers, Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw0
   have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
+  have hfar_num : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hcl : c.state = .Closed ∨ c.state = .Listen →
       ka = seq.FAR ∧ ut = seq.FAR ∧ idle1 = seq.FAR := by
     intro hst
@@ -119,9 +122,22 @@ theorem arm_idle_full_spec {B E : Type}
         rcases hka_ms with h | h
         · exact False.elim (hka_f h)
         · exact h.1
-      have hby_le : min (c.keep_alive_from.val + c.keep_alive_ms.val) seq.FAR.val ≤ ka.val := by
-        rw [hdl]; try omega
-      exact ⟨hka_f, howed_no, hst_or, hmax_eq, (htimes hft).1, by omega⟩
+      have hfar_gt0 : 0 < seq.FAR.val := by rw [hfar_num]; decide
+      have hkaf_lt : c.keep_alive_from.val < ka.val := by
+        rw [hdl] at hka_lt ⊢
+        by_cases hp : 0 < c.probes_unanswered.val
+        · have hintvl_pos : 1 ≤ c.settings.keep_alive_intvl_ms.val ∨ 1 ≤ c.rtt.rto.val := by
+            rcases hintvl_or with h0 | h1 | h2
+            · rw [h0] at hp; cases hp
+            · exact Or.inl h1
+            · exact Or.inr (h2 hft)
+          have hstep_pos : 1 ≤ max c.settings.keep_alive_intvl_ms.val (min c.rtt.rto.val seq.FAR.val) := by
+            rcases hintvl_pos with h1 | h2
+            · exact le_trans h1 (le_max_left _ _)
+            · exact le_trans (le_min h2 hfar_gt0) (le_max_right _ _)
+          omega
+        · omega
+      exact ⟨hka_f, howed_no, hst_or, hmax_eq, (htimes hft).1, hkaf_lt⟩
   have hut_post : c.idle = conn.Idle.On → ut ≠ seq.FAR →
       c.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c.state ∧
       ¬ (c.send.window = 0#u64 ∧ c.probe_answered = conn.Answered.Yes ∧ c.send.una ≠ c.send.iss) ∧

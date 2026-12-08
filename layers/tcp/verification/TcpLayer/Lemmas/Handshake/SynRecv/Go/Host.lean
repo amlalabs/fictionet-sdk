@@ -136,8 +136,9 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have sendRing := wf0.send_ring
+  have board := wf0.sack_board
+  have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected
@@ -280,9 +281,9 @@ theorem synRecv_go_host {M B E Rw Ow : Type}
             (c.recv.next.val - c.recv_buffer.len.val)) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
-  have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, hruns, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf.recv_ring
+  have hruns := wf.early_runs
+  have hConnected := wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsCycle, irsNext, nxtEdge, hwnd, _, edgeLimit, _⟩ :=
     hConnected connected
   have cyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
@@ -475,9 +476,9 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h0; cases h0
-  have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, hruns, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf.recv_ring
+  have hruns := wf.early_runs
+  have hConnected := wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsCycle, irsNext, nxtEdge, hwnd, _, edgeLimit,
     _, _, _, _, _, _, _, _, _, _, _, hroom, _⟩ := hConnected hft
   have cyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val

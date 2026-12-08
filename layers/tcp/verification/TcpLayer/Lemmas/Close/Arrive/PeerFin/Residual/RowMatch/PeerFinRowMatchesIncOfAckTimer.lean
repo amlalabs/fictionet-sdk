@@ -727,6 +727,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     case kept_fin_backed => exact hrecv_fields.2.2.2.2
     case rx_urgent_floor => intro _ _ h; rw [hrfin'] at h; cases h
     case crossing_offers => exact hco'
+    case ka_owed_rxs_due =>
+      exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync rfl hes openF.alive_sync
   exact TcpLayerTopFrame.rowMatchesInc_frame hmatch0 hb peerFinChanged hrow peerFinKept hlog hrest
 
 #print axioms peerFin_rowMatchesInc_arm

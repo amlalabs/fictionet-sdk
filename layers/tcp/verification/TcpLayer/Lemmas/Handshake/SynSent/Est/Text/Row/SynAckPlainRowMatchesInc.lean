@@ -221,7 +221,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -299,6 +299,12 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
   · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by simp [hearlyA, hearly, hearly0])
+  · intro hft' _ _ hp
+    have ha := (fr .alive_sync (by decide) (hnine .alive_sync (by simp [synAckNine])) hft').1
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+      TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
+      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact] at ha
+    omega
 
 end
 
@@ -470,7 +476,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_phase_eq hst' hest
@@ -547,6 +553,12 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
   · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by simp [hearlyA, hearly, hearly0])
+  · intro hft' _ _ hp
+    have ha := (fr .alive_sync (by decide) (hnine .alive_sync (by simp [synAckNine])) hft').1
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+      TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
+      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact] at ha
+    omega
 
 end
 

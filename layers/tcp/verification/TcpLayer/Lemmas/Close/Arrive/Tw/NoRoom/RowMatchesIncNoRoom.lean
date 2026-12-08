@@ -225,6 +225,14 @@ theorem rowMatchesInc_noRoom
     simp [TcpLayerSackInv.boardOf] at hr
   case early_last_newest =>
     exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hearlyc]; rfl)
+  case ka_owed_rxs_due =>
+    intro hft ho hm hp r hr
+    have h0 := lf .ka_owed_rxs_due (by decide)
+    rw [same .keepAliveOwed] at ho
+    rw [same .sendMax, same .sendUna] at hm
+    rw [same .state] at hft
+    rw [same .keepAliveMs]
+    exact le_trans (h0 hft ho hm (Nat.lt_of_lt_of_le hp hprobes) r hr) (same .now)
   case kept_fin_backed =>
     dsimp only [Fld.holds]
     rw [same .state, hboard, hfin, same .recvColdFin]
@@ -568,6 +576,8 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
       congrArg conn.Settings.keep_alive_ms eSettings]; exact a11,
     by rw [show c.user_timeout_ms = row.user_timeout_ms from
       congrArg conn.Settings.user_timeout_ms eSettings]; exact a12,
+    by rw [eSettings]; exact hwf.keep_alive_intvl_ms_ok,
+    by rw [eSettings]; exact hwf.keep_alive_probes_ok,
     by rw [eIdle, show c.keep_alive_ms = row.keep_alive_ms from
       congrArg conn.Settings.keep_alive_ms eSettings, show c.user_timeout_ms = row.user_timeout_ms from
       congrArg conn.Settings.user_timeout_ms eSettings]; exact a13,

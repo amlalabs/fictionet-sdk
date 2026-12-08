@@ -580,6 +580,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case early_last_newest =>
       exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hr'_el]; rfl)
+    case ka_owed_rxs_due =>
+      exact fun _ _ _ _ r hr => by
+        rw [hinc_proto] at hr
+        simp [rxs] at hr
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
@@ -714,7 +718,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
                 (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
                 ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
-                Or.inl hr'_ka, Or.inl hr'_ut, (by
+                Or.inl hr'_ka, Or.inl hr'_ut,
+                (by rw [hr'_set]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
+                (by rw [hr'_set]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
+                (by
                   simp [hr'_idl, hr'_ka, hr'_ut]),
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun h => by rw [hr'_st] at h; cases h),

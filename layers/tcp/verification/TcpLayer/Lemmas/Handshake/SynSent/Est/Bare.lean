@@ -185,7 +185,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact synAck_no_owed_rst hm hnp hact
   · exact hten _ (by simp [synAckTen])
   · exact synAck_phase_eq hst' hest
@@ -260,6 +260,12 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
       (TcpLayerTopHandshakeSynSentAgreedEventCommon.established_false _ hnp)
   · exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero
       (by rw [hearly, hearly0]; rfl)
+  · intro hft' _ _ hp
+    have ha := ((hten .alive_sync (by simp [synAckTen])) hft').1
+    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+      TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto,
+      TcpLayerTopHandshakeSynSentEstFields.keepAlivesUnanswered_snoc_proc _ _ _ hact] at ha
+    omega
 
 
 end

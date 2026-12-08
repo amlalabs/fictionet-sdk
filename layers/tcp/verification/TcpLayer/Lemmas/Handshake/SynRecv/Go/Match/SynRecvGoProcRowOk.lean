@@ -190,8 +190,9 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have sendRing := wf0.send_ring
+  have board := wf0.sack_board
+  have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected
@@ -340,8 +341,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
   obtain ⟨ack, pos, hlift, hpos, hadv, hin2, hin1, h2iss, h2una, h2max, h2mw, h2w, h2wl1, h2wl2, -, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, maxWin, _, _, _, _,
     nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
@@ -439,8 +439,8 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -541,8 +541,8 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -, -⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -720,8 +720,8 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
     have h3 := h3Fin hfin
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
     have wf0 := wf
-    unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-    obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+    have recvRing := wf0.recv_ring
+    have hConnected := wf0.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
     have recvLimit := nxtEdge.trans_lt edge
@@ -872,8 +872,8 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -1097,8 +1097,7 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
     synRecv_go_ack_send state wf hgo
   have hack_eq : c'.send.una = ack := by rw [hsend]; exact h2una
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have hConnected := wf0.connected
   obtain ⟨_, issUna, unaNxt, nxtMax, maxLimit, -⟩ := hConnected hft
   -- Our FIN is not sent.
   have hfinAt : finAt c = (match c.send.fin with
@@ -1199,8 +1198,8 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2rc, h2recv, -, -, h2now, h2agr, h2rec, h2las,
     h2tsat, h2tsb⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -1405,8 +1404,9 @@ theorem synRecv_go_ack_timer {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have sendRing := wf0.send_ring
+  have board := wf0.sack_board
+  have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected
@@ -1529,8 +1529,7 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2ack := (synRecv_go_ack_timer state wf hfin0 hgo).1
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -1624,8 +1623,8 @@ theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -, -⟩ := synRecv_go_ack_send state wf hgo
   have h2rep := (synRecv_go_ack_timer state wf hfin0 hgo).2
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -1792,8 +1791,8 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
       synRecv_go_ack_send state wf hgo
     have h2rep := (synRecv_go_ack_timer state wf hfin0 hgo).2
     have wf0 := wf
-    unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-    obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+    have recvRing := wf0.recv_ring
+    have hConnected := wf0.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
     have recvLimit := nxtEdge.trans_lt edge
@@ -1884,8 +1883,9 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have sendRing := wf0.send_ring
+  have board := wf0.sack_board
+  have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected
@@ -2014,8 +2014,8 @@ theorem synRecv_go_cold_urgent {M Rw Ow : Type}
   obtain ⟨ack, -, hlift, -, -, -, -, -, h2una, -, -, -, -, -, -, h2recv, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -2306,8 +2306,10 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨recvRing, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+  have recvRing := wf0.recv_ring
+  have sendRing := wf0.send_ring
+  have board := wf0.sack_board
+  have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, maxWindow, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, txOk, congestion, _⟩ :=
     hConnected connected
@@ -2779,9 +2781,8 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     r_pa1, r_pa2, r_off, r_on, -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
-  have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, o_iff, -, -, w_four⟩ := wf0
+  have o_iff := wf.idle_off_iff
+  have w_four := wf.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -, -, o_lh, -⟩ :=
     w_four hft
   have hsnd0 := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m) (es := []) state wf hm hui
@@ -2872,9 +2873,8 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2ack := (synRecv_go_ack_timer state wf hfin0 hgo).1
-  have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨_, _, _, _, _, _, _, _, hdelay, _, _, _, _, _, _, hConnected⟩ := wf0
+  have hdelay := wf.ack_delay_le
+  have hConnected := wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
   have recvLimit := nxtEdge.trans_lt edge
@@ -3309,8 +3309,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     obtain ⟨h2, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2cms⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
     have wf0 := wf
-    unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-    obtain ⟨recvRing, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+    have recvRing := wf0.recv_ring
+    have hConnected := wf0.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
     obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, run6, -,
@@ -3329,6 +3329,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       (TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es) rfl
       (fun e he => by obtain ⟨t, rfl⟩ := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes e he; rfl)
       hc'early.1 hc'early.2
+  | ka_owed_rxs_due =>
+    exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hes halive
   | stream_closed =>
     -- before the arrival the log was never established, so it holds no congestion state
     -- (`CongestionRecordsOk`); the reaction logs at most its first congestion record
@@ -3421,9 +3423,13 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
-  have wf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  obtain ⟨-, -, w_rc, w_sc, w_ec, w_kc, -, -, w_ad, w_ch, -, -, -, -, -, w_four⟩ := wf0
+  have w_rc := wf.recv_storage
+  have w_sc := wf.send_storage
+  have w_ec := wf.early_rows
+  have w_kc := wf.sacked_rows
+  have w_ad := wf.ack_delay_le
+  have w_ch := wf.challenge_le
+  have w_four := wf.connected
   have hft : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   obtain ⟨o_ci, -, -, -, o_ml, o_span, -, -, o_ss, o_rs, o_cirs, o_in, -, o_ew, o_es, o_el,
     o_rv, -, -, -, -, -, -, -, -, -, -, -, -, ⟨_, _, _, o_gen⟩⟩ := w_four hft
@@ -3443,7 +3449,9 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     rcases hfin0 with h | h <;> rw [h] at hs <;> cases hs
   refine ⟨r_rring, r_sring, by rw [r_rlen]; exact w_rc, by rw [r_slen]; exact w_sc,
     by rw [r_elen]; exact w_ec, by rw [r_klen]; exact w_kc, r_board, r_runs,
-    by rw [r_ad]; exact w_ad, by rw [r_ch, k.settings]; exact w_ch, t_kam, t_utm, t_iff,
+    by rw [r_ad]; exact w_ad, by rw [r_ch, k.settings]; exact w_ch, t_kam, t_utm,
+    by rw [k.settings]; exact wf.keep_alive_intvl_ms_ok,
+    by rw [k.settings]; exact wf.keep_alive_probes_ok, t_iff,
     fun h => absurd h hncl', fun h => absurd h hnl', fun _ => ?_⟩
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by

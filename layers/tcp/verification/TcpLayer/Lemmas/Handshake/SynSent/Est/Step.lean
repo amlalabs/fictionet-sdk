@@ -74,7 +74,7 @@ theorem synAckNeeds_bare :
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
         .rx_urgent_floor, .crossing_offers, .early_fin_below_edge, .syn_ack_ts_stamps,
-        .unacked_rx_le, .stream_closed, .early_last_newest] := by
+        .unacked_rx_le, .stream_closed, .early_last_newest, .ka_owed_rxs_due] := by
   decide
 
 /-- Text and FIN require the same fields as the bare case. -/

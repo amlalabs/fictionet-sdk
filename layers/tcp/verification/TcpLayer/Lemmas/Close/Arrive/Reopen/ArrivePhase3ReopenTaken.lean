@@ -965,6 +965,8 @@ private theorem rmi_reopen_new
         simp [TcpLayerSackInv.boardOf] at hr
   case early_last_newest =>
     exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hrf.recv_early]; rfl)
+  case ka_owed_rxs_due =>
+    exact fun _ ho => by rw [hrf.keep_alive_owed] at ho; cases ho
   case kept_fin_backed =>
     exact fun _ active => by
         rw [keptPeerFin_fresh c' (by simp [hrf.recv_cold, conn.RecvCold.EMPTY_eq, seq.FAR_eq])] at active

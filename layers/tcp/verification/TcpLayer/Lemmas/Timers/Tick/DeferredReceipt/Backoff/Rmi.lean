@@ -285,6 +285,11 @@ theorem deferred_backoff_rmi
     refine ⟨c1, fun hon => ?_, c3, by rw [hwf.last_keep_alive]; exact c4⟩
     obtain ⟨d1, d2, d3⟩ := c2 hon
     exact ⟨d1, fun x hx => (d2 x hx).trans hkeepFromLe, fun t0 ht0 => (d3 t0 ht0).trans hkeepFromLe⟩
+  case ka_owed_rxs_due =>
+    intro live owed _ probes r hr
+    change r ∈ (rxs inc'.proto).filter (fun r => r.d.action == .process) at hr
+    rw [show inc'.proto = inc.proto from hproto'] at hr
+    exact hwf.ka_owed_rxs_due hm live owed probes r hr
   case ack_allowance_sync =>
     simp only [Fld.holds, OfferOpens, hwf.state, hwf.agreed, hwf.recv, hwf.recv_cold, hwf.recv_buffer]
     intro four hns

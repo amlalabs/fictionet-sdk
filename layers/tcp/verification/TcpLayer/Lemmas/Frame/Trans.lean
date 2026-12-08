@@ -386,7 +386,7 @@ def Fld.all : List Fld :=
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
     .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
-    .early_last_newest, .orphan_release]
+    .early_last_newest, .orphan_release, .ka_owed_rxs_due]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -431,7 +431,7 @@ def Fld.stateBlind : Fld → Bool
   | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .probe_at_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
-  | .syn_probe_unanswered | .early_last_newest | .orphan_release => true
+  | .syn_probe_unanswered | .early_last_newest | .orphan_release | .ka_owed_rxs_due => true
   | _ => false
 
 theorem hasFourTuple_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)
@@ -620,6 +620,8 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
       (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
+  case ka_owed_rxs_due =>
+    exact kaOwedRxsDue_of_row_frame h (fun live => hft ▸ live) hs
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -673,6 +675,8 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
       (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
+  case ka_owed_rxs_due =>
+    exact kaOwedRxsDue_of_row_frame h (fun live => hft ▸ live) hs
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -742,6 +746,8 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
       (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
+  case ka_owed_rxs_due =>
+    exact kaOwedRxsDue_of_row_frame h (fun live => hft ▸ live) hs
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,

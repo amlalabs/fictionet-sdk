@@ -190,6 +190,41 @@ def sentTupStep {B E : Type}
         s6, nextRttB, orphaned, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else ok (sentTupOfConn self5 tc_in)
 
+theorem sent_tup_settings {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self5 : conn.Conn B E) (plan : output.Plan) (end1 prev_max now : U64) (tc_in : Bool)
+    (tup : SentTup B E)
+    (htup : sentTupStep iR iM eR eM self5 plan end1 prev_max now tc_in = ok tup) :
+    (tupToConn tup).settings = self5.settings := by
+  unfold sentTupStep at htup
+  split at htup
+  · obtain ⟨_, _, htup⟩ := bind_ok_inv htup
+    obtain ⟨tup2, htup2, htup⟩ := bind_ok_inv htup
+    have h2 : (tupToConn tup2).settings = self5.settings := by
+      split at htup2
+      · obtain ⟨largest, _, htup2⟩ := bind_ok_inv htup2
+        simp only [lift, bind_ok] at htup2
+        obtain ⟨self6_t, hs6_t, htup2⟩ := bind_ok_inv htup2
+        have h6s : self6_t.settings = self5.settings := by
+          split at hs6_t
+          · rw [(sent_cold_fields iR iM eR eM
+              { self5 with incarnation.send_cold.largest_flight_segment := largest }
+              self6_t plan prev_max end1 now hs6_t).1]
+          · rw [← ok_inj hs6_t]
+        obtain ⟨⟨_, _⟩, _, htup2⟩ := bind_ok_inv htup2; simp only [uncurry_apply_pair] at htup2
+        rw [← ok_inj htup2]
+        exact h6s
+      · rw [← ok_inj htup2]; rfl
+    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    simp only [uncurry_apply_pair] at htup
+    obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    rw [← ok_inj htup]
+    exact h2
+  · rw [← ok_inj htup]; rfl
+
 theorem sent_tup_facts_with_timer {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

@@ -346,6 +346,8 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
         by show after.settings.ack_delay_ms.val ≤ 200; rw [n_settings]; exact o_ad,
         by rw [n_ch, n_settings]; exact o_ch,
         by rw [hA_kam]; exact o_kam, by rw [hA_utm]; exact o_utm,
+        by rw [n_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
+        by rw [n_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_probes_ok,
         by rw [n_idle, hA_kam, hA_utm]; exact o_iff,
         fun hh => (by rw [hA_st] at hh; cases hh), fun hh => (by rw [hA_st] at hh; cases hh),
         fun _ => ?_⟩

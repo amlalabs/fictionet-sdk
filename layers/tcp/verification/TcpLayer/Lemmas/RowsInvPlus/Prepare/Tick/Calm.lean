@@ -128,13 +128,13 @@ theorem rowRecords_tick_calm
   have hcalm' : TcpLayerTopTimersTickCalm.TickCalm { row with now := now } now :=
     hcalm.withNow now
   by_cases hw : TcpEffect.tickWakeDue row now = true
-  · obtain ⟨hut, hfar, hret⟩ := hcalm'.timers hw
+  · obtain ⟨hut, hfar, hka, hret⟩ := hcalm'.timers hw
     obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm'.timeWait, hcalm'.orphan⟩
     obtain ⟨rI', hI'⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept_of
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       ({ row with now := now, owes := true } : conn.Conn Bf Rn) now
-      (fun _ => a2) (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle) ⟨hut, hfar⟩
+      (fun _ => a2) (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle) ⟨hut, hfar, hka⟩
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hI'))
     obtain ⟨hk, _⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

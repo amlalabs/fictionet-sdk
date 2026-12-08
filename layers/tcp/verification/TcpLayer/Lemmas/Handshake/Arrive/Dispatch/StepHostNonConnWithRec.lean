@@ -679,7 +679,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
               · exact Nat.le_trans (hRel.clock_inv.host_time_le e hmem ta hta) hclk_le
               · rw [htime] at hta; cases hta; dsimp only [s1]; rw [hclk_eq, hlat_eq]
         host_queue :=
-          { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
+          { owed_match := by rw [HostOwedMatch, howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
             deferred_row_logged := fun i row hslot hne hcd =>
               List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcd)

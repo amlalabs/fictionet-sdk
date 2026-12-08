@@ -114,6 +114,8 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
   have challenge := slot.slot_wf.challenge_le
   have keepAlive := slot.slot_wf.keep_alive_ms_ok
   have userTimeout := slot.slot_wf.user_timeout_ms_ok
+  have kaIntvl := slot.slot_wf.keep_alive_intvl_ms_ok
+  have kaProbes := slot.slot_wf.keep_alive_probes_ok
   have idle := slot.slot_wf.idle_off_iff
   have bounds := slot.slot_wf.connected
   have sack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row := by
@@ -123,13 +125,15 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
       (runsLaw laws) r.sacked _ (row.send.una.val + 1) row.send.max.val rfl
   refine ⟨recvBuf.symm ▸ recvRing, sendBuf.symm ▸ sendRing, recvBuf.symm ▸ recvCap,
     sendBuf.symm ▸ sendCap, early.symm ▸ runCap, ?_, sack, ?_, fields.ack_delay_eq.symm ▸ ackDelay,
-    by rw [fields.challenge_eq, (backoff_kept slot branch run).1]; exact challenge, ?_, ?_, ?_,
+    by rw [fields.challenge_eq, (backoff_kept slot branch run).1]; exact challenge, ?_, ?_, ?_, ?_, ?_,
     fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft live closed).elim,
     fun listening => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft live listening).elim, ?_⟩
   · rw [fields.sacked_eq]; exact sackCap
   · rwa [early, recvNext, recvEdge, recvBuf]
   · exact (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).symm ▸ keepAlive
   · exact (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms).symm ▸ userTimeout
+  · rw [(backoff_kept slot branch run).1]; exact kaIntvl
+  · rw [(backoff_kept slot branch run).1]; exact kaProbes
   · rw [(kept .idle (by decide) : row.idle = r.idle),
       (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms),
       (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms)]

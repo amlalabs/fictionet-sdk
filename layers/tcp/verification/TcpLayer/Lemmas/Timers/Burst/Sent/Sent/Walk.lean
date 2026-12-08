@@ -316,6 +316,12 @@ theorem sent_walk {B E : Type}
         cp_st cp_ao cp_res cp_kao cp_snd cp_rtt cp_isn cp_pr cp_rst cp_kms cp_ums cp_lh cp_kaf cp_os cp_reo
         cp_rxt cp_tw cp_ack cp_id cp_cm cp_ret cp_lka s5_st s5_kao s5_kaf s5_os s5_pr s5_iss s5_una s5_nxt s5_max
         s5_win s5_rtt s5_kms s5_ums s5_lh s5_ret s5_id s5_cm s5_lka hs6_op
+        (by
+          change self6_cold.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms
+          rw [hs6_cold_f.1]
+          have kept : self5.settings = c.settings := by rw [hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq]
+          exact congrArg (·.keep_alive_intvl_ms)
+            ((sent_tup_settings iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup tupleRun).trans kept))
     have armedFar : self6.incarnation.tw_at_far = c_pre6.incarnation.tw_at_far := by
       cases idle
       · simp only [Bool.false_eq_true, ↓reduceIte] at hs6_op

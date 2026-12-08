@@ -638,7 +638,8 @@ theorem path_reduction_row_checks
     · intro four
       obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
         f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, _,
-        f27, f28, f29, _, _, _, gen⟩ := nativeFour four
+        f27, f28, f29, _, _, _, gen⟩ :=
+        (pathRows.slot_wf at_ row selectedPath).connected four
       rw [rowShape] at nextLast idRead postMatch
       exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14,
         f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, shapeCong,

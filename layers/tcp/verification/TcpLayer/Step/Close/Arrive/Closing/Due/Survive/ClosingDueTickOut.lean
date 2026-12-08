@@ -87,8 +87,8 @@ def ClosingDeferredDue {B E : Type} (row : conn.Conn B E) (eff : U64) : Prop :=
 Definitionally equal (`rfl`) to `TcpLayerTopCloseArriveClosingDueClose.ClosingTickCloses`. -/
 def ClosingTickCloses {B E : Type} (row : conn.Conn B E) (eff : U64) : Prop :=
   (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∧
-  (((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      TcpLayerTopTimersTickRow.idleUtAtFar row eff) ∨
+  ((((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+      TcpLayerTopTimersTickRow.idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff) ∨
    (TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff ∧
       (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
       row.send.una.val < row.send.max.val ∧ TcpLayerTopTimersTickReturnRun.R2Hit row eff) ∨
@@ -197,10 +197,14 @@ theorem closing_tick_closes_of_closed
   refine ⟨wake, ?_⟩
   by_cases idle : (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row eff
-  · exact .inl idle
+  · exact .inl (.inl idle)
   · right
     have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-      ⟨fun x => idle (.inl x), fun x => idle (.inr x)⟩
+      ⟨fun x => idle (.inl x), fun x => idle (.inr x),
+        TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
+          (by
+            rcases state with hs | hs <;>
+              change row.incarnation.state = _ at hs <;> simp [TcpEffect.KeepAliveEligible, hs]) p10⟩
     obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, noOrphan⟩
     obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -213,9 +217,10 @@ theorem closing_tick_closes_of_closed
       · rfl
       · exfalso
         obtain ⟨hreach, _⟩ := hct' hc
-        rcases hreach with ⟨_, hle, hlt, _⟩ | hfar
-        · exact noIdle.1 ⟨hle, hlt⟩
-        · exact noIdle.2 hfar
+        rcases hreach with ⟨hru | hfar, _⟩ | ⟨hka, _⟩
+        · exact noIdle.1 ⟨hru.2.1, hru.2.2.1⟩
+        · exact noIdle.2.1 hfar
+        · exact noIdle.2.2 hka
     obtain ⟨_, hshape⟩ := hcf' hcf0
     obtain ⟨_, _, _, _, _, -, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
     obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
@@ -308,7 +313,7 @@ theorem closing_tick_closes_of_closed
           omega
         have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
           { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
+            keep_alive_abort_not_due := noIdle.2.2, retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
         exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
     · rw [ite_eq_right hold] at hrow2_spec
       have hr2I : TcpLayerTopTimersTickReturnRun.R2Hit rowI eff := by

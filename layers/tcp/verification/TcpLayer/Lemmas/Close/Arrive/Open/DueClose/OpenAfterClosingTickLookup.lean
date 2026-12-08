@@ -202,7 +202,7 @@ theorem open_due_controlOnly
     (rel : TcpTopRel mem laws config key s l h)
     (four : HasFourTuple row.state)
     (guard : (row.send.una.val < row.send.max.val ∨
-      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR)) ∨
+      ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR)) ∨
       (row.orphaned = true ∧ row.state = .FinWait2))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -279,7 +279,8 @@ theorem open_due_controlOnly
         (parseHeader input.bytes).flags.ack = true) ∨
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
        (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
-       ((userTimeoutNow (entries inc.log)).isSome = true ∧
+       (((userTimeoutNow (entries inc.log)).isSome = true ∨
+         2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log))) ∧
         (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true) ∨
        (finWait2 inc.agreed (proj (entries inc.log)) = true ∧
         ∃ t, Entry.user t .release ∈ entries inc.log)) := by
@@ -290,13 +291,17 @@ theorem open_due_controlOnly
         if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
       rw [ite_eq_left hlt] at heo
       exact Or.inr (Or.inr (Or.inl (by unfold earliestRtoPosition; rw [heo]; rfl)))
-    · have hut_some : (userTimeoutNow (entries inc.log)).isSome = true := by
-        rw [matched.settings_sync.2.2.2.1, ite_eq_right hut]
-        rfl
+    · have hut_or_ka : (userTimeoutNow (entries inc.log)).isSome = true ∨
+          2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log)) := by
+        rcases hut with hut | hprobes
+        · exact .inl (by rw [matched.settings_sync.2.2.2.1, ite_eq_right hut]; rfl)
+        · have hcounts := (matched.alive_sync four).1
+          change row.probes_unanswered.val ≤ keepAlivesUnanswered inc.agreed inc.proto at hcounts
+          exact .inr (Nat.le_trans hprobes hcounts)
       have hka_true : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
         rw [matched.settings_sync.2.2.2.2.1]
         exact bne_iff_ne.mpr hka
-      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hut_some, hka_true⟩)))
+      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hut_or_ka, hka_true⟩)))
     · have notTw : row.state ≠ .TimeWait := by rw [waiting]; intro impossible; cases impossible
       obtain ⟨_, t, released, _⟩ := matched.orphan_release four notTw
         (matched.fin_in_closing (Or.inr (Or.inl waiting))) owner
@@ -507,12 +512,12 @@ theorem open_tick_closes
     (stateClosed_iff row'.state).mp
       ((Prod.mk.inj (ok_inj (tick.symm.trans spec1))).1.symm.trans isClosed)
   refine ⟨wake, ?_⟩
-  by_cases idle : (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row eff
+  by_cases idle : ((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+      idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff
   · exact .inl idle
   · right
     have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-      ⟨fun x => idle (.inl x), fun x => idle (.inr x)⟩
+      TcpLayerTopTimersTickCalmIdle.IdleNoClose.of_not_due idle
     obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, orphanDue⟩
     obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -525,9 +530,10 @@ theorem open_tick_closes
       · rfl
       · exfalso
         obtain ⟨hreach, _⟩ := hct' hc
-        rcases hreach with ⟨_, hle, hlt, _⟩ | hfar
-        · exact noIdle.1 ⟨hle, hlt⟩
-        · exact noIdle.2 hfar
+        rcases hreach with ⟨hru | hfar, _⟩ | ⟨hka, _⟩
+        · exact noIdle.1 ⟨hru.2.1, hru.2.2.1⟩
+        · exact noIdle.2.1 hfar
+        · exact noIdle.2.2 hka
     obtain ⟨_, hshape⟩ := hcf' hcf0
     obtain ⟨_, _, _, _, _, -, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
     obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
@@ -620,7 +626,7 @@ theorem open_tick_closes
           omega
         have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
           { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow,
+            keep_alive_abort_not_due := noIdle.2.2, retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow,
             orphan_not_due := orphanDue }
         exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
     · rw [ite_eq_right hold] at hrow2_spec

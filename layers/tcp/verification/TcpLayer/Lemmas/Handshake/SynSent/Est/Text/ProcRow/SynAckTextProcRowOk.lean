@@ -554,7 +554,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rw [e_congestion, e_cc]; exact hcwfO
   -- The idle clauses carry over: the same deadlines, read the same in CLOSE-WAIT.
   have hka_dl : keepAliveDeadline after = keepAliveDeadline offered :=
-    keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt e_lka
+    keepAliveDeadline_open hO_st hA_st e_kao e_kam e_send e_kaf e_probes e_rtt e_lka e_lh
+      (congrArg conn.Settings.keep_alive_intvl_ms e_settings)
   have hut_dl : userTimeoutDeadline after = userTimeoutDeadline offered :=
     userTimeoutDeadline_open hO_st hA_st e_utm e_send e_pans e_os e_kam e_probes e_lh e_kaf e_rtt
   obtain ⟨⟨i_kaf, i_lh⟩, i_ut, i_pos, i_min, i_owed, i_off, i_on⟩ := hidleO
@@ -642,6 +643,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           rw [show after.challenge = row.challenge from e_challenge.trans hf.challenge, hA_settings]
           exact o_ch,
         by rw [hA_kam]; exact o_kam, by rw [hA_utm]; exact o_utm,
+        by rw [hA_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
+        by rw [hA_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_probes_ok,
         by rw [hA_idle, hA_kam, hA_utm]; exact o_iff,
         fun h => absurd h hA_ne.1, fun h => absurd h hA_ne.2.1,
         fun _ => ?_⟩

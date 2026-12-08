@@ -618,7 +618,7 @@ theorem call_close_records
             exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
               (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
           have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-            refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_ }
+            refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_ }
             · rw [hr1_eq']; exact hwfI.recv_ring
             · rw [hr1_eq']; exact ringWf_clear hwfI.send_ring
             · rw [hr1_eq']; exact hwfI.recv_storage
@@ -631,6 +631,8 @@ theorem call_close_records
             · rw [hr1_eq']; exact hwfI.challenge_le
             · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
             · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
+            · rw [hr1_eq']; exact hwfI.keep_alive_intvl_ms_ok
+            · rw [hr1_eq']; exact hwfI.keep_alive_probes_ok
             · rw [hr1_eq']; exact hwfI.idle_off_iff
             · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE_eq],
                 by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
@@ -1184,7 +1186,7 @@ theorem call_close_records
             exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
               (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
           have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-            refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_ }
+            refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_ }
             · rw [hr1_eq']; exact hwfI.recv_ring
             · rw [hr1_eq']; rcases hearly with hst | hst
               · rw [hst]; exact hwfI.send_ring
@@ -1199,6 +1201,8 @@ theorem call_close_records
             · rw [hr1_eq']; exact hwfI.challenge_le
             · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
             · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
+            · rw [hr1_eq']; exact hwfI.keep_alive_intvl_ms_ok
+            · rw [hr1_eq']; exact hwfI.keep_alive_probes_ok
             · rw [hr1_eq']; exact hwfI.idle_off_iff
             · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE_eq],
                 by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩

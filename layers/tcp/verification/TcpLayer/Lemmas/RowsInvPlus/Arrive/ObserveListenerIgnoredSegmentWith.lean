@@ -147,7 +147,7 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   arriveOblRecords_of_rowsKept
     (TcpLayerTopHandshakeArriveBase.arrive_transport_group_with now eff proto dg src dst net bytes
       input seg rel effVal hostTime arrived group inputBytes localAddress pairNet below wire
-      hreads hrows hnb hdue)
+      hreads hrows hnb hdue).1
 
 theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}

@@ -349,7 +349,7 @@ theorem tick_rto_shape_with_estimate
     ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hw), htw, hbr.orphan_not_due⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
-    (fun _ => a2) hidle ⟨hno.1, fun hf => hno.2 hf⟩
+    (fun _ => a2) hidle ⟨hno.1, fun hf => hno.2.1 hf, hno.2.2⟩
   have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
   have hcl0 : closed = false := (Prod.mk.inj hpair).1
   have hrI : rowI = rI' := (Prod.mk.inj hpair).2

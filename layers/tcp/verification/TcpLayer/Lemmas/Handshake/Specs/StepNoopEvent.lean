@@ -196,7 +196,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact fun e he ta hta =>
           Nat.le_trans (hRel.clock_inv.host_time_le e (by rwa [htohl_eq] at he) ta hta) hclk_le
   have hqueue' : HostQueueInv mem laws s' (l ++ [ev]) :=
-    { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
+    { owed_match := by rw [HostOwedMatch, howed_eq]; exact hRel.host_queue.owed_match
       deferred_rows_sync := hRel.host_queue.deferred_rows_sync
       deferred_row_logged := fun i row hslot hne hcm =>
         List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)

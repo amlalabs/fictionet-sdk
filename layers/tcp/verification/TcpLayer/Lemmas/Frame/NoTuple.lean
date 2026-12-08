@@ -50,7 +50,7 @@ def Fld.tupleGated : Fld → Bool
   | .send_buf_bytes | .recv_buf_bytes | .recv_early_bytes | .early_above_next | .kept_fin_backed
   | .rx_urgent_floor | .crossing_offers | .syn_unacked_fin_sent | .early_fin_below_edge
   | .syn_unacked_syn_acks | .syn_ack_ts_stamps | .syn_ack_ts_offer | .unacked_rx_le
-  | .early_last_newest | .orphan_release => true
+  | .early_last_newest | .orphan_release | .ka_owed_rxs_due => true
   | _ => false
 
 section

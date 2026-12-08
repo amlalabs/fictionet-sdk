@@ -133,6 +133,19 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
         | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | abortOwe _ _ _ _ _ | release _ _ _ =>
           have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1
+        | keepAliveAbortOwe t0 n _ _ _ =>
+          simp only [toHostLog, subLog] at h
+          by_cases hn : n = nm
+          · subst hn; simp only [↓reduceIte, List.mem_cons] at h
+            rcases h with rfl | rfl | rfl | hr
+            all_goals
+              first
+              | exact ih hr hown_r hfrom_r
+              | refine ⟨rfl, fun te hte => ?_⟩
+                simp only [Ev.time, Entry.time, Option.some.injEq] at hte
+                subst hte
+                exact he_from t0 rfl
+          · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
         | unsentReply _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unsentConnReply _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unsentSeg _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1

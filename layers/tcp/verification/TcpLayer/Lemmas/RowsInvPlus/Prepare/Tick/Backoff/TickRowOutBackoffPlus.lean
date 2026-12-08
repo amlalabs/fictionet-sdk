@@ -443,7 +443,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
-      fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) fields.reset_eq
+      fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_eq ▸ bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
@@ -456,7 +456,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent rel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
       (fun x found => (quiet x found).2.2.2.2.1)
-      (fun owed x found => (quiet x found).2.2.2.2.2 owed)
+      (fun _ owed x found => (quiet x found).2.2.2.2.2 owed)
       reportsAfter pendingAfter reads rows.1 notBefore dueBefore ?_
     · intro _
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,

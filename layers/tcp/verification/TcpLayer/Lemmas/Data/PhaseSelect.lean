@@ -50,18 +50,14 @@ namespace TcpLayerTopDataPhaseSelect
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- A consumed general take yields the public arrival on either native
-transport route. The folded route preserves the general result's row
-observations, including the relation after its event suffix. The step
-receives the unicast fact. -/
-theorem arrive_selected_of_general_step_unicast
+/-- The consumed result of a selected general take with the ingress facts available. -/
+abbrev SelectedGeneralTake
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
-    (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective,
       let r := tcpHostForm config.receive_bytes key
       let t := r.clock l now
@@ -81,8 +77,21 @@ theorem arrive_selected_of_general_step_unicast
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    ArriveObl mem laws config key s l h now b := by
+        r.At t es ∧ OnTime r (l ++ prelude) es t t
+
+/-- A consumed general take yields a consumed public arrival on either native
+transport route. The folded route preserves the general result's row
+observations and the relation after its event suffix. -/
+theorem arrive_selected_of_general_step_unicast_taken
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
+      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now b := by
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -106,9 +115,10 @@ theorem arrive_selected_of_general_step_unicast
     obtain ⟨seg, wire, _⟩ := TcpLayerCalls.decode_received_rfc_detailed net bytes (.Ok decoded) decode
     have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
       cases net <;> exact wire
-    exact TcpLayerTopHandshakeArriveBase.arrive_transport_group now eff proto dg src dst net
+    obtain ⟨_, reads, rows, notBefore, due⟩ := rel.witness
+    exact (TcpLayerTopHandshakeArriveBase.arrive_transport_group_with now eff proto dg src dst net
       bytes input seg rel effVal hostTime (clockOnly s now eff group clock) group
-      inputBytes inputLocal pairNet below received
+      inputBytes inputLocal pairNet below received reads rows notBefore due).2
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   have done : ∀ {i ce after es}, ce_of net dg = ok ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
@@ -117,12 +127,12 @@ theorem arrive_selected_of_general_step_unicast
       OnTime (tcpHostForm config.receive_bytes key) l es
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+      TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
+        (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s after now proto dg addr network datagram syns hce ht unicast
-    exact ⟨.Done, after, harr, trivial,
-      Or.inl ⟨es, hrel, hat, htime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked
   case true =>
     have ce := readCe
@@ -187,6 +197,18 @@ theorem arrive_selected_of_general_step_unicast
     · intro recover
       simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
         onTime (clockOnTime recover)
+
+theorem arrive_selected_of_general_step_unicast
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl}
+    {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
+      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
+    ArriveObl mem laws config key s l h now b :=
+  (arrive_selected_of_general_step_unicast_taken rel target step).toArriveObl
 
 #print axioms arrive_selected_of_general_step_unicast
 

@@ -283,4 +283,46 @@ theorem ackOwedRead_procInc {Bf Rn : Type}
       exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩)
   omega
 
+/-- `ka_owed_rxs_due` after a `.process` arrival and its reaction: `alive_sync`
+forces `probes_unanswered = 0`, since `keepAlivesUnanswered` clears on `.received x`. -/
+theorem kaOwedRxsDue_of_alive_sync {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hact : x.d.action = .process) (hes : ∀ e ∈ es, ReactEntry e)
+    (halive : TcpLayerTopFrame.Fld.alive_sync.holds lwB lwE l nm row
+      (procInc inc (Entry.received x m :: es))) :
+    TcpLayerTopFrame.Fld.ka_owed_rxs_due.holds lwB lwE l nm row
+      (procInc inc (Entry.received x m :: es)) := by
+  intro hft _ _ hpos
+  have h1 := (halive hft).1
+  have hcw := cwndOnly_proj hes
+  have h0 : keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
+      (procInc inc (Entry.received x m :: es)).proto = 0 := by
+    rw [proto_procInc]
+    have step1 : keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
+        (inc.proto ++ [.received x]) = 0 := by
+      unfold keepAlivesUnanswered
+      rw [withPrefix_snoc, List.foldl_append]
+      simp [hact]
+    have aux : ∀ p, CwndOnly p →
+        keepAlivesUnanswered (procInc inc (Entry.received x m :: es)).agreed
+          ((inc.proto ++ [.received x]) ++ p) = 0 := by
+      intro p hp
+      induction p using List.reverseRecOn with
+      | nil => rwa [List.append_nil]
+      | append_singleton w e ih =>
+        have hw : CwndOnly w := fun u hu => hp u (List.mem_append_left [e] hu)
+        obtain ⟨t, rfl⟩ := hp e (List.mem_append_right _ List.mem_cons_self)
+        rw [← List.append_assoc]
+        have := ih hw
+        unfold keepAlivesUnanswered at this ⊢
+        rw [withPrefix_snoc, List.foldl_append]
+        exact this
+    exact aux (proj es) hcw
+  rw [h0] at h1
+  omega
+
 end TcpLayerTopDataGeneralGoAckObs

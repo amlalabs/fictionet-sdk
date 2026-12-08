@@ -383,6 +383,8 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; rfl) (by rw [hrowF])
       (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
+      (by rw [hrowF]; exact congrArg (·.keep_alive_intvl_ms) rr.settings)
+      (by rw [hrowF]; exact congrArg (·.keep_alive_probes) rr.settings)
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
@@ -393,10 +395,10 @@ theorem deferred_r2_abort_branch
       OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao (by rw [hrowF]; exact rr.generation)
     (by rw [hrowF]; exact rr.ends) (by rw [hrowF]; exact rr.bound)
-    (by rw [hrowF]; exact rr.reset) hlive (Or.inr hstClosed)
+    (Or.inl (by rw [hrowF]; exact rr.reset)) hlive (Or.inr hstClosed)
     (fun h0 => absurd hstClosed h0) hhost
     (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
-    (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) howed hprs hpend'
+    (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro hold
       have hft4 := hold.slot_wf.connected

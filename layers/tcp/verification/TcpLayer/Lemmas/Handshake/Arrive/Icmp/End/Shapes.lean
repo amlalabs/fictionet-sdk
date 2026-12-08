@@ -391,15 +391,14 @@ theorem passive_hard_icmp_listener_matches {M B E W O Secret : Type}
   have kept := TcpLayerTopClosePullStep.rmi_reports
     (rs := finalReports) rfl observed rfl
   refine ⟨kept, ?_⟩
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, _, hli, _⟩ := wf'
-  refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, ?_, ?_, ?_⟩
-  · intro h
-    cases h
-  · intro _
-    obtain ⟨wake, d', hlast, _, gen⟩ := hli rfl
-    cases hlast
-    exact ⟨wake, _, rfl, kept, gen⟩
-  · exact False.elim
+  have hli := wf'.listener
+  refine { wf' with
+      closed := fun h => by cases h
+      listener := fun _ => ?_
+      connected := fun hf => False.elim hf }
+  obtain ⟨wake, d', hlast, _, gen⟩ := hli rfl
+  cases hlast
+  exact ⟨wake, _, rfl, kept, gen⟩
 
 private theorem passive_open_is_first {M : Type} {nm t : Nat}
     {bound : Option AddressesRoutes.Address} {tag : Tagged M}

@@ -630,8 +630,8 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   else
     let byIdle := min (row.keep_alive_from.val + row.keep_alive_ms.val) seq.FAR.val
     let byProbe := if 0 < row.probes_unanswered.val then
-      max byIdle
-        (min (row.keep_alive_from.val + min row.rtt.rto.val seq.FAR.val) seq.FAR.val)
+      max (min (row.last_heard.val + row.keep_alive_ms.val) seq.FAR.val)
+        (min (row.keep_alive_from.val + max row.settings.keep_alive_intvl_ms.val (min row.rtt.rto.val seq.FAR.val)) seq.FAR.val)
     else byIdle
     -- Never sooner than an RTO after the last keep-alive (`last_keep_alive`, `FAR` before any).
     if row.last_keep_alive = seq.FAR then byProbe
@@ -641,15 +641,34 @@ def keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 keep-alive have passed. -/
 theorem KaOwedDue.at_deadline {Bf Rn : Type} {row : conn.Conn Bf Rn} {t : Nat}
     (hle : keepAliveDeadline row ≤ t) (hlt : keepAliveDeadline row < seq.FAR.val) :
-    row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
-    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (if 0 < row.probes_unanswered.val then
+      row.last_heard.val + row.keep_alive_ms.val ≤ t ∧
+      row.last_heard.val + row.keep_alive_ms.val < seq.FAR.val
+     else
+      row.keep_alive_from.val + row.keep_alive_ms.val ≤ t ∧
+      row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val) ∧
     (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ t) := by
   unfold keepAliveDeadline at hle hlt
-  dsimp only at hle hlt
-  split_ifs at hle hlt with h1 h2 h3 <;> refine ⟨by omega, by omega, fun hl => ?_⟩ <;>
-    first
-    | exact absurd ‹row.last_keep_alive = seq.FAR› hl
-    | omega
+  dsimp only at hle hlt ⊢
+  by_cases h1 : row.keep_alive_ms = seq.FAR ∨
+      (match row.state with
+        | conn.State.Established => true
+        | conn.State.CloseWait => true
+        | conn.State.FinWait2 => true
+        | _ => false) = false ∨
+      row.send.max ≠ row.send.una ∨
+      (match row.keep_alive_owed with
+        | conn.KeepAlive.Owed => true
+        | conn.KeepAlive.No => false) = true
+  · simp only [h1, ↓reduceIte] at hle hlt; exact False.elim (Nat.lt_irrefl _ hlt)
+  · simp only [h1, ↓reduceIte] at hle hlt
+    by_cases hp : 0 < row.probes_unanswered.val <;>
+      by_cases hlka : row.last_keep_alive = seq.FAR <;>
+      simp only [hp, hlka, ↓reduceIte] at hle hlt ⊢
+    · exact ⟨by omega, fun hl => absurd rfl hl⟩
+    · exact ⟨by omega, fun _ => by omega⟩
+    · exact ⟨by omega, fun hl => absurd rfl hl⟩
+    · exact ⟨by omega, fun _ => by omega⟩
 
 /-- Exact user-timeout deadline computed by `layers/tcp/src/alive.rs::user_timeout_deadline`. -/
 def userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=

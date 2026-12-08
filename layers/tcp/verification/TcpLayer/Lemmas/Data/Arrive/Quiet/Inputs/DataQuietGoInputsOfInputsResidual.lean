@@ -280,7 +280,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest → f ≠ .orphan_release →
+      f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .ka_owed_rxs_due →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
           ((match u with
@@ -484,6 +484,10 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     intro f hts hack_timer hsnd _
     by_cases ho : f = .no_pending_obl
     · subst f; exact hnp'
+    by_cases hka_rxs : f = .ka_owed_rxs_due
+    · subst f
+      exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hreact
+        (by apply hfields u hu_none <;> intro impossible <;> cases impossible)
     by_cases hopen : f = .cong_sync ∨ f = .ecn_sync ∨ f = .owed_sync ∨ f = .alive_sync ∨
         f = .ack_allowance_sync ∨ f = .retrans_sync ∨ f = .karn_sync ∨
         f = .retrans_timer_ge_lastSend
@@ -503,7 +507,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       apply hfields u hu_none <;> intro impossible <;> cases impossible
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
-      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
+      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
       (c'.state = .Listen →
@@ -546,7 +550,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val := by
     rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
-  obtain ⟨-, -, h_slot_wf⟩ :=
+  obtain ⟨-, -, -, h_slot_wf⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot
       hmatch0 env hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd
       hce_back hbytes hdata none (fun _ _ hs => nomatch hs) l' inc'

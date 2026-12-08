@@ -830,8 +830,9 @@ call clears it): its interval has passed since `keep_alive_from`, before `FAR`, 
 passed since the previous keep-alive (`last_keep_alive`, `FAR` before any). -/
 def KaOwedDue {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.keep_alive_owed = conn.KeepAlive.Owed → row.send.max = row.send.una →
-    row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
-    row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val ∧
+    (row.probes_unanswered.val = 0 →
+      row.keep_alive_from.val + row.keep_alive_ms.val ≤ row.now.val ∧
+      row.keep_alive_from.val + row.keep_alive_ms.val < seq.FAR.val) ∧
     (row.last_keep_alive ≠ seq.FAR → row.last_keep_alive.val + row.rtt.rto.val ≤ row.now.val)
 
 /-- No keep-alive owed: nothing to be due. -/

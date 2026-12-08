@@ -605,8 +605,17 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
         · have noClosed : finalRow.state ≠ .Closed := fun closed => by rw [hr'_st] at closed; cases closed
           have noListen : finalRow.state ≠ .Listen := fun listen => by rw [hr'_st] at listen; cases listen
+          have hr'_set : row'.settings = row.settings :=
+            (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
+              decoded.options.sack_permitted sg ends eff hlis hacc).2.2.1
           refine ⟨hring_r', hring_s', hrb_len', hsb_len', her_len', hsk_len', hsk_inv', her_inv',
-            had', hch', hka_b', hut_b', hidle_iff',
+            had', hch', hka_b', hut_b',
+            by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
+            by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_probes_ok,
+            hidle_iff',
             fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_⟩
           obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := hft_wf'

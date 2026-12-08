@@ -359,6 +359,8 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key s cs) s l h now
+      (.Upward (.Transport proto dg)) ∧
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
       (.Upward (.Transport proto dg)) := by
   let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let t := (tcpHostForm config.receive_bytes key).clock l now
@@ -375,8 +377,8 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
     (by simp [event, CallsEv.up, HostEv.up, ups, answer])
     (by simp [event, CallsEv.down, HostEv.down, downs, answer]) hreads hrows hnb hdue
-  exact ⟨.Done, _, arrived, trivial, Or.inl ⟨[.host event], ⟨nextRel, rfl, hwit⟩, timing, onTime,
-    (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+  exact ⟨⟨.Done, _, arrived, trivial, Or.inl ⟨[.host event], ⟨nextRel, rfl, hwit⟩, timing, onTime,
+    (fun h => by cases h), (fun _ h => by cases h)⟩⟩, ⟨_, [.host event], arrived, nextRel, timing, onTime⟩⟩
 
 /-- `arrive_transport_group_with` at the relation's own witness. -/
 theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
@@ -405,7 +407,7 @@ theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
     (arrive_transport_group_with now eff proto dg src dst net bytes input seg rel effVal hostTime
-      arrived group inputBytes localAddress pairNet below wire hreads hrows hnb hdue)
+      arrived group inputBytes localAddress pairNet below wire hreads hrows hnb hdue).1
 
 #print axioms arrive_transport_group
 

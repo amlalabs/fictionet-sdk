@@ -345,7 +345,9 @@ theorem backoff_tick_state {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   obtain ⟨init, hcs_last⟩ := List.getLast?_eq_some_iff.mp hlast
   have hbranch : TickRtoBackoff row s0.clock :=
     { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩,
-      idle_kept := ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩,
+      idle_kept := ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x),
+        TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
+          (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynReceived from hsr])⟩,
       retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2,
             orphan_not_due := TcpEffect.not_fin_wait_2_due_of_state (by
           change row.state ≠ .FinWait2

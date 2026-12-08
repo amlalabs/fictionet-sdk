@@ -689,8 +689,10 @@ theorem arrive_open_sync_total
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes = ok (.None, final) := by
   have h4t : HasFourTuple c.state := open_four hopen
   have hwf0 := wf
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf
-  obtain ⟨wfRx, wfTx, -, -, -, -, hsacked, -, -, -, -, -, -, -, -, bounds⟩ := wf
+  have wfRx := wf.recv_ring
+  have wfTx := wf.send_ring
+  have hsacked := wf.sack_board
+  have bounds := wf.connected
   obtain ⟨issLo, issUna, unaNext, nextMax, maxLim, span, -, -, sendShift, -, -, -, recvEdge,
     -, -, edgeLim, rttCfg, rttB, -, -, -, -, -, -, -, congWf, -⟩ := bounds h4t
   have unaMax := unaNext.trans nextMax

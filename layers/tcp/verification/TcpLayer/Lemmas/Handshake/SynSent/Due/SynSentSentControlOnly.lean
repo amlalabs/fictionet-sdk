@@ -88,18 +88,6 @@ All new proofs live here without editing existing modules.
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The taken (`Or.inl`) branch of `ArriveObl` for a `.Done` arrival: the
-segment is accepted into the host history (`.below b`) rather than left offered. -/
-def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
-    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
-    (now : U64) (b : Bl) : Prop :=
-  let m := tcpTakes mem
-  let r := tcpHostForm config.receive_bytes key
-  ∃ s' es, m.arrive s now b = ok (.Done, s') ∧
-    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
-    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
-
 /-- Any non-RST segment targeting a `SYN-SENT` row whose `<SYN>` has been sent
 satisfies `HostCalls.form.controlOnly` (branch 3 via
 `earliestOutstanding.isSome = true`). -/

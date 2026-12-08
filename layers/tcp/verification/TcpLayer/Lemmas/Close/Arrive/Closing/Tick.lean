@@ -203,9 +203,12 @@ theorem tick_settled (row : conn.Conn B E) (now : U64) (prem : TickPremises row)
     cases closed with
     | true =>
       exfalso
-      rcases (hct rfl).1 with ⟨-, hle, hlt, -⟩ | hfar
+      rcases (hct rfl).1 with (⟨-, hle, hlt, -⟩ | hfar) | hka
       · exact sUt ⟨hle, hlt⟩
       · exact sFar hfar
+      · exact TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible (fun hel => by
+          rcases state with s | s <;> (change row.incarnation.state = _ at s; rw [s] at hel) <;>
+            rcases hel with h | h | h <;> cases h) p10 hka.1
     | false =>
       obtain ⟨-, hshape⟩ := hcf rfl
       have hI : rowI = row := by
@@ -438,7 +441,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
     rw [hc rfl, hrow] at k
     exact hcl k.symm
   | false =>
-    obtain ⟨⟨hut0, hfar0⟩, hshape⟩ := hcf rfl
+    obtain ⟨⟨hut0, hfar0, _⟩, hshape⟩ := hcf rfl
     have hI : rowI = owed row now := by
       rcases hshape with ⟨-, rfl⟩ | ⟨r1, ⟨ka, ut, it, wt⟩, rfl, rearmed⟩
       · rfl

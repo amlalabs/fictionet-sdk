@@ -451,7 +451,9 @@ theorem return_tw_keep_step_onTime_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   -- the TIME-WAIT row matches the resumed log
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
-    (Nat.le_refl _) (fun _ => Nat.le_trans b21 hle) hk
+    rfl (fun _ => Nat.le_trans b21 hle)
+    (fun hoff => (hold.idle_deadlines_exact.2.2.1 hoff).1)
+    (fun hon => (hold.idle_deadlines_exact.2.2.2.1 hon).1) hk
   have hI : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ rI :=
     TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept
       (TcpLayerTopTimersTickCalmIdle.slotInv_owes_true

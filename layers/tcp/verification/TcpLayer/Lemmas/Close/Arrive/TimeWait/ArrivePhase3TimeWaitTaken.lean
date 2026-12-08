@@ -1316,6 +1316,8 @@ private theorem finish_tw_reset
         exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
       by rw [hrst.ack_delay_ms]; exact h9, by rw [hrst.challenge, hrst.settings]; exact h10,
       by rw [hrst.keep_alive_ms]; exact h11, by rw [hrst.user_timeout_ms]; exact h12,
+      by rw [hrst.settings]; exact hwf0.keep_alive_intvl_ms_ok,
+      by rw [hrst.settings]; exact hwf0.keep_alive_probes_ok,
       by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
       fun _ => ⟨by rw [hrst.owes, hrst.reset], by rw [hrst.timers]; rewrite [conn.Timers.NONE_eq]; rfl, hrst.cold_def0⟩,
       (fun h0 => by rw [hrst.state] at h0; cases h0),

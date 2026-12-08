@@ -51,6 +51,7 @@ field of `RowMatchesInc`. `owes` and the ECN hold are read only as flags that
 the clauses need set, so a step keeps them when it does not clear them. -/
 inductive TPart where
   | persist | timeWait | idleTimer | wake | keepAliveAt | userTimeoutAt | rttConfig
+  | keepAliveIntvlMs
   | owes | coldDeferred | ecnHold | reset
   deriving DecidableEq, Repr
 
@@ -63,6 +64,7 @@ def TPart.Same {Bf Rn : Type} : TPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .keepAliveAt, r, r' => r'.keep_alive_at = r.keep_alive_at
   | .userTimeoutAt, r, r' => r'.user_timeout_at = r.user_timeout_at
   | .rttConfig, r, r' => r'.rtt_config = r.rtt_config
+  | .keepAliveIntvlMs, r, r' => r'.settings.keep_alive_intvl_ms = r.settings.keep_alive_intvl_ms
   | .owes, r, r' => r.owes = true → r'.owes = true
   | .coldDeferred, r, r' =>
     (r'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r.cold_mask.val &&& conn.COLD_DEFERRED.val)

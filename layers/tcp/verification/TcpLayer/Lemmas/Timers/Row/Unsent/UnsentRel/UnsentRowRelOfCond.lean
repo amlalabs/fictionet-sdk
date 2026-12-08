@@ -285,9 +285,8 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow'_ft : HasFourTuple row'.incarnation.state ↔ HasFourTuple row.incarnation.state := by
     rw [hrow'_eq]; exact hstatic.2.2.2.2.2.2.2.2.1
   have hmatch2_ex : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es ++ [ev]) nm row' inc2 := by
-    have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft2⟩ := hcond.changed_rows.slot_wf
     obtain ⟨inc_w, hgl_w, hm_w, _⟩ :=
-      (hft2 (hrow'_ft.mpr hready.live)).matched
+      (hcond.changed_rows.slot_wf.connected (hrow'_ft.mpr hready.live)).matched
     have hrec_id : slotRecordId at_ row' = nm := by unfold slotRecordId; rw [hrow'_gen]; rfl
     rw [hrec_id] at hgl_w hm_w
     have hinc_eq : inc_w = inc2 := by

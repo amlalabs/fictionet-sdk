@@ -522,7 +522,9 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   -- the LISTEN row matches the LISTEN log
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
-    (Nat.le_refl _) (fun _ => Nat.le_trans b21 hle) hk
+    rfl (fun _ => Nat.le_trans b21 hle)
+        (fun off => (hold.idle_deadlines_exact.2.2.1 off).1)
+        (fun on => (hold.idle_deadlines_exact.2.2.2.1 on).1) hk
   have hnames' : nm ∈ names (toHostLog (l ++ retListenEvs at_ row now fresh)) := by
     rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ hnm

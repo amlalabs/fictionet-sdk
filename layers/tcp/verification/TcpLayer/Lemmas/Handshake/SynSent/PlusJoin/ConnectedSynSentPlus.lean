@@ -542,7 +542,9 @@ private theorem arrive_synSent_unsent_due_plus
     (synSent_unsent_idle_far steppedReads s0Rows s0NB hslot_s0 hss unaMax).1
   have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
     ⟨fun hh => by rw [hutFar] at hh; exact (Nat.lt_irrefl _) hh.2,
-      fun ⟨_, _, _, _, _, hlt, _⟩ => by rw [unaMax] at hlt; exact (Nat.lt_irrefl _) hlt⟩
+      fun ⟨_, _, _, _, _, hlt, _⟩ => by rw [unaMax] at hlt; exact (Nat.lt_irrefl _) hlt,
+      TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible s0NB hslot_s0
+        (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
   have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock :=
     fun tw => conn.State.noConfusion (hss.symm.trans tw.1)
   have noOrphan : TcpEffect.isFinWait2Due row s0.clock ≠ true :=
@@ -698,7 +700,7 @@ private theorem arrive_synSent_unsent_due_plus
   · -- Calm tick (`¬ retry`): stays `.SynSent` with `[]` tick events.
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock :=
-      { timeWait := noTw, timers := fun _ => ⟨noIdle.1, noIdle.2, retry⟩, orphan := noOrphan }
+      { timeWait := noTw, timers := fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retry⟩, orphan := noOrphan }
     obtain ⟨out, kept, rowsPlusAfter, nbAfter, dueAfter⟩ :=
       TcpLayerTopRowsInvPlusPrepare.tick_row_out_calm_plus s0Rel steppedReads s0RowsPlus s0NB
         s0Due rfl hslot_s0 (Or.inl wakeS0) hcalm htick_ex

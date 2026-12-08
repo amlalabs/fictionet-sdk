@@ -755,4 +755,10 @@ theorem rmi_tw_stay
     change newestOctet inc.agreed (inc.proto ++ [.received x]) y = true at hy
     rw [TcpLayerTopSackNewest.newestOctet_snoc_received_finDone _ _ x hrs hfinAt hps_some hrn] at hy
     cases hy
+  case ka_owed_rxs_due =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .ka_owed_rxs_due
+    exact fun _ ho => by
+      have hno := hstay.idle_far.2.2.2.elim id (fun kept => kept.trans (hrmi.tw_probe_clear htw))
+      rw [hno] at ho
+      cases ho
 end TcpLayerTopCloseArriveTimeWait

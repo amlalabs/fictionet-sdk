@@ -421,10 +421,9 @@ theorem deferred_backoff_branch
     have hci := hRel.clock_inv
     have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hS.row_now_le
     have hutMs := hS.slot_wf.user_timeout_ms_ok
-    have hidleOff := hS.slot_wf.idle_off_iff
     have hF := hS.slot_wf.connected
     obtain ⟨h1, hiss, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, _, _, _,
-      b21, hus, houtS, hlastH, hchk, hcw, hfin, hrecvR, hps, inc, hlast, hm, hgen⟩ := hF hft
+      b21, hus, houtS, _, hchk, hcw, hfin, hrecvR, hps, inc, hlast, hm, hgen⟩ := hF hft
     obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
     have hnm : nm ∈ names (toHostLog l) := hm.in_names
     have hmem : inc ∈ cs nm := by rw [hcs]; simp
@@ -665,10 +664,9 @@ theorem deferred_backoff_branch
           rw [hafter]; rfl
         have hutSame : userTimeoutDeadline row1 = userTimeoutDeadline backed := by
           rw [hafter]; rfl
-        exact waiting_backoff_idle_bounds hft huna hS.slot_wf.keep_alive_ms_ok hutMs hidleOff
+        exact waiting_backoff_idle_bounds hft huna hS.slot_wf.keep_alive_ms_ok hutMs
           hkaOff1 hwf.state hwf.send hwf.idle hwf.keep_alive_ms hwf.user_timeout_ms
-          hwf.now hkeepFromNow (by rw [hwf.last_heard]; exact hlastH.trans hle)
-          (by rw [hwf.rtt]; exact hrtoLo) honRow
+          hwf.now hkeepFromNow (by rw [hwf.rtt]; exact hrtoLo) honRow
           (by rw [hkaSame, hafter, hkaEq]; exact hka')
           (by rw [hutSame, hafter, hutEq]; exact hut')
           (by rw [hafter, hidEq, hkaEq, hutEq]; exact hidle')
@@ -926,14 +924,14 @@ theorem deferred_backoff_branch
         RowsInv mem laws config key installed records (l ++ es) →
         OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val) ∧ records = cs')
       hRel hslot hup raiseFlags_ro raiseFlags_ao
-      hwf.generation hwf.ends hwf.bound hwf.reset hlive (Or.inl hwf.state)
+      hwf.generation hwf.ends hwf.bound (Or.inl hwf.reset) hlive (Or.inl hwf.state)
       (fun _ hb => ⟨hlive, by
         have hbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
             (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
           rw [hwf.cold_mask]; exact hcmMarked.2
         rwa [← hbit]⟩)
       hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
-      (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) howed hprs hpend'
+      (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend'
       hR hRows oldNotBefore oldDue (by
         intro _
         refine ⟨cs', inc', hR',

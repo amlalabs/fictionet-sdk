@@ -343,8 +343,37 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         (by rw [h2iss, h2una']; exact env.iss_le_una)
         (by rw [h2now]; rcases s_os with h | h <;> rw [h]; exact hos)
         hc3
+      have hki_43 : c4.settings = c3.settings := by
+        rcases stage_ts_any hc4a hc4b with h43e | ⟨_, -, hc4n⟩
+        · rw [h43e]
+        · obtain ⟨c4', hc4', hform⟩ :=
+            TcpLayerTopCloseArriveSyncSpec.note_timestamp_spec (iR := iR) (iM := iM) (eR := eR)
+              (eM := eM) c3 sg (by change c3.recv.next.val < seq.LIMIT.val
+                                   rw [h3.2.2.2]; exact env.next_lim)
+          rw [hc4n] at hc4'
+          obtain rfl := TcpLayerArrive.ok_inj hc4'
+          revert hform
+          cases sg.stamps with
+          | none => intro hform; rw [hform]
+          | some q0 =>
+            rcases q0 with ⟨v, e⟩
+            rintro ⟨_, -, hform⟩
+            rw [hform]
+            split <;> rfl
+      have hki_54 : c5.settings = c4.settings := by
+        rcases stage_ecn_any hc5a hc5b with ⟨-, _, _, hc5r⟩ | ⟨_, h54e⟩
+        · obtain ⟨mask, hm5, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM
+            { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
+          rw [hc5r] at hm5
+          obtain rfl := TcpLayerArrive.ok_inj hm5
+          rfl
+        · rw [h54e]
+      have hki_65 : c6.settings = c5.settings := by rw [heq]
       exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans (k2.trans h2now),
-        v.last_heard.trans (k3.trans h2now), hcl.congr v⟩
+        v.last_heard.trans (k3.trans h2now),
+        hcl.congr v (by
+          show c6.settings.keep_alive_intvl_ms = c3.settings.keep_alive_intvl_ms
+          rw [hki_65, hki_54, hki_43])⟩
     · show c6.agreed = c.agreed
       rw [heq]
       exact h5agreed

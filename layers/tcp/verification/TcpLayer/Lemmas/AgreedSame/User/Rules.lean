@@ -146,7 +146,9 @@ theorem windowUpdateBackedOk_same (a a' : Agreed) {tr : List (Entry Message)}
   simpa only [hb, hw, ha] using hR
 
 theorem abortCloseOk_same (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
-    (h : Same a a' (proj tr)) (hR : AbortCloseOk net a tr) : AbortCloseOk net a' tr := by
+    {keepAliveAbortCfg : Option EndpointConfig}
+    (h : Same a a' (proj tr)) (hR : AbortCloseOk net a tr keepAliveAbortCfg) :
+    AbortCloseOk net a' tr keepAliveAbortCfg := by
   unfold AbortCloseOk at hR ⊢
   have hs : ∀ j (e : IcmpError Message),
       e.seqInFlight a (proj (tr.take j)) = e.seqInFlight a' (proj (tr.take j)) :=
@@ -162,7 +164,18 @@ theorem abortCloseOk_same (net : Network) (a a' : Agreed) {tr : List (Entry Mess
     intro j x
     unfold synSentNoRoomAbort
     rw [hp j, hst j]
-  simpa only [hs, hr, hn] using hR
+  have heo : ∀ j, earliestOutstanding a (proj (tr.take j)) =
+      earliestOutstanding a' (proj (tr.take j)) :=
+    fun j => earliestOutstanding_same a a' (same_take h j)
+  have hku : ∀ j, keepAlivesUnanswered a (proj (tr.take j)) =
+      keepAlivesUnanswered a' (proj (tr.take j)) :=
+    fun j => TcpLayerTopAgreedSameRttFns.keepAlivesUnanswered_same a a' (same_take h j)
+  have hlk : ∀ j, lastKeepAliveTime a (proj (tr.take j)) =
+      lastKeepAliveTime a' (proj (tr.take j)) :=
+    fun j => TcpLayerTopAgreedSameRttFns.lastKeepAliveTime_same a a' (same_take h j)
+  have hrto : ∀ (p : RtoProfile) j, rtoAfter p a (tr.take j) = rtoAfter p a' (tr.take j) :=
+    fun p j => TcpLayerTopAgreedSameRttFns.rtoAfter_same a a' p (same_take h j)
+  simpa only [hs, hr, hn, heo, hku, hlk, hrto, hst] using hR
 
 theorem closeCallOk_same (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (h : Same a a' (proj tr)) (hR : CloseCallOk a tr reopened) : CloseCallOk a' tr reopened := by

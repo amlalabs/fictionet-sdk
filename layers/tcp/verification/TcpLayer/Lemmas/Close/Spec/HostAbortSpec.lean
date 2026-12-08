@@ -250,6 +250,65 @@ def resetTimestampValue (c : conn.Conn B E) : U32 :=
   | .Closed | .Listen => 0#u32
   | _ => negotiatedResetTimestampValue c
 
+/-- The exact active reset shared by application abort and a keep-alive timeout. -/
+theorem queue_active_reset_spec (row : conn.Conn B E) :
+    ∃ w tv : U32,
+      w.val = (if row.send.iss.val < row.send.max.val then row.send.max.val % 4294967296 else 0) ∧
+      UInt32.ofNat tv.val = UInt32.ofNat row.now.val + UInt32.ofNat row.send_cold.ts_offset.val ∧
+      user.Conn.queue_active_reset iR iM eR eM row = ok { row with
+        reset := conn.Reset.Owed row.ends w (row.settings.tos &&& 252#u8) row.settings.hop_limit
+          (match row.agreed.stamps with | .On => true | .Off => false)
+          (match row.agreed.stamps with | .On => tv | .Off => 0#u32) 0#u32 } := by
+  obtain ⟨w0, hw0, hw0v⟩ := TcpLayerArrive.wire_val row.incarnation.send.max
+  obtain ⟨tv, htv, htvv⟩ := tx_tsval_spec iR iM eR eM row
+  have htv_on :
+      conn.Conn.tx_tsval iR iM eR eM { row with incarnation.agreed.stamps := .On } = ok tv := by
+    rw [conn.Conn.tx_tsval_eq] at htv ⊢
+    exact htv
+  let w : U32 := if row.incarnation.send.iss.val < row.incarnation.send.max.val then w0 else 0#u32
+  have hwv : w.val = (if row.incarnation.send.iss.val < row.incarnation.send.max.val
+      then row.incarnation.send.max.val % 4294967296 else 0) := by
+    dsimp only [w]; split_ifs <;> [exact hw0v; rfl]
+  let rst : conn.Reset := conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
+    row.settings.hop_limit
+    (match row.incarnation.agreed.stamps with | .On => true | .Off => false)
+    (match row.incarnation.agreed.stamps with | .On => tv | .Off => 0#u32)
+    0#u32
+  let queued : conn.Conn B E := { row with reset := rst }
+  have hq : user.Conn.queue_active_reset iR iM eR eM row = ok queued := by
+    have hgt : (row.incarnation.send.max > row.incarnation.send.iss) ↔
+        row.incarnation.send.iss.val < row.incarnation.send.max.val := by
+      simp [gt_iff_lt, UScalar.lt_equiv]
+    cases hs : row.incarnation.agreed.stamps with
+    | Off =>
+      rw [TcpEffect.queue_active_reset_off_eq iR iM eR eM row hs]
+      have hag : ({ row.incarnation.agreed with stamps := conn.Stamps.Off } : conn.Agreed) =
+          row.incarnation.agreed := by rw [← hs]
+      have hinc : ({ row.incarnation with agreed := row.incarnation.agreed } : conn.Incarnation) =
+          row.incarnation := by cases row.incarnation; rfl
+      by_cases hcmp : row.incarnation.send.max > row.incarnation.send.iss
+      · have hcmpv : row.incarnation.send.iss.val < row.incarnation.send.max.val := hgt.mp hcmp
+        simp only [lift, bind_ok, hcmp, ↓reduceIte, hw0, hag, hinc]
+        simp [queued, rst, w, hcmpv, hs]
+      · have hcmpv : ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val := fun h => hcmp (hgt.mpr h)
+        simp only [lift, bind_ok, hcmp, ↓reduceIte, hag, hinc]
+        simp [queued, rst, w, hcmpv, hs]
+    | On =>
+      rw [TcpEffect.queue_active_reset_on_eq iR iM eR eM row hs]
+      have hag : ({ row.incarnation.agreed with stamps := conn.Stamps.On } : conn.Agreed) =
+          row.incarnation.agreed := by rw [← hs]
+      have hinc : ({ row.incarnation with agreed := row.incarnation.agreed } : conn.Incarnation) =
+          row.incarnation := by cases row.incarnation; rfl
+      rw [htv_on]
+      by_cases hcmp : row.incarnation.send.max > row.incarnation.send.iss
+      · have hcmpv : row.incarnation.send.iss.val < row.incarnation.send.max.val := hgt.mp hcmp
+        simp only [lift, bind_ok, hcmp, ↓reduceIte, hw0, hag, hinc]
+        simp [queued, rst, w, hcmpv, hs]
+      · have hcmpv : ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val := fun h => hcmp (hgt.mpr h)
+        simp only [lift, bind_ok, hcmp, ↓reduceIte, hag, hinc]
+        simp [queued, rst, w, hcmpv, hs]
+  exact ⟨w, tv, hwv, htvv, hq⟩
+
 /-- `Conn::abort` (RFC 9293 section 3.10.5), in every state. In CLOSED it is
 refused with "connection does not exist" and changes nothing. Elsewhere the row is CLOSED (`close_row`), its send and
 receive buffers and early runs flushed, and in the states of `AbortSends` the
@@ -274,13 +333,6 @@ theorem abort_spec (c : conn.Conn B E) :
             (match c.agreed.stamps with | .On => tv | .Off => 0#u32)
             0#u32) ∧
         (¬ AbortSends c.state → c'.reset = c.reset)) := by
-  obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.send.max
-  obtain ⟨tv, htv, htvv⟩ := tx_tsval_spec iR iM eR eM c
-  have htv_eq : ∀ d : conn.Conn B E, d.now = c.now → d.send_cold.ts_offset = c.send_cold.ts_offset →
-      conn.Conn.tx_tsval iR iM eR eM d = ok tv := fun d h1 h2 => by
-    rewrite [conn.Conn.tx_tsval_eq] at htv ⊢; rw [h1, h2]; exact htv
-  have hag_eta : ∀ st : conn.Stamps, c.agreed.stamps = st →
-      { c.agreed with stamps := st } = c.agreed := fun st h => by cases h; rfl
   cases hs : c.state with
   | Closed =>
     refine ⟨.Err user.CallError.ConnectionDoesNotExist, c, ?_, fun _ => ⟨rfl, rfl⟩,
@@ -299,29 +351,20 @@ theorem abort_spec (c : conn.Conn B E) :
       TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, c']
     rfl
   | SynReceived | Established | FinWait1 | FinWait2 | CloseWait =>
-    let w' : U32 := if c.send.iss.val < c.send.max.val then w else 0#u32
-    let r' : conn.Reset := conn.Reset.Owed c.ends w' (c.tos &&& 252#u8) c.hop_limit
+    obtain ⟨w, tv, hw, ht, queue⟩ := queue_active_reset_spec iR iM eR eM c
+    let reset := conn.Reset.Owed c.ends w (c.tos &&& 252#u8) c.hop_limit
       (match c.agreed.stamps with | .On => true | .Off => false)
-      (match c.agreed.stamps with | .On => tv | .Off => 0#u32)
-      0#u32
-    let c' : conn.Conn B E := { closedRow { c with reset := r' } with
+      (match c.agreed.stamps with | .On => tv | .Off => 0#u32) 0#u32
+    let closed := { closedRow { c with reset } with
       send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
       early := { c.early with len := 0#usize, dropped := 0#u64 } }
-    have hw'_val : w'.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) := by
-      dsimp only [w']; split_ifs <;> [exact hwv; rfl]
-    refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
-      ⟨rfl, rfl, (fun _ => ⟨w', tv, hw'_val, htvv, rfl⟩), fun h => absurd trivial h⟩⟩
-    simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset, TcpEffect.abortPrepared]; simp only [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
-    by_cases hgt : c.send.iss.val < c.send.max.val
-    · have hgt' : c.send.max > c.send.iss := hgt
-      cases hst : c.agreed.stamps <;> (
-        simp [hs, hgt, hgt', hw, htv_eq, hst, hag_eta _ hst, close_row_spec, resetOwes,
-          TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, c', r', w'])
-    · have hgt' : ¬ (c.send.max > c.send.iss) := hgt
-      cases hst : c.agreed.stamps <;> (
-        simp [hs, hgt, hgt', htv_eq, hst, hag_eta _ hst, close_row_spec, resetOwes,
-          TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, c', r', w'])
+    refine ⟨.Ok (), closed, ?_, (fun h => by cases h), fun _ =>
+      ⟨rfl, rfl, (fun _ => ⟨w, tv, hw, ht, rfl⟩), fun h => absurd trivial h⟩⟩
+    simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset,
+      TcpEffect.abortPrepared, TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal, hs, ↓reduceIte,
+      queue, bind_ok, close_row_spec, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq]
+    rfl
 
 /-- How many reports a row holds: the close report, the urgent report, the
 ICMP report, the R1 report and the abandoned-SEND notice. -/

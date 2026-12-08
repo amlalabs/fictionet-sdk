@@ -1,3 +1,6 @@
+import TcpLayer.Effect.Alive.SetKeepAliveIntvl
+import TcpLayer.Effect.Alive.SetKeepAliveProbes
+import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -705,14 +708,69 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial)
     opened persist
 
-/-! ## A step that moves only clocks -/
+/-! ## Clock and local idle setting updates -/
 
-/-- A row whose clock moves forward keeps its records against the same log. -/
+abbrev rowWithIdleSettings {B E : Type} (row : conn.Conn B E) (now : U64)
+    (interval : U64 := row.settings.keep_alive_intvl_ms)
+    (probes : U8 := row.settings.keep_alive_probes)
+    (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
+    (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
+    conn.Conn B E :=
+  { row with
+    now := now,
+    settings := { row.settings with keep_alive_intvl_ms := interval, keep_alive_probes := probes },
+    incarnation := { row.incarnation with
+      timers := { row.timers with idle := idle, wake := wake },
+      keep_alive_at := keepAlive, user_timeout_at := userTimeout } }
+
+/-- A local SET changes only keep-alive retry options and idle scheduling. -/
+theorem local_setting_shape {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row next : conn.Conn B E} {setting : fictionet_interface_streams.tcp.TcpSetting}
+    (applied : conn.Conn.apply_setting bR bM eR eM row setting = ok next)
+    (localSetting : tcpSettingAsk setting = .setLocal) :
+    next = rowWithIdleSettings row next.now next.settings.keep_alive_intvl_ms
+      next.settings.keep_alive_probes next.timers.idle next.timers.wake next.keep_alive_at next.user_timeout_at := by
+  cases setting <;> try solve | simp [tcpSettingAsk] at localSetting
+  case R1Ms =>
+    rw [conn.Conn.apply_setting_eq] at applied
+    rw [(TcpLayerScoreboard.ok_inj applied).symm]
+  case KeepAliveIntvlMs ms =>
+    rw [conn.Conn.apply_setting_eq] at applied
+    dsimp only at applied
+    rw [TcpEffect.set_keep_alive_intvl_eq] at applied
+    dsimp only at applied
+    split at applied <;> rw [(TcpLayerScoreboard.ok_inj applied).symm]
+  case KeepAliveProbes =>
+    rw [conn.Conn.apply_setting_eq] at applied
+    dsimp only at applied
+    rw [TcpEffect.set_keep_alive_probes_eq] at applied
+    rw [(TcpLayerScoreboard.ok_inj applied).symm]
+  case KeepAliveMs ms =>
+    by_cases off : ms.val = U64.max <;> simp [tcpSettingAsk, off] at localSetting
+  case HopLimit limit =>
+    cases limit with
+    | Default => simp [tcpSettingAsk] at localSetting
+    | Set value =>
+      have zero : value = 0#u8 := by
+        by_contra notZero
+        have nonzero : value.val ≠ 0 := fun h => notZero (UScalar.eq_of_val_eq h)
+        simp [tcpSettingAsk, nonzero] at localSetting
+      unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at applied
+      simp only [zero, ↓reduceIte, bind_ok] at applied
+      rw [(TcpLayerScoreboard.ok_inj applied).symm]
+
+/-- A monotone clock and local idle settings preserve the row's records against the same log. -/
 theorem rowRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg} (x : U64)
-    (hx : row.now.val ≤ x.val) (h : RowRecords lwE row inc) :
-    RowRecords lwE { row with now := x } inc :=
+    (hx : row.now.val ≤ x.val) (h : RowRecords lwE row inc)
+    (interval : U64 := row.settings.keep_alive_intvl_ms)
+    (probes : U8 := row.settings.keep_alive_probes)
+    (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
+    (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
+    RowRecords lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hx rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
       rfl rfl hx rfl rfl rfl id rfl rfl (fun o => TcpLayerTopRowReads.ourSynIss_of_send o rfl) rfl rfl id id id (fun _ => id) st)
@@ -722,9 +780,14 @@ theorem rowRecords_of_bump {Bf Rn : Type}
 theorem lastRecords_of_bump {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} (x : U64)
-    (hx : row.now.val ≤ x.val) (h : LastRecords lwE row L) :
-    LastRecords lwE { row with now := x } L :=
-  h.of_kept (ReopenKept.of_same rfl rfl hx) (fun _ _ r => rowRecords_of_bump x hx r)
+    (hx : row.now.val ≤ x.val) (h : LastRecords lwE row L)
+    (interval : U64 := row.settings.keep_alive_intvl_ms)
+    (probes : U8 := row.settings.keep_alive_probes)
+    (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
+    (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
+    LastRecords lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) L :=
+  h.of_kept (ReopenKept.of_same rfl rfl hx)
+    (fun _ _ r => rowRecords_of_bump x hx r interval probes idle wake keepAlive userTimeout)
 
 /-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
 every row of the new host is a row of the old one with a later clock, under the same logs. -/

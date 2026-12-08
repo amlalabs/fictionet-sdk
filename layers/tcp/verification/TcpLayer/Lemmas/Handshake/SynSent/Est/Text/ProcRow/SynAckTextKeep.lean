@@ -141,6 +141,11 @@ theorem TextShape.idle_fields {c y : conn.Conn B E} (h : TextShape c y) :
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+theorem TextShape.keep_alive_intvl_ms {c y : conn.Conn B E} (h : TextShape c y) :
+    y.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
+  rfl
+
 /-- The keep-alive deadline reads the same on an ESTABLISHED row and on an
 ESTABLISHED or CLOSE-WAIT row with the same fields (`alive.rs`: both states
 are eligible). -/
@@ -149,10 +154,12 @@ theorem keepAliveDeadline_open {c d : conn.Conn B E}
     (owed : d.keep_alive_owed = c.keep_alive_owed) (ms : d.keep_alive_ms = c.keep_alive_ms)
     (send : d.send = c.send) (since : d.keep_alive_from = c.keep_alive_from)
     (probes : d.probes_unanswered = c.probes_unanswered) (rtt : d.rtt = c.rtt)
-    (lka : d.last_keep_alive = c.last_keep_alive) :
+    (lka : d.last_keep_alive = c.last_keep_alive)
+    (heard : d.last_heard = c.last_heard := by rfl)
+    (intvl : d.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl) :
     keepAliveDeadline d = keepAliveDeadline c := by
   rcases hd with hd | hd <;>
-    simp only [keepAliveDeadline, hc, hd, owed, ms, send, since, probes, rtt, lka]
+    simp only [keepAliveDeadline, hc, hd, owed, ms, send, since, probes, rtt, lka, heard, intvl]
 
 /-- The user-timeout deadline reads the same likewise (`alive.rs`: neither
 state is inactive). -/
@@ -186,11 +193,12 @@ theorem arm_values {c c2 : conn.Conn B E} {idl : U64}
     (idleMin : c.timers.idle.val = min c.keep_alive_at.val c.user_timeout_at.val)
     (idleOn : c.idle = .On → c.keep_alive_at.val = keepAliveDeadline c ∧
       c.user_timeout_at.val = userTimeoutDeadline c)
-    (hon : c.idle = .On) :
+    (hon : c.idle = .On)
+    (intvl : c2.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms := by rfl) :
     keepAliveVal c2 = c.keep_alive_at ∧ userTimeoutVal c2 = c.user_timeout_at ∧
       idl = c.timers.idle := by
   have hka : keepAliveDeadline c2 = keepAliveDeadline c :=
-    keepAliveDeadline_open hc (Or.inr h2) owed ms send since probes rtt lka
+    keepAliveDeadline_open hc (Or.inr h2) owed ms send since probes rtt lka heard intvl
   have hut : userTimeoutDeadline c2 = userTimeoutDeadline c :=
     userTimeoutDeadline_open hc (Or.inr h2) utms send answered outstanding ms probes heard since rtt
   obtain ⟨k1, k2⟩ := idleOn hon
@@ -243,6 +251,8 @@ theorem arrive_fin_keep (lwB : PoolProofs.Lawful iR iM) {c b n : conn.Conn B E}
     have hon : c.idle = .On := f_idle.symm.trans idle
     obtain ⟨eka, eut, eidl⟩ := arm_values hidl (c := c) hc rfl f_owed f_ms f_send f_since f_probes
       f_rtt f_utms f_ans f_os f_heard f_lka hiss idleMin idleOn hon
+      (by change b.settings.keep_alive_intvl_ms = c.settings.keep_alive_intvl_ms
+          exact TextShape.keep_alive_intvl_ms shape)
     rw [nshape]
     exact ⟨⟨rfl, rfl, rfl, eidl.trans keep.idle.symm, Or.inl hw,
       eka.trans keep.keep_alive_at.symm, eut.trans keep.user_timeout_at.symm, rfl, up, by

@@ -1171,7 +1171,7 @@ private theorem early_release_frame
   have result := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (xs := tags) (recordsFit := fun result => result = records) rel0 slot0 update
     (by intro owed; rw [afterEq]; simp [owed]) (by rw [afterEq]; exact id)
-    rfl rfl rfl rfl notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
+    rfl rfl rfl (Or.inl rfl) notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
     hostLog
     (by
       rw [hostLog]; apply NoWireClose.taggedList
@@ -1186,7 +1186,7 @@ private theorem early_release_frame
     (by intro x hx; rcases tagCases x hx with equal | equal | equal | equal <;> rw [equal] <;> rfl)
     (by intro x hx; rw [ht]; rcases tagCases x hx with equal | equal | equal | equal <;> rw [equal] <;> rfl)
     observed (by rw [ht]; exact times1)
-    (by intro st e member; rcases stepCases e member with rfl | rfl | rfl <;> rfl)
+    (by intro _ st e member; rcases stepCases e member with rfl | rfl | rfl <;> rfl)
     (by
       intro prs read nodup own
       rw [reports]

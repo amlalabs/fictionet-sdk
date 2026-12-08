@@ -252,11 +252,12 @@ private theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
               simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
               rw [ite_eq_right hka]
 
-private theorem keepAliveAt_val_eq {B E : Type} (row : conn.Conn B E) :
+theorem keepAliveAt_val_eq {B E : Type} (row : conn.Conn B E) :
     (TcpEffect.keepAliveAt row).val = keepAliveDeadline row := by
   unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue keepAliveDeadline
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
-    conn.Conn.probes_unanswered, conn.Conn.keep_alive_from, conn.Conn.rtt, conn.Conn.last_keep_alive]
+    conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,
+    conn.Conn.last_keep_alive]
   cases hko : row.incarnation.keep_alive_owed with
   | Owed => simp [hko]
   | No =>
@@ -322,15 +323,17 @@ theorem keepAliveDeadline_of_eligible {B E : Type} (row : conn.Conn B E)
     (howed : row.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     keepAliveDeadline row =
       let byProbe := if 0 < row.incarnation.probes_unanswered.val then
-        max (min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val)
-            (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+        max (min (row.incarnation.last_heard.val + row.settings.keep_alive_ms.val) seq.FAR.val)
+            (min (row.incarnation.keep_alive_from.val +
+              max row.settings.keep_alive_intvl_ms.val (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
       else min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
       if row.incarnation.last_keep_alive = seq.FAR then byProbe
       else max byProbe
         (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val) := by
   unfold keepAliveDeadline
   simp only [conn.Conn.keep_alive_ms, conn.Conn.state, conn.Conn.send, conn.Conn.keep_alive_owed,
-    conn.Conn.probes_unanswered, conn.Conn.keep_alive_from, conn.Conn.rtt, conn.Conn.last_keep_alive]
+    conn.Conn.probes_unanswered, conn.Conn.last_heard, conn.Conn.keep_alive_from, conn.Conn.rtt,
+    conn.Conn.last_keep_alive]
   rcases hst with hs | hs | hs <;> simp [hs, hms, hmax, howed]
 
 /-! ## 6. `alive.Conn.idle_due` (totality, field equations, and RFC bridge) -/

@@ -790,14 +790,16 @@ theorem synSent_arrival_due_tick
     obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
         hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
-          noOrphan, hidle⟩)) htick
+          noOrphan, Or.inl hidle⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, kept, reads', rows',
       nb', due', atNow, onTime', .closed cur hstClosed⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
-      ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩
+      ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x),
+        TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
+          (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
     by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hr2 : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
@@ -808,12 +810,12 @@ theorem synSent_arrival_due_tick
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
-            hR hRows hNB hDue hRel rfl hslot ⟨hwake.1, hwake.2⟩ hnoIdle hret houtstanding hr2
+            hR hRows hNB hDue hRel rfl hslot ⟨hwake.1, hwake.2⟩ ⟨hnoIdle.1, hnoIdle.2.1⟩ hret houtstanding hr2
             ((hinputs.2.1 hr2).2 l) hnsr htick
         obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := out
         obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing
-            hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
+            hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ ⟨hnoIdle.1, hnoIdle.2.1⟩
             hret houtstanding hr2 ((hinputs.2.1 hr2).2 l) hnsr
         have hcl_true : closed = true := by
           rw [hdirect.1, hrow1Cl]; rfl
@@ -910,7 +912,7 @@ theorem synSent_arrival_due_tick
     · -- Branch 4: Calm tick (stays `.SynSent`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
-        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2, hret⟩), noOrphan⟩
+        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩
       obtain ⟨out, kept, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           hRel hR hRows hNB hDue rfl hslot hdue hcalm htick

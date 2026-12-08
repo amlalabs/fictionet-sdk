@@ -686,7 +686,7 @@ theorem synSent_due_tick_plus
           TcpEffect.not_fin_wait_2_due_of_state (by
             change row.state ≠ .FinWait2
             rw [hss]
-            exact conn.State.noConfusion), hidle⟩)) htick
+            exact conn.State.noConfusion), Or.inl hidle⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
@@ -699,7 +699,9 @@ theorem synSent_due_tick_plus
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
       ⟨rows', hrec'⟩, nb', due', atNow, onTime', .closed cur hstClosed⟩
   · have hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row s0.clock :=
-      ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩
+      ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x),
+        TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
+          (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
     by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hr2 : RtoR2Hit row s0.clock
@@ -710,12 +712,12 @@ theorem synSent_due_tick_plus
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
-            hR hRows hNB hDue hRel rfl hslot ⟨hwake.1, hwake.2⟩ hnoIdle hret houtstanding hr2
+            hR hRows hNB hDue hRel rfl hslot ⟨hwake.1, hwake.2⟩ ⟨hnoIdle.1, hnoIdle.2.1⟩ hret houtstanding hr2
             (hinputs.2.1 hft houtstanding hr2).2 hnsr htick
         obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
         obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
-            hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnoIdle
+            hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ ⟨hnoIdle.1, hnoIdle.2.1⟩
             hret houtstanding hr2 (hinputs.2.1 hft houtstanding hr2).2 hnsr
         have hcl_true : closed = true := by
           rw [hdirect.1, hrow1Cl]; rfl
@@ -859,7 +861,7 @@ theorem synSent_due_tick_plus
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
             fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
-            fields.reset_eq hlive (Or.inl hstate)
+            (Or.inl fields.reset_eq) hlive (Or.inl hstate)
             (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
             (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
             (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
@@ -872,7 +874,7 @@ theorem synSent_due_tick_plus
             (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
             (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
             (fun x found => (quiet x found).2.2.2.2.1)
-            (fun owed x found => (quiet x found).2.2.2.2.2 owed)
+            (fun _ owed x found => (quiet x found).2.2.2.2.2 owed)
             reportsAfter pendingAfter hR hRows hNB hDue ?_
           intro _
           refine ⟨records, afterInc, hhostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
@@ -969,7 +971,7 @@ theorem synSent_due_tick_plus
     · -- Branch 4: Calm tick (stays `.SynSent`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
-        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2, hret⟩), noOrphan⟩
+        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hret⟩), noOrphan⟩
       obtain ⟨out, kept, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           hRel hR hRows hNB hDue rfl hslot hdue hcalm htick

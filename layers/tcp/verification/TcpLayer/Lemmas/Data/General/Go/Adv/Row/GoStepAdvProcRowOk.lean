@@ -218,7 +218,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
       f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest →
+      f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -393,7 +393,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
     hest hrfin hgeometry hfin hverd hbytes
   -- The receive side of `slot_wf`, given the processed row's match.
-  obtain ⟨h_no_recv_fin, h_early_above, h_slot_wf⟩ :=
+  obtain ⟨h_no_recv_fin, h_early_above, h_settings, h_slot_wf⟩ :=
     go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
     hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry history hfin hverd hce_back hbytes hdata
     samp hsamp l' inc'
@@ -1146,6 +1146,10 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           (hwf.connected hft).window_storage env.next_lo hle (by omega) env.wnd_le
           (by rw [hx]; rfl) (by rw [hx]; rfl) env.peer_syn hrs1 (hkept hrfin) hsa hproto hagreed
           (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl) (by rw [rowEq]) (by rw [rowEq])
+      case ka_owed_rxs_due =>
+        rw [hinc']
+        exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact_x hes
+          (by rw [← hinc']; apply hfields <;> intro hcontra <;> cases hcontra)
       all_goals (apply hfields <;> intro hcontra <;> cases hcontra)
     rw [hid, hinc'] at hrest ⊢
     by_cases hmv : TcpLayerTopFrame.FinAckMove c.state c'.state = true
@@ -1326,7 +1330,10 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     slot_wf := by
       obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
       refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
-        by rw [k_utm]; exact o_utm, by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
+        by rw [k_utm]; exact o_utm,
+        by rw [h_settings]; exact hwf.keep_alive_intvl_ms_ok,
+        by rw [h_settings]; exact hwf.keep_alive_probes_ok,
+        by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
         fun hft' => ?_⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'

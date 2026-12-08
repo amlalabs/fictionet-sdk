@@ -588,7 +588,7 @@ theorem endpoint_snoc_user_or_abort_close
       · rw [getElem?_snoc_lt hilt] at hi
         rcases hAbortClose i ti hi with
           ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-          ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+          ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
         · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
         · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_snoc_lt (by omega)], hrec,
             by rw [htxs_eq]; exact ht1, by rw [hrxs_eq]; exact hr1⟩)
@@ -598,9 +598,11 @@ theorem endpoint_snoc_user_or_abort_close
             by rwa [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)]⟩)))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩))))
         · have hjl := TcpProtoSpec.lt_of_inResponse hji
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
             by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_snoc_lt (by omega)],
-            by rwa [take_snoc_le tr e (by omega)]⟩))))
+            by rwa [take_snoc_le tr e (by omega)]⟩)))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+            keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
       · have hieq : i = tr.length := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simp [tr'] at this; omega
         subst hieq

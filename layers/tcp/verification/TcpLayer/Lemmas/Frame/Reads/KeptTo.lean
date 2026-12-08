@@ -141,6 +141,8 @@ def Fld.rowReads : Fld → List Part
   | .kept_fin_backed => [.state, .recvEarly, .recvNext, .recvFin, .recvEdge, .recvColdFin]
   | .early_last_newest => [.state, .recvNext, .recvEarly, .recvColdLast]
   | .orphan_release => [.state, .sendFin, .orphaned, .settingsRead]
+  | .ka_owed_rxs_due =>
+    [.state, .keepAliveOwed, .sendMax, .sendUna, .probesUnanswered, .keepAliveMs, .now]
 
 section
 variable {Bf Rn : Type}
@@ -162,7 +164,7 @@ theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
 def Fld.rowFrameExplicit : Fld → Bool
   | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
   | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync
-  | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest | .orphan_release => true
+  | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest | .orphan_release | .ka_owed_rxs_due => true
   | _ => false
 
 end
@@ -490,6 +492,7 @@ def Fld.logReads : Fld → List Obs
   | .recv_early_bytes => [.rcv]
   | .early_last_newest => [.newest]
   | .orphan_release => [.pfx]
+  | .ka_owed_rxs_due => [.rxProc]
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
 the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1

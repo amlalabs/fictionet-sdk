@@ -470,7 +470,9 @@ theorem deferred_return_listen_branch
     simpa only [splitEq, endSplitEq] using built
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
-    (Nat.le_refl _) (fun _ => Nat.le_trans b21 hle) hready.idle
+    rfl (fun _ => Nat.le_trans b21 hle)
+        (fun off => ((oldNotBefore.idle_deadlines_exact at_ row hslot).2.2.1 off).1)
+        (fun on => ((oldNotBefore.idle_deadlines_exact at_ row hslot).2.2.2.1 on).1) hready.idle
   have hnames' : nm ∈ names (toHostLog (l ++ retListenEvs at_ row now fresh)) := by
     rw [toHostLog_append, hhost, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ hnm
@@ -527,7 +529,9 @@ theorem deferred_return_listen_branch
           (by change ready.now.val ≤ s.clock.val; rw [rr.now, hnow])
           (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)
           (fun h0 => by simp [raiseFlags, R, listenOf, listenRow] at h0)
-          hcold hlastN hmR)
+          hcold hlastN hmR
+          (congrArg (·.keep_alive_intvl_ms) rr.settings)
+          (congrArg (·.keep_alive_probes) rr.settings))
   have postReads := framed.2.1
   have postRows := framed.2.2.1
   have otherRecords := framed.2.2.2.2.2

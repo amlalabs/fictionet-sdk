@@ -50,13 +50,8 @@ completely:
 * **Section 1 (`synSent_unsent_quiet_ack_arriveObl`):** The provable slice of
   `synSentUnsent` — a quiet unsent `SYN-SENT` row (`row.send.max ≤ row.send.iss`)
   receiving a non-`<RST>` `<ACK>` when `OwesPrepare` holds.
-* **Section 2 (`takenArriveObl_of_arriveObl_of_queued_reset`,
-  `arrive_synSent_zeroMss_bare_taken`, `arrive_synSent_zeroMss_synAck_taken`):**
-  Zero-duplication Bridge A (`ArriveObl → TakenArriveObl` for arrivals that
-  deterministically queue a reset in the owed ring while preserving per-slot
-  `reset`), applied to both zero-MSS bare `<SYN>`
-  (`arrive_synSent_zeroMss_bare`) and zero-MSS `<SYN,ACK>`
-  (`arrive_synSent_zeroMss_synAck`).
+* **Zero MSS:** Both the bare SYN and SYN ACK cases use the consumed
+  arrivals from their selected-row proofs.
 * **Section 3 (`takenArriveObl_of_arriveObl_of_synSent_peerSyn`,
   `takenArriveObl_of_arriveObl_of_synSent_crossing`,
   `takenArriveObl_of_arriveObl_of_synSent_est`,
@@ -89,10 +84,8 @@ theorem arriveObl_of_takenArriveObl
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (ht : TakenArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
-  obtain ⟨s', es, harr, hrel, hat, hot⟩ := ht
-  exact ⟨.Done, s', harr, trivial,
-    Or.inl ⟨es, hrel, hat, hot, (fun hc => by cases hc), (fun _ hc => by cases hc)⟩⟩
+    ArriveObl mem laws config key s l h now b :=
+  ht.toArriveObl
 
 #print axioms arriveObl_of_takenArriveObl
 end TcpLayerTopHandshakeSynSentCompose

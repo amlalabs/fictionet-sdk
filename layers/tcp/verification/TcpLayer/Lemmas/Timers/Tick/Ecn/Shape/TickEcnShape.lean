@@ -69,6 +69,7 @@ structure TickEcnRelease {B E : Type} (row : conn.Conn B E) (now : U64) : Prop w
       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
   wake_due : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
   user_timeout_not_due : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val)
+  keep_alive_abort_not_due : ¬ TcpLayerTopTimersTickRow.KeepAliveAbortDue row now
   retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
   no_outstanding : ¬ row.send.una.val < row.send.max.val
   timer_held : row.ecn.timer_hold = true
@@ -81,6 +82,7 @@ theorem TickEcnRelease.with_now {B E : Type} {row : conn.Conn B E} {now : U64}
   { time_wait_not_due := release.time_wait_not_due
     wake_due := release.wake_due
     user_timeout_not_due := release.user_timeout_not_due
+    keep_alive_abort_not_due := release.keep_alive_abort_not_due
     retransmit_due := release.retransmit_due
     no_outstanding := release.no_outstanding
     timer_held := release.timer_held
@@ -234,7 +236,7 @@ theorem tick_ecn_shape_native_exact
     ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hw), htw, hbr.orphan_not_due⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
-    (fun _ => a2) hidle ⟨hut, hfar⟩
+    (fun _ => a2) hidle ⟨hut, hfar, hbr.keep_alive_abort_not_due⟩
   have hpair : (closed, rowI) = (false, rI') := ok_inj (hidl.symm.trans hI')
   have hcl0 : closed = false := (Prod.mk.inj hpair).1
   have hrI : rowI = rI' := (Prod.mk.inj hpair).2

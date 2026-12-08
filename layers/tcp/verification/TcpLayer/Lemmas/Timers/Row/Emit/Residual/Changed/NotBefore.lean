@@ -296,6 +296,7 @@ theorem changedNotBefore_after_emit
         intro hlt
         obtain ⟨hka_ne, howed, helig, hmu, hprog⟩ :=
           keepAliveDeadline_lt_far row' (hka_dl ▸ hlt) hka_pos
+            (fun _ => Or.inl (by rw [hcore.settings_eq]; exact hwf0.keep_alive_intvl_ms_ok.1))
         exact ⟨⟨fun h => by dsimp only [conn.Conn.keep_alive_at] at h; rw [h] at hlt; exact absurd hlt (Nat.lt_irrefl _),
           hka_ne, howed, helig, hmu⟩, hka_dl.symm ▸ hprog⟩
       have hut_arm : row'.incarnation.user_timeout_at.val < seq.FAR.val →
@@ -356,7 +357,14 @@ theorem changedNotBefore_after_emit
         change row.incarnation.send.una.val ≤ row.incarnation.send.max.val at h3
         omega
       obtain ⟨_, _, _, _, d5⟩ := hNB.idle_deadlines_exact at_ row hslot
-      obtain ⟨k1, k2, k3⟩ := d5 hcO hmax
+      obtain ⟨k1, k3⟩ := d5 hcO hmax
+      have hpu : row'.incarnation.probes_unanswered = row.incarnation.probes_unanswered := by
+        rw [hpost.probes_unanswered_eq]
+        cases hi : row.incarnation.idle
+        · rfl
+        · dsimp only
+          rw [ite_eq_right (fun h => hnka ⟨hi, h⟩)]
+      have hlh : row'.incarnation.last_heard = row.incarnation.last_heard := hcore.last_heard_eq
       have hms : row'.keep_alive_ms = row.keep_alive_ms := by
         change row'.settings.keep_alive_ms = row.settings.keep_alive_ms
         rw [hcore.settings_eq]
@@ -364,12 +372,13 @@ theorem changedNotBefore_after_emit
         change row'.incarnation.rtt.rto = row.incarnation.rtt.rto
         rw [hcore.rtt_eq]
       have hnow' : row'.now = row.now := hcore.now_eq
-      change row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val ≤ row'.now.val ∧
-        row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val < seq.FAR.val ∧
+      change (row'.incarnation.probes_unanswered.val = 0 →
+          row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val ≤ row'.now.val ∧
+          row'.incarnation.keep_alive_from.val + row'.keep_alive_ms.val < seq.FAR.val) ∧
         (row'.incarnation.last_keep_alive ≠ seq.FAR →
           row'.incarnation.last_keep_alive.val + row'.rtt.rto.val ≤ row'.now.val)
-      rw [hkaf, hms, hrtt, hnow', hlka]
-      exact ⟨k1, k2, k3⟩
+      rw [hpu, hkaf, hms, hrtt, hnow', hlka]
+      exact ⟨k1, k3⟩
     dsimp only [conn.Conn.timers, conn.Conn.keep_alive_at, conn.Conn.user_timeout_at,
       conn.Conn.keep_alive_ms, conn.Conn.keep_alive_owed, conn.Conn.idle]
     cases hi : row.incarnation.idle with

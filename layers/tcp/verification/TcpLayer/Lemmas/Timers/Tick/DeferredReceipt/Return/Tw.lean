@@ -504,7 +504,9 @@ theorem deferred_return_tw_branch
     (fun h0 => by cases h0) htcb hokE hokN hre
   have hmI := TcpLayerTopTimersTickCalmIdle.rmi_idle_kept
     (TcpLayerTopTimersTickRfc.rmi_owes_true (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
-    (Nat.le_refl _) (fun _ => Nat.le_trans b21 hle) hready.idle
+    rfl (fun _ => Nat.le_trans b21 hle)
+    (fun hoff => ((oldNotBefore.idle_deadlines_exact at_ row hslot).2.2.1 hoff).1)
+    (fun hon => ((oldNotBefore.idle_deadlines_exact at_ row hslot).2.2.2.1 hon).1) hready.idle
   have hI : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ rowI :=
     TcpLayerTopTimersTickCalmIdle.slotInv_idle_kept
       (TcpLayerTopTimersTickCalmIdle.slotInv_owes_true

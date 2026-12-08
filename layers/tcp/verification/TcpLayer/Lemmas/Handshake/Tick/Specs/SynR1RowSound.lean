@@ -526,7 +526,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           let s1 ← alive.Conn.arm_idle bR bM eR eM armed
           let b1 ← seq.reached s1.incarnation.keep_alive_at now
           if b1 then do
-            let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
+            let s2 ← alive.Conn.owe_keep_alive bR bM eR eM s1 now
             alive.Conn.arm_idle bR bM eR eM s2
           else ok s1
         else ok armed) = ok finish

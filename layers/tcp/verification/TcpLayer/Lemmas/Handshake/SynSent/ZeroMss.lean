@@ -336,7 +336,7 @@ leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 `hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
 the row has no Timestamps in use. -/
-theorem arrive_synSent_zeroMss_bare
+theorem arrive_synSent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -354,8 +354,8 @@ theorem arrive_synSent_zeroMss_bare
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
-    ArriveObl mem laws config key s l h now b := by
-  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now b := by
+  refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
@@ -692,6 +692,27 @@ theorem arrive_synSent_zeroMss_bare
 
 #print axioms reset_for_noAck_spec
 #print axioms owedItem_rstTx_noAck
+theorem arrive_synSent_zeroMss_bare
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
+    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+      row.timers.wake < seq.FAR))
+    (hpath : 12 < row.send_cold.path_mss.val)
+    (controls : ∀ {proto dg src dst net bytes decoded},
+      b = .Upward (.Transport proto dg) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
+      network_of src dst = ok (some net) →
+      fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
+      SynSentZeroBareGuard laws s row decoded)
+    (stampsOff : row.agreed.stamps = .Off) :
+    ArriveObl mem laws config key s l h now b :=
+  (arrive_synSent_zeroMss_bare_taken rel target state sent quiet hpath controls stampsOff).toArriveObl
+
 #print axioms arrive_synSent_zeroMss_bare
 
 end TcpLayerTopHandshakeSynSentZeroMss

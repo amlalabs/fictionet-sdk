@@ -51,33 +51,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveDueKeep
 
-section tick
-
-open TcpLayerTopTimersTickRow
-
-variable {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-private local instance : DecidableEq conn.State := fun a b => by
-  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
-
-/-- The keep-alive deadline only moves later when the RTO grows and the
-fields it reads otherwise stay. -/
-private theorem keepAliveDeadline_mono {r r' : conn.Conn B E}
-    (h1 : r'.keep_alive_ms = r.keep_alive_ms) (h2 : r'.state = r.state)
-    (h3 : r'.keep_alive_owed = r.keep_alive_owed) (h4 : r'.send.max = r.send.max)
-    (h5 : r'.send.una = r.send.una) (h6 : r'.keep_alive_from = r.keep_alive_from)
-    (h7 : r'.probes_unanswered = r.probes_unanswered) (h8 : r.rtt.rto.val ≤ r'.rtt.rto.val)
-    (h9 : r'.last_keep_alive = r.last_keep_alive) :
-    keepAliveDeadline r ≤ keepAliveDeadline r' := by
-  unfold keepAliveDeadline
-  rw [h1, h2, h3, h4, h5, h6, h7, h9]
-  dsimp only
-  split_ifs <;> omega
-
-end tick
-
 section arm
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}

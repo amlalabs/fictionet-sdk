@@ -188,3 +188,34 @@ structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
 
 end TcpLayerTopAssembly
+
+namespace TcpLayerTopHandshakeSynSentDue
+
+open TcpLayerTopAssembly
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The taken (`Or.inl`) branch of `ArriveObl` for a `.Done` arrival: the
+segment is accepted into the host history (`.below b`) rather than left offered. -/
+def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
+    (now : U64) (b : Bl) : Prop :=
+  let m := tcpTakes mem
+  let r := tcpHostForm config.receive_bytes key
+  ∃ s' es, m.arrive s now b = ok (.Done, s') ∧
+    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
+    r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
+
+theorem TakenArriveObl.toArriveObl
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl}
+    (taken : TakenArriveObl mem laws config key s l h now b) :
+    ArriveObl mem laws config key s l h now b := by
+  obtain ⟨after, es, arrive, rel, atTime, onTime⟩ := taken
+  exact ⟨.Done, after, arrive, trivial,
+    Or.inl ⟨es, rel, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+
+end TcpLayerTopHandshakeSynSentDue

@@ -243,6 +243,23 @@ private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
         rowRepairHistory, keptPeerFin, hs, textStart, rowPhase, OfferOpens] using h
 
+theorem kaOwedRxsDue_of_row_frame {lwB : PoolProofs.Lawful bR bM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}
+    {row next : conn.Conn Bf Rn} {inc : Inc Msg}
+    (old : Fld.ka_owed_rxs_due.holds lwB lwE l nm row inc)
+    (four : HasFourTuple next.state → HasFourTuple row.state)
+    (parts : ∀ p ∈ Fld.ka_owed_rxs_due.rowReads, p ≠ .state → p.Same row next) :
+    Fld.ka_owed_rxs_due.holds lwB lwE l nm next inc := by
+  have owed : next.keep_alive_owed = row.keep_alive_owed := parts .keepAliveOwed (by decide) (by decide)
+  have maxEq : next.send.max = row.send.max := parts .sendMax (by decide) (by decide)
+  have una : next.send.una = row.send.una := parts .sendUna (by decide) (by decide)
+  have probes : next.probes_unanswered = row.probes_unanswered := parts .probesUnanswered (by decide) (by decide)
+  have interval : next.keep_alive_ms = row.keep_alive_ms := parts .keepAliveMs (by decide) (by decide)
+  dsimp only [Fld.holds] at old ⊢
+  rw [owed, maxEq, una, probes, interval]
+  intro live owes flight unanswered rx member
+  exact (old (four live) owes flight unanswered rx member).trans (parts .now (by decide) (by decide))
+
 theorem orphanRelease_of_row_frame {B E : Type}
     {row next : conn.Conn B E} {tr : List (Entry Msg)}
     (old : HasFourTuple row.state → row.state ≠ .TimeWait → row.send.fin ≠ .None →
@@ -344,6 +361,9 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     dsimp only [Fld.holds, EarlyLastNewest] at h ⊢
     rw [e1, e2, e3, e4]
     exact h
+  case ka_owed_rxs_due =>
+    exact kaOwedRxsDue_of_row_frame h (fun live => (hs .state (by decide)) ▸ live)
+      (fun part read _ => hs part read)
   case ack_allowance_sync => exact ackAllowance_row_frame hs h
   case ack_owed_read => exact ackOwedRead_row_frame hs h
   case ecn_sync => exact ecnSync_row_frame hs h

@@ -698,7 +698,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       · rw [getElem?_append2_lt hilt] at hi
         rcases hAbortClose i ti hi with
           ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-          ⟨j, hji, tj, ie', hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+          ⟨j, hji, tj, ie', hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
         · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_append2_lt (by omega)]⟩
         · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_append2_lt (by omega)], hrec,
             by rw [htxs_eq]; exact ht1, by rw [hrxs_eq]; exact hr1⟩)
@@ -708,9 +708,11 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
             by rwa [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)]⟩)))
         · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_append2_lt (by omega)]⟩))))
         · have hjl := TcpProtoSpec.lt_of_inResponse hji
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
             by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_append2_lt (by omega)],
-            by rwa [take_append2_le tr e1 e2 (by omega)]⟩))))
+            by rwa [take_append2_le tr e1 e2 (by omega)]⟩)))))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+            keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
       · have hlen : i < tr.length + 2 := by
           have := (List.getElem?_eq_some_iff.mp hi).1; simpa [tr'] using this
         by_cases h1 : i = tr.length

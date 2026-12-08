@@ -133,39 +133,6 @@ private theorem userTimeoutAt_val_eq_utDeadline {B E : Type} (row : conn.Conn B 
               simp only [hka_b, Bool.false_eq_true, ↓reduceIte]
               rw [ite_eq_right hka]
 
-private theorem keepAliveAt_val_eq_kaDeadline {B E : Type} (row : conn.Conn B E) :
-    (TcpEffect.keepAliveAt row).val = kaDeadline row := by
-  have hfu : U64.max = seq.FAR.val := by
-    rw [seq.FAR_val]; simp [U64.max, UScalar.max, U64.numBits]
-  unfold TcpEffect.keepAliveAt TcpEffect.keepAliveDue kaDeadline
-  cases hko : row.incarnation.keep_alive_owed with
-  | Owed => simp [hko]
-  | No =>
-    simp only [hko, TcpEffect.eligibleFlag, Bool.false_eq_true, reduceCtorEq, or_false]
-    cases hst : row.incarnation.state <;>
-      simp only [hst, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false,
-        Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, not_false_eq_true,
-        not_true_eq_false, decide_true, decide_false, false_or, true_or, or_true, or_false,
-        eq_self_iff_true, ↓reduceIte]
-    all_goals
-      by_cases h1 : row.settings.keep_alive_ms = seq.FAR
-      · simp [h1]
-      · by_cases h3 : row.incarnation.send.max = row.incarnation.send.una
-        · simp only [h1, h3, decide_false, bne_self_eq_false, Bool.false_or, Bool.false_eq_true,
-            eq_self_iff_true, ne_eq, not_true_eq_false, false_or, ↓reduceIte]
-          by_cases hp : 0 < row.incarnation.probes_unanswered.val
-          · have hpgt : row.incarnation.probes_unanswered > 0#u8 :=
-              (UScalar.lt_equiv _ _).mpr hp
-            by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
-              simp only [hp, hpgt, hl, eq_self_iff_true, ↓reduceIte, sat_add_val,
-                TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
-          · have hpngt : ¬ (row.incarnation.probes_unanswered > 0#u8) := by
-              intro h; exact hp ((UScalar.lt_equiv _ _).mp h)
-            by_cases hl : row.incarnation.last_keep_alive = seq.FAR <;>
-              simp only [hp, hpngt, hl, Bool.false_eq_true, eq_self_iff_true, ↓reduceIte,
-                sat_add_val, TcpEffect.greater_val, TcpEffect.rtoMs_val, hfu]
-        · simp [h1, h3]
-
 private theorem user_timeout_deadline_val {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -203,9 +170,9 @@ theorem arm_idle_spec_with_far {B E : Type}
   rw [TcpEffect.arm_idle_eq] at h
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    keepAliveAt_val_eq_kaDeadline row, userTimeoutAt_val_eq_utDeadline row, ?_, rfl, rfl⟩
+    TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, userTimeoutAt_val_eq_utDeadline row, ?_, rfl, rfl⟩
   dsimp only [TcpEffect.armed, TcpEffect.idleAt]
-  rw [TcpEffect.lesser_val, keepAliveAt_val_eq_kaDeadline row, userTimeoutAt_val_eq_utDeadline row]
+  rw [TcpEffect.lesser_val, TcpLayerTopTimersTickRow.keepAliveAt_val_eq row, userTimeoutAt_val_eq_utDeadline row]
 
 /-- The rearm of `backoff_waiting_first` with the keep-alive owed exactly when its deadline,
 with nothing owed, is reached: the idle timer stays past a clock it was past, and is reached
@@ -255,7 +222,7 @@ theorem waiting_idle_rearm_owed {B E : Type}
     cases ko with
     | Owed =>
       left
-      unfold kaDeadline
+      unfold kaDeadline keepAliveDeadline
       simp
     | No =>
       right

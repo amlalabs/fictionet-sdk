@@ -77,8 +77,8 @@ def ClosingDeferredDue {B E : Type} (row : conn.Conn B E) (eff : U64) : Prop :=
 `Tcp.tick_row_for_take`) closes a `CLOSING` or `LAST-ACK` row at `eff`. -/
 def ClosingTickCloses {B E : Type} (row : conn.Conn B E) (eff : U64) : Prop :=
   (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∧
-  (((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row eff) ∨
+  ((((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+      idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff) ∨
    (TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff ∧
       (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) ∧
       row.send.una.val < row.send.max.val ∧ R2Hit row eff) ∨
@@ -121,11 +121,11 @@ theorem idle_close_control_guard
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64}
     (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
-    (idle : (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row eff) :
+    (idle : ((row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+      idleUtAtFar row eff) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff) :
     row.send.una.val < row.send.max.val ∨
-      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR) := by
-  rcases idle with ⟨_, hlt⟩ | hfar
+      ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR) := by
+  rcases idle with (⟨_, hlt⟩ | hfar) | hka
   · obtain ⟨_, _, _, notBefore, _⟩ := rel.witness
     have hne : row.user_timeout_at ≠ seq.FAR := fun he => by
       rw [he] at hlt
@@ -133,8 +133,16 @@ theorem idle_close_control_guard
     obtain ⟨hut_ms, _, hflight_or_ka⟩ := notBefore.user_timeout_valid i row slot hne
     rcases hflight_or_ka with hmax | ⟨hka_ms, _⟩
     · exact .inl hmax
-    · exact .inr ⟨hut_ms, hka_ms⟩
+    · exact .inr ⟨.inl hut_ms, hka_ms⟩
   · exact .inl hfar.2.2.2.2.2.1
+  · obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
+    obtain ⟨e1, _, e3, e4, -⟩ := notBefore.idle_deadlines_exact i row slot
+    have hms := (TcpLayerTopTimersTickRow.keepAliveAbortRow_info row eff hka
+      ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩).2.2.2.2.2.1
+    have hprobes_min := (rows.slot_wf i row slot).keep_alive_probes_ok.1
+    have hprobes := hka.2.2.2
+    change row.settings.keep_alive_probes.val ≤ row.probes_unanswered.val at hprobes
+    exact .inr ⟨.inr (Nat.le_trans hprobes_min hprobes), hms⟩
 
 /-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
 on the pre-arrival log whenever the row's current incarnation has an RTO
@@ -154,7 +162,8 @@ theorem closing_due_controlOnly_of_log
       ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
         (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
-        ((userTimeoutNow (entries inc.log)).isSome = true ∧
+        (((userTimeoutNow (entries inc.log)).isSome = true ∨
+          2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log))) ∧
          (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -228,7 +237,8 @@ theorem closing_due_controlOnly_of_log
         (parseHeader input.bytes).flags.ack = true) ∨
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
        (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
-       ((userTimeoutNow (entries inc.log)).isSome = true ∧
+       (((userTimeoutNow (entries inc.log)).isSome = true ∨
+         2 ≤ keepAlivesUnanswered inc.agreed (proj (entries inc.log))) ∧
         (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true) ∨
        (finWait2 inc.agreed (proj (entries inc.log)) = true ∧
         ∃ t, Entry.user t .release ∈ entries inc.log)) := by
@@ -254,7 +264,7 @@ theorem closing_due_controlOnly
     (rel : TcpTopRel mem laws config key s l h)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (guard : row.send.una.val < row.send.max.val ∨
-      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR))
+      ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -282,13 +292,17 @@ theorem closing_due_controlOnly
       if row.send.una.val < row.send.max.val then some (UInt32.ofNat row.send.una.val) else none at heo
     rw [ite_eq_left hlt] at heo
     exact .inl (by unfold earliestRtoPosition; rw [heo]; rfl)
-  · have hut_some : (userTimeoutNow (entries inc0.log)).isSome = true := by
-      rw [matched0.settings_sync.2.2.2.1, ite_eq_right hut]
-      rfl
+  · have hut_or_ka : (userTimeoutNow (entries inc0.log)).isSome = true ∨
+        2 ≤ keepAlivesUnanswered inc0.agreed (proj (entries inc0.log)) := by
+      rcases hut with hut | hprobes
+      · exact .inl (by rw [matched0.settings_sync.2.2.2.1, ite_eq_right hut]; rfl)
+      · have hcounts := (matched0.alive_sync four).1
+        change row.probes_unanswered.val ≤ keepAlivesUnanswered inc0.agreed inc0.proto at hcounts
+        exact .inr (Nat.le_trans hprobes hcounts)
     have hka_true : (keepAliveNow tcpEndpointConfig (entries inc0.log)).1 = true := by
       rw [matched0.settings_sync.2.2.2.2.1]
       exact bne_iff_ne.mpr hka
-    exact .inr ⟨hut_some, hka_true⟩
+    exact .inr ⟨hut_or_ka, hka_true⟩
 
 private theorem ite_incarnation_state {Bf Rn : Type} {P : Prop} {inst : Decidable P}
     {a b : conn.Conn Bf Rn} {s : conn.State}
@@ -398,10 +412,14 @@ theorem closing_tick_closes_iff
     refine ⟨wake, ?_⟩
     by_cases idle : (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
         idleUtAtFar row eff
-    · exact .inl idle
+    · exact .inl (.inl idle)
     · right
       have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
-        ⟨fun x => idle (.inl x), fun x => idle (.inr x)⟩
+        ⟨fun x => idle (.inl x), fun x => idle (.inr x),
+         TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
+           (fun hel => by
+             rcases state with hs | hs <;>
+               (change row.incarnation.state = _ at hs; rcases hel with e | e | e <;> rw [hs] at e <;> cases e)) p10⟩
       obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, noOrphan⟩
       obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -414,9 +432,10 @@ theorem closing_tick_closes_iff
         · rfl
         · exfalso
           obtain ⟨hreach, _⟩ := hct' hc
-          rcases hreach with ⟨_, hle, hlt, _⟩ | hfar
-          · exact noIdle.1 ⟨hle, hlt⟩
-          · exact noIdle.2 hfar
+          rcases hreach with ⟨hru | hfar, _⟩ | ⟨hka, _⟩
+          · exact noIdle.1 ⟨hru.2.1, hru.2.2.1⟩
+          · exact noIdle.2.1 hfar
+          · exact noIdle.2.2 hka
       obtain ⟨_, hshape⟩ := hcf' hcf0
       obtain ⟨_, _, _, _, _, -, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
       obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0
@@ -509,7 +528,7 @@ theorem closing_tick_closes_iff
             omega
           have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
             { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-              retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
+              keep_alive_abort_not_due := noIdle.2.2, retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
           exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
       · rw [ite_eq_right hold] at hrow2_spec
         have hr2I : R2Hit rowI eff := by
@@ -559,15 +578,19 @@ theorem closing_tick_closes_iff
     · have hc1 : closedIdle = true := by
         cases hc : closedIdle
         · exfalso
-          obtain ⟨⟨hn1, hn2⟩, _⟩ := hcf' hc
-          exact idle.elim hn1 hn2
+          obtain ⟨⟨hn1, hn2, hn3⟩, _⟩ := hcf' hc
+          exact idle.elim (fun h => h.elim hn1 hn2) hn3
         · rfl
       rw [hct hc1]
       obtain ⟨_, _, _, hrowI⟩ := hct' hc1
       rw [hrowI]
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
         r2Branch.elim (fun h0 => h0.1) (fun h0 => h0.1.elim (fun d => d.idle_kept)
-          (fun d => ⟨d.1.1.user_timeout_not_due, fun hfar => d.1.1.no_outstanding hfar.2.2.2.2.2.1⟩))
+          (fun d => ⟨d.1.1.user_timeout_not_due, fun hfar => d.1.1.no_outstanding hfar.2.2.2.2.2.1,
+          TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
+            (fun hel => by
+              rcases state with hs | hs <;> rcases hel with e | e | e <;>
+                change row.incarnation.state = _ at hs <;> rw [hs] at e <;> cases e) p10⟩))
       have retransmit : row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val :=
         r2Branch.elim (fun h0 => h0.2.1) (fun h0 => h0.1.elim (fun d => d.retransmit_due) (fun d => d.1.1.retransmit_due))
       have hr2 : R2Hit row eff :=
@@ -577,9 +600,10 @@ theorem closing_tick_closes_iff
         · rfl
         · exfalso
           obtain ⟨hreach, _⟩ := hct' hc
-          rcases hreach with ⟨_, hle, hlt, _⟩ | hfar
-          · exact noIdle.1 ⟨hle, hlt⟩
-          · exact noIdle.2 hfar
+          rcases hreach with ⟨hru | hfar, _⟩ | ⟨hka, _⟩
+          · exact noIdle.1 ⟨hru.2.1, hru.2.2.1⟩
+          · exact noIdle.2.1 hfar
+          · exact noIdle.2.2 hka
       obtain ⟨_, hshape⟩ := hcf' hcf0
       obtain ⟨_, _, _, _, _, -, hIeq⟩ := TcpLayerTopTimersTickCloseR2Row.idle_kept_shape hshape
       obtain ⟨row2, hrow2_spec, _, _, _, _, _, _, _, hrow'⟩ := hcf hcf0

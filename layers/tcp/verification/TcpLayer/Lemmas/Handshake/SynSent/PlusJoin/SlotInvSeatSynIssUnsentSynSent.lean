@@ -462,7 +462,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
   · refine ⟨h.pre_sync_clean.1, h.pre_sync_clean.2.1, fun hss => ?_⟩
     obtain ⟨p1, p2, _, p4, p5⟩ := h.pre_sync_clean.2.2 hss
     exact ⟨p1, p2, Nat.le_succ _, p4, p5⟩
-  · obtain ⟨h1, h2, h3, h4, h5, h6, _, h8, h9, h10, h11, h12, h13, _, _, bounds⟩ := h.slot_wf
+  · have bounds := h.slot_wf.connected
     refine { h.slot_wf with
         sack_board := hSack
         closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim

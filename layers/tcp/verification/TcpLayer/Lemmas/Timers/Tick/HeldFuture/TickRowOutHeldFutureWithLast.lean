@@ -232,7 +232,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
-      hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 g5
+      hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
       rfl noWireClose noWireClose_nrc
@@ -240,7 +240,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rw [hnow]; rfl)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (by intro e he; obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩))
       timeList
-      (by intro st e he; obtain rfl := List.mem_singleton.mp he; rfl)
+      (by intro _ st e he; obtain rfl := List.mem_singleton.mp he; rfl)
       (fun prs hprs hnd hmem => by
         refine ⟨prs, ?_, hnd, ?_⟩
         · unfold pendingReports at hprs ⊢
@@ -276,7 +276,9 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           rmi_idle_kept
             (TcpLayerTopTimersTickRfc.rmi_owes_true
               (TcpLayerTopTimersTickRfc.rmi_now_bump (TcpLayerTopTimersTickRfc.rmi_now_bump hrm0 hle) hle0))
-            (Nat.le_refl _) (fun _ => Nat.le_trans lastClock (Nat.le_trans hle hle0)) hk
+            rfl (fun _ => Nat.le_trans lastClock (Nat.le_trans hle hle0))
+            (fun off => (hold.idle_deadlines_exact.2.2.1 off).1)
+            (fun on => (hold.idle_deadlines_exact.2.2.2.1 on).1) hk
         have hunaI : rowI.send.una = rowI.send.max := by
           rw [keptIdleFields.send]
           exact UScalar.eq_of_val_eq (Nat.le_antisymm (le_trans unaLE nextLE)

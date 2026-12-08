@@ -131,7 +131,10 @@ theorem tcpTopRel_of_obsEq_with_records
       case row_ecn_hold_clock => xfer hclk.row_ecn_hold_clock
       case row_fresh_isn => xfer hclk.row_fresh_isn
   have nextQueue : HostQueueInv mem laws a l :=
-      { owed_match := by xfer hq.owed_match
+      { owed_match := by
+          have owed := hq.owed_match
+          unfold HostOwedMatch at owed ⊢
+          xfer owed
         deferred_rows_sync := by xfer hq.deferred_rows_sync
         deferred_row_logged := by xfer hq.deferred_row_logged
         deferred_tw_live := by xfer hq.deferred_tw_live

@@ -133,9 +133,16 @@ theorem finish_timeWait_full_reset_queue
         change row.incarnation.tw_at_far = false at flag
         rw [flag] at atFar
         cases atFar.2)
+  have startSlotInv := TcpLayerTopTimersTickSlot.slotInv_of_invs
+    startRel.clock_inv startRel.host_queue startRows startNb startDue startSlot
+  have notKaAbort : ¬ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff := by
+    obtain ⟨e1, _, e3, e4, -⟩ := startSlotInv.idle_deadlines_exact
+    exact TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
+      (fun h => by rcases h with h | h | h <;> exact conn.State.noConfusion (state.symm.trans h))
+      ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
   have calm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if eff > row.now then eff else row.now } eff := by
-    refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, ?_⟩,
+    refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, notKaAbort, ?_⟩,
       TcpEffect.not_fin_wait_2_due_of_state (by change row.state ≠ .FinWait2; rw [state]; exact conn.State.noConfusion)⟩
     · exact fun due => notIdle ⟨due.2, due.1⟩
     · intro due

@@ -516,7 +516,7 @@ theorem rowEmitStepResidual_of_minimal
   have hack_allow : bareAck inc.agreed inc.proto seg = true →
       windowUpdate inc.agreed inc.proto seg = false → 0 < (ackAllowance inc.agreed inc.proto).1 := by
     have hwfA := hRows.slot_wf at_ row hslot
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ftA⟩ := id hwfA
+    have w_ftA := hwfA.connected
     obtain ⟨_, _, a_una_nxt, _⟩ := w_ftA hft
     obtain ⟨_, _, _, _, _, _, _, _, _, a_shift, _, _, a_next_edge, a_kept, _, a_edge_lt, _⟩ := w_ftA hft
     have hrsync := hRows.receive_shift_sync at_ row hslot hft
@@ -532,7 +532,7 @@ theorem rowEmitStepResidual_of_minimal
       windowUpdate inc.agreed inc.proto seg = true →
       (ackAllowance inc.agreed inc.proto).1 = 0 → ReadSinceAck (entries inc.log) := by
     have hwfA := hRows.slot_wf at_ row hslot
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, w_ftA⟩ := id hwfA
+    have w_ftA := hwfA.connected
     obtain ⟨_, _, a_una_nxt, _⟩ := w_ftA hft
     exact hwu_of_emit hrm0 ready hspan hwr hencs hff hplanF.2 hseq hdlen hsyn hfin
       a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hvu0.2.2.2.2.2.2.2.2.2.2
@@ -559,7 +559,8 @@ theorem rowEmitStepResidual_of_minimal
       (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log) ++ [.sent tx])
     rw [← TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvalid_sent
   have hwf0 := hRows.slot_wf at_ row hslot
-  obtain ⟨_, _, _, _, _, _, w_sack, _, _, _, _, _, _, _, _, w_ft0⟩ := id hwf0
+  have w_sack := hwf0.sack_board
+  have w_ft0 := hwf0.connected
   obtain ⟨_, f_iss_una, f_una_nxt, f_nxt_max, _, f_max_span, f_wnd, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, f_fin_slot, _⟩ := w_ft0 hft
   have hfin_lt_max : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
@@ -913,27 +914,32 @@ theorem rowEmitStepResidual_of_minimal
       | Off =>
         have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := (hoff hi).2.2
         rw [hno] at hown; cases hown
-    obtain ⟨d1, d2, d3⟩ := hdue hown hmu
+    obtain ⟨d1, d3⟩ := hdue hown hmu
     obtain ⟨_, _, _, _, s5, s6, _⟩ := hrm0.settings_sync
     obtain ⟨_, hal2, _, hal4⟩ := hrm0.alive_sync hft
-    obtain ⟨_, hkf_rx, hkf_t⟩ := hal2 hon
+    obtain ⟨hlh_rx, hkf_rx, hkf_t⟩ := hal2 hon
     have hnow_v : row.now.val = s'.clock.val := by rw [hnow]
     refine ⟨?_, ?_, ?_⟩
     · rw [s5]; exact bne_iff_ne.mpr hms
     · intro r hr
       have hmem := List.mem_of_getLast? hr
-      rw [s6 hms]
-      have := hkf_rx r hmem
-      omega
+      rw [s6 hms, ← hnow_v]
+      by_cases hpu : row.incarnation.probes_unanswered.val = 0
+      · have := (d1 hpu).1
+        have := hkf_rx r hmem
+        omega
+      · have hpos : 0 < row.probes_unanswered.val := Nat.pos_of_ne_zero hpu
+        exact hrm0.ka_owed_rxs_due hft hown hmu hpos r hmem
     · intro tk htk
       have hlk := hal4 hntw tk htk
       have hrto_r : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
           (row.incarnation.rtt.rto.val : Rat) := (hrm0.rto_sync hft).1
       by_cases hfar : row.last_keep_alive = seq.FAR
       · exfalso
-        have := hkf_t tk htk
+        have before := (hkf_t tk htk).trans (w_ft0 hft).keep_alive_from
         rw [hfar] at hlk
-        omega
+        rw [← hlk, hnow_v] at before
+        exact (Nat.not_lt_of_ge before) hclkInv.clock_lt_far
       · have h3 := d3 hfar
         have h4 : ((row.last_keep_alive.val : Nat) : Rat) + (row.incarnation.rtt.rto.val : Rat) ≤
             (s'.clock.val : Rat) := by

@@ -117,8 +117,9 @@ theorem kad_far (d : conn.Conn B E) (hd : d.state = .SynReceived) :
 
 theorem kav_far (c : conn.Conn B E) (h1 : c.keep_alive_owed = .No) (h2 : c.state = .SynSent) :
     TcpLayerTopCloseArriveSpec.keepAliveVal c = seq.FAR := by
-  unfold TcpLayerTopCloseArriveSpec.keepAliveVal
-  simp [h1, h2]
+  simp [TcpLayerTopCloseArriveSpec.keepAliveVal, TcpEffect.keepAliveAt, TcpEffect.keepAliveDue,
+    TcpEffect.eligibleFlag, show c.incarnation.keep_alive_owed = .No from h1,
+    show c.incarnation.state = .SynSent from h2]
 
 end
 

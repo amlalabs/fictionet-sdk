@@ -53,6 +53,7 @@ def swapCallsEv {M : Type} (a b : Nat) : CallsEv M → CallsEv M
   | .listenOwe t nm arr r bs => .listenOwe t (swapId a b nm) arr r bs
   | .connRstOwe t nm p x m tx more => .connRstOwe t (swapId a b nm) p x m tx more
   | .abortOwe t nm p tx more => .abortOwe t (swapId a b nm) p tx more
+  | .keepAliveAbortOwe t nm p tx more => .keepAliveAbortOwe t (swapId a b nm) p tx more
   | .flushAbort t nm => .flushAbort t (swapId a b nm)
   | .unsentSeg nm p tx more why => .unsentSeg (swapId a b nm) p tx more why
   | .deferred t nm => .deferred t (swapId a b nm)
@@ -302,6 +303,7 @@ theorem swapCallsEv_own {Secret M : Type}
     simp only [HostCalls.form, CallsEv.below, CallsEv.above, List.map_eq_nil_iff] at hb ha
     exact ⟨by simp [HostCalls.form, swapCallsEv, CallsEv.below, swapHostEv_below_nil a b hb],
            by simp [HostCalls.form, swapCallsEv, CallsEv.above, swapHostEv_above_nil a b ha]⟩
+  | keepAliveAbortOwe _ _ _ _ _
   | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
   | deferred _ _ | queueReport _ _ _ | negativeAdvice _ _ _ | pullReport _ _ _ => exact ⟨rfl, rfl⟩
   | closedOwe _ _ _ _ => cases hb
@@ -393,6 +395,13 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
     | negativeAdvice nm pair tr =>
       simp only [toHostLog, List.mem_cons] at hb
       rcases hb with rfl | hr
+      · exact ⟨rfl, rfl⟩
+      · exact ih hrest_own hr
+    | keepAliveAbortOwe t nm pair tx more =>
+      simp only [toHostLog, List.mem_cons] at hb
+      rcases hb with rfl | rfl | rfl | hr
+      · exact ⟨rfl, rfl⟩
+      · exact ⟨rfl, rfl⟩
       · exact ⟨rfl, rfl⟩
       · exact ih hrest_own hr
     | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _

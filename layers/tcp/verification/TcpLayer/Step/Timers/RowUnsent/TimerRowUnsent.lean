@@ -124,9 +124,7 @@ theorem timerRowUnsent_of_cond
     hunsent, hsent, hcore, hslot', hcursor, hrow'_eq, hclk'', hs_other, hs_cnt,
     hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key, hs_gen⟩ :=
     unsent_row_written now hd at_ hRel hprep hsel hRel' f
-  have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft0⟩ := hRows'.slot_wf at_ row hslot
-  obtain ⟨inc, hgl, hmatch0, _⟩ :=
-    (hft0 hready.live).matched
+  obtain ⟨inc, hgl, hmatch0, _⟩ := ((hRows'.slot_wf at_ row hslot).connected hready.live).matched
   have hne_cs : cs (slotRecordId at_ row) ≠ [] := fun h0 => by rw [h0] at hgl; cases hgl
   obtain ⟨init, last, hsplit⟩ := (List.eq_nil_or_concat (cs (slotRecordId at_ row))).resolve_left hne_cs
   rw [List.concat_eq_append] at hsplit

@@ -81,7 +81,7 @@ theorem idle_kept_cases (R X : conn.Conn B E) (now : U64)
       X.incarnation.state = R.incarnation.state ∧ KaQuiet X now ∧
       ¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) ∧
       ¬ idleUtAtFar X now ∧ TcpEffect.isFinWait2Due X now = TcpEffect.isFinWait2Due R now) := by
-  obtain ⟨hkept, hut0, hfar0⟩ :=
+  obtain ⟨hkept, hut0, hfar0, hka0⟩ :=
     TcpLayerTopTimersTickCalmIdle.idle_due_kept bR bM eR eM R X now hiss hidle_exact hidle
   by_cases hka : R.keep_alive_at.val ≤ now.val ∧ R.keep_alive_at.val < seq.FAR.val
   · right
@@ -97,6 +97,7 @@ theorem idle_kept_cases (R X : conn.Conn B E) (now : U64)
     obtain ⟨hst, hmax⟩ := keepAlive_eligible R hlt
     obtain ⟨ackOwed, ackAt, ka, ut, it, wt, hrun, hka1, hut1, hit1, -⟩ :=
       idle_due_ka_owed bR bM eR eM R now hiss hidle_exact hka (fun h => h.elim hut0 hfar0) hst hmax
+        (fun hc => hka0 ⟨hka.1, hka.2, hc.1, hc.2⟩)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hidle.symm.trans hrun))
     have hkaF : ka.val = seq.FAR.val := hka1.trans (keepAliveDeadline_owed R)
     have hutR : ut.val = R.user_timeout_at.val := hut1.trans (hidle_exact.2.2 hon).2.symm
@@ -366,7 +367,7 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
     rw [hc rfl, hrow] at k
     exact hcl k.symm
   | false =>
-    obtain ⟨⟨hut0, hfar0⟩, -⟩ := hcf rfl
+    obtain ⟨⟨hut0, hfar0, -⟩, -⟩ := hcf rfl
     obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, hrow1⟩ := hnc rfl
     rcases idle_kept_cases bR bM eR eM (owed row now) rowI now p1 p10 hwake hidle with
       ⟨rfl, kaq⟩ | ⟨hprem, howes, hnowI, hstI, kaq, hutI, hfarI, timerI⟩
@@ -417,9 +418,10 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
     cases closed with
     | true =>
       exfalso
-      rcases (hct rfl).1 with ⟨-, hle, hlt, -⟩ | hfar
+      rcases (hct rfl).1 with ⟨⟨-, hle, hlt, -⟩ | hfar, -⟩ | ⟨hka_ab, -⟩
       · exact sUt ⟨hle, hlt⟩
       · exact sFar hfar
+      · exact absurd ⟨hka_ab.1, hka_ab.2.1⟩ quiet.1
     | false =>
       obtain ⟨-, hshape⟩ := hcf rfl
       have hI : rowI = row := by

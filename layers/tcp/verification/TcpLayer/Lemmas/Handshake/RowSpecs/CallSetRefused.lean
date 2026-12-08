@@ -15,6 +15,8 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Alive.ClampIdleMs
 import TcpLayer.Effect.Alive.SetKeepAlive
+import TcpLayer.Effect.Alive.SetKeepAliveIntvl
+import TcpLayer.Effect.Alive.SetKeepAliveProbes
 import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
@@ -506,6 +508,28 @@ theorem apply_setting_spec {B E : Type}
     obtain ⟨settled, hsettle, harm⟩ := bind_ok_inv hdo
     exact ⟨c', (TcpEffect.set_keep_alive_effect bR bM eR eM c ms c').mpr
       (.done started (TcpEffect.clamp_idle_ms_eq ms) hsettle harm), hpres, h1, h2, h3, h4⟩
+  | KeepAliveIntvlMs ms =>
+    rewrite [conn.Conn.apply_setting_eq]
+    dsimp only
+    rw [TcpEffect.set_keep_alive_intvl_eq]
+    let next : conn.Conn B E :=
+      { c with settings := { c.settings with keep_alive_intvl_ms := TcpEffect.clampedKeepAliveIntvlMs ms } }
+    have hframe : SettingPreserves c next := by
+      constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+    by_cases hi : TcpLayerIdleOn.idleOn next = true
+    · obtain ⟨c', harm, hpres, hcfg⟩ :=
+        setting_preserves_arm_idle bR bM eR eM next (by simpa [next] using hiss)
+      rw [TcpEffect.arm_idle_eq] at harm
+      obtain rfl := ok_inj harm
+      exact ⟨TcpEffect.armed next, by simp [next, hi], settingPreserves_trans hframe hpres,
+        by simp [hcfg, next], by simp [hcfg, next], by simp [hcfg, next], by simp [hcfg, next]⟩
+    · exact ⟨next, by simp [next, hi], hframe, rfl, rfl, rfl, rfl⟩
+  | KeepAliveProbes n =>
+    rewrite [conn.Conn.apply_setting_eq]
+    dsimp only
+    rw [TcpEffect.set_keep_alive_probes_eq]
+    refine ⟨_, rfl, ?_, rfl, rfl, rfl, rfl⟩
+    constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | Reports on =>
     simp only [conn.Conn.apply_setting_eq, conn.Conn.set_reports_eq]
     cases h : c.settings.reports <;> cases on <;>

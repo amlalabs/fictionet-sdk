@@ -138,7 +138,8 @@ def NBClause.treads : NBClause → List TPart
   | .persist_floor | .persist_at_una => [.persist]
   | .time_wait_exact | .time_wait_only => [.timeWait]
   | .user_timeout_valid => [.userTimeoutAt]
-  | .idle_positive_and_eligible | .idle_deadlines_exact => [.idleTimer, .keepAliveAt, .userTimeoutAt]
+  | .idle_positive_and_eligible => [.idleTimer, .keepAliveAt, .userTimeoutAt]
+  | .idle_deadlines_exact => [.idleTimer, .keepAliveAt, .userTimeoutAt, .keepAliveIntvlMs]
   | .rtt_min_floor => [.rttConfig]
   | .timers_wake_eq => [.wake, .timeWait, .persist, .idleTimer]
 
@@ -257,9 +258,11 @@ theorem NBClause.frame (c : NBClause) {act act' : Prop} {clock clock' : U64}
     have e14 : row'.outstanding_since = row.outstanding_since := hr .outstandingSince (by decide)
     have e15 : row'.last_heard = row.last_heard := hr .lastHeard (by decide)
     have e16 : row'.last_keep_alive = row.last_keep_alive := (hr .keepAliveFrom (by decide)).2
+    have e18 : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms :=
+      ht .keepAliveIntvlMs (by decide)
     have hk : keepAliveDeadline row' = keepAliveDeadline row := by
       unfold keepAliveDeadline
-      rw [e1, e2, e4, e5, e6, e7, e8, e9, e16]
+      rw [e1, e2, e4, e5, e6, e7, e8, e9, e15, e16, e18]
     have hu : userTimeoutDeadline row' = userTimeoutDeadline row := by
       unfold userTimeoutDeadline
       rw [e4, e6, e10, e11, e12, e13, e5, e14, e1, e8, e15, e7, e9]
@@ -268,9 +271,9 @@ theorem NBClause.frame (c : NBClause) {act act' : Prop} {clock clock' : U64}
       intro ho hm
       rw [e2] at ho
       rw [e5, e6] at hm
-      obtain ⟨k1, k2, k3⟩ := h.2.2.2.2 ho hm
-      rw [e7, e1, e16, e9]
-      exact ⟨by omega, k2, fun hl => by have := k3 hl; omega⟩
+      obtain ⟨k1, k2⟩ := h.2.2.2.2 ho hm
+      rw [e8, e7, e1, e16, e9]
+      exact ⟨fun hp => ⟨by have := (k1 hp).1; omega, (k1 hp).2⟩, fun hl => by have := k2 hl; omega⟩
     rw [e0, e0a, e0b, e1, e2, e3, hk, hu]
     exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, hka⟩
   case rtt_min_floor =>

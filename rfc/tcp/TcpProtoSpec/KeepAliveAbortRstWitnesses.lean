@@ -1,3 +1,4 @@
+import Mathlib.Tactic.IntervalCases
 import TcpProtoSpec.Endpoint
 
 /-! # Witnesses for `AbortCloseOk` under `keepAliveAbortCfg`
@@ -172,17 +173,13 @@ private theorem abort_only_timer_keepAlive (tr : List (Entry Unit)) (i t : Nat)
   rcases hab i t hi with ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ |
     ⟨j, hj, t', e', hjt, hhard, _⟩ | ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ |
     ⟨j, hres, x, m, hjt, hsr⟩ | hka
-  · rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ |
-      ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
-  · rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ |
-      ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
+  all_goals
+    try solve
+      | rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ |
+          ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
   · have hfalse := h3 j hj t' e' hjt
     rw [hfalse] at hhard
     cases hhard
-  · rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ |
-      ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
-  · rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ |
-      ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
   · have hfalse := h6 j (lt_of_inResponse hres) x m hjt
     rw [hfalse] at hsr
     cases hsr
@@ -326,28 +323,17 @@ theorem keep_alive_probe_limit_canonical_neg :
   obtain ⟨_, hnone, -⟩ := abort_only_timer_keepAlive kaTwoProbesTr 8 12002 rfl
     (by
       intro j hj e he
-      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp [kaTwoProbesTr, estPrefix, kaAbortTail] at he <;> subst he
-      · exact Or.inl ⟨_, _, rfl⟩
-      · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-      · exact Or.inl ⟨_, _, rfl⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-      · exact Or.inl ⟨_, _, rfl⟩
-      · exact Or.inl ⟨_, _, rfl⟩
-      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
-      · exact Or.inl ⟨_, _, rfl⟩)
+      interval_cases j <;>
+        simp [kaTwoProbesTr, estPrefix, kaAbortTail] at he <;> subst e <;> simp)
     (by
       intro j hj x m hr
-      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      interval_cases j <;>
         simp [kaTwoProbesTr, estPrefix, kaAbortTail] at hr
       obtain ⟨rfl, rfl⟩ := hr
       decide +kernel)
     (by
       intro j hj t' e hi
-      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      interval_cases j <;>
         simp [kaTwoProbesTr, estPrefix, kaAbortTail] at hi)
     none hab
   cases hnone
@@ -372,36 +358,23 @@ theorem spurious_reset_after_icmp_neg :
       abort_only_timer_keepAlive kaSpuriousAfterIcmpTr 9 12002 rfl
         (by
           intro j hj e he
-          rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-              omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-            simp [kaSpuriousAfterIcmpTr, estPrefix] at he <;> subst he
-          · exact Or.inl ⟨_, _, rfl⟩
-          · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-          · exact Or.inl ⟨_, _, rfl⟩
-          · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-          · exact Or.inl ⟨_, _, rfl⟩
-          · exact Or.inl ⟨_, _, rfl⟩
-          · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩)))))
-          · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, rfl⟩)))))
-          · exact Or.inl ⟨_, _, rfl⟩)
+          interval_cases j <;>
+            simp [kaSpuriousAfterIcmpTr, estPrefix] at he <;> subst e <;> simp)
         (by
           intro j hj x m hr
-          rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-              omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          interval_cases j <;>
             simp [kaSpuriousAfterIcmpTr, estPrefix] at hr
           obtain ⟨rfl, rfl⟩ := hr
           decide +kernel)
         (by
           intro j hj t' e hi
-          rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-              omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+          interval_cases j <;>
             simp [kaSpuriousAfterIcmpTr, estPrefix] at hi
           obtain ⟨rfl, rfl⟩ := hi
           decide)
         (some ecfg) hab
     have hjlt := lt_of_inResponse hres
-    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-        omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    interval_cases j <;>
       simp [kaSpuriousAfterIcmpTr, estPrefix] at hjt
 
 /-- **Negative (fabricated early timer deadline):** `.keepAliveExpired 11500` before
@@ -413,34 +386,22 @@ theorem fabricated_early_timer_deadline_neg :
     abort_only_timer_keepAlive kaEarlyDeadlineTr 8 11500 rfl
       (by
         intro j hj e he
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp [kaEarlyDeadlineTr, estPrefix, kaAbortTail] at he <;> subst he
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
-        · exact Or.inl ⟨_, _, rfl⟩)
+        interval_cases j <;>
+          simp [kaEarlyDeadlineTr, estPrefix, kaAbortTail] at he <;> subst e <;> simp)
       (by
         intro j hj x m hr
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaEarlyDeadlineTr, estPrefix, kaAbortTail] at hr
         obtain ⟨rfl, rfl⟩ := hr
         decide +kernel)
       (by
         intro j hj t' e hi
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaEarlyDeadlineTr, estPrefix, kaAbortTail] at hi)
       (some ecfg) hab
   obtain rfl := Option.some.inj hcfg'.symm
   have hjlt := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  interval_cases j <;>
     simp [kaEarlyDeadlineTr, estPrefix, kaAbortTail] at hjt
   subst hjt
   have hle := hdl 11002 (by decide +kernel)
@@ -458,33 +419,21 @@ theorem bad_rst_seq_keep_alive_neg :
     abort_only_timer_keepAlive kaBadSeqRstTr 8 12002 rfl
       (by
         intro j hj e he
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp [kaBadSeqRstTr, estPrefix] at he <;> subst he
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
-        · exact Or.inl ⟨_, _, rfl⟩)
+        interval_cases j <;>
+          simp [kaBadSeqRstTr, estPrefix] at he <;> subst e <;> simp)
       (by
         intro j hj x m hr
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaBadSeqRstTr, estPrefix] at hr
         obtain ⟨rfl, rfl⟩ := hr
         decide +kernel)
       (by
         intro j hj t' e hi
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaBadSeqRstTr, estPrefix] at hi)
       (some ecfg) hab
   have hjlt := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  interval_cases j <;>
     simp [kaBadSeqRstTr, estPrefix] at hjt
   have hk7 : k = 7 := by omega
   subst hk7
@@ -502,32 +451,21 @@ theorem keep_alive_one_probe_neg :
     abort_only_timer_keepAlive kaOneProbeTr 7 11002 rfl
       (by
         intro j hj e he
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp [kaOneProbeTr, estPrefix, kaAbortTail] at he <;> subst he
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
-        · exact Or.inl ⟨_, _, rfl⟩)
+        interval_cases j <;>
+          simp [kaOneProbeTr, estPrefix, kaAbortTail] at he <;> subst e <;> simp)
       (by
         intro j hj x m hr
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaOneProbeTr, estPrefix, kaAbortTail] at hr
         obtain ⟨rfl, rfl⟩ := hr
         decide +kernel)
       (by
         intro j hj t' e hi
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
-          rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaOneProbeTr, estPrefix, kaAbortTail] at hi)
       (some ecfg) hab
   have hjlt := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  interval_cases j <;>
     simp [kaOneProbeTr, estPrefix, kaAbortTail] at hjt
   revert hcnt; decide +kernel
 
@@ -541,33 +479,20 @@ theorem keep_alive_answered_probe_neg :
     abort_only_timer_keepAlive kaAnsweredProbeTr 9 12002 rfl
       (by
         intro j hj e he
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-            omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp [kaAnsweredProbeTr, estPrefix, kaAbortTail] at he <;> subst he
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
-        · exact Or.inl ⟨_, _, rfl⟩)
+        interval_cases j <;>
+          simp [kaAnsweredProbeTr, estPrefix, kaAbortTail] at he <;> subst e <;> simp)
       (by
         intro j hj x m hr
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-            omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaAnsweredProbeTr, estPrefix, kaAbortTail] at hr <;>
           rcases hr with ⟨rfl, rfl⟩ <;> decide +kernel)
       (by
         intro j hj t' e hi
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-            omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaAnsweredProbeTr, estPrefix, kaAbortTail] at hi)
       (some ecfg) hab
   have hjlt := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-      omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  interval_cases j <;>
     simp [kaAnsweredProbeTr, estPrefix, kaAbortTail] at hjt
   revert hcnt; decide +kernel
 
@@ -581,34 +506,21 @@ theorem keep_alive_user_timeout_precedence_neg :
     abort_only_timer_keepAlive kaWithUserTimeoutTr 9 12002 rfl
       (by
         intro j hj e he
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-            omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp [kaWithUserTimeoutTr, estPrefix, kaAbortTail] at he <;> subst he
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-        · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩)))
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inl ⟨_, _, rfl⟩
-        · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))))
-        · exact Or.inl ⟨_, _, rfl⟩)
+        interval_cases j <;>
+          simp [kaWithUserTimeoutTr, estPrefix, kaAbortTail] at he <;> subst e <;> simp)
       (by
         intro j hj x m hr
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-            omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaWithUserTimeoutTr, estPrefix, kaAbortTail] at hr
         obtain ⟨rfl, rfl⟩ := hr
         decide +kernel)
       (by
         intro j hj t' e hi
-        rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-            omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        interval_cases j <;>
           simp [kaWithUserTimeoutTr, estPrefix, kaAbortTail] at hi)
       (some ecfg) hab
   have hjlt := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 by
-      omega) with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  interval_cases j <;>
     simp [kaWithUserTimeoutTr, estPrefix, kaAbortTail] at hjt
   revert hut; decide +kernel
 

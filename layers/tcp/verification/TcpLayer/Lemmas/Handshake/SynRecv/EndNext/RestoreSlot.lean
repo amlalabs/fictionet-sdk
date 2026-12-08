@@ -178,6 +178,8 @@ theorem restoredRow_slotWf {last : Option (Inc Msg)} {l l' : List (CallsEv Msg)}
       challenge_le := hchallenge
       keep_alive_ms_ok := hka
       user_timeout_ms_ok := hut
+      keep_alive_intvl_ms_ok := hwf.keep_alive_intvl_ms_ok
+      keep_alive_probes_ok := hwf.keep_alive_probes_ok
       idle_off_iff := ?_
       closed := (fun h => by cases h)
       listener := (fun h => by cases h)

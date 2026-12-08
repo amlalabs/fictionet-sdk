@@ -79,14 +79,12 @@ theorem waiting_backoff_idle_bounds
     (hft : HasFourTuple row.state) (huna : row.send.una = row.send.max)
     (hkaMs : row.keep_alive_ms = seq.FAR ∨ (1 ≤ row.keep_alive_ms.val ∧ row.keep_alive_ms.val ≤ seq.FAR.val / 4))
     (hutMs : row.user_timeout_ms = seq.FAR ∨ (1 ≤ row.user_timeout_ms.val ∧ row.user_timeout_ms.val ≤ seq.FAR.val / 4))
-    (_hidleOff : row.idle = .Off ↔ (row.keep_alive_ms = seq.FAR ∧ row.user_timeout_ms = seq.FAR))
     (hkaOff : after.keep_alive_ms = seq.FAR → after.keep_alive_owed = .No)
     (hstate : after.state = row.state) (hsend : after.send = row.send)
     (hidleEq : after.idle = row.idle)
     (hkaMsEq : after.keep_alive_ms = row.keep_alive_ms)
     (hutMsEq : after.user_timeout_ms = row.user_timeout_ms)
     (hnow : after.now = now) (hkaFromLe : after.keep_alive_from.val ≤ now.val)
-    (_hlastLe : after.last_heard.val ≤ now.val)
     (hrtoLo : 1000 ≤ after.rtt.rto.val)
     (hon : row.idle = .On)
     (hkaVal : after.keep_alive_at.val = keepAliveDeadline after)
@@ -176,6 +174,8 @@ theorem waiting_backoff_idle_bounds
       rcases hkaMs with h | h
       · exact (hkaMsNe h).elim
       · exact h.1
+    have hrto_pos : 1 ≤ min after.rtt.rto.val seq.FAR.val :=
+      le_min (by omega) (by rw [seq.FAR_val]; decide)
     rw [hkaVal] at hkaLt ⊢
     unfold keepAliveDeadline at hkaLt ⊢
     dsimp only at hkaLt ⊢
@@ -318,6 +318,28 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
   next_rtt_config : row1.next_rtt_config = row.next_rtt_config
   orphaned : row1.orphaned = row.orphaned
+
+theorem WaitingRowFields.ka_owed_rxs_due {laws : TcpStorageLaws mem}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    {row rowI row1 marked : conn.Conn Bf Rn}
+    {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
+    (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (four : HasFourTuple row1.state) (owed : row1.keep_alive_owed = .Owed)
+    (probes : 0 < row1.probes_unanswered.val)
+    (r : Rx) (hr : r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process)) :
+    r.t + row1.keep_alive_ms.val ≤ row1.now.val := by
+  rcases hwf.keep_alive_owed with clear | ⟨_, on, due, finite⟩
+  · rw [clear] at owed
+    cases owed
+  · obtain ⟨ready, _⟩ := KaOwedDue.at_deadline due finite
+    change 0 < row1.incarnation.probes_unanswered.val at probes
+    simp only [probes, ↓reduceIte] at ready
+    have delay : row1.last_heard.val + row1.keep_alive_ms.val ≤ now.val := ready.1
+    have seen := ((hm.alive_sync (hwf.state ▸ four)).2.1 (hwf.idle.symm.trans on)).1 r hr
+    rw [← hwf.last_heard] at seen
+    rw [hwf.now]
+    exact (Nat.add_le_add_right seen _).trans delay
 
 /-- The row parts a waiting row's deferred RTO receipt changes. -/
 def waitingChangedParts : List Part :=

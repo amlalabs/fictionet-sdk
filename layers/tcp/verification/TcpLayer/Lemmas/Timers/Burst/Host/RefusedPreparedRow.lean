@@ -210,7 +210,7 @@ theorem tick_preserves_ft_wf {B E : Type}
           exact ⟨by intro hct; exact a1 (by unfold coldTx at hct ⊢; dsimp only at hct ⊢; exact hct),
             a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10,
             ⟨by rw [ht_id]; exact a11.1,
-             by have hka := a11.2.1; unfold kaDeadline at hka ⊢; exact hka,
+             by have hka := a11.2.1; unfold kaDeadline keepAliveDeadline at hka ⊢; exact hka,
              by have hut := a11.2.2.1; unfold utDeadline at hut ⊢; exact hut,
              a11.2.2.2⟩,
             a12, a13⟩,

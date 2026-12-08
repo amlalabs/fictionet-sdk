@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.User.QueueActiveReset
 
 /-! An abort closes the row, clears the buffers, and owes a reset in the states that send one. -/
 
@@ -20,18 +21,8 @@ def abortSendsReset : conn.State → Bool
 
 def abortPayload (row : conn.Conn B E) : Result (conn.Agreed × conn.Sending × conn.Settings × conn.Reset) := do
   if abortSendsReset row.incarnation.state then
-    let tos ← lift (row.settings.tos &&& 252#u8)
-    let (stamps, present) ← match row.incarnation.agreed.stamps with
-      | .Off => ok (conn.Stamps.Off, false)
-      | .On => ok (conn.Stamps.On, true)
-    let ts ← if present then
-      conn.Conn.tx_tsval bufferRef bufferMut runsRef runsMut
-        { row with incarnation.agreed.stamps := stamps }
-      else ok 0#u32
-    let sequence ← if row.incarnation.send.max > row.incarnation.send.iss then
-      seq.wire row.incarnation.send.max else ok 0#u32
-    ok ({ row.incarnation.agreed with stamps }, row.incarnation.send, row.settings,
-      .Owed row.incarnation.ends sequence tos row.settings.hop_limit present ts 0#u32)
+    let queued ← user.Conn.queue_active_reset bufferRef bufferMut runsRef runsMut row
+    ok (queued.incarnation.agreed, queued.incarnation.send, queued.settings, queued.reset)
   else ok (row.incarnation.agreed, row.incarnation.send, row.settings, row.reset)
 
 def abortPrepared (row : conn.Conn B E) (agreed : conn.Agreed) (send : conn.Sending)
@@ -74,8 +65,15 @@ theorem abort_eq (row : conn.Conn B E) :
     cases refusal with
     | some => rfl
     | none =>
-      cases row.incarnation.state <;>
-        simp only [abortSendsReset, lift, bind_ok, ↓reduceIte, Bool.false_eq_true] <;> rfl
+      cases hst0 : row.incarnation.state <;>
+        simp only [abortSendsReset, hst0, ↓reduceIte, Bool.false_eq_true, bind_ok]
+      case SynReceived | Established | FinWait1 | FinWait2 | CloseWait =>
+        cases hst : row.incarnation.agreed.stamps
+        · rw [queue_active_reset_off_eq _ _ _ _ row hst]
+          simp only [lift, bind_ok, Std.bind_assoc, uncurry_apply_pair, hst0]
+        · rw [queue_active_reset_on_eq _ _ _ _ row hst]
+          simp only [lift, bind_ok, Std.bind_assoc, uncurry_apply_pair, hst0]
+      all_goals rfl
 
 theorem abort_effect (row : conn.Conn B E) (answer : core.result.Result Unit user.CallError × conn.Conn B E) :
     user.Conn.abort bufferRef bufferMut runsRef runsMut row = ok answer ↔

@@ -65,6 +65,9 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row row' : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (before : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
+      RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s nm.row row)
     (_hgen : row.generation = nm.generation)
@@ -101,7 +104,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
     let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
-    r.At t [ev] ∧ OnTime r l [ev] t t := by
+    r.At t [ev] ∧ OnTime r l [ev] t t ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
+    RowsInv mem laws config key s' cs (l ++ [ev]) ∧
+    NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
   let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -168,7 +174,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow'_pend : rowPendingReports row' = rowPendingReports row := by
     simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hwf.reports_urg_rem,
       hpres.reports_icmp, hpres.reports_r1, hpres.reports_abandoned]
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
+  obtain ⟨hreads, hrows, hnb, hdue⟩ := before
   have hwf_i := hrows.slot_wf nm.row row hslot
   have hrm_row'_mpr : ∀ inc,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId nm.row row) row inc →
@@ -236,7 +242,17 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             exact hm0.cubic_sync (hst_eq ▸ four) (hst_eq ▸ notTimeWait) active
           case tw_una_max =>
             exact fun htw => ⟨by rw [hpres.send]; exact hm0.tw_una_max (by rw [← hst_eq]; exact htw),
-              hwf.probe_clear (hm0.tw_probe_clear (hst_eq ▸ htw))⟩)
+              hwf.probe_clear (hm0.tw_probe_clear (hst_eq ▸ htw))⟩
+          case ka_owed_rxs_due =>
+            intro hft ho hmu hpu r hr
+            have hko : row.keep_alive_owed = .Owed := by
+              cases h0 : row.keep_alive_owed with
+              | Owed => rfl
+              | No => exact absurd (hwf.probe_clear h0) (by rw [ho]; exact nofun)
+            have h1 := hm0.ka_owed_rxs_due (hst_eq ▸ hft) hko (hpres.send ▸ hmu)
+              (hpr_eq ▸ hpu) r hr
+            have hka_val : row'.keep_alive_ms.val = row.keep_alive_ms.val := congrArg UScalar.val hka
+            omega)
   have hrow_inc_unique : ∀ c0, (cs (slotRecordId nm.row row)).getLast? = some c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId nm.row row) row c0 := by
     intro c0 hlast
@@ -256,7 +272,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     cases h
   have hlat_le : r.latest l ≤ r.latest (l ++ [ev]) := by
     rw [hlat_eq]; exact hle_lat
-  have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
+  have relation (after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
+      RowsInv mem laws config key s' cs (l ++ [ev]) ∧
+      NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev])) :
+      TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
@@ -296,7 +315,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               · exact (hRel.clock_inv.row_fresh_isn j rj hsj).clock_mono hclk_le
         host_queue :=
           { owed_match := by
-              rw [howed_eq]
+              rw [HostOwedMatch, howed_eq]
               obtain ⟨ost, h1, h2, h3, h4, h5, h6⟩ := hRel.host_queue.owed_match
               refine ⟨ost, h1, by rw [hf_ol]; exact h2,
                 fun k hk => by rw [hf_o, hf_os]; exact h3 k (by rwa [← hf_ol]), h4, ?_, ?_⟩
@@ -370,7 +389,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                   · rw [hslot_id_eq] at hid; rw [hrow'_pend] at hrp
                     exact ⟨nm.row, row, hslot, hid, hrp⟩
                   · exact ⟨j, rj, hsj, hid, hrp⟩ }
-        witness := ?_ }
+        witness := ⟨cs, after⟩ }
+  have after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
+      RowsInv mem laws config key s' cs (l ++ [ev]) ∧
+      NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
     have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs (l ++ [ev]) j rj c0 →
         (nm.row = j ∧ row' = rj ∧ ActiveRowInc mem laws s cs l nm.row row c0) ∨
         (j ≠ nm.row ∧ ActiveRowInc mem laws s cs l j rj c0) := by
@@ -380,7 +402,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
         exact Or.inl ⟨rfl, rfl, hslot, hpres.state ▸ hne, hlast, hrow_inc_unique c0 hlast⟩
       · exact Or.inr ⟨hji, hsj, hne, hlast,
           rowMatchesInc_of_toHostLog_eq hthl.symm hrm0⟩
-    refine ⟨cs, by rw [hthl]; exact hreads, ?_, ?_, ?_⟩
+    refine ⟨by rw [hthl]; exact hreads, ?_, ?_, ?_⟩
     · refine
         (hrows.keep (gen := hhost_gen) (fun j g hmem => by
             rw [hthl] at hmem
@@ -410,7 +432,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 by rw [hpres.sacked]; exact hwf_i.sacked_rows,
                 by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.sack_board,
                 by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.early_runs,
-                hwf.ack_delay_le, hwf.challenge_le, hwf.keep_alive_ms, hwf.user_timeout_ms, hwf.idle_off_iff,
+                hwf.ack_delay_le, hwf.challenge_le, hwf.keep_alive_ms, hwf.user_timeout_ms,
+                hwf.keep_alive_intvl_ms, hwf.keep_alive_probes, hwf.idle_off_iff,
                 fun hcl => absurd (hst_eq ▸ hcl) hne_cl,
                 fun hlis => by
                   obtain ⟨-, c0, hlast, hm, hgp⟩ := hwf_i.listener (hst_eq ▸ hlis)
@@ -703,7 +726,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · exact False.elim (hne ha0.2.2.2.no_pending_obl)
             · exact hdue.pending_report_pullable j rj c0 ha0 hne }
-  refine ⟨hRel', ?_, ?_⟩
+  refine ⟨relation after, ?_, ?_, after⟩
   · intro e he' ta hta
     rw [List.mem_singleton] at he'; subst he'
     simp only [r, tcpHostForm, HostCalls.form, ev, CallsEv.time, Option.some.injEq] at hta

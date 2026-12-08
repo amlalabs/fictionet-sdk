@@ -1,6 +1,6 @@
 module
 
-public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
+public import FictionetLayerTcp.Groups.seq_wire
 public import TcpLayer.Effect.Seq.Wire
 
 /-! # `Conn::tx_tsval`, the one place proofs read it

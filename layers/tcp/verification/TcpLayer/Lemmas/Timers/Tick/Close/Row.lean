@@ -1,3 +1,7 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Slot
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Effect.Alive.IdleDue
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -414,5 +418,52 @@ theorem runsInv_cleared {E : Type}
     (lw : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (lo hi : Nat) :
     TcpLayerSackInv.RunsInv lw { r with len := 0#usize, dropped := 0#u64 } lo hi :=
   (TcpLayerTopTimersTickRow.runs_clear_spec eR eM lw r lo hi).2
+
+section
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- The shared close path preserves the backing storage and the closed slot invariants. -/
+theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {clk now : U64} {ro ao : Bool} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
+    {reports : conn.Reports}
+    (reset : conn.Reset)
+    (hold : SlotInv laws config key cs l clk ro ao at_ row)
+    (live : HasFourTuple row.state)
+    (rowEq : row1 = TcpLayerTopCloseSpec.closedRow (TcpEffect.discardedRow
+      { row with now := if row.now.val < now.val then now else row.now, reports := reports, reset := reset }
+      { row.send_buffer with start := 0#usize, len := 0#usize }
+      { row.recv_buffer with start := 0#usize, len := 0#usize }
+      { row.early with len := 0#usize, dropped := 0#u64 }
+      { row.sacked with len := 0#usize, dropped := 0#u64 }))
+    (clock : row1.now.val ≤ clk.val) :
+    SlotInv laws config key cs' l' clk (row1.reports.pending || ro)
+      (row1.retrans.negative_advice_owed || ao) at_ row1 := by
+  unfold TcpLayerTopCloseSpec.closedRow TcpEffect.discardedRow at rowEq
+  have mask := hold.cold_mask_sound
+  exact TcpLayerTopTimersTickCloseSlot.slotInv_closed (row0 := row) (row1 := row1) hold live (by rw [rowEq]) clock
+    (fun h => (Bool.or_eq_false_iff.1 h).1) (fun h => (Bool.or_eq_false_iff.1 h).1)
+    (TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed (row0 := row) (row1 := row1) (by rw [rowEq])
+      (fun h => mask.1 (coldTx_close_row (row := row) (row1 := row1) h (by rw [rowEq])
+        (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
+        (by rw [rowEq]) (by rw [rowEq]; exact Nat.zero_le _) (by rw [rowEq])))
+      (fun h => mask.2 (coldRx_close_row (row := row) (row1 := row1) h
+        (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]; exact Nat.zero_le _) (by rw [rowEq]; rfl)
+        (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]))))
+    (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
+    (by rw [rowEq]; exact ringWf_cleared hold.slot_wf.recv_ring)
+    (by rw [rowEq]; exact ringWf_cleared hold.slot_wf.send_ring)
+    (by rw [rowEq]; exact runsInv_cleared _ _ _ _)
+    (by rw [rowEq]; exact runsInv_cleared _ _ _ _)
+    (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
+    (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
+    (by rw [rowEq]; cases reset <;> rfl)
+    (by rw [rowEq])
+    (by rw [rowEq]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
+    (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
+    (by rw [rowEq]) (by rw [rowEq])
+
+end
 
 end TcpLayerTopTimersTickCloseRow

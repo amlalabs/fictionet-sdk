@@ -767,7 +767,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       rw [getElem?_append_lt hilt] at hi
       rcases hAbortClose i ti hi with
         ⟨j, hji, tj, hj⟩ | ⟨j, hji, tj, bs, er, hj, hrec, ht1, hr1⟩ |
-        ⟨j, hji, tj, ie', hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩
+        ⟨j, hji, tj, ie', hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
       · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_append_lt (by omega)]⟩
       · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_append_lt (by omega)], hrec,
           by rw [htxs_eq]; exact ht1, by rw [hrxs_eq]; exact hr1⟩)
@@ -777,9 +777,11 @@ private theorem endpointTraceUntimed_and_noPending_tick
           by rwa [take_append_le tr suf (by omega), take_append_le tr suf (by omega)]⟩)))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_append_lt (by omega)]⟩))))
       · have hjl := TcpProtoSpec.lt_of_inResponse hji
-        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨j,
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨j,
           by rw [TcpProtoSpec.inResponse_append _ _ j i (by omega)]; exact hji, xr, mr, by rwa [getElem?_append_lt (by omega)],
-          by rwa [take_append_le tr suf (by omega)]⟩))))
+          by rwa [take_append_le tr suf (by omega)]⟩)))))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨cfg', hcfg',
+          keepAliveAbortCause_append_right (hlt := by omega) hka⟩)))))
     -- RefusedOk
     · exact htriv_suf hRefused
         (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)

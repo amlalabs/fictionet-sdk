@@ -316,8 +316,7 @@ theorem open_data_due_tick_plus
       hAtMerge hatEv, hOTMerge hotEv,
       Or.inr ⟨rfl, hstEq, by simpa only [List.append_assoc] using hplusAfter⟩⟩
   by_cases expired : TcpEffect.isFinWait2Due row clocked.clock = true ∨
-      ((row.user_timeout_at.val ≤ clocked.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-        TcpLayerTopTimersTickRow.idleUtAtFar row clocked.clock)
+      TcpLayerTopTimersTickRow.IdleCloseDue row clocked.clock
   · have closes : TcpLayerTopTimersTickCloseIdle.TickCloseAt cs at_ row clocked.clock := by
       by_cases orphan : TcpEffect.isFinWait2Due row clocked.clock = true
       · exact Or.inr (Or.inl ⟨orphan, fun inc latest =>
@@ -331,8 +330,7 @@ theorem open_data_due_tick_plus
   · have noOrphan : TcpEffect.isFinWait2Due row clocked.clock ≠ true :=
       fun orphan => expired (Or.inl orphan)
     have hnoIdle : IdleNoClose row clocked.clock := by
-      have notDue := fun idle => expired (Or.inr idle)
-      simpa [IdleNoClose, TcpLayerTopTimersTickRow.idleUtAtFar, not_or] using notDue
+      exact IdleNoClose.of_not_due (fun idle => expired (Or.inr idle))
     by_cases hretDue : row.timers.retransmit.val ≤ clocked.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hout : row.send.una.val < row.send.max.val
@@ -343,11 +341,11 @@ theorem open_data_due_tick_plus
           obtain ⟨_, _, _, _, _, _, hrow1_cl, _, _, _, _, _, _, _, _⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_r2_rel_with_timing_cs
               steppedRel steppedReads steppedRows steppedNB steppedDue rfl steppedSlot hmut
-              hrun_bumped hdueClock hnoIdle hretDue hout hr2 hretry hdirect
+              hrun_bumped hdueClock ⟨hnoIdle.1, hnoIdle.2.1⟩ hretDue hout hr2 hretry hdirect
           obtain ⟨out, events, hrelAfter, hatEv, _, _, _, _, _, _, _, hotEv⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
               steppedReads steppedRows steppedNB steppedDue steppedRel rfl steppedSlot
-              hdueClock hnoIdle hretDue hout hr2 hretry hdirect htick0
+              hdueClock ⟨hnoIdle.1, hnoIdle.2.1⟩ hretDue hout hr2 hretry hdirect htick0
           exact finishClosed out hrelAfter hatEv hotEv (hclosed_iff_eq hrow1_cl)
         · -- `TickRtoBackoff`
           have hbr : TickRtoBackoff row clocked.clock :=
@@ -466,7 +464,7 @@ theorem open_data_due_tick_plus
               steppedRel steppedSlot hup
               TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
               fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
-              fields.reset_eq hlive (Or.inl hst1)
+              (Or.inl fields.reset_eq) hlive (Or.inl hst1)
               (fun _ bit => ⟨hlive, fields.deferred_eq ▸ bit⟩)
               (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
               (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (by
@@ -479,7 +477,7 @@ theorem open_data_due_tick_plus
               (fun x found => (htagQuiet x found).1) (fun x found => (htagQuiet x found).2)
               (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent steppedRel.kept (fun x found => by obtain ⟨a, b0, c0, d0, _⟩ := hquiet x found; exact ⟨a, b0, c0, d0⟩))
               (fun x found => (hquiet x found).2.2.2.2.1)
-              (fun owed x found => (hquiet x found).2.2.2.2.2 owed)
+              (fun _ owed x found => (hquiet x found).2.2.2.2.2 owed)
               hreportsAfter hpendingAfter steppedReads steppedRows steppedNB steppedDue ?_
             intro _
             refine ⟨records, afterInc, hhostRead, step.cs'_other, ?_, ?_, ?_, ?_, hgoodSlot,
@@ -544,7 +542,7 @@ theorem open_data_due_tick_plus
         by_cases hecnHold : row.ecn.timer_hold = true
         · have hbrEcn : TickEcnRelease row clocked.clock :=
             { time_wait_not_due := hnotTw, wake_due := hdueClock, user_timeout_not_due := hnoIdle.1,
-              retransmit_due := hretDue, no_outstanding := hout, timer_held := hecnHold, orphan_not_due := noOrphan }
+              keep_alive_abort_not_due := hnoIdle.2.2, retransmit_due := hretDue, no_outstanding := hout, timer_held := hecnHold, orphan_not_due := noOrphan }
           cases hfh : row.retrans.first_handoff with
           | None =>
             -- `TickEcnRelease` `.None`
@@ -777,7 +775,7 @@ theorem open_data_due_tick_plus
             exact finishKept (cs' := cs') hclF frame curSlot hstEq hatEv hotEv hPlus1
     · -- `TickCalm` (`closed = false`)
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm row clocked.clock :=
-        ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2, hretDue⟩), noOrphan⟩
+        ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2.1, hnoIdle.2.2, hretDue⟩), noOrphan⟩
       obtain ⟨out, keptRel, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           steppedRel steppedReads steppedRows steppedNB steppedDue rfl steppedSlot dueAtClock

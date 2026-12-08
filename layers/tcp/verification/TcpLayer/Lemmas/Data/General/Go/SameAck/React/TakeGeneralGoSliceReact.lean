@@ -565,9 +565,11 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
           · subst f
             exact releaseHistory
           · exact hfields f hf1 hf2 hf3 released
-  have h_est_recv_fin := (TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0
+  have slotRead := TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0
     env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes
-    hdata samp hsamp l' inc').1
+    hdata samp hsamp l' inc'
+  have h_est_recv_fin := slotRead.1
+  have h_settings := slotRead.2.2.1
   subst hinc' hl'
   exact {
     cold_mask_sound := h_cold_mask_sound
@@ -592,7 +594,10 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     slot_wf := by
       obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
       refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
-        by rw [k_utm]; exact o_utm, by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
+        by rw [k_utm]; exact o_utm,
+        by rw [h_settings]; exact hwf.keep_alive_intvl_ms_ok,
+        by rw [h_settings]; exact hwf.keep_alive_probes_ok,
+        by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
         fun hft' => ?_⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
@@ -798,7 +803,7 @@ theorem take_general_go_slice_react
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest → f ≠ .orphan_release →
+      f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .ka_owed_rxs_due →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
@@ -965,6 +970,11 @@ theorem take_general_go_slice_react
     by_cases ho : f = .no_pending_obl
     · subst f
       exact hnp'
+    by_cases hka_rxs : f = .ka_owed_rxs_due
+    · subst f
+      rw [hinc']
+      exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hreact
+        (by rw [← hinc']; apply hfields <;> intro hcontra <;> cases hcontra)
     by_cases hopen : f = .cong_sync ∨ f = .ecn_sync ∨ f = .owed_sync ∨ f = .alive_sync ∨
         f = .ack_allowance_sync ∨ f = .retrans_sync ∨ f = .karn_sync ∨
         f = .retrans_timer_ge_lastSend
@@ -990,7 +1000,7 @@ theorem take_general_go_slice_react
       apply hfields <;> intro impossible <;> cases impossible
     rw [hsplit, hl1]
     exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
-      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc)
+      (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
   -- the row clauses the run and the old row give
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
@@ -1035,7 +1045,7 @@ theorem take_general_go_slice_react
   have h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val := by
     rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
-  obtain ⟨-, -, h_slot_wf⟩ :=
+  obtain ⟨-, -, -, h_slot_wf⟩ :=
     go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0 env
     hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) (fun h _ => hce_back h) hbytes hdata
     samp hsamp l' inc'

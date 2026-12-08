@@ -520,23 +520,7 @@ end TcpLayerTopTimersDeferred
 
 namespace TcpLayerTopTimersBurstRows
 
-open Classical in
-/-- Exact keep-alive deadline computed by `alive.Conn.arm_idle` (via `rto_ms`). -/
-noncomputable def kaDeadline {B E : Type} (row : conn.Conn B E) : Nat :=
-  let eligible := match row.incarnation.state with
-    | .Established | .CloseWait | .FinWait2 => true
-    | _ => false
-  if row.settings.keep_alive_ms = seq.FAR ∨ eligible = false ∨ row.incarnation.send.max ≠ row.incarnation.send.una ∨
-     row.incarnation.keep_alive_owed = conn.KeepAlive.Owed
-  then seq.FAR.val
-  else
-    let by_idle := min (row.incarnation.keep_alive_from.val + row.settings.keep_alive_ms.val) seq.FAR.val
-    let by_probe := if 0 < row.incarnation.probes_unanswered.val then
-      max by_idle (min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
-    else by_idle
-    if row.incarnation.last_keep_alive = seq.FAR then by_probe
-    else max by_probe
-      (min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+abbrev kaDeadline {B E : Type} (row : conn.Conn B E) : Nat := keepAliveDeadline row
 
 open Classical in
 /-- Exact user-timeout deadline computed by `alive.Conn.user_timeout_deadline` (via `rto_ms`). -/
@@ -570,15 +554,20 @@ theorem idleDeadlines_mono_rto {B E : Type} (row : conn.Conn B E)
   dsimp only
   have rto : min row.incarnation.rtt.rto.val seq.FAR.val ≤ min rtt.rto.val seq.FAR.val :=
     min_le_min grows (le_refl _)
-  have wait : min (row.incarnation.keep_alive_from.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
-      min (row.incarnation.keep_alive_from.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
-    min_le_min (Nat.add_le_add_left rto _) (le_refl _)
   have wait2 : min (row.incarnation.last_keep_alive.val + min row.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val ≤
       min (row.incarnation.last_keep_alive.val + min rtt.rto.val seq.FAR.val) seq.FAR.val :=
     min_le_min (Nat.add_le_add_left rto _) (le_refl _)
+  have probeWait :
+      min (row.keep_alive_from.val + max row.settings.keep_alive_intvl_ms.val
+        (min row.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val ≤
+      min (row.keep_alive_from.val + max row.settings.keep_alive_intvl_ms.val
+        (min rtt.rto.val seq.FAR.val)) seq.FAR.val :=
+    min_le_min (Nat.add_le_add_left (max_le_max (le_refl _) rto) _) (le_refl _)
   constructor
-  · unfold kaDeadline
-    dsimp only
+  · unfold kaDeadline keepAliveDeadline
+    dsimp only [conn.Conn.state, conn.Conn.keep_alive_ms, conn.Conn.send, conn.Conn.keep_alive_owed,
+      conn.Conn.keep_alive_from, conn.Conn.last_heard, conn.Conn.probes_unanswered,
+      conn.Conn.last_keep_alive, conn.Conn.rtt]
     split_ifs <;> omega
   · unfold utDeadline
     dsimp only
@@ -621,12 +610,7 @@ structure SavedBurstRowWf (saved : conn.Incarnation) : Prop where
   restore : ∃ clock, TcpLayerTopTimersTickSlot.SavedRestoreWf saved clock
 
 theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
-    kaDeadline row = keepAliveDeadline row := by
-  unfold kaDeadline keepAliveDeadline
-  simp only [conn.Conn.state, conn.Conn.keep_alive_owed, conn.Conn.keep_alive_ms,
-    conn.Conn.send, conn.Conn.keep_alive_from, conn.Conn.probes_unanswered, conn.Conn.rtt,
-    conn.Conn.last_keep_alive]
-  cases row.incarnation.state <;> cases row.incarnation.keep_alive_owed <;> simp
+    kaDeadline row = keepAliveDeadline row := rfl
 
 theorem utDeadline_eq_userTimeoutDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn)
     (hiss_una : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) :

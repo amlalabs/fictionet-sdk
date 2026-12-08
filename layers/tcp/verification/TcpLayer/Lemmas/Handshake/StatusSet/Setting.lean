@@ -56,6 +56,7 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
   probe_ans_eq    : c'.probe_answered = c.probe_answered
   probes_le       : c'.probes_unanswered.val ≤ c.probes_unanswered.val
   probe_clear     : c.keep_alive_owed = .No → c'.keep_alive_owed = .No
+  ka_owed_eq      : c'.keep_alive_owed = conn.KeepAlive.Owed → c'.keep_alive_ms = c.keep_alive_ms
   last_heard_eq   : c'.idle = conn.Idle.On → c'.last_heard = c.now ∨ (c.idle = conn.Idle.On ∧ c'.last_heard = c.last_heard)
   ka_from_eq      : c'.idle = conn.Idle.On → c'.keep_alive_from = c.now ∨ (c.idle = conn.Idle.On ∧ c'.keep_alive_from = c.keep_alive_from)
   out_sync        : HasFourTuple c'.state → c'.send.una.val < c'.send.max.val → c'.idle = conn.Idle.On →
@@ -67,6 +68,8 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
   challenge_le    : c'.challenge.count.val ≤ c'.settings.challenge_limit.val
   keep_alive_ms   : c'.keep_alive_ms = seq.FAR ∨ (1 ≤ c'.keep_alive_ms.val ∧ c'.keep_alive_ms.val ≤ seq.FAR.val / 4)
   user_timeout_ms : c'.user_timeout_ms = seq.FAR ∨ (1 ≤ c'.user_timeout_ms.val ∧ c'.user_timeout_ms.val ≤ seq.FAR.val / 4)
+  keep_alive_intvl_ms : 1 ≤ c'.settings.keep_alive_intvl_ms.val ∧ c'.settings.keep_alive_intvl_ms.val ≤ seq.FAR.val / 4
+  keep_alive_probes : 2 ≤ c'.settings.keep_alive_probes.val ∧ c'.settings.keep_alive_probes.val ≤ 127
   idle_off_iff    : c'.idle = conn.Idle.Off ↔ (c'.keep_alive_ms = seq.FAR ∧ c'.user_timeout_ms = seq.FAR)
   listen_wake     : c'.state = .Listen → c'.timers.wake = seq.FAR
   idle_times_le   : HasFourTuple c'.state →

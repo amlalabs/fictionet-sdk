@@ -180,6 +180,8 @@ theorem slotInv_after_idleRestart
         have w10 := hold.slot_wf.challenge_le
         have w11 := hold.slot_wf.keep_alive_ms_ok
         have w12 := hold.slot_wf.user_timeout_ms_ok
+        have w12a := hold.slot_wf.keep_alive_intvl_ms_ok
+        have w12b := hold.slot_wf.keep_alive_probes_ok
         have w13 := hold.slot_wf.idle_off_iff
         have w14 := hold.slot_wf.closed
         have w15 := hold.slot_wf.listener
@@ -196,6 +198,8 @@ theorem slotInv_after_idleRestart
           by rw [hframe.challenge, hframe.settings]; exact w10,
           by rw [hframe.keep_alive_ms]; exact w11,
           by rw [hframe.user_timeout_ms]; exact w12,
+          by rw [hframe.settings]; exact w12a,
+          by rw [hframe.settings]; exact w12b,
           by rw [hframe.idle, hframe.keep_alive_ms, hframe.user_timeout_ms]; exact w13,
           fun hc => by rw [hframe.state] at hc; exact (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim,
           fun hl => by rw [hframe.state] at hl; exact (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim,
@@ -262,7 +266,7 @@ theorem slotInv_after_idleRestart
           hframe.keep_alive_owed, hframe.user_timeout_at, hframe.probe_answered, hframe.keep_alive_ms,
           hframe.user_timeout_ms, hframe.send, hframe.probes_unanswered] using h1
       idle_deadlines_exact := by
-        simpa only [hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered,
+        simpa only [hframe.timers, hframe.state, hframe.rtt, hframe.probe_answered, hframe.settings,
           hframe.keep_alive_at, hframe.user_timeout_at, hframe.keep_alive_ms, hframe.user_timeout_ms,
           hframe.keep_alive_owed, hframe.idle, keepAliveDeadline, userTimeoutDeadline, KaOwedDue,
           hframe.keep_alive_from, hframe.last_keep_alive, hframe.outstanding_since, hframe.last_heard, hframe.send,
@@ -489,7 +493,7 @@ theorem idleRestart_step
   obtain ⟨hRel', cs'', hR'', hRows', hnb', hdue', hcs_ne, hsFit⟩ :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (hdtw := fun _ h _ _ => by rw [hframe.eq]; exact h) hRel hslot hup id id
-      hframe.generation hframe.ends hframe.bound hframe.reset hlive (Or.inl hframe.state)
+      hframe.generation hframe.ends hframe.bound (Or.inl hframe.reset) hlive (Or.inl hframe.state)
       (fun _ hd => ⟨hlive, by simpa only [hframe.cold_mask] using hd⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [eIdle])
       (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close (fun e he t => by
@@ -499,7 +503,7 @@ theorem idleRestart_step
       (fun x hx => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain rfl := List.mem_singleton.mp he; rfl)
       (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩))
       (fun e he => by obtain rfl := List.mem_singleton.mp he; rfl)
-      (fun st e he => by obtain rfl := List.mem_singleton.mp he; rfl)
+      (fun _ st e he => by obtain rfl := List.mem_singleton.mp he; rfl)
       (fun prs hprs hnd hmem => ⟨prs, by
         unfold pendingReports at hprs ⊢
         rw [pendingReportsFrom_append, hprs, Option.bind_some]

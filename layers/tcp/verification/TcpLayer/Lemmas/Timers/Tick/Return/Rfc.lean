@@ -129,7 +129,7 @@ theorem hut_false_of_idleNoClose (now : U64)
     hiss huna hdiff hidle_off hut_exact
     (fun hon hlt => ((hrm.retrans_sync hft hlt).2.1 hon)) hno.1 ?_
   intro hfar hms hlt heq
-  apply hno.2
+  apply hno.2.1
   have hF := seq.FAR_val
   have hms_lt : row.user_timeout_ms.val < seq.FAR.val := by
     rcases hut_ms with h | ⟨_, h⟩

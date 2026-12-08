@@ -22,7 +22,6 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.DeferredBackoff.RowRecordsOpenDeferredBackoff
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.Helpers
-import TcpLayer.Lemmas.Data.Arrive.DuePlus.Waiting
 import TcpLayer.Lemmas.Data.General.Env.Trace
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Frame.Host
@@ -50,6 +49,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.R2.Row
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rfc
+import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Backoff.Rmi
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Shape
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
@@ -93,7 +93,6 @@ open TcpLayerTopTimersChosen
 open TcpLayerStepClock
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickCalmIdle
-open TcpLayerTopTimersTickCalmTail
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopAssembly
 open TcpLayerTopFrame
@@ -193,7 +192,10 @@ theorem deferred_backoff_step_plus
     apply hnoR2
     unfold RtoR2Hit at hit ⊢
     rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] at hit <;> exact hit
-  have ⟨_, _, _, _, _, _, _, _, _, _, hkaMs, hutMs, hidleOff, _, _, hF⟩ := hS.slot_wf
+  have hkaMs := hS.slot_wf.keep_alive_ms_ok
+  have hutMs := hS.slot_wf.user_timeout_ms_ok
+  have hidleOff := hS.slot_wf.idle_off_iff
+  have hF := hS.slot_wf.connected
   obtain ⟨h1, hiss, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17,
     h18, h19, h20, b21, hus, houtS, hlastH, hchk, hcw, hfin, hrecvR, hps, inc0, hlast0, hm0, hgen⟩ :=
     hF hft
@@ -593,7 +595,7 @@ theorem deferred_backoff_step_plus
       simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;>
       exact hreadySend
   have hrm1 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row1 inc' :=
-    waiting_rowMatchesInc hm0 hbounds hcongClean hft hopen hiss huna h5 hdef hle hpair
+    deferred_backoff_rmi hm0 hbounds hcongClean hft hntw hiss huna h5 hdef hle hpair
       hrec horig htr0 hno' hproto' hwf (hrtoVal.trans (by rw [hrttMark]))
       (hssVal.trans (by rw [hrttMark, hsendMark])) hkeepFromLe
   have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut
@@ -837,9 +839,9 @@ theorem deferred_backoff_step_plus
           rw [hrow1Eq, heq]; rfl
         have hutSame : userTimeoutDeadline row1 = userTimeoutDeadline backed := by
           rw [hrow1Eq, heq]; rfl
-        exact waiting_idle_bounds hft huna hkaMs hutMs hkaOff1
+        exact waiting_backoff_idle_bounds hft huna hkaMs hutMs hkaOff1
           hwf.state hwf.send hwf.idle hwf.keep_alive_ms hwf.user_timeout_ms
-          hwf.now hkeepFromNow ho
+          hwf.now hkeepFromNow (by rw [hwf.rtt]; exact hrtoLo) ho
           (by rw [hkaSame, hrow1Eq, heq]; exact hka')
           (by rw [hutSame, hrow1Eq, heq]; exact hut')
           (by rw [hrow1Eq, heq]; exact hidle')
@@ -1026,13 +1028,13 @@ theorem deferred_backoff_step_plus
     (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
       hwf.tw_at_far)
     hRel hslot hup TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
-    hwf.generation hwf.ends hwf.bound hwf.reset hlive (Or.inl hwf.state)
+    hwf.generation hwf.ends hwf.bound (Or.inl hwf.reset) hlive (Or.inl hwf.state)
     (fun _ hb => ⟨hlive, by
       have hbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
         rw [hwf.cold_mask]; exact hcmMarked.2
       rwa [← hbit]⟩)
-    hhost (closeEvs_no_wire_close_of_close hE) (closeEvs_no_rtt_cleared_of_close hE) hxopen hxtime (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) htime howed hprs hpend'
+    hhost (closeEvs_no_wire_close_of_close hE) (closeEvs_no_rtt_cleared_of_close hE) hxopen hxtime (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) htime (fun _ => howed) hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro _
       refine ⟨cs', inc', hR',

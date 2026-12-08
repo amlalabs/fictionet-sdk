@@ -279,7 +279,8 @@ theorem ka_body_eq {B E : Type} (c : conn.Conn B E) (eligible owed : Bool)
       else
         let byIdle := min (c.incarnation.keep_alive_from.val + c.settings.keep_alive_ms.val) seq.FAR.val
         let byProbe := if 0 < c.incarnation.probes_unanswered.val then
-          max byIdle (min (c.incarnation.keep_alive_from.val + min c.incarnation.rtt.rto.val seq.FAR.val) seq.FAR.val)
+          max (min (c.incarnation.last_heard.val + c.settings.keep_alive_ms.val) seq.FAR.val)
+            (min (c.incarnation.keep_alive_from.val + max c.settings.keep_alive_intvl_ms.val (min c.incarnation.rtt.rto.val seq.FAR.val)) seq.FAR.val)
         else byIdle
         if c.incarnation.last_keep_alive = seq.FAR then byProbe
         else max byProbe

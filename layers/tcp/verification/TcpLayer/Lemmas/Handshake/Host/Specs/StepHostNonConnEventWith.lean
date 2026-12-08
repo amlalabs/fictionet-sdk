@@ -757,7 +757,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
                 have ht_le_eff : t ≤ eff.val := by rw [hclk_eq, hlat_eq]
                 exact ht_le_eff
         host_queue :=
-          { owed_match := by rw [howed_eq]; exact hRel.host_queue.owed_match
+          { owed_match := by rw [HostOwedMatch, howed_eq]; exact hRel.host_queue.owed_match
             deferred_rows_sync := hRel.host_queue.deferred_rows_sync
             deferred_row_logged := fun i row hslot hne hcm =>
               List.mem_append_left _ (hRel.host_queue.deferred_row_logged i row hslot hne hcm)

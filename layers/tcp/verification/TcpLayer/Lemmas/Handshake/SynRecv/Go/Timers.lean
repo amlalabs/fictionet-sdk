@@ -224,8 +224,10 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
   · have hst : c.state = .SynReceived := state
     have connected : HasFourTuple c.state := by rw [hst]; trivial
     have wf0 := wf
-    unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-    obtain ⟨recvRing, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf0
+    have recvRing := wf0.recv_ring
+    have sendRing := wf0.send_ring
+    have board := wf0.sack_board
+    have hConnected := wf0.connected
     obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
       nxtEdge, _, _, edgeLimit, rttConfig, rtt, rtoLo, rtoHi, _, _, _, _, _, congestion, _⟩ :=
       hConnected connected
@@ -556,7 +558,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
               ⟨kSt6.trans hst, kIdle5, kKao5, kKam5, kUtm5, kSend5, kKaf5, kPr5, kRtt5, kPa5, kOs5,
                 kLh5, kKa6.trans kKa56, kUt6.trans kUt56, kNow5, by rw [kTm]; exact t_idle6,
                 by rw [kTm]; exact t_rt', kReopen5, kRetrans5, kSc5, kLka5⟩
-            exact hcl.congr v
+            exact hcl.congr v (by rw [hc', frame6])
           · rw [idle52, hon2] at hoff5; cases hoff5
           · -- a peer FIN taken on an idle row: the deadlines re-armed for the new state
             have hft' : HasFourTuple c'.state := by

@@ -141,7 +141,7 @@ theorem crossingNeeds_eq :
         .recv_buf_bytes, .recv_early_bytes, .early_above_next, .kept_fin_backed,
         .rx_urgent_floor, .crossing_offers, .syn_recv_crossing_offer, .early_fin_below_edge,
         .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le,
-        .stream_closed, .early_last_newest] := by
+        .stream_closed, .early_last_newest, .ka_owed_rxs_due] := by
   decide
 
 #print axioms crossingNeeds_eq

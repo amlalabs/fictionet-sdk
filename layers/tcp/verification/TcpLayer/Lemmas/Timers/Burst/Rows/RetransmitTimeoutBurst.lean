@@ -200,7 +200,7 @@ theorem retransmit_timeout_burst {B E : Type}
         let s1 ← alive.Conn.arm_idle iR iM eR eM backed
         let b1 ← seq.reached s1.incarnation.keep_alive_at now
         if b1 then do
-          let s2 ← alive.Conn.keep_alive_due iR iM eR eM s1 now
+          let s2 ← alive.Conn.owe_keep_alive iR iM eR eM s1 now
           alive.Conn.arm_idle iR iM eR eM s2
         else ok s1
       else ok backed) = ok row' at backoff

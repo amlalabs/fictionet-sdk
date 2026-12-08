@@ -713,8 +713,9 @@ theorem synRecv_ack_row {M B E Rw Ow : Type}
     next.recv = c.recv ∧
       (next.state = .Established ∨ next.state = .FinWait1 ∨ next.state = .FinWait2) := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
-  unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf
-  obtain ⟨_, sendRing, _, _, _, _, board, _, _, _, _, _, _, _, _, hConnected⟩ := wf
+  have sendRing := wf.send_ring
+  have board := wf.sack_board
+  have hConnected := wf.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
     hConnected connected

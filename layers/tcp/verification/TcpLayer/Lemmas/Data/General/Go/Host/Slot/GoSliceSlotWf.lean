@@ -652,6 +652,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     c'.recv.fin = false ∧
     (∀ r ∈ TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len,
       c'.recv.next.val < r.1) ∧
+    c'.settings = c.settings ∧
     (RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
@@ -722,7 +723,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨c5, c6, -, hk, -, hx, htIn, htOut⟩ := goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg
     hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata
     samp hsamp
-  obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -, -, -, -, -, -, -, -, -, -, -,
+  obtain ⟨h5recv, -, -, h5st, h5agr, h5gen, -, -, -, -, -, -, -, h5Settings, -, -, -,
     stageRing, stageRuns, _⟩ := hk
   obtain ⟨r_sk, r_sb, r_ad, r_ch, r_wn, r_mw, r_tx, r_cg, ring, capacity,
     issFloor, issUna, unaNext, nextMax, maxLimit, flightLimit, rttConfig, rttBound, finGeometry, -⟩ :=
@@ -753,7 +754,10 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hc']; show c6.generation = c.generation
     rw [← h5gen, htext]
   have hev : c6.recv.edge.val = c.recv.edge.val := by rw [b_edge]
-  refine ⟨by rw [e_recv, b_fin, h5recv]; exact hrfin, ?_, fun hm' => ?_⟩
+  have settings : c'.settings = c.settings := by
+    rw [hc', htext]
+    exact h5Settings
+  refine ⟨by rw [e_recv, b_fin, h5recv]; exact hrfin, ?_, settings, fun hm' => ?_⟩
   · rw [e_recv, e_early]
     exact b_above
   refine ⟨by rw [e_buffer]; exact b_wf, ring,

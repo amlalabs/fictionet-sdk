@@ -294,8 +294,9 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
     (hpairs : PairsLinked (pre ++ [c]))
     (hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t)
     (hqt : ∀ ev ∈ proj (entries es), ev.time = t)
-    (hnt : ∀ ev ∈ proj (entries es), (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
+    (noReceive : ∀ ev ∈ proj (entries es), ∀ r, ev ≠ .received r)
     (hntl : ∀ t0, Event.closed t0 .toListenTimeout ∉ proj (entries es))
+    (sameIss : (sndState c.agreed (extendMany c es).proto).iss = (sndState c.agreed c.proto).iss)
     (hvalid' : ∀ net, network c.pair = some net →
       ValidTraceUntimed cfgOf secret net tolPpm c.agreed (extendMany c es).proto) :
     IncReopens cfgOf secret tolPpm (pre ++ [extendMany c es]) := by
@@ -331,7 +332,7 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
         · intro iss hiss
           apply hisn iss
           change (sndState c.agreed (extendMany c es).proto).iss = some iss at hiss
-          rwa [proto_extendMany, sndState_append_nonTxRx c.agreed c.proto _ hnt] at hiss
+          rwa [sameIss] at hiss
         · refine ⟨?_, hret.2⟩
           intro hlast
           by_cases hq : proj (entries es) = []
@@ -341,7 +342,7 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
           · exfalso
             rw [proto_extendMany, List.getLast?_append_of_ne_nil _ hq] at hlast
             rcases hlast with ⟨z, hz, _⟩ | ⟨t0, hz⟩
-            · exact (hnt _ (List.mem_of_getLast? hz)).2 z rfl
+            · exact noReceive _ (List.mem_of_getLast? hz) z rfl
             · exact hntl t0 (List.mem_of_getLast? hz)
       | cons b rest' =>
         cases rest' with
@@ -442,13 +443,16 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
   have hpl_orig : PairsLinked (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.1
   have hEnt := nonTxRx_of_quiet hok hEq
+  have noSegment : ∀ ev ∈ proj (entries (E.map Ev.entry)),
+      (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r) := by
+    intro ev hev
+    obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
+    exact hEnt e he ev hee
   have hre := incReopens_extendMany hre_orig hlk_orig hpl_orig hpt
     (fun ev hev => by
       obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
       rw [entry_event?_time hee, hEt e he])
-    (fun ev hev => by
-      obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
-      exact hEnt e he ev hee)
+    (fun ev member => (noSegment ev member).2)
     (fun t0 hmem => by
       obtain ⟨e, he, hee⟩ := mem_proj_entries_map hmem
       cases e with
@@ -458,6 +462,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
         exact hEl t0 he
       | user _ uc => cases uc <;> simp [Entry.event?] at hee
       | _ => simp [Entry.event?] at hee)
+    (by rw [proto_extendMany, sndState_append_nonTxRx c.agreed c.proto _ noSegment])
     (fun net hnet => by
       obtain ⟨net', hnet', _, htr'⟩ := hok
       have : net' = net := Option.some.inj (hnet'.symm.trans hnet)

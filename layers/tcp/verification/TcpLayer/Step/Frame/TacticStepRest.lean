@@ -158,6 +158,8 @@ theorem Fld.state_frame_closing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     exact cubicSync_of_same hft htw (hs .cubic (by decide) (by decide))
       (hs .ccAlgorithm (by decide) (by decide)) (hs .congestion (by decide) (by decide))
       (hs .sendIss (by decide) (by decide)) (hs .sendUna (by decide) (by decide)) h
+  case ka_owed_rxs_due =>
+    exact kaOwedRxsDue_of_row_frame h (fun _ => by rw [e1]; trivial) hs
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,
@@ -236,6 +238,8 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, p, v, r⟩ := h hest
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, p, v,
       fun i x0 m0 b1 b2 b3 b4 => (r i x0 m0 b1 b2 b3 b4).2⟩
+  case ka_owed_rxs_due =>
+    exact kaOwedRxsDue_of_row_frame h (fun _ => h4) hs
   all_goals
     simp only [Fld.rowReads, List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp,
       forall_eq, Part.Same, ne_eq, not_true_eq_false, false_implies, reduceCtorEq,

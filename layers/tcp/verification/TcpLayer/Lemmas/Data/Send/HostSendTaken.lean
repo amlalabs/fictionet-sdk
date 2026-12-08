@@ -432,6 +432,7 @@ theorem host_send_live_taken
     live_dataUser_step_invs (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
+      (hr_lh := by rw [hrow'_eq])
       hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
       now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
@@ -471,7 +472,9 @@ theorem host_send_live_taken
               show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq], hr_max, hr_una,
               show row0'.keep_alive_from = row.keep_alive_from from by rw [hrow'_eq],
               show row0'.probes_unanswered = row.probes_unanswered from by rw [hrow'_eq], hr_rto,
-              show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq]]; exact ek
+              show row0'.last_keep_alive = row.last_keep_alive from by rw [hrow'_eq],
+              show row0'.last_heard = row.last_heard from by rw [hrow'_eq],
+              show row0'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms from by rw [hrow'_eq]]; exact ek
         · unfold userTimeoutDeadline at eu ⊢
           rw [show row0'.user_timeout_at = row.user_timeout_at from by rw [hrow'_eq], hr_state,
               show row0'.probe_answered = row.probe_answered from by rw [hrow'_eq],
@@ -517,6 +520,8 @@ theorem host_send_live_taken
               show row0'.settings = row.settings from by rw [hrow'_eq]]; exact hwf0.challenge_le,
           by rw [show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq]]; exact hwf0.keep_alive_ms_ok,
           by rw [show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]; exact hwf0.user_timeout_ms_ok,
+          by rw [show row0'.settings = row.settings from by rw [hrow'_eq]]; exact hwf0.keep_alive_intvl_ms_ok,
+          by rw [show row0'.settings = row.settings from by rw [hrow'_eq]]; exact hwf0.keep_alive_probes_ok,
           by rw [show row0'.idle = row.idle from by rw [hrow'_eq],
                  show row0'.keep_alive_ms = row.keep_alive_ms from by rw [hrow'_eq],
                  show row0'.user_timeout_ms = row.user_timeout_ms from by rw [hrow'_eq]]

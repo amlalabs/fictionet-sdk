@@ -583,8 +583,6 @@ theorem arrive_synSent_zeroMss_bare_taken
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
-      (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
     (syns : syns_of dg = ok sy)
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
@@ -601,106 +599,17 @@ theorem arrive_synSent_zeroMss_bare_taken
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
-  have hobl : ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-    refine arrive_synSent_zeroMss_bare rel target state sent quiet hpath ?_ stampsOff
-    intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
-    have hdgEq : dg' = dg := by cases hb; rfl
-    subst dg'
-    rw [addresses] at haddr'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj haddr')
-    rw [network] at hnet'; obtain rfl := Option.some.inj (ok_inj hnet')
-    rw [datagram] at hdg'; obtain rfl := ok_inj hdg'
-    rw [decode] at hdec'
-    have hdecEq : decoded = decoded' := by have eq := ok_inj hdec'; cases eq; rfl
-    subst decoded'
-    exact guard
-  obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  obtain ⟨segment, received, header, _⟩ :=
-    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
-  have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
-    cases net <;> exact received
-  have notEstablished : ∀ i r, Tcp.find_for mem s net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i) → SlotSome mem s i r → r.state ≠ .Established := by
-    intro i r found atRow
-    obtain rfl := Option.some.inj (ok_inj (find.symm.trans found))
-    obtain rfl := slot_row_eq atRow selected
-    simp [state]
-  obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
-  subst actual
-  obtain ⟨owed, owedStart, owedLen, _, _, _, _, _, _, _, _, startClock, startCount, startRows, _⟩ := equiv
-  change start.clock = eff at startClock
-  obtain ⟨count, countRun, indexBound, rowRun⟩ := selected
-  have startSelected : SlotSome mem start slot row :=
-    ⟨count, startCount.trans countRun, indexBound, (startRows slot).trans rowRun⟩
-  have startFind : Tcp.find_for mem { start with clock := eff } net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some slot) :=
-    TcpLayerTopDataTake.find_for_congr mem s { start with clock := eff } net _ _
-      startCount startRows _ find
-  obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
-  have tuple : HasFourTuple row.state := by rw [state]; trivial
-  have unaNext := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).una_le_next
-  have nextMax := ((rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple).next_le_max
-  have slotBounds := (rows.slot_wf slot row ⟨count, countRun, indexBound, rowRun⟩).connected tuple
-  have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  have unaLimit : row.send.una.val < 2 ^ 62 := by
-    have := slotBounds.una_le_next; have := slotBounds.next_le_max
-    rw [limit] at maxLimit; omega
-  have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
-    rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
-      rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
-    have dueValue : row.timers.wake.val ≤ eff.val := due
-    exact quiet ⟨time ▸ dueValue, finite⟩
-  have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row ⟨count, countRun, indexBound, rowRun⟩ (by unfold ClosingTimerInactive; rw [state]; simp)).2
-  have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row ⟨count, countRun, indexBound, rowRun⟩) clockLe
-  obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
-  obtain ⟨sg, segRead, _, _, flags, _, _, _, _, _⟩ :=
-    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
-  obtain ⟨_, receivedSwap, _, _, dataEq, _, _, _, _, textEq, stampsEq, _, _, _, _, _, _⟩ :=
-    decode_received_ok_spec_facts decode segRead
-  have textBound : sg.text.val < 4294967296 := by
-    have := TcpLayerTopCloseArriveTwClassify.seg_text_le_65535 receivedSwap dataEq textEq
-    omega
-  obtain ⟨noAck, noRst, synSet, zero, room⟩ := guard
-  have zeroAt : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff, owes := true }
-      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok 0#u64 := by
-    rw [send_mss_for_frame, stampsEq, isSome_map]
-    exact zero
-  have geom := rel.clock_inv
-  obtain ⟨after, rowsFinal, _, _, _, _, _, _, htg, hframe, hcnt, hatRow, hother, hq, _⟩ :=
-    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_bare
-      mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
-      startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
-      (by rw [twFar]; simp) unaLimit textBound (by rw [flags]; exact noAck)
-      (by rw [flags]; exact noRst) (by rw [flags]; exact synSet) zeroAt
-      (by rw [owed]; exact geom.owed_cap_pos) (by rw [owed]; exact geom.owed_cap_ok)
-      (by rw [owed, owedStart]; exact geom.owed_start_lt) (by rw [owed, owedLen]; exact room)
-      stampsOff
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, after) := by
-    refine takes_arrive_of_take_with_ce mem s after now proto dg (r := .Row slot)
-      addresses network datagram syns ceRead ?_ unicast
-    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
-  refine takenArriveObl_of_arriveObl_of_queued_reset rel harr
-    (by rw [hq.2.1, owedLen]) ?_ hobl
-  intro i r ends seqNo tos hop ts_p ts_v ts_e hslot_i hreset_i
-  obtain ⟨n, hn, hlt, hr⟩ := hslot_i
-  by_cases hi : i = slot
-  · subst hi
-    have hrEq : r = row := slot_row_eq ⟨n, hn, hlt, hr⟩ ⟨count, countRun, indexBound, rowRun⟩
-    subst hrEq
-    refine ⟨{ r with now := eff, owes := true },
-      ⟨n, by rw [hframe]; exact hcnt.trans (startCount.trans hn), hlt,
-        by rw [hframe]; exact hatRow⟩, rfl, hreset_i⟩
-  · refine ⟨r,
-      ⟨n, by rw [hframe]; exact hcnt.trans (startCount.trans hn), hlt,
-        by rw [hframe]; exact (hother i hi).trans ((startRows i).trans hr)⟩, rfl, hreset_i⟩
+  refine TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare_taken rel target state sent quiet hpath ?_ stampsOff
+  intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
+  have hdgEq : dg' = dg := by cases hb; rfl
+  subst dg'
+  rw [addresses] at haddr'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj haddr')
+  rw [network] at hnet'; obtain rfl := Option.some.inj (ok_inj hnet')
+  rw [datagram] at hdg'; obtain rfl := ok_inj hdg'
+  rw [decode] at hdec'
+  have hdecEq : decoded = decoded' := by have eq := ok_inj hdec'; cases eq; rfl
+  subst decoded'
+  exact guard
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
@@ -717,8 +626,6 @@ theorem arrive_synSent_zeroMss_synAck_taken
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
-      (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
     (syns : syns_of dg = ok sy)
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
@@ -734,124 +641,17 @@ theorem arrive_synSent_zeroMss_synAck_taken
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
-  have hobl : ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
-    refine arrive_synSent_zeroMss_synAck rel target state sent quiet hpath ?_
-    intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
-    have hdgEq : dg' = dg := by cases hb; rfl
-    subst dg'
-    rw [addresses] at haddr'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj haddr')
-    rw [network] at hnet'; obtain rfl := Option.some.inj (ok_inj hnet')
-    rw [datagram] at hdg'; obtain rfl := ok_inj hdg'
-    rw [decode] at hdec'
-    have hdecEq : decoded = decoded' := by have eq := ok_inj hdec'; cases eq; rfl
-    subst decoded'
-    exact guard
-  obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  obtain ⟨segment, received, header, _⟩ :=
-    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
-  have wire : Received (TcpLayerTopHandshakeArriveBase.netOf net) (tcpOcts bytes.val) (.accept segment) := by
-    cases net <;> exact received
-  have notEstablished : ∀ i r, Tcp.find_for mem s net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i) → SlotSome mem s i r → r.state ≠ .Established := by
-    intro i r found atRow
-    obtain rfl := Option.some.inj (ok_inj (find.symm.trans found))
-    obtain rfl := slot_row_eq atRow selected
-    simp [state]
-  obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
-  have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
-  subst actual
-  obtain ⟨owed, owedStart, owedLen, _, _, _, _, _, _, _, _, startClock, startCount, startRows, _⟩ := equiv
-  change start.clock = eff at startClock
-  obtain ⟨count, countRun, indexBound, rowRun⟩ := selected
-  have selected' : SlotSome mem s slot row := ⟨count, countRun, indexBound, rowRun⟩
-  have startSelected : SlotSome mem start slot row :=
-    ⟨count, startCount.trans countRun, indexBound, (startRows slot).trans rowRun⟩
-  have startFind : Tcp.find_for mem { start with clock := eff } net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some slot) :=
-    TcpLayerTopDataTake.find_for_congr mem s { start with clock := eff } net _ _
-      startCount startRows _ find
-  obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
-  have tuple : HasFourTuple row.state := by rw [state]; trivial
-  have unaNext := ((rows.slot_wf slot row selected').connected tuple).una_le_next
-  have nextMax := ((rows.slot_wf slot row selected').connected tuple).next_le_max
-  have slotBounds := (rows.slot_wf slot row selected').connected tuple
-  have maxLimit := slotBounds.max_lt_limit
-  have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
-  have unaLimit : row.send.una.val < 2 ^ 62 := by
-    have := slotBounds.una_le_next; have := slotBounds.next_le_max
-    rw [limit] at maxLimit; omega
-  have sameUna : row.send.una = row.send.iss :=
-    (rows.syn_una_iss_sync slot row selected' tuple).1 (Or.inl state)
-  have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
-    rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
-      rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
-    have dueValue : row.timers.wake.val ≤ eff.val := due
-    exact quiet ⟨time ▸ dueValue, finite⟩
-  have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected' (by unfold ClosingTimerInactive; rw [state]; simp)).2
-  have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected') clockLe
-  obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
-  obtain ⟨sg, segRead, _, ackBits, flags, _, _, _, _, _⟩ :=
-    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, stampsEq, _, _, _, _, _, _⟩ :=
-    decode_received_ok_spec_facts decode segRead
-  obtain ⟨ackSet, noRst, synSet, acceptable, zero, room⟩ := guard
-  have zeroAt : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff, owes := true }
-      decoded.options.mss (core.option.Option.is_some sg.stamps) = ok 0#u64 := by
-    rw [send_mss_for_frame, stampsEq, isSome_map]
-    exact zero
-  have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
-    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
-    rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
-  have geom := rel.clock_inv
-  obtain ⟨after, closed, rowsFinal, _, _, _, _, _, _, resetRun, _, htg, hframe, hcnt, hatRow, hother, hq, _⟩ :=
-    TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_synAck
-      mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
-      startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
-      (by rw [twFar]; simp) unaLimit sameUna (by rw [flags]; exact ackSet)
-      (by rw [flags]; exact noRst) (by rw [flags]; exact synSet)
-      (fun ack' lift' => by
-        rw [ackBits] at lift'
-        change (((ack' <= row.send.iss) || (ack' > row.send.max)) ||
-          TcpEffect.echoesUnsentAt row eff.val sg.stamps) = false
-        rw [time, stampsEq]
-        exact acceptable ack' lift') zeroAt
-      (by rw [owed]; exact geom.owed_cap_pos) (by rw [owed]; exact geom.owed_cap_ok)
-      (by rw [owed, owedStart]; exact geom.owed_start_lt) (by rw [owed, owedLen]; exact room)
-  obtain ⟨cm, resetRun0, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { row with now := eff, owes := true }
-    (by show row.state ≠ .SynReceived; rw [state]; intro h0; cases h0)
-  have hclosedEq := ok_inj (resetRun.symm.trans resetRun0)
-  have hclosedGen : closed.generation = row.generation := by rw [hclosedEq]
-  have hclosedReset : closed.reset = row.reset := by rw [hclosedEq]
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, after) := by
-    refine takes_arrive_of_take_with_ce mem s after now proto dg (r := .Row slot)
-      addresses network datagram syns ceRead ?_ unicast
-    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
-  refine takenArriveObl_of_arriveObl_of_queued_reset rel harr
-    (by rw [hq.2.1, owedLen]) ?_ hobl
-  intro i r ends seqNo tos hop ts_p ts_v ts_e hslot_i hreset_i
-  obtain ⟨n, hn, hlt, hr⟩ := hslot_i
-  by_cases hi : i = slot
-  · subst hi
-    have hrEq : r = row := slot_row_eq ⟨n, hn, hlt, hr⟩ selected'
-    subst hrEq
-    refine ⟨closed,
-      ⟨n, by rw [hframe]; exact hcnt.trans (startCount.trans hn), hlt,
-        by rw [hframe]; exact hatRow⟩,
-      by unfold slotRecordId; rw [hclosedGen],
-      by rw [hclosedReset]; exact hreset_i⟩
-  · refine ⟨r,
-      ⟨n, by rw [hframe]; exact hcnt.trans (startCount.trans hn), hlt,
-        by rw [hframe]; exact (hother i hi).trans ((startRows i).trans hr)⟩, rfl, hreset_i⟩
+  refine TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck_taken rel target state sent quiet hpath ?_
+  intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
+  have hdgEq : dg' = dg := by cases hb; rfl
+  subst dg'
+  rw [addresses] at haddr'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj haddr')
+  rw [network] at hnet'; obtain rfl := Option.some.inj (ok_inj hnet')
+  rw [datagram] at hdg'; obtain rfl := ok_inj hdg'
+  rw [decode] at hdec'
+  have hdecEq : decoded = decoded' := by have eq := ok_inj hdec'; cases eq; rfl
+  subst decoded'
+  exact guard
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentCrossingArrive.arrive_synSent_crossing`. -/
@@ -1447,9 +1247,9 @@ theorem synSentComposeInputs_of_process
     SynSentComposeInputs mem laws config key where
   pathRoom := pathRoom
   crossingRowOk := crossingOk
-  zeroMssSynAck := fun _ _ _ _ _ _ _ _ _ _ H addresses network datagram decode unicast syns
+  zeroMssSynAck := fun _ _ _ _ _ _ _ _ _ _ H addresses network datagram decode _ syns
       admitted find selected state sent quiet proc ackSet zero room =>
-    arrive_synSent_zeroMss_synAck_taken H.toRel addresses network datagram decode unicast syns
+    arrive_synSent_zeroMss_synAck_taken H.toRel addresses network datagram decode syns
       admitted find selected state sent quiet (pathRoom H selected state)
       ⟨ackSet, proc.2.1, proc.1, proc.2.2 ackSet, zero, room⟩
   synAckEst := fun _ _ _ _ _ _ _ _ _ _ _ rel addresses network datagram decode unicast syns
@@ -1503,7 +1303,7 @@ theorem arrive_synSent_process_taken_of_arms
     · exact inputs.zeroMssSynAck proto dg src dst net bytes decoded sy slot row H
         addresses network datagram decode unicast syns admitted find selected state sent quiet
         proc hack hv hroom
-    · exact arrive_synSent_zeroMss_bare_taken rel addresses network datagram decode unicast syns
+    · exact arrive_synSent_zeroMss_bare_taken rel addresses network datagram decode syns
         admitted find selected state sent quiet (inputs.pathRoom H selected state)
         ⟨Bool.eq_false_iff.mpr hack, proc.2.1, proc.1, hv, hroom⟩
         (inputs.stampsOff H selected state sent)

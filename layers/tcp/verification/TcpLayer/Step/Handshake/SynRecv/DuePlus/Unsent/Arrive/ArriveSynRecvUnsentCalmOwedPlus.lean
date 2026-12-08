@@ -111,6 +111,8 @@ private theorem synRecv_unsent_release_of_due
   have idleFar := (synRecv_unsent_idle_far nb selected matched state noFlight).1
   refine
     { time_wait_not_due := ?_, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := ?_,
+      keep_alive_abort_not_due := TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible nb selected
+        (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynReceived from state]),
       retransmit_due := ?_, no_outstanding := ?_, timer_held := hold,
       orphan_not_due := by simp [TcpEffect.isFinWait2Due, TcpEffect.finWait2State, state] }
   · intro tw
@@ -158,7 +160,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
       row.user_timeout_at.val < seq.FAR.val) := by
     rw [synRecv_unsent_user_timeout_far rows.1 nb selected state empty]
     exact fun timeout => (Nat.lt_irrefl _) timeout.2
-  have guard := synRecv_unsent_deferred_retry_guard rows.1 selected state maxIss wake expiry noTimeout
+  have guard := synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout
   have notR2 : ¬ RtoR2Hit row (effNow s now) := fun hit =>
     belowR2 (by rw [← clock]; exact (synRecv_r2_hit_iff rows.1 selected state).mp hit)
   obtain ⟨out, events, _, afterInv, _, afterRows, afterNb, _, atTick, onTimeTick⟩ :=
@@ -233,7 +235,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
       row.user_timeout_at.val < seq.FAR.val) := by
     rw [synRecv_unsent_user_timeout_far rows.1 nb selected state empty]
     exact fun timeout => (Nat.lt_irrefl _) timeout.2
-  have guard := synRecv_unsent_deferred_retry_guard rows.1 selected state maxIss wake expiry noTimeout
+  have guard := synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout
   have hit := (synRecv_r2_hit_iff (eff := effNow s now) rows.1 selected state).mpr
     (by rwa [effVal])
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows.1 nb due

@@ -72,8 +72,8 @@ theorem arrive_closing_due_idle_close
     (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (idle : (row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row (effNow s now)) :
+    (idle : ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
+      idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now)) :
     ArriveObl mem laws config key s l h now b := by
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
@@ -107,9 +107,10 @@ theorem arrive_closing_due_idle_close
   have wakeClock : row.timers.wake.val ≤ (stepped start now).clock.val ∧
       row.timers.wake.val < seq.FAR.val := by
     rw [sameClock, effEq]; exact wake
-  have idleClock : (row.user_timeout_at.val ≤ (stepped start now).clock.val ∧
+  have idleClock : ((row.user_timeout_at.val ≤ (stepped start now).clock.val ∧
       row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row (stepped start now).clock := by
+      idleUtAtFar row (stepped start now).clock) ∨
+      TcpLayerTopTimersTickRow.KeepAliveAbortDue row (stepped start now).clock := by
     rw [sameClock, effEq]; exact idle
   have noOrphan : TcpEffect.isFinWait2Due row (stepped start now).clock ≠ true :=
     TcpEffect.not_fin_wait_2_due_of_state (by
@@ -205,7 +206,7 @@ theorem arrive_closing_due_r2_close
   have noIdleClock : ¬ (row.user_timeout_at.val ≤ (stepped start now).clock.val ∧
       row.user_timeout_at.val < seq.FAR.val) ∧
       ¬ idleUtAtFar row (stepped start now).clock := by
-    rw [sameClock, effEq]; exact noIdle
+    rw [sameClock, effEq]; exact ⟨noIdle.1, noIdle.2.1⟩
   have retransmitClock : row.timers.retransmit.val ≤ (stepped start now).clock.val ∧
       row.timers.retransmit.val < seq.FAR.val := by
     rw [sameClock, effEq]; exact retransmit

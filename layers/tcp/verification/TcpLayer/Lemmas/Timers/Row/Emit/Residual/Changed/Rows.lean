@@ -609,6 +609,8 @@ theorem changedRows_after_emit
           by dsimp only [conn.Conn.challenge]; rw [hcore.challenge_eq, hcore.settings_eq]; exact w_chal,
           by dsimp only [conn.Conn.keep_alive_ms]; rw [hcore.settings_eq]; exact w_ka,
           by dsimp only [conn.Conn.user_timeout_ms]; rw [hcore.settings_eq]; exact w_ut,
+          by rw [hcore.settings_eq]; exact hwf0.keep_alive_intvl_ms_ok,
+          by rw [hcore.settings_eq]; exact hwf0.keep_alive_probes_ok,
           by dsimp only [conn.Conn.idle, conn.Conn.keep_alive_ms, conn.Conn.user_timeout_ms]; rw [hcore.idle_eq, hcore.settings_eq]; exact w_idl,
           fun hc => absurd hc hnc',
           fun hl => absurd hl hnl',

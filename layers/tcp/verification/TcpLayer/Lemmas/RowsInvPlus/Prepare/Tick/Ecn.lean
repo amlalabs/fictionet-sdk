@@ -319,8 +319,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     have hr0 : RowRecords (runsLaw laws) row inc := old.last inc hlast_some
     rw [lastOld] at old
     rcases cases with ⟨htw, _⟩ | ⟨hntw, lastNew⟩
-    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hft_wf⟩ :=
-        hRows.1.slot_wf at_ row slot
+    · have hft_wf := (hRows.1.slot_wf at_ row slot).connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, inc0, last0, rmi0, _⟩ := hft_wf hft
       rw [hlast_some] at last0

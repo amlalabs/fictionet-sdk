@@ -789,7 +789,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared recvWf)
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared sendWf) sack
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl (Nat.zero_le _)
-    rfl rfl rfl rfl rfl rfl rfl rfl deferred rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl deferred rfl rfl rfl rfl rfl rfl
 
 end PassiveHardError
 end TcpLayerTopHandshakeArriveIcmpEnd
