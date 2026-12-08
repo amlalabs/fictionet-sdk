@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 

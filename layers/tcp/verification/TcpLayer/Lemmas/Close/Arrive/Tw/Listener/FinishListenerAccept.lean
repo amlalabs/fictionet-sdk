@@ -889,7 +889,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
       clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote
-      (by cases net <;> exact endsNet) offsetRun acceptRun nonzeroMss rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
+      (by cases net <;> exact endsNet) offsetRun acceptRun usable rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])
       reads rows notBefore due

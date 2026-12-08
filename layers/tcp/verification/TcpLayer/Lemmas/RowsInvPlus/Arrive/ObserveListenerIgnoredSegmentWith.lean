@@ -693,59 +693,6 @@ theorem replace_listener_after_zero_mss_with
       (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts
 
-/-- `RecordsInv` preserved across passive-SYN accept (`LISTEN + SYN -> SYN-RECEIVED`). -/
-theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
-    {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
-    (hold : RecordsInv laws s cs)
-    (hrows : RowsInv mem laws config key s cs l)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hslot : SlotSome mem s at_ row)
-    (hlis : row.state = .Listen)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }))
-    (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
-    (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := eff } mss ws sack_perm sg ends eff = ok row')
-    (hmss0 : row'.agreed.send_mss ≠ 0#u64)
-    (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
-    (hprobe_seen : row'.retrans.probe_seen = false)
-    (hprobe_at : row'.retrans.probe_at = seq.FAR)
-    (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
-    (hproto0 : inc.proto = [])
-    (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
-    (hproto' : inc'.proto = [.received rx])
-    (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
-    (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
-    (hchal_cnt : row'.challenge.count = 0#u32) :
-    RecordsInv laws s' cs' := by
-  obtain ⟨actual, ⟨hrun, _, hgen, -⟩, -, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff
-  rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  have hid : slotRecordId at_
-      ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } : conn.Conn Bf Rn) =
-      slotRecordId at_ row := by
-    unfold slotRecordId; dsimp only; rw [hgen]
-  refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)
-  rw [hid, hcs'_nm]
-  have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
-    obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
-    show row.opened = conn.Opened.Passive
-    exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  exact lastRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'
-    hece_off hchal_win hchal_cnt hopened
 
 end
 
@@ -756,5 +703,4 @@ end
 #print axioms step_host_reply_owe_with
 #print axioms step_host_non_conn_with_rec_with
 #print axioms replace_listener_after_zero_mss_with
-#print axioms recordsInv_accept_syn
 end TcpLayerTopRowsInvPlusArrive
