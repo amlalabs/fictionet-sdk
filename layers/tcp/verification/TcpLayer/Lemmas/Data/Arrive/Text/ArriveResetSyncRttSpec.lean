@@ -15,7 +15,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
@@ -25,7 +24,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Assemble.RunsClear
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Arrive.Reset
 
 open Aeneas Aeneas.Std Result
@@ -157,8 +155,8 @@ theorem arrive_reset_sync_spec {B E : Type}
     ring_clear_spec lwB c2.send_buffer (by rw [hc2_tx]; exact hwf_tx)
   obtain ⟨rrx, hrrx, hrrx_st, -, hrrx_len, hrrx_wf, -⟩ :=
     ring_clear_spec lwB c2.recv_buffer (by rw [hc2_rx]; exact hwf_rx)
-  have hcl_early : assemble.Runs.clear eR eM c2.early = ok { c2.early with len := 0#usize, dropped := 0#u64 } := rfl
-  have hcl_sack : assemble.Runs.clear eR eM c2.sacked = ok { c2.sacked with len := 0#usize, dropped := 0#u64 } := rfl
+  have hcl_early := TcpEffect.runs_clear_eq eR eM c2.early
+  have hcl_sack := TcpEffect.runs_clear_eq eR eM c2.sacked
   set c1 := { c2 with
     send_buffer := rtx
     recv_buffer := rrx, early := { c2.early with len := 0#usize, dropped := 0#u64 }
@@ -166,7 +164,6 @@ theorem arrive_reset_sync_spec {B E : Type}
   obtain ⟨c3, hc3, hc3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM c1
   dsimp only [c1] at hc3
   have run := TcpLayerReset.ResetRun.close (iR := bR) (iM := bM) (eR := eR) (eM := eM) (row := c)
-    (TcpLayerTier1.reopen_has_saved_eq _) (by simp [notSynRcvd])
     (TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM c) (by simp [notSynRcvd])
     hc2 hrtx hrrx hcl_early hcl_sack hc3
   refine ⟨{ c3 with changed := true }, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr run,

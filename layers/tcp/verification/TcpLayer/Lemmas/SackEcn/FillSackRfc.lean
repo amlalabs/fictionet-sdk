@@ -383,7 +383,7 @@ private theorem take_text_ecn_eq
   · obtain ⟨_, -, h⟩ := bind_ok_inv h
     simp only [lift, bind_ok] at h
     split at h
-    · rw [← (Prod.mk.inj (ok_inj h)).2]; rfl
+    · rw [← (Prod.mk.inj (ok_inj h)).2]
     · obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -399,7 +399,7 @@ private theorem take_text_ecn_eq
           obtain ⟨⟨_, _⟩, -, hc1⟩ := bind_ok_inv hc1
           simp only [uncurry_apply_pair, lift, bind_ok] at hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
-          rw [← (Prod.mk.inj (ok_inj hc1)).1]; rfl
+          rw [← (Prod.mk.inj (ok_inj hc1)).1]
         · obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
           obtain ⟨_, -, hc1⟩ := bind_ok_inv hc1
@@ -412,7 +412,7 @@ private theorem take_text_ecn_eq
           obtain ⟨c3, hc3, hc1⟩ := bind_ok_inv hc1
           have h3 : c3.incarnation.ecn = c2.incarnation.ecn := by
             split at hc3
-            · rw [← ok_inj hc3]; rfl
+            · rw [← ok_inj hc3]
             · exact (join_early_held_ecn_eq iR iM eR eM _ c3 hc3).1
           rw [← (Prod.mk.inj (ok_inj hc1)).1]
           exact h3.trans h2.1
