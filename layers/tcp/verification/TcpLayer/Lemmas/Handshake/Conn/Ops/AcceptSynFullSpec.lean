@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.ResetSettings
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ReceiveMss
@@ -590,21 +591,8 @@ theorem open_active_ecn_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off ∧ c'.congestion.repair = .Partial := by
-  obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM { c with orphaned := false }
-  let c0 : conn.Conn B E :=
-    { c with
-      orphaned := false,
-      incarnation.idle := .Off,
-      incarnation.keep_alive_owed := .No,
-      incarnation.keep_alive_at := seq.FAR,
-      incarnation.user_timeout_at := seq.FAR,
-      incarnation.soft_error := none,
-      incarnation.retrans := conn.RetransLimits.DEFAULT,
-      incarnation.challenge := conn.ChallengeLimit.DEFAULT,
-      incarnation.ecn := conn.EcnState.OFF,
-      incarnation.cc := conn.Cc.DEFAULT,
-      incarnation.cold_mask := m0,
-      settings := conn.Settings.DEFAULT }
+  let c0 := TcpEffect.settingsReset { c with orphaned := false }
+  have hres := TcpEffect.reset_settings_eq bR bM eR eM { c with orphaned := false }
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   have hlp := fromU64U16_val ends.local_port
   have hrp := fromU64U16_val ends.remote_port
@@ -666,7 +654,7 @@ theorem open_active_ecn_spec {B E : Type}
     · have farAnd : (seq.FAR &&& seq.FAR) = seq.FAR := by
         apply UScalar.eq_of_val_eq
         simp only [UScalar.val_and, Nat.and_self]
-      simp [c0, conn.Settings.DEFAULT_eq, farAnd]
+      simp [c0, TcpEffect.settingsReset, conn.Settings.DEFAULT_eq, farAnd]
     · change conn.Settings.DEFAULT.ack_delay_ms = 0#u64
       simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.keep_alive_ms = seq.FAR
@@ -677,8 +665,8 @@ theorem open_active_ecn_spec {B E : Type}
       simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.hop_limit = none
       simp [conn.Settings.DEFAULT_eq]
-    · simp [c0, conn.Settings.DEFAULT_eq, conn.EcnState.OFF_eq]
-    · simp [c0, conn.Cc.DEFAULT_eq]
+    · simp [c0, TcpEffect.settingsReset, conn.Settings.DEFAULT_eq, conn.EcnState.OFF_eq]
+    · simp [c0, TcpEffect.settingsReset, conn.Cc.DEFAULT_eq]
     · change conn.Settings.DEFAULT.offer_timestamps = false
       simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.reports = .On

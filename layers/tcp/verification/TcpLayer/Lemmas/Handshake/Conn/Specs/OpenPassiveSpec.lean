@@ -98,32 +98,6 @@ theorem refresh_cold_mask_lim {B E : Type}
   change m.val &&& conn.COLD_LIMITED.val = c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rw [← sixteen, ← Nat.and_assoc, ← Nat.and_assoc, kv]
 
-/-- Total specification of `user.Conn.reset_settings`: resets all per-connection
-settings to their `Conn::closed` defaults and refreshes `cold_mask` preserving
-`COLD_DEFERRED`. -/
-theorem reset_settings_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ mask : U8,
-      user.Conn.reset_settings bR bM eR eM c =
-        ok { c with
-             incarnation := { c.incarnation with
-               idle := conn.Idle.Off,
-               keep_alive_owed := conn.KeepAlive.No,
-               keep_alive_at := seq.FAR,
-               user_timeout_at := seq.FAR,
-               soft_error := none,
-               retrans := conn.RetransLimits.DEFAULT,
-               challenge := conn.ChallengeLimit.DEFAULT,
-               ecn := conn.EcnState.OFF,
-               cc := conn.Cc.DEFAULT,
-               cold_mask := mask },
-             settings := conn.Settings.DEFAULT } ∧
-      (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
-  simp only [TcpEffect.reset_settings_eq, TcpEffect.settingsReset]
-  exact refresh_cold_mask_spec bR bM eR eM _
-
 theorem open_passive_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -139,7 +113,9 @@ theorem open_passive_spec {B E : Type}
   cases hst : row.state with
   | Closed =>
     simp only [lift, bind_ok]
-    obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM { row with orphaned := false }
+    rw [TcpEffect.reset_settings_eq, bind_ok]
+    obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
+      (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
     rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq,

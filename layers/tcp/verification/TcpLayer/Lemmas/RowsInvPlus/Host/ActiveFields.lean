@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.User.ResetSettings
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
@@ -108,8 +109,7 @@ theorem open_active_records_fields {B E : Type}
     c'.send_cold.first_syn_ack = .Gone := by
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ rmss smss cg1 _ resetSettings _ _ _ _ hs1 hmss hcg1 refreshColdMask =>
-    obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM { c with orphaned := false }
-    rw [hres] at resetSettings
+    rw [TcpEffect.reset_settings_eq, TcpEffect.settingsReset] at resetSettings
     obtain rfl := ok_inj resetSettings
     have hs1_f : s1.retrans.first_handoff = .None ∧ s1.retrans.probe_seen = false ∧
         s1.retrans.probe_at = seq.FAR ∧
