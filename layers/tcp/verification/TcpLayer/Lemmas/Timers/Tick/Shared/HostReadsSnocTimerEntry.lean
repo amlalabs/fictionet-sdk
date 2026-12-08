@@ -73,11 +73,6 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
       (L ++ [HostEv.conn nm ⟨optPair, none, .entry e⟩])
       (csSnoc cs nm pre c (.entry e)) := by
   have hrec_nm := hR.1 nm hnm
-  have hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t := by
-    intro d hd
-    have hmem : d ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hd
-    have hev_le := ev_time_le_of_recReads hrec_nm (fun x hx ta hta => ht _ (mem_subLog hx) ta hta) d hmem
-    exact proto_time_le_of_ev_time_le hev_le
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
   have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
@@ -85,7 +80,7 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
   have hpl_orig : PairsLinked (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.1
   have hre' : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c (.entry e)]) :=
-    incReopens_extendLast hre_orig hlk_orig hpl_orig hpt he_t he_nt he_not_toListen
+    incReopens_extendLast hre_orig hlk_orig hpl_orig he_nt he_not_toListen
       (fun net hnet => by
         obtain ⟨net', hnet', _, htr'⟩ := hok
         have : net' = net := Option.some.inj (hnet'.symm.trans hnet)

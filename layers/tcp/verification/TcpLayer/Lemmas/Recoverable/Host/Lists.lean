@@ -226,11 +226,11 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
       change incAt (cs' nm) k = some inc at read
       rw [newRecords, after] at read
       by_cases earlier : k < total pre
-      · rw [if_pos earlier] at read
-        exact oldFloor inc (by rw [oldRecords, before, if_pos earlier]; exact read) iss hiss
+      · rw [ite_eq_left earlier] at read
+        exact oldFloor inc (by rw [oldRecords, before, ite_eq_left earlier]; exact read) iss hiss
       · simp only [earlier, ↓reduceIte, Option.some.injEq] at read
         subst inc
-        have oldRead : incAt (cs nm) k = some old := by rw [oldRecords, before, if_neg earlier]
+        have oldRead : incAt (cs nm) k = some old := by rw [oldRecords, before, ite_eq_right earlier]
         by_cases unchanged : (sndState old.agreed old.proto).iss = some iss
         · exact oldFloor old oldRead iss unchanged
         · exact issChange i donor x t _ _ y atClose closes donorRead atRecipient oldRead iss hiss unchanged

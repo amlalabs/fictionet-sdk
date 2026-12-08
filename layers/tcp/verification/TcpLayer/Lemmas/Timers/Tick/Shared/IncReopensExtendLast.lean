@@ -36,12 +36,10 @@ set_option quotPrecheck false
 namespace TcpLayerTopTimersTickShared
 
 theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {pre : List (Inc Msg)} {c : Inc Msg} {e : Entry Msg} {t : Nat}
+    {tolPpm : Nat} {pre : List (Inc Msg)} {c : Inc Msg} {e : Entry Msg}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
     (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
     (hpairs : PairsLinked (pre ++ [c]))
-    (hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t)
-    (he_t : e.time = t)
     (he_nt : ∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
     (he_not_toListen : ∀ t0, e.event? ≠ some (.closed t0 .toListenTimeout))
     (hvalid' : ∀ net, network c.pair = some net →
@@ -59,13 +57,12 @@ theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {
       IncReopens cfgOf secret tolPpm (xs ++ [c]) →
       Linked prev ((xs ++ [c]).map Inc.toConn) →
       PairsLinked (xs ++ [c]) →
-      (∀ d ∈ xs, ∀ ev ∈ d.proto, ev.time ≤ t) →
       IncReopens cfgOf secret tolPpm (xs ++ [extendLast c (.entry e)]) := by
     intro prev xs
     induction xs generalizing prev with
-    | nil => intro _ _ _ _; trivial
+    | nil => intro _ _ _; trivial
     | cons a rest ih =>
-      intro hre_x hlk_x hpl_x hpt_x
+      intro hre_x hlk_x hpl_x
       cases rest with
       | nil =>
         simp only [List.cons_append, List.nil_append, IncReopens] at hre_x ⊢
@@ -128,62 +125,16 @@ theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {
             | true =>
               cases hcs : c.start with
               | fresh | listen | reopened => rw [hcs] at hres; cases hres
-              | resumed r =>
-                have hpair_ba : b.pair = a.pair := by
-                  rcases hpl_x.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hst_b] at h1; cases h1
-                  · rw [hst_b] at h2; cases h2
-                have hpair_cb : c.pair = b.pair := by
-                  rcases hpl_x.2.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hcs] at h1; cases h1
-                  · rw [hcs] at h2; cases h2
-                have hfol_ab := hlk_x.1
-                have hfol_bc := hlk_x.2.1
-                have hbc_car := hfol_bc.2.2
-                rw [hcs] at hbc_car
-                obtain ⟨a', ha'_eq, hc_car, hc_ag, _⟩ := hbc_car
-                obtain rfl : a' = a.toConn := Option.some.inj ha'_eq.symm
-                have hab_car := hfol_ab.2.2
-                rw [hst_b] at hab_car
-                obtain ⟨x0, y0, m0, ha_last, _⟩ := hab_car
-                have hvalid_c' : ValidTraceUntimed cfgOf secret net tolPpm a.agreed
-                    (a.proto.dropLast ++ proj (entries (extendLast c (.entry e)).own)) := by
-                  have h1 := hvalid' net (by rw [hpair_cb, hpair_ba]; exact hnet)
-                  rw [hc_ag] at h1
-                  have hpeq : (extendLast c (.entry e)).proto =
-                      a.proto.dropLast ++ proj (entries (extendLast c (.entry e)).own) := by
-                    unfold Conn.proto Conn.log extendLast; dsimp only
-                    rw [hc_car, TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                      resumeCarried_proj, proj_entries_dropLast_of_getLast_received ha_last]
-                    rfl
-                  rwa [hpeq] at h1
-                obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, ⟨fun hlast => ?_, hret.2⟩⟩
-                refine ⟨by simpa [resumedOwn, extendLast, hcs, Start.isResumed] using hvalid_c', ?_⟩
-                intro last hgl ev hev
-                simp only [List.map_cons, List.map_nil, resumedOwn, extendLast, hcs, Start.isResumed,
-                  ↓reduceIte] at hev
-                rw [entries_snoc_entry, TcpLayerTopDataRfc.proj_append, List.mem_append] at hev
-                rcases hev with h1 | h2
-                · exact (hret.1 hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
-                · unfold proj at h2
-                  simp only [List.filterMap_cons, List.filterMap_nil] at h2
-                  cases he : e.event? with
-                  | none => rw [he] at h2; cases h2
-                  | some ev0 =>
-                    rw [he, List.mem_singleton] at h2; subst h2
-                    rw [entry_event?_time he, he_t]
-                    exact hpt_x b (List.mem_cons_of_mem a List.mem_cons_self) last (List.mem_of_getLast? hgl)
+              | resumed =>
+                have impossible := hlk_x.2.1.2.2
+                rw [hcs] at impossible
+                exact impossible.elim
           · exact ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
-              (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))
         | cons d rest'' =>
           simp only [List.cons_append, IncReopens] at hre_x ⊢
           simp only [List.cons_append, List.map_cons, Linked] at hlk_x
           simp only [List.cons_append, PairsLinked] at hpl_x
-          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
-            (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))⟩
-  exact haux none pre hre hlinked hpairs hpt
+          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2⟩
+  exact haux none pre hre hlinked hpairs
 
 end TcpLayerTopTimersTickShared
