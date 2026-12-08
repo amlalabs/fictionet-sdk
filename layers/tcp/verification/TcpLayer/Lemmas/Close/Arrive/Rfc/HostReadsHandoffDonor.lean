@@ -230,7 +230,9 @@ theorem handoff_prefix_record {log : List (HostEv Message)}
   by_cases isDonor : n = donor
   · subst n
     rw [otherAfter donor different, donorRecord]
-    exact stateOf_snoc_own_extend_le donorPre previous close (boundAt donor donorPre previous donorNamed donorRecord) _
+    simpa only [csSnoc, ↓reduceIte] using
+      stateOf_snoc_own_extend_le donorPre previous close (boundAt donor donorPre previous donorNamed donorRecord)
+        (awaitsAt donor (log.take i))
   · by_cases isListener : n = listener
     · subst n
       rw [listenerAfter, listenerRecord]

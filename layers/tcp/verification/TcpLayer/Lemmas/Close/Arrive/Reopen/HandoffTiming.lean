@@ -18,51 +18,32 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {cs afterDonor after : Nat → List (Inc Msg)} {l ld lf : List (CallsEv Msg)}
 
-private theorem changedTiming_end_time_wait {inc : Inc Msg}
-    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
-      previous next closed prepared accepted)
-    (before : NotBeforeInv mem laws host cs l) (oldSlot : SlotSome mem host donor previous) :
+private theorem changedTiming_closed_slot
+    {config : memory.Config} {key : Array U8 32#usize} {inc : Inc Msg}
+    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key after lf
+      final.clock final.reports_owed final.advice_owed donor closed) :
     ChangedNotBefore mem laws final after lf donor closed inc ∧
-      ChangedDue mem laws final after lf donor closed inc := by
-  have ended := run.donor_end
-  rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq] at ended
-  obtain rfl := Result.ok_injective ended
-  have inactive {row : conn.Conn B E} (state : row.state = .Closed) :
-      ¬ ActiveRowInc mem laws final after lf donor row inc := by
-    rintro ⟨_, live, _, _⟩
-    exact live state
-  refine ⟨{
-    rto_floor := fun active => (inactive rfl active).elim
-    persist_floor := fun active => (inactive rfl active).elim
-    persist_at_una := fun active => (inactive rfl active).elim
-    time_wait_exact := fun active => (inactive rfl active).elim
-    time_wait_only := fun _ => ⟨by simp [conn.Timers.NONE_eq], rfl⟩
-    user_timeout_valid := fun finite => (finite rfl).elim
-    idle_positive_and_eligible := fun finite => ?_
-    idle_deadlines_exact := ?_
-    rtt_min_floor := before.rtt_min_floor donor previous oldSlot
-    timers_wake_eq := by simp [conn.Timers.NONE_eq] }, {
-    owed_conn_replies := fun active => (inactive rfl active).elim
-    active_open_syn_due := fun active => (inactive rfl active).elim
-    ack_deadline_armed := fun _ _ active => (inactive rfl active).elim
-    unacked_rto_armed := fun _ active => (inactive rfl active).elim
-    unacked_retransmit_armed := fun active => (inactive rfl active).elim
-    zwp_armed := fun _ active => (inactive rfl active).elim
-    fin_queued_progress := fun active => (inactive rfl active).elim
-    fin_queued_ready := fun active => (inactive rfl active).elim
-    unsent_progress := fun active => (inactive rfl active).elim
-    pending_reset_tracked := ?_ }⟩
-  · exact (finite (by simp [conn.Timers.NONE_eq])).elim
-  · exact ⟨by simp [conn.Timers.NONE_eq], fun _ => rfl,
-      fun _ => ⟨rfl, rfl, rfl⟩,
-      fun _ => ⟨by simp [keepAliveDeadline], by simp [userTimeoutDeadline]⟩,
-      KaOwedDue.of_no rfl⟩
-  · intro pending
-    change previous.reset ≠ .None at pending
-    change TcpEffect.closeRowOwes previous.reset = true
-    cases reset : previous.reset with
-    | None => exact (pending reset).elim
-    | Owed => rfl
+      ChangedDue mem laws final after lf donor closed inc :=
+  ⟨{ rto_floor := fun active => slot.rto_floor inc active.2
+     persist_floor := fun active => slot.persist_floor inc active.2
+     persist_at_una := fun active => slot.persist_at_una inc active.2
+     time_wait_exact := fun active => slot.time_wait_exact inc active.2
+     time_wait_only := slot.time_wait_only
+     user_timeout_valid := slot.user_timeout_valid
+     idle_positive_and_eligible := slot.idle_positive_and_eligible
+     idle_deadlines_exact := slot.idle_deadlines_exact
+     rtt_min_floor := slot.rtt_min_floor
+     timers_wake_eq := slot.timers_wake_eq },
+   { owed_conn_replies := fun active => slot.owed_conn_replies inc active.2
+     active_open_syn_due := fun active => slot.active_open_syn_due inc active.2
+     ack_deadline_armed := fun i rx active => slot.ack_deadline_armed inc i rx active.2
+     unacked_rto_armed := fun t active => slot.unacked_rto_armed inc t active.2
+     unacked_retransmit_armed := fun active => slot.unacked_retransmit_armed inc active.2
+     zwp_armed := fun b active => slot.zwp_armed inc b active.2
+     fin_queued_progress := fun active => slot.fin_queued_progress inc active.2
+     fin_queued_ready := fun active => slot.fin_queued_ready inc active.2
+     unsent_progress := fun active => slot.unsent_progress inc active.2
+     pending_reset_tracked := slot.pending_reset_tracked }⟩
 
 /-- The paired handoff preserves timer and output obligations. The donor is
 closed, the recipient contributes the accepted-SYN clauses, and other slots
@@ -71,7 +52,9 @@ theorem AcceptedHandoff.timing_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : NotBeforeInv mem laws host cs l) (due : DueInv mem laws host cs l)
-    (oldDonor : SlotSome mem host donor previous)
+    {config : memory.Config} {key : Array U8 32#usize}
+    (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key after lf
+      final.clock final.reports_owed final.advice_owed donor closed)
     {donorCalls listenerCalls : List (CallsEv Msg)} {close receive : Tagged Msg}
     (donorAppend : ld = l ++ donorCalls) (listenerAppend : lf = ld ++ listenerCalls)
     (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
@@ -83,8 +66,7 @@ theorem AcceptedHandoff.timing_after
       ChangedDue mem laws final after lf listener accepted inc) :
     NotBeforeInv mem laws final after lf ∧ DueInv mem laws final after lf := by
   obtain ⟨recipientNB, recipientDue⟩ := recipient
-  obtain ⟨donorNB, donorDue⟩ := changedTiming_end_time_wait
-    (after := after) (lf := lf) (inc := inc) run before oldDonor
+  obtain ⟨donorNB, donorDue⟩ := changedTiming_closed_slot (inc := inc) closedSlot
   have clockLe : host.clock.val ≤ final.clock.val := by
     rw [run.host_frame]
   have logSubset : ∀ e, e ∈ l → e ∈ lf := by
