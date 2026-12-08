@@ -74,7 +74,7 @@ theorem take_general_advancing_ack_backed_fin
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst original s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (reply, final))
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer original sg) now1 = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
