@@ -186,7 +186,6 @@ theorem Tcp.takes_arrive_eq
                   simp only [hok, bind_ok, Bool.false_eq_true, ↓reduceIte, h4ok, hsok, hc, hlink,
                     uncurry_apply_pair, hdir, not_false_eq_true, decide_true, Bool.true_and, hsyns,
                     hdu, hceok]
-                  rfl
               | true =>
                 simp only [↓reduceIte, bind_ok]
                 refine bind_congr_ok _ _ _ fun ce hceok => ?_
@@ -199,7 +198,6 @@ theorem Tcp.takes_arrive_eq
                   simp only [hok, bind_ok, Bool.false_eq_true, ↓reduceIte, h4ok, hsok, hc, hlink,
                     uncurry_apply_pair, hdir, not_false_eq_true, decide_true, Bool.true_and, hsyns,
                     hdu, hceok]
-                  rfl
             · have hcf : ((i != 14#u32) && (dst != core.num.U32.MAX)) = false :=
                 Bool.eq_false_of_not_eq_true hc
               simp only [hcf, Bool.false_eq_true, ↓reduceIte, bind_ok]
