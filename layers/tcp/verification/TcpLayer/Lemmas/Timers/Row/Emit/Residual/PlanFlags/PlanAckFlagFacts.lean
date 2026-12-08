@@ -551,6 +551,38 @@ theorem PlanFlagFacts.ack_unless_synSent {B E : Type} {c : conn.Conn B E} {pl : 
       cases hs : c.incarnation.state <;> first | exact absurd hs hst | rfl
     exact (congrArg (fun f : U8 => f.val.testBit 4) hsa).trans syn_ack_bit4_true
 
+/-- A planned SYN carries ACK exactly outside SYN-SENT (`PlanFlagFacts.syn_flags`). -/
+theorem emit_syn_ack_iff {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {tx : Tx}
+    (hff : PlanFlagFacts row pl)
+    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
+    (hack_iff : tx.seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8)
+    (hsyn : tx.seg.isSyn = true) :
+    tx.seg.header.flags.ack = true ↔ row.state ≠ .SynSent := by
+  have hbit : pl.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
+  rw [hack_iff, hff.syn_flags hbit, arrive.ack_mask_iff]
+  change _ ↔ row.incarnation.state ≠ .SynSent
+  cases row.incarnation.state <;> simp
+  all_goals first
+    | (rewrite [arrive.SYN_eq]; decide)
+    | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
+
+/-- A SYN planned outside SYN-SENT goes before our SYN is acknowledged
+(`PlanFlagFacts.syn_only_at_unacked`, ISS <= SND.UNA <= SND.NXT). -/
+theorem emit_syn_una_iss {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {tx : Tx}
+    (hff : PlanFlagFacts row pl)
+    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
+    (hsyn : tx.seg.isSyn = true) (hnss : row.state ≠ .SynSent)
+    (hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) :
+    row.send.una = row.send.iss := by
+  have hbit : pl.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
+  rcases hff.syn_only_at_unacked hbit with h | h
+  · exact absurd h hnss
+  · have hv := congrArg UScalar.val h
+    apply UScalar.eq_of_val_eq
+    show row.incarnation.send.una.val = row.incarnation.send.iss.val
+    omega
+
 end PlanNoRst
 
 #print axioms plan_ack_flag_facts

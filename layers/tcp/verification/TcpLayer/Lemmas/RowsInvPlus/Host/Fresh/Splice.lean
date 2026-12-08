@@ -44,6 +44,34 @@ section OpenCalls
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A name the host log has not used takes no TIME-WAIT hand-off with its first event:
+the record's only log starts with nothing carried, so it is not a listener's. -/
+theorem hostHandedOff_fresh_false {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
+    {tg : Tagged Msg} {inc : Inc Msg} (fresh : nm ∉ names L) (records : cs nm = [inc])
+    (carried : inc.carried = []) (c : Inc Msg) :
+    hostHandedOff (L ++ [.conn nm tg]) cs nm c = false := by
+  cases handed : hostHandedOff (L ++ [.conn nm tg]) cs nm c
+  · rfl
+  · exfalso
+    obtain ⟨present, all⟩ := hostHandedOff_eq_true_iff.mp handed
+    obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil _ present
+    obtain ⟨receipt⟩ := hostHandedOffAtOffset_receipt.mp (all prior member)
+    have bound := receipt.hasRecipient
+    rw [List.length_append, List.length_singleton] at bound
+    have offset := receipt.offset
+    rw [List.take_append_of_le_length (Nat.le_of_lt_succ bound),
+      TcpLayerTopHandshakeHostLog.subLog_eq_nil_of_not_mem_names
+        (fun inTake => fresh (TcpLayerTopHandshakeHostLog.mem_names_take inTake))] at offset
+    have zero : prior + receipt.ownIndex = 0 := by
+      simp only [List.length_nil] at offset
+      omega
+    have read := receipt.listenerCurrent
+    rw [records, zero] at read
+    simp only [current, List.take_zero, List.append_nil, Option.some.injEq, Prod.mk.injEq] at read
+    have listening := receipt.listenerPassivelyOpen
+    rw [← read.2, carried] at listening
+    simp [listens, lastCall, entries] at listening
+
 /-- **Fresh-open witness splice**: given `H : TcpTopInvPlus ... s l h` (witness `cs`)
 and a plain `hRel' : TcpTopRel ... s' (l ++ [ev]) h'` (witness `cs_rel'`) for a fresh
 single-slot open (`ev = .host (.conn nm' tg)`, `nm' ∉ names (toHostLog l)`, slot `at_`
@@ -179,8 +207,63 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         exact hn.resolve_right (by simp [names, hnn])
       simp only [cs_comb, hnn, hn0, ↓reduceIte] at hc0
       exact hRows.all_syns_ws n hn0 c0 hc0
+  have hcomb_old : ∀ n, n ∈ names (toHostLog l) → cs_comb n = cs n := by
+    intro n hn
+    have hne : n ≠ nm' := fun same => hfresh (same ▸ hn)
+    simp only [cs_comb, hne, hn, ↓reduceIte]
+  have hfirst_carried : inc'.carried = [] := by
+    have named : nm' ∈ names (toHostLog (l ++ [ev])) := by
+      rw [hthl, TcpLayerTopRecoverable.names_append]
+      exact List.mem_append_right _ (by simp [names])
+    obtain ⟨⟨c0, rest, hshape, -, hcar⟩, -⟩ := hR_rel'.1 nm' named
+    rw [hcs_rel'_nm] at hshape
+    rw [(List.cons.inj hshape).1]
+    exact hcar
+  have hrecipient' : ∀ j rj c0, ActiveRowInc mem laws s' cs_comb (l ++ [ev]) j rj c0 →
+      rj.reopen.from_tw = true →
+      hostHandedOff (toHostLog (l ++ [ev])) cs_comb (slotRecordId j rj) c0 = true := by
+    intro j rj c0 ha hftw
+    rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨hja, ha0⟩
+    · exfalso
+      have handed := hRows_rel'.handoff_recipient at_ row' c0 ha_rel hftw
+      rw [hid'] at handed
+      have fresh := hostHandedOff_fresh_false (tg := tg) hfresh hcs_rel'_nm hfirst_carried c0
+      rw [← hthl] at fresh
+      exact Bool.false_ne_true (fresh.symm.trans handed)
+    · have hne_n := hother_ne j rj hja
+      have same := hcomb_old _ ha0.2.2.2.in_names
+      have kept := hostHandedOff_append_same (log := toHostLog l) (suf := [HostEv.conn nm' tg]) same
+        (fun i donor close t recipient _ _ atNext => by
+          by_contra outside
+          rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at atNext
+          have member := List.mem_of_getElem? atNext
+          rw [List.mem_singleton] at member
+          exact hne_n (HostEv.conn.inj member).1)
+        (fun i twNm x t _ got _ => by
+          rw [hcomb_old twNm (mem_names_of_conn_mem (List.mem_of_getElem? got))])
+        (fun hIdx _ m hm => by
+          unfold recordAt
+          rw [hcomb_old m (TcpLayerTopHandshakeHostLog.mem_names_take hm)])
+        c0 (by rw [same]; exact List.mem_of_getLast? ha0.2.2.1)
+      rw [hthl, kept]
+      exact hRows.handoff_recipient j rj c0 ha0 hftw
+  have hfloor' : HandoffIsnFloor mem laws s' cs_comb (l ++ [ev]) := by
+    refine TcpLayerTopRecoverable.handoffIsnFloor_append_cases (suffix := [HostEv.conn nm' tg])
+      hRows.handoff_isn_floor hRows.handOffs_complete hthl
+      (fun i n x t got _ => by
+        rw [hcomb_old n (mem_names_of_conn_mem (List.mem_of_getElem? got))]) ?_ ?_
+    · intro j rj c0 ha i donor x t y _ _ paired chosen _
+      rcases hact_cases j rj c0 ha with ⟨rfl, rfl, _⟩ | ⟨hja, ha0⟩
+      · rw [hid'] at paired
+        exact (hfresh (mem_names_of_conn_mem (List.mem_of_getElem? paired))).elim
+      · rw [hcomb_old _ ha0.2.2.2.in_names] at chosen
+        exact ⟨j, rj, c0, ha0, rfl, rfl, id, chosen⟩
+    · intro i after donor x t at0 row0 inc0 y _ _ _ bound
+      rw [hthl, List.length_append, List.length_singleton] at bound
+      omega
   have hRows' : RowsInv mem laws config key s' cs_comb (l ++ [ev]) :=
-    (hRows_rel'.keep (fun _ _ hg => hg)
+    (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
+      (floor := hfloor') (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok
       rows := hRows_rel'.rows
       reopen_no_syn_data := hreop'
@@ -232,11 +315,8 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       unique_tcb := hRows_rel'.unique_tcb
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨hja, ha0⟩
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, -⟩ := hRows_rel'.reopen_saved_sync at_ row' c0 ha_rel hftw
-          rw [hid', hcs_rel'_nm] at hcs_eq
-          have := congrArg List.length hcs_eq; simp at this
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs_comb, hother_ne j rj hja, ha0.2.2.2.in_names, hcs_eq], hbody, hbodySeat⟩ })
+        · exact hRows_rel'.reopen_saved_sync at_ row' c0 ha_rel hftw
+        · exact hRows.reopen_saved_sync j rj c0 ha0 hftw })
   have hNB' : NotBeforeInv mem laws s' cs_comb (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩

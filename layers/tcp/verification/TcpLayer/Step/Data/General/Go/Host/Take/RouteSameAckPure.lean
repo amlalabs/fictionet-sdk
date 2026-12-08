@@ -101,17 +101,17 @@ theorem route_general {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (bytes : Slice U8) (ce : Bool) (now : U64) (hstw : c.state ≠ .TimeWait)
+    (bytes : Slice U8) (ce : Bool) (_now : U64) (hstw : c.state ≠ .TimeWait)
     (inactive : c.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited)
     (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
             ((sg.flags &&& arrive.ACK) != 0#u8)) ||
           (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = true) :
-    ∀ ends, arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
+    ∀ twOffers, arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ce twOffers =
       arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes decoded.options.sack
-        decoded.options.sack_len ce := fun ends => by
-  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes ends
-    ce now hstw inactive]
+        decoded.options.sack_len ce := fun twOffers => by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes
+    ce twOffers hstw inactive]
   exact ite_eq_left_of_eq_true _ _ (eq_true hsel)
 
 #print axioms route_general
@@ -125,21 +125,21 @@ theorem route_same_ack_pure {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (bytes : Slice U8) (ce : Bool) (now : U64) (hest : c.state = .Established)
+    (bytes : Slice U8) (ce : Bool) (_now : U64) (hest : c.state = .Established)
     (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
             ((sg.flags &&& arrive.ACK) != 0#u8)) ||
           (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = false)
     (htext : sg.text.val = 0) (hge : 4294967296 ≤ c.send.una.val)
     (hlim : c.send.una.val < 2 ^ 62) (hak : sg.ack.val = c.send.una.val % 4294967296) :
-    ∀ ends, arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
+    ∀ twOffers, arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ce twOffers =
       arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := fun ends => by
+        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := fun twOffers => by
   have hstw : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h
   have hif {α : Type} {p : Prop} [Decidable p] (a b : α) (h : ¬ p) : (if p then a else b) = b := by
     simp [h]
-  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes ends
-    ce now hstw (.inl (by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec bR bM eR eM c decoded sg bytes
+    ce twOffers hstw (.inl (by
       change c.state ≠ .SynReceived
       rw [hest]
       exact conn.State.noConfusion))]

@@ -46,20 +46,6 @@ theorem synackHead_of_tw {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : row.state 
     HasFourTuple row.state → row.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynAckOwedHead inc :=
   fun _ ntw => absurd h ntw
 
-/-- A step that keeps the state and appends no arrival to the log. -/
-theorem synackHead_of_noRx {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : HasFourTuple row.state → row.state ≠ .TimeWait →
-      TcpLayerTopRowSynUnacked.SynAckOwedHead inc)
-    (state : row'.state = row.state) (agreed : inc'.agreed = inc.agreed)
-    (es : List TcpProtoSpec.Event) (proto : inc'.proto = inc.proto ++ es)
-    (hes : ∀ e ∈ es, e.rx? = none) :
-    HasFourTuple row'.state → row'.state ≠ .TimeWait →
-      TcpLayerTopRowSynUnacked.SynAckOwedHead inc' := by
-  intro four ntw
-  unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
-  rw [agreed, proto]
-  exact TcpLayerTopRowSynUnacked.head_append_noRx inc.proto es hes (old (state ▸ four) (state ▸ ntw))
-
 theorem synAckAck_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : SynAckAckOwed row inc := synAckAck_of_state (by
   rintro (st | st | st) <;> exact h (by rw [st]; trivial))
@@ -71,62 +57,6 @@ theorem notSynUnacked_of_ne {st : conn.State} (h1 : st ≠ .SynReceived) (h2 : s
   · exact h1 e
   · exact h2 e
   · exact h3 e
-
-/-- A log that owes no <SYN,ACK>. -/
-theorem synAckAck_of_notMem {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : Reply.synAck ∉ owedReplies inc.agreed inc.proto) : SynAckAckOwed row inc :=
-  fun _ _ hm => absurd hm h
-
-/-- A step that keeps the state, the projected log, the send sequence and the
-owed ACK. -/
-theorem synAckAck_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : SynAckAckOwed row inc) (state : row'.state = row.state)
-    (agreed : inc'.agreed = inc.agreed) (proto : inc'.proto = inc.proto)
-    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (ack : row'.ack_owed = row.ack_owed) (una : row'.send.una = row.send.una) :
-    SynAckAckOwed row' inc' :=
-  synAckAck_of_mono old (fun h => state ▸ h) (fun h => by rw [← una, ← iss]; exact h)
-    (fun h => by rw [agreed, proto] at h; exact h)
-    (fun h => by rw [max, iss, ack]; exact h)
-
-/-- A step whose log owes a <SYN,ACK> only where the old log did, that keeps
-the state, the send sequence and the owed ACK. -/
-theorem synAckAck_of_owed {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : SynAckAckOwed row inc) (state : row'.state = row.state)
-    (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto →
-      Reply.synAck ∈ owedReplies inc.agreed inc.proto)
-    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (ack : row'.ack_owed = row.ack_owed) (una : row'.send.una = row.send.una) :
-    SynAckAckOwed row' inc' :=
-  synAckAck_of_mono old (fun h => state ▸ h) (fun h => by rw [← una, ← iss]; exact h) owed
-    (fun h => by rw [max, iss, ack]; exact h)
-
-/-- A step that appends no arrival to the log, keeps the state and the send
-sequence, and clears no owed ACK. -/
-theorem synAckAck_of_noRx {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : SynAckAckOwed row inc) (state : row'.state = row.state)
-    (agreed : inc'.agreed = inc.agreed)
-    (es : List TcpProtoSpec.Event) (proto : inc'.proto = inc.proto ++ es)
-    (hes : ∀ e ∈ es, e.rx? = none)
-    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una) :
-    SynAckAckOwed row' inc' :=
-  synAckAck_of_step old state
-    (fun h => by
-      rw [agreed, proto] at h
-      exact TcpLayerTopRowSynUnacked.mem_append_noRx _ _ hes h) max iss ack una
-
-/-- A log whose last segment we sent is no reset and that took no arrival after
-it owes no <SYN,ACK> (the segment answered the head). -/
-theorem synAckAck_of_sent {row : conn.Conn Bf Rn} {inc : Inc Msg} {p : List TcpProtoSpec.Event}
-    {x : TcpProtoSpec.Tx} (es : List TcpProtoSpec.Event)
-    (proto : inc.proto = p ++ [.sent x] ++ es) (hes : ∀ e ∈ es, e.rx? = none)
-    (hrst : x.seg.header.flags.rst = false)
-    (head : TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed p) : SynAckAckOwed row inc :=
-  synAckAck_of_notMem (by
-    rw [proto]
-    exact fun h => TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst head
-      (TcpLayerTopRowSynUnacked.mem_append_noRx _ _ hes h))
 
 theorem seatReads_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : ¬ HasFourTuple row.state) :
     SeatReads row inc :=
@@ -324,30 +254,6 @@ theorem fw1SynCong_of_one {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   exact ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, recovery, by rw [prevLoss]; exact h.prev_loss_zero,
     Nat.le_trans le (le_initialWindow _)⟩, fun _ => le⟩
 
-/-- The peer's FIN on a FIN-WAIT-1 row (FIN-WAIT-1 -> CLOSING, RFC 9293 section
-3.10.7.4 eighth check): at SND.UNA' = ISS the ACK did not advance (SND.UNA only
-grows, so SND.UNA = ISS), the congestion state, the send MSS, the previous loss end,
-ISS and SND.NXT are kept (no duplicate ACK at SND.UNA = ISS, RFC 5681 section 2), and
-the log's SYNs and lost-SYN verdict are kept (`synLost_snoc_received`). -/
-theorem fw1SynCong_to_closing {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (old : Fw1SynCong row inc) (st : row.state = .FinWait1)
-    (keep : row'.send.una = row'.send.iss →
-      row.send.una = row.send.iss ∧ row'.send.iss = row.send.iss ∧
-        row'.congestion = row.congestion ∧ row'.agreed.send_mss = row.agreed.send_mss ∧
-        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
-        row'.send.next = row.send.next)
-    (lost : synLost inc'.proto = synLost inc.proto)
-    (hours : ourSyns inc'.proto = ourSyns inc.proto) :
-    Fw1SynCong row' inc' := by
-  intro _ hu
-  obtain ⟨hu0, iss, cong, sendMss, prevLoss, next⟩ := keep hu
-  obtain ⟨h, hl⟩ := old (Or.inl st) hu0
-  refine ⟨⟨by rw [cong, sendMss]; exact h.mss_eq, by rw [cong]; exact h.not_fast,
-    by rw [prevLoss]; exact h.prev_loss_zero, by rw [cong]; exact h.iw_cap⟩, fun l => ?_⟩
-  rw [cong]
-  rw [lost, hours, next, iss] at l
-  exact hl l
-
 /-! ## `synrecv_max` -/
 
 theorem synRecvMaxLe_of_not_synRecv {row : conn.Conn Bf Rn} (h : row.state ≠ .SynReceived) :
@@ -489,17 +395,12 @@ end
 
 end TcpLayerTopRowReads
 
-#print axioms TcpLayerTopRowReads.synAckAck_of_same
-#print axioms TcpLayerTopRowReads.synAckAck_of_owed
-#print axioms TcpLayerTopRowReads.synAckAck_of_noRx
-#print axioms TcpLayerTopRowReads.synAckAck_of_sent
 #print axioms TcpLayerTopRowReads.seatReads_of_not_four
 #print axioms TcpLayerTopRowReads.noKeptFin_of_empty
 #print axioms TcpLayerTopRowReads.keptPeerFin_none_of_synSent
 #print axioms TcpLayerTopRowReads.synRecvMaxLe_of_not_synRecv
 #print axioms TcpLayerTopRowReads.synUnseen_of_tw
 #print axioms TcpLayerTopRowReads.synackHead_of_tw
-#print axioms TcpLayerTopRowReads.synackHead_of_noRx
 #print axioms TcpLayerTopRowReads.closingNoText_of_empty
 #print axioms TcpLayerTopRowReads.closingNoText_of_arrive
 #print axioms TcpLayerTopRowReads.synSentTimeoutCwnd_of_past

@@ -153,7 +153,7 @@ theorem stateOf_append_last_snoc_cwndReduced_end (init : List (Inc Message))
     rw [← List.append_assoc]; unfold activeOpen; rw [entries_snoc_entry]; unfold lastCall; simp
   simp only [hproj, hlis, hact, ended_snoc_cwndReduced, phase_snoc_cwndReduced]
 
-private theorem incReopens_snoc_last_cwndReduced {Secret : Type}
+theorem incReopens_snoc_last_cwndReduced {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {t : Nat}
     (hre : IncReopens cfgOf secret tolPpm (init ++ [last]))

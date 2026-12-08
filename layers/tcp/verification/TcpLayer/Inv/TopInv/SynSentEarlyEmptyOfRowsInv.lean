@@ -202,8 +202,8 @@ theorem reductionWindow_send {M : Type} {una de max ru de' max' iss : Nat} {G G'
     (hl : lastReductionOffset a tr' = lastReductionOffset a tr)
     (hk : ackedStreamOffset a p' = ackedStreamOffset a p)
     (hN : sentNew a tr' ≤ sentNew a tr + (de' - max))
-    (hrel : sentNew a tr < sentNew a tr' →
-      ackedStreamOffset a p + (max - una) ≤ sentNew a tr)
+    (hrel : una < ru → sentNew a tr < sentNew a tr' →
+      ackedStreamOffset a p + (ru - una) ≤ sentNew a tr)
     (hG : G' → G) (hmono : sentNew a tr ≤ sentNew a tr')
     (hdN : Max.max de' (iss + 1) ≤ Max.max de (iss + 1) + (sentNew a tr' - sentNew a tr)) :
     ((una < ru ∨ de' ≤ ru) →
@@ -222,10 +222,9 @@ theorem reductionWindow_send {M : Type} {una de max ru de' max' iss : Nat} {G G'
   refine ⟨off, by rw [hl]; exact hoff, fun hu => ?_, fun hm => ?_⟩
   · rw [hk]
     by_cases hnew : sentNew a tr < sentNew a tr'
-    · have hr := hrel hnew
+    · have hr := hrel hu hnew
       rcases h1 hu with hs | ha
-      · exact Or.inr (Nat.le_trans (Nat.add_le_add_left (Nat.sub_le_sub_right hru una) _)
-          (Nat.le_trans hr hs))
+      · exact Or.inr (hr.trans hs)
       · exact Or.inr ha
     · rcases h1 hu with hs | ha
       · exact Or.inl (Nat.le_trans (Nat.le_of_not_lt hnew) hs)

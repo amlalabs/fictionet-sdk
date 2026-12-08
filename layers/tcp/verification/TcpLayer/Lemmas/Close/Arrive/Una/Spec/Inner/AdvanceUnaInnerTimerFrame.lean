@@ -117,7 +117,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       c'.incarnation.challenge = c.incarnation.challenge ∧ c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.recv_cold = c.incarnation.recv_cold ∧
       c'.settings.algorithm = c.settings.algorithm ∧ c'.offer_timestamps = c.offer_timestamps ∧
       c'.reopen.from_tw = false ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-      c'.reopen.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
+      c'.reopen.prev_max = c.reopen.prev_max ∧
       TcpLayerSackInv.RunsInv lwE c'.sacked (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       c'.incarnation.send_cold.urgent = c.incarnation.send_cold.urgent ∧
@@ -156,11 +156,6 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
   unfold arrive.Conn.advance_una_inner
   set fin_at : U64 := match c.incarnation.send.fin with | .None => seq.FAR | .Queued => seq.FAR | .Sent at' => at'
   have hfin_v : fin_at.val = finAt := by dsimp only [fin_at, finAt]; cases c.incarnation.send.fin <;> rfl
-  have hfin_m : (match c.incarnation.send.fin with
-      | .None => ok (conn.Fin.None, seq.FAR)
-      | .Queued => ok (conn.Fin.Queued, seq.FAR)
-      | .Sent at' => ok (c.incarnation.send.fin, at')) = ok (c.incarnation.send.fin, fin_at) := by
-    dsimp only [fin_at]; cases c.incarnation.send.fin <;> rfl
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have h1_64 : (1#u64).val = 1 := rfl
   obtain ⟨iss1, hiss1, hiss1v⟩ := ok_of_spec
@@ -332,7 +327,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       self1.incarnation.challenge = c.incarnation.challenge ∧ self1.incarnation.ecn = c.incarnation.ecn ∧ self1.incarnation.recv_cold = c.incarnation.recv_cold ∧
       self1.settings.algorithm = c.settings.algorithm ∧ self1.offer_timestamps = c.offer_timestamps ∧
       self1.reopen.from_tw = false ∧ self1.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-      self1.reopen.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
+      self1.reopen.prev_max = c.reopen.prev_max ∧
       TcpLayerSackInv.RunsInv lwE self1.sacked (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view self1.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       self1.incarnation.send_cold.urgent = c.incarnation.send_cold.urgent ∧ self1.incarnation.send_cold.rxt = c.incarnation.send_cold.rxt ∧
@@ -440,7 +435,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
+          hftw0, rfl, rfl, hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
           rfl, rfl, rfl, (by dsimp only [s2, c1]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
           Or.inr ⟨rfl, hsk0⟩⟩
   obtain ⟨self1, hs1_t, hs1_f,
@@ -933,7 +928,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
       c'.incarnation.challenge = c.incarnation.challenge ∧ c'.incarnation.ecn = c.incarnation.ecn ∧ c'.incarnation.recv_cold = c.incarnation.recv_cold ∧
       c'.settings.algorithm = c.settings.algorithm ∧ c'.offer_timestamps = c.offer_timestamps ∧
       c'.reopen.from_tw = false ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-      c'.reopen.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
+      c'.reopen.prev_max = c.reopen.prev_max ∧
       TcpLayerSackInv.RunsInv lwE c'.sacked (ack.val + 1) c.incarnation.send.max.val ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       c'.incarnation.send_cold.urgent = c.incarnation.send_cold.urgent ∧
