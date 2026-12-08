@@ -11,22 +11,29 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeHostLog
 
-theorem current_snoc_own_extend_le {M : Type} (init : List (Inc M)) (inc : Inc M) (ev : Ev M)
+theorem current_append_own_extend_le {M : Type} (init : List (Inc M)) (inc : Inc M) (events : List (Ev M))
     {k : Nat} (hk : k ≤ totalOwn (init ++ [inc])) :
-    current (init ++ [{ inc with own := inc.own ++ [ev] }]) k =
+    current (init ++ [{ inc with own := inc.own ++ events }]) k =
       (current (init ++ [inc]) k).map fun (c, l) =>
-        if k < totalOwn init then (c, l) else ({ inc with own := inc.own ++ [ev] }, l) := by
+        if k < totalOwn init then (c, l) else ({ inc with own := inc.own ++ events }, l) := by
   by_cases hlt : k < totalOwn init
-  · rw [current_append_left init [{ inc with own := inc.own ++ [ev] }] hlt,
+  · rw [current_append_left init [{ inc with own := inc.own ++ events }] hlt,
       current_append_left init [inc] hlt]
     cases current init k <;> simp [hlt]
   · have hge : totalOwn init ≤ k := by omega
-    rw [current_append_right init [{ inc with own := inc.own ++ [ev] }] (by simp) hge,
+    rw [current_append_right init [{ inc with own := inc.own ++ events }] (by simp) hge,
       current_append_right init [inc] (by simp) hge]
     simp only [current, Option.map_some, hlt, ↓reduceIte]
     have hkle : k - totalOwn init ≤ inc.own.length := by
       rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at hk; omega
     simp [List.take_append_of_le_length hkle]
+
+theorem current_snoc_own_extend_le {M : Type} (init : List (Inc M)) (inc : Inc M) (ev : Ev M)
+    {k : Nat} (hk : k ≤ totalOwn (init ++ [inc])) :
+    current (init ++ [{ inc with own := inc.own ++ [ev] }]) k =
+      (current (init ++ [inc]) k).map fun (c, l) =>
+        if k < totalOwn init then (c, l) else ({ inc with own := inc.own ++ [ev] }, l) :=
+  current_append_own_extend_le init inc [ev] hk
 
 /-- Extending the last connection log's own events keeps the connection log
 the record is in after its first `k` events, up to its events: its agreed

@@ -105,10 +105,12 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
     (listenerCurrent : current (cs listener) (prior + k) = some (connection, listenLog))
     (live : ended (proj (entries listenLog)) = false)
     (start : phase connection.agreed (proj (entries listenLog)) = .start)
-    (passive : listens listenLog = true) :
+    (passive : listens listenLog = true)
+    (suffix : List (HostEv M) := []) :
     let receive : Tagged M := ⟨some previous.pair, none, .entry (.received syn more)⟩
-    ∃ receipt : HostHandoffAtOffset (log ++ [.conn donor close, .conn listener receive])
-      cs listener prior connection, receipt.index = log.length := by
+    ∃ receipt : HostHandoffAtOffset (log ++ .conn donor close :: .conn listener receive :: suffix)
+      cs listener prior connection,
+      receipt.index = log.length ∧ receipt.previous = previous ∧ receipt.previousLog = oldLog := by
   dsimp only
   refine ⟨{
     index := log.length
@@ -141,7 +143,7 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
     listenerCurrent := listenerCurrent
     listenerLive := live
     listenerStart := start
-    listenerPassivelyOpen := passive }, rfl⟩
+    listenerPassivelyOpen := passive }, rfl, rfl, rfl⟩
   rw [List.take_append, List.take_of_length_le (Nat.le_add_right _ _),
     Nat.add_sub_cancel_left, Uniq.subLog_append]
   simpa [subLog, distinct] using offset

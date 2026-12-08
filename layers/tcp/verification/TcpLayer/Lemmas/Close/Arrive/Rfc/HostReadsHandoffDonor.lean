@@ -12,7 +12,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
 open TcpLayerTopTimersTickReads (extendMany current_key_extendMany)
 open TcpLayerTopHandshakeHostLog (subLog_snoc_eq subLog_snoc_ne awaitsAt_snoc_ne
-  current_snoc_own_extend_le current_append_left current_append_right current_end incAt_append_left
+  current_append_own_extend_le current_append_left current_append_right current_end incAt_append_left
   totalOwn
   totalOwn_append totalOwn_cons totalOwn_nil)
 
@@ -259,47 +259,51 @@ theorem handoff_pair_receipt
     (quiet : waiting.proto = [])
     (listenEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (passive : listens waiting.log = true) (process : rx.d.action = .process)
-    (fresh : twSynMayReopen rx.d.timestampOffer previous.agreed previous.proto rx.seg = true) :
+    (fresh : twSynMayReopen rx.d.timestampOffer previous.agreed previous.proto rx.seg = true)
+    (donorSuffix : List (Ev Message) := []) (suffix : List (HostEv Message) := []) :
     let close := closeTag (Message := Message) rx.t .handOff
     let received : Tagged Message := ⟨some previous.pair, none, .entry (.received rx more)⟩
     let listenerOpened : Inc Message := { waiting with
       pair := previous.pair, agreed := agreed, own := waiting.own ++ [received.ev] }
-    let afterDonor := csSnoc cs donor donorPre previous close.ev
-    let final := fun n => if n = listener then listenerPre ++ [listenerOpened] else afterDonor n
-    ∃ receipt : HostHandoffAtOffset (log ++ [.conn donor close, .conn listener received])
-      final listener (total listenerPre) listenerOpened, receipt.index = log.length := by
+    let donorFinal := extendMany previous (close.ev :: donorSuffix)
+    let final := fun n => if n = listener then listenerPre ++ [listenerOpened]
+      else if n = donor then donorPre ++ [donorFinal] else cs n
+    ∃ receipt : HostHandoffAtOffset (log ++ .conn donor close :: .conn listener received :: suffix)
+      final listener (total listenerPre) listenerOpened,
+      receipt.index = log.length ∧ receipt.previous = donorFinal ∧ receipt.previousLog = previous.log := by
   let close := closeTag (Message := Message) rx.t .handOff
   let received : Tagged Message := ⟨some previous.pair, none, .entry (.received rx more)⟩
   let listenerOpened : Inc Message := { waiting with
     pair := previous.pair, agreed := agreed, own := waiting.own ++ [received.ev] }
-  let afterDonor := csSnoc cs donor donorPre previous close.ev
-  let final := fun n => if n = listener then listenerPre ++ [listenerOpened] else afterDonor n
+  let donorFinal := extendMany previous (close.ev :: donorSuffix)
+  let final := fun n => if n = listener then listenerPre ++ [listenerOpened]
+    else if n = donor then donorPre ++ [donorFinal] else cs n
   have donorCount := subLog_length_last reads donorNamed donorRecord
   have listenerCount := subLog_length_last reads listenerNamed listenerRecord
   have donorLength : (subLog donor log).length = totalOwn (donorPre ++ [previous]) := by
     rw [donorCount, totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
     rfl
-  have atDonor : final donor = donorPre ++ [extendLast previous close.ev] := by
-    simp only [final, afterDonor, different, ↓reduceIte, csSnoc]
+  have atDonor : final donor = donorPre ++ [donorFinal] := by
+    simp only [final, different, ↓reduceIte]
   have atListener : final listener = listenerPre ++ [listenerOpened] := ite_eq_left rfl
   have selection' : firstMatchingListener final log previous.pair = some listener := by
     rw [firstMatchingListener_congr (cs₂ := cs)]
     · exact selection
     · intro n _
-      have same := handoff_prefix_record (donorEvents := [close.ev]) (receive := received.ev)
+      have same := handoff_prefix_record (donorEvents := close.ev :: donorSuffix) (receive := received.ev)
         reads donorNamed listenerNamed donorRecord listenerRecord atListener atDonor
-        (fun _ nd nl => by simp only [final, afterDonor, csSnoc, nd, nl, ↓reduceIte])
+        (fun _ nd nl => by simp only [final, nd, nl, ↓reduceIte])
         quiet listenEntries log.length n
       simpa only [List.take_length] using congrArg (·.listening) same
   have donorCurrent : current (final donor) (subLog donor log).length =
-      some (extendLast previous close.ev, previous.log) := by
+      some (donorFinal, previous.log) := by
     rw [atDonor, donorLength]
-    change current (donorPre ++ [{ previous with own := previous.own ++ [close.ev] }]) _ = _
-    rw [current_snoc_own_extend_le donorPre previous close.ev (Nat.le_refl _), current_end]
+    change current (donorPre ++ [{ previous with own := previous.own ++ (close.ev :: donorSuffix) }]) _ = _
+    rw [current_append_own_extend_le donorPre previous (close.ev :: donorSuffix) (Nat.le_refl _), current_end]
     have beforeLast : ¬ totalOwn (donorPre ++ [previous]) < totalOwn donorPre := by
       rw [totalOwn_append]
       omega
-    simp [beforeLast, extendLast, Conn.log_eq]
+    simp [beforeLast, donorFinal, extendMany, Conn.log_eq]
   have nextEvent : listenerOpened.own[waiting.own.length]? = some received.ev := by
     change (waiting.own ++ [received.ev])[waiting.own.length]? = _
     rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
@@ -315,9 +319,9 @@ theorem handoff_pair_receipt
     simp [position, current, listenerOpened, Conn.log_eq]
   have empty : proj (entries waiting.log) = [] := quiet
   exact TcpLayerTopHandshakeSynRecvToListen.handoff_append_receipt
-    (previous := extendLast previous close.ev) rx more different close rfl
+    (previous := donorFinal) rx more different close rfl
     donorCurrent selection' rfl process fresh listenerCount nextEvent listenerCurrent
-    (by rw [empty]; rfl) (by rw [empty]; rfl) passive
+    (by rw [empty]; rfl) (by rw [empty]; rfl) passive suffix
 
 /-- Append the recipient SYN to the prefix ending in its donor close.
 The listener uses the ordinary SYN writer and completes the exact handoff. -/
@@ -495,7 +499,7 @@ theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig
     (by simp only [csSnoc, different.symm, ↓reduceIte]; exact listenerRecord)
     quiet unaddressed entriesOk (by rwa [subLog_snoc_ne different])
     (by rw [proto]; simp [ended, withPrefix, withPrefixAux, logged.1])
-    fits ok dispatch ?_ (fun n _ => unique n) receipt
+    fits ok dispatch ?_ (fun n _ => unique n) (receipt.imp fun _ exactReceipt => exactReceipt.1)
   intro e member timestamp clockRead
   rcases List.mem_append.mp member with old | donorClose
   · exact time e old timestamp clockRead
