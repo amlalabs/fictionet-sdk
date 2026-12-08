@@ -1546,12 +1546,12 @@ theorem can_reopen_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
-      ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
+      ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
-  decide (c.send_buffer.len = 0#usize) &&
-  decide (c.early.len = 0#usize) &&
-  decide (c.sacked.len = 0#usize) &&
+          decide (c.send_buffer.len = 0#usize) &&
+          decide (c.early.len = 0#usize) &&
+          decide (c.sacked.len = 0#usize) &&
           decide (c.incarnation.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
@@ -2092,12 +2092,12 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
       (c.settings.challenge_limit.val ≤ effCount →
         c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount)) ∧
     (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
-      ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
+      ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
-  decide (c.send_buffer.len = 0#usize) &&
-  decide (c.early.len = 0#usize) &&
-  decide (c.sacked.len = 0#usize) &&
+          decide (c.send_buffer.len = 0#usize) &&
+          decide (c.early.len = 0#usize) &&
+          decide (c.sacked.len = 0#usize) &&
           decide (c.incarnation.send.max.val < seq.LIMIT.val - 8589934592) &&
           ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
             !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
