@@ -58,7 +58,6 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
@@ -95,7 +94,7 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
       (listenNext inc x m) :=
-  endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits hdispatch
+  endNextStep_listen_cm rs hR hRows hslot hst hop hcs_nm hm hact hxt hfits hdispatch
     hinc1_ok hinc1_closed hinc1_syns hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)

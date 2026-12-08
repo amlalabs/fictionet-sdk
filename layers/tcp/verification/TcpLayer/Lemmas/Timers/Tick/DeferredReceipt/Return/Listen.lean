@@ -392,11 +392,11 @@ theorem deferred_return_listen_branch
       (by simpa only [rowPendingReports, rr.reports] using hmem')
     simpa only [retListenEvs, passiveReturnAbandon, hfreshReady, rr.reports, rr.send_buffer, nm, p, t] using built
   have hv0 := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _ htr0.2.2.2.2.1
-  have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop htwFalse net
+  have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop net
     (entries inc.log) (List.Sublist.refl _) (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htr0)
   have hokN := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htwFalse hnet rfl hv0 hloc
-  have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop htwFalse
+    (tcpLocalConfigOf config.receive_bytes) key net hm hst hop hnet rfl hv0 hloc
+  have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop
   have hprotoN : (listenAfter inc).proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]; exact hprojlc
@@ -482,7 +482,6 @@ theorem deferred_return_listen_branch
   have hmRowI := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI
     (by rw [(idleKept_fields hready.idle).state]; exact hst)
     (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hop)
-    (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact htwFalse)
     rs cm hnames' (by
       obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hawait')
     (tcpLocalConfigOf config.receive_bytes) key net rfl hv0

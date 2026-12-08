@@ -251,7 +251,6 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
@@ -305,7 +304,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨some inc.pair, none, .entry (.received x m)⟩ rfl).trans haw_l
   obtain ⟨net, hnet, hetu1, _⟩ := id hinc1_closed
   have hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a := by
-    refine TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop htw net
+    refine TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop net
       (entries (endInc inc x m).log) ?_ (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace hetu1)
     show (entries inc.log).Sublist (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])))
     rw [← List.append_assoc, TcpLayerTopHandshakeSynRecvBoundLocal.entries_append]
@@ -319,7 +318,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     exact List.mem_append_left _ hm.in_names
   have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       (listenRow { row with now := n' } rs) (listenNext inc x m) :=
-    listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop htw x m rs hnames hawait
+    listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop x m rs hnames hawait
       (tcpLocalConfigOf config.receive_bytes) key net rfl hv0 hloc
   have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) (listenNext inc x m) :=

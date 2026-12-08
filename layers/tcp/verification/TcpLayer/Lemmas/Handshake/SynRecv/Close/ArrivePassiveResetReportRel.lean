@@ -84,7 +84,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     (oldSlot : SlotSome mem s slot row)
     (oldRecord : cs (slotRecordId slot row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
-    (state : row.state = .SynReceived) (passive : row.opened = .Passive) (noRestore : row.reopen.from_tw = false)
+    (state : row.state = .SynReceived) (passive : row.opened = .Passive)
     (action : x.d.action = .toListen)
     (maxSent : row.send.max.val ≤ row.send.iss.val + 1) (nonempty : 0 < row.send_buffer.len.val)
     (arrivalClock : s'.clock.val = max (callTime now) s.clock.val)
@@ -158,7 +158,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     exact after
   obtain ⟨notReopened, _, _, listenerProto, awaits, _, _⟩ := matched.syn_recv_listen_carried state passive
   obtain ⟨net, network, _, trace⟩ := receive
-  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state passive noRestore net
+  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state passive net
     (entries (endInc inc x m).log)
     (by rw [oldEntries]; exact List.sublist_append_left _ _)
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace trace)
@@ -252,7 +252,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     have reopens := incReopens_end_next inc ending next init oldReopens
       (matched.syn_recv_not_resumed state) rfl (by change Start.listen ≠ .reopened; nofun)
       (fun _ _ impossible => (notReopened impossible).elim)
-    have withReads := hostReads_passive_reset_listen pending.val reads oldRecord matched state passive noRestore
+    have withReads := hostReads_passive_reset_listen pending.val reads oldRecord matched state passive
       action fits dispatch beforeTime endOk nextOk reopens
     have awaitsAfter : awaitsAt nm (toHostLog (l ++ es)) =
         some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
@@ -269,7 +269,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       have bumped := TcpLayerTopTimersTickRfc.rmi_now_bump matched rowClock
       cases bumped
       constructor <;> assumption
-    have baseMatch := listenRow_match alteredMatch state passive noRestore x m rs newName awaitsAfter
+    have baseMatch := listenRow_match alteredMatch state passive x m rs newName awaitsAfter
       (tcpLocalConfigOf config.receive_bytes) key net rfl valid localAddress
     have listenerMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm listener next :=
       rmi_cold_changed (row := listenRow altered rs) mask changed baseMatch
@@ -341,7 +341,6 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
@@ -383,7 +382,7 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
   intro r t ev
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst (Or.inl hop) hcs_nm hm hact
     hxt hfits hretRoute hchallenge hrecv
-  have H := endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
+  have H := endNextStep_listen_cm rs hR hRows hslot hst hop hcs_nm hm hact hxt hfits
     hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' cm ch hcm hcold hat hrs
   obtain ⟨rel', at', on'⟩ := endNext_step_rel H hrel hR hRows hNB hDue hb
     (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop x m))

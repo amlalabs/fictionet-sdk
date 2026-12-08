@@ -523,12 +523,12 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rw [hdec] at dec'; obtain rfl := core.result.Result.Ok.inj (ok_inj dec')
     rw [hsg] at segOf'; obtain rfl := ok_inj segOf'
     exact hcontrol noRst
-  | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
+  | listen _ hlis _ _ hport hbound hpassive _ =>
     exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq
       (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
       (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe
-        hslot_s0 hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0)
+        hslot_s0 hsr hpassive hslot_after hlis hport hbound hfind_s0)
       hslot_after hlis hafter_clk heff_clk hPlus_after hAt hOT hpublic
   | timeWait _ htw hnowEq hnotTwDue hrtoFar hutFar hends hnotWake hnotFar =>
     have htick_false : Tcp.tick_row_for_take mem s0 slot (effNow s now) = ok (false, after) := htick

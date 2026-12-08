@@ -334,7 +334,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2.1 hon).2) hno
   have relisten := relistens_of_passive_row hm hst
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hnm hmem) hback
-  refine ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, hlistens, hprojlc, haw_l, hph,
+  refine ⟨pre, inc, net, hcs, hm, hnet, htr0, _, hnreop, hlistens, hprojlc, haw_l, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', _, _⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
     hm hst relisten huna_iss hmax (span_of_room b6)
@@ -427,7 +427,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (row1 := listenOf rI rs cm) (t := t) rfl prs hprs hnd
       (TcpLayerTopCloseReports.noDupSlot_of_pending_match hnd0 hmatch0) hmem
   have hold := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
-  obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, hlistens, hprojlc, haw_l, hph, hend⟩ :=
+  obtain ⟨pre, inc, net, hcs, hm, hnet, htr0, _, hnreop, hlistens, hprojlc, haw_l, hph, hend⟩ :=
     listen_record hR hRows hold hnow hlat hhost_t hRel.no_wire_close hst hback hnotw hmax retry hr2
       hno hrt hsyn_pa
   obtain ⟨hokE, hclE, hfE⟩ := hend fresh
@@ -436,11 +436,11 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, b21, _⟩ := hF hft
   -- the LISTEN log
   have hv0 := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _ htr0.2.2.2.2.1
-  have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop htw net (entries inc.log)
+  have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop net (entries inc.log)
     (List.Sublist.refl _) (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htr0)
   have hokN := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet rfl hv0 hloc
-  have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop htw
+    (tcpLocalConfigOf config.receive_bytes) key net hm hst hop hnet rfl hv0 hloc
+  have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop
   have hprotoN : (listenAfter inc).proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]; exact hprojlc
@@ -530,7 +530,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
     rw [toHostLog_append, hhost, awaitsAt_append_conns nm nm _ _ hxopen]
     exact haw_l
-  have hmR := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI hst hop htw rs cm
+  have hmR := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI hst hop rs cm
     hnames' hawait' (tcpLocalConfigOf config.receive_bytes) key net rfl hv0 hloc
   have hlastN : (csEnd cs nm pre endedRecord [listenAfter inc] nm).getLast? =
       some (listenAfter inc) := by

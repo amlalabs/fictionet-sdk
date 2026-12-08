@@ -118,7 +118,6 @@ theorem hostReads_passive_reset_listen {B E : Type}
     (oldRecord : cs nm = init ++ [inc])
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (state : row.state = .SynReceived) (passive : row.opened = .Passive)
-    (notReopened : row.reopen.from_tw = false)
     (action : x.d.action = .toListen)
     (fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)

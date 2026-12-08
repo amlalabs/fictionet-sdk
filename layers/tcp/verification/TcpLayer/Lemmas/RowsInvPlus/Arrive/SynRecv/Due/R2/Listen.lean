@@ -134,7 +134,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     · rw [hcl] at hst; cases hst
     · rw [htw] at hst; cases hst
     · rw [hls] at hst; cases hst
-  | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
+  | listen _ hlis _ _ hport hbound hpassive _ =>
     have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
         (prepareTotal now H)
@@ -142,7 +142,7 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq
       (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
       (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe
-        hslot_s0 hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0)
+        hslot_s0 hsr hpassive hslot_after hlis hport hbound hfind_s0)
       hslot_after hlis hafter_clk heff_clk hPlus_after hAt hOT hpublic
 
 end TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen

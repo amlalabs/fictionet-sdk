@@ -275,7 +275,6 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm))
         (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) := by
   intro nm reported es cE
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   have ⟨_, _, last, matched⟩ := active
   obtain ⟨init, oldRecords⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨noReopen, listens, _, projListen, awaits, _, _⟩ :=
@@ -345,11 +344,11 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (Or.inr phaseOpen) tcp quote hard notTooBig flight role
   have newValid := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _
     endpoint.2.2.2.2.1
-  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened noRestore
+  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened
     net (entries inc.log) (List.Sublist.refl _)
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace endpoint)
   have dOk := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes) key net matched state opened noRestore network rfl
+    (tcpLocalConfigOf config.receive_bytes) key net matched state opened network rfl
     newValid localAddress
   have dProj : d.proto = [] := by
     change proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
@@ -664,7 +663,6 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
   let es := passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)
   let cE := extendMany inc (es.map Ev.entry)
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   have matched := active.2.2.2
   have notClosed : closeRequestedIn inc.proto = false := by
     rw [TcpLayerTopInv.closeRequestedIn_of_row matched (by rw [state]; trivial)
@@ -702,7 +700,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       exact Nat.le_of_eq (Option.some.inj ht).symm
   obtain ⟨closeRecord, closeFacts⟩ := passive_hard_icmp_closed_record
     reads rows active state opened sendMax ie hard flight entryTime mtu
-  have newFacts := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter matched state opened noRestore
+  have newFacts := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter matched state opened
   have finalRecord : final nm = init ++ cE :: [d] := by simp [final, csEnd]
   have handles : ∀ c ∈ final nm, c ∈ init ∨ c = cE ∨ c = d := by
     intro c hc
@@ -893,7 +891,6 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
       (TcpLayerTopTimersTickReturnListenLog.listenAfter inc) := by
   intro nm reported logs noted listener
   have matched := active.2.2.2
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   obtain ⟨_, _, _, _, oldAwait, _, _⟩ := matched.syn_recv_listen_carried state opened
   obtain ⟨host, _, _, noOpen, _, _, _, _⟩ :=
     passive_hard_icmp_call_frame nm s.clock.val inc.pair ie reported (passiveHardIcmpAbandon row)
@@ -908,11 +905,11 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
     inc (List.mem_of_getLast? active.2.2.1)
   have valid := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _
     endpoint.2.2.2.2.1
-  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened noRestore
+  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened
     net (entries inc.log) (List.Sublist.refl _)
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace endpoint)
   exact (passive_hard_icmp_listener_matches (tcpLocalConfigOf config.receive_bytes) key net
-    matched (rows.slot_wf slot row active.1) state opened noRestore msg v6 rs mask named awaits rfl
+    matched (rows.slot_wf slot row active.1) state opened msg v6 rs mask named awaits rfl
     valid localAddress).1
 
 end PassiveHardError

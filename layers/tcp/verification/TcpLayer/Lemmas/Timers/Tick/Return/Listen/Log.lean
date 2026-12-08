@@ -164,7 +164,7 @@ variable {Bf Rn : Type}
 theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network)
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (hnet : network inc.pair = some net)
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
@@ -182,7 +182,7 @@ theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
 /-- The per-log facts `RowsInv` asks of the LISTEN log. -/
 theorem incFacts_listenAfter
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false) :
+    (hop : row.opened = conn.Opened.Passive) :
     IncFacts (listenAfter inc) := by
   have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
@@ -207,7 +207,7 @@ theorem incFacts_listenAfter
 /-- The row `listen_again` makes from the row with the R1 marks matches the LISTEN log. -/
 theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     (hm : RowMatchesInc lwB lwE l nm rowI inc) (hst : rowI.state = .SynReceived)
-    (hop : rowI.opened = conn.Opened.Passive) (htw : rowI.reopen.from_tw = false)
+    (hop : rowI.opened = conn.Opened.Passive)
     (rs : conn.ReopenState) (cm : U8)
     (hnames : nm ∈ names (toHostLog l'))
     (hawait : awaitsAt nm (toHostLog l') =
@@ -224,7 +224,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
         reports := TcpLayerPassiveBackToListen.abandonedReports
           (TcpLayerTopTimersTickReturnRows.r1Reports rowI) (UScalar.cast .U64 rowI.send_buffer.len),
         incarnation.cold_mask := cm } rs) (listenAfter inc) := by
-  have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop htw rfl rfl rfl rfl rs hnames
+  have h0 := listenRow_match_of (d := listenAfter inc) hm hst hop rfl rfl rfl rfl rs hnames
     hawait cfgOf secret net timestamps hv0 hloc
   exact { h0 with
     cong_sync := fun impossible => False.elim impossible

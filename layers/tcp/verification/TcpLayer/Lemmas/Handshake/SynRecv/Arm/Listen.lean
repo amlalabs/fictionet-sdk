@@ -150,7 +150,6 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -239,7 +238,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
           form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) ∧
           TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) := by
       apply TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
-        hslot hcs_nm hm hsr hop htw hx_act sendMax reportsNew
+        hslot hcs_nm hm hsr hop hx_act sendMax reportsNew
         (by rw [clock, F.eff_eq]) hxt reportFlag adviceFlag update hb hfits hdisp
         endOk endPending endSyns rs' cm ch ⟨hrs1, hrs2⟩ hcm
       · rw [clock, ← listenerEq]
@@ -262,7 +261,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
     htake_arr _ _ htk, ?_⟩
   exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) rs' hrel hR hRows hNB
-    hDue hslot hsr hop htw hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
+    hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
     ⟨hrs1, hrs2⟩
@@ -289,7 +288,6 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -331,7 +329,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
-    arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop htw hcs_nm hm
+    arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
   exact ⟨final, es, run, rel, atClock, onTime⟩
 
@@ -357,7 +355,6 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -395,7 +392,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     ArriveObl mem laws config key s l h now b := by
   obtain ⟨final, es, run, rel, atClock, onTime⟩ :=
-    arm_toListen_passive_taken F hrel hR hRows hNB hDue hslot hsr sendMax hop htw hcs_nm hm
+    arm_toListen_passive_taken F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
   exact ⟨.Done, final, run, trivial,
     Or.inl ⟨es, rel, atClock, onTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩

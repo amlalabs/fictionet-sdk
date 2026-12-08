@@ -126,7 +126,7 @@ theorem listenRow_match_of {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc d : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (hd_start : d.start = .listen) (hd_agreed : d.agreed = inc.agreed)
     (hd_carried : d.carried = listenCarried inc.agreed inc.log) (hd_own : d.own = [])
     (rs : conn.ReopenState)
@@ -220,7 +220,7 @@ theorem listenRow_match {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (x : Rx) (m : RecvMore) (rs : conn.ReopenState)
     (hnames : nm ∈ names (toHostLog l'))
     (hawait : awaitsAt nm (toHostLog l') =
@@ -230,7 +230,7 @@ theorem listenRow_match {Bf Rn : Type}
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm (listenRow row rs) (listenNext inc x m) :=
-  listenRow_match_of (d := listenNext inc x m) hm hst hop htw rfl rfl (listenNext_carried hm hst x m) rfl rs hnames hawait
+  listenRow_match_of (d := listenNext inc x m) hm hst hop rfl rfl (listenNext_carried hm hst x m) rfl rs hnames hawait
     cfgOf secret net timestamps hv0 hloc
 
 end TcpLayerTopHandshakeSynRecvEndNextListen
