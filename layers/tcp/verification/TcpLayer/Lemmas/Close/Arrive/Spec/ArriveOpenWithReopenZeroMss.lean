@@ -358,21 +358,6 @@ theorem shift_for_loop_ok (capacity : Usize) (shift : U8)
   have := TcpEffect.shiftForGo_le capacity.val (14 - shift.val) shift.val
   omega
 
-theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair)
-    (hmss : mss.val ≤ 65535) (hiss_lo : seq.CYCLE.val ≤ iss.val) (hiss_hi : iss.val < seq.LIMIT.val) :
-    ∃ cg : congestion.Congestion, congestion.Congestion.opened mss iss repair = ok cg ∧
-      CongestionWf cg congestion.Cubic.INITIAL ∧
-      cg.mss = mss ∧ cg.recover = iss ∧ cg.repair = repair ∧
-      cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
-      cg.ssthresh.val = 1073725440 ∧
-      cg.cwnd.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
-  obtain ⟨iw, hiw, -⟩ := TcpEffect.Congestion.initial_window_ok mss (by rw [U64.max_eq]; omega)
-  have hiwv : iw.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val
-      else 4 * mss.val) := by
-    rw [TcpEffect.Congestion.initial_window_val hiw]; split_ifs <;> omega
-  exact ⟨_, TcpEffect.Congestion.opened_of_new (TcpEffect.Congestion.new_of_iw hiw), ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl,
-    rfl, hiwv⟩
-
 theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hlen0 : c.recv_buffer.len = 0#usize)
     (hnext : c.incarnation.recv.next.val < 2 ^ 34) :

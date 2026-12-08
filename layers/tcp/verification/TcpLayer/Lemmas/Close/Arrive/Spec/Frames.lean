@@ -1,5 +1,8 @@
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.TimeWaitAgain
+import TcpLayer.Effect.Congestion.InitialWindow
+import TcpLayer.Effect.Congestion.New
+import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Tw.Enter
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
@@ -72,7 +75,7 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
         (.restarted state fin syn received lift addText (next ▸ addFin) entered)
       refine ⟨_, restarted, fun _ => ⟨timers, rfl, ret, ack, persist, idle, timeout, wake⟩,
         fun noFire => False.elim (noFire ?_)⟩
-      exact ⟨state, by simp [bne_iff_ne, fin], by simp [syn], received, position, lift, by rwa [next] at endVal⟩
+      exact ⟨state, by simp [bne_iff_ne, fin], by simp [syn], received, position, lift, by rw [next] at endVal; exact endVal.symm⟩
     · have stayed := TcpEffect.time_wait_again_of_run iR iM eR eM
         (.not_at_next state fin syn received lift addText addFin next)
       refine ⟨c, stayed, fun fire => False.elim ?_, fun _ => rfl⟩
@@ -95,5 +98,20 @@ theorem refresh_cold_mask_spec (c : conn.Conn B E) :
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM c
   exact ⟨mask, run, deferred,
     (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c _ run).2⟩
+
+theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair)
+    (hmss : mss.val ≤ 65535) (hiss_lo : seq.CYCLE.val ≤ iss.val) (hiss_hi : iss.val < seq.LIMIT.val) :
+    ∃ cg : congestion.Congestion, congestion.Congestion.opened mss iss repair = ok cg ∧
+      CongestionWf cg congestion.Cubic.INITIAL ∧
+      cg.mss = mss ∧ cg.recover = iss ∧ cg.repair = repair ∧
+      cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
+      cg.ssthresh.val = 1073725440 ∧
+      cg.cwnd.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
+  obtain ⟨iw, hiw, -⟩ := TcpEffect.Congestion.initial_window_ok mss (by rw [U64.max_eq]; omega)
+  have hiwv : iw.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val
+      else 4 * mss.val) := by
+    rw [TcpEffect.Congestion.initial_window_val hiw]; split_ifs <;> omega
+  exact ⟨_, TcpEffect.Congestion.opened_of_new (TcpEffect.Congestion.new_of_iw hiw), ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl,
+    rfl, hiwv⟩
 
 end TcpLayerTopCloseArriveSpec

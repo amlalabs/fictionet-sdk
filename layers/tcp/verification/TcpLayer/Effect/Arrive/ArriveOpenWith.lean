@@ -80,7 +80,7 @@ theorem crossing_awaited_read (c : conn.Conn B E) :
         | _, _ => false) := by
   unfold arrive.Conn.crossing_awaited
   cases state : c.incarnation.state <;> cases cross : c.incarnation.send_cold.crossing <;>
-    simp [state, cross]
+    simp_all
 
 /-- A segment that is not a stale SYN in TIME-WAIT: the open-row arrival, then
 the crossed SYN,ACK when one is awaited. -/
