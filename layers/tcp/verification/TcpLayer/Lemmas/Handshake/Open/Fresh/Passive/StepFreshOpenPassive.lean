@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -352,11 +353,26 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne, hid, hrm_other n rj c0 hne_id hm0⟩
   have hpend_eq : rowPendingReports row' = rowPendingReports row := by
     unfold rowPendingReports; rw [hr'_rep]
+  obtain ⟨complete, recipient, floor⟩ := hrows.fresh_name_handoff_frame
+    (s' := s') (cs' := cs') hfresh hthl
+    (by intro t same; cases same)
+    (by
+      intro n member
+      have ne : n ≠ nm := fun eq => hfresh (eq ▸ member)
+      simp [cs', ne])
+    (by
+      intro j rj c0 active
+      rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
+      · exact Or.inl ⟨rfl, hr'_ftw⟩
+      · exact Or.inr oldActive)
   have assembled : RowsInv mem laws config key s' cs' (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧ DueInv mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · refine
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
+          handOffs_complete := complete
+          handoff_recipient := recipient
+          handoff_isn_floor := floor
           gen_mono := fun j g' hmem => by
             rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
             rcases hmem with hold | heq
