@@ -72,7 +72,7 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     (rowRun : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce c.now = ok (.None, final))
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, final))
     (pending : TcpLayerArrive.KeptFin final)
     (read : tcpReading.below (downs h) (.record below) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m))) :
