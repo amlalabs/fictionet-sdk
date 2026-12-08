@@ -75,9 +75,9 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
   rw [toHostLog_append, handoffEvents_log]
   have adjacent := TcpLayerTopFrameToListen.handOffsComplete_append_pair complete donor listener
     (closeTag rx.t .handOff) ⟨some previous.pair, none, .entry (.received rx more)⟩ rx more rfl
-  have seen := TcpLayerTopFrameToListen.mem_names_append.mpr
+  have seen := (TcpLayerTopFrameToListen.mem_names_append
     (M := [.conn donor (closeTag rx.t .handOff),
-      .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) (Or.inl named)
+      .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩])).mpr (Or.inl named)
   have upToReport : ∀ e ∈ (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
       .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]), ∀ t,
       e.time = some t → t ≤ rx.t := by
