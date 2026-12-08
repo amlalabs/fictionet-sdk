@@ -128,7 +128,7 @@ theorem handoff_final_witness
     TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting priorDonor.pair agreed rx more quiet
   have changed :=
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
-      (s := final) (cs := after) (l := lf) (slot := listener)
+      (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
       run.prepared_state preparedTimers preparedOwes preparedReset openedProto
       (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx logged.1 verdict)
       preparedFlight run.listener_refresh
