@@ -179,7 +179,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     rcases List.mem_append.mp hn with hn_old | hn_new
     · have hne : n ≠ nm := fun he => hfresh (he ▸ hn_old)
       refine TcpLayerTopFrameToListen.recReads_append_same (hrecs n hn_old)
-        (subLog_snoc_ne (Ne.symm hne)) (other n hn_old) complete notHandoffEvent ?_ ?_
+        (subLog_snoc_ne (Ne.symm hne) log x) (other n hn_old) complete notHandoffEvent ?_ ?_
       · intro i donor y t _ hy _
         rw [other donor (mem_names_of_getElem?_conn hy)]
       · intro i _ m named
