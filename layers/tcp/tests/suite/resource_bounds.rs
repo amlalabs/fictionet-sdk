@@ -125,6 +125,44 @@ fn established(options: Summary) -> (Host, u32, u32) {
     (b, 1001, iss.wrapping_add(1))
 }
 
+/// Out-of-window replies and challenge ACKs share a clock. A challenge
+/// attempt also updates that clock if the count limit declines the reply.
+#[test]
+fn unacceptable_and_challenge_acks_share_pacing() {
+    let (mut b, xnext, bnext) = established(Summary::absent());
+    b.rows[0].set_challenge_ack_limit(1);
+    let out_of_window = bytes_of(
+        &to_b(X),
+        &seg(
+            4000,
+            80,
+            xnext.wrapping_add(0x4000_0000),
+            bnext,
+            F_ACK,
+            Summary::absent(),
+        ),
+        &[],
+    );
+    let challenge = bytes_of(
+        &to_b(X),
+        &seg(4000, 80, xnext.wrapping_add(1), 0, 0x04, Summary::absent()),
+        &[],
+    );
+    for (now, bytes, expected) in [
+        (10, &out_of_window, 1),
+        (509, &challenge, 0),
+        (510, &challenge, 1),
+        (1009, &out_of_window, 0),
+        (1010, &challenge, 0),
+        (1509, &out_of_window, 0),
+        (1510, &challenge, 1),
+    ] {
+        let _ = b.take(&to_b(X), bytes, Syns::Taken, now);
+        assert_eq!(drain(&mut b, now).len(), expected, "at {now} ms");
+    }
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+}
+
 /// The ACK range's low edge is capped at what was ever acknowledged, as
 /// Linux's `tcp_ack` (`min(max_window, bytes_acked)`): on a fresh connection
 /// a segment whose ACK lies 30000 octets before anything this end sent is
