@@ -59,13 +59,6 @@ def ValidMssRoomMtu (network : fictionet_proto_tcp.segment.Network) (mtu : U32) 
     | .V4 _ _ => 53 ≤ mtu.val
     | .V6 _ _ => 73 ≤ mtu.val
 
-/-- Validated Net device IP MTU floor (RFC 791 `≥ 576` on IPv4, RFC 8200
-`≥ 1280` on IPv6, enforced when building the IP layer). -/
-def ValidNetDeviceMtu (network : fictionet_proto_tcp.segment.Network) (mtu : U32) : Prop :=
-  match network with
-  | .V4 _ _ => 576 ≤ mtu.val
-  | .V6 _ _ => 1280 ≤ mtu.val
-
 /-- Exact readback of `conn.device_mss`, its natural-number value, and its
 non-truncating wire `u16` cast. -/
 theorem device_mss_readback (network : fictionet_proto_tcp.segment.Network) (mtu : U32) :
@@ -85,14 +78,14 @@ theorem deviceMss_gt_12_of_valid (network : fictionet_proto_tcp.segment.Network)
     12 < (TcpEffect.deviceMss network mtu).val :=
   TcpEffect.deviceMss_gt_12 network mtu hvalid
 
-/-- Validated Net device MTUs (`≥ 576` IPv4 / `≥ 1280` IPv6) satisfy the room
-premise and discharge `12 < device_mss(network, mtu)`. -/
+/-- The minimum MTU of Net's IP constructor leaves room for the TCP
+Timestamps option with either IP header. -/
 theorem deviceMss_gt_12_of_net_mtu (network : fictionet_proto_tcp.segment.Network) (mtu : U32)
-    (hnet : ValidNetDeviceMtu network mtu) :
+    (hnet : 576 ≤ mtu.val) :
     12 < (TcpEffect.deviceMss network mtu).val := by
   apply deviceMss_gt_12_of_valid
   right
-  cases network <;> dsimp only [ValidNetDeviceMtu] at hnet ⊢ <;> omega
+  cases network <;> omega
 
 /-- Standalone `0`-sentinel calls discharge `12 < device_mss(network, 0)` from
 defaults (`1460` IPv4 / `1220` IPv6). -/

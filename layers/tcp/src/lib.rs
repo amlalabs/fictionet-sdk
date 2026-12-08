@@ -3033,7 +3033,12 @@ impl<M: Memory> Tcp<M> {
                         } else {
                             Syns::Taken
                         };
-                        let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                        let bytes = d.datagram();
+                        if mtu == 0 {
+                            let _ = self.take(&network, bytes, syns, now);
+                        } else {
+                            let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
+                        }
                         return Arrival::Done;
                     }
                 }

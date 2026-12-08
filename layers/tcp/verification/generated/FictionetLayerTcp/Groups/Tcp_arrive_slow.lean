@@ -180,14 +180,22 @@ def Tcp.arrive_with_mtu
               if d.source_directed_broadcast || d.source_anycast
               then ok Syns.Ignored
               else ok Syns.Taken
-            let s ←
+            let bytes ←
               fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
                 { d with link := lc }
-            let (_, self1) ←
-              Tcp.take_with_mtu memoryMemoryInst self
-                (fictionet_proto_tcp.segment.Network.V4 source destination) s
-                syns false now mtu
-            ok (fictionet_core.layer.Arrival.Done, self1)
+            if mtu = 0#u32
+            then
+              let (_, self1) ←
+                Tcp.take memoryMemoryInst self
+                  (fictionet_proto_tcp.segment.Network.V4 source destination)
+                  bytes syns now
+              ok (fictionet_core.layer.Arrival.Done, self1)
+            else
+              let (_, self1) ←
+                Tcp.take_with_mtu memoryMemoryInst self
+                  (fictionet_proto_tcp.segment.Network.V4 source destination)
+                  bytes syns false now mtu
+              ok (fictionet_core.layer.Arrival.Done, self1)
         else
           Tcp.arrive_slow memoryMemoryInst self now
             (fictionet_interface_datagrams.Up.Upward
