@@ -694,7 +694,6 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {bound : conn.Bound} {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
     (hlis : row.state = .Listen)
-    (hftw : row.reopen.from_tw = false)
     (hacc : user.Conn.accept_syn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -714,21 +713,10 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     LastRecords (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
       (init ++ [inc']) := by
-  obtain ⟨acceptedFacts, _, _, _, _⟩ :=
-    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
-  obtain ⟨_, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _,
-      _, hro_eq, _⟩ := acceptedFacts
   obtain ⟨state, records⟩ :=
     rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
       hchal_win hchal_cnt hopened
   exact LastRecords.snoc records
-    (SavedEst.of_not_from_tw (by
-      change row'.reopen.from_tw = false
-      rw [hro_eq]; exact hftw))
     (fun _ waiting => by
       change row'.state = .FinWait2 at waiting
       rw [state] at waiting

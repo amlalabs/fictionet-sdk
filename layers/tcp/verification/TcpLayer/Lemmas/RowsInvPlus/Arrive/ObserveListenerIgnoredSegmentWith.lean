@@ -503,14 +503,6 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  have hftw : row.reopen.from_tw = false := by
-    cases read : row.reopen.from_tw
-    · rfl
-    · have hwf := hrows.slot_wf at_ row hslot
-      obtain ⟨-, inc0, hlast0, hrm0, -⟩ := hwf.listener hlis
-      have h0 := hrows.reopen_saved_sync at_ row inc0
-        ⟨hslot, (by rw [hlis]; exact conn.State.noConfusion), hlast0, hrm0⟩ read
-      rw [hlis] at h0; cases h0.1
   have hid : slotRecordId at_
       ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } : conn.Conn Bf Rn) =
       slotRecordId at_ row := by
@@ -521,7 +513,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  exact lastRecords_accept_syn hlis hftw hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'
+  exact lastRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'
     hece_off hchal_win hchal_cnt hopened
 
 end
