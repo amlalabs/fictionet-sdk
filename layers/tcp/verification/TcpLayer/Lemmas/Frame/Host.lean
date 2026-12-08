@@ -328,25 +328,7 @@ structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
   slot_wf : RowSlotWf laws config (cs' (slotRecordId at_ row')).getLast? l'
     (slotRecordId at_ row') row'
   closed_inc_ended : ¬ ActiveRowOwns mem laws s' l' (slotRecordId at_ row') inc2 →
-    ended inc2.proto = true ∧
-    (∃ net, network inc2.pair = some net ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc2.agreed (entries inc2.log) inc2.start.isReopened ∧
-      owedReplies inc2.agreed inc2.proto = [] ∧
-      pendingAbort inc2.agreed inc2.proto = false ∧
-      (((lastAck inc2.agreed inc2.proto && ourFinAcked inc2.agreed inc2.proto) ||
-        timeWait inc2.agreed inc2.proto) = true → ended inc2.proto = true) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc2.agreed
-        (entries inc2.log) inc2.start.isReopened ∧
-      ((entries inc2.log).any Entry.closeCall = true →
-        (ourFinSeq inc2.proto).isSome = true ∨ ended inc2.proto = true) ∧
-      ((entries inc2.log).any Entry.abortCall = true → ended inc2.proto = true) ∧
-      RetransmittedOnExpiry inc2.agreed (entries inc2.log) ∧
-      ActiveOpenSentOk net inc2.agreed (entries inc2.log)) ∧
-    ((tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l') →
-      AckDeadlinesOkCalls l' (slotRecordId at_ row') inc2.agreed inc2.proto ∧
-      FinishedAckOkCalls l' (slotRecordId at_ row') inc2.agreed inc2.proto)
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config key l' (slotRecordId at_ row') inc2
   reopen_saved_sync : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.reopen.from_tw = true →
     row'.state = .SynReceived ∧ row'.opened = conn.Opened.Passive ∧ ReopenSeatIss row'

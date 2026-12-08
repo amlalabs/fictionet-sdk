@@ -63,29 +63,6 @@ end TcpLayerTopTimersTickFrameRe
 
 namespace TcpLayerTopTimersTickLogParts
 
-/-- What `RowsInv.closed_inc_ended` asks of a log no live row owns. -/
-def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize)
-    (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
-  ended inc.proto = true ∧
-  (∃ net, network inc.pair = some net ∧
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened ∧
-    owedReplies inc.agreed inc.proto = [] ∧
-    pendingAbort inc.agreed inc.proto = false ∧
-    (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
-      timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened ∧
-    ((entries inc.log).any Entry.closeCall = true →
-      (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
-    ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
-    RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
-    ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
-  ((tcpHostForm config.receive_bytes key).Recoverable l
-      ((tcpHostForm config.receive_bytes key).latest l) →
-    AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
-    FinishedAckOkCalls l nm inc.agreed inc.proto)
-
 theorem awaitsAt_append_conns (n nm : Nat) (L : List (HostEv Msg)) :
     ∀ (xs : List (Tagged Msg)), (∀ x ∈ xs, x.ev.isOpen = false) →
       awaitsAt n (L ++ xs.map (HostEv.conn nm)) = awaitsAt n L
