@@ -272,7 +272,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 16898479364201601589)
+  (pin := 1172022839744289661)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -283,7 +283,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 9048294414722994792)
+  (pin := 15634606984468248409)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
@@ -298,7 +298,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 9308670186151060530)
+  (pin := 17523097546200571016)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -1518,7 +1518,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 12059105957926140764)
+  (pin := 12320587750171875874)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1585,7 +1585,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 3598093393186878410)
+  (pin := 3793818586243282033)
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
@@ -2841,7 +2841,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 769237204580471436)
+  (pin := 6871949917492780050)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by
@@ -2877,7 +2877,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 7251012186266629050)
+  (pin := 13890532752154751059)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -3307,7 +3307,7 @@ theorem owe_challenge_throttled_wit :
       (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 13479919993055126475)
+  (pin := 17983832450601298249)
 
 #rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
@@ -5124,7 +5124,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 3883032922269177456)
+  (pin := 12106573455838763053)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

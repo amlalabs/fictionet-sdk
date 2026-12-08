@@ -1,4 +1,4 @@
-import Mathlib.Tactic.IntervalCases
+import TcpProtoSpec.Mathlib
 import TcpProtoSpec.Endpoint
 
 /-! # Witnesses for `AbortCloseOk` under `keepAliveAbortCfg`
