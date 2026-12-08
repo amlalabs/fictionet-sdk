@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendingSnocAbortRst
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
@@ -173,20 +174,37 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
     let records := fun n => if n = listener then init ++ [opened] else cs n
     (∃ receipt : HostHandoffAtOffset (log ++ [.conn donor tag, .conn listener received])
         records listener (total init) opened,
-      receipt.index = log.length ∧
-      (∀ next, incAt (records listener) (total init + receipt.ownIndex) = some next →
-        ∀ iss, (sndState next.agreed next.proto).iss = some iss →
-          ReopenIsnOk receipt.previous.agreed (proj (entries receipt.previousLog)) iss)) →
+      receipt.index = log.length) →
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag, .conn listener received]) records := by
   dsimp only
-  rintro ⟨receipt, boundary, floor⟩
+  rintro ⟨receipt, boundary⟩
+  let opened : Inc TcpLayerTopInv.Msg := { inc with
+    pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] }
+  have proto : opened.proto = [.received rx] := by
+    change proj (entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)]))) = _
+    have prior : proj (entries (inc.carried ++ inc.own)) = [] := quiet
+    rw [← List.append_assoc, TcpProtoSpec.HostCalls.Uniq.entries_append,
+      TcpProtoSpec.HostCalls.Uniq.proj_append, prior]
+    rfl
+  have unsent : (sndState opened.agreed opened.proto).iss = none := by
+    rw [proto]
+    simp [sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
   rw [← List.singleton_append, ← List.append_assoc]
   exact TcpLayerTopHandshakeListenSynTrace.hostReads_snoc_listen_syn reads listener bound pair agreed
     rx more init inc named record quiet unaddressed listenEntries noPair live fits ok
     (fun before => by
       rw [List.append_assoc, List.singleton_append]
-      exact TcpLayerTopFrameToListen.handOffsOk_append_pair
-        (TcpLayerTopFrameToListen.handOffsOk_prefix before) complete receipt boundary floor)
+      refine TcpLayerTopFrameToListen.handOffsOk_append_pair
+        (TcpLayerTopFrameToListen.handOffsOk_prefix before) complete receipt boundary ?_
+      intro next atNext iss assigned
+      have ownBound : receipt.ownIndex < opened.own.length := receipt.ownBound
+      have bound : total init + receipt.ownIndex < total init + opened.own.length := by omega
+      have atOwner := incAt_snoc_of_lt init opened _ bound
+      rw [ite_eq_right (by omega)] at atOwner
+      change incAt (init ++ [opened]) (total init + receipt.ownIndex) = some next at atNext
+      obtain rfl := Option.some.inj (atOwner.symm.trans atNext)
+      rw [unsent] at assigned
+      cases assigned)
     receive time unique
 
 end TcpLayerTopCloseArriveHandoff
