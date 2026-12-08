@@ -357,7 +357,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
           have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
             (Or.inl env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss
-            (by rw [env.phase]; rfl)
+            (by simp [relistens, env.phase])
           rw [hel, Bool.true_and]
           have hci : (if bit then { challenge with owes := true } else challenge).incarnation.recv_cold.invalid_ack_at =
               invAt := by cases bit <;> rfl

@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 import Library
+import TcpLayer.Effect.Conn.RefreshColdMask
 
 /-! # `Conn::agree`, the one place proofs read it
 
@@ -349,5 +350,19 @@ theorem AgreeRun.det {self out1 out2 : conn.Conn B E} {mss : Option U16}
     (h2 : AgreeRun iR iM eR eM self mss window_scale stamps sack_permitted offered_shift out2) :
     out1 = out2 :=
   Library.ok_inj ((agree_of_run iR iM eR eM h1).symm.trans (agree_of_run iR iM eR eM h2))
+
+/-- Negotiating options leaves the invalid ACK timestamp unchanged. -/
+theorem agree_invalid_ack_at {row row' : conn.Conn B E} {mss : Option U16}
+    {windowScale : Option U8} {stamps : Option (U32 × U32)}
+    {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
+    (run : arrive.Conn.agree iR iM eR eM row mss windowScale stamps sack shift = ok row') :
+    row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at := by
+  match (agree_effect iR iM eR eM row mss windowScale stamps sack shift row').mp run with
+  | .agreed (ts_offer := offer) (refresh_ok := refresh) .. =>
+    obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    rw [mask] at refresh
+    obtain rfl := Result.ok_injective refresh
+    change (agreeRecvCold row offer stamps).invalid_ack_at = _
+    cases offer <;> cases stamps <;> rfl
 
 end TcpEffect

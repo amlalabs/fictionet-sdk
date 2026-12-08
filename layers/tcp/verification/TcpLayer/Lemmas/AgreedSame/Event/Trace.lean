@@ -103,7 +103,7 @@ theorem invalidAckAt_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
   | none => rfl
   | some pace =>
     refine foldl_withPrefix_congr h ?_ _
-    intro stamp ⟨prefix, event⟩ same
+    intro stamp ⟨prior, event⟩ same
     cases event with
     | received x =>
       simp only [invalidAckAtStep, invalidAckPaceEligible_agreed cfg a a' (same_append_left same)]

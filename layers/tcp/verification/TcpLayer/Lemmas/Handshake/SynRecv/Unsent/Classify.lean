@@ -458,7 +458,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
             (openRxWithThrottle (offRow c) t bts arv act false rs.queued none (!bit))
             (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
-            (by rw [env.phase, hpo]; rfl)
+            (by simp [relistens, hpo])
           rw [hel, Bool.true_and]
           have hci : (if c1'.incarnation.ack_owed then { c1' with owes := true } else c1').incarnation.recv_cold.invalid_ack_at =
               invAt := by

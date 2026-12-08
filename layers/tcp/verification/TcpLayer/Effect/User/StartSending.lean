@@ -1,5 +1,9 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.Alive.StartIdle
+import TcpLayer.Effect.Conn.RecvColdEmpty
+import TcpLayer.Effect.Conn.RefreshColdMask
 
 /-! # `Conn::start_sending`, the one place proofs read it
 
@@ -141,5 +145,21 @@ theorem start_sending_of_run {self r : conn.Conn B E} (run : StartSendingRun iR 
 theorem start_sending_effect (self r : conn.Conn B E) :
     user.Conn.start_sending iR iM eR eM self = ok r ↔ StartSendingRun iR iM eR eM self r :=
   ⟨start_sending_to_run iR iM eR eM, start_sending_of_run iR iM eR eM⟩
+
+/-- A new incarnation starts without an invalid ACK timestamp. -/
+theorem start_sending_invalid_ack_at {row row' : conn.Conn B E}
+    (run : user.Conn.start_sending iR iM eR eM row = ok row') :
+    row'.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
+  match start_sending_to_run iR iM eR eM run with
+  | .started (settleIdle := settle) (startIdle := idle) (refreshColdMask := refresh) .. =>
+    obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    rw [mask] at refresh
+    obtain rfl := Result.ok_injective refresh
+    rw [start_idle_eq] at idle
+    obtain rfl := Result.ok_injective idle
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settle
+    obtain rfl := Result.ok_injective settle
+    change conn.RecvCold.EMPTY.invalid_ack_at = seq.FAR
+    rw [conn.RecvCold.EMPTY_eq]
 
 end TcpEffect

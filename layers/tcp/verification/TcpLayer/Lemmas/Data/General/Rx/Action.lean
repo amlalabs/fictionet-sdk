@@ -337,7 +337,7 @@ theorem invalidAckPaceEligible_syn_challenge (rb : Usize) (key : Std.Array U8 32
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
     (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
     (hsyn : x.seg.header.flags.syn = true)
-    (hnot_pas : (phase a p == .synReceived && passiveOpen p) = false) :
+    (hnotRelistening : relistens a p = false) :
     invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = true := by
   have hvr : (x.d.verdict == .rejectSendAck) = false := by cases h : x.d.verdict <;> simp_all
   have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
@@ -346,11 +346,9 @@ theorem invalidAckPaceEligible_syn_challenge (rb : Usize) (key : Std.Array U8 32
   have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
   unfold invalidAckPaceEligible
   rcases hph with hph | hph <;>
-    simp only [hph, htw, not_reopen_or_rst hact, hrst, hvr, hvm, hnot_oow, hsyn, h5961,
+    simp only [hph, htw, not_reopen_or_rst hact, hrst, hvr, hvm, hnot_oow, hsyn, h5961, hnotRelistening,
       beq_self_eq_true, Bool.or_true, Bool.true_or, Bool.false_or, Bool.not_true, Bool.false_and,
-      Bool.false_eq_true, Bool.and_true, ↓reduceIte] at hnot_pas ⊢
-  · rfl
-  · simp [hnot_pas]
+      Bool.false_eq_true, Bool.not_false, Bool.and_true, ↓reduceIte]
 
 theorem invalidAckPaceEligible_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)

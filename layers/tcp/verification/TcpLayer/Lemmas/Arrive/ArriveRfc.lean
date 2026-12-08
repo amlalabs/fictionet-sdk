@@ -1055,7 +1055,6 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       rw [hsyn_b, hfin_b, htxt_b]
       cases s.data.isEmpty <;> cases f.syn <;> cases f.fin <;> rfl
     have hdrop := arrive_ack_drop iR iM eR eM c sg hU2 hout
-    unfold arrive.Conn.arrive_ack at hdrop
     match run with
     | .stopped (ackWith := ackWith) .. =>
       rw [hdrop] at ackWith

@@ -784,46 +784,13 @@ theorem accept_syn_invalid_ack_at {B E : Type}
     (now : U64)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
     c'.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
-  unfold user.Conn.accept_syn at run
-  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  have hinit : initial.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
-    unfold user.Conn.start_sending at initialRun
-    iterate 12 (obtain ⟨_, _, initialRun⟩ := bind_ok_inv initialRun)
-    obtain ⟨settled, hsettled, initialRun⟩ := bind_ok_inv initialRun
-    obtain ⟨started, hstarted, initialRun⟩ := bind_ok_inv initialRun
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM started _ initialRun
-    rw [TcpEffect.start_idle_eq] at hstarted
-    obtain rfl := ok_inj hstarted
-    rw [TcpLayerSettleIdle.settle_idle_eq] at hsettled
-    obtain rfl := ok_inj hsettled
-    simp [conn.RecvCold.EMPTY]
-  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
-  have hagree : agreed.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
-    unfold arrive.Conn.agree at agreeRun
-    obtain ⟨_, _, agreeRun⟩ := bind_ok_inv agreeRun
-    obtain ⟨⟨_, _, _⟩, _, agreeRun⟩ := bind_ok_inv agreeRun
-    simp only [uncurry_apply_pair] at agreeRun
-    obtain ⟨_, _, agreeRun⟩ := bind_ok_inv agreeRun
-    obtain ⟨⟨_, _, _, recvCold, _⟩, hrc, agreeRun⟩ := bind_ok_inv agreeRun
-    simp only [uncurry_apply_pair] at agreeRun
-    have hrc_eq : recvCold.invalid_ack_at = seq.FAR := by
-      split at hrc
-      · cases hst : seg.stamps with
-        | none => rw [hst] at hrc; obtain ⟨_, _, _, rfl, _⟩ := Prod.mk.inj (ok_inj hrc); exact hinit
-        | some _ => rw [hst] at hrc; obtain ⟨_, _, _, rfl, _⟩ := Prod.mk.inj (ok_inj hrc); exact hinit
-      · obtain ⟨_, _, _, rfl, _⟩ := Prod.mk.inj (ok_inj hrc); exact hinit
-    iterate 9 (obtain ⟨_, _, agreeRun⟩ := bind_ok_inv agreeRun)
-    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ agreeRun
-    exact hrc_eq
-  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  obtain ⟨armed, armRun, run⟩ := bind_ok_inv run
-  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
-  obtain rfl := ok_inj run
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
-  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
-  exact hagree
+  match (TcpEffect.accept_syn_effect bR bM eR eM c mss ws sack seg ends now c').mp run with
+  | .accepted (startSending := sending) (agree := agree) (refreshColdMask := refresh)
+      (offerSynWindow := offer) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offer
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ refresh
+    exact (TcpEffect.agree_invalid_ack_at bR bM eR eM agree).trans
+      (TcpEffect.start_sending_invalid_ack_at bR bM eR eM sending)
 
 #print axioms accept_syn_with_estimator_spec
 #print axioms accept_syn_retrans_and_repair
