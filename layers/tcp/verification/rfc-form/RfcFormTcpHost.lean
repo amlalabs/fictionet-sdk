@@ -332,6 +332,19 @@ def Fits (p : Pair Address) (x : Tagged Message) : Prop :=
 def TagOk (p : Pair Address) (x : Tagged Message) : Prop :=
   (∀ q, x.pair = some q → q = p) ∧ (x.ev.addressed = true → x.pair = some p) ∧ Fits p x
 
+/-- A receive tag reads the segment's destination and source sockets. -/
+theorem TagOk.received {Message : Type} {rx : Rx} {more : RecvMore} {pair : Pair Address}
+    (localPort : rx.seg.header.dstPort = pair.localSocket.port)
+    (remotePort : rx.seg.header.srcPort = pair.remoteSocket.port)
+    (localAddress : more.localAddress = pair.localSocket.address) :
+    TagOk pair (⟨some pair, none, .entry (.received rx more)⟩ : Tagged Message) := by
+  unfold TagOk Fits
+  refine ⟨fun q named => (Option.some.inj named).symm, fun _ => rfl, ?_, trivial⟩
+  intro lp rp la address
+  simp only [Ev.ends, localPort, remotePort, localAddress, Option.some.injEq, Prod.mk.injEq] at address
+  obtain ⟨rfl, rfl, rfl⟩ := address
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- One connection log of a record (`Conn`), and the pair it is for. -/
 structure Inc (Message : Type) extends Conn Message where
   pair : Pair Address
@@ -426,7 +439,7 @@ theorem RecReads.tagAt {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff)
     {i : Nat} {tag : Tagged Message} (found : log[i]? = some tag) :
     ∃ c, incAt cs i = some c ∧ TagOk c.pair tag := by
-  obtain ⟨_, _, _, _, _, _, _, tags, _⟩ := reads
+  obtain ⟨start, linked, pairs, reopens, last, events, times, tags, valid⟩ := reads
   exact tags i tag found
 
 theorem RecReads.linked {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

@@ -196,12 +196,8 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_
       intro e member
       simp only [List.nil_append, List.mem_singleton] at member
       subst e
-      unfold TagOk Fits tickTag
-      refine ⟨fun q shape => (Option.some.inj shape).symm, fun _ => rfl, ?_, trivial⟩
-      intro lp rp la shape
-      simp only [Ev.ends, Option.some.injEq, Prod.mk.injEq] at shape
-      obtain ⟨rfl, rfl, rfl⟩ := shape
-      exact H.fits)
+      obtain ⟨localPort, remotePort, localAddress⟩ := H.fits
+      exact TagOk.received localPort remotePort localAddress)
     (by intro e member; simp only [List.nil_append, List.mem_singleton] at member; subst e; rfl)
     (by
       intro j bound q member

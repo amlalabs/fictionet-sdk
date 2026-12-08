@@ -147,9 +147,9 @@ theorem public_handoff_of_selected_decoded
     (TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads rows listenerSlot listenerState)
   have receivedPair : pairOf prior.pair rx = prior.pair := by
     rw [donorPair]
-    simp [pairOf, rx, Rx.seg, arriving, header, TcpSegmentRfc.hdrOf]
+    simp [pairOf, rx, Rx.seg, arriving, HostForm.Arriving.arrival, header, TcpSegmentRfc.hdrOf]
   have admittedWire : Lookup.discardsIngress rx.arrival = false := by
-    simp [Lookup.discardsIngress, discardsBroadcast, rx, arriving, HostForm.Arriving.arrival, admitted, broadcast]
+    exact Bool.or_eq_false_iff.mpr ⟨broadcast, admitted⟩
   have logged : ListenLogged (tsForNewAt cs (toHostLog (l ++ beforeEvents)) (slotRecordId listener next))
       rx (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin :=
     ⟨rfl, admitted, broadcast, noRst, noAck, syn, Or.inr noFin⟩
@@ -160,14 +160,15 @@ theorem public_handoff_of_selected_decoded
     change wire.isInitialSyn = true
     simp [Segment.isInitialSyn, syn, noAck]
   have tag : TagOk prior.pair (⟨some prior.pair, none, .entry (.received rx more)⟩ : Tagged Msg) := by
-    apply listen_syn_receive_tag
+    apply TagOk.received
     · rw [donorPair]; change wire.header.dstPort = _; rw [header]; rfl
     · rw [donorPair]; change wire.header.srcPort = _; rw [header]; rfl
-    · rw [donorPair]; rfl
+    · rw [donorPair]
   obtain ⟨after, readAfter, clockAfter, queueAfter, rowsAfter, timingAfter, dueAfter, onTime, recordsAfter⟩ :=
-    handoff_final_witness run before reads rows timing due donorActive listenerSlot donorRecord
-      listenerRecord timeWait notDue listenerState (by rw [atClock]; rfl) donorRoute matched.in_names
-      (by rwa [donorPair]) listenerHolds (by rwa [donorPair]) receivedPair admittedWire logged
+    handoff_final_witness run before reads rows timing due (rx := rx) (more := more) (agreed := agreed)
+      donorActive listenerSlot donorRecord listenerRecord timeWait notDue listenerState
+      (congrArg UScalar.val atClock) donorRoute matched.in_names
+      (by rwa [donorPair]) donorHolds listenerHolds (by rwa [donorPair]) receivedPair admittedWire logged
       clean passive fresh initialSyn rfl tag listenerRun atClock openedOk ordinaryMatch
   have receiverEnds := (AcceptedHandoff.listener_ends mem run).trans
     (listenerRun.endpoints.trans (Result.ok_injective (listenerRun.route.symm.trans donorRoute)))

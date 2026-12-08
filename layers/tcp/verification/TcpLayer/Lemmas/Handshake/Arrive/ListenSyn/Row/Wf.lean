@@ -78,6 +78,12 @@ abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn)
         (min row'.timers.time_wait.val
           (min row'.timers.persist.val row'.timers.idle.val)))
 
+theorem AcceptedSynTimers.fromTimeWait {B E : Type} {row : conn.Conn B E} {inherited : Bool}
+    (timers : AcceptedSynTimers row inherited) : row.reopen.from_tw = inherited := by
+  obtain ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
+    atFar, fromTimeWait, _⟩ := timers
+  exact fromTimeWait
+
 private theorem idle_off_of_settings (ka ut : U64) :
     (if (ka &&& ut) = seq.FAR then conn.Idle.Off else .On) = conn.Idle.Off ↔
       ka = seq.FAR ∧ ut = seq.FAR := by

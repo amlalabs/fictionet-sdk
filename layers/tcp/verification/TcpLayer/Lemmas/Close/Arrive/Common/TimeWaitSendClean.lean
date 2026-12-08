@@ -689,9 +689,7 @@ theorem time_wait_freshness_history
   rw [timeWait] at phaseReads
   obtain ⟨phaseTimeWait, _⟩ := phaseReads
   obtain ⟨recv, receive, receiveNext, _, _, _, _⟩ := active.matched.rcv_sync four sent
-  have finPresent : (peerFinSeq inc.agreed inc.proto).isSome = true := by
-    unfold TcpProtoSpec.timeWait at phaseTimeWait
-    exact (Bool.and_eq_true_iff.mp phaseTimeWait).2
+  have finPresent := timeWait_peer_fin_present phaseTimeWait
   have finConsumed : recv.finDone = true := by
     cases consumed : recv.finDone
     · simp [peerFinSeq, receive, consumed] at finPresent
@@ -702,23 +700,21 @@ theorem time_wait_freshness_history
     (fun _ member => endpoint.valid_trace.event_ok member) receive finConsumed
   refine ⟨phaseTimeWait, receiveNext ▸ fin, ?_⟩
   intro timestamps
-  have agreed : inc.agreed.tsOk = true := by
-    unfold tsOkNow at timestamps
-    simp only [Bool.and_eq_true] at timestamps
-    exact timestamps.1.1.2
+  have agreed := tsOkNow_agreed timestamps
   obtain ⟨_, _, _, stamps, _, _⟩ := active.matched.agreed_sync four sent
   have on : row.agreed.stamps = .On := by
     rw [agreed] at stamps
     cases h : row.agreed.stamps <;> simp [h] at stamps ⊢
   obtain ⟨timestampExists, _, _, _, _, _, timestampFields⟩ := active.matched.ts_sync four on
   refine ⟨on, ?_⟩
-  unfold lastTsVal
   cases timestamp : tsState inc.agreed inc.proto with
   | none =>
     have recorded := timestampExists sent
     rw [timestamp] at recorded
     cases recorded
-  | some value => exact congrArg some (timestampFields value timestamp).1
+  | some value =>
+    obtain ⟨recent, _⟩ := timestampFields value timestamp
+    exact (lastTsVal_of_state timestamp).trans (congrArg some recent)
 
 theorem timeWait_send_clean
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

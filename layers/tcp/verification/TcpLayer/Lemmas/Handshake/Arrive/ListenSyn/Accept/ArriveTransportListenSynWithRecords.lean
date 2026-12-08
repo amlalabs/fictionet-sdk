@@ -382,7 +382,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl, hcs_nm]
       exact stateOf_snoc_listen_le init inc pair' agreed' (.entry (.received rx more)) hclean.1 hent_ok limit _
     · rw [priorRecord n same (mem_names_take named)]
-  have freshListener : finalRow.reopen.from_tw = false := rowFacts.timers.2.2.2.2.2.2.2.2.2.1
+  have freshListener : finalRow.reopen.from_tw = false := rowFacts.timers.fromTimeWait
   have handoffRecipient : ∀ j r c, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j r c →
       r.reopen.from_tw = true →
       hostHandedOff (toHostLog (l ++ [.host he])) cs' (slotRecordId j r) c = true := by

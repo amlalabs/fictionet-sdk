@@ -241,7 +241,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [hrx_arr]; exact hack, by rw [hrx_arr]; exact hsyn,
         Or.inr (by rw [hrx_arr]; exact hfin)⟩
   have htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg) := by
-    apply listen_syn_receive_tag
+    apply TagOk.received
     · simp only [Rx.seg, hrx_arr, hseg_hdr, pair']
     · simp only [Rx.seg, hrx_arr, hseg_hdr, pair']
     · simp only [pair', hmore_loc]

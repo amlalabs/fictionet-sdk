@@ -556,6 +556,24 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   AckCountOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
 
+/-- TIME-WAIT has already consumed the peer's FIN. -/
+theorem timeWait_peer_fin_present {a : Agreed} {p : List Event}
+    (live : timeWait a p = true) : (peerFinSeq a p).isSome = true := by
+  unfold timeWait at live
+  exact (Bool.and_eq_true_iff.mp live).2
+
+/-- An active timestamp agreement was negotiated in the connection history. -/
+theorem tsOkNow_agreed {a : Agreed} {p : List Event}
+    (enabled : tsOkNow a p = true) : a.tsOk = true := by
+  unfold tsOkNow at enabled
+  simp only [Bool.and_eq_true] at enabled
+  exact enabled.1.1.2
+
+/-- Read the most recent peer timestamp from the connection's state. -/
+theorem lastTsVal_of_state {a : Agreed} {p : List Event} {state : TsConn}
+    (found : tsState a p = some state) : lastTsVal a p = some state.st.tsRecent := by
+  simp [lastTsVal, found]
+
 theorem ValidTraceUntimed.event_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {a : Agreed} {tr : List Event}
