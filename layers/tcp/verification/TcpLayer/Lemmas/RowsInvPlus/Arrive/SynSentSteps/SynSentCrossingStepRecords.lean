@@ -382,27 +382,14 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       c2.congestion.mss = v := by
     have hsmss0 := (TcpLayerTier1.agree_parts _ _ _ _ _ _ _ _ _ _ _ hagree).1
     have hsmss_eq : c2.incarnation.agreed.send_mss = v := by
-      have hcongr : ∀ (c0 : conn.Conn Bf Rn),
-          c0.incarnation.send_cold = row.incarnation.send_cold →
-          c0.incarnation.ends.network = row.incarnation.ends.network →
-          c0.settings = row.settings →
-          c0.incarnation.agreed.receive_mss = row.incarnation.agreed.receive_mss →
-          arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst c0 decoded.options.mss sg.stamps.isSome =
-          arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with now := nativeClock, owes := true }
-            decoded.options.mss (core.option.Option.is_some sg.stamps) := by
-        intro c0 hsc hnet0 hset0 hrm0
-        rw [TcpEffect.send_mss_for_eq, TcpEffect.send_mss_for_eq]
-        unfold TcpEffect.sendMssFor TcpEffect.sendMssOptions TcpEffect.sendMssTimestampOffer
-        rw [hsc, hnet0, hset0, hrm0]
-        cases sg.stamps <;> rfl
-      exact ok_inj (((hcongr _ heardParts.1 heardParts.2.2.2.2.1 heardParts.2.2.2.2.2.1
-        heardParts.2.2.2.2.2.2).symm.trans
-        hsmss0).symm.trans room)
+      obtain ⟨sendCold, _, _, offer, network, _, receiveMss⟩ := heardParts
+      have path := congrArg (·.path_mss) sendCold
+      have roomSame := TcpEffect.send_mss_for_congr
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        c1 { row with now := nativeClock, owes := true } decoded.options.mss sg.stamps.isSome
+        network receiveMss path offer
+      exact ok_inj ((roomSame.symm.trans hsmss0).symm.trans room)
     match (TcpEffect.agree_effect mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst _ decoded.options.mss

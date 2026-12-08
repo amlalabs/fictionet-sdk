@@ -53,6 +53,7 @@ theorem accept_syn_send_fin_none {row row' : conn.Conn B E} {mss : Option U16} {
     obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offer
     obtain ⟨_, mask, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
     cases Library.ok_inj (masking.symm.trans mask)
-    exact (agree_keeps_handoff_and_fin agree).2.trans (start_sending_send_fin_none start)
+    have startFin := start_sending_send_fin_none start
+    exact (agree_keeps_handoff_and_fin agree).2.trans startFin
 
 end TcpLayerTopHandshakeConnOps

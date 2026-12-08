@@ -91,14 +91,10 @@ theorem finLen_val (seg : arrive.Seg) :
   unfold finLen
   cases ((seg.flags &&& arrive.FIN) != 0#u8) <;> rfl
 
-private theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  simp only [UScalarTy.numBits]
-  have hx := x.hBounds
-  have hle : UScalarTy.Usize.numBits ≤ 64 := by
-    simp only [UScalarTy.numBits]
-    rcases System.Platform.numBits_eq with h | h <;> omega
-  exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hle))
+/-- Widening a slice size to a TCP sequence value preserves its value. -/
+theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val :=
+  UScalar.cast_val_mod_pow_greater_numBits_eq .U64 x (by
+    cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *])
 
 /-- Value of a successful `arrive.segment_length` run. -/
 theorem SegmentLengthRun.val_eq {seg : arrive.Seg} {out : U64} (h : SegmentLengthRun seg out) :

@@ -2,6 +2,7 @@ import FictionetLayerTcp.Groups.conn_MSS_V4
 import Library
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Arrive.SegmentLength
 
 /-! # `conn::device_mss`, the one place proofs read it
 
@@ -44,21 +45,10 @@ def deviceMssNat (network : fictionet_proto_tcp.segment.Network) (mtu : Nat) : N
     let maxSeg := match network with | .V4 _ _ => 65515 | .V6 _ _ => 65535
     min (mtu - ipHeader) maxSeg - 20
 
-private theorem cast_u64_u32_val (x : U32) : (UScalar.cast .U64 x : U64).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  have hx := x.hBounds
-  simp only [UScalarTy.numBits] at hx ⊢
-  exact Nat.mod_eq_of_lt (by omega)
-
-private theorem cast_u64_usize_val (x : Usize) : (UScalar.cast .U64 x : U64).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  have hx := x.hBounds
-  have hlt : x.val < 2 ^ 64 := by
-    cases System.Platform.numBits_eq with
-    | inl h => simp only [UScalarTy.numBits, h] at hx; omega
-    | inr h => simp only [UScalarTy.numBits, h] at hx; omega
-  simp only [UScalarTy.numBits]
-  exact Nat.mod_eq_of_lt hlt
+/-- A nonzero IPv6 device MTU leaves space after the fixed IPv6 and TCP headers. -/
+theorem deviceMssNat_v6 (src dst : U128) {mtu : Nat} (h : mtu ≠ 0) :
+    deviceMssNat (.V6 src dst) mtu = min (mtu - 40) 65535 - 20 := by
+  simp only [deviceMssNat, h, ↓reduceIte]
 
 /-- `conn::device_mss` always succeeds and returns `deviceMss network mtu`. -/
 theorem device_mss_eq (network : fictionet_proto_tcp.segment.Network) (mtu : U32) :
@@ -73,11 +63,11 @@ theorem device_mss_eq (network : fictionet_proto_tcp.segment.Network) (mtu : U32
         fictionet_proto_tcp.segment.FIXED_LEN, bind_ok, min64_eq]
       have h1 : (UScalar.cast .U64 (65515#usize : Usize) : U64) = 65515#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_u64_usize_val]
+        rw [cast_usize_u64_val]
         rfl
       have h2 : (UScalar.cast .U64 (20#usize : Usize) : U64) = 20#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_u64_usize_val]
+        rw [cast_usize_u64_val]
         rfl
       rw [h1, h2]
       rfl
@@ -89,11 +79,11 @@ theorem device_mss_eq (network : fictionet_proto_tcp.segment.Network) (mtu : U32
         fictionet_proto_tcp.segment.FIXED_LEN, bind_ok, min64_eq]
       have h1 : (UScalar.cast .U64 (65535#usize : Usize) : U64) = 65535#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_u64_usize_val]
+        rw [cast_usize_u64_val]
         rfl
       have h2 : (UScalar.cast .U64 (20#usize : Usize) : U64) = 20#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_u64_usize_val]
+        rw [cast_usize_u64_val]
         rfl
       rw [h1, h2]
       rfl
@@ -125,7 +115,7 @@ theorem deviceMss_val (network : fictionet_proto_tcp.segment.Network) (mtu : U32
     cases network <;>
       simp only [Library.u64_saturating_sub_val, lesser] <;>
       split_ifs with hlt <;>
-      simp only [UScalar.lt_equiv, Library.u64_saturating_sub_val, cast_u64_u32_val] at hlt ⊢ <;>
+      simp only [UScalar.lt_equiv, Library.u64_saturating_sub_val, U32.cast_U64_val_eq] at hlt ⊢ <;>
       scalar_tac
 
 /-- Every `deviceMss` value fits in a wire `u16` MSS option without truncation. -/

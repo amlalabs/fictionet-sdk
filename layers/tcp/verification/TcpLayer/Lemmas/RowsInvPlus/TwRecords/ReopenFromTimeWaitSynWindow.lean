@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ReopenFromTimeWait
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -52,7 +53,7 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
     reopen_from_time_wait_spec iR iM eR eM lwB c decoded seg ends now
   rw [hrun] at actualRun
   obtain rfl := TcpLayerArrive.ok_inj actualRun
-  unfold arrive.Conn.reopen_from_time_wait arrive.Conn.reopen_from_time_wait_with_mtu at hrun
+  rw [TcpEffect.reopen_from_time_wait_eq, TcpEffect.reopen_from_time_wait_with_mtu_eq] at hrun
   obtain ⟨_, _, hrun⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨accepted, hAcc, hRest⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' hRest

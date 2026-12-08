@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Arrive.SendMssFor
+import TcpLayer.Effect.Arrive.ReopenFromTimeWait
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
@@ -124,7 +126,6 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
     have hlt : boundedMss < seq.FAR := by change boundedMss.val < seq.FAR.val; omega
     simp [hlt]
   let mssU64 := core.num.U64.saturating_sub boundedMss (stampBytes stamp)
-  have hmss_sub : seq.sub0 boundedMss (stampBytes stamp) = ok mssU64 := TcpEffect.sub0_eq _ _
   have hmss_eq : mssU64.val = sendMss := by
     change (core.num.U64.saturating_sub boundedMss (stampBytes stamp)).val =
       min peer ours.val - (stampBytes stamp).val
@@ -154,25 +155,22 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
         (hoff : TcpLayerUser.connSynTimestampOffer d = c.settings.offer_timestamps)
         (hcap : d.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss) :
         arrive.Conn.send_mss_for iR iM eR eM d mss stamps.isSome = ok mssU64 := by
-      unfold arrive.Conn.send_mss_for
-      have hGet (n : fictionet_proto_tcp.segment.Network) :
-          conn.Conn.syn_timestamp_offer iR iM eR eM { d with incarnation.ends := { d.incarnation.ends with network := n } }
-            = ok c.settings.offer_timestamps :=
-        (TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _).trans (congrArg ok hoff)
-      rw [hnet, hcap]
-      cases hn : c.incarnation.ends.network <;> cases hm : mss <;>
-        simp only [peerU64, defMss, ours, netDefMss, netOursMss, hn, hm] at hmss_min <;>
-        simp only [hn, hm, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte]
-      all_goals
-        rw [hGet, bind_ok]
-        have hbytes : (if c.settings.offer_timestamps && stamps.isSome then arrive.TIMESTAMPS_LEN else 0#u64) =
-            stampBytes stamp := by
-          cases h : c.settings.offer_timestamps <;> cases hst : stamps <;>
-            simp [stamp, negotiatedStamp, stampBytes, h, hst]
-        rw [← hbytes] at hmss_sub
-        split <;> simp_all only [TcpEffect.receive_mss_eq, hrm, ours, netOursMss, hn, bind_ok,
-          Bool.false_eq_true, ↓reduceIte, hmss_min, hmss_path]
+      have hpeer : TcpEffect.sendMssPeer c.incarnation.ends.network mss = peerU64 := by
+        cases c.incarnation.ends.network <;> cases mss <;> rfl
+      have hbytes : TcpEffect.sendMssOptions d stamps.isSome = stampBytes stamp := by
+        change (if TcpLayerUser.connSynTimestampOffer d && stamps.isSome then
+          arrive.TIMESTAMPS_LEN else 0#u64) = stampBytes stamp
+        rw [hoff]
+        cases h : c.settings.offer_timestamps <;> cases hst : stamps <;>
+          simp [stamp, negotiatedStamp, stampBytes, h, hst]
+      have hmin := TcpLayerArrive.ok_inj ((TcpEffect.min64_eq _ _).symm.trans hmss_min)
+      have hlimit := TcpLayerArrive.ok_inj ((TcpEffect.min64_eq _ _).symm.trans hmss_path)
+      rw [TcpEffect.send_mss_for_eq]
+      change ok (core.num.U64.saturating_sub
+        (TcpEffect.lesser (TcpEffect.lesser (TcpEffect.sendMssPeer d.incarnation.ends.network mss)
+          d.incarnation.agreed.receive_mss) d.incarnation.send_cold.path_mss)
+        (TcpEffect.sendMssOptions d stamps.isSome)) = ok mssU64
+      rw [hnet, hrm, hcap, hpeer, hbytes, hmin, hlimit]
     let sh1 := optSndShift window_scale
     let sh2 := optRcvShift window_scale offered_shift
     let scale := optScaling window_scale
@@ -629,7 +627,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨cold, hRefresh, hDefCold, hSound⟩ := refresh_cold_mask_spec iR iM eR eM resumed
   let d := { resumed with incarnation.cold_mask := cold }
   have hRun : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d := by
-    unfold arrive.Conn.reopen_from_time_wait arrive.Conn.reopen_from_time_wait_with_mtu
+    rw [TcpEffect.reopen_from_time_wait_eq, TcpEffect.reopen_from_time_wait_with_mtu_eq]
     rw [hEmpty, bind_ok]
     have hAccept' : user.Conn.accept_syn_with_mtu iR iM eR eM base decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg ends now 0#u32 =

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ReceiveMss
 import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 import Library
 import TcpLayer.Effect.Conn.RefreshColdMask
@@ -341,6 +342,21 @@ theorem agree_effect (self : conn.Conn B E) (mss : Option U16)
       ok out ↔
       AgreeRun iR iM eR eM self mss window_scale stamps sack_permitted offered_shift out :=
   ⟨agree_to_run iR iM eR eM, agree_of_run iR iM eR eM⟩
+
+/-- Handshake option negotiation preserves the local receive MSS. -/
+theorem agree_receive_mss {row row' : conn.Conn B E} {mss : Option U16}
+    {windowScale : Option U8} {stamps : Option (U32 × U32)}
+    {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
+    (run : arrive.Conn.agree iR iM eR eM row mss windowScale stamps sack shift = ok row') :
+    row'.incarnation.agreed.receive_mss = row.incarnation.agreed.receive_mss := by
+  match agree_to_run iR iM eR eM run with
+  | .agreed (receive_mss_ok := read) (refresh_ok := refresh) .. =>
+    rw [receive_mss_eq] at read
+    obtain rfl := Result.ok_injective read
+    obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
+    rw [mask] at refresh
+    obtain rfl := Result.ok_injective refresh
+    rfl
 
 /-- Every run of `arrive.Conn.agree` produces the same connection. -/
 theorem AgreeRun.det {self out1 out2 : conn.Conn B E} {mss : Option U16}

@@ -110,9 +110,16 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
   have crossed : arrive.Conn.crossing_awaited bR bM eR eM c = ok false :=
     (crossing_awaited_read bR bM eR eM c).trans (congrArg ok quiet)
   rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded seg bytes ends ce now fresh crossed]
-  simp only [TcpEffect.withOptions, Bool.false_eq_true, ↓reduceIte]
-  cases c.incarnation.agreed.sack <;> cases c.incarnation.agreed.ecn <;>
-    simp only [TcpEffect.openWithSackOn, TcpEffect.openWithEcnOn] <;>
-    exact Std.bind_pure _
+  have options :
+      TcpEffect.withOptions c decoded seg ce =
+        (((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
+            decide (decoded.options.sack_len > 0#u8) &&
+            ((seg.flags &&& arrive.ACK) != 0#u8)) ||
+          (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) := rfl
+  simp only [options, Bool.false_eq_true, ↓reduceIte]
+  refine (congrArg (fun k => Std.bind _ k) (funext fun pair => ?_)).trans (Std.bind_pure _)
+  cases pair
+  rfl
+
 
 end TcpLayerTopDataGeneralRowWith

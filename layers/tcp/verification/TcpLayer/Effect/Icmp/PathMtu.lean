@@ -126,6 +126,21 @@ def pathWritten (self : conn.Conn B E) (rawMss mss : U64) (c : congestion.Conges
           else self.incarnation.send_cold.path_mss } }
     owes := if mss < self.incarnation.agreed.send_mss then true else self.owes }
 
+/-- A path update lowers the effective send MSS to the new allowance. -/
+theorem pathWritten_send_mss_val
+    (self : conn.Conn B E) (rawMss mss : U64) (cg : congestion.Congestion) :
+    (pathWritten self rawMss mss cg).incarnation.agreed.send_mss.val =
+      min mss.val self.incarnation.agreed.send_mss.val := by
+  unfold pathWritten
+  dsimp only
+  split_ifs with smaller
+  · exact (Nat.min_eq_left (le_of_lt ((UScalar.lt_equiv _ _).mp smaller))).symm
+  · have lower : self.incarnation.agreed.send_mss.val ≤ mss.val := by
+      have notLower : ¬ mss.val < self.incarnation.agreed.send_mss.val :=
+        fun h => smaller ((UScalar.lt_equiv _ _).mpr h)
+      exact Nat.le_of_not_gt notLower
+    exact (Nat.min_eq_right lower).symm
+
 /-- What a run of `path_mtu` left the row as. -/
 inductive PathMtuRun (self : conn.Conn B E) (mtu : U32) (total ihl : U16) : conn.Conn B E → Prop
   /-- The notice reports no MTU: the row as it was. -/

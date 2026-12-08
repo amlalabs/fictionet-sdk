@@ -1805,7 +1805,7 @@ theorem agree_parts {B E : Type}
       rfl
   rw [hst1] at hi3
   refine ⟨?_, ?_, ?_⟩
-  · unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi3 ⊢
+  · rw [TcpEffect.send_mss_for_eq] at hi3 ⊢
     exact hi3
   · intro hoff
     rw [hoff] at hst_res

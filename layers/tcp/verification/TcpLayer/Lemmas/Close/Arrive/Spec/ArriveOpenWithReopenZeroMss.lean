@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ReopenFromTimeWait
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -427,7 +428,7 @@ theorem reopen_from_time_wait_settings_saved (c d : conn.Conn B E)
     d.settings = c.settings ∧ d.reopen.saved = some c.incarnation ∧
       d.reopen.from_tw = true ∧ d.reopen.prev_max = c.incarnation.send.max ∧
       d.incarnation.opened = .Active := by
-  unfold arrive.Conn.reopen_from_time_wait at h
+  rw [TcpEffect.reopen_from_time_wait_eq, TcpEffect.reopen_from_time_wait_with_mtu_eq] at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨accepted, haccepted, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h

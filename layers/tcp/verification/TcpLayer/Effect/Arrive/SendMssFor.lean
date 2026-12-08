@@ -94,6 +94,18 @@ theorem send_mss_for_eq (self : conn.Conn B E) (mss : Option U16) (stamps : Bool
     rw [syn_timestamp_offer_row_eq, bind_ok, hopts, bind_ok, receive_mss_eq, bind_ok,
       min64_eq, bind_ok, min64_eq, bind_ok, seq_sub0_eq]
 
+/-- The effective MSS reads the peer's option, the local MSS, the path and
+the Timestamps offer. -/
+theorem send_mss_for_congr (left right : conn.Conn B E) (mss : Option U16)
+    (stamps : Bool)
+    (network : left.incarnation.ends.network = right.incarnation.ends.network)
+    (receive : left.incarnation.agreed.receive_mss = right.incarnation.agreed.receive_mss)
+    (path : left.incarnation.send_cold.path_mss = right.incarnation.send_cold.path_mss)
+    (timestamps : sendMssTimestampOffer left = sendMssTimestampOffer right) :
+    arrive.Conn.send_mss_for iR iM eR eM left mss stamps =
+      arrive.Conn.send_mss_for iR iM eR eM right mss stamps := by
+  simp only [send_mss_for_eq, sendMssFor, sendMssOptions, network, receive, path, timestamps]
+
 /-- `sendMssPeer` as a natural number. -/
 theorem sendMssPeer_val (net : fictionet_proto_tcp.segment.Network) (mss : Option U16) :
     (sendMssPeer net mss).val =

@@ -156,7 +156,8 @@ theorem open_active_with_mtu_mss {B E : Type}
     have hsyn : ((plan.flags &&& arrive.SYN) != 0#u8) = true := by rw [hflags]; exact syn_flag_set
     have hm := outgoing_syn_wire_mss iR iM eR eM _ plan window out hsyn hout
     refine ⟨UScalar.cast .U16 (TcpEffect.deviceMss ends.network mtu), hm, ?_⟩
-    exact (device_mss_readback ends.network mtu).2.2
+    obtain ⟨_, _, wire⟩ := device_mss_readback ends.network mtu
+    exact wire
 
 /-- Passive accept (`accept_syn_with_mtu`) with per-call device IP MTU `mtu`:
 enters `SynReceived`, keeps `receive_mss = device_mss(ends.network, mtu)`,
@@ -177,27 +178,15 @@ theorem accept_syn_with_mtu_mss {B E : Type}
       output.Conn.outgoing iR iM eR eM c' plan window = ok out →
       ∃ m : U16, out.options.mss = some m ∧ m.val = TcpEffect.deviceMssNat ends.network mtu.val) := by
   match (TcpEffect.accept_syn_with_mtu_effect iR iM eR eM self mss ws sack seg ends now mtu c').mp hacc with
-  | .accepted (cap := cap) (shiftFor := shiftFor) (agree := hagree) (ece := _) (cwr := _)
-      (eceBit := eceBit) (cwrBit := cwrBit) (refreshColdMask := hrcm)
-      (offerSynWindow := hoff) .. =>
-    rw [TcpEffect.shift_for_eq] at shiftFor
-    obtain rfl := ok_inj shiftFor
-    have hshLe : (TcpEffect.shiftForValue cap).val ≤ 14 := by
-      rw [TcpEffect.shiftForValue_val]
-      exact TcpEffect.shiftForGo_le cap.val 14 0
-    obtain ⟨ag, hfacts, _⟩ :=
-      TcpLayerTopHandshakeConnOps.agree_full_spec iR iM eR eM _ mss ws seg.stamps sack _ hshLe
-    obtain rfl := ok_inj (hfacts.1.symm.trans hagree)
-    have hrmAg : ag.incarnation.agreed.receive_mss = TcpEffect.deviceMss ends.network mtu :=
-      hfacts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  | .accepted (agreedRow := ag) (agree := hagree) (eceBit := eceBit) (cwrBit := cwrBit)
+      (refreshColdMask := hrcm) (offerSynWindow := hoff) .. =>
+    have hrmAg := TcpEffect.agree_receive_mss iR iM eR eM hagree
     obtain ⟨mask, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM _
     rw [hmask] at hrcm
     obtain rfl := ok_inj hrcm
     obtain ⟨edge, hedge⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM _ _ hoff
     subst hedge
-    have hrmOut : (TcpEffect.synAgreed ag eceBit cwrBit).receive_mss = TcpEffect.deviceMss ends.network mtu := by
-      unfold TcpEffect.synAgreed
-      split <;> exact hrmAg
+    have hrmOut := (TcpEffect.synAgreed_receive_mss ag eceBit cwrBit).trans hrmAg
     refine ⟨rfl, hrmOut, fun hvalid => by
       change 12 < (TcpEffect.synAgreed ag eceBit cwrBit).receive_mss.val
       rw [hrmOut]
@@ -210,7 +199,8 @@ theorem accept_syn_with_mtu_mss {B E : Type}
         (core.convert.num.FromU64U16.from seg.window)).incarnation.agreed.receive_mss =
         TcpEffect.deviceMss ends.network mtu := hrmOut
     refine ⟨UScalar.cast .U16 (TcpEffect.deviceMss ends.network mtu), by simpa [hrmRow] using hm, ?_⟩
-    exact (device_mss_readback ends.network mtu).2.2
+    obtain ⟨_, _, wire⟩ := device_mss_readback ends.network mtu
+    exact wire
 
 /-- Listener SYN acceptance (`listen_with_mtu`) with per-call device IP MTU
 `mtu`: when the accepted SYN has positive send room (`reply = .None`), the row
@@ -265,7 +255,8 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
       rw [hflags]; exact syn_ack_flag_set
     have hm := outgoing_syn_wire_mss iR iM eR eM _ plan window out hsynAck hout
     refine ⟨UScalar.cast .U16 (TcpEffect.deviceMss ends.network mtu), by simpa [kept.2, hrm] using hm, ?_⟩
-    exact (device_mss_readback ends.network mtu).2.2
+    obtain ⟨_, _, wire⟩ := device_mss_readback ends.network mtu
+    exact wire
 
 /-- Initial IPv6 send path above 1280 before Path MTU feedback: when an IPv6
 connection uses a device MTU above 1280, has no Path MTU reduction yet
@@ -278,7 +269,6 @@ theorem ipv6_initial_send_path_above_1280 {B E : Type}
     (c c' : conn.Conn B E) (src dst : U128) (mtu : U32) (peerMss : U16)
     (ws : Option U8) (stamps : Option (U32 × U32))
     (sack : fictionet_proto_tcp.segment.Permitted) (offeredShift : U8)
-    (hshift : offeredShift.val ≤ 14)
     (hv6 : c.incarnation.ends.network = .V6 src dst)
     (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss (.V6 src dst) mtu)
     (hpath : c.incarnation.send_cold.path_mss = seq.FAR)
@@ -292,22 +282,15 @@ theorem ipv6_initial_send_path_above_1280 {B E : Type}
     1220 < c'.incarnation.agreed.send_mss.val := by
   obtain ⟨hsm, _, _⟩ :=
     TcpLayerTier1.agree_parts iR iM eR eM c (some peerMss) ws stamps sack offeredShift c' hagree
-  obtain ⟨ag, hfacts, _⟩ :=
-    TcpLayerTopHandshakeConnOps.agree_full_spec iR iM eR eM c (some peerMss) ws stamps sack
-      offeredShift hshift
-  obtain rfl := ok_inj (hfacts.1.symm.trans hagree)
-  have hrmKept : ag.incarnation.agreed.receive_mss = TcpEffect.deviceMss (.V6 src dst) mtu :=
-    hfacts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans hrm
+  have hrmKept := (TcpEffect.agree_receive_mss iR iM eR eM hagree).trans hrm
   have hval := TcpLayerTier1.send_mss_for_val iR iM eR eM c (some peerMss) stamps.isSome _ hsm
   have hdm := TcpEffect.deviceMss_val (.V6 src dst) mtu
   have hfar : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
   have hpeerLt : peerMss.val < 65536 := peerMss.hBounds
-  have hdmNat : TcpEffect.deviceMssNat (.V6 src dst) mtu.val = min (mtu.val - 40) 65535 - 20 := by
-    unfold TcpEffect.deviceMssNat
-    have hnz : mtu.val ≠ 0 := by split_ifs at hmtu <;> omega
-    simp [hnz]
-  have hsmEq : ag.incarnation.agreed.send_mss.val =
+  have hnz : mtu.val ≠ 0 := by split_ifs at hmtu <;> omega
+  have hdmNat := TcpEffect.deviceMssNat_v6 src dst hnz
+  have hsmEq : c'.incarnation.agreed.send_mss.val =
       min peerMss.val (TcpEffect.deviceMssNat (.V6 src dst) mtu.val) -
         (if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0) := by
     rw [hval, hv6, hrm, hdm, hpath, hfar]
@@ -346,17 +329,7 @@ theorem path_mtu_reduces_send_keeps_receive_mss {B E : Type}
       (TcpEffect.path_mtu_effect iR iM eR eM c mtu total ihl _).mpr
         (.written hrep hfl hroom hraw hmss hwin)
     obtain rfl := ok_inj (hpmtu.symm.trans hwr)
-    unfold TcpEffect.pathWritten
-    dsimp only
-    split_ifs with hlt
-    · have hltv : mss.val < c.incarnation.agreed.send_mss.val := by simpa using hlt
-      rw [hmss, hraw] at hltv ⊢
-      omega
-    · have hgev : c.incarnation.agreed.send_mss.val ≤ mss.val := by
-        have : ¬ mss.val < c.incarnation.agreed.send_mss.val := fun h => hlt ((UScalar.lt_equiv _ _).mpr h)
-        omega
-      rw [hmss, hraw] at hgev
-      omega
+    rw [TcpEffect.pathWritten_send_mss_val, hmss, hraw]
 
 /-- When the peer sends no MSS option (`mss = none`), effective `send_mss`
 falls back to `DEFAULT_MSS_V4` (`536`) on IPv4 or `DEFAULT_MSS_V6` (`1220`) on
@@ -367,7 +340,6 @@ theorem no_peer_mss_option_uses_default_keeps_receive {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (ws : Option U8) (stamps : Option (U32 × U32))
     (sack : fictionet_proto_tcp.segment.Permitted) (offeredShift : U8)
-    (hshift : offeredShift.val ≤ 14)
     (hagree : arrive.Conn.agree iR iM eR eM c none ws stamps sack offeredShift = ok c') :
     c'.incarnation.agreed.receive_mss = c.incarnation.agreed.receive_mss ∧
     c'.incarnation.agreed.send_mss.val =
@@ -378,11 +350,7 @@ theorem no_peer_mss_option_uses_default_keeps_receive {B E : Type}
         (if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0) := by
   obtain ⟨hsm, _, _⟩ :=
     TcpLayerTier1.agree_parts iR iM eR eM c none ws stamps sack offeredShift c' hagree
-  obtain ⟨ag, hfacts, _⟩ :=
-    TcpLayerTopHandshakeConnOps.agree_full_spec iR iM eR eM c none ws stamps sack
-      offeredShift hshift
-  obtain rfl := ok_inj (hfacts.1.symm.trans hagree)
-  refine ⟨hfacts.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_⟩
+  refine ⟨TcpEffect.agree_receive_mss iR iM eR eM hagree, ?_⟩
   have hval := TcpLayerTier1.send_mss_for_val iR iM eR eM c none stamps.isSome _ hsm
   rw [hval]
   cases c.incarnation.ends.network <;>

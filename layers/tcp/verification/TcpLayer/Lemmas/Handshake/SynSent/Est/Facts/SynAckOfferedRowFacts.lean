@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SendMssFor
 import FictionetLayerTcp
 import TcpLayer.Effect.Arrive.ReceiveMss
 import RfcFormTcpReading
@@ -207,7 +208,7 @@ theorem agree_synSent_shape {B E : Type}
   · have hoursEq : ours = x.incarnation.agreed.receive_mss :=
       ok_inj (hours.symm.trans (TcpEffect.receive_mss_eq bR bM eR eM x))
     subst hoursEq
-    unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi3 ⊢
+    rw [TcpEffect.send_mss_for_eq] at hi3 ⊢
     exact hi3
   · rw [← hts1, ← hws']
     simp only [hsack, hcg1']
@@ -738,8 +739,8 @@ theorem synAck_offered_rowFacts {B E : Type}
     simp only [hi] at hfinal
     subst hfinal
     refine ⟨ours, smss, cg, rtt', kact,
-      { receive_mss := by unfold arrive.Conn.receive_mss at hours ⊢; exact hours
-        send_mss := by unfold arrive.Conn.send_mss_for at hsmss ⊢; exact hsmss
+      { receive_mss := by rw [TcpEffect.receive_mss_eq] at hours ⊢; exact hours
+        send_mss := by rw [TcpEffect.send_mss_for_eq] at hsmss ⊢; exact hsmss
         opened := hcg
         state := b_st
         send := b_send
@@ -818,8 +819,8 @@ theorem synAck_offered_rowFacts {B E : Type}
     simp only at hfinal
     obtain ⟨ka, ut, idle1, w1, rfl, hidle1, hw1, hka, hut⟩ := arm_idle_result bR bM eR eM _ _ hfinal
     refine ⟨ours, smss, cg, rtt', kact,
-      { receive_mss := by unfold arrive.Conn.receive_mss at hours ⊢; exact hours
-        send_mss := by unfold arrive.Conn.send_mss_for at hsmss ⊢; exact hsmss
+      { receive_mss := by rw [TcpEffect.receive_mss_eq] at hours ⊢; exact hours
+        send_mss := by rw [TcpEffect.send_mss_for_eq] at hsmss ⊢; exact hsmss
         opened := hcg
         state := b_st
         send := b_send
