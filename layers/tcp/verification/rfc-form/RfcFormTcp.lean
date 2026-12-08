@@ -602,7 +602,8 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
+  AbortCloseOk net a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
+    RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOk a tr reopened ∧
   ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened ∧
@@ -727,6 +728,47 @@ theorem EndpointTraceUntimed.syn_requires_open {Secret : Type}
     SynRequiresOpenOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
+
+/-- Lifting the keep-alive probe-limit abort cause across any appended suffix. -/
+theorem keepAliveAbortCause_append_right {a : Agreed}
+    {tr sfx : List (Entry Message)} {i : Nat} (hlt : i < tr.length)
+    {cfg : EndpointConfig}
+    (h : ∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.keepAliveExpired te) ∧
+      let q := tr.take j
+      let p := proj q
+      earliestOutstanding a p = none ∧
+      (keepAliveNow cfg q).1 = true ∧
+      userTimeoutNow q = none ∧
+      2 ≤ keepAlivesUnanswered a p ∧
+      (∀ tk, lastKeepAliveTime a p = some tk →
+        (tk : Rat) + (rtoAfter cfg.rto a q).rto ≤ (te : Rat)) ∧
+      ∃ k x m, j < k ∧ k < i ∧ inResponse tr j k = true ∧ tr[k]? = some (.sent x m) ∧
+        x.seg.header.flags.rst = true ∧ x.seg.header.flags.ack = false ∧
+        x.seg.header.flags.syn = false ∧ x.seg.header.flags.fin = false ∧
+        x.seg.header.seq = (sndState a (proj (tr.take k))).nxt) :
+    ∃ j te, inResponse (tr ++ sfx) j i = true ∧ (tr ++ sfx)[j]? = some (.keepAliveExpired te) ∧
+      let q := (tr ++ sfx).take j
+      let p := proj q
+      earliestOutstanding a p = none ∧
+      (keepAliveNow cfg q).1 = true ∧
+      userTimeoutNow q = none ∧
+      2 ≤ keepAlivesUnanswered a p ∧
+      (∀ tk, lastKeepAliveTime a p = some tk →
+        (tk : Rat) + (rtoAfter cfg.rto a q).rto ≤ (te : Rat)) ∧
+      ∃ k x m, j < k ∧ k < i ∧ inResponse (tr ++ sfx) j k = true ∧ (tr ++ sfx)[k]? = some (.sent x m) ∧
+        x.seg.header.flags.rst = true ∧ x.seg.header.flags.ack = false ∧
+        x.seg.header.flags.syn = false ∧ x.seg.header.flags.fin = false ∧
+        x.seg.header.seq = (sndState a (proj ((tr ++ sfx).take k))).nxt := by
+  obtain ⟨j, te, hres, hj, heo, hka, hut, hcnt, hrto, k, x, m, hjk, hki, hres_k, hk, hr, ha, hs, hf, hseq⟩ := h
+  have hjl := lt_of_inResponse hres
+  have htake_j : (tr ++ sfx).take j = tr.take j := List.take_append_of_le_length (by omega)
+  have htake_k : (tr ++ sfx).take k = tr.take k := List.take_append_of_le_length (by omega)
+  refine ⟨j, te, ?_, by rw [List.getElem?_append_left (by omega)]; exact hj, ?_⟩
+  · rw [inResponse_append tr sfx j i (by omega)]; exact hres
+  · simp only [htake_j]
+    refine ⟨heo, hka, hut, hcnt, hrto, k, x, m, hjk, hki, ?_, by rw [List.getElem?_append_left (by omega)]; exact hk,
+      hr, ha, hs, hf, by rw [htake_k]; exact hseq⟩
+    rw [inResponse_append tr sfx j k (by omega)]; exact hres_k
 
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/

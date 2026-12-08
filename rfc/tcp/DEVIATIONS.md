@@ -309,4 +309,14 @@ Kinds:
 - **Kind:** Adds a limit.
 - **Why:** follows Linux `tcp_rcv_synsent_state_process` and prevents an unsent
   echo from opening the connection or seeding the RTT estimate.
+
+## Keep-alive probe count, repeat interval, active reset, and user-timeout precedence
+
+- **Does:**
+  - Setting the keep-alive probe limit clamps values into `[2, 127]` (`set_keep_alive_probes`), and setting the repeat interval clamps finite values into `[1, MAX_IDLE_MS]` (`set_keep_alive_intvl`). Both are local connection settings; `KeepAliveMs` remains the RFC 9293 §3.8.4 MUST-27 initial idle-interval setting.
+  - Under `LocalConfig.keepAliveAbortRst` (disabled by default in the canonical spec and enabled for the native TCP host reading), reaching the configured keep-alive probe limit (at least two unanswered probes) with nothing outstanding, keep-alives enabled, an RTO elapsed since the last unanswered probe, and no user timeout in force (`user_timeout_ms = FAR`) queues `<SEQ=SND.NXT><CTL=RST>` and aborts (`CloseCause.abort`).
+  - When a finite `user_timeout_ms` is set alongside keep-alives on an idle connection, user timeout governs and suppresses the keep-alive probe-limit abort, so probes continue past `keep_alive_probes` until `user_timeout_ms` expires. On idle user-timeout expiry, the endpoint requires at least two unanswered keep-alive probes (per MUST-29) and closes silently (`CloseCause.timeout`), leaving the silent user-timeout and orphan FIN-WAIT-2 branches silent.
+- **RFC 9293 3.8.4 (MUST-29) & 3.9.1.1:** MUST-29 forbids treating failure to respond to a single keep-alive probe as a dead connection and leaves the exact probe threshold and repeat cadence open; §3.10.8 describes closing on user timeout without specifying interaction with idle keep-alives or requiring an active `<RST>`.
+- **Kind:** Chooses (probe limit `[2, 127]`, repeat interval clamp `[1, MAX_IDLE_MS]`, and active `<RST>` on keep-alive probe-limit abort vs silent close when `user_timeout_ms` is set).
+- **Why:** Matches Linux `tcp_keepalive_timer` (`net/ipv4/tcp_timer.c`): `MAX_TCP_KEEPCNT = 127`, repeat probes use `keepalive_intvl`, finite `user_timeout` suppresses probe-count abort and sends `<RST>` on probe-limit abort. Differs from Linux in requiring at least two unanswered probes (rather than `probes_out != 0`) and keeping the idle user-timeout close silent (whereas Linux calls `tcp_send_active_reset` in its idle user-timeout branch as well).
 - **Goes away:** no.

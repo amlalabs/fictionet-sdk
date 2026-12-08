@@ -1170,10 +1170,13 @@ theorem r3_m4_neg :
   refine ⟨by decide +kernel, fun h => ?_⟩
   rcases h 2 6 rfl with
     ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, e, hjt, _, hinf⟩ |
-    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | ⟨j, hres, _, _, hjt, _⟩
-  rotate_left 5
+    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | ⟨j, hres, _, _, hjt, _⟩ | ⟨_, hnone, _⟩
+  · -- handled after rotate_left below
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
+  rotate_left 4
   · have hj := lt_of_inResponse hres
     rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
+  · cases hnone
   all_goals (rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> try cases hjt)
   exact absurd hinf (by decide +kernel)
 
@@ -4320,9 +4323,10 @@ theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net agreed 
     ∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
       synSentNoRoomAbort agreed (proj (tr.take j)) x := by
   rcases h i t hi with ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, _, hjt, _⟩ |
-    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | hc
+    ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | hc | ⟨_, hnone, _⟩
   all_goals first
     | exact hc
+    | cases hnone
     | (rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
 
 /-- **Positive:** an effective send MSS of zero, on a <SYN,ACK> with an
@@ -4332,8 +4336,8 @@ theorem abort_cause_pos : AbortCloseOk net agreed (synSentAbortTr 0) := by
   intro i t h
   have hlt : i < 3 := (List.getElem?_eq_some_iff.1 h).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> try cases h
-  exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
-    ⟨1, inResponse_next _ 1, _, _, rfl, by simp only [synSentNoRoomAbort]; decide +kernel⟩))))
+  exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+    ⟨1, inResponse_next _ 1, _, _, rfl, by simp only [synSentNoRoomAbort]; decide +kernel⟩)))))
 
 /-- **Negative:** with MSS 536 there is no cause, and the abort violates
 `AbortCloseOk`. -/

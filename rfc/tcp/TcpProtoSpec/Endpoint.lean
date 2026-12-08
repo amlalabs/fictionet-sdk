@@ -726,6 +726,7 @@ deriving DecidableEq, Repr
 * `rtt t r`: an RTT measurement R of `r` ms was made (RFC 6298 §2).
 * `rttCleared t`: SRTT and RTTVAR were cleared (RFC 6298 §5, MAY).
 * `timerExpired t`: the retransmission timer expired (RFC 6298 §5).
+* `keepAliveExpired t`: the keep-alive probe-limit timer expired on an idle connection.
 * `ecnHoldReleased t`: the one-segment ECN pacing hold expired before the
   pending first handoff's retransmission deadline (RFC 3168 §6.1.2).
 * `lowerDeferred t seq syn`: TCP handed its first sequence-occupying segment
@@ -763,6 +764,7 @@ inductive Entry (Message : Type) where
   | rttCleared (t : Nat)
   | timerExpired (t : Nat)
   | orphanTimerExpired (t : Nat)
+  | keepAliveExpired (t : Nat)
   | lowerDeferred (t : Nat) (seq : UInt32) (syn : Bool)
   | negativeAdvice (t : Nat)
   | sourceSelected (t : Nat) (address : AddressesRoutes.Address)
@@ -783,7 +785,8 @@ def Entry.time : Entry Message → Nat
   | .wire e => e.time
   | .sent x _ => x.t
   | .received x _ => x.t
-  | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .lowerDeferred t _ _
+  | .user t _ | .report t _ | .rtt t _ | .rttCleared t | .timerExpired t | .keepAliveExpired t
+  | .lowerDeferred t _ _
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .idleRestart t _ | .icmp t _
   | .memoryLost t => t
   | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t
@@ -837,7 +840,7 @@ management's request). Every other entry is part of TCP's response: the
 segments it sends, its reports, RTT samples, congestion and loss records,
 negative advice, and the deletion. -/
 def Entry.input : Entry Message → Bool
-  | .received .. | .user .. | .refused .. | .timerExpired _ | .icmp .. | .sourceSelected .. => true
+  | .received .. | .user .. | .refused .. | .timerExpired _ | .keepAliveExpired _ | .icmp .. | .sourceSelected .. => true
   | .interfaceMtus .. | .memoryLost _ | .optionReset .. | .reclaimed _ | .lowerDeferred .. => true
   | .orphanTimerExpired _ => true
   | .wire (.received _) | .wire (.pathMtuReduced ..) | .wire (.pathMtuConfirmed ..) => true
@@ -7510,9 +7513,17 @@ of the reasons the RFC gives, as `TimeoutCloseOk` is for a timeout.
   SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset (unless the RST bit is
   set, if so drop the segment and return) ... and discard the segment.
   Return.", the connection staying in SYN-SENT; nor is a <SYN> without ACK,
-  which a reset answers with the connection left in SYN-SENT. -/
-def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t, tr[i]? = some (.wire (.closed t .abort)) →
+  `which a reset answers with the connection left in SYN-SENT.` When
+  `keepAliveAbortCfg = some cfg` (default `none`), an abort deletion is also
+  permitted in response to an independent keep-alive timer expiry
+  (`keepAliveExpired te`) with pre-input no outstanding data, keep-alives enabled,
+  no user timeout in force (`userTimeoutNow = none`), at least two unanswered
+  keep-alive probes, at least one RTO elapsed since the last unanswered probe
+  (`(tk : Rat) + rto ≤ te`), and an active `<SEQ=SND.NXT><CTL=RST>` sent in the
+  same response before `.closed`. -/
+def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message))
+    (keepAliveAbortCfg : Option EndpointConfig := none) : Prop :=
+  ∀ i (t : Nat), tr[i]? = some (.wire (.closed t .abort)) →
     (∃ j < i, ∃ t', tr[j]? = some (.user t' .abort)) ∨
     (∃ j < i, ∃ t' bs e, tr[j]? = some (.optionReset t' bs e) ∧ Received net bs (.reset e) ∧
       (∀ x ∈ txs (proj tr), x.seg.header.srcPort = (parseHeader bs).dstPort ∧
@@ -7525,7 +7536,21 @@ def AbortCloseOk (net : Network) (a : Agreed) (tr : List (Entry Message)) : Prop
       (receivedStream (tr.take j)).length < rcvdData a (proj (tr.take i))) ∨
     (∃ j < i, ∃ t', tr[j]? = some (.reclaimed t')) ∨
     (∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
-      synSentNoRoomAbort a (proj (tr.take j)) x)
+      synSentNoRoomAbort a (proj (tr.take j)) x) ∨
+    (∃ cfg, keepAliveAbortCfg = some cfg ∧
+      ∃ j te, inResponse tr j i = true ∧ tr[j]? = some (.keepAliveExpired te) ∧
+        let q := tr.take j
+        let p := proj q
+        earliestOutstanding a p = none ∧
+        (keepAliveNow cfg q).1 = true ∧
+        userTimeoutNow q = none ∧
+        2 ≤ keepAlivesUnanswered a p ∧
+        (∀ tk, lastKeepAliveTime a p = some tk →
+          (tk : Rat) + (rtoAfter cfg.rto a q).rto ≤ (te : Rat)) ∧
+        ∃ k x m, j < k ∧ k < i ∧ inResponse tr j k = true ∧ tr[k]? = some (.sent x m) ∧
+          x.seg.header.flags.rst = true ∧ x.seg.header.flags.ack = false ∧
+          x.seg.header.flags.syn = false ∧ x.seg.header.flags.fin = false ∧
+          x.seg.header.seq = (sndState a (proj (tr.take k))).nxt)
 
 /- RFC 9293 §3.9.1.1, verbatim:
 
@@ -8468,7 +8493,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
+  AbortCloseOk net a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
+    RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOk a tr reopened ∧
   ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened ∧

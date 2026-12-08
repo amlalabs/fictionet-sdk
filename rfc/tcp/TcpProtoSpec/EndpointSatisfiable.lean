@@ -892,12 +892,15 @@ resource management's request, is rejected. -/
 theorem spontaneous_rejected : ¬AbortCloseOk exNet agreed spontaneous := by
   intro h
   rcases h 19 60 rfl with ⟨j, hj, t', hjt⟩ | ⟨j, hj, t', bs, e, hjt, _⟩ | ⟨j, hj, t', e, hjt, _⟩ |
-      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ | ⟨j, hres, x, m, hjt, hab⟩
-  rotate_left 5
+      ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ | ⟨j, hres, x, m, hjt, hab⟩ | ⟨_, hnone, _⟩
+  · -- handled after rotate_left below
+    rw [spontaneous_get j hj] at hjt; wit_at j hjt
+  rotate_left 4
   · have hj := lt_of_inResponse hres
     rw [spontaneous_get j hj] at hjt
     wit_at j hjt
     all_goals (obtain ⟨rfl, -⟩ := hjt; revert hab; decide +kernel)
+  · cases hnone
   all_goals (rw [spontaneous_get j hj] at hjt; wit_at j hjt)
   all_goals (revert hlost; decide +kernel)
 

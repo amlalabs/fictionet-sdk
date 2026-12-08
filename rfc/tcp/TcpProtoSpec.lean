@@ -2772,6 +2772,9 @@ structure LocalConfig where
   even when RCV.WND > 0, so pure ACKs from a peer that filled the window are
   processed (Linux `tcp_sequence`). -/
   acceptRightEdgeEmpty : Bool := false
+  /-- A keep-alive timeout after unanswered probes closes with an active `<RST>`
+  (`CloseCause.abort`) when no user timeout is in force (`AbortCloseOk`). -/
+  keepAliveAbortRst : Bool := false
 /-- A fresh connection starts with the default offered Timestamp setting. -/
 def LocalConfig.timestampsForNew (_ : LocalConfig) : Bool := false
 

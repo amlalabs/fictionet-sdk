@@ -436,6 +436,7 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   ackThrottle := true
   rfc6191 := true
   dropListenSynFin := true
+  keepAliveAbortRst := true
   acceptWindowOverlap := true
   acceptRightEdgeEmpty := true
 

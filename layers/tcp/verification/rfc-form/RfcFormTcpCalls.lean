@@ -105,6 +105,10 @@ inductive CallsEv (Message : Type) where
   `OwedState.aborts` until `flushAbort` moves it onto `OwedState.replies`
   (RFC 9293 §3.10.5). -/
   | abortOwe (t : Nat) (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
+  /-- A keep-alive timer expiry whose active `<RST>` is held on the row in
+  `OwedState.aborts` until `flushAbort` moves it onto `OwedState.replies`,
+  without an application `.abort` call. -/
+  | keepAliveAbortOwe (t : Nat) (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
   /-- Moving record `nm`'s per-row abort reset from `OwedState.aborts` onto the
   back of `OwedState.replies` (`offer_reset` / `flush_row_reset`). -/
   | flushAbort (t : Nat) (nm : Nat)
@@ -174,6 +178,10 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .abortOwe t nm pair tx more :: rest =>
       .conn nm ⟨some pair, none, .entry (.user t .abort)⟩ ::
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ ::
+      .conn nm ⟨some pair, none, .entry (.wire (.closed t .abort))⟩ :: toHostLog rest
+  | .keepAliveAbortOwe t nm pair tx more :: rest =>
+      .conn nm ⟨none, none, .entry (.keepAliveExpired t)⟩ ::
+      .conn nm ⟨some pair, none, .entry (.sent { tx with t := t } more)⟩ ::
       .conn nm ⟨some pair, none, .entry (.wire (.closed t .abort))⟩ :: toHostLog rest
   | .flushAbort .. :: rest => toHostLog rest
   | .sendReply .. :: rest => toHostLog rest
@@ -247,6 +255,8 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
       some { st with replies := st.replies ++ [.conn pair.localSocket.address pair.remoteSocket.address tx more] }
   | .abortOwe _ nm pair tx more =>
       some { st with aborts := st.aborts ++ [(nm, .conn pair.localSocket.address pair.remoteSocket.address tx more)] }
+  | .keepAliveAbortOwe t nm pair tx more =>
+      some { st with aborts := st.aborts ++ [(nm, .conn pair.localSocket.address pair.remoteSocket.address { tx with t := t } more)] }
   | .flushAbort _ nm =>
     match st.aborts.find? (fun p => p.1 == nm) with
     | none => none
@@ -464,6 +474,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .connRstOwe _ _ pair x m _ _ =>
       [.host (.segment pair.remoteSocket.address pair.localSocket.address (x.input m))]
   | .abortOwe .. => []
+  | .keepAliveAbortOwe .. => []
   | .flushAbort .. => []
   | .sendReply .. => []
   | .unsentReply _ _ _ _ reason => [.sendError reason]
@@ -517,7 +528,7 @@ def CallsEv.down : CallsEv Message → List Down
 def CallsEv.time : CallsEv Message → Option Nat
   | .host e => e.time
   | .unsentSeg _ _ tx _ _ => some tx.t
-  | .closedOwe t .. | .listenOwe t .. | .connRstOwe t .. | .abortOwe t ..
+  | .closedOwe t .. | .listenOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .deferred t ..
   | .queueReport _ t _ | .negativeAdvice _ _ t | .pullReport t ..
@@ -823,7 +834,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                 hdr.flags.ack = true) ∨
                timeWait c.agreed (proj (entries evs)) = true ∨
                (earliestRtoPosition c.agreed (entries evs)).isSome = true ∨
-               ((userTimeoutNow (entries evs)).isSome = true ∧
+               (((userTimeoutNow (entries evs)).isSome = true ∨
+                  2 ≤ keepAlivesUnanswered c.agreed (proj (entries evs))) ∧
                 (keepAliveNow cfg (entries evs)).1 = true) ∨
                (finWait2 c.agreed (proj (entries evs)) = true ∧
                 ∃ t, Entry.user t .release ∈ entries evs))))
@@ -1373,6 +1385,33 @@ theorem witness_abort_owe_not_finished (cfg : EndpointConfig) :
   rintro ⟨-, hq, -⟩
   simp [owedState, owedFrom, owedStep, OwedState.empty] at hq
 
+/-- Positive witness: `keepAliveAbortOwe` records the sent/closed pair in
+`toHostLog`, holds the `<RST>` in `OwedState.aborts` until `flushAbort` +
+`sendConnReply`, and emits empty `above`, `up`, `below`, and `down` lists. -/
+theorem witness_keep_alive_abort_owe_pos :
+    owedState ([.keepAliveAbortOwe 5 1 testPair testTx testMore,
+                .flushAbort 8 1,
+                .sendConnReply 8 (.v4 0) (.v4 0) testTx testMore] :
+      List (CallsEv Unit)) = some OwedState.empty ∧
+    toHostLog ([.keepAliveAbortOwe 5 1 testPair testTx testMore] : List (CallsEv Unit)) =
+      [.conn 1 ⟨none, none, .entry (.keepAliveExpired 5)⟩,
+       .conn 1 ⟨some testPair, none, .entry (.sent testTx testMore)⟩,
+       .conn 1 ⟨some testPair, none, .entry (.wire (.closed 5 .abort))⟩] ∧
+    CallsEv.above (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
+    CallsEv.up (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
+    CallsEv.below (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] ∧
+    CallsEv.down (Message := Unit) (.keepAliveAbortOwe 5 1 testPair testTx testMore) = [] := by
+  simp [owedState, owedFrom, owedStep, OwedState.empty, eraseFirstAbort, toHostLog,
+    testPair, testTx, CallsEv.above, CallsEv.up, CallsEv.below, CallsEv.down]
+
+/-- Negative witness: a `keepAliveAbortOwe` whose `<RST>` has not been flushed and
+sent is NOT `Finished` in `HostCalls.form`. -/
+theorem witness_keep_alive_abort_owe_not_finished (cfg : EndpointConfig) :
+    ¬ (form Unit testCfgOf () 0 cfg).Finished
+        [.keepAliveAbortOwe 5 1 testPair testTx testMore] := by
+  rintro ⟨-, hq, -⟩
+  simp [owedState, owedFrom, owedStep, OwedState.empty] at hq
+
 /-- Positive witness: `queueReport` followed by `pullReport` drains
 `pendingReports` to `[]` and emits `.user nm (.report r)` on `up`. -/
 theorem witness_queue_then_pull_report_pos :
@@ -1756,6 +1795,8 @@ end Witnesses
 #print axioms Witnesses.witness_unsolicited_reply_rejected
 #print axioms Witnesses.witness_abort_flush_interleaved_pos
 #print axioms Witnesses.witness_abort_owe_not_finished
+#print axioms Witnesses.witness_keep_alive_abort_owe_pos
+#print axioms Witnesses.witness_keep_alive_abort_owe_not_finished
 #print axioms Witnesses.witness_queue_then_pull_report_pos
 #print axioms Witnesses.witness_pending_report_not_finished
 #print axioms Witnesses.witness_unsolicited_pull_report_rejected

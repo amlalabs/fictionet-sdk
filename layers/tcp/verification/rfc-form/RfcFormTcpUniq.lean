@@ -2608,6 +2608,9 @@ theorem own_ext_no_received {Secret Message : Type}
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
       | abortOwe _ _ _ _ _ | release _ _ _ =>
         have ha := ho.2; simp [HostCalls.form, CallsEv.above] at ha
+      | keepAliveAbortOwe _ _ _ _ _ =>
+        simp only [toHostLog, List.mem_cons, List.not_mem_nil, or_false] at hy
+        rcases hy with hy | hy | hy <;> cases hy <;> rfl
       | unsentSeg _ _ _ _ _ =>
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
       | queueReport nm' t' r' =>
@@ -3145,6 +3148,9 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
             | abortOwe _ _ _ _ _ | release _ _ _ =>
               have ha := hce_own.2; simp [HostCalls.form, CallsEv.above] at ha
+            | keepAliveAbortOwe t_q _ _ _ _ =>
+              simp only [toHostLog, List.mem_cons, List.not_mem_nil, or_false] at h1
+              rcases h1 with h1 | h1 | h1 <;> (cases h1; simp [Ev.time, Entry.time] at hxt; rw [← hxt]; exact hce_fr t_q rfl)
             | unsentSeg _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
             | queueReport nm' t_q r_q =>
