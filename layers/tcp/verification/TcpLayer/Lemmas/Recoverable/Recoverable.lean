@@ -432,7 +432,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           intro c0 hc0
           obtain ⟨_, _, _, active, recordId⟩ := (hlive_iff n).mp (hsub_dn n hndn)
           have namedOriginal : n ∈ names (toHostLog l) := by
-            simpa only [recordId] using active.2.2.2.in_names
+            simpa only [recordId] using active.in_names
           have named := (hnames1' n).mpr ((hnames_c n).mpr namedOriginal)
           exact incFinishedCalls_append_right (h2 c0 hc0)
             ((hR1.1 n named).incOk c0 (by simp only [cs_next, hne_nm, ↓reduceIte]; exact hc0))

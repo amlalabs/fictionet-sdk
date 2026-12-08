@@ -24,6 +24,14 @@ def ActiveRowInc (mem : memory.Memory M Bf Rn Rw Ow)
   (cs (slotRecordId i row)).getLast? = some inc ∧
   RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc
 
+theorem ActiveRowInc.in_names {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (active : ActiveRowInc mem laws s cs l i row inc) :
+    slotRecordId i row ∈ names (toHostLog l) := by
+  obtain ⟨_, _, _, reads⟩ := active
+  exact reads.in_names
+
 /-- Whether some active non-Closed slot in `s` owns incarnation `inc` of record `nm`. -/
 def ActiveRowOwns (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)

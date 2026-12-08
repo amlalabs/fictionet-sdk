@@ -25,6 +25,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
@@ -655,41 +656,14 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         c0 (same.symm ▸ List.mem_of_getLast? oldActive.2.2.1)]
       exact hrows.handoff_recipient j rj c0 oldActive reopened
   have floor : HandoffIsnFloor mem laws s' cs' (l ++ [ev]) := by
-    intro i0 donor x time j rj c0 y active close closed _ paired chosen unsent
-    have before : i0 < (toHostLog l).length := by
-      by_contra outside
-      rw [hthl, List.getElem?_append_right (Nat.le_of_not_lt outside)] at close
-      exact noHandoff donor x time (List.mem_of_getElem? close) closed
-    rw [hthl, List.getElem?_append_left before] at close
-    have nextBefore := hrows.handOffs_complete i0 donor x time close closed
-    rw [hthl, List.getElem?_append_left nextBefore] at paired
-    rw [hthl, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
-    have restore (oldRow : conn.Conn Bf Rn)
-        (same : rj.reopen = oldRow.reopen)
-        (oldFloor : ∃ d log,
-          current (cs donor) (subLog donor ((toHostLog l).take i0)).length = some (d, log) ∧
-          oldRow.reopen.from_tw = true ∧
-          UInt32.ofNat ((oldRow.reopen.prev_max.val - 1) % 4294967296) =
-            (sndState d.agreed (proj (entries log))).nxt - 1) :
-        ∃ d log, current (cs' donor) (subLog donor ((toHostLog (l ++ [ev])).take i0)).length =
-            some (d, log) ∧ rj.reopen.from_tw = true ∧
-          UInt32.ofNat ((rj.reopen.prev_max.val - 1) % 4294967296) =
-            (sndState d.agreed (proj (entries log))).nxt - 1 := by
-      obtain ⟨d, log, read, flag, bound⟩ := oldFloor
-      obtain ⟨d', log', read', _, agreed, entriesEq⟩ :=
-        TcpLayerTopRecoverable.handoffCurrent_of_current_key (currentFrame i0 donor) read
-      refine ⟨d', log', ?_, by rw [same]; exact flag, by rw [same, agreed, entriesEq]; exact bound⟩
-      rw [hthl, List.take_append_of_le_length (Nat.le_of_lt before)]
-      exact read'
+    apply TcpLayerTopFrameHostRows.handoffIsnFloor_append hrows.handoff_isn_floor
+      hrows.handOffs_complete hthl noHandoff currentFrame
+    intro j rj c0 active count bound chosen
     rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨different, oldActive⟩
-    · rw [hslot_id_eq] at paired chosen
-      let count := (subLog nm ((toHostLog l).take (i0 + 1))).length
-      have countBound : count < TcpLayerTopRecoverable.total init + inc.own.length := by
-        rw [← length]
-        exact TcpLayerTopRecoverable.subLog_take_length_lt_of_conn paired
+    · rw [hslot_id_eq] at bound chosen
+      have countBound : count < TcpLayerTopRecoverable.total init + inc.own.length := length ▸ bound
       have newRead := TcpLayerTopRecoverable.incAt_snoc_of_lt init inc' count
         (by dsimp only [inc']; simp only [List.length_append, List.length_singleton]; omega)
-      change incAt (cs' nm) count = some inc' at chosen
       rw [records, newRead] at chosen
       have lastOffset : ¬ count < TcpLayerTopRecoverable.total init := by
         intro early
@@ -698,13 +672,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       have oldRead : incAt (cs nm) count = some inc := by
         rw [hcs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc count countBound,
           ite_eq_right lastOffset]
-      apply restore row hpres.reopen
-      exact hrows.handoff_isn_floor i0 donor x time i row inc y
-        ⟨hslot, hne_cl, hinc_last, hrm⟩ close closed nextBefore paired oldRead
-        (by rwa [hinc'_proto] at unsent)
+      exact ⟨i, row, inc, ⟨hslot, hne_cl, hinc_last, hrm⟩, hslot_id_eq, hpres.reopen,
+        by rw [hinc'_proto], oldRead⟩
     · rw [others (hslot_ne_nm j rj different oldActive.1)] at chosen
-      exact restore rj rfl (hrows.handoff_isn_floor i0 donor x time j rj c0 y oldActive
-        close closed nextBefore paired chosen unsent)
+      exact ⟨j, rj, c0, oldActive, rfl, rfl, rfl, chosen⟩
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
       (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
