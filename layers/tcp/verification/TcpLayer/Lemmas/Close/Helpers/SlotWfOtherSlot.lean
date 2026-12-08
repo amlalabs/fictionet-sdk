@@ -216,7 +216,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
         | succ m =>
           have hm_lt : m < (cs nm).length := by have := (List.getElem?_eq_some_iff.mp hbi).1; omega
           obtain ⟨p, hpm⟩ : ∃ p, (cs nm)[m]? = some p := ⟨(cs nm)[m]'hm_lt, List.getElem?_eq_getElem hm_lt⟩
-          obtain ⟨bf, ⟨_, _, hcm⟩, hz, hs⟩ := hwalk none (cs nm) m p b hlink hpm hbi
+          obtain ⟨_, ⟨_, _, hcm⟩, _, _⟩ := hwalk none (cs nm) m p b hlink hpm hbi
           cases hst : b.start with
           | fresh => simp only [hst] at hcm; rw [hcm] at hcar; cases hcar
           | listen =>
@@ -252,27 +252,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
               have hta_eq : ta = y.t := by simpa [Ev.time, Entry.time] using hta.symm
               rw [hta_eq, hy_eq, hyt, ← hx_eq]
               exact ih m (by omega) p hpm (.entry (.received x m0)) (List.mem_of_getLast? hplast) x.t rfl
-          | resumed _ =>
-            simp only [hst] at hcm
-            obtain ⟨bf0, hbf_eq, hcar_eq, -⟩ := hcm
-            rw [hcar_eq, resumeCarried, List.mem_append] at hcar
-            rcases hcar with prior | setting
-            swap
-            · have member : ev ∈ p.log := List.mem_append_right _ (List.mem_filter.mp setting).1
-              exact ih m (by omega) p hpm ev member ta hta
-            cases m with
-            | zero => rw [hz rfl] at hbf_eq; cases hbf_eq
-            | succ k =>
-              obtain ⟨z, hz_at, hzb⟩ := hs k rfl
-              rw [hzb] at hbf_eq; cases hbf_eq
-              have hdl_sub : ev ∈ z.log := by
-                cases hl : z.log with
-                | nil => rw [hl] at prior; cases prior
-                | cons a0 xs0 =>
-                  rw [hl] at prior
-                  have hne : (a0 :: xs0) ≠ [] := List.cons_ne_nil a0 xs0
-                  rw [← List.dropLast_append_getLast hne]; exact List.mem_append_left _ prior
-              exact ih k (by omega) z hz_at ev hdl_sub ta hta
+          | resumed _ => simp only [hst] at hcm
       · exact hall_own b hb_mem ev hown ta hta
   obtain ⟨idx, hci⟩ := List.mem_iff_getElem?.mp hc
   intro x hx
