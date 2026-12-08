@@ -108,7 +108,7 @@ private def recordHandoff (row1 : conn.Conn Bf Rn) (pm : U64) :
 
 private theorem recordHandoff_eq (row : conn.Conn Bf Rn) (previousMax : U64) :
     recordHandoff mem row previousMax =
-      if row.incarnation.state = .SynReceived then
+      if TcpLayerStateRead.synReceived row.incarnation.state then
         conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -127,12 +127,14 @@ theorem handoff_step_synRecv (row : conn.Conn Bf Rn)
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         { row with reopen := { from_tw := true, prev_max := previousMax } } := by
-  rw [recordHandoff_eq, if_pos state]
+  simp [recordHandoff_eq, TcpLayerStateRead.synReceived, state]
 
 theorem handoff_step_other (row : conn.Conn Bf Rn)
     (state : row.incarnation.state ≠ .SynReceived) (previousMax : U64) :
     recordHandoff mem row previousMax = ok row := by
-  rw [recordHandoff_eq, if_neg state]
+  have other : TcpLayerStateRead.synReceived row.incarnation.state = false :=
+    Bool.eq_false_iff.mpr fun syn => state (TcpLayerStateRead.synReceived_of syn)
+  simp [recordHandoff_eq, other]
 
 theorem finish_handoff_of_run {α : Type} (prevMax : Option U64) (row1 : conn.Conn Bf Rn)
     (k : conn.Conn Bf Rn → Result α) (y : α)
