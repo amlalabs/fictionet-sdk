@@ -20,7 +20,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
-import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -547,39 +547,6 @@ theorem close_fin_flight
   exact ⟨h1, h2.symm⟩
 
 #print axioms close_fin_flight
-
-/-- An acknowledged active close with no peer FIN is FIN-WAIT-2 in both the row and the record. -/
-theorem finWait2_record {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
-    {inc : Inc Msg}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (state : c.state = .FinWait2) :
-    finWait2 inc.agreed inc.proto = true ∧ c.recv.fin = false := by
-  have live : HasFourTuple c.state := by rw [state]; trivial
-  have notSynSent : c.state ≠ .SynSent := by rw [state]; exact conn.State.noConfusion
-  obtain ⟨tw, _, lastAckState, acked⟩ := matched.state_sync live
-  rw [state] at tw lastAckState acked
-  have ⟨fin, sent⟩ : ∃ fin, ourFinSeq inc.proto = some fin := by
-    unfold ourFinAcked at acked
-    cases sent : ourFinSeq inc.proto with
-    | none => rw [sent] at acked; cases acked
-    | some fin => exact ⟨fin, rfl⟩
-  obtain ⟨_, _, _, _, _, peer, _⟩ := matched.rcv_sync live notSynSent
-  have noRecv : c.recv.fin = false := by
-    cases took : c.recv.fin with
-    | false => rfl
-    | true =>
-      rw [took] at peer
-      unfold timeWait at tw
-      unfold lastAck at lastAckState
-      rw [acked, peer] at tw
-      rw [sent, peer] at lastAckState
-      cases active : activeClose inc.agreed inc.proto <;> simp [active] at tw lastAckState
-  have noPeer : peerFinSeq inc.agreed inc.proto = none := by
-    rw [noRecv] at peer
-    cases value : peerFinSeq inc.agreed inc.proto <;> simp [value] at peer ⊢
-  have active := TcpLayerTopCloseArriveRfc.activeClose_of_ourFinSeq_some_peerFinSeq_none
-    inc.agreed inc.proto sent noPeer
-  exact ⟨by simp [finWait2, active, acked, noPeer], noRecv⟩
 
 /-- A FIN-WAIT-2 row has yet to receive the peer FIN. -/
 theorem finWait2_recv_fin {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}

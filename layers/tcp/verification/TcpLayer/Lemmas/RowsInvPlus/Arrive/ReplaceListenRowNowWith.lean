@@ -558,58 +558,6 @@ theorem selected_listener_dispatch_arrive
   · rw [pair]
     exact ((matchesPeerListen_iff_takes row src dst net _ _ network).mp listenerMatch).2
 
-/-- `RowSackCong` for the accepted `SYN-RECEIVED` row (`sacked.len = 0`). -/
-theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32} {inc' : Inc Msg} {rx : Rx}
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
-    (hproto' : inc'.proto = [.received rx]) :
-    RowSackCong (runsLaw laws)
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
-  rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hmax0, huna0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
-    (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
-      change sackAgreed inc'.proto = false
-      rw [hproto']
-      exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
-
-/-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
-theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
-    {rx : Rx} {inc' : Inc Msg}
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
-    (hproto' : inc'.proto = [.received rx]) :
-    RowPathCong
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
-  rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } :
-      conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
-    change row'.send_cold.path_mss = seq.FAR
-    rw [hcold]; simp [conn.SendCold.EMPTY_eq]
-  exact TcpLayerTopRowPath.RowPathCong.fresh hfar (fun cfg => by
-    rw [hproto']
-    simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
-      (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
-
 /-- `RecordsInv` preserved across a `SYN-SENT` `dropSilent` arrival. -/
 theorem recordsInv_synSent_drop {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -649,7 +597,5 @@ end
 #print axioms witness_of_non_conn_ev
 #print axioms replace_listen_row_now_with
 #print axioms selected_listener_dispatch_arrive
-#print axioms rowSackCong_accept_syn
-#print axioms rowPathCong_accept_syn
 #print axioms recordsInv_synSent_drop
 end TcpLayerTopRowsInvPlusArrive
