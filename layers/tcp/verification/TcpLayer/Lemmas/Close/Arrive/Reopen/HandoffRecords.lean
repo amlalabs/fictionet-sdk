@@ -111,8 +111,8 @@ theorem handoff_host_reads
     (passive : listens waiting.log = true)
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
-    (openedOk : ({ waiting with pair := priorDonor.pair, agreed := agreed,
-      own := waiting.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
+    (openedOk : ({ waiting with
+      pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
         (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig) :
     let donorId := slotRecordId donor previous
     let listenerId := slotRecordId listener next
