@@ -58,9 +58,7 @@ theorem proj_entries_take_nil {M : Type} {xs : List (Ev M)} (h : proj (entries x
 theorem listenCarried_of_empty_protocol {M : Type} (a : Agreed) (l : List (Ev M))
     (empty : proj (entries l) = []) : listenCarried a l = l := by
   have start : phase a (proj (entries l)) = .start := by rw [empty]; rfl
-  unfold listenCarried startPrefix
-  rw [List.range_succ, List.filter_append]
-  simp [start]
+  simp [listenCarried, Uniq.startPrefix_of_phase_start a l start]
 
 theorem proj_take_nil {M : Type} {tr : List (Entry M)} (h : proj tr = []) (k : Nat) :
     proj (tr.take k) = [] := by
@@ -68,174 +66,45 @@ theorem proj_take_nil {M : Type} {tr : List (Entry M)} (h : proj tr = []) (k : N
   rw [hsp, proj_append_entry, List.append_eq_nil_iff] at h
   exact h.1
 
-private theorem proj_dropLast_of_getLast_received {M : Type} {xs : List (Ev M)} {x : Rx} {m : RecvMore}
-    (h : xs.getLast? = some (.entry (.received x m))) :
-    proj (entries xs.dropLast) = (proj (entries xs)).dropLast := by
-  obtain ⟨pre, rfl⟩ := List.getLast?_eq_some_iff.mp h
-  rw [List.dropLast_append_of_ne_nil (by simp), List.dropLast_singleton, List.append_nil]
-  rw [entries_append_ev, entries, proj_append_entry]
-  simp [entries, proj, Entry.event?]
-
-private theorem actionOk_start_ne_reopen (cfg : LocalConfig) (a : Agreed) (x : Rx)
-    (hact : x.d.action = .reopen) :
-    ¬ ActionOk cfg a [] x := by
-  unfold ActionOk
-  have hph : phase a [] = .start := rfl
-  have hts : tsOkNow a [] = false := by simp [tsOkNow, handshakeSeen, peerSyn, rxs]
-  have hre : rstEchoAccepted cfg a [] x = true := by
-    simp [rstEchoAccepted, hph, hts, ourSyns, txs]
-  rw [hre]
-  simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hph, hact]
-  cases x.seg.header.flags.rst <;> simp
-
-private theorem linked_resumed_proto_ne_nil {Secret M : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {prev b inc : Inc M} {before : Option (Conn M)} {resumed : Bool}
-    (hfol1 : Follows before prev.toConn b.toConn)
-    (hfol2 : Follows (some prev.toConn) b.toConn inc.toConn)
-    (hprev_ok : prev.Ok cfgOf secret tolPpm cfg)
-    (hres : inc.start = .resumed resumed) :
-    inc.proto ≠ [] := by
-  obtain ⟨-, hns2, hm2⟩ := hfol2
-  rw [show inc.toConn.start = .resumed resumed from hres] at hns2 hm2
-  have hnext := hns2.resolve_right (fun ⟨_, hfresh⟩ => by cases hfresh)
-  obtain ⟨prev', hprev_eq, hcar_inc, -⟩ := hm2
-  have hprev : prev' = prev.toConn := (Option.some.inj hprev_eq).symm
-  subst prev'
-  have hb_reop : b.start = .reopened := by
-    by_contra hnot
-    have hnot' : b.toConn.start ≠ .reopened := hnot
-    cases hgl : b.toConn.proto.getLast? with
-    | none => simp [nextStart, hgl] at hnext
-    | some event =>
-      cases event with
-      | received x =>
-        by_cases toListen : x.d.action = .toListen
-        · simp [nextStart, hgl, toListen, hnot'] at hnext
-        · by_cases reopen : x.d.action = .reopen <;>
-            simp [nextStart, hgl, toListen, reopen] at hnext
-      | closed _ cause =>
-        cases cause <;> simp [nextStart, hgl, hnot'] at hnext
-        split at hnext <;> cases hnext
-      | _ => simp [nextStart, hgl] at hnext
-  obtain ⟨-, hfol_start, hm1⟩ := hfol1
-  rw [show b.toConn.start = .reopened from hb_reop] at hfol_start hm1
-  have hns1 := hfol_start.resolve_right (fun ⟨_, hfresh⟩ => by cases hfresh)
-  obtain ⟨x, y, m, hgl_prev, -⟩ := hm1
-  have hx_reop : x.d.action = .reopen := by
-    have hgl_p : prev.toConn.proto.getLast? = some (.received x) := by
-      obtain ⟨pre, hpre⟩ := List.getLast?_eq_some_iff.mp hgl_prev
-      unfold Conn.proto
-      rw [hpre, entries_append_ev, entries, proj_append_entry]
-      simp [entries, proj, Entry.event?]
-    unfold nextStart at hns1
-    rw [hgl_p] at hns1
-    dsimp only at hns1
-    by_cases htl : x.d.action = .toListen
-    · simp only [htl, ↓reduceIte] at hns1
-      cases hps : prev.start <;> simp [hps, Inc.toConn] at hns1
-    · simp only [htl, ↓reduceIte] at hns1
-      by_cases hrp : x.d.action = .reopen
-      · exact hrp
-      · simp [hrp] at hns1
-  obtain ⟨net, -, -, htr⟩ := hprev_ok
-  have hvt := htr.2.2.2.2.1
-  have hpre_ne : prev.proto.dropLast ≠ [] := by
-    intro hnil
-    obtain ⟨pre, hpre⟩ := List.getLast?_eq_some_iff.mp hgl_prev
-    have hp_eq : prev.proto = [.received x] := by
-      have h1 : prev.proto = proj (entries pre) ++ [.received x] := by
-        show proj (entries prev.toConn.log) = _
-        rw [hpre, entries_append_ev, entries, proj_append_entry]; simp [entries, proj, Entry.event?]
-      have h2 : proj (entries pre) = [] := by
-        have hdl := congrArg List.dropLast h1
-        rw [List.dropLast_append_of_ne_nil (by simp), List.dropLast_singleton, List.append_nil] at hdl
-        exact hdl.symm.trans hnil
-      rw [h1, h2, List.nil_append]
-    have hev := hvt.2.2.2.2.2.2.2.2.2.2 ([], .received x)
-      (by show ([], Event.received x) ∈ withPrefix prev.proto; rw [hp_eq]; simp [withPrefix, withPrefixAux])
-    have hrx : RecvOk net (cfgOf secret) prev.agreed [] x := hev.2.2.2.2.2.2
-    have hact_ok := hrx.2.2.2.2.2.2.2.1
-    split at hact_ok
-    · rw [hx_reop] at hact_ok; cases hact_ok
-    · exact actionOk_start_ne_reopen (cfgOf secret) prev.agreed x hx_reop hact_ok
-  intro hinc_nil
-  have h1 : proj (entries inc.carried) = [] := by
-    unfold Conn.proto Conn.log at hinc_nil
-    rw [entries_append_ev, proj_append_entry, List.append_eq_nil_iff] at hinc_nil
-    exact hinc_nil.1
-  rw [hcar_inc, resumeCarried_proj, proj_dropLast_of_getLast_received hgl_prev] at h1
-  exact hpre_ne h1
-
 theorem inc_start_fresh_or_listen {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {init : List (Inc M)} {inc : Inc M}
     (hrec : RecReads cfgOf secret tolPpm cfg log (init ++ [inc]))
     (hproto : inc.proto = []) :
     inc.start = .fresh ∨ inc.start = .listen := by
-  obtain ⟨hfirst, hlink, -, -, -, -, -, -, hok⟩ := hrec
+  obtain ⟨first, linked, _⟩ := hrec
   cases init with
   | nil =>
-    obtain ⟨c0, rest, heq, hst, -⟩ := hfirst
-    simp only [List.nil_append, List.cons.injEq] at heq
-    obtain ⟨rfl, rfl⟩ := heq
-    exact Or.inl hst
+    obtain ⟨c, rest, eq, start, _⟩ := first
+    simp only [List.nil_append, List.cons.injEq] at eq
+    obtain ⟨rfl, rfl⟩ := eq
+    exact Or.inl start
   | cons a rest =>
-    have hwalk : ∀ (ds : List (Inc M)) (before : Option (Conn M)) (prev : Inc M),
-        Linked before (((prev :: ds) ++ [inc]).map Inc.toConn) →
-        (∀ c ∈ prev :: ds, c.Ok cfgOf secret tolPpm cfg) →
-        (ds = [] → before = none) →
+    have walk (a : Inc M) (rest : List (Inc M)) (before : Option (Conn M))
+        (chain : Linked before (((a :: rest) ++ [inc]).map Inc.toConn)) :
         inc.start = .fresh ∨ inc.start = .listen := by
-      intro ds
-      induction ds with
+      induction rest generalizing a before with
       | nil =>
-        intro before prev hl _ hnil
-        have hb0 := hnil rfl
-        subst hb0
-        simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil, Linked] at hl
-        cases hst : inc.start with
+        simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil, Linked] at chain
+        have follows := chain.1.2.2
+        cases start : inc.start with
         | fresh => exact Or.inl rfl
         | listen => exact Or.inr rfl
         | reopened =>
-          obtain ⟨-, -, hm⟩ := hl.1
-          rw [hst] at hm
-          obtain ⟨_, y, m, -, ⟨_, hcar⟩⟩ := hm
-          exact absurd hproto (by
-            unfold Conn.proto Conn.log
-            rw [hcar, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
-            simp [Entry.event?])
-        | resumed =>
-          obtain ⟨-, -, hm⟩ := hl.1
-          rw [hst] at hm
-          obtain ⟨_, hb, -⟩ := hm
-          cases hb
-      | cons b ds' ih =>
-        intro before prev hl hok_xs _
-        cases ds' with
-        | nil =>
-          simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil, Linked] at hl
-          cases hst : inc.start with
-          | fresh => exact Or.inl rfl
-          | listen => exact Or.inr rfl
-          | reopened =>
-            obtain ⟨-, -, hm⟩ := hl.2.1
-            rw [hst] at hm
-            obtain ⟨_, y, m, -, ⟨_, hcar⟩⟩ := hm
-            exact absurd hproto (by
-              unfold Conn.proto Conn.log
-              rw [hcar, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
-              simp [Entry.event?])
-          | resumed =>
-            exfalso
-            exact linked_resumed_proto_ne_nil hl.1 hl.2.1 (hok_xs prev List.mem_cons_self) hst hproto
-        | cons c ds'' =>
-          simp only [List.cons_append, List.map_cons, Linked] at hl
-          exact ih (some prev.toConn) b hl.2
-            (fun d hd => hok_xs d (List.mem_cons_of_mem _ hd))
-            (fun h => by cases h)
-    exact hwalk rest none a hlink
-      (fun c hc => hok c (List.mem_append_left _ hc))
-      (fun _ => rfl)
+          rw [show inc.toConn.start = .reopened from start] at follows
+          obtain ⟨_, syn, more, _, ⟨_, carried⟩⟩ := follows
+          have nonempty : inc.proto ≠ [] := by
+            rw [Conn.proto_eq, Conn.log_eq, carried, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
+            simp [Entry.event?]
+          exact (nonempty hproto).elim
+        | resumed r =>
+          have impossible : False := by
+            simpa only [show inc.toConn.start = .resumed r from start] using follows
+          exact impossible.elim
+      | cons b rest ih =>
+        simp only [List.cons_append, List.map_cons, Linked] at chain
+        exact ih b (some a.toConn) chain.2
+    exact walk a rest none linked
 
 /-! ## `hostReads_snoc_listen_syn` -/
 
