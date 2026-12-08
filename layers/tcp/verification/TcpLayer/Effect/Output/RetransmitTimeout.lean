@@ -292,36 +292,21 @@ inductive Cut (c : conn.Conn B E) (beyond : Bool) :
 `clear_limited_transmit` (`c`) and the time since the retries started
 (`el`). -/
 inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
-  /-- R2 reached, SYN-RECEIVED reopened from TIME-WAIT with the old
-  incarnation saved: back to it. -/
-  | timeWait {c r : conn.Conn B E} {el : U64}
-      (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
-      (elapsed : seq.sub0 now (since c) = ok el)
-      (r2 : r2Due c el = true)
-      (synRcvd : c.incarnation.state = .SynReceived)
-      (fromTw : c.reopen.from_tw = true)
-      (hasSaved : conn.ReopenState.has_saved c.reopen = ok true)
-      (restore : arrive.Conn.restore_time_wait_at iR iM eR eM (advised c) now = ok r) :
-      RetransmitTimeoutRun row now r
   /-- R2 reached, a SYN-RECEIVED row that returns to LISTEN: back to LISTEN. -/
-  | listen {saved : Bool} {c r : conn.Conn B E} {el : U64}
+  | listen {c r : conn.Conn B E} {el : U64}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
       (r2 : r2Due c el = true)
       (synRcvd : c.incarnation.state = .SynReceived)
-      (hasSaved : conn.ReopenState.has_saved c.reopen = ok saved)
-      (notRestored : (c.reopen.from_tw && saved) = false)
       (back : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok true)
       (listen : arrive.Conn.passive_back_to_listen iR iM eR eM (advised c) = ok r) :
       RetransmitTimeoutRun row now r
   /-- R2 reached, any other row: closed `Aborted`, its buffers cleared. -/
-  | close {saved back : Bool} {c r : conn.Conn B E} {el : U64} {sb rb : ring.Ring B}
+  | close {back : Bool} {c r : conn.Conn B E} {el : U64} {sb rb : ring.Ring B}
       {ea sa : assemble.Runs E}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
       (r2 : r2Due c el = true)
-      (hasSaved : conn.ReopenState.has_saved c.reopen = ok saved)
-      (notRestored : ((synReceived c.incarnation.state && c.reopen.from_tw) && saved) = false)
       (stays : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok back)
       (notBack : (synReceived c.incarnation.state && back) = false)
       (sendClear : ring.Ring.clear iR iM c.send_buffer = ok sb)
@@ -619,32 +604,18 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
   simp only [uncurry_apply_pair] at h
   split at h
   · rename_i hR2
-    obtain ⟨sf, hsf, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain rfl := Result.ok_injective (hsf.symm.trans (state_read c))
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨saved, hasSaved, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    by_cases restored : ((synReceived c.incarnation.state && c.reopen.from_tw) && saved) = true
-    · simp only [restored, ↓reduceIte] at h
-      simp only [Bool.and_eq_true] at restored
-      obtain ⟨⟨hs, fromTw⟩, rfl⟩ := restored
-      exact .timeWait clear elapsed hR2 (synReceived_of hs) fromTw hasSaved h
-    · simp only [Bool.not_eq_true] at restored
-      simp only [restored, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨b5, hb5, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      obtain rfl := Result.ok_injective (hb5.symm.trans (flag_of c.incarnation.state))
-      obtain ⟨back, hback, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-      by_cases goes : (synReceived c.incarnation.state && back) = true
-      · simp only [goes, ↓reduceIte] at h
-        simp only [Bool.and_eq_true] at goes
-        obtain ⟨hs, rfl⟩ := goes
-        refine .listen clear elapsed hR2 (synReceived_of hs) hasSaved ?_ hback h
-        simpa [hs] using restored
-      · simp only [Bool.not_eq_true] at goes
-        simp only [goes, Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨sb, rb, ea, sa, sendClear, recvClear, earlyClear, sackedClear, h⟩ :=
-          (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mp h
-        exact .close clear elapsed hR2 hasSaved restored hback goes sendClear recvClear earlyClear
-          sackedClear h
+    obtain ⟨b5, hb5, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain rfl := Result.ok_injective (hb5.symm.trans (flag_of c.incarnation.state))
+    obtain ⟨back, hback, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    by_cases goes : (synReceived c.incarnation.state && back) = true
+    · simp only [goes, ↓reduceIte] at h
+      obtain ⟨hs, rfl⟩ := Bool.and_eq_true.mp goes
+      exact .listen clear elapsed hR2 (synReceived_of hs) hback h
+    · have notBack := Bool.eq_false_iff.mpr goes
+      simp only [notBack, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨sb, rb, ea, sa, sendClear, recvClear, earlyClear, sackedClear, h⟩ :=
+        (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mp h
+      exact .close clear elapsed hR2 hback notBack sendClear recvClear earlyClear sackedClear h
   · rename_i hR2
     have notR2 : r2Due c el = false := Bool.eq_false_iff.mpr hR2
     split at h
@@ -680,31 +651,14 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     output.Conn.retransmit_timeout iR iM eR eM row now = ok r := by
   unfold output.Conn.retransmit_timeout
   cases run with
-  | @timeWait c _ el clear elapsed r2 synRcvd fromTw hasSaved restore =>
+  | @listen c _ el clear elapsed r2 synRcvd back listen =>
     simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
     refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
     simp only [bind_ok, count_read]
     refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
     simp only [bind_ok, uncurry_apply_pair]
     split
-    · refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
-      have hs : synReceived c.incarnation.state = true := by rw [synRcvd]; rfl
-      simp only [uncurry_apply_pair, hasSaved, bind_ok, hs, fromTw, Bool.and_self, ↓reduceIte]
-      exact restore
-    · rename_i hn
-      exact absurd r2 hn
-  | @listen saved c _ el clear elapsed r2 synRcvd hasSaved notRestored back listen =>
-    simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
-    refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
-    simp only [bind_ok, count_read]
-    refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
-    simp only [bind_ok, uncurry_apply_pair]
-    split
-    · refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
-      have hs : synReceived c.incarnation.state = true := by rw [synRcvd]; rfl
-      have hq : ((synReceived c.incarnation.state && c.reopen.from_tw) && saved) = false := by
-        simpa [hs] using notRestored
-      simp only [uncurry_apply_pair, hasSaved, bind_ok, hq, Bool.false_eq_true, ↓reduceIte]
+    · have hs : synReceived c.incarnation.state = true := by rw [synRcvd]; rfl
       refine (congrArg (Aeneas.Std.bind · _) (flag_of c.incarnation.state)).trans ?_
       rw [bind_ok]
       refine (congrArg (Aeneas.Std.bind · _) back).trans ?_
@@ -712,7 +666,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
       exact listen
     · rename_i hn
       exact absurd r2 hn
-  | @close saved bk c _ el sb rb ea sa clear elapsed r2 hasSaved notRestored stays notBack
+  | @close bk c _ el sb rb ea sa clear elapsed r2 stays notBack
       sendClear recvClear earlyClear sackedClear closeRow =>
     simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
     refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
@@ -720,9 +674,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     refine (congrArg (Aeneas.Std.bind · _) (advice_read c)).trans ?_
     simp only [bind_ok, uncurry_apply_pair]
     split
-    · refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
-      simp only [uncurry_apply_pair, hasSaved, bind_ok, notRestored, Bool.false_eq_true, ↓reduceIte]
-      refine (congrArg (Aeneas.Std.bind · _) (flag_of c.incarnation.state)).trans ?_
+    · refine (congrArg (Aeneas.Std.bind · _) (flag_of c.incarnation.state)).trans ?_
       rw [bind_ok]
       refine (congrArg (Aeneas.Std.bind · _) stays).trans ?_
       simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte]

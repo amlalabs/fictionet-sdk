@@ -603,7 +603,7 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     simp only [Bool.or_false, hwake, Bool.false_eq_true, ↓reduceIte]
   | .time_wait_close (wake := wake) (tw_due_ok := htw) (wake_ok := hwake) (close_ok := hclose) =>
     rw [htw, bind_ok, hwake, bind_ok]
-    simp only [Bool.or_true, Bool.true_or, ↓reduceIte, hclose]
+    simpa only [Bool.or_true, Bool.true_or, ↓reduceIte] using hclose
   | .fin_wait_2_deleted (tw_due_ok := htw) (wake_due := hwake) (fw2_due := hfw)
       (delete_ok := hdel) =>
     dsimp only [tickWakeDue, closingAtFar] at hwake
