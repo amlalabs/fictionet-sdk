@@ -160,8 +160,9 @@ theorem finishedAckOkCalls_mono {nm : Nat} {a : Agreed} {tr : List Event}
 
 theorem incFinishedCalls_mono {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {nm : Nat} {c : Inc Msg}
-    (h : IncFinishedCalls cfgOf secret tolPpm cfg log nm c) :
-    IncFinishedCalls cfgOf secret tolPpm cfg log' nm c := by
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (h : IncFinishedCalls cfgOf secret tolPpm cfg log nm c staleOffer handedOff) :
+    IncFinishedCalls cfgOf secret tolPpm cfg log' nm c staleOffer handedOff := by
   obtain ⟨net, hnet, h1, h2, h3, h4, h5, h6⟩ := h
   exact ⟨net, hnet, h1, ackDeadlinesOkCalls_mono sub h2, h3, h4, finishedAckOkCalls_mono sub h5, h6⟩
 
