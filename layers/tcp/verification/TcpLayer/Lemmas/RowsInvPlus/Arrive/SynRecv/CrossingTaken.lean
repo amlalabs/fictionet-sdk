@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfSrRun
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfUnsentRun
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Crossing
+import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
 import TcpLayer.Lemmas.RowsInvPlus.Proc
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -435,7 +436,6 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
     fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
     (by show RxAction.replyAck ≠ .process; decide) hcross hsa hpeer hchal
     (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
-  have hkept : ReopenKept row (finalRow row eff k) := ReopenKept.of_same rfl rfl hle
   -- the host step (as `synRecv_crossing_arm_taken`), carried
   obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingArm.crossing_final_frame crossing.row hfin
@@ -448,6 +448,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
   have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none) (hs'_gen := F.generation)
+      (handoffIssued := Or.inr fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft hsent)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
@@ -481,7 +482,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       (fun _ => ⟨hrepEq, by unfold rowPendingReports; rw [hrep']⟩)
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
-      hok (fun old => ⟨hrecords old, .of_state (by rw [hst'']; exact conn.State.noConfusion)⟩) hkept
+      hok (fun old => ⟨hrecords old, .of_state (by rw [hst'']; exact conn.State.noConfusion)⟩)
   exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
