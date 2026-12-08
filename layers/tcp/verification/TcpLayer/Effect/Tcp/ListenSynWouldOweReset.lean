@@ -2,8 +2,7 @@ import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 
 /-! # `Tcp::listen_syn_would_owe_reset`, the one place proofs read it
 
-A SYN opening a listener or reopening TIME-WAIT owes a reset when it leaves
-no send room. A fresh connection starts with a path allowance and default
+A SYN opening a listener owes a reset when it leaves no send room. A fresh connection starts with a path allowance and default
 MSS larger than the Timestamps option. In SYN-SENT a SYN or SYN,ACK owes one
 when it leaves an effective send MSS of 0, the decision `arrive_syn_sent`
 makes (RFC 9293 section 3.7.1).
@@ -67,48 +66,37 @@ theorem Tcp.listen_syn_would_owe_reset_eq
               match mss with
               | none => ok false
               | some mss1 =>
-                let (s1, no_room) ←
+                let no_room ←
                   if mss1 = 0#u16
-                  then ok (row.settings, true)
+                  then ok true
                   else
                     do
                     let i ← lift (core.convert.num.FromU64U16.from mss1)
                     if i <= arrive.TIMESTAMPS_LEN
                     then
-                      let b3 ←
-                        if row.settings.offer_timestamps
-                        then ok (core.option.Option.is_some seg.stamps)
-                        else ok false
-                      ok (row.settings, b3)
-                    else ok (row.settings, false)
+                      if row.settings.offer_timestamps
+                      then ok (core.option.Option.is_some seg.stamps)
+                      else ok false
+                    else ok false
                 if no_room
                 then
-                  match s with
-                  | conn.State.Closed => ok false
-                  | conn.State.Listen =>
-                    let b3 ← arrive.has seg.flags arrive.FIN
-                    ok (¬ b3)
-                  | conn.State.SynSent => ok false
-                  | conn.State.SynReceived => ok false
-                  | conn.State.Established => ok false
-                  | conn.State.FinWait1 => ok false
-                  | conn.State.FinWait2 => ok false
-                  | conn.State.CloseWait => ok false
-                  | conn.State.Closing => ok false
-                  | conn.State.LastAck => ok false
-                  | conn.State.TimeWait =>
-                    arrive.Conn.can_reopen_time_wait
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      {
-                        row
-                          with
-                          incarnation :=
-                            { row.incarnation with state := conn.State.TimeWait },
-                          settings := s1
-                      } seg
+                  let b3 ←
+                    match s with
+                    | conn.State.Closed => ok false
+                    | conn.State.Listen => ok true
+                    | conn.State.SynSent => ok false
+                    | conn.State.SynReceived => ok false
+                    | conn.State.Established => ok false
+                    | conn.State.FinWait1 => ok false
+                    | conn.State.FinWait2 => ok false
+                    | conn.State.CloseWait => ok false
+                    | conn.State.Closing => ok false
+                    | conn.State.LastAck => ok false
+                    | conn.State.TimeWait => ok false
+                  if b3
+                  then let b4 ← arrive.has seg.flags arrive.FIN
+                       ok (¬ b4)
+                  else ok false
                 else ok false
       else ok false
       ) : Result Bool) := rfl

@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.seat_syn_iss
+import FictionetLayerTcp.Groups.user_Conn_seat_iss
 
 /-! # `seat_syn_iss`, the one place proofs read it
 
