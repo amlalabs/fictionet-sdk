@@ -25,7 +25,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
-import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Conn.TxTos
 
@@ -106,25 +106,21 @@ theorem arrive_row_with_synReceived_quiet_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
-    (ends : conn.Ends) (hends : ends_of net sp dp = ok ends)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (hst : row.incarnation.state = .SynReceived)
     (hwake : ¬ (row.incarnation.timers.wake ≤ now ∧ row.incarnation.timers.wake < seq.FAR)) :
-    arrive_row_with iR iM eR eM row key decoded sg bytes net sp dp ce now =
+    arrive_row_with iR iM eR eM row key decoded sg bytes net sp dp ce twOffers now =
       arrive.Conn.arrive_open_with iR iM eR eM
-        { row with now := if now > row.now then now else row.now } decoded sg bytes ends ce now := by
-  simp only [TcpEffect.arrive_row_with_eq]
-  have hrch : seq.reached row.incarnation.timers.wake now = ok false := by
-    rw [TcpLayerTier1.reached_eq_le_lt]
-    simp only [ok.injEq]
-    by_contra hne
-    apply hwake
-    simp only [Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq] at hne
-    exact hne
-  have hif : (if now > row.now then (ok now : Result U64) else ok row.now) =
-      ok (if now > row.now then now else row.now) := by split <;> rfl
-  rw [hif, bind_ok, hrch, bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hst, hends]
+        { row with now := if now > row.now then now else row.now } decoded sg bytes ce twOffers := by
+  apply TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
+  · unfold TcpLayerTopDataGeneralRowWith.rowTick
+    have quiet : ((row.incarnation.timers.wake <= now) && (row.incarnation.timers.wake < seq.FAR)) = false := by
+      apply Bool.eq_false_iff.mpr
+      intro reached
+      exact hwake (by simpa only [Bool.and_eq_true, decide_eq_true_eq] using reached)
+    rw [quiet]
+    rfl
+  · exact Or.inl hst
 
 /-- A row whose clock already reached `now`: `arrive_row_with`'s clock step
 leaves it. -/
@@ -196,7 +192,7 @@ theorem resetFields_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {row' : conn.Co
 `arrive_row_with` answered, its reset marks and, for a reply, the reset owed. -/
 theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce twOffers : Bool} {eff : U64}
     {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} {r1 : arrive.Reply}
     {tos : U8} {hop : Option U8} {ends : conn.Ends}
     {present : Bool} {ecr : U32}
@@ -204,19 +200,19 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce eff = ok (r1, row'))
+      decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (r1, row'))
     (hm : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop)
     (hmarks : StampMarks sg present ecr)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
-    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff
+    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
       { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }) ∧
     (∀ s4, r1 ≠ .None →
       Tcp.owe_with_ts mem
           { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }
         ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff s4) := by
+      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
   have fields := resetFields_of_marks mem hm
   have reported : ((if row'.reports.pending
@@ -226,13 +222,13 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
     cases row'.reports.pending <;> rfl
   refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
   · subst none
-    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff
+    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
         (if row'.reports.pending
           then { h with rows := back (some row'), reports_owed := true }
           else { h with rows := back (some row') }) :=
-      .live hmut harr fields (.none rfl)
+      .live hmut harr (.none rfl) fields (.none rfl)
     rwa [reported] at arrive
-  · refine .live hmut harr fields ?_
+  · refine .live hmut harr (.none rfl) fields ?_
     rw [reported]
     exact .reset replied hends owe
 
@@ -251,6 +247,7 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
       Tcp.take_general mem s net bytes sy ce now = ok (r, s'))
     (hmarks : StampMarks sg present ecr)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
@@ -263,7 +260,7 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-          decoded.fields.source_port decoded.fields.destination_port ce eff = ok (r1, row') →
+          decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) eff = ok (r1, row') →
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
@@ -278,8 +275,14 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
               reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
+  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
+    obtain ⟨option, back', read, write⟩ := laws.rows.1 s2.rows at_
+    rw [hmut] at write
+    simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
+  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net decoded.fields.source_port
+    decoded.fields.destination_port sg decoded.options.mss 0#u32 row2 selected notTimeWait
   have view := (owedLaw laws).as_ref s2.owed
-  refine ⟨fun ⟨full, owes⟩ => reach _ _ (.refused view full (owes ▸ hrw full)),
+  refine ⟨fun ⟨full, owes⟩ => reach _ _ (.refused handoff view full (owes ▸ hrw full)),
     fun canTake r1 row' tos hop harr hm => ?_⟩
   have room (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
@@ -288,8 +291,8 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     | false => exact ⟨hrw full, opening full⟩
     | true => exact absurd ⟨full, rfl⟩ canTake
   obtain ⟨quiet, replied⟩ := arrive_of_marks mem hmut harr hm hmarks hends
-  exact ⟨fun none => reach _ _ (.taken view room (quiet none)),
-    fun s4 hne owe => reach _ _ (.taken view room (replied s4 hne owe))⟩
+  exact ⟨fun none => reach _ _ (.taken handoff view room (.none rfl) (quiet none)),
+    fun s4 hne owe => reach _ _ (.taken handoff view room (.none rfl) (replied s4 hne owe))⟩
 
 /-- After the arrival tick, the real take uses either the retained slot or
 the slot found by redispatch. The reset gate and the row writeback use that
@@ -325,7 +328,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-          decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') →
+          decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') →
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
@@ -361,7 +364,8 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
       subst same
       exact .row hfind htick atRow
     · exact .moved hfind htick hselect atRow
-  exact take_of_reach mem laws reach hmarks hmut hends hrw (fun _ => noOpeningReset)
+  exact take_of_reach mem laws reach hmarks hmut (by rw [hstate]; nofun) hends hrw
+    (fun _ => noOpeningReset)
 
 /-- `Tcp.take_general` on a segment `find_for` sends to slot `at_`, when
 `tick_row_for_take` left the slot open (`false`) as `s2` holding `row2`:
@@ -396,7 +400,7 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-          decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') →
+          decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') →
         ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →

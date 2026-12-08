@@ -60,6 +60,26 @@ theorem time_wait_handoff_eq {M B E R O : Type}
       cases selected <;> rfl
   · rfl
 
+/-- An ordinary row contributes its timestamp offer only to SYN arrivals. -/
+def rowSynOffer {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg) : Bool :=
+  if (seg.flags &&& arrive.SYN) != 0#u8 then row.settings.offer_timestamps else false
+
+/-- Outside TIME-WAIT the selected slot has no handoff, and its offer is read on SYN. -/
+theorem time_wait_handoff_non_tw_eq {M B E R O : Type}
+    (mem : memory.Memory M B E R O) (host : Tcp M B E R O) (slot : Usize)
+    (net : fictionet_proto_tcp.segment.Network) (source destination : U16)
+    (seg : arrive.Seg) (mss : Option U16) (mtu : U32) (row : conn.Conn B E)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows slot = ok (some row))
+    (notTimeWait : row.incarnation.state ≠ .TimeWait) :
+    Tcp.time_wait_handoff mem host slot net source destination seg mss mtu =
+      ok (core.result.Result.Ok (rowSynOffer row seg, none)) := by
+  rw [time_wait_handoff_eq]
+  by_cases syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true
+  · cases state : row.incarnation.state
+    case TimeWait => exact (notTimeWait state).elim
+    all_goals simp only [rowSynOffer, syn, ↓reduceIte, read, bind_ok, state]
+  · simp only [rowSynOffer, syn, Bool.false_eq_true, ↓reduceIte]
+
 /-- After the fresh SYN selects a listener, its send-room check decides
 whether the donor may hand off. -/
 theorem time_wait_handoff_listener_check {M B E R O : Type}

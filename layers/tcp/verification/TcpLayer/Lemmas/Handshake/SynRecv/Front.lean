@@ -148,10 +148,10 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   arrive_row : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce eff =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff =
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg)
   -- The host form's reading of the arrival.
   source_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA)
   accepted : (arrOf srcA dstA segIn seg).Accepted
@@ -192,7 +192,7 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
       ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
         arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
             ok (r1, row') →
         TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -215,6 +215,8 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     eff eff decoded sg at_ s2 { row with now := eff } back2 ends wr present ecr F.step_clock0 F.dec
     F.seg_of F.ign hmarks F.find0 F.tick F.mut2 hsr F.ends_of_eq hrw
   refine ⟨H.1, fun hn r1 row' tos hop hopen => H.2 hn r1 row' tos hop ?_⟩
-  rw [F.arrive_row]; exact hopen
+  have offerKept : TcpEffect.rowSynOffer { row with now := eff } sg = TcpEffect.rowSynOffer row sg := rfl
+  rw [offerKept, F.arrive_row]
+  exact hopen
 
 end TcpLayerTopHandshakeSynRecvFront
