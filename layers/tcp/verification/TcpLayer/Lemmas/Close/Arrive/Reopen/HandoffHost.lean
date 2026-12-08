@@ -36,17 +36,15 @@ theorem handoffEvents_time {donor listener : Nat} {pair : Lookup.Pair AddressesR
 theorem handoffEvents_owed (l : List (CallsEv Msg)) (donor listener : Nat)
     (pair : Lookup.Pair AddressesRoutes.Address) (rx : Rx) (more : RecvMore) :
     owedState (l ++ handoffEvents donor listener pair rx more) = owedState l := by
-  unfold owedState
-  rw [owedFrom_append]
-  cases owedFrom OwedState.empty l <;> rfl
+  rw [owedState_append]
+  cases owedState l <;> rfl
 
 theorem handoffEvents_reports {l : List (CallsEv Msg)} {prs : List (Nat × Report)}
     (donor listener : Nat) (pair : Lookup.Pair AddressesRoutes.Address) (rx : Rx) (more : RecvMore)
     (history : pendingReports l = some prs) :
     pendingReports (l ++ handoffEvents donor listener pair rx more) =
       some (prs ++ [(donor, .closedNormally)]) := by
-  unfold pendingReports at history ⊢
-  rw [pendingReportsFrom_append, history]
+  rw [pendingReports_append, history, Option.bind_some]
   simp [handoffEvents, pendingReportsFrom, reportsStep,
     TcpLayerTopCloseHelpers.upsertReport_closedNormally]
 

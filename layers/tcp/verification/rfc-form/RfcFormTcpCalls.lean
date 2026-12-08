@@ -329,6 +329,10 @@ theorem owedFrom_append (st : OwedState) (l₁ l₂ : List (CallsEv Message)) :
     | none => rfl
     | some st' => exact ih st'
 
+theorem owedState_append (l suffix : List (CallsEv Message)) :
+    owedState (l ++ suffix) = (owedState l).bind (fun st => owedFrom st suffix) :=
+  owedFrom_append OwedState.empty l suffix
+
 /-! ## Pending asynchronous upward reports per record `nm` -/
 
 /-- Whether two reports occupy the same coalescing per-row slot in `Conn::reports`
@@ -391,6 +395,11 @@ theorem pendingReportsFrom_append (prs : List (Nat × Report)) (l₁ l₂ : List
     cases hs : reportsStep prs e with
     | none => rfl
     | some prs' => exact ih prs'
+
+theorem pendingReports_append (l suffix : List (CallsEv Message)) :
+    pendingReports (l ++ suffix) =
+      (pendingReports l).bind (fun prs => pendingReportsFrom prs suffix) :=
+  pendingReportsFrom_append [] l suffix
 
 /-! ## Lower-layer deferral vs 500 ms delayed-ACK deadline (`AckDeferredBelow`) -/
 

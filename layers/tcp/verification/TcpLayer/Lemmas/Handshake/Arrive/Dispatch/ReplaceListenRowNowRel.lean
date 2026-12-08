@@ -460,8 +460,7 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
               · exact ⟨j, r, hsb, hid, hmem⟩ }
       witness := ⟨cs, hreads, ?_, ?_, ?_⟩ }
   · exact
-      (hrows.keep (gen := hs'_gen) (fun j g hmem => by
-          exact hmem)
+      (hrows.keep_same_history (gen := hs'_gen)
       { count_ok := by rw [hcnt_ab]; exact hrows.count_ok
         rows := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
@@ -499,7 +498,13 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         reopen_saved_sync := fun j r inc ha hftw => by
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
           · subst j; subst r; have h0 := hrows.reopen_saved_sync at_ row inc hab hftw; rw [hlis] at h0; cases h0.1
-          · exact hrows.reopen_saved_sync j r inc hab hftw })
+          · exact hrows.reopen_saved_sync j r inc hab hftw }
+      (fun j r inc active => by
+        rcases hact_to_b j r inc active with ⟨sameSlot, sameRow, before⟩ | ⟨_, before⟩
+        · subst j
+          subst r
+          exact ⟨row, before, rfl, rfl⟩
+        · exact ⟨r, before, rfl, rfl⟩))
   · exact
       { rto_floor := fun j r inc ha => by
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
