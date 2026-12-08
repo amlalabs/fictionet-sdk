@@ -138,7 +138,7 @@ theorem tsForNewAt_eq_of_current_key {cs cs' : Nat → List (Inc Message)}
       tsForNewAt cs₀ L n =
         (((current (cs₀ n) (subLog n L).length).map key).map
           (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
-    unfold tsForNewAt
+    rw [tsForNewAt_eq]
     generalize current (cs₀ n) (subLog n L).length = cur
     cases cur <;> rfl
   rw [read cs', read cs, h]

@@ -154,16 +154,14 @@ theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} 
               obtain ⟨init, hsplit⟩ := List.getLast?_eq_some_iff.mp hlast
               have hx_eq : x' = x := by
                 have hp_last : a.proto.getLast? = some (.received x) := by
-                  unfold Conn.proto
-                  rw [hsplit, Uniq.entries_append, Uniq.proj_append,
+                  rw [Conn.proto_eq, hsplit, Uniq.entries_append, Uniq.proj_append,
                     show proj (entries [.entry (.received x m)]) = [.received x] by rfl,
                     List.getLast?_concat]
                 rw [hp_last] at hx'
                 exact Event.received.inj (Option.some.inj hx').symm
               have hy_eq : y' = y := by
                 have hp_b : b.proto = .received y :: proj (entries b.own) := by
-                  unfold Conn.proto Conn.log
-                  rw [hcb, Uniq.entries_append, Uniq.proj_append,
+                  rw [Conn.proto_eq, Conn.log_eq, hcb, Uniq.entries_append, Uniq.proj_append,
                     reopenCarried_proj]
                   rfl
                 rw [hp_b] at hopen'

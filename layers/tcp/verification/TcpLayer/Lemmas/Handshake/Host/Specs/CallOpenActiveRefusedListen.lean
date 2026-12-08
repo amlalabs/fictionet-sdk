@@ -349,8 +349,7 @@ theorem holds_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Ho
 theorem tsForNewAt_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (nm : Nat) :
     tsForNewAt cs (pre ++ [he] ++ post) nm = tsForNewAt cs (pre ++ post) nm := by
-  unfold tsForNewAt
-  rw [subLog_insert_non_conn nm pre post he hnc]
+  simp only [tsForNewAt_eq, subLog_insert_non_conn nm pre post he hnc]
 
 theorem firstMatchingListener_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (pair : Lookup.Pair Address) :

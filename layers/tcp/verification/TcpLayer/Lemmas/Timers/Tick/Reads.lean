@@ -142,7 +142,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
     obtain ⟨x, inSuffix, same⟩ := List.mem_map.mp member
     obtain rfl := (HostEv.conn.inj same).2
     exact ordinary x inSuffix u
-  have handoffs := handOffsOk_append_extend_own hrules.2.2.2.2.2.2 complete ordinarySuffix
+  have handoffs := handOffsOk_append_extend_own hrules.handOffsOk complete ordinarySuffix
     hcs hcs'nm hcs'ne hlen (by rw [extendMany_own_length]; omega) hcurr hrecAt issChange
   have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
       y.ev = .entry (.wire (.closed u .handOff)) →

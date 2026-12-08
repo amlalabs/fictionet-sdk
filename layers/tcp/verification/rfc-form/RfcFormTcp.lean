@@ -266,6 +266,10 @@ def Conn.log (c : Conn Message) : List (Ev Message) := c.carried ++ c.own
 /-- Its protocol log. -/
 def Conn.proto (c : Conn Message) : List Event := proj (entries c.log)
 
+theorem Conn.log_eq (c : Conn Message) : c.log = c.carried ++ c.own := rfl
+
+theorem Conn.proto_eq (c : Conn Message) : c.proto = proj (entries c.log) := rfl
+
 /-- The longest prefix of a connection log before this side sent or
 processed anything (`Phase.start`): the connection in LISTEN. -/
 def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=

@@ -507,6 +507,19 @@ def held (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : Recor
   ⟨(names pre).flatMap fun nm => (recordAt cs pre nm).tcbs,
     (names pre).flatMap fun nm => (recordAt cs pre nm).listening⟩
 
+/-- The host holds the same connections when the reading of each named record agrees. -/
+theorem held_eq_of_recordAt {cs cs' : Nat → List (Inc Message)} {log : List (HostEv Message)}
+    (same : ∀ nm ∈ names log, recordAt cs' log nm = recordAt cs log nm) :
+    held cs' log = held cs log := by
+  unfold held
+  congr 1
+  · apply List.flatMap_congr
+    intro nm named
+    rw [same nm named]
+  · apply List.flatMap_congr
+    intro nm named
+    rw [same nm named]
+
 /-- The record `nm` is where the segment went: the TCB of the pair, or the
 record in LISTEN that awaits it. -/
 def Holds (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
@@ -537,6 +550,12 @@ def tsForNewAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (
   match current (cs nm) (subLog nm pre).length with
   | some (c, log) => timestampOfferNow c.agreed (entries log)
   | none => false
+
+theorem tsForNewAt_eq (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
+    tsForNewAt cs pre nm =
+      match current (cs nm) (subLog nm pre).length with
+      | some (c, log) => timestampOfferNow c.agreed (entries log)
+      | none => false := rfl
 
 /-- Live listener record identifiers in `pre` awaiting `pair`. -/
 def matchingListeners (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
@@ -923,6 +942,10 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
   ToListenOk log cs ∧
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   HandOffsOk log cs
+
+theorem HostRules.handOffsOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {dropSynFin : Bool} (rules : HostRules log cs dropSynFin) : HandOffsOk log cs :=
+  rules.2.2.2.2.2.2
 
 /-- The host's events `log` read with each record's events as the
 connection logs `cs nm`, with host-supplied RFC 6191 Timestamps offer

@@ -164,7 +164,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     simp [recordAt, cs', hsub, haw, stateOf_singleton_zero_empty inc hcar]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) := by
     intro k
-    apply TcpLayerTopFrameToListen.held_eq_of_recordAt
+    apply held_eq_of_recordAt
     intro n named
     exact hrec_ne (log.take k) n (fun equal => hfresh (equal ▸ mem_names_take named))
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩

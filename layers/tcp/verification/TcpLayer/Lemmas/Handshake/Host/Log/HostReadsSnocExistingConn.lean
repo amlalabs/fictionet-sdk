@@ -160,7 +160,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       exact hardIcmpKey_current_snoc_own_extend_le init inc x.ev hle
     · simp [cs', hn]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) :=
-    fun i => TcpLayerTopFrameToListen.held_eq_of_recordAt (fun n _ => hrec_pre i n)
+    fun i => held_eq_of_recordAt (fun n _ => hrec_pre i n)
   have ordinarySuffix : ∀ n y t, HostEv.conn n y ∈ [HostEv.conn nm x] →
       y.ev ≠ .entry (.wire (.closed t .handOff)) := by
     intro n y t member
