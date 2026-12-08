@@ -56,14 +56,13 @@ theorem public_handoff_of_selected_decoded
     (destination : (netSwap (netOf net)).localAddress = tcpToAddr dst)
     (unicast : (netSwap (netOf net)).localGroup = false)
     (returnRoute : packet.facts.returnRoute = none)
-    (admitted : discardsSyn ({ source := tcpToAddr src, destination := tcpToAddr dst,
-      s := packet, seg := wire } : HostForm.Arriving).arrival = false)
+    (admitted : discardsSyn (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival = false)
     (broadcast : packet.facts.broadcastDestination = false)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst)
         ((listenSynRx clock.val
-          ({ source := tcpToAddr src, destination := tcpToAddr dst, s := packet, seg := wire } :
-            HostForm.Arriving).arrival bytes decoded offers).input
+          (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival
+          bytes decoded offers).input
             { localAddress := tcpToAddr dst, ipOptions := [] })))
     (prefixTime : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prefixAt : (tcpHostForm config.receive_bytes key).At clock.val beforeEvents)
