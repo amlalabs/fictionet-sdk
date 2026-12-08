@@ -23,7 +23,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataKept
+open TcpLayerTopInv TcpLayerTopDataKept
 open TcpLayerTopDataRelOnTime
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx TcpLayerTopDataRfcHostRx
 open TcpLayerTopDataRfcReact TcpLayerTopDataRfcReactTrace
