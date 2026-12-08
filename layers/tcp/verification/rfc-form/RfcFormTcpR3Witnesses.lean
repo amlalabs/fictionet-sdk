@@ -3143,7 +3143,10 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
         simp [scopedLog, wrapTwInc, wrapTwPreEntries, subLog]
       rw [hsub9] at hlen
       omega
-    | 10 | 11 | 12 | 13 | 14 | 15 | 16 | i + 17 =>
+    | 12 =>
+      simp [scopedLog, wrapTwInc, wrapTwPreEntries, laterInc, hoListenerEvs, evOpenPassiveTag] at hi
+      exact receipt.different hi.1
+    | 10 | 11 | 13 | 14 | 15 | 16 | i + 17 =>
       simp [scopedLog, wrapTwInc, wrapTwPreEntries, laterInc, hoListenerEvs, evOpenPassiveTag] at hi
       try (rcases hi with ⟨-, rfl⟩; cases hx)
   have h5 : ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) net12 cfgWrapClamp
