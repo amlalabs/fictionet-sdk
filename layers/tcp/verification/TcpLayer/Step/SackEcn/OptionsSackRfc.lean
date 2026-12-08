@@ -22,7 +22,6 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Assemble.RunsClear
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Output.DataMss
 import TcpLayer.Effect.Output.DataMssCold
@@ -208,9 +207,7 @@ theorem retransmit_timeout_clears_sack_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (now : U64)
     (h : output.Conn.retransmit_timeout iR iM eR eM c now = ok c') :
-    (c.incarnation.state = conn.State.SynReceived ∧
-      (c'.incarnation.state = conn.State.TimeWait ∨ c'.incarnation.state = conn.State.Listen ∨
-        (c'.incarnation.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Normal))) ∨
+    (c.incarnation.state = conn.State.SynReceived ∧ c'.incarnation.state = conn.State.Listen) ∨
     (c'.sacked.len = 0#usize ∧
      ((c'.incarnation.state = conn.State.Closed ∧ c'.reports.close = conn.CloseReport.Aborted) ∨
       (c'.incarnation.karn.active = false ∧
@@ -230,30 +227,17 @@ theorem retransmit_timeout_clears_sack_rfc
       c'.incarnation.send = c.incarnation.send ∧
       c'.incarnation.congestion = { c.incarnation.congestion with recover := c.incarnation.send.una }) := by
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM c now c').mp h with
-  | timeWait clear _ _ synRcvd _ hasSaved restore =>
+  | listen clear _ _ synRcvd _ listen =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
-    have present : c.reopen.saved.isSome = true :=
-      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
-    refine Or.inl ⟨synRcvd, ?_⟩
-    rcases TcpLayerRtoOutcomes.restore_at_outcome iR iM eR eM
-      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) c' now
-      present restore with
-      tw | ⟨closed, normal, -⟩
-    · exact Or.inl tw
-    · exact Or.inr (Or.inr ⟨closed, normal⟩)
-  | listen clear _ _ synRcvd _ _ _ listen =>
+    exact Or.inl ⟨synRcvd, TcpLayerArrive.passive_back_to_listen_state iR iM eR eM _ _ listen⟩
+  | close clear _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
-    exact Or.inl ⟨synRcvd, Or.inr (Or.inl
-      (TcpLayerArrive.passive_back_to_listen_state iR iM eR eM _ _ listen))⟩
-  | close clear _ _ _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
-    obtain rfl := Library.ok_inj
-      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
-    obtain ⟨closed, abort, -, -, -, -, sackedEmpty⟩ := TcpLayerRtoOutcomes.aborted_outcome
-      iR iM eR eM (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c))
+    have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c))
       c' sendClear recvClear earlyClear sackedClear closeRow
-    exact Or.inr (Or.inl ⟨sackedEmpty, Or.inl ⟨closed, abort⟩⟩)
+    exact Or.inr (Or.inl ⟨marks.sacked_empty, Or.inl ⟨marks.closed, marks.aborted⟩⟩)
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
