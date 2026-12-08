@@ -215,7 +215,8 @@ theorem handoff_rows_inv
     (boundary : receipt.index = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
       (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
-    RowsInv mem laws config tcpKey final after lf := by
+    RowsInv mem laws config tcpKey final after lf ∧
+      ActiveRowOwns mem laws final lf (slotRecordId listener next) opened := by
   let log := toHostLog l
   let donorId := slotRecordId donor previous
   let listenerId := slotRecordId listener next
@@ -269,56 +270,58 @@ theorem handoff_rows_inv
     (handoff_closed_inc_facts run rows reads afterReads afterClock donorSlot listenerSlot frame
       donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter
       facts retiredOk activeRecipient)
-  refine rows.keep (fun _ _ => handoff_old_name frame donorNamed listenerNamed) body
-    (gen := by rw [run.host_frame])
-    (complete := by
-      have pairedLog : toHostLog frame.receiveCalls = log ++ [.conn donorId close, .conn listenerId receive] := by
-        rw [frame.receive_log, frame.close_log, List.append_assoc]
-        rfl
-      rw [frame.report_log, pairedLog]
-      exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
-        (TcpLayerTopFrameToListen.handOffsComplete_append_pair
-          rows.handOffs_complete donorId listenerId close receive rx more received)
-        (fun _ impossible => by cases impossible))
-    (recipient := ?_)
-    (floor := handoff_floor_after run rows reads received donorNamed listenerNamed donorRecord listenerRecord
-      listenerAfter listenerEntries frame donorAfter receipt boundary donorFloor)
-  intro i row inc active reopened
-  rcases AcceptedHandoff.slot_cases mem run active.slot with ⟨_, isClosed⟩ | ⟨isListener, isAccepted⟩ | ⟨nd, nl, _⟩
-  · subst row
-    exact (active.live run.donor_closed).elim
-  · subst i
-    subst row
-    have sameInc := Option.some.inj (lastOpened.symm.trans active.latest)
-    subst inc
-    have oldReads := (reads.1 _ listenerNamed).linked
-    rw [listenerRecord] at oldReads
-    refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation afterRecipient (fun member => ?_)
-      (by simpa only [foldl_own_length_eq, Nat.zero_add, total] using receipt)
-    have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads opened member
-    exact Bool.false_ne_true (active.matched.not_ended.symm.trans endedBefore)
-  · have otherDonor := TcpLayerTopFrameHost.other_id_ne (row := previous) i row nd
-    have otherListener := TcpLayerTopFrameHost.other_id_ne (row := next) i row nl
-    have old := AcceptedHandoff.active_other_before mem run frame nd nl active
-    have same := frame.other_records otherDonor otherListener
-    rw [append, hostHandedOff_append_same same ?_ ?_ ?_ inc (List.mem_of_getLast? active.latest)]
-    · exact rows.handoff_recipient i row inc old reopened
-    · intro j n tag time recipient seen closes paired
-      by_cases earlier : j < log.length
-      · rw [List.getElem?_append_left earlier] at seen
-        exact rows.handOffs_complete j n tag time seen closes
-      · have atBoundary := handoff_close_at_boundary received j n tag time (Nat.le_of_not_lt earlier) seen closes
-        rw [atBoundary, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at paired
-        exact (otherListener (HostEv.conn.inj (Option.some.inj paired)).1.symm).elim
-    · intro j n tag time _ seen closes
-      exact handoffRead_eq_of_current_key (handoff_prior_donor_current reads donorNamed listenerNamed
-        donorRecord listenerRecord listenerAfter donorAfter
-        (fun _ nd nl => frame.other_records nd nl) listenerEntries seen closes)
-    · intro j _ n _
-      have reading := handoff_prefix_record reads donorNamed listenerNamed donorRecord listenerRecord
-        (listenerAfter.trans (congrArg (fun opened => listenerPre ++ [opened]) openedEq))
-        donorAfter (fun _ nd nl => frame.other_records nd nl) quiet listenerEntries j n
-      exact congrArg (·.listening) reading
+  have finalRows : RowsInv mem laws config tcpKey final after lf := by
+    refine rows.keep (fun _ _ => handoff_old_name frame donorNamed listenerNamed) body
+      (gen := by rw [run.host_frame])
+      (complete := by
+        have pairedLog : toHostLog frame.receiveCalls = log ++ [.conn donorId close, .conn listenerId receive] := by
+          rw [frame.receive_log, frame.close_log, List.append_assoc]
+          rfl
+        rw [frame.report_log, pairedLog]
+        exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
+          (TcpLayerTopFrameToListen.handOffsComplete_append_pair
+            rows.handOffs_complete donorId listenerId close receive rx more received)
+          (fun _ impossible => by cases impossible))
+      (recipient := ?_)
+      (floor := handoff_floor_after run rows reads received donorNamed listenerNamed donorRecord listenerRecord
+        listenerAfter listenerEntries frame donorAfter receipt boundary donorFloor)
+    intro i row inc active reopened
+    rcases AcceptedHandoff.slot_cases mem run active.slot with ⟨_, isClosed⟩ | ⟨isListener, isAccepted⟩ | ⟨nd, nl, _⟩
+    · subst row
+      exact (active.live run.donor_closed).elim
+    · subst i
+      subst row
+      have sameInc := Option.some.inj (lastOpened.symm.trans active.latest)
+      subst inc
+      have oldReads := (reads.1 _ listenerNamed).linked
+      rw [listenerRecord] at oldReads
+      refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation afterRecipient (fun member => ?_)
+        (by simpa only [foldl_own_length_eq, Nat.zero_add, total] using receipt)
+      have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads opened member
+      exact Bool.false_ne_true (active.matched.not_ended.symm.trans endedBefore)
+    · have otherDonor := TcpLayerTopFrameHost.other_id_ne (row := previous) i row nd
+      have otherListener := TcpLayerTopFrameHost.other_id_ne (row := next) i row nl
+      have old := AcceptedHandoff.active_other_before mem run frame nd nl active
+      have same := frame.other_records otherDonor otherListener
+      rw [append, hostHandedOff_append_same same ?_ ?_ ?_ inc (List.mem_of_getLast? active.latest)]
+      · exact rows.handoff_recipient i row inc old reopened
+      · intro j n tag time recipient seen closes paired
+        by_cases earlier : j < log.length
+        · rw [List.getElem?_append_left earlier] at seen
+          exact rows.handOffs_complete j n tag time seen closes
+        · have atBoundary := handoff_close_at_boundary received j n tag time (Nat.le_of_not_lt earlier) seen closes
+          rw [atBoundary, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at paired
+          exact (otherListener (HostEv.conn.inj (Option.some.inj paired)).1.symm).elim
+      · intro j n tag time _ seen closes
+        exact handoffRead_eq_of_current_key (handoff_prior_donor_current reads donorNamed listenerNamed
+          donorRecord listenerRecord listenerAfter donorAfter
+          (fun _ nd nl => frame.other_records nd nl) listenerEntries seen closes)
+      · intro j _ n _
+        have reading := handoff_prefix_record reads donorNamed listenerNamed donorRecord listenerRecord
+          (listenerAfter.trans (congrArg (fun opened => listenerPre ++ [opened]) openedEq))
+          donorAfter (fun _ nd nl => frame.other_records nd nl) quiet listenerEntries j n
+        exact congrArg (·.listening) reading
+  exact ⟨finalRows, activeRecipient⟩
 
 /-- The two slot writes keep the host clock and owed-ring geometry. The
 changed slots supply their own clock facts, and all other slots read the old

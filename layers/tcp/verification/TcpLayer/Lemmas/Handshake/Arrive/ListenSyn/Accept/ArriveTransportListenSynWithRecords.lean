@@ -520,7 +520,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     · intro i fresh donor close t _ _ _ _ _ atClose closes
       rw [hthl, List.getElem?_append_right fresh] at atClose
       exact (noHandoff donor close t (List.mem_of_getElem? atClose) closes).elim
-  have acceptedFrame := accepted_syn_row_frame hrows hnb hslot hlis hacc
+  have acceptedFrame := accepted_syn_row_frame (recordId := slotRecordId at_ finalRow) hrows hnb hslot hlis hacc
     (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
