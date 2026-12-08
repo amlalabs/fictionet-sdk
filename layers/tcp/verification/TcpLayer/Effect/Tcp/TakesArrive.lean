@@ -220,12 +220,9 @@ theorem Tcp.takes_arrive_eq
           | some net =>
             dsimp only
             split
-            · rename_i allowed
-              rw [if_pos allowed]
-              refine bind_congr_ok _ _ _ fun syns _ => ?_
+            · refine bind_congr_ok _ _ _ fun syns _ => ?_
               refine bind_congr_ok _ _ _ fun ce _ => ?_
               cases ce <;> rfl
-            · rename_i denied
-              rw [if_neg denied]
+            · rfl
 
 end TcpEffect
