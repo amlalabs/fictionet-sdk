@@ -293,13 +293,17 @@ theorem handoffIsnFloor_append_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (current (cs' n) (subLog n ((toHostLog l).take i)).length).map key =
       (current (cs n) (subLog n ((toHostLog l).take i)).length).map key)
     (readActive : ∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc →
-      ∀ k < (subLog (slotRecordId j row) (toHostLog l)).length,
-        incAt (cs' (slotRecordId j row)) k = some inc →
+      ∀ i donor x t y, (toHostLog l)[i]? = some (.conn donor x) →
+        x.ev = .entry (.wire (.closed t .handOff)) →
+        (toHostLog l)[i + 1]? = some (.conn (slotRecordId j row) y) →
+        incAt (cs' (slotRecordId j row))
+          (subLog (slotRecordId j row) ((toHostLog l).take (i + 1))).length = some inc →
         ∃ j₀ row₀ inc₀, ActiveRowInc mem laws s cs l j₀ row₀ inc₀ ∧
           slotRecordId j row = slotRecordId j₀ row₀ ∧ row.reopen = row₀.reopen ∧
           ((sndState inc.agreed inc.proto).iss = none →
             (sndState inc₀.agreed inc₀.proto).iss = none) ∧
-          incAt (cs (slotRecordId j₀ row₀)) k = some inc₀)
+          incAt (cs (slotRecordId j₀ row₀))
+            (subLog (slotRecordId j row) ((toHostLog l).take (i + 1))).length = some inc₀)
     (newFloor : ∀ i, (toHostLog l).length ≤ i → HandoffIsnFloorAt mem laws s' cs' l' i) :
     HandoffIsnFloor mem laws s' cs' l' := by
   intro i
@@ -309,8 +313,8 @@ theorem handoffIsnFloor_append_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     have nextBefore := complete i donor x t close closed
     rw [grown, List.getElem?_append_left nextBefore] at paired
     rw [grown, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
-    obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, unsentBefore, oldRead⟩ := readActive j row inc active _
-      (subLog_take_length_lt_of_conn paired) chosen
+    obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, unsentBefore, oldRead⟩ :=
+      readActive j row inc active i donor x t y close closed paired chosen
     have chosenBefore : incAt (cs (slotRecordId j₀ row₀))
         (subLog (slotRecordId j₀ row₀) ((toHostLog l).take (i + 1))).length = some inc₀ := by
       rw [← nameEq] at oldRead ⊢
@@ -347,7 +351,8 @@ theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
           incAt (cs (slotRecordId j₀ row₀)) k = some inc₀) :
     HandoffIsnFloor mem laws s' cs' l' := by
   refine handoffIsnFloor_append_cases floor complete grown (fun i n _ _ _ _ => currentFrame i n)
-    readActive ?_
+    (fun j row inc active _ _ _ _ _ _ _ paired chosen =>
+      readActive j row inc active _ (subLog_take_length_lt_of_conn paired) chosen) ?_
   intro i after donor x t _ _ _ _ _ close closed
   rw [grown, List.getElem?_append_right after] at close
   exact (ordinary donor x t (List.mem_of_getElem? close) closed).elim
