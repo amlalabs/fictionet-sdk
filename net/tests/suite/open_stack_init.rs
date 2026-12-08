@@ -155,6 +155,7 @@ fn node(last: u8, seed: u64) -> Node {
         receive_bytes: TCP_BYTES,
         send_bytes: TCP_BYTES,
         runs: runs_for(TCP_BYTES),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let need = tcp_layout(&config);
@@ -163,12 +164,12 @@ fn node(last: u8, seed: u64) -> Node {
             let mut receive = vec![0; need.receive_bytes];
             let mut send = vec![0; need.send_bytes];
             let mut sacked = vec![Run::EMPTY; need.runs];
-            let mut early = vec![Run::EMPTY; need.runs];
+            let mut early = vec![Run::EMPTY; need.early];
             lawful(&mut receive);
             lawful(&mut send);
             lawful(&mut sacked);
             lawful(&mut early);
-            Conn::closed(receive, send, sacked, early)
+            Conn::closed(receive, send, early, sacked)
         })
         .collect();
     let mut owed = vec![NO_RESET; need.owed];

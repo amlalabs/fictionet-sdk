@@ -42,6 +42,7 @@ fn made_with_runs(
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: runs,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -50,7 +51,7 @@ fn made_with_runs(
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

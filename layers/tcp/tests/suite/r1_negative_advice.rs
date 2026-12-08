@@ -41,6 +41,7 @@ fn make_host_bytes(rows: usize, resets: usize, seed: u32, bytes: usize, runs: us
         receive_bytes: bytes,
         send_bytes: bytes,
         runs,
+        early_runs: runs,
         resets,
     };
     let need = layout(&config);
@@ -49,7 +50,7 @@ fn make_host_bytes(rows: usize, resets: usize, seed: u32, bytes: usize, runs: us
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

@@ -60,6 +60,7 @@ fn host() -> Tcp<Set> {
         receive_bytes: BYTES,
         send_bytes: BYTES,
         runs: runs_for(BYTES),
+        early_runs: runs_for(BYTES),
         resets: RESETS,
     };
     let need = layout(&config);

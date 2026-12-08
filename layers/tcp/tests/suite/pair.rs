@@ -46,6 +46,7 @@ fn made_with_runs(
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: runs,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -54,7 +55,7 @@ fn made_with_runs(
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -1183,6 +1184,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         receive_bytes: 1024,
         send_bytes: 512,
         runs: 5,
+        early_runs: 6,
         resets: 3,
     };
     let need = layout(&config);
@@ -1190,7 +1192,8 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert_eq!(need.owed, 3);
     assert_eq!(need.buffer_bytes, 2 * (1024 + 512));
     assert_eq!(need.runs, 5);
-    assert_eq!(need.run_places, 2 * 2 * 5);
+    assert_eq!(need.early, 6);
+    assert_eq!(need.run_places, 2 * (5 + 6));
     let tables = |n: usize, rx: usize, tx: usize, early: usize, sacked: usize| {
         (0..n)
             .map(|_| {
@@ -1203,7 +1206,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
             })
             .collect::<Vec<Conn<Vec<u8>, Vec<Run>>>>()
     };
-    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 5, 5);
+    let rows = |n: usize, rx: usize, tx: usize| tables(n, rx, tx, 6, 5);
     let make = |rows: Vec<Conn<Vec<u8>, Vec<Run>>>, owed: usize| {
         Tcp::<Heap>::new(
             &config,
@@ -1220,9 +1223,9 @@ fn arenas_smaller_than_the_layout_are_refused() {
     assert!(!make(rows(2, 1024, 512), 2));
     assert!(!make(rows(2, 1023, 512), 3));
     assert!(!make(rows(2, 1024, 511), 3));
-    assert!(make(tables(2, 1024, 512, 6, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 4, 5), 3));
-    assert!(!make(tables(2, 1024, 512, 5, 4), 3));
+    assert!(make(tables(2, 1024, 512, 7, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 5, 5), 3));
+    assert!(!make(tables(2, 1024, 512, 6, 4), 3));
     assert!(!make(tables(2, 1024, 512, 0, 0), 3));
     let none = Config {
         resets: 0,
@@ -1253,6 +1256,7 @@ fn resets_owed_fill_the_owed_arena() {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: runs_for(4096),
+        early_runs: runs_for(4096),
         resets: 2,
     };
     let arenas = Arenas {
@@ -2121,8 +2125,9 @@ fn sack_blocks(out: &[u8]) -> Vec<(u32, u32)> {
 /// section 3.10.7.4, RFC 2018 section 4). A receiver with tables of 64
 /// places keeps 40 runs of early text, each apart from the next, and its
 /// acknowledgment reports the newest first. With tables of 4 places the
-/// fifth new run is dropped, as a segment lost on the way, while text that
-/// joins a run it holds is still taken.
+/// fifth new run is not held, as a segment lost on the way, and nothing
+/// held is dropped for it (RFC 2018 section 8), while text that joins a
+/// run it holds is still taken.
 #[test]
 fn run_tables_hold_as_many_runs_as_their_arenas() {
     let up = Network::V4 {
@@ -2170,17 +2175,26 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         b.take(&up, &segments[2 * k + 1], Syns::Taken, 3);
     }
     assert_eq!(b.rows[0].early.len, 4);
+    let four: Vec<Run> = b.rows[0].early.rows[..4].to_vec();
     b.take(&up, &segments[9], Syns::Taken, 3);
+    assert_eq!(b.rows[0].early.len, 4, "the fifth run is not held");
     assert_eq!(
-        b.rows[0].early.len, 4,
-        "evicting the highest run keeps the table at capacity"
+        &b.rows[0].early.rows[..4],
+        &four[..],
+        "nothing held is dropped"
     );
     let (n, _) = crate::common::pull(&mut b, &mut out, 3).unwrap();
-    let newest = seq_of(&segments[9]);
+    let refused = seq_of(&segments[9]);
+    let latest = seq_of(&segments[7]);
+    let blocks = sack_blocks(&out[..n]);
+    assert!(
+        !blocks.contains(&(refused, refused.wrapping_add(20))),
+        "the segment not held is not reported"
+    );
     assert_eq!(
-        sack_blocks(&out[..n])[0],
-        (newest, newest.wrapping_add(20)),
-        "RFC 2018 §8: first SACK block reports the newest segment after evicting highest run"
+        blocks[0],
+        (latest, latest.wrapping_add(20)),
+        "RFC 2018 §4: the first SACK block reports the latest segment held"
     );
     b.take(&up, &segments[2], Syns::Taken, 4);
     assert_eq!(b.rows[0].early.len, 3, "text joining two runs is taken");

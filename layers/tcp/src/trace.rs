@@ -41,10 +41,12 @@
 //! The first line makes the host:
 //!
 //! - `H <connections> <receive_bytes> <send_bytes> <runs> <seed>`: `Tcp::new`
-//!   on `Config { .., resets: RESETS }`, every arena as `layout` says (rows
-//!   `Conn::closed` on zeroed buffers), key `seed.to_le_bytes()` then zeros.
+//!   on `Config { .., early_runs: runs, resets: RESETS }`, every arena
+//!   as `layout` says (rows `Conn::closed` on zeroed buffers), key
+//!   `seed.to_le_bytes()` then zeros.
 //! - `HK <connections> <receive_bytes> <send_bytes> <runs> <resets> <key>`:
-//!   the same with any key and `resets`.
+//!   the same with any key and `resets`. Both headers may end with an
+//!   out-of-order run cap when it differs from `runs`.
 //!
 //! The host's calls (the lines of `clause_corpus.rs` kept as they are):
 //!
@@ -1140,22 +1142,27 @@ pub(crate) mod host {
             match arenas.rows.row(at) {
                 Some(c) => {
                     fits &= super::row_shape(c)
-                        == (need.receive_bytes, need.send_bytes, need.runs, need.runs);
+                        == (need.receive_bytes, need.send_bytes, need.early, need.runs);
                 }
                 None => fits = false,
             }
         }
         let seed = u32::from_le_bytes([key[0], key[1], key[2], key[3]]);
+        let early = if config.early_runs == config.runs {
+            String::new()
+        } else {
+            format!(" {}", config.early_runs)
+        };
         let header = if !fits {
             Err("arenas other than layout's".to_owned())
         } else if key[4..].iter().all(|&b| b == 0) && config.resets == crate::RESETS {
             Ok(format!(
-                "H {} {} {} {} {seed}",
+                "H {} {} {} {} {seed}{early}",
                 config.connections, config.receive_bytes, config.send_bytes, config.runs
             ))
         } else {
             Ok(format!(
-                "HK {} {} {} {} {} {}",
+                "HK {} {} {} {} {} {}{early}",
                 config.connections,
                 config.receive_bytes,
                 config.send_bytes,

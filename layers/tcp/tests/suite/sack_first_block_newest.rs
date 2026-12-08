@@ -1,9 +1,10 @@
 //! The first SACK block and the newest segment (RFC 2018 sections 4 and 8,
 //! `sackTrigger`): an out-of-order segment wholly past a kept FIN names no octets, and the
 //! ACK it draws reports the old run first; a segment at the kept FIN, one straddling it, and one
-//! past a FIN the run table forgot; and, over random arrivals with full-table eviction and FIN
-//! cuts, the run at `early_last` holds every octet of the newest segment at or past RCV.NXT
-//! (`RowMatchesInc.early_last_newest`).
+//! against a full run table, which is not held and leaves the kept FIN in place; and, over
+//! random arrivals with full tables and FIN cuts, the run at `early_last` holds every octet of
+//! the newest segment at or past RCV.NXT that was held, and a segment the full table refused
+//! changes no run and is not reported (`RowMatchesInc.early_last_newest`).
 #![allow(
     missing_docs,
     clippy::pedantic,
@@ -39,6 +40,7 @@ fn made(connections: usize, bytes: usize, seed: u32) -> Host {
         receive_bytes: bytes,
         send_bytes: bytes,
         runs: runs_for(bytes),
+        early_runs: runs_for(bytes),
         resets: RESETS,
     };
     let need = layout(&config);
@@ -47,7 +49,7 @@ fn made(connections: usize, bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -332,10 +334,10 @@ fn sack_segment_straddling_kept_fin() {
 }
 
 #[test]
-fn sack_segment_past_forgotten_fin() {
-    // A FIN kept at +1005; then one-octet runs below it fill the run table, and one more evicts
-    // the highest run, the FIN's (`evict_highest_run` forgets the FIN). A segment past the old
-    // FIN is then held, and the first block reports it.
+fn sack_segment_against_a_full_table_keeps_the_fin() {
+    // A FIN kept at +1005; then one-octet runs below it fill the run table. One more is not
+    // held: nothing held is dropped, the FIN stays kept, and the segment is not reported. A
+    // segment past the kept FIN holds nothing, and the first block is the latest run held.
     let (_a, mut b) = pair_at(false, 1);
     let rn = wire(b.rows[0].incarnation.recv.next);
     let sn = wire(b.rows[0].incarnation.send.next);
@@ -370,26 +372,37 @@ fn sack_segment_past_forgotten_fin() {
         &outgoing(rn.wrapping_add(off), sn, F_ACK, 65535, Summary::absent()),
         &[2u8; 1],
     );
+    let full: Vec<Run> = b.rows[0].early.rows[..cap].to_vec();
     let _ = b.take(&A_TO_B, &s, Syns::Taken, 1);
-    let _ = drain(&mut b, 1);
-    println!(
-        "runs={} early_fin={}",
-        b.rows[0].early.len, b.rows[0].incarnation.recv_cold.early_fin
+    let out = drain(&mut b, 1);
+    assert_eq!(
+        &b.rows[0].early.rows[..b.rows[0].early.len],
+        &full[..],
+        "nothing held is dropped"
     );
     assert_eq!(
-        b.rows[0].incarnation.recv_cold.early_fin,
-        fictionet_layer_tcp::FAR,
-        "the FIN is forgotten"
+        b.rows[0].incarnation.recv_cold.early_fin - b.rows[0].incarnation.recv.next,
+        1005,
+        "the FIN stays kept"
     );
+    let refused = rn.wrapping_add(off);
+    for d in &out {
+        for k in &d.options.sack[..d.options.sack_len as usize] {
+            assert!(
+                !(k.left <= refused && refused < k.right),
+                "the segment not held is not reported"
+            );
+        }
+    }
     let first = first_block_after(&mut b, rn, sn, 2000, 5, 1);
-    println!("first block after the forgotten FIN: {first:?}");
+    assert_eq!(first, (off - 2, off - 1), "the latest run held");
 }
 
 // The row clause: after every arrival, when
 // the newest segment did not advance RCV.NXT, the run at `early_last` holds every octet of the
 // restated trigger (in the window, at or past RCV.NXT, before a FIN kept before the arrival), and
 // the first SACK block of the ACK it draws is that run. Random segments, FINs and reads against
-// run tables of three, four and 62 places, so `evict_highest_run` and `hold_fin` both run.
+// run tables of three, four and 62 places, so full tables refuse segments and `hold_fin` cuts.
 
 fn pair_sized(bytes: usize, seed: u32) -> (Host, Host) {
     let mut a = made(1, bytes, 1000 + seed);
@@ -424,7 +437,7 @@ impl Lcg {
 fn early_last_run_holds_the_newest_segment() {
     let mut rng = Lcg(21);
     let mut held = 0u32;
-    let mut evicted = 0u32;
+    let mut refused = 0u32;
     let mut cut = 0u32;
     for trial in 0..600u32 {
         let bytes = [2144usize, 4096, 65536][(trial % 3) as usize];
@@ -444,6 +457,7 @@ fn early_last_run_holds_the_newest_segment() {
                 u64::MAX
             };
             let runs_before = row.early.len;
+            let rows_before: Vec<Run> = row.early.rows[..row.early.len].to_vec();
             let window = edge - next;
             let pick = rng.below(10);
             let offset = if pick == 0 { 0 } else { rng.below(window + 40) };
@@ -474,13 +488,43 @@ fn early_last_run_holds_the_newest_segment() {
                 let _ = drain(&mut b, 1);
                 continue;
             }
-            held += 1;
-            if runs_before == row.early.rows.len() {
-                evicted += 1;
-            }
             if flags & F_FIN != 0 && row.incarnation.recv_cold.early_fin != kept {
                 cut += 1;
             }
+            let holds = row.early.rows[..row.early.len]
+                .iter()
+                .any(|r| r.start <= lo && hi <= r.end);
+            if !holds {
+                // Refused: the table was full and the segment touched no run.
+                assert_eq!(
+                    runs_before,
+                    row.early.rows.len(),
+                    "trial {trial}: [{lo}, {hi}) not held with a place free"
+                );
+                assert!(
+                    rows_before.iter().all(|r| hi < r.start || r.end < lo),
+                    "trial {trial}: [{lo}, {hi}) touches a held run and was not held"
+                );
+                if flags & F_FIN == 0 {
+                    assert_eq!(
+                        &row.early.rows[..row.early.len],
+                        &rows_before[..],
+                        "trial {trial}: nothing held is dropped"
+                    );
+                }
+                let out = drain(&mut b, 1);
+                for d in &out {
+                    for k in &d.options.sack[..d.options.sack_len as usize] {
+                        assert!(
+                            !(k.left <= wire(lo) && wire(lo) < k.right),
+                            "trial {trial}: the refused segment is reported"
+                        );
+                    }
+                }
+                refused += 1;
+                continue;
+            }
+            held += 1;
             assert!(
                 row.early.len > 0,
                 "trial {trial}: [{lo}, {hi}) taken and no run held"
@@ -518,6 +562,8 @@ fn early_last_run_holds_the_newest_segment() {
             );
         }
     }
-    println!("newest segments checked: {held}, with the table full: {evicted}, FIN cuts: {cut}");
-    assert!(held > 1000 && evicted > 0 && cut > 0);
+    println!(
+        "newest segments checked: {held}, refused by a full table: {refused}, FIN cuts: {cut}"
+    );
+    assert!(held > 1000 && refused > 0 && cut > 0);
 }

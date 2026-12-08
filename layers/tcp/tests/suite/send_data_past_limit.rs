@@ -54,6 +54,7 @@ fn made() -> Host {
         receive_bytes: 8192,
         send_bytes: 8192,
         runs: 8,
+        early_runs: 8,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -62,7 +63,7 @@ fn made() -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

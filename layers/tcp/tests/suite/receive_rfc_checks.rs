@@ -44,6 +44,7 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
         receive_bytes,
         send_bytes,
         runs,
+        early_runs: runs,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -52,7 +53,7 @@ fn made(receive_bytes: usize, send_bytes: usize, runs: usize, seed: u32) -> Host
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -184,10 +185,12 @@ fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
     );
 }
 
-/// RFC 2018 section 8: when the run table is full, evicting the
-/// highest run holds the newest segment and reports it in the first SACK block.
+/// With the run table full, a segment that would open one more run is not
+/// held and not reported, and nothing held is dropped for it (RFC 2018
+/// section 8: reneging is discouraged): the first SACK block is the latest
+/// run held (RFC 2018 section 4).
 #[test]
-fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
+fn a_segment_against_a_full_run_table_is_not_reported() {
     let (mut a, mut b) = pair(made(4096, 4096, 64, 53), made(4096, 4096, 2, 54), false);
     assert!(matches!(b.rows[0].incarnation.agreed.sack, Sack::On));
     let segments = small_segments(&mut a, &mut b, 6);
@@ -197,15 +200,21 @@ fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
         let _ = crate::common::pull(&mut b, &mut out, 3).expect("ACK");
     }
     assert_eq!(b.rows[0].early.len, 2, "the table is full");
+    let held = b.rows[0].early.rows[..2].to_vec();
     b.take(&up(), &segments[5], Syns::Taken, 4);
+    assert_eq!(&b.rows[0].early.rows[..b.rows[0].early.len], &held[..]);
     let (n, _) = crate::common::pull(&mut b, &mut out, 4).expect("an immediate ACK for early text");
     let blocks = sack_blocks(&out[..n]);
-    let newest = word(&segments[5], 4);
-    assert!(!blocks.is_empty());
+    let refused = word(&segments[5], 4);
+    let latest = word(&segments[3], 4);
+    assert!(
+        !blocks.contains(&(refused, refused.wrapping_add(20))),
+        "the segment not held is not reported: {blocks:?}"
+    );
     assert_eq!(
         blocks[0],
-        (newest, newest.wrapping_add(20)),
-        "first block is the newest segment: {blocks:?}"
+        (latest, latest.wrapping_add(20)),
+        "first block is the latest run held: {blocks:?}"
     );
 }
 
@@ -700,12 +709,12 @@ fn a_fin_inside_a_held_run_cuts_the_run() {
     assert_eq!(b.rows[0].early.len, 0, "the run past the FIN is dropped");
 }
 
-/// A FIN kept ahead of RCV.NXT is forgotten with its held text when a full
-/// run table evicts that text (RFC 2018 section 8 reneging); the peer
-/// resends both. After the eviction no FIN is kept, and later in-order text
-/// is taken normally.
+/// A FIN kept ahead of RCV.NXT stays kept with its held text when the run
+/// table is full: a segment that would open one more run is not held, and
+/// nothing held is dropped for it (no RFC 2018 section 8 reneging). Text
+/// that reaches the held run joins it and takes the FIN.
 #[test]
-fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
+fn a_kept_fin_stays_when_the_run_table_is_full() {
     let (mut a, mut b) = pair(made(4096, 4096, 1, 1), made(4096, 4096, 1, 2), false);
     let segs = small_segments(&mut a, &mut b, 2);
     let mut out = vec![0u8; 1600];
@@ -717,39 +726,114 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
     assert_eq!(fin_seq, first.wrapping_add(40));
     // [20, 40) and the FIN at 40 are held: the FIN is kept.
     let _ = b.take(&up(), &segs[1], Syns::Taken, 3);
-    let _ = b.take(&up(), &fin, Syns::Taken, 3);
-    assert_ne!(
+    let beyond = text_at(&segs[0], first.wrapping_add(45), 5);
+    let beyond = crate::common::with_flags(&up(), &beyond, crate::common::F_FIN, 0);
+    let _ = b.take(&up(), &beyond, Syns::Taken, 3);
+    assert_eq!(
         b.rows[0].incarnation.recv_cold.early_fin,
         fictionet_layer_tcp::FAR
     );
-    // [5, 10) arrives; the one-run table is full, so [20, 40) is evicted,
-    // and the FIN with it.
+    let _ = b.take(&up(), &fin, Syns::Taken, 3);
+    let kept = b.rows[0].incarnation.recv_cold.early_fin;
+    assert_ne!(kept, fictionet_layer_tcp::FAR);
+    let held = b.rows[0].early.rows[0];
+    // [5, 10) arrives; the one-run table is full, so it is not held, and
+    // [20, 40) and the FIN stay.
     let _ = b.take(
         &up(),
         &text_at(&segs[0], first.wrapping_add(5), 5),
         Syns::Taken,
         3,
     );
+    assert_eq!(b.rows[0].early.len, 1);
+    assert_eq!(b.rows[0].early.rows[0], held, "the held run stays");
     assert_eq!(
-        b.rows[0].incarnation.recv_cold.early_fin,
-        fictionet_layer_tcp::FAR,
-        "no FIN is kept once its text is evicted"
+        b.rows[0].incarnation.recv_cold.early_fin, kept,
+        "the FIN stays kept"
     );
-    // [0, 5) joins [5, 10): RCV.NXT is 10 and no text is held.
-    let _ = b.take(&up(), &text_at(&segs[0], first, 5), Syns::Taken, 3);
-    // Text from RCV.NXT that runs 60 octets is taken whole.
-    let _ = b.take(
-        &up(),
-        &text_at(&segs[0], first.wrapping_add(10), 60),
-        Syns::Taken,
-        3,
-    );
-    assert_eq!(b.rows[0].recv_buffer.len, 70, "the later text is taken");
+    let later = 3 + 60 * b.rows[0].rto_ms();
+    let _ = b.offer(0, later);
+    assert_eq!(b.rows[0].early.rows[0], held);
+    assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, kept);
+    // [0, 20) arrives in order: it joins [20, 40) and takes the FIN.
+    let _ = b.take(&up(), &text_at(&segs[0], first, 20), Syns::Taken, later);
+    assert_eq!(b.rows[0].recv_buffer.len, 40, "the held text joined");
     assert_eq!(
         b.rows[0].incarnation.state,
-        State::Established,
-        "no FIN was taken"
+        State::CloseWait,
+        "the kept FIN was taken"
     );
+}
+
+/// End to end: B holds at most 4 runs. Once A's window has grown, every
+/// other segment A sends for the first time, from the 40th to the 80th,
+/// is lost on the way, so more holes open than B holds runs and B refuses
+/// segments. A's recovery and
+/// retransmission timer resend what B did not hold, and B's stream ends
+/// whole and in order.
+#[test]
+fn the_senders_retransmissions_fill_what_the_cap_refused() {
+    let (mut a, mut b) = pair(
+        made(65536, 65536, runs_for(65536), 1000),
+        made(65536, 65536, 4, 900_000),
+        false,
+    );
+    let total = 200_000u32;
+    let data: Vec<u8> = (0..total).map(|offset| (offset % 251) as u8).collect();
+    let mut sent = 0usize;
+    let mut first_sends = std::collections::BTreeSet::new();
+    let mut refused = 0;
+    let mut got = Vec::new();
+    let mut out = vec![0u8; 70000];
+    let mut now = 1_000;
+    for _ in 0..20_000 {
+        if sent < data.len() {
+            sent += crate::common::row_send(&mut a, 0, &data[sent..]).unwrap();
+        }
+        let mut moved = true;
+        while moved {
+            moved = false;
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
+                moved = true;
+                let seg = &out[..n];
+                let seq = word(seg, 4);
+                let len = crate::common::text_len(seg);
+                if len > 0 && first_sends.insert(seq) {
+                    let k = first_sends.len();
+                    if (40..=80).contains(&k) && k % 2 == 0 {
+                        continue;
+                    }
+                }
+                let next = b.rows[0].incarnation.recv.next;
+                let at = next + u64::from(seq.wrapping_sub(next as u32));
+                let _ = b.take(&up(), seg, Syns::Taken, now);
+                let early = &b.rows[0].early;
+                let kept = early.rows[..early.len]
+                    .iter()
+                    .any(|r| r.start <= at && at < r.end);
+                if len > 0 && at > next && at < next + 65536 && !kept {
+                    assert_eq!(early.len, 4, "a segment is refused only at the cap");
+                    refused += 1;
+                }
+            }
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
+                moved = true;
+                let _ = a.take(&down(), &out[..n], Syns::Taken, now);
+            }
+        }
+        let (x, y) = b.rows[0].readable();
+        let read = x.len() + y.len();
+        got.extend_from_slice(x);
+        got.extend_from_slice(y);
+        b.rows[0].consume(read);
+        if got.len() == data.len() {
+            break;
+        }
+        now += 10;
+    }
+    assert!(refused > 0, "B refused segments past its cap");
+    assert_eq!(got.len(), data.len(), "every octet arrives");
+    assert!(got == data, "the stream is whole and in order");
 }
 
 /// Text that does not reach RCV.NXT in order on a row with a FIN kept ahead

@@ -25,6 +25,7 @@ fn host(seed: u32) -> Tcp<Heap> {
         receive_bytes: 2048,
         send_bytes: 2048,
         runs: runs_for(2048),
+        early_runs: 4,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -33,7 +34,7 @@ fn host(seed: u32) -> Tcp<Heap> {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

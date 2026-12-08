@@ -45,6 +45,7 @@ fn host(seed: u32) -> Host {
         receive_bytes: BYTES,
         send_bytes: BYTES,
         runs: runs_for(BYTES),
+        early_runs: runs_for(BYTES),
         resets: RESETS,
     };
     let need = layout(&config);
@@ -53,7 +54,7 @@ fn host(seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

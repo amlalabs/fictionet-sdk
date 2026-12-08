@@ -308,11 +308,17 @@ fn header(line: &str) -> Result<Box<Tcp<Heap>>, String> {
             } else {
                 (w.num()?, key_of(w.word()?)?)
             };
+            let early_runs = if w.at == w.words.len() {
+                runs
+            } else {
+                w.num()?
+            };
             let config = Config {
                 connections,
                 receive_bytes,
                 send_bytes,
                 runs,
+                early_runs,
                 resets,
             };
             let need = layout(&config);
@@ -321,7 +327,7 @@ fn header(line: &str) -> Result<Box<Tcp<Heap>>, String> {
                     Conn::closed(
                         vec![0; need.receive_bytes],
                         vec![0; need.send_bytes],
-                        vec![Run::EMPTY; need.runs],
+                        vec![Run::EMPTY; need.early],
                         vec![Run::EMPTY; need.runs],
                     )
                 })

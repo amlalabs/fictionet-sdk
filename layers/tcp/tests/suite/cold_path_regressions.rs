@@ -42,6 +42,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
         receive_bytes: 1024,
         send_bytes: 1024,
         runs: 8,
+        early_runs: 8,
         resets,
     };
     let need = layout(&config);
@@ -50,7 +51,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -800,6 +801,7 @@ fn reg_sack_options_subtracted_from_segment_mss() {
         receive_bytes: 8192,
         send_bytes: 8192,
         runs: 8,
+        early_runs: 8,
         resets: RESETS,
     };
     let make_big = |seed: u32| -> Host {
@@ -809,7 +811,7 @@ fn reg_sack_options_subtracted_from_segment_mss() {
                 Conn::closed(
                     vec![0; need.receive_bytes],
                     vec![0; need.send_bytes],
-                    vec![Run::EMPTY; need.runs],
+                    vec![Run::EMPTY; need.early],
                     vec![Run::EMPTY; need.runs],
                 )
             })
@@ -1645,6 +1647,7 @@ fn reg_buffers_fit_rejects_mismatched_window_scale_shift() {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: 4,
+        early_runs: 4,
         resets: 4,
     };
     let lay = layout(&cfg);
@@ -3070,6 +3073,7 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
         receive_bytes: buf_bytes,
         send_bytes: buf_bytes,
         runs: 16,
+        early_runs: 16,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -3078,7 +3082,7 @@ fn make_large_host(rows: usize, buf_bytes: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
@@ -5440,6 +5444,7 @@ fn make_large_host_2h() -> Host {
         receive_bytes: 65536,
         send_bytes: 262_144,
         runs: 8,
+        early_runs: 8,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -5448,7 +5453,7 @@ fn make_large_host_2h() -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

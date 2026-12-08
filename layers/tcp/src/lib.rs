@@ -86,7 +86,7 @@ pub(crate) use conn::{
 #[cfg(any(test, feature = "trace"))]
 pub(crate) use conn::{Ecn, Nagle, Settings};
 pub(crate) use icmp::Effect;
-pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
+pub use memory::{Arenas, Config, EARLY_RUNS, Layout, MAX_HALF, Memory, layout, runs_for};
 #[cfg(test)]
 pub(crate) use output::shift_for;
 pub(crate) use output::{Built, Plan, Planned};

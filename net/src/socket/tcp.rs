@@ -105,6 +105,8 @@ use fictionet_core::Address;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHopLimit, TcpSetting, TcpState};
 #[cfg(feature = "alloc")]
+use fictionet_layer_tcp::EARLY_RUNS;
+#[cfg(feature = "alloc")]
 use fictionet_layer_tcp::runs_for;
 use fictionet_layer_tcp::{Conn, Run};
 
@@ -277,17 +279,29 @@ pub(crate) type RunTable = [Run; RUNS_INLINE];
 #[cfg(not(feature = "alloc"))]
 const RUNS_INLINE: usize = 4;
 
-/// A run table for a buffer of `bytes` octets, as large as the buffer can
-/// need.
+/// A scoreboard for a send buffer of `bytes` octets, as large as the
+/// buffer can need.
 #[cfg(feature = "alloc")]
 fn run_table(bytes: usize) -> RunTable {
     alloc::vec![Run::EMPTY; runs_for(bytes)]
 }
 
-/// A run table for a buffer of `bytes` octets: the places in the socket.
+/// A scoreboard for a send buffer of `bytes` octets: the places in the
+/// socket.
 #[cfg(not(feature = "alloc"))]
 const fn run_table(_bytes: usize) -> RunTable {
     [Run::EMPTY; RUNS_INLINE]
+}
+
+/// The table of held out-of-order runs.
+#[cfg(feature = "alloc")]
+fn early_table() -> RunTable {
+    alloc::vec![Run::EMPTY; EARLY_RUNS]
+}
+
+#[cfg(not(feature = "alloc"))]
+const fn early_table() -> RunTable {
+    run_table(0)
 }
 
 /// The settings a socket keeps: given to its row as `Set` calls after each
@@ -732,16 +746,16 @@ pub(crate) const fn icmp_message(kind: u8, code: u8) -> IcmpMessage {
 
 impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
-    /// `tx_buffer`. Its two run tables are made here, each as large as its
-    /// buffer can need: the early text held, from the receive buffer, and
-    /// the ranges the peer selectively acknowledged, from the send buffer.
+    /// `tx_buffer`. Its two run tables are made here: the early text held,
+    /// at most the default cap of runs, and the ranges the peer selectively
+    /// acknowledged, as many as the send buffer can need.
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
         let rx_capacity = rx.capacity();
         let tx_capacity = tx.capacity();
-        let early = run_table(rx_capacity);
+        let early = early_table();
         let sacked = run_table(tx_capacity);
         Self {
             seat: Seat::Kept(

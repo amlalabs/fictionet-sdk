@@ -294,6 +294,7 @@ fn made2(seed: u32) -> crate::common::Host {
         receive_bytes: 4096,
         send_bytes: 4096,
         runs: 8,
+        early_runs: 8,
         resets: RESETS,
     };
     let need = layout(&config);
@@ -302,7 +303,7 @@ fn made2(seed: u32) -> crate::common::Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })

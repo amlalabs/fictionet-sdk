@@ -2426,9 +2426,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Text that came ahead of RCV.NXT: written at its place in the
     /// buffer's room, as much as the window and room hold, and recorded;
     /// answered at once with an ACK (RFC 5681 section 4.2: "an immediate
-    /// duplicate ACK"). When the run table is full, evicts the highest run
-    /// (RFC 2018 section 8) so the newest segment is held and reported in the
-    /// first SACK block (RFC 2018 section 4).
+    /// duplicate ACK"). The run holding it becomes the first SACK block
+    /// (RFC 2018 section 4). With every place of the run table taken, a
+    /// segment that would open one more run is not held: it is never
+    /// selectively acknowledged and the sender sends it again, and nothing
+    /// held is dropped for it (RFC 2018 section 8: reneging is
+    /// discouraged), as smoltcp drops a segment its assembler has no room
+    /// for (`TooManyHolesError`).
     #[cold]
     #[inline(never)]
     fn hold_early(&mut self, at: usize, text: usize, bytes: &[u8], position: u64) {
@@ -2451,34 +2455,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     .write_at(offset as usize, &bytes[at..at + count_usize]);
                 self.refresh_cold_mask();
             }
-        } else {
+        } else if self.early.fits(position, position + count) {
             self.write_uncovered(position, &bytes[at..at + count_usize]);
-            let added = if let Some(idx) = self.early.add_at(position, position + count) {
-                Some(idx)
-            } else {
-                self.evict_highest_run();
-                self.early.add_at(position, position + count)
-            };
-            if let Some(idx) = added {
+            if let Some(idx) = self.early.add_at(position, position + count) {
                 self.incarnation.recv_cold.early_last = idx;
                 let run = self.early.rows.as_ref()[idx];
                 self.record_sack_recent(run.start, run.end);
                 self.refresh_cold_mask();
             }
         }
-    }
-
-    /// A full run table drops its highest run (RFC 2018 section 8
-    /// reneging). A FIN kept at that run's end is forgotten with it, so the
-    /// peer resends both.
-    #[cold]
-    #[inline(never)]
-    fn evict_highest_run(&mut self) {
-        let last = self.early.len - 1;
-        if self.early.rows.as_ref()[last].end == self.incarnation.recv_cold.early_fin {
-            self.incarnation.recv_cold.early_fin = FAR;
-        }
-        self.early.len = last;
     }
 
     #[cold]

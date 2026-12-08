@@ -136,7 +136,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
     let conn = Conn::closed(
         vec![0; TCP_BUF],
         vec![0; TCP_BUF],
-        vec![Run::EMPTY; runs_for(TCP_BUF)],
+        vec![Run::EMPTY; fictionet_layer_tcp::EARLY_RUNS],
         vec![Run::EMPTY; runs_for(TCP_BUF)],
     );
     let config = TcpConfig {
@@ -144,6 +144,7 @@ fn tcp(last: u8) -> Tcp<Streams> {
         receive_bytes: TCP_BUF,
         send_bytes: TCP_BUF,
         runs: runs_for(TCP_BUF),
+        early_runs: fictionet_layer_tcp::EARLY_RUNS,
         resets: RESETS,
     };
     let mut key = [0u8; 32];

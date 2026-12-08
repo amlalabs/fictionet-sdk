@@ -117,6 +117,7 @@ pub const CONFIG: Config = Config {
     receive_bytes: 0,
     send_bytes: 0,
     runs: 0,
+    early_runs: 0,
     resets: RESETS,
 };
 

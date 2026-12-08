@@ -29,6 +29,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
         receive_bytes: 1024,
         send_bytes: 1024,
         runs: 8,
+        early_runs: 8,
         resets,
     };
     let need = layout(&config);
@@ -37,7 +38,7 @@ fn make_host(rows: usize, resets: usize, seed: u32) -> Host {
             Conn::closed(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
-                vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
             )
         })
