@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.ArriveTextInorder
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Step.Arrive.TakeTextCap
@@ -2406,7 +2407,8 @@ theorem witness_arrive_open_with :
     rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
     simp [TcpLayerTier1.timeWaitSynScope, ecnAgreedRow, row]
   have hpaws : arrive.Conn.paws_rejects asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
-    rw [TcpEffect.paws_rejects_eq, TcpLayerArrive.paws_rejects_fields_eq]; simp [ecnAgreedRow, row]
+    rw [TcpEffect.paws_rejects_eq]
+    exact TcpLayerPaws.paws_rejects_fields_off asRef asMut asRefRuns asMutRuns _ _ _ rfl
   obtain ⟨L, hL, hLv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerArrive.segment_length_spec noAckSegR (by simp [noAckSegR, ackSegR]))
   have hL0 : L = 0#u64 := UScalar.eq_of_val_eq (by rw [hLv]; decide)
