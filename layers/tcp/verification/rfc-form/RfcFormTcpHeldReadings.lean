@@ -789,12 +789,9 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
       rcases h with ⟨-, -, -, hrest⟩ | hrest
       · exfalso
         unfold twReopenOk at hrest
-        rcases hrest with ⟨-, -, -, h1 | ⟨-, h1⟩⟩ | ⟨-, h2⟩
-        · rw [ht] at h1; cases h1
-        · rw [ht] at h1; cases h1
-        · split at h2
-          · rcases h2 with h2 | ⟨-, h2⟩ <;> (rw [ht] at h2; cases h2)
-          · rw [ht] at h2; cases h2
+        rcases hrest with ⟨-, -, -, handoff⟩ | ⟨-, timestamp⟩
+        · rw [ht] at handoff; cases handoff
+        · split at timestamp <;> (rw [ht] at timestamp; cases timestamp)
       · split at hrest
         · rw [ht] at hrest; split at hrest <;> cases hrest
         · split at hrest
