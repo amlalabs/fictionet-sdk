@@ -668,7 +668,7 @@ theorem lastAck_close_step
               rw [hrmi0.not_ended] at hend0; cases hend0
             have hold := hRows.closed_inc_ended nmId hrmi.in_names c0 hc0_old hna0
             exact ⟨hold.1, hold.2.1, hack_of_end hold.1⟩
-          · refine ⟨hendF, ⟨net', hnet_pair, by rw [hincF_ent]; exact htrF,
+          · refine ⟨hendF, ⟨net', hnet_pair,
               by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _,
               by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _,
               fun _ => hendF, by rw [hincF_ent]; exact hnoF, fun _ => Or.inr hendF,

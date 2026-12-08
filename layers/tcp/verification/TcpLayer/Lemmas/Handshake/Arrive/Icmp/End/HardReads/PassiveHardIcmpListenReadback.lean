@@ -453,16 +453,14 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
   have tailTrace := opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie passive
     matched opening endpoint entryTime hard flight mtu
-  have closedTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened := by
+  have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
+      (entries cE.log) cE.start.isReopened := by
     rw [ent]
-    change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened
-    obtain ⟨trace, noPending, _, _, _⟩ := tailTrace
+    change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ es) inc.start.isReopened
+    obtain ⟨_, noPending, _, _, _⟩ := tailTrace
     cases setting : row.settings.reports <;>
-      simpa [es, reported, setting, openingHardIcmpEntries] using And.intro trace noPending
+      simpa [es, reported, setting, openingHardIcmpEntries] using noPending
   have clean : Uniq.AllReopenClean (cs nm) := rows.reopen_no_syn_data nm matched.in_names
   have consistent : Uniq.SynsWsConsistent inc.proto := rows.all_syns_ws nm matched.in_names inc oldMember
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by
@@ -473,7 +471,7 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
-    refine ⟨terminal, ⟨net, network, closedTrace.1, ?_, ?_, fun _ => terminal, closedTrace.2,
+    refine ⟨terminal, ⟨net, network, ?_, ?_, fun _ => terminal, closedPending,
       fun _ => Or.inr terminal, fun _ => terminal, ?_, ?_⟩, ?_⟩
     · rw [proto]
       exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
@@ -484,8 +482,9 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     · intro recoverable
       have ack := Uniq.ackDeadlinesOkCalls_of_recoverable post postTime recoverable named clean'
         listenClean present closedConsistent
+      obtain ⟨_, _, _, trace⟩ := (post.1 nm named).incOk cE present
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
-        closedTrace.1.2.2.2.2.1 terminal ack⟩
+        trace.2.2.2.2.1 terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun returnListen => ?_, fun h => ?_⟩
     · have passiveClose : passive = true := by
         have matchClose : cE.toConn.proto = inc.proto ++ [.closed t (.hardIcmp passive)] := proto
@@ -560,13 +559,12 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     cases reported <;> cases passiveHardIcmpAbandon row <;> rfl
   have terminal : ended cE.proto = true := by
     rw [proto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  obtain ⟨trOk, noPend, _, _, _⟩ := passive_hard_icmp_trace_with_abandoned
+  obtain ⟨_, noPend, _, _, _⟩ := passive_hard_icmp_trace_with_abandoned
     (tcpLocalConfigOf config.receive_bytes) key net t ie matched state sendMax endpoint
     entryTime hard flight mtu
-  have closedTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened := by
-    rw [ent]; exact ⟨trOk, noPend⟩
+  have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
+      (entries cE.log) cE.start.isReopened := by
+    rw [ent]; exact noPend
   have clean : Uniq.AllReopenClean (cs nm) := rows.reopen_no_syn_data nm matched.in_names
   have consistent : Uniq.SynsWsConsistent inc.proto := rows.all_syns_ws nm matched.in_names inc oldMember
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by
@@ -577,7 +575,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
-    refine ⟨terminal, ⟨net, network, closedTrace.1, ?_, ?_, fun _ => terminal, closedTrace.2,
+    refine ⟨terminal, ⟨net, network, ?_, ?_, fun _ => terminal, closedPending,
       fun _ => Or.inr terminal, fun _ => terminal, ?_, ?_⟩, ?_⟩
     · rw [proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
     · rw [proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
@@ -586,8 +584,9 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     · intro recoverable
       have ack := Uniq.ackDeadlinesOkCalls_of_recoverable post postTime recoverable named clean'
         listenClean present closedConsistent
+      obtain ⟨_, _, _, trace⟩ := (post.1 nm named).incOk cE present
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
-        closedTrace.1.2.2.2.2.1 terminal ack⟩
+        trace.2.2.2.2.1 terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun _ => ?_, fun h => closedConsistent h⟩
     have previous := (matched.syn_recv_listen_carried state opened).2.2.2.1
     have preserved : listenCarried cE.agreed cE.log = listenCarried inc.agreed inc.log := by
