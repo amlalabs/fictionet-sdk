@@ -259,7 +259,7 @@ theorem RObs.kept_of_quietEv {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agree
     show TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto →
       TcpLayerTopRowSynUnacked.SynAckHeadLog inc'.agreed inc'.proto
     rw [hag, hp]
-    exact TcpLayerTopRowSynUnacked.head_snoc_noRx hq.2
+    exact TcpLayerTopRowSynUnacked.head_snoc_quiet_event hq
   case reduction => exact absurd ho (by decide)
   case lost =>
     show synLost inc'.proto = _

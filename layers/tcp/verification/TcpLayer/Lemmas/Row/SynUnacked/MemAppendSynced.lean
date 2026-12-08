@@ -192,6 +192,16 @@ theorem owedHead_of_log {inc inc' : Inc Msg} (old : SynAckOwedHead inc)
   rw [agreed, proto]
   exact old
 
+/-- An event whose owed list is the old one and which sends no FIN keeps the
+reads. -/
+theorem head_snoc_of_owed {a : Agreed} {p : List Event} {e : Event}
+    (howed : owedReplies a (p ++ [e]) = owedReplies a p)
+    (hfin : ourFinSeq p = none → ourFinSeq (p ++ [e]) = none)
+    (old : SynAckHeadLog a p) : SynAckHeadLog a (p ++ [e]) := by
+  exact ⟨fun member => hfin (old.before_fin (howed ▸ member)), fun first member => by
+    rw [howed] at member ⊢
+    exact old.first_order (noSynAck_before_append first) member⟩
+
 /-- An event that is no segment and no close (`cwndReduced`, the path MTU
 events, `closeRequested`) keeps the owed replies and our FIN. -/
 theorem head_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
@@ -211,9 +221,7 @@ theorem head_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
       first
         | rfl
         | (simp [Event.tx?] at he)
-  exact ⟨fun member => hfin (old.before_fin (howed ▸ member)), fun first member => by
-    rw [howed] at member ⊢
-    exact old.first_order (noSynAck_before_append first) member⟩
+  exact head_snoc_of_owed howed hfin old
 
 theorem head_snoc_closed (a : Agreed) (p : List Event) (t : Nat) (r : CloseCause) :
     SynAckHeadLog a (p ++ [.closed t r]) :=
