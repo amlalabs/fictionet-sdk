@@ -185,8 +185,10 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.options.sack_permitted sg ends eff
   have chosen := accept_syn_with_estimator_spec bR bM eR eM (bufLaw laws) atClock accepted
     decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening acceptedRun
-  obtain ⟨initFacts, _, settings, _⟩ := chosen
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _, _⟩ := initFacts
+  obtain ⟨_, _, settings, _⟩ := chosen
+  have opened := TcpLayerTopHandshakeConnOps.accept_syn_opened bR bM eR eM (bufLaw laws)
+    atClock accepted decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted sg ends eff acceptedRun
   have zero : accepted.agreed.send_mss = 0#u64 := by
     unfold ListenSynMssUsable at rejected
     cases mss : decoded.options.mss with

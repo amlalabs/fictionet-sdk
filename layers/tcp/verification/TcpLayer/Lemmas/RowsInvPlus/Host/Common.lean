@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Data.Align.AckDeadlinesAndFreshOfRecoverable
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
@@ -110,20 +111,6 @@ theorem slotSome_row {mem : memory.Memory M Bf Rn Rw Ow}
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) := by
   obtain ⟨_, _, _, hr⟩ := h; exact hr
 
-theorem rmi_same_host_eq {l l' : List (CallsEv Msg)} {nm : Nat}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hsame : toHostLog l' = toHostLog l)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm row inc :=
-  { hm with
-    in_names := by rw [hsame]; exact hm.in_names
-    listen_sync := fun hl => by
-      obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
-      exact ⟨a1, a2, a3, by rw [hsame]; exact a4, a5, by rw [hsame]; exact a6⟩
-    syn_recv_listen_carried := fun hsr hop => by
-      obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
-      exact ⟨b1, b2, b3, b4, by rw [hsame]; exact b5, b6, b7⟩ }
-
 theorem ackDeferredBelow_mono_local {l l' : List (CallsEv Msg)} {nm : Nat} {rx : Rx}
     (hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ l')
     (h : AckDeferredBelow l nm rx) : AckDeferredBelow l' nm rx := by
@@ -178,13 +165,13 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   have hact_back : ∀ i row inc, ActiveRowInc mem laws s' cs l' i row inc →
       ActiveRowInc mem laws s cs l i row inc := fun i row inc ha =>
-    ⟨(hslot_iff i row).mp ha.1, ha.2.1, ha.2.2.1, rmi_same_host_eq hsame.symm ha.2.2.2⟩
+    ⟨(hslot_iff i row).mp ha.1, ha.2.1, ha.2.2.1, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm ha.2.2.2⟩
   refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_⟩
   · rw [hsame]; exact hR
   · refine
       TcpLayerTopFrameRows.rowsInv_same_slots (gen := hs'_gen) hRows hcnt (fun i r hs => (hslot_iff i r).mp hs)
-        (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => rmi_same_host_eq hsame hm) hact_back
-        (fun nm inc ⟨i, r, hs, hst, hid, hm⟩ => ⟨i, r, (hslot_iff i r).mpr hs, hst, hid, rmi_same_host_eq hsame hm⟩)
+        (fun nm h => by rw [hsame] at h; exact h) (fun _ _ _ hm => TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm) hact_back
+        (fun nm inc ⟨i, r, hs, hst, hid, hm⟩ => ⟨i, r, (hslot_iff i r).mpr hs, hst, hid, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm⟩)
         (fun _ _ _ _ _ he3 hrec' =>
           let ⟨ha, hf⟩ := he3 (hrecBack hrec')
           ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩)

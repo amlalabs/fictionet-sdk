@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.StatusSet.Observers
@@ -214,32 +215,13 @@ theorem step_status_or_setting_conn_plus
     · rintro (⟨rfl, rfl⟩ | ⟨hj, n', hn', hjlt, hr'⟩)
       · exact ⟨n_cnt, hcnt_eq.trans hcnt_s, hi_lt, by rw [hrow_eq i]; simp⟩
       · exact ⟨n', hcnt_eq.trans hn', hjlt, by rw [hrow_eq j]; simp [hj, hr']⟩
-  have haw_eq : ∀ n, awaitsAt n (toHostLog (l ++ [ev])) = awaitsAt n (toHostLog l) := fun n => by
-    rw [hthl]
-    by_cases hn : n = nm
-    · subst hn; exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open nm (toHostLog l) tg
-        (by cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> rfl)
-    · exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hn) (toHostLog l) tg
+  have hostAppend : toHostLog (l ++ [ev]) = toHostLog l ++ [tg].map (HostEv.conn nm) := hthl
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
-    { hm with
-      in_names := (hnames_iff n).mpr hm.in_names
-      listen_sync := fun hl => by
-        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.listen_sync hl
-        exact ⟨h1, h2, h3, by rw [haw_eq]; exact h4, h5, by rw [hthl, TcpLayerTopHandshakeHostLog.subLog_snoc_ne (Ne.symm hne)]; exact h6⟩
-      syn_recv_listen_carried := fun hsr hop => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop
-        exact ⟨h1, h2, h3, h4, by rw [haw_eq]; exact h5, h6, h7⟩ }
+      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun _ _ _ hne hm =>
+    TcpLayerTopCloseHelpers.rmi_other_slot hne hostAppend hm
   have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
-    { hm with
-      in_names := (hnames_iff n).mp hm.in_names
-      listen_sync := fun hl => by
-        obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.listen_sync hl
-        exact ⟨h1, h2, h3, by rw [haw_eq] at h4; exact h4, h5, by rw [hthl, TcpLayerTopHandshakeHostLog.subLog_snoc_ne (Ne.symm hne)] at h6; exact h6⟩
-      syn_recv_listen_carried := fun hsr hop => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop
-        exact ⟨h1, h2, h3, h4, by rw [haw_eq] at h5; exact h5, h6, h7⟩ }
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun _ _ _ hne hm =>
+    TcpLayerTopCloseHelpers.rmi_other_slot_back hne hostAppend hm
   have hslot_ne_nm : ∀ j rj, j ≠ i → slotRecordId j rj ≠ nm := fun j rj hji heq =>
     hji (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff heq)
   have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]

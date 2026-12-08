@@ -153,7 +153,7 @@ theorem pull_of_same_hostLog
         rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨hji, hsl0⟩
         · subst hji; subst hr'
           exact Or.inl ⟨rfl, rfl, hslotI, hst, hlast, hrmi_rep_back _ _ hm⟩
-        · exact Or.inr ⟨hji, hsl0, hst, hlast, rmi_same_host_eq hsame.symm hm⟩
+        · exact Or.inr ⟨hji, hsl0, hst, hlast, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm hm⟩
       have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ es) :=
         fun _ _ hx => List.mem_append_left _ hx
       have hRec' : RecordsInv laws s1' cs := by
@@ -197,7 +197,7 @@ theorem pull_of_same_hostLog
                   have hsl' := hslotFwd j r0 hs0; simp only [↓reduceIte] at hsl'
                   exact hno ⟨j, { r0 with reports := rs }, hsl', hst, hid, hrmi_rep _ _ hm⟩
                 · have hsl' := hslotFwd j r1 hs0; simp only [hji, ↓reduceIte] at hsl'
-                  exact hno ⟨j, r1, hsl', hst, hid, rmi_same_host_eq hsame hm⟩)
+                  exact hno ⟨j, r1, hsl', hst, hid, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm⟩)
               exact ⟨he1, he2, fun hrec' =>
                 let ⟨ha, hf⟩ := he3 (hrecBack hrec')
                 ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩⟩

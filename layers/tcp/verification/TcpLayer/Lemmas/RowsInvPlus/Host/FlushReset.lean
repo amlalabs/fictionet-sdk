@@ -104,7 +104,7 @@ theorem step_flush_row_reset_owed_plus
     intro j rj c0 ⟨hsj, hne, hlast, hrm⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj0⟩
     · exact absurd rfl hne
-    · exact ⟨hji, hsj0, hne, hlast, rmi_same_host_eq hsame.symm hrm⟩
+    · exact ⟨hji, hsj0, hne, hlast, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm hrm⟩
   have hRec' : RecordsInv laws s_fl cs :=
     recordsInv_gone (row' := row_fl) hRec hcnt_fl (fun j hj => by rw [hrow_fl j]; simp [hj]) hslot
       (by simpa [row_fl] using hrow_fl at_) (by simp [row_fl, HasFourTuple]) (fun _ _ => rfl)
@@ -177,7 +177,7 @@ theorem step_flush_row_reset_owed_plus
             · subst hji
               have hr_eq : r0 = row := Option.some.inj (ok_inj ((slotSome_row hs0).symm.trans (slotSome_row hslot)))
               subst hr_eq; exact absurd hcl hst
-            · exact hno ⟨j, r0, (hslot_cases j r0).mpr (Or.inr ⟨hji, hs0⟩), hst, hid, rmi_same_host_eq hsame hm⟩)
+            · exact hno ⟨j, r0, (hslot_cases j r0).mpr (Or.inr ⟨hji, hs0⟩), hst, hid, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm⟩)
           exact ⟨he1, he2, fun hrec' =>
             let ⟨ha, hf⟩ := he3 (hrecBack hrec')
             ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩⟩
