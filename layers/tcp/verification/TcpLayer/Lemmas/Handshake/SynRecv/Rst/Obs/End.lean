@@ -121,6 +121,10 @@ theorem stream_calls_snoc_quiet :
     simp [newOctets, streamSend_quiet a x hq]
   · unfold receivedStream; simp [List.filterMap_append]
 
+theorem lastReductionOffset_snoc_quiet :
+    lastReductionOffset a (tr ++ [.sent x m]) = lastReductionOffset a tr := by
+  simp [lastReductionOffset_sent, repeatsOutstandingSynAck, Segment.isSynAck, hq.syn]
+
 theorem cong_observers_snoc_quiet :
     congestionNow (tr ++ [.sent x m]) = congestionNow tr ∧
     dupAcks a (tr ++ [.sent x m]) = dupAcks a tr ∧
@@ -139,16 +143,9 @@ theorem cong_observers_snoc_quiet :
     | mk o1 o2 => cases o1 <;> cases o2 <;> rfl
   · unfold rtoRecoveryPoint; rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   · unfold reducedThisWindow
-    have hlo : lastReductionOffset a (tr ++ [.sent x m]) = lastReductionOffset a tr := by
-      unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl
     have hao : ackedStreamOffset a (proj (tr ++ [.sent x m])) = ackedStreamOffset a (proj tr) := by
       rw [proj_snoc_sent]; exact ackedStreamOffset_snoc_quiet a (proj tr) x hq
-    rw [hlo, hao, (stream_calls_snoc_quiet a tr x m hq).2.2.1]
-
-omit hq in
-theorem lastReductionOffset_snoc_sent :
-    lastReductionOffset a (tr ++ [.sent x m]) = lastReductionOffset a tr := by
-  unfold lastReductionOffset; rw [prefixes_snoc, List.foldl_append]; rfl
+    rw [lastReductionOffset_snoc_quiet a tr x m hq, hao, (stream_calls_snoc_quiet a tr x m hq).2.2.1]
 
 omit hq in
 theorem urgentEndOffset_snoc_sent : urgentEndOffset (tr ++ [.sent x m]) = urgentEndOffset tr := by

@@ -99,16 +99,7 @@ theorem lastReductionOffset_append_noRed {M : Type} (a : Agreed) (tr : List (Ent
     intro h hq
     have h0 := ih h (fun x hx => hq x (List.mem_append_left _ hx))
     have he : NoRedEntry e := hq e (List.mem_append_right _ (List.mem_singleton_self e))
-    rw [← List.append_assoc]
-    unfold lastReductionOffset at h0 ⊢
-    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, h0]
-    simp only [List.foldl_cons, List.foldl_nil]
-    cases e with
-    | wire w => cases w <;> first | exact False.elim he | rfl
-    | timerExpired t => exact False.elim he
-    | lossDetected t y => exact False.elim he
-    | congestion t c => exact False.elim he
-    | _ => rfl
+    rw [← List.append_assoc, lro_snoc_other a _ e he, h0]
 
 /-- A step that keeps the state, the send sequence, the ECN reduction, the ISS
 choice and the first-segment handoff, that keeps a window above one SMSS on a

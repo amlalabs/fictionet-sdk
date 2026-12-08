@@ -262,7 +262,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
       TcpLayerTopTimersSendRfc.peerSyn_snoc_sent, TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, ?_,
       TcpLayerTopInv.reductionWindow_keep he10
-        ((TcpLayerTopInv.lro_snoc_sent _ _ _ _).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_quiet _ _ _ _ hqr).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans
           (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans

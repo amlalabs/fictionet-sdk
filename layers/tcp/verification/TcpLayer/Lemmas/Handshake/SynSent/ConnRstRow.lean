@@ -303,7 +303,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
           peerSyn_snoc_np hne]
         refine ⟨e1, e2, e3, e4, e5, e6, e7, fun htw i y m' hi hproc hece hmay hred c hc hcw hno => ?_,
           TcpLayerTopInv.reductionWindow_keep e10
-            ((TcpLayerTopInv.lro_snoc_sent _ _ _ _).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
+            ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_quiet _ _ _ _ hq).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
             ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hq).2.2.1.trans
               (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
             ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hq).trans

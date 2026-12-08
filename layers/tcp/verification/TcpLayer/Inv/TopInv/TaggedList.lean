@@ -25,6 +25,17 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+namespace TcpLayerTopRowReads
+
+/-- A handshake resend can record a reduction. A sent segment without SYN,ACK
+and an entry outside the timeout, loss and congestion paths keep the old offset. -/
+def NoRedEntry {M : Type} : Entry M → Prop
+  | .sent tx _ => tx.seg.isSynAck = false
+  | .wire (.cwndReduced _) | .timerExpired _ | .lossDetected _ _ | .congestion _ _ => False
+  | _ => True
+
+end TcpLayerTopRowReads
+
 namespace TcpLayerTopInv
 
 /-! # The 4-group relational invariant (`TcpTopInv` / `TcpTopRel`) for `layers/tcp`
@@ -422,9 +433,19 @@ theorem receiveState_next_append_nonrx (a : Agreed) (p Y : List TcpProtoSpec.Eve
       simp only [TcpProtoSpec.receiveStep]
       cases hs : TcpProtoSpec.receiveState a (p ++ Y) <;> simp_all
 
-theorem lro_snoc_sent {M : Type} (a : Agreed) (tr : List (Entry M)) (x : Tx) (m : SendMore) :
-    lastReductionOffset a (tr ++ [.sent x m]) = lastReductionOffset a tr := by
-  unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl
+theorem lro_snoc_other {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (h : TcpLayerTopRowReads.NoRedEntry e) :
+    lastReductionOffset a (tr ++ [e]) = lastReductionOffset a tr := by
+  cases e with
+  | sent tx more =>
+    change tx.seg.isSynAck = false at h
+    simp [lastReductionOffset_sent, repeatsOutstandingSynAck, h]
+  | wire ev =>
+    unfold lastReductionOffset
+    rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+    cases ev <;> first | exact False.elim h | rfl
+  | timerExpired _ | lossDetected _ _ | congestion _ _ => exact False.elim h
+  | _ => unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl
 
 theorem lro_snoc_user {M : Type} (a : Agreed) (tr : List (Entry M)) (t : Nat) (c : UserCall) :
     lastReductionOffset a (tr ++ [.user t c]) = lastReductionOffset a tr := by

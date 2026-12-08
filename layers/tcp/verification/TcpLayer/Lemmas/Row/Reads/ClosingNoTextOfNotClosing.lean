@@ -314,15 +314,6 @@ theorem tickAck_mono {row row1 : conn.Conn Bf Rn} {now at' origAck : U64} {a' or
   · rw [hack_s.1, horigOwed]
     exact h
 
-/-- Entries that record no reduction for `lastReductionOffset` (RFC 3168
-section 6.1.2): no `cwndReduced`, timeout, loss or congestion record. -/
-def NoRedEntry {M : Type} : Entry M → Prop
-  | .wire (.cwndReduced _) => False
-  | .timerExpired _ => False
-  | .lossDetected _ _ => False
-  | .congestion _ _ => False
-  | _ => True
-
 theorem noRed_nil {M : Type} : ∀ x ∈ ([] : List (Entry M)), NoRedEntry x :=
   fun _ h => absurd h (List.not_mem_nil)
 

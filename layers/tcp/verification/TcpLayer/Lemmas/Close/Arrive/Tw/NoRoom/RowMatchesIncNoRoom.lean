@@ -300,7 +300,7 @@ theorem rowMatchesInc_noRoom
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,
       TcpLayerTopInv.reductionWindow_keep he10
-        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent _ _ _ _).trans
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_quiet _ _ _ _ hqr).trans
           (TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans
           (TcpLayerTopCloseArriveTwRfc.sentNew_snoc_received _ _ _ _))
