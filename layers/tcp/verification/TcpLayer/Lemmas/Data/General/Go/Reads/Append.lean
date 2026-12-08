@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 
 /-! # A live record's last log, extended by several events (`TcpLayerTopDataGeneralGoReadsAppend`)
 
@@ -27,7 +28,10 @@ before, between and after them.
 
 `hostReads_append_live`: appending such events `xs` to `c` keeps the host
 reading (`HostReads`), given what the connection's own rules say of the
-whole extended log (`Inc.Ok`, `IncReopens`), that each event fits `c.pair`
+whole extended log (`Inc.Ok` with the host's observations after the events,
+`IncReopens`), that every earlier hand-off close has its recipient
+(`HandOffsComplete`), that a changed ISS of a hand-off recipient clears the
+donor's floor (`HandoffIssChange`), that each event fits `c.pair`
 (`TagOk`), opens nothing, is at a time `t` no earlier than the log, that the
 first meets the host's arrival rules at the log before it (`EvOk`) and the
 others meet them anywhere. Only the extended log as a whole has to meet the
@@ -148,7 +152,8 @@ theorem stateOf_live {cs : List (Inc Message)} {k : Nat} (aw : Option (Awaits Ad
 of `L` and fitting `c.pair`, to `c`, keeps the host reading when the log is
 live after each of them (`hlive`), the first meets the host's arrival rules
 after `L` (`hev0`) and the others meet them after anything (`hevs`), and the
-extended log meets the connection's rules (`hok`, `hre`). -/
+extended log meets the connection's rules with the host's observations after
+the events (`hok`, `hre`). No event is a hand-off close: the log stays live. -/
 theorem hostReads_append_live {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
@@ -165,15 +170,24 @@ theorem hostReads_append_live {Secret : Type}
     (hlive : ∀ j ≤ xs.length,
       ended (proj (entries (c.log ++ (xs.map Tagged.ev).take j))) = false ∧
       phase c.agreed (proj (entries (c.log ++ (xs.map Tagged.ev).take j))) ≠ .start)
-    (hok : (extendOwn c (xs.map Tagged.ev)).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (issChange : HandoffIssChange L cs nm c (extendOwn c (xs.map Tagged.ev)))
+    (hok : (extendOwn c (xs.map Tagged.ev)).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer (L ++ xs.map (HostEv.conn nm))
+        (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) nm
+        (extendOwn c (xs.map Tagged.ev)))
+      (hostHandedOff (L ++ xs.map (HostEv.conn nm))
+        (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) nm
+        (extendOwn c (xs.map Tagged.ev))))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) := by
   have hupd : Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)]) =
       fun n => if n = nm then pre ++ [extendOwn c (xs.map Tagged.ev)] else cs n := by
     funext n; simp [Function.update_apply]
-  rw [hupd]
+  rw [hupd] at hok ⊢
   generalize hcs'_def : (fun n => if n = nm then pre ++ [extendOwn c (xs.map Tagged.ev)] else cs n) = cs'
+    at hok ⊢
   set c' := extendOwn c (xs.map Tagged.ev) with hc'
   obtain ⟨hrec, hrules⟩ := hR
   have hcs'nm : cs' nm = pre ++ [c'] := by rw [← hcs'_def]; simp
@@ -264,6 +278,44 @@ theorem hostReads_append_live {Secret : Type}
         proj (entries ((c.carried ++ c.own) ++ xs.map Tagged.ev))
       rw [List.append_assoc]
     rw [hp]; exact h
+  -- no appended event is a hand-off close: the log is live after each of them
+  have ordinary : ∀ n y u, HostEv.conn n y ∈ xs.map (HostEv.conn nm) →
+      y.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n y u member closes
+    obtain ⟨x, hx, same⟩ := List.mem_map.mp member
+    rw [← (HostEv.conn.inj same).2] at closes
+    obtain ⟨before, after, shape⟩ := List.append_of_mem hx
+    have split : (before ++ x :: after).map Tagged.ev =
+        (before.map Tagged.ev ++ [x.ev]) ++ after.map Tagged.ev := by simp
+    have live := (hlive (before.length + 1) (by
+      rw [shape, List.length_append, List.length_cons]; omega)).1
+    have taken : ((before.map Tagged.ev ++ [x.ev]) ++ after.map Tagged.ev).take (before.length + 1) =
+        before.map Tagged.ev ++ [x.ev] := List.take_left' (by simp)
+    rw [shape, split, taken, closes, ← List.append_assoc,
+      TcpLayerTopRecoverable.entries_append, Uniq.proj_append,
+      show proj (entries [Ev.entry (Entry.wire (Event.closed u CloseCause.handOff))]) =
+        ([.closed u .handOff] : List Event) from rfl,
+      TcpLayerTopHandshakeReclaim.ended_snoc_closed] at live
+    cases live
+  have handoffs := handOffsOk_append_extend_own hrules.handOffsOk complete ordinary
+    hcs hcs'nm hcs'ne hlen (by simp [c', extendOwn]) hcurr hrecAt issChange
+  have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
+      y.ev = .entry (.wire (.closed u .handOff)) →
+      (current (cs' n) (subLog n (L.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
+      (current (cs n) (subLog n (L.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) :=
+    fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (hcurr i n)
+  have prefixFrame : ∀ i < L.length, ∀ n ∈ names (L.take i),
+      (recordAt cs' (L.take i) n).listening = (recordAt cs (L.take i) n).listening ∧
+      tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
+    fun i _ n _ => ⟨congrArg (·.listening) (hrecAt i n), htsAt i n⟩
+  have nextOk := recReads_extendLast_preserve_init (suf := xs.map (HostEv.conn nm)) hcs hcs'nm
+    (by rwa [hcs]) (by rwa [hcs]) hok
+    (fun i n y u _ old closed _ _ =>
+      TcpLayerTopFrameToListen.handOffRecipient_in_prefix complete ordinary i n y u old closed)
+    donorFrame prefixFrame
+  rw [hcs'nm] at nextOk
   refine ⟨?_, ?_⟩
   · -- 1. RecReads for every record
     intro n hn
@@ -326,21 +378,19 @@ theorem hostReads_append_live {Secret : Type}
           refine ⟨c', ?_, htag y hy_mem⟩
           exact incAt_new_extendOwn pre c (xs.map Tagged.ev) k (by omega)
             (by simp only [List.length_map]; omega)
-      · intro d hd
-        rcases List.mem_append.mp hd with hd | hd
-        · exact hR9 d (List.mem_append_left _ hd)
-        · simp only [List.mem_singleton] at hd; subst hd; exact hok
+      · exact nextOk
     · have hnL : n ∈ names L := by
         rcases hn with hn | hn
         · exact hn
         · obtain ⟨_, _, hEq⟩ := List.mem_map.mp hn; exact absurd hEq.symm hnn
-      rw [subLog_append, subLog_map_conn, hcs'ne n hnn]
-      have hne' : nm ≠ n := Ne.symm hnn
-      simp only [hne', ↓reduceIte, List.append_nil]
-      exact hrec n hnL
+      have keepLog : subLog n (L ++ xs.map (HostEv.conn nm)) = subLog n L := by
+        rw [subLog_append, subLog_map_conn]
+        simp [Ne.symm hnn]
+      exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog (hcs'ne n hnn)
+        donorFrame prefixFrame
   · -- 2. HostRules
-    obtain ⟨hev, hopen, huniq, hact, htoListen, htime⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+    obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs⟩
     · -- EvOk
       intro i e he
       by_cases hi : i < L.length

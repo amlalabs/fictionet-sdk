@@ -263,10 +263,12 @@ theorem tcpTopRel_snoc_hostRefused_with
       (toHostLog (l ++ [ev])) cs := by
     rw [hto_eq]; exact hreads
   have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
-    refine hrows.keep (gen := hhost_gen) (fun i g hnm => by
+    refine hrows.keep_of_host_append (suffix := []) (gen := hhost_gen) (fun n hnm => by
       rw [hto_eq] at hnm
       exact hnm)
       ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      (fun i row' inc hact => ⟨row', (hact_iff i row' inc).mp hact, rfl, rfl⟩)
+      (by rw [hto_eq, List.append_nil]) (fun _ _ _ gone => nomatch gone)
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i row' hs'
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, _, rfl⟩
