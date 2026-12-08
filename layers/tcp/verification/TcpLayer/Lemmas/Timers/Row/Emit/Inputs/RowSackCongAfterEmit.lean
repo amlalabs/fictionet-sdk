@@ -466,24 +466,6 @@ theorem sentCore_four_not_tw {B E : Type} {row row' : conn.Conn B E}
   · intro htw; change row.incarnation.state = .TimeWait at htw; rw [e1] at htw; cases htw
   · intro htw; change row.incarnation.state = .TimeWait at htw; rw [e1] at htw; cases htw
 
-/-- A sent row retaining its handoff marker in SYN-RECEIVED was already
-in SYN-RECEIVED with the marker set, and keeps its clock. -/
-theorem reopenKept_of_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
-    (hcore : SentCorePreserved row row')
-    (hreop_sr : row'.state = .SynReceived →
-      row'.reopen.from_tw = true →
-      row.reopen.from_tw = true) :
-    row'.state = .SynReceived → row'.reopen.from_tw = true →
-      row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row.now.val ≤ row'.now.val := by
-  intro hsr' hftw'
-  have hftw := hreop_sr hsr' hftw'
-  rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
-  · exact ⟨by change row.incarnation.state = .SynReceived; rw [← e]; exact hsr',
-      hftw, by rw [hcore.now_eq]⟩
-  · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
-  · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
-  · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
-
 /-- Unconditional preservation of `RowPathCong` across `Layer.emit` whenever `path_mss`
 and `congestion.mss` are unchanged (as holds on every `output.Conn.sent` path). -/
 theorem rowPathCong_after_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
@@ -555,7 +537,6 @@ end FrameAndRecords
 #print axioms reopenOkUntimed_snoc_sent_opened
 #print axioms emitCallsEvs_nonOpenOf
 #print axioms sentCore_four_not_tw
-#print axioms reopenKept_of_emit
 #print axioms rowPathCong_after_emit
 #print axioms rowSackCong_after_emit
 end TcpLayerTopTimersRowEmitInputs

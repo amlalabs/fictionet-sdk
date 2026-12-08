@@ -90,30 +90,6 @@ theorem lastSend_snoc_sent {M : Type} (p : RtoProfile) (a : Agreed)
   unfold lastSend
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
-/-- **100% unconditional `ReopenKept`** across `output.Conn.sent`. -/
-theorem reopenKept_after_emit {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {lwB : PoolProofs.Lawful bR bM}
-    {row row' : conn.Conn B E} {b : output.Built} {now end1 : U64}
-    (hcore : SentCorePreserved row row')
-    (hpost : SentPost lwB row row' b now end1) :
-    ReopenKept row row' := by
-  apply reopenKept_of_emit hcore
-  intro hsr' hftw'
-  have hre := hpost.reopen_eq
-  have hst := hpost.state_eq
-  change row'.incarnation.state = .SynReceived at hsr'
-  by_cases hfb : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
-  · rw [hfb] at hst
-    simp only [↓reduceIte] at hst
-    rw [hsr'] at hst
-    cases h0 : row.incarnation.state <;> simp [h0] at hst
-  · have hff : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
-      Bool.eq_false_iff.mpr hfb
-    rw [hff] at hre
-    simp only [Bool.false_eq_true, ↓reduceIte] at hre
-    exact ⟨by rw [← hre]; exact hftw', congrArg conn.ReopenState.saved hre⟩
-
 /-- **100% unconditional `rto_sync` discharge** across `Layer.emit`. -/
 theorem rto_sync_after_emit {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -384,7 +360,6 @@ end TouchedFields
 
 #print axioms ackedStreamOffset_snoc_sent
 
-#print axioms reopenKept_after_emit
 
 #print axioms rto_sync_after_emit
 

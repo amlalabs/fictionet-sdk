@@ -88,8 +88,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Complete `TcpTopInvPlus` emission producer across `Layer.emit` on `Prepared.Row at_`:
-automatically discharges `RowPathCong`, `RowSackCong`, and `ReopenKept` via
-`sent_preserves_path_and_cmss`, `reopenKept_of_emit`, and the emitted row records. -/
+automatically discharges `RowPathCong`, `RowSackCong` via
+`sent_preserves_path_and_cmss`, and the emitted row records. -/
 theorem timer_row_emit_plus
     (res : RowEmitPlusResidual mem laws config key)
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -374,15 +374,10 @@ theorem timer_row_emit_plus
   have hDue'' : DueInv mem laws s'' cs' ((l ++ es) ++ evs) :=
     TcpLayerTopFrameHostDue.due_after hStep hRows hDue hC_due
   -- The emitted row carries the new recovery and read records.
-  obtain ⟨hpm_eq, hcm_eq, hreop_cases⟩ := sent_preserves_path_and_cmss
+  obtain ⟨hpm_eq, hcm_eq, _⟩ := sent_preserves_path_and_cmss
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row row' s'.built s'.clock (hRows.cold_mask_sound at_ row hslot) hsent
-  have hReopKept : ReopenKept row row' :=
-    TcpLayerTopTimersRowEmitInputs.reopenKept_of_emit hcore
-      (fun _ hftw' => hreop_cases.elim
-        (fun heq => ⟨by rw [← heq]; exact hftw', congrArg (·.saved) heq⟩)
-        (fun hfalse => by rw [hfalse] at hftw'; cases hftw'))
   have hRec'' : RecordsInv laws s'' cs' := by
     have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
       rw [hStep.cs_nm]; simp
@@ -397,7 +392,6 @@ theorem timer_row_emit_plus
           exact Nat.le_max_right _ _)
           (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row row' s'.built seg
             inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)⟩
-      hReopKept
       (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match hrm'
         (TcpLayerTopFrame.appendOwn_entries inc sfx) rfl rfl hcore.closing_state.1.mp
         hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)

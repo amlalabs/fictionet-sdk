@@ -550,7 +550,6 @@ theorem recordsInv_after_unsent {occ : Bool}
       RowRecovery after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hkept : ReopenKept row after)
     (hmax : row.send.max.val ≤ after.send.max.val)
     (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hfirst : after.resend = .First →
@@ -572,7 +571,6 @@ theorem recordsInv_after_unsent {occ : Bool}
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
   exact recordsInv_after H hold
     (rowRecords_unsentAfterSent after _ hrec_after nextBounds hto)
-    hkept
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)

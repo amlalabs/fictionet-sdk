@@ -203,12 +203,6 @@ theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat â
 
 /-! ### 5c. `CLOSING -> TIME-WAIT` on the ACK of our FIN (`TwEntered` / `close_go_procOut`) -/
 
-/-- `ReopenKept` holds automatically for `CLOSING -> TIME-WAIT` (`c'.state = .TimeWait`). -/
-theorem reopenKept_closing_to_timeWait {row c' : conn.Conn Bf Rn}
-    (htw : c'.state = .TimeWait) :
-    ReopenKept row c' :=
-  ReopenKept.of_not_synReceived (by rw [htw]; exact conn.State.noConfusion)
-
 /-- `RowPathCong` holds automatically for `CLOSING -> TIME-WAIT` (`RowPathCong.of_idle`). -/
 theorem rowPathCong_closing_to_timeWait {c' : conn.Conn Bf Rn} {inc' : Inc Msg}
     (htw : c'.state = .TimeWait) :
@@ -370,7 +364,7 @@ theorem lastRecords_closing_to_timeWait
     (htw : c'.state = .TimeWait)
     (hrecords : RowRecords lwE row inc â†’ RowRecords lwE c' inc') :
     LastRecords lwE c' (init ++ [inc']) :=
-  old.of_snoc (reopenKept_closing_to_timeWait htw) hrecords
+  old.of_snoc hrecords
     (OrphanDeadlineStep.of_state (by rw [htw]; exact conn.State.noConfusion))
 
 /-- `RecordsInv` preserved across a single-slot `CLOSING -> TIME-WAIT` step. -/
@@ -435,7 +429,6 @@ end TcpLayerTopRowsInvPlusClose
 #print axioms TcpLayerTopRowsInvPlusClose.recordsInv_tw_reopen
 #print axioms TcpLayerTopRowsInvPlusClose.lastRecords_lastAck_closed
 #print axioms TcpLayerTopRowsInvPlusClose.recordsInv_closing_due_closed
-#print axioms TcpLayerTopRowsInvPlusClose.reopenKept_closing_to_timeWait
 #print axioms TcpLayerTopRowsInvPlusClose.rowPathCong_closing_to_timeWait
 #print axioms TcpLayerTopRowsInvPlusClose.rowSackCong_closing_to_timeWait
 #print axioms TcpLayerTopRowsInvPlusClose.rowReads_closing_to_timeWait

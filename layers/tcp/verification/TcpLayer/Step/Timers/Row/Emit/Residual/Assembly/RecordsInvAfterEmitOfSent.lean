@@ -64,8 +64,7 @@ section ValidSentAndMinimalResidual
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
-`path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and
-`ReopenKept` (`reopenKept_after_emit`). -/
+`path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`. -/
 theorem recordsInv_after_emit_of_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -94,7 +93,7 @@ theorem recordsInv_after_emit_of_sent
   recordsInv_after_emit H matched hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
     hrec_new hrd_new
-    (reopenKept_after_emit hcore hpost) hfirst
+    hfirst
 
 end ValidSentAndMinimalResidual
 

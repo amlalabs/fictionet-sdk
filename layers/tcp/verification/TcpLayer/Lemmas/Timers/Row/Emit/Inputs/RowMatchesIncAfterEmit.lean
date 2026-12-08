@@ -122,7 +122,7 @@ and `TcpLayerTopTimersSendEndpoint.SentEndpointObl` across all emitted row segme
    * `emitBaseKeptObs` & `emit_obs_kept_base`: proves `Obs.Kept` unconditionally for
      `[.names, .awaits, .rxProc, .pfx, .pathRoom]` across `[.entry (.sent tx more)]`,
      feeding `TcpLayerTopFrame.rowMatchesInc_frame` directly (zero 61-field constructors).
-   * `rowPathCong_after_emit`, `rowSackCong_after_emit`, `reopenKept_of_emit`: preserve
+   * `rowPathCong_after_emit`, `rowSackCong_after_emit`: preserve
      `RowPathCong`, `RowSackCong`, and `ReopenKept` across `Layer.emit`.
 
 4. **Minimal `RowEmitResidual` & End-to-End Producers (`Section 4`):**

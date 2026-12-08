@@ -136,7 +136,7 @@ Lifts the Phase 3 close-arrival transitions onto the `RowRecords` / `LastRecords
      `LAST-ACK -> CLOSED` on the ACK of our FIN via `recordsInv_gone`.
    * `recordsInv_arrive_reset`, `arrive_reset_recordsStep`, `recordsInv_closing_due_closed`:
      `CLOSING` / `LAST-ACK` reset or due-tick close -> `CLOSED` via `recordsInv_gone`.
-   * `reopenKept_closing_to_timeWait`, `rowPathCong_closing_to_timeWait`,
+   * `rowPathCong_closing_to_timeWait`,
      `rowSackCong_closing_to_timeWait`, `rowReads_closing_to_timeWait`,
      `lastRecords_closing_to_timeWait`, `recordsInv_closing_to_timeWait`: carries `RowRecords`,
      `LastRecords` and `RecordsInv` across `CLOSING -> TIME-WAIT` (`TwEntered`) on the ACK of
