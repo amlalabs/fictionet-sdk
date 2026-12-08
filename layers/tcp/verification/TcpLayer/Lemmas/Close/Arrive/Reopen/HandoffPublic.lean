@@ -139,7 +139,7 @@ theorem handoff_final_witness
   have timeAfter : (tcpHostForm config.receive_bytes key).latest lf = rx.t := by
     rw [← clockFinal.clock_eq, run.host_frame]
     exact atTime
-  have unmatched := before.kept.allowed.2.2.2.2.1
+  obtain ⟨_, _, _, _, unmatched, _⟩ := before.kept.allowed
   have onTime' := handoff_onTime run before.clock_inv reads rows donorActive.slot listenerSlot
     priorDonor.pair rx more donorActive.in_names listenerNamed donorRecord listenerRecord
     donorActive.matched.not_ended openedProto timeBefore.le unmatched frame donorAfter listenerAfter

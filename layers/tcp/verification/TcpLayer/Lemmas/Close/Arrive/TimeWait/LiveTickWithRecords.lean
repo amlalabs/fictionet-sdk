@@ -94,10 +94,14 @@ theorem live_timeWait_tick_with_records
   have startSlotInv := TcpLayerTopTimersTickSlot.slotInv_of_invs
     startRel.clock_inv startRel.host_queue startRows startNb startDue startSlot
   have notKaAbort : ¬ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff := by
-    obtain ⟨e1, _, e3, e4, -⟩ := startSlotInv.idle_deadlines_exact
+    obtain ⟨idleMin, _, idleOffFar, idleOnDeadlines, _⟩ := startSlotInv.idle_deadlines_exact
+    have inactive (idleOff : row.idle = .Off) :
+        row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR := by
+      obtain ⟨keepAlive, userTimeout, _⟩ := idleOffFar idleOff
+      exact ⟨keepAlive, userTimeout⟩
     exact TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
       (fun h => by rcases h with h | h | h <;> exact conn.State.noConfusion (state.symm.trans h))
-      ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
+      ⟨idleMin, inactive, idleOnDeadlines⟩
   have calm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if eff > row.now then eff else row.now } eff := by
     refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, notKaAbort, ?_⟩,

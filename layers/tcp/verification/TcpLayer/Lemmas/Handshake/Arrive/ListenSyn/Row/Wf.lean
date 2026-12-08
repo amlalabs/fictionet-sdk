@@ -101,53 +101,43 @@ private theorem idle_off_of_settings (ka ut : U64) :
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
-    (hrows : RowsInv mem laws config key s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hslot : SlotSome mem s at_ row)
-    (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := eff } mss ws sack_perm sg ends eff = ok row') :
-    ColdMaskSound row' ∧
-    row'.state = .SynReceived ∧
-    row'.generation = row.generation ∧
-    row'.reset = .None ∧
-    row'.reports = row.reports ∧
-    row'.reports.close = .None ∧
-    row'.owes = true ∧
-    (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-    row'.retrans.negative_advice_owed = false ∧
-    tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val ∧
-    row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
-      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0) ∧
-    RingWf (bufLaw laws) row'.recv_buffer ∧
-    RingWf (bufLaw laws) row'.send_buffer ∧
-    config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
-    config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
-    config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
-    TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
-    TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
+/-- Row, storage and timing facts installed by the ordinary listener SYN receipt. -/
+structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (config : memory.Config)
+    (row row' : conn.Conn Bf Rn) (ends : conn.Ends) (clock : U64) : Prop where
+  coldMask : ColdMaskSound row'
+  state : row'.state = .SynReceived
+  generation : row'.generation = row.generation
+  reset : row'.reset = .None
+  reports : row'.reports = row.reports
+  closeReport : row'.reports.close = .None
+  owes : row'.owes = true
+  notDeferred : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+  noAdvice : row'.retrans.negative_advice_owed = false
+  receiveStorageShift : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
+      tcpShiftFor config.receive_bytes.val
+  sendWithinBuffer : row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
+      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
+  recvRing : RingWf (bufLaw laws) row'.recv_buffer
+  sendRing : RingWf (bufLaw laws) row'.send_buffer
+  receiveCapacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
+  sendCapacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
+  earlyCapacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
+  sackedCapacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
+  sackBoard : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
+  earlyRuns : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
       (min row'.recv.edge.val
         (row'.recv.next.val +
-          (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))) ∧
-    row'.ack_delay_ms.val ≤ 200 ∧
-    row'.challenge.count.val ≤ row'.settings.challenge_limit.val ∧
-    (row'.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4)) ∧
-    (row'.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)) ∧
-    (row'.idle = conn.Idle.Off ↔
-      (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR)) ∧
-    (seq.CYCLE.val ≤ row'.send.iss.val ∧
+          (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val)))
+  ackDelay : row'.ack_delay_ms.val ≤ 200
+  challengeBound : row'.challenge.count.val ≤ row'.settings.challenge_limit.val
+  keepAliveBound : (row'.keep_alive_ms = seq.FAR ∨
+      (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4))
+  userTimeoutBound : (row'.user_timeout_ms = seq.FAR ∨
+      (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4))
+  idlePolicy : (row'.idle = conn.Idle.Off ↔
+      (row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR))
+  liveBounds : (seq.CYCLE.val ≤ row'.send.iss.val ∧
       row'.send.iss.val ≤ row'.send.una.val ∧
       row'.send.una.val ≤ row'.send.next.val ∧
       row'.send.next.val ≤ row'.send.max.val ∧
@@ -177,14 +167,34 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
         (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
       row'.recv.edge.val - row'.recv.next.val ≤
         ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
-      (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val)) ∧
-    AcceptedSynTimers row' ∧
-    row'.retrans.r2_syn_ms = 180000#u64 ∧
-    row'.agreed.receive_shift.val =
+      (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val))
+  timers : AcceptedSynTimers row'
+  synR2 : row'.retrans.r2_syn_ms = 180000#u64
+  receiveShift : row'.agreed.receive_shift.val =
       (match row'.agreed.scaling with
       | .On => tcpShiftFor config.receive_bytes.val
-      | .Off => 0) := by
-  obtain ⟨r1, hacc1, h1_st, h1_gen, -, -, h1_now, h1_owes, -, h1_tx, -, -, h1_rst, h1_rep,
+      | .Off => 0)
+  ends_eq : row'.ends = ends
+  now_eq : row'.now = clock
+  una_iss : row'.send.una = row'.send.iss
+  receiveWindow : row'.recv.edge.val - row'.recv.next.val ≤ 1073741824
+
+theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l)
+    (hslot : SlotSome mem s at_ row)
+    (hlis : row.state = .Listen)
+    (hacc : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } mss ws sack_perm sg ends eff = ok row') :
+    AcceptedSynRowFacts laws config row row' ends eff := by
+  obtain ⟨r1, hacc1, h1_st, h1_gen, h1_ends, -, h1_now, h1_owes, -, h1_tx, -, -, h1_rst, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, h1_sbs, h1_sbst, h1_sbl,
       h1_irs, h1_rnxt, h1_red, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, -, h1_sr, h1_sl, h1_ss, h1_rs,
       h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
@@ -267,7 +277,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       hkad, hutd,
       hrtt_min (hrows.next_rtt_default at_ row hslot),
       hrcfg_eq (hrows.next_rtt_default at_ row hslot),
-      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_⟩
+      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_, h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff⟩
   · rw [synR2Eq]
     exact hrows.retrans_limits_wf at_ row hslot
   · rw [receivedShift, h1_rbs]
@@ -299,38 +309,6 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
-  have hcms' := rowFacts.1
-  have hr'_st := rowFacts.2.1
-  have hr'_gen := rowFacts.2.2.1
-  have hr'_rst := rowFacts.2.2.2.1
-  have hr'_rep_cl := rowFacts.2.2.2.2.2.1
-  have bufferFacts := rowFacts.2.2.2.2.2.2.2.2.2
-  have hr'_rxsh := bufferFacts.1
-  have hr'_smax := bufferFacts.2.1
-  have hring_r' := bufferFacts.2.2.1
-  have hring_s' := bufferFacts.2.2.2.1
-  have hrb_len' := bufferFacts.2.2.2.2.1
-  have hsb_len' := bufferFacts.2.2.2.2.2.1
-  have her_len' := bufferFacts.2.2.2.2.2.2.1
-  have hsk_len' := bufferFacts.2.2.2.2.2.2.2.1
-  have hsk_inv' := bufferFacts.2.2.2.2.2.2.2.2.1
-  have her_inv' := bufferFacts.2.2.2.2.2.2.2.2.2.1
-  have timerFacts := bufferFacts.2.2.2.2.2.2.2.2.2.2
-  have had' := timerFacts.1
-  have hch' := timerFacts.2.1
-  have hka_b' := timerFacts.2.2.1
-  have hut_b' := timerFacts.2.2.2.1
-  have hidle_iff' := timerFacts.2.2.2.2.1
-  have hft_wf' := timerFacts.2.2.2.2.2.1
-  have retransLimits := timerFacts.2.2.2.2.2.2.2.1
-  have receiveShift := timerFacts.2.2.2.2.2.2.2.2
-  obtain ⟨actual, accepted, _, _, hr'_ends, _, _, _⟩ :=
-    accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) { row with now := eff } decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted sg ends eff
-  have same := ok_inj (accepted.symm.trans hacc)
-  subst actual
   obtain ⟨_, _, _, _, hgen_pos⟩ := (hrows.slot_wf at_ row hslot).listener hlis
   have offsetValue : ts_off.val = (tcpTsOffset key
       (match ends.network with
@@ -354,78 +332,65 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
           (by
             row_rest
             case coldMaskSound =>
-              exact hcms'
+              exact rowFacts.coldMask
             case liveNoReset =>
               exact fun hne => by
-                exact hr'_rst
+                exact rowFacts.reset
             case liveNoCloseReport =>
               exact fun hne => by
-                exact hr'_rep_cl
+                exact rowFacts.closeReport
             case estFinNone =>
               exact fun established => by
-                rw [hr'_st] at established; cases established
+                rw [rowFacts.state] at established; cases established
             case estRecvFin =>
               exact fun established => by
-                rw [hr'_st] at established; cases established
+                rw [rowFacts.state] at established; cases established
             case rxShiftEq =>
-              exact hr'_rxsh
+              exact rowFacts.receiveStorageShift
             case retransLimitsWf =>
-              exact retransLimits
+              exact rowFacts.synR2
             case synUnaIssSync =>
               exact fun hft => by
-                have seated : finalRow.send.una = finalRow.send.iss := by
-                  obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, iss, una, -⟩ :=
-                    accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                      mem.coreconvertAsRefSelf_RunsSliceRunInst
-                      mem.coreconvertAsMutSelf_RunsSliceRunInst
-                      (bufLaw laws) { row with now := eff } decoded.options.mss
-                      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
-                  rw [hacc] at accepted
-                  have same : row' = actual := ok_inj accepted
-                  change row'.send.una = row'.send.iss
-                  rw [same]
-                  exact una.trans iss.symm
-                exact ⟨fun _ => seated, fun _ => Or.inr (Or.inl hr'_st)⟩
+                exact ⟨fun _ => rowFacts.una_iss, fun _ => Or.inr (Or.inl rowFacts.state)⟩
             case tsOffsetSync =>
               exact fun hft hmay => by
                 have hon : row'.incarnation.agreed.stamps = .On := hmay.stamps (by
                   show row'.incarnation.state ≠ .SynSent
-                  rw [show row'.incarnation.state = .SynReceived from hr'_st]; nofun)
+                  rw [show row'.incarnation.state = .SynReceived from rowFacts.state]; nofun)
                 have hoffer := TcpLayerTopHandshakeConnOps.accept_syn_offer_of_stamps _ _ _ _ (bufLaw laws) hlis hacc hon
                 dsimp only [finalRow]
-                rw [hr'_ends, show TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off = ts_off by
+                rw [rowFacts.ends_eq, show TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off = ts_off by
                   simp [TcpLayerTopHandshakeConnSpecs.listenOffset, hoffer]]
                 exact offsetValue
             case receiveShiftSync =>
               exact fun hft => by
                 dsimp only [finalRow]
-                rw [hr'_st]
+                rw [rowFacts.state]
                 cases scaling : row'.agreed.scaling <;>
-                  simpa only [scaling] using receiveShift
+                  simpa only [scaling] using rowFacts.receiveShift
             case preSyncClean =>
-              refine ⟨?_, ?_, ?_⟩ <;> intro h <;> rw [hr'_st] at h <;> cases h
+              refine ⟨?_, ?_, ?_⟩ <;> intro h <;> rw [rowFacts.state] at h <;> cases h
             case sendMaxLeBuf =>
               exact fun hft => by
-                exact hr'_smax)
-  · have noClosed : finalRow.state ≠ .Closed := fun closed => by rw [hr'_st] at closed; cases closed
-    have noListen : finalRow.state ≠ .Listen := fun listen => by rw [hr'_st] at listen; cases listen
+                exact rowFacts.sendWithinBuffer)
+  · have noClosed : finalRow.state ≠ .Closed := fun closed => by rw [rowFacts.state] at closed; cases closed
+    have noListen : finalRow.state ≠ .Listen := fun listen => by rw [rowFacts.state] at listen; cases listen
     have hr'_set : row'.settings = row.settings :=
       (accept_syn_with_estimator_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted sg ends eff hlis hacc).2.2.1
-    refine ⟨hring_r', hring_s', hrb_len', hsb_len', her_len', hsk_len', hsk_inv', her_inv',
-      had', hch', hka_b', hut_b',
+    refine ⟨rowFacts.recvRing, rowFacts.sendRing, rowFacts.receiveCapacity, rowFacts.sendCapacity, rowFacts.earlyCapacity, rowFacts.sackedCapacity, rowFacts.sackBoard, rowFacts.earlyRuns,
+      rowFacts.ackDelay, rowFacts.challengeBound, rowFacts.keepAliveBound, rowFacts.userTimeoutBound,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_probes_ok,
-      hidle_iff',
+      rowFacts.idlePolicy,
       fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_⟩
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-        a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := hft_wf'
+        a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := rowFacts.liveBounds
     exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
       a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-      inc', latest, matchedFinalRow, by rw [hr'_gen]; exact hgen_pos⟩
+      inc', latest, matchedFinalRow, by rw [rowFacts.generation]; exact hgen_pos⟩
 
 end TcpLayerTopHandshakeArriveListenSyn
