@@ -227,7 +227,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       rowMatchesInc_of_toHostLog_eq hthl hrm0⟩
   have hrows' : RowsInv mem laws config key s_fl cs (l ++ [ev_fl]) := by
     refine
-        (hrows.keep (gen := hgen_fl) (fun j g hmem => by
+        (hrows.keep_of_host_append (suffix := []) (gen := hgen_fl) (fun n hmem => by
             rw [hthl] at hmem
             exact hmem)
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_fl.trans h1, h2⟩
@@ -305,7 +305,9 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             · rcases (hslot_cases i2 r2).mp hs2 with ⟨rfl, rfl⟩ | ⟨-, hs2⟩
               · exact False.elim hft2
               · exact hrows.unique_tcb i1 i2 r1 r2 hne hs1 hs2 hft1 hft2
-          reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 })
+          reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 }
+        (fun j rj c0 ha => ⟨rj, (hact_cases j rj c0 ha).2, rfl, rfl⟩)
+        (by rw [hthl, List.append_nil]) (fun _ _ _ gone => nomatch gone))
   have hRel' : TcpTopRel mem laws config key s_fl (l ++ [ev_fl]) h := by
     refine
       { kept := hKept'
