@@ -47,8 +47,8 @@ theorem live_timeWait_tick_with_records
     let form := tcpHostForm config.receive_bytes key
     let t := form.clock l now
     let events := [CallsEv.clockTick t]
-    let final : Tcp M Bf Rn Rw Ow := { s with clock := TcpLayerStepClock.effNow s now,
-      rows := back (some ticked) }
+    let final : Tcp M Bf Rn Rw Ow :=
+      { s with clock := TcpLayerStepClock.effNow s now, rows := back (some ticked) }
     TcpTopRel mem laws config key final (l ++ events) (h ++ xs) ∧
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs ∧
     RowsInv mem laws config key final cs (l ++ events) ∧

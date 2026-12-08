@@ -120,7 +120,6 @@ theorem listen_initial_syn_of_accept {B E : Type}
   rw [(listen_spec iR iM eR eM row key decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted seg ends now).2.2.1 _ off noRst noAck syn noFin, run, bind_ok]
   simp only [nonzero, ↓reduceIte]
-  rfl
 
 variable {M Bf Rn Rw Ow : Type}
 
