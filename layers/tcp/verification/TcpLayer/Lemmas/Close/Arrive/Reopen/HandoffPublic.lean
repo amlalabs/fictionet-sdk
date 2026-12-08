@@ -135,7 +135,8 @@ theorem handoff_final_witness
   have wirePair : priorDonor.pair = endsToPair accepted.ends := by
     rw [endpoints]
     exact (donorActive.matched.pair_eq four).symm
-  obtain ⟨quiet, _, entriesOk, _⟩ := clean
+  have cleanRead := clean
+  obtain ⟨quiet, _, entriesOk, _⟩ := cleanRead
   have openedProto : opened.proto = [.received rx] :=
     TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting priorDonor.pair agreed rx more quiet
   have openedEntries : entries opened.log = entries waiting.log ++ [.received rx more] := by
