@@ -668,15 +668,15 @@ theorem sent_walk_prefix_karn {B E : Type}
           self5.incarnation.recv = c.incarnation.recv) := by
       cases hack_run with
       | no_ack hack_0 =>
-        exact ⟨by cases self4; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_0], fun hne => absurd hack_0 hne,
+        exact ⟨by cases self4; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_0, next1, max1], fun hne => absurd hack_0 hne,
           fun _ => ⟨by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq],
             by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩⟩
       | ack_syn hack_ne hsyn hc_ack =>
         have hf := offered_syn_fields iR iM eR eM _ self5 _ hc_ack
-        refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
+        refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn, next1, max1, TcpEffect.sentSynAckFields], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
       | ack hack_ne hsyn hc_ack =>
         have hf := offered_fields iR iM eR eM _ self5 _ hc_ack
-        refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
+        refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn, next1, max1, TcpEffect.sentSynAckFields], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
     obtain ⟨hs5_eq, hs5_ack_t, hs5_ack_f⟩ := hs5_facts
     -- Step 6-8: bridge `SentRetransRun`, `SentSynFinColdRun`, `SentTailRun` to `sentTupStep` and `sentAfterTuple`.
     set tup := sentTupOfConn self6 tc2
