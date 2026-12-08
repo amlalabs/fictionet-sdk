@@ -167,7 +167,7 @@ theorem pull_of_same_hostLog
         hRel''.no_wire_close, hRel''.no_rtt_cleared, hRel''.open_first⟩
       · rw [hsame]; exact hR
       · refine
-          (hRows.keep (fun j g hnm => by
+          (hRows.keep_of_host_append (suffix := []) (fun j hnm => by
               rw [hsame] at hnm
               exact hnm)
           { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩
@@ -211,7 +211,12 @@ theorem pull_of_same_hostLog
             reopen_saved_sync := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · exact hRows.reopen_saved_sync j r0 inc ha0
-              · exact hRows.reopen_saved_sync j r' inc ha0 })
+              · exact hRows.reopen_saved_sync j r' inc ha0 }
+          (fun j r' inc ha => by
+            rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+            · exact ⟨r0, ha0, rfl, rfl⟩
+            · exact ⟨r', ha0, rfl, rfl⟩)
+          (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
       · exact
           { rto_floor := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩

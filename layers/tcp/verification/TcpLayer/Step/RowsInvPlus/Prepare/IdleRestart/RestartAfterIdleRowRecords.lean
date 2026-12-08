@@ -336,7 +336,6 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       have hss : restarted.send = row.send := by rw [hrest_eq]
       rw [hproto_eq]
       refine ⟨fun ha => by rw [hss]; exact h0.1 ha, fun hl => ?_⟩
-      rw [hss] at hl
       rw [hm]
       exact Nat.le_trans hc (h0.2 hl)
     case fw1_syn_cong =>
@@ -358,7 +357,6 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       refine ⟨⟨by rw [hm, hagr]; exact h0.mss_eq, by rw [hrc]; exact h0.not_fast,
         by rw [hsc]; exact h0.prev_loss_zero, by rw [hm]; exact Nat.le_trans hc h0.iw_cap⟩,
         fun hl => ?_⟩
-      rw [hss] at hl
       rw [hm]
       exact Nat.le_trans hc (hl0 hl)
     case fast_una_le =>
