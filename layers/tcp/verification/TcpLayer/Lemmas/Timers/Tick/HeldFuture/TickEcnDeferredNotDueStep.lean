@@ -463,8 +463,7 @@ theorem rowRecords_of_held_future
     (hheld : row.ecn.timer_hold = true)
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) ∧
-      ReopenKept row row1 := by
+    RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) := by
   let release : Entry Msg := .ecnHoldReleased now.val
   let inc' := Inc.appendOwn inc [Ev.entry release]
   have logEq : entries inc'.log = entries inc.log ++ [release] := by
@@ -734,7 +733,7 @@ theorem rowRecords_of_held_future
       (fun o => TcpLayerTopRowReads.issGuard_of_clear o hstate (by rw [hsend]) (by rw [hsend])
         hhold_false hcong (by rw [hsend]) (by rw [hsend]) hred)
       (congrArg (·.early_fin) hrecvCold) (congrArg (·.fin) hrecv)
-  exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
+  exact hrec'
 
 end HeldFutureSlotAndRecords
 

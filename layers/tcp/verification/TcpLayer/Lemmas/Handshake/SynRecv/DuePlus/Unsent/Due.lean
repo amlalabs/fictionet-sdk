@@ -213,7 +213,7 @@ theorem synRecv_unsent_due_tick_plus
           rw [lastOld]; simp
         obtain ⟨_, _, _, hmInc⟩ :=
           TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot hft hlastInc
-        obtain ⟨hnewRec, hreopKept, nextState⟩ := rowRecords_synRecv_ecn_release hinv hmInc
+        obtain ⟨hnewRec, nextState⟩ := rowRecords_synRecv_ecn_release hinv hmInc
           ((hRec slot row hslot).last inc hlastInc) hsr hmaxIss hecnBr hhf hrun0
         have hrec' : RecordsInv laws after cs' := by
           refine recordsInv_of_tickFrame hRec frame hslot slot1 off ?_
@@ -223,7 +223,7 @@ theorem synRecv_unsent_due_tick_plus
           rcases cases with ⟨htw, _⟩ | ⟨_, lastNew⟩
           · exact absurd htw (by rw [hsr]; exact conn.State.noConfusion)
           · rw [lastNew]
-            exact old.of_snoc hreopKept (fun _ => hnewRec)
+            exact old.of_snoc (fun _ => hnewRec)
               (.of_state (fun waiting => conn.State.noConfusion (nextState.symm.trans waiting)))
         have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,

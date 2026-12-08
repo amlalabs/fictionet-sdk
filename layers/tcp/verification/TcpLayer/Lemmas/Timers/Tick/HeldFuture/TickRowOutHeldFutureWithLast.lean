@@ -421,12 +421,12 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     rw [oldLast] at lastRec
     rw [hid1, newLast]
     exact lastRec.of_snoc
-      (fun old => (rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
+      (fun old => rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
         (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by
           have hlt := held.1.retransmit_due.2
           rw [hfar] at hlt
-          exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw).1)
+          exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw)
       (by
         intro old released waiting
         obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk_row

@@ -547,7 +547,7 @@ theorem synRecv_due_tick_plus_branch
             (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
           obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
           exact ⟨openCall, time⟩
-        obtain ⟨hnewRec, hreopenKept⟩ :=
+        have hnewRec :=
           rowRecords_synRecv_rto_backoff hinv matched holdRec hsr hsent hbranch hrun0
             hretry containsAfter
         have hrec_nm : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
@@ -555,7 +555,7 @@ theorem synRecv_due_tick_plus_branch
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
           have holdInit : LastRecords (runsLaw laws) row (init ++ [inc]) := by
             simpa only [hcs_last] using holdLast
-          exact holdInit.of_snoc hreopenKept (fun _ => hnewRec)
+          exact holdInit.of_snoc (fun _ => hnewRec)
             (fun _ _ waiting => conn.State.noConfusion (hstSr.symm.trans waiting))
         have hnotEndedAfter : TcpProtoSpec.ended afterInc.proto = false := by
           rw [hproto_cw, ended_cw]
