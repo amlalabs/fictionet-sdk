@@ -314,4 +314,36 @@ theorem handOffsOk_append_same {L M : List (HostEv Message)} {cs cs' : Nat → L
     subst nm1
     exact hisn c' hinc' iss hiss'
 
+/-- Appending ordinary host events preserves the reading of an untouched record
+when earlier handoff and Timestamp observations are preserved. -/
+theorem recReads_append_same {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {log suffix : List (HostEv Message)}
+    {cs cs' : Nat → List (Inc Message)} {nm : Nat}
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
+      (hostStaleOffer log cs nm) (hostHandedOff log cs nm))
+    (sameLog : subLog nm (log ++ suffix) = subLog nm log) (sameRecords : cs' nm = cs nm)
+    (complete : HandOffsComplete log)
+    (ordinary : ∀ donor x t, HostEv.conn donor x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (donorFrame : ∀ i donor x t, i + 1 < log.length → log[i]? = some (.conn donor x) →
+      x.ev = .entry (.wire (.closed t .handOff)) →
+      (current (cs' donor) (subLog donor (log.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
+      (current (cs donor) (subLog donor (log.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)))
+    (prefixFrame : ∀ i < log.length, ∀ n ∈ names (log.take i),
+      (recordAt cs' (log.take i) n).listening = (recordAt cs (log.take i) n).listening ∧
+      tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n) :
+    RecReads cfgOf secret tolPpm cfg (subLog nm (log ++ suffix)) (cs' nm)
+      (hostStaleOffer (log ++ suffix) cs' nm) (hostHandedOff (log ++ suffix) cs' nm) := by
+  have ⟨_, _, _, _, _, own, _, _, _⟩ := reads
+  have offer := hostStaleOffer_append_same (suf := suffix) sameRecords own prefixFrame
+  have handed := hostHandedOff_append_same sameRecords complete ordinary donorFrame
+    (fun i bound n named => (prefixFrame i bound n named).1)
+  rw [sameLog, sameRecords]
+  refine recReads_replace_handedOff (h₁ := hostHandedOff log cs nm) ?_ ?_
+  · intro c member notHanded
+    exact (handed c (by rwa [sameRecords])).symm.trans notHanded
+  · exact recReads_congr_staleOffer (fun c member i _ _ _ _ =>
+      (offer c (by rwa [sameRecords]) i).symm) reads
+
 end TcpLayerTopFrameToListen

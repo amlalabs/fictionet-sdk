@@ -178,23 +178,14 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     rw [names_append] at hn
     rcases List.mem_append.mp hn with hn_old | hn_new
     · have hne : n ≠ nm := fun he => hfresh (he ▸ hn_old)
-      simp only [cs', hne, ↓reduceIte]
-      rw [subLog_snoc_ne (Ne.symm hne)]
-      have old := hrecs n hn_old
-      have offers := hostStaleOffer_append_same (suf := [.conn nm x]) (other n hn_old)
-        old.2.2.2.2.2.1 (fun i _ m hm => by
-          have same := other m (mem_names_take hm)
-          exact ⟨congrArg (·.listening) (hrec_ne (log.take i) m
-            (fun he => hfresh (he ▸ mem_names_take hm))), by simp [tsForNewAt, same]⟩)
-      have recipients := hostHandedOff_append_same (other n hn_old) complete notHandoffEvent
-        (fun i donor y t _ hy _ => by rw [other donor (mem_names_of_getElem?_conn hy)])
-        (fun i _ m hm => congrArg (·.listening) (hrec_ne (log.take i) m
-          (fun he => hfresh (he ▸ mem_names_take hm))))
-      refine recReads_replace_handedOff (h₁ := hostHandedOff log cs n) ?_ ?_
-      · intro c hc hfalse
-        exact (recipients c (by rwa [other n hn_old])).symm.trans hfalse
-      · exact recReads_congr_staleOffer (fun c hc i _ _ _ _ =>
-          (offers c (by rwa [other n hn_old]) i).symm) old
+      refine TcpLayerTopFrameToListen.recReads_append_same (hrecs n hn_old)
+        (subLog_snoc_ne (Ne.symm hne)) (other n hn_old) complete notHandoffEvent ?_ ?_
+      · intro i donor y t _ hy _
+        rw [other donor (mem_names_of_getElem?_conn hy)]
+      · intro i _ m named
+        have oldName := mem_names_take named
+        exact ⟨congrArg (·.listening) (hrec_ne (log.take i) m
+          (fun equal => hfresh (equal ▸ oldName))), by simp [tsForNewAt, other m oldName]⟩
     · simp only [names, List.mem_singleton] at hn_new
       subst n
       simp only [cs', ↓reduceIte]
