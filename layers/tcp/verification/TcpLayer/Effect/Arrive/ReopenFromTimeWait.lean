@@ -34,7 +34,6 @@ theorem reopen_from_time_wait_with_mtu_eq (row : conn.Conn B E)
       conn.Conn.refresh_cold_mask iR iM eR eM
         { accepted with
           incarnation.opened := .Active
-          reopen := { saved := some row.incarnation, from_tw := true,
-            prev_max := row.incarnation.send.max } }) := rfl
+          reopen := { saved := some row.incarnation, from_tw := true, prev_max := row.incarnation.send.max } }) := rfl
 
 end TcpEffect
