@@ -21,7 +21,6 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
-import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Shapes
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
@@ -205,8 +204,6 @@ theorem unsentEnv_of_slot
       syns := syns
       peer_irs := ⟨peer, recorded, irs⟩
       retry_listener := retry_listener_of_row (row := row) back (hm.syn_recv_reopen_log hsr)
-        (TcpLayerTopHandshakeArriveIcmpEnd.passive_hard_icmp_not_reopened hR hRows
-          ⟨hslot, hne_cl, hlast, hm⟩)
       lr_le := fun tc htc =>
         (TcpLayerTopDataProcRecvOk.tsState_lastRecord_le_lastSegment _ _ hvu.2.2.2.2.2.2.1 tc htc).1
       rcv := hrs
