@@ -1218,7 +1218,7 @@ theorem timeWaitSynFresh_eq_honor {B E : Type} (c : conn.Conn B E) (seg : arrive
 
 /-- The row and wire predicates that must hold before freshness is examined. -/
 def timeWaitSynScope {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
-  (match c.incarnation.state with | .TimeWait => true | _ => false) &&
+  (match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
   (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
   decide (c.recv_buffer.len = 0#usize) &&
   decide (c.send_buffer.len = 0#usize) &&
@@ -1240,6 +1240,10 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
   unfold arrive.Conn.time_wait_syn_freshness timeWaitSynScope timeWaitSynFresh
   cases c.incarnation.state with
   | TimeWait =>
+    by_cases owned : c.orphaned = false
+    swap
+    · simp [Bool.eq_true_of_not_eq_false owned]
+    simp only [owned, Bool.false_or, Bool.not_false, bind_ok, Bool.true_and]
     by_cases hack_ow : (c.incarnation.ack_owed || (c.incarnation.timers.ack != seq.FAR)) = true
     · have hnot : (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) = false := by
         cases h1 : c.incarnation.ack_owed <;> by_cases h2 : c.incarnation.timers.ack = seq.FAR <;>
@@ -1332,7 +1336,7 @@ theorem may_hand_off_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
     arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
-      ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
+      ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
   decide (c.send_buffer.len = 0#usize) &&
@@ -1794,7 +1798,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         (c.settings.challenge_limit.val ≤ effCount →
           c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount))) ∧
     (arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
-      ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
+      ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
           decide (c.recv_buffer.len = 0#usize) &&
   decide (c.send_buffer.len = 0#usize) &&
