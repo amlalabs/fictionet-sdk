@@ -133,7 +133,7 @@ theorem handoff_final_witness
       (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx logged.1 verdict)
       preparedFlight run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
-    AcceptedHandoff.timing_after mem run timing due closedSlot rfl alignedFrame last changed
+    AcceptedHandoff.timing_after run timing due closedSlot rfl alignedFrame last changed
   have timeBefore : (tcpHostForm config.receive_bytes key).latest l = rx.t :=
     before.clock_inv.clock_eq.symm.trans atTime
   have timeAfter : (tcpHostForm config.receive_bytes key).latest lf = rx.t := by
