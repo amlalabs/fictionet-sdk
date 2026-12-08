@@ -401,6 +401,8 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
       | hardIcmp passive => exact False.elim (hni passive rfl)
       | _ => trivial) ?_ ?_ complete (fun _ same => by cases same; exact ordinary rfl)
     (HandoffIssChange.of_eq (by
+      change (sndState (extendLast c (closeEv t cause)).agreed
+        (extendLast c (closeEv t cause)).proto).iss = (sndState c.agreed c.proto).iss
       rw [show (extendLast c (closeEv t cause)).agreed = c.agreed from rfl, proto_extend,
         TcpLayerTopHandshakeReclaim.sndState_snoc_closed])) hok hre
   · intro _

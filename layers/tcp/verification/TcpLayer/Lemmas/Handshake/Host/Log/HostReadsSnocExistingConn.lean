@@ -169,6 +169,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
   have records : cs' nm = init ++ [inc'] := ite_eq_left rfl
   have other : ∀ n, n ≠ nm → cs' n = cs n := fun n ne => ite_eq_right ne
   have length : (subLog nm log).length = TcpLayerTopRecoverable.total init + inc.own.length := by
+    change (subLog nm log).length = totalOwn init + inc.own.length
     rw [htot, totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
   have currentFrame : ∀ i n, (current (cs' n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key =
       (current (cs n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key := by
