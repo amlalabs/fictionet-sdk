@@ -16,7 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Host
-import TcpLayer.Lemmas.Handshake.SynSent.Specs
+import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanFinSpan
@@ -447,7 +447,7 @@ theorem write_total_of_ready {B E : Type}
         (.written hi1 hol_eq hhdr_run (tail_of_finish s2 back sum out' hfin))
       exact ⟨out', hwrite, hout'_len.trans hout⟩
     | On =>
-      obtain ⟨tv, htv_ok⟩ := TcpLayerTopHandshakeSynSentSpecs.tx_tsval_spec bR bM eR eM c
+      obtain ⟨tv, htv_ok, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM c
       have hhdr_ts : s1.length = if (some (tv, c.incarnation.ts_recent)).isSome then 32 else 20 := by
         rw [hs1l, hhdr_v, hs_ag]; rfl
       obtain ⟨sum, s2, hbeg, hs2l⟩ := TcpLayerSegmentOut.begin_established_total
