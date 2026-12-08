@@ -1,6 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
-import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
+import TcpLayer.Lemmas.RowsInvPlus.TwRecords.LiveTick
 import TcpLayer.Lemmas.Timers.Tick.Calm.Rel
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Effect.Tcp.TickRowForTake

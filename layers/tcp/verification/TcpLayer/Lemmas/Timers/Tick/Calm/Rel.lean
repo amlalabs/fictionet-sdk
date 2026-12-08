@@ -91,15 +91,14 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have oldSlot := slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot
   obtain ⟨newSlot, hst, hgen, hends, hbound, hreset, hrep, _, hdef, hrmi⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
-  exact rel_of_slot_update_with_records hRel reads rows notBefore due hslot hup
+  have timing := TcpLayerTopTimersTickCalm.tick_calm_tw_keep _ _ _ _
+    (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
+  exact rel_of_slot_update_with_records (hreopen := timing.reopen) hRel reads rows notBefore due hslot hup
     raiseFlags_ro raiseFlags_ao hgen hends hbound hst hreset
     (by rw [hrep]) (by unfold rowPendingReports; rw [hrep]) hdef
     (fun inc hm => hrmi inc (TcpLayerTopTimersTickRfc.rmi_now_bump hm hle))
     (fun _ => slotInv_host newSlot hup.clock raiseFlags_ro raiseFlags_ao)
-    (fun _ hd _ _ => by
-      obtain ⟨htw1, hfar1⟩ := TcpLayerTopTimersTickCalm.tick_calm_tw_keep _ _ _ _
-        (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
-      exact TcpLayerTopInv.DeferredTwLive.frame hd hst htw1 hfar1)
+    (fun _ hd _ _ => TcpLayerTopInv.DeferredTwLive.frame hd hst timing.deadline timing.atFar)
 
 end
 
