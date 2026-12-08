@@ -128,7 +128,7 @@ theorem sent_walk {B E : Type}
     · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
   let c_pre6 : conn.Conn B E := { self6_cold with incarnation.timers := { self6_cold.incarnation.timers with persist := pers1 } }
   have hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6 := hs6
-  have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1
+  have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
     s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
@@ -521,7 +521,7 @@ private theorem sent_first_frame {B E : Type}
     · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
   let c_pre6 : conn.Conn B E := { self6_cold with incarnation.timers := { self6_cold.incarnation.timers with persist := pers1 } }
   have hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6 := hs6
-  have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1
+  have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
     s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
@@ -650,7 +650,7 @@ theorem sent_rxt_frame {B E : Type}
     · obtain rfl := ok_inj hs6_cold; exact ⟨rfl, rfl, rfl, Or.inl rfl⟩
   let c_pre6 : conn.Conn B E := { self6_cold with incarnation.timers := { self6_cold.incarnation.timers with persist := pers1 } }
   have hs6_op : (if idle = true then alive.Conn.arm_idle iR iM eR eM c_pre6 else ok c_pre6) = ok self6 := hs6
-  have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1
+  have hs5_core := sent_selected_fields c self1 self2 self3 self4 self5 next1 max1 _ _
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq
   obtain ⟨s5_st, s5_res, s5_rxt, s5_kao, s5_kaf, s5_os, s5_pr, s5_iss, s5_una, s5_nxt, s5_max, s5_win,
     s5_rtt, s5_isn, s5_pa, s5_rst, s5_kms, s5_ums, s5_lh, s5_reo3, s5_tw, s5_ret, s5_id, s5_cm, s5_lka⟩ := hs5_core
