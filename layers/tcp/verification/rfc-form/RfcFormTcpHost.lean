@@ -1585,29 +1585,11 @@ private theorem syn_of_actionOk_process_start_or_synSent {cfg : LocalConfig} {a 
     (hok : ActionOk cfg a p x) (hproc : x.d.action = .process) : x.seg.isSyn = true := by
   unfold ActionOk at hok
   rcases hp with hph | hph <;> rw [hph] at hok <;> dsimp only at hok
-  · simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hok
-    split at hok
-    · by_cases hr : x.seg.header.flags.rst = true <;> simp [hr] at hok <;> rw [hok] at hproc <;> cases hproc
-    · split at hok
-      · rw [hok] at hproc; cases hproc
-      · split at hok
-        · rename_i h1 h2 h3
-          simp [Segment.isSyn, h3]
-        · rw [hok] at hproc; cases hproc
-  · split at hok
-    · rw [hok] at hproc; cases hproc
-    · split at hok
-      · by_cases hr : x.seg.header.flags.rst = true <;> simp [hr] at hok <;> rw [hok] at hproc <;> cases hproc
-      · split at hok
-        · rw [hok] at hproc
-          cases hproc
-        · split at hok
-          · cases ha : x.seg.header.flags.ack <;> simp only [ha, Bool.false_eq_true, ↓reduceIte] at hok <;>
-              rw [hok] at hproc <;> cases hproc
-          · split at hok
-            · assumption
-            · rw [hok] at hproc
-              cases hproc
+  all_goals
+    simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hok
+    split_ifs at hok <;> first
+      | exact ‹x.seg.header.flags.syn = true›
+      | rw [hok] at hproc; contradiction
 
 private theorem find?_append_singleton_isSome' {α : Type} (f : α → Bool) (y : α)
     (hy : f y = true) : ∀ xs : List α, ((xs ++ [y]).find? f).isSome = true

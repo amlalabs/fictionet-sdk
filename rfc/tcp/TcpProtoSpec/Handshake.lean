@@ -862,7 +862,7 @@ theorem active_established
                         Bool.false_eq_true, hack_y] at hact
                       split_ifs at hact <;> first
                         | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
-                           have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                           have hzs : z'.seg.header.flags.syn = true := by rwa [← hseg']
                            have hza := (hsynB m' z' hz' hzs).1
                            rw [← hseg', hack_y] at hza; cases hza)
                         | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
@@ -874,7 +874,7 @@ theorem active_established
                         -- A <SYN> without ACK never reaches `ra`: every SYN of `rb` carries an ACK.
                         split_ifs at hact <;> first
                           | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
-                             have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                             have hzs : z'.seg.header.flags.syn = true := by rwa [← hseg']
                              have hza := (hsynB m' z' hz' hzs).1
                              rw [← hseg', hack_y] at hza; cases hza)
                           | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
