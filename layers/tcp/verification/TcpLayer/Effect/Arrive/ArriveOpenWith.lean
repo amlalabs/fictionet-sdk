@@ -61,13 +61,13 @@ private theorem agreed_eta (row : conn.Conn B E) :
       conn.Conn B E) = row := rfl
 
 theorem swap_bind {α β γ : Type} (run : Result (α × β))
-    (k : β → α → Result γ) :
+    (k : β × α → Result γ) :
     (do
-      let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
-      k row reply) =
+      let pair ← (do let (first, second) ← run; ok (second, first))
+      k pair) =
     (do
-      let (reply, row) ← run
-      k row reply) := by
+      let (first, second) ← run
+      k (second, first)) := by
   simp only [bind_tc_eq]
   rw [Std.bind_assoc]
   congr 1
@@ -108,7 +108,7 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
   simp only [uncurry_apply_pair, agreed_eta]
   unfold withOptions
   split <;>
-    exact swap_bind _ (fun row1 reply =>
+    exact swap_bind _ (fun (row1, reply) =>
       if crossed then
         (do
           let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
