@@ -204,6 +204,41 @@ theorem handoff_recipient_dispatch
       rw [listening]
       exact List.mem_singleton_self _
 
+/-- Before either event of the pair, every record still holds the same
+listener and TCB at each earlier index. -/
+theorem handoff_prefix_record {log : List (HostEv Message)}
+    {cs final : Nat → List (Inc Message)} {donor listener : Nat}
+    {donorPre listenerPre : List (Inc Message)} {previous waiting : Inc Message}
+    {close receive : Ev Message} {agreed : Agreed} {bound : fictionet_layer_tcp.conn.Bound}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
+    (donorRecord : cs donor = donorPre ++ [previous])
+    (listenerRecord : cs listener = listenerPre ++ [waiting])
+    (different : donor ≠ listener)
+    (listenerAfter : final listener = listenerPre ++
+      [{ waiting with pair := previous.pair, agreed := agreed, own := waiting.own ++ [receive] }])
+    (otherAfter : ∀ n, n ≠ listener → final n = csSnoc cs donor donorPre previous close n)
+    (quiet : waiting.proto = [])
+    (listenEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    (i n : Nat) : recordAt final (log.take i) n = recordAt cs (log.take i) n := by
+  rw [recordAt_eq, recordAt_eq]
+  have boundAt (nm : Nat) (pre : List (Inc Message)) (last : Inc Message)
+      (named : nm ∈ names log) (records : cs nm = pre ++ [last]) :
+      (subLog nm (log.take i)).length ≤ totalOwn (pre ++ [last]) := by
+    rw [totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
+    exact (subLog_take_length_le nm log i).trans (subLog_length_last reads named records).le
+  by_cases isDonor : n = donor
+  · subst n
+    rw [otherAfter donor different, donorRecord]
+    exact stateOf_snoc_own_extend_le donorPre previous close (boundAt donor donorPre previous donorNamed donorRecord) _
+  · by_cases isListener : n = listener
+    · subst n
+      rw [listenerAfter, listenerRecord]
+      exact TcpLayerTopHandshakeListenSynTrace.stateOf_snoc_listen_le
+        listenerPre waiting previous.pair agreed receive quiet listenEntries
+        (boundAt listener listenerPre waiting listenerNamed listenerRecord) _
+    · rw [otherAfter n isListener, show csSnoc cs donor donorPre previous close n = cs n from ite_eq_right isDonor]
+
 /-- The two record updates preserve the listener selection on the original
 prefix and expose the exact positions read by the paired host receipt. -/
 theorem handoff_pair_receipt
@@ -240,9 +275,6 @@ theorem handoff_pair_receipt
   have donorLength : (subLog donor log).length = totalOwn (donorPre ++ [previous]) := by
     rw [donorCount, totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
     rfl
-  have listenerLength : (subLog listener log).length = totalOwn (listenerPre ++ [waiting]) := by
-    rw [listenerCount, totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
-    rfl
   have atDonor : final donor = donorPre ++ [extendLast previous close.ev] := by
     simp only [final, afterDonor, different, ↓reduceIte, csSnoc]
   have atListener : final listener = listenerPre ++ [listenerOpened] := ite_eq_left rfl
@@ -250,19 +282,10 @@ theorem handoff_pair_receipt
     rw [firstMatchingListener_congr (cs₂ := cs)]
     · exact selection
     · intro n _
-      rw [recordAt_eq, recordAt_eq]
-      by_cases isDonor : n = donor
-      · subst n
-        rw [atDonor, donorRecord, donorLength]
-        exact congrArg (·.listening) (stateOf_snoc_own_extend_le donorPre previous close.ev
-          (Nat.le_refl _) (awaitsAt donor log))
-      · by_cases isListener : n = listener
-        · subst n
-          rw [atListener, listenerRecord, listenerLength]
-          exact congrArg (·.listening) (TcpLayerTopHandshakeListenSynTrace.stateOf_snoc_listen_le
-            listenerPre waiting previous.pair agreed received.ev quiet listenEntries (Nat.le_refl _)
-            (awaitsAt listener log))
-        · simp only [final, isListener, ↓reduceIte, afterDonor, csSnoc, isDonor]
+      have same := handoff_prefix_record (close := close.ev) (receive := received.ev)
+        reads donorNamed listenerNamed donorRecord listenerRecord different atListener
+        (fun k different => ite_eq_right different) quiet listenEntries log.length n
+      simpa only [List.take_length] using congrArg (·.listening) same
   have donorCurrent : current (final donor) (subLog donor log).length =
       some (extendLast previous close.ev, previous.log) := by
     rw [atDonor, donorLength]
