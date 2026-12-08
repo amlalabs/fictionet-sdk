@@ -1,6 +1,7 @@
 import LayerOnTime
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -21,6 +22,136 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {ce : Bool} {now clock : U64} {syns : Syns}
   {cs after : Nat → List (Inc Msg)} {l beforeEvents : List (CallsEv Msg)} {h : List LayerEv}
   {input : Bl}
+
+/-- Read the host, clock, rows and deadlines after the accepted native
+handoff, using the ordinary listener's prepared row and history. -/
+theorem handoff_final_witness
+    (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (before : TcpTopRel mem laws config key stepped l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key stepped cs l)
+    (timing : NotBeforeInv mem laws stepped cs l) (due : DueInv mem laws stepped cs l)
+    {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting : Inc Msg}
+    {rx : Rx} {more : RecvMore} {agreed : Agreed}
+    (donorActive : ActiveRowInc mem laws stepped cs l donor previous priorDonor)
+    (listenerSlot : SlotSome mem stepped listener next)
+    (donorRecord : cs (slotRecordId donor previous) = donorPre ++ [priorDonor])
+    (listenerRecord : cs (slotRecordId listener next) = listenerPre ++ [waiting])
+    (timeWait : previous.state = .TimeWait)
+    (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous stepped.clock = false)
+    (listenerState : next.state = .Listen)
+    (atTime : stepped.clock.val = rx.t)
+    (endpoints : accepted.ends = previous.ends)
+    {address : Lookup.Awaits AddressesRoutes.Address}
+    (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
+    (selection : firstMatchingListener cs (toHostLog l) priorDonor.pair = some (slotRecordId listener next))
+    (donorHeld : priorDonor.pair ∈ (recordAt cs (toHostLog l) (slotRecordId donor previous)).tcbs)
+    (listenerHeld : Holds cs (toHostLog l) (slotRecordId listener next) (.listen address))
+    (takes : address.takes priorDonor.pair)
+    (pair : pairOf priorDonor.pair rx = priorDonor.pair)
+    (admitted : Lookup.discardsIngress rx.arrival = false)
+    (logged : ListenLogged (tsForNewAt cs (toHostLog l) (slotRecordId listener next))
+      rx (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin)
+    (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) next.bound waiting)
+    (passive : listens waiting.log = true)
+    (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
+    (initial : rx.seg.isInitialSyn = true)
+    (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
+    (receiverAdvice : accepted.retrans.negative_advice_owed = next.retrans.negative_advice_owed)
+    (receiverReports : accepted.reports = next.reports)
+    (receiverDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (receiverReset : accepted.reset = .None)
+    (receiverNow : accepted.now.val ≤ stepped.clock.val)
+    (receiverHold : EcnHoldClock accepted stepped.clock)
+    (preparedPassive : prepared.opened = .Passive)
+    (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
+    (preparedTimers : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynTimers prepared)
+    (preparedOwes : prepared.owes = true) (preparedReset : prepared.reset = .None)
+    (preparedFlight : prepared.send.una = prepared.send.max) :
+    let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+      (endsToPair accepted.ends) rx more
+    let lf := l ++ events
+    let opened : Inc Msg := { waiting with
+      pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] }
+    opened.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig →
+    RowClauses laws config key prepared →
+    RowSlotWf laws config (some opened) lf (slotRecordId listener accepted) prepared →
+    LastRecords (runsLaw laws) prepared (listenerPre ++ [opened]) →
+    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after ∧
+      ClockInv mem laws config.receive_bytes key final lf ∧ HostQueueInv mem laws final lf ∧
+      RowsInv mem laws config key final after lf ∧ NotBeforeInv mem laws final after lf ∧
+      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t ∧
+      (RecordsInv laws stepped cs → RecordsInv laws final after) := by
+  intro events lf opened openedOk clauses rowWf records
+  have four : HasFourTuple previous.state := by rw [timeWait]; trivial
+  have wirePair : priorDonor.pair = endsToPair accepted.ends := by
+    rw [endpoints]
+    exact (donorActive.matched.pair_eq four).symm
+  obtain ⟨after, frame, donorAfter, listenerAfter, afterReads, terminal⟩ :=
+    handoff_host_reads run before.clock_inv reads rows timing donorActive donorRecord listenerRecord
+      timeWait notDue atTime listenerNamed selection donorHeld listenerHeld takes pair admitted logged
+      clean passive fresh fits openedOk
+  have calls : lf = l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+      priorDonor.pair rx more := by rw [wirePair]
+  have alignedFrame := calls.symm ▸ frame
+  have postReads := calls.symm ▸ afterReads
+  have donorBefore := TcpLayerTopTimersTickSlot.slotInv_of_invs before.clock_inv before.host_queue
+    rows timing due donorActive.slot
+  have closedSlot := AcceptedHandoff.donor_slot_inv mem (after := after) (lf := lf) run donorBefore timeWait
+  have clockFinal := handoff_call_clock_inv run before.clock_inv rfl ⟨rfl, fun _ => rfl⟩ (le_refl _)
+    rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
+  have queueFinal := handoff_host_queue run rows before.host_queue donorActive.slot listenerSlot donorActive.live
+    (by rw [listenerState]; nofun) receiverReset receiverDeferred receiverAdvice receiverReports rfl
+  obtain ⟨quiet, _, entriesOk, _⟩ := clean
+  obtain ⟨receipt, boundary, agreedBefore, priorLog⟩ :=
+    handoff_reported_receipt run reads rx more donorActive.in_names listenerNamed donorRecord listenerRecord
+      selection quiet entriesOk passive logged.1 fresh alignedFrame donorAfter listenerAfter
+  obtain ⟨unaMax, _, _, _, _, _, _, issued, _⟩ := timeWait_send_facts reads rows timing donorActive timeWait
+  rw [unaMax] at issued
+  have floor :
+      UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
+        (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1 := by
+    rw [agreedBefore, priorLog]
+    exact TcpLayerTopHandshakeSynRecvToListen.handoff_recipient_floor_of_row
+      donorActive.matched four issued run.listener_inherits
+  have last : (after (slotRecordId listener next)).getLast? = some opened := by
+    rw [listenerAfter, List.getLast?_concat]
+  have finalRowWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
+      lf (slotRecordId listener accepted) prepared := by
+    rw [AcceptedHandoff.listener_record_id mem run, last]
+    exact rowWf
+  obtain ⟨rowsFinal, recipient⟩ :=
+    handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
+      clauses finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
+      rfl listenerAfter quiet entriesOk rfl initial logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
+  have openedProto : opened.proto = [.received rx] :=
+    TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting priorDonor.pair agreed rx more quiet
+  have changed :=
+    TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
+      (s := final) (cs := after) (l := lf) (slot := listener)
+      run.prepared_state preparedTimers preparedOwes preparedReset openedProto
+      (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx
+        (by simpa only [Segment.isInitialSyn, Bool.and_eq_true] using initial) logged.1)
+      preparedFlight run.listener_refresh
+  obtain ⟨notBeforeFinal, dueFinal⟩ :=
+    AcceptedHandoff.timing_after mem run timing due closedSlot rfl alignedFrame last changed
+  have timeBefore : (tcpHostForm config.receive_bytes key).latest l = rx.t :=
+    before.clock_inv.clock_eq.symm.trans atTime
+  have timeAfter : (tcpHostForm config.receive_bytes key).latest lf = rx.t := by
+    rw [← clockFinal.clock_eq, run.host_frame]
+    exact atTime
+  have unmatched := before.kept.allowed.2.2.2.2.1
+  have onTime' := handoff_onTime run before.clock_inv reads rows donorActive.slot listenerSlot
+    priorDonor.pair rx more donorActive.in_names listenerNamed donorRecord listenerRecord
+    donorActive.matched.not_ended openedProto timeBefore.le unmatched frame donorAfter listenerAfter
+    (calls ▸ recipient) (calls ▸ clockFinal) (calls ▸ timeAfter.le) (calls ▸ queueFinal)
+    afterReads (calls ▸ rowsFinal)
+  have onTime : OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t := by
+    simpa only [wirePair] using onTime'
+  exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
+    fun existing => AcceptedHandoff.records_after mem run existing
+      alignedFrame.other_records (listenerAfter.symm ▸ records) issuance.2⟩
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/
@@ -80,6 +211,7 @@ theorem public_handoff_of_accepted
     by simpa only [List.append_assoc] using related,
     by simpa only [List.append_assoc] using records, atTime ▸ atAll, atTime ▸ onTimeAll⟩
 
+#print axioms handoff_final_witness
 #print axioms public_handoff_of_accepted
 
 end TcpLayerTopCloseArriveHandoff
