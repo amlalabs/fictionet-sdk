@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
