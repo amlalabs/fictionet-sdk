@@ -364,7 +364,7 @@ theorem zeroWindow_of_actionOk (rb : Usize) (key : Std.Array U8 32#usize)
     · rw [hrst] at h0; cases h0
     · exact h0
   · rcases hact with h0 | h0 | ⟨hw, -, hseq, -⟩
-    · unfold TcpLayerTopDataGeneralRxAction.oowReplyActionOf at h0; split_ifs at h0
+    · unfold TcpLayerTopDataGeneralRxAction.oowReplyActionOf at h0; dsimp only at h0; split_ifs at h0
     · rw [hsyn] at h0; cases h0.1
     · refine ⟨hw, ?_⟩
       rcases hseq with h1 | ⟨-, h1⟩
