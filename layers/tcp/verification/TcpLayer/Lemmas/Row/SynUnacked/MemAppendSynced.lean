@@ -468,6 +468,18 @@ theorem head_snoc_quiet_event {a : Agreed} {p : List Event} {e : Event}
   | closed t r => exact head_snoc_closed a p t r
   | _ => exact head_snoc_quiet rfl rfl (fun _ _ => nofun) old
 
+theorem owedReplies_cwnd (a : Agreed) (p ws : List Event) (hws : ∀ e ∈ ws, ∃ t, e = .cwndReduced t) :
+    owedReplies a (p ++ ws) = owedReplies a p := by
+  induction ws using List.reverseRecOn with
+  | nil => rw [List.append_nil]
+  | append_singleton w e ih =>
+    have hw : ∀ e ∈ w, ∃ t, e = .cwndReduced t := fun e' he' => hws e' (List.mem_append_left _ he')
+    obtain ⟨t, rfl⟩ := hws e (List.mem_append_right _ List.mem_cons_self)
+    rw [← List.append_assoc, ← ih hw]
+    unfold owedReplies
+    rw [TcpLayerTopInv.withPrefix_snoc_inv, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rfl
+
 /-- A congestion-only suffix cannot change a pending handshake reply. -/
 theorem head_append_cwnd {a : Agreed} {p es : List Event}
     (cwnd : ∀ ev ∈ es, ∃ t, ev = .cwndReduced t) (old : SynAckHeadLog a p) :

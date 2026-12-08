@@ -345,16 +345,8 @@ theorem awaitingRstClose_cwnd (p ws : List Event) (hws : CwndOnly ws) :
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
 theorem owedReplies_cwnd (a : Agreed) (p ws : List Event) (hws : CwndOnly ws) :
-    owedReplies a (p ++ ws) = owedReplies a p := by
-  induction ws using List.reverseRecOn with
-  | nil => rw [List.append_nil]
-  | append_singleton w e ih =>
-    have hw : CwndOnly w := fun e' he' => hws e' (List.mem_append_left _ he')
-    obtain ⟨t, rfl⟩ := hws e (List.mem_append_right _ List.mem_cons_self)
-    rw [← List.append_assoc, ← ih hw]
-    unfold owedReplies
-    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rfl
+    owedReplies a (p ++ ws) = owedReplies a p :=
+  TcpLayerTopRowSynUnacked.owedReplies_cwnd a p ws hws
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
 theorem pendingAbort_rx_cwnd (a : Agreed) (p : List Event) (x : Rx) (ws : List Event)
