@@ -220,7 +220,13 @@ fn offered_mss(packet: &[u8], flags: u8) -> Option<u16> {
 
 #[test]
 fn both_ends_advertise_the_ipv4_device_mss() {
-    for (mtu, mss) in [(1000, 960), (1500, 1460), (9000, 8960)] {
+    for (mtu, mss) in [
+        (68, 28),
+        (575, 535),
+        (1000, 960),
+        (1500, 1460),
+        (9000, 8960),
+    ] {
         let mut w = World::opening(Medium::Ip, mtu);
         let now = Instant::from_millis(w.now);
         w.a.poll(now, &mut w.da, &mut w.sa);

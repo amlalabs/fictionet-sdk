@@ -1965,6 +1965,23 @@ fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
 }
 
 #[test]
+fn device_mtu_floor_applies_to_ethernet_and_bare_ip() {
+    for medium in [Medium::Ethernet, Medium::Ip] {
+        for (mtu, accepted) in [(52, false), (67, false), (68, true), (575, true)] {
+            let link = Link::new(
+                &Config::DEFAULT,
+                Arenas::arrays(),
+                medium,
+                OURS,
+                super::link_sources(7),
+                mtu,
+            );
+            assert_eq!(link.is_some(), accepted, "device IP MTU {mtu}");
+        }
+    }
+}
+
+#[test]
 fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
     let max_link = Link::new(
         &Config::DEFAULT,

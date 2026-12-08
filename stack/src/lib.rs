@@ -319,7 +319,7 @@ impl Stack {
     /// `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
-    /// parameters.
+    /// parameters. The device IP MTU must be between 68 and 65535 octets.
     #[must_use]
     pub fn new(
         medium: LinkMedium,
