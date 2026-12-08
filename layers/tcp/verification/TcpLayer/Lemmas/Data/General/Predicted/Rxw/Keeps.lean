@@ -132,7 +132,6 @@ theorem advance_una_cold_keeps (x d : conn.Conn B E) (una ack acked : U64)
     split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have sampleKeeps := sample_from_ack_keeps iR iM eR eM _ _ _ _ hx1
   obtain ⟨⟨r1, fast⟩, _, h⟩ := bind_ok_inv h
