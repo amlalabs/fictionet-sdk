@@ -1,10 +1,10 @@
 import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Conn.EndTimeWait
+import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
-import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 open Aeneas Aeneas.Std Result
@@ -158,11 +158,15 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     reopen := { from_tw := true, prev_max := previous.incarnation.send.max }
     incarnation.cold_mask := mask }
   have receiverState : receiver.incarnation.state = .SynReceived := acceptedState
-  obtain ⟨tos, tosRead⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    receiver 0#u64 0#u64 arrive.RST
-  have fields : TcpLayerTakeGeneral.ResetFields mem receiver tos receiver.settings.hop_limit _ :=
+  have tosRead : conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst receiver 0#u64 0#u64 arrive.RST =
+      ok (receiver.settings.tos &&& 252#u8) := by
+    rw [conn.Conn.tx_tos_eq]
+    have noText : ¬ (0#u64 > 0#u64) := fun h => Nat.lt_irrefl _ h
+    cases receiver.incarnation.agreed.ecn <;> simp [bind_ok, lift, noText]
+  have fields : TcpLayerTakeGeneral.ResetFields mem receiver
+      (receiver.settings.tos &&& 252#u8) receiver.settings.hop_limit _ :=
     .live (by rw [receiverState]; nofun) (by rw [receiverState]; nofun) tosRead
       (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ receiver)
   let final := TcpLayerTakeGeneral.written afterDonor putListener receiver
