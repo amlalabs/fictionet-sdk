@@ -9,6 +9,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -383,6 +384,37 @@ theorem AcceptedHandoff.unique_tcb
   rw [← firstEnds, ← secondEnds]
   exact rows.unique_tcb (source i) (source j) firstBefore secondBefore sourceDistinct
     firstRead secondRead firstLive secondLive
+
+/-- Retain the old records on untouched slots, the ordinary acceptance
+records on the listener, and the existing closed records on the donor. -/
+theorem AcceptedHandoff.records_after
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (before : TcpLayerTopRowsInvPlus.RecordsInv laws host cs)
+    (otherRecords : ∀ n, n ≠ slotRecordId donor previous → n ≠ slotRecordId listener next →
+      after n = cs n)
+    (receiver : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) accepted
+      (after (slotRecordId listener next))) :
+    TcpLayerTopRowsInvPlus.RecordsInv laws final after := by
+  intro i row slot
+  by_cases isDonor : i = donor
+  · subst i
+    obtain ⟨_, _, _, read⟩ := slot
+    have same := Option.some.inj (Result.ok_injective (read.symm.trans run.donor_read))
+    subst row
+    exact TcpLayerTopRowsInvPlus.LastRecords.of_closed run.donor_closed
+  · by_cases isListener : i = listener
+    · subst i
+      obtain ⟨_, _, _, read⟩ := slot
+      have same := Option.some.inj (Result.ok_injective (read.symm.trans run.listener_read))
+      subst row
+      have name : slotRecordId listener accepted = slotRecordId listener next := by
+        simp only [slotRecordId, run.listener_generation]
+      rw [name]
+      exact receiver
+    · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
+        (TcpLayerTopFrameHost.other_id_ne i row isListener)]
+      exact before i row (AcceptedHandoff.slot_other_before mem run isDonor isListener slot)
 
 end Rows
 

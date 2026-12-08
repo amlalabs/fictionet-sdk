@@ -105,20 +105,20 @@ theorem time_wait_handoff_selected {M B E R O : Type}
   rw [time_wait_handoff_eq] at accepted
   split at accepted
   · simp only [donorRead, bind_ok, donorState] at accepted
-    obtain ⟨selected, lookup, branch⟩ := bind_ok_inv accepted
+    obtain ⟨selected, lookup, branch⟩ := Library.bind_ok_inv accepted
     cases selected with
     | none => simp at branch
     | some selected =>
-      obtain ⟨slot, read, branch⟩ := bind_ok_inv branch
+      obtain ⟨slot, read, branch⟩ := Library.bind_ok_inv branch
       cases slot with
       | none => simp at branch
       | some next =>
-        obtain ⟨isFresh, fresh, branch⟩ := bind_ok_inv branch
+        obtain ⟨isFresh, fresh, branch⟩ := Library.bind_ok_inv branch
         cases isFresh with
         | false => simp at branch
         | true =>
           simp only [↓reduceIte] at branch
-          obtain ⟨blocked, room, branch⟩ := bind_ok_inv branch
+          obtain ⟨blocked, room, branch⟩ := Library.bind_ok_inv branch
           cases blocked with
           | true => simp at branch
           | false =>
