@@ -183,7 +183,7 @@ theorem closed_record_of_post_icmp_readback {config : memory.Config} {key : Std.
   refine ⟨old.1, old.2.1, fun recoverable => ?_⟩
   have ack := Uniq.ackDeadlinesOkCalls_of_recoverable reads time recoverable named clean
     listen member consistent
-  obtain ⟨_, _, trace, _⟩ := old.2.1
+  obtain ⟨_, _, _, trace⟩ := (reads.1 nm named).incOk inc member
   exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
     trace.2.2.2.2.1 old.1 ack⟩
 
@@ -196,7 +196,7 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
     (state : row.state = .SynReceived)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
-    (rs : conn.ReopenState) (mask : U8) (clean : rs.from_tw = false ∧ rs.saved = none)
+    (rs : conn.ReopenState) (mask : U8) (clean : rs.from_tw = false)
     (last : (cs' (slotRecordId slot row)).getLast? = some d) :
     let noted := (TcpEffect.icmpDisposition row msg v6 .Hard).2
     let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow noted rs with
