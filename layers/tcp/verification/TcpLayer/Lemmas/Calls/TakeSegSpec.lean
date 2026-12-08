@@ -459,6 +459,24 @@ private theorem syn_ignored_clean (dgram : fictionet_interface_datagrams.Datagra
   | V4 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V4 ns nd) f seg hf
   | V6 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V6 ns nd) f seg hf
 
+local notation "dispatchAt(" rs ", " pair ", " arr ", " idx ")" =>
+  ((idx : Usize).val < List.length rs ∧ ∃ row, rs[idx.val]? = some (some row) ∧
+    ((row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧
+        TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
+     (row.incarnation.state = .Listen ∧
+        TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits row)))))
+
+local notation "handoffTo(" mem ", " s ", " rs ", " network ", " bytes ", " now
+    ", " pair ", " arr ", " idx ")" =>
+  (∃ origin : Usize, ∃ afterTick decoded segment offers,
+    dispatchAt(rs, pair, arr, origin) ∧
+    fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded) ∧
+    arrive.seg_of decoded (Slice.len bytes) = ok segment ∧
+    Tcp.tick_row_for_take mem s origin now = ok (false, afterTick) ∧
+    Tcp.time_wait_handoff mem afterTick origin network decoded.fields.source_port
+      decoded.fields.destination_port segment decoded.options.mss 0#u32 =
+        ok (.Ok (offers, some idx)))
+
 private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -493,13 +511,10 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
             (∃ idx0 s1, idx0.val < rs.length ∧
               Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
-            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-              ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-               (r.state = .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            dispatchAt(rs, pair, arr, idx) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) ∨
+            handoffTo(mem, sClk, rs, network, bytes, TcpLayerStepClock.effNow s now, pair, arr, idx)))) := by
   let sClk : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
   have hsClk_rows : sClk.rows = s.rows := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_eta : { sClk with rows := s.rows } = sClk := by rw [← hsClk_rows]
@@ -606,14 +621,19 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
      | some idx0 =>
        suffices hres : Arrived.Row idx0 = arrived ∨
            (arrived = .Untaken ∧ (∃ b_exp, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧ s.owed_len.val = (lw.view s.owed).length) ∨
-           (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) by
+           (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) ∨
+           (∃ listener afterTick offers, arrived = .Row listener ∧
+             Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (false, afterTick) ∧
+             Tcp.time_wait_handoff mem afterTick idx0 _ decoded.fields.source_port
+               decoded.fields.destination_port sg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) by
          rw [hh]
          obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs _
            decoded.fields.source_port decoded.fields.destination_port _ (hends_of _ _) _ kept count hcnt1 hlen
            hrow1
          rw [hfind] at hf2
          obtain rfl := ok_inj hf2
-         rcases hres with he1 | ⟨rfl, ⟨b_exp, htick⟩, hfull⟩ | ⟨hne, s1, htick⟩
+         rcases hres with he1 | ⟨rfl, ⟨b_exp, htick⟩, hfull⟩ | ⟨hne, s1, htick⟩ |
+             ⟨listener, afterTick, offers, target, htick, selected⟩
          · refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
              fun hcl' => absurd (he1.trans hcl') (by simp),
              fun idx hrow' => Or.inl ?_⟩
@@ -625,7 +645,14 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          · refine ⟨fun _ => ⟨Or.inr ⟨idx0, b_exp, hdisp.1, htick⟩, hfull⟩, fun h => ?_, fun _ h => ?_⟩ <;> cases h
          · exact ⟨fun hunt => absurd hunt hne,
              fun _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩,
-             fun _ _ => Or.inr ⟨idx0, s1, hdisp.1, htick⟩⟩
+             fun _ _ => Or.inr (Or.inl ⟨idx0, s1, hdisp.1, htick⟩)⟩
+         · refine ⟨fun hunt => absurd (target.symm.trans hunt) (by simp),
+             fun hcl => absurd (target.symm.trans hcl) (by simp), fun idx row => Or.inr (Or.inr ?_)⟩
+           have same : listener = idx := by
+             have := target.symm.trans row
+             injection this
+           subst same
+           exact ⟨idx0, afterTick, decoded, sg, offers, hdisp, decode, hsg, htick, selected⟩
        cases found with
        | untaken find => subst hs; rw [hfind'] at find; cases ok_inj find
        | closed find => subst hs; rw [hfind'] at find; cases ok_inj find
@@ -635,9 +662,13 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          cases ok_inj find
          obtain ⟨ho, hl⟩ := tickOwed tick
          cases atRow with
-         | refused view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
-         | refusedSyn view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
-         | taken => exact Or.inl rfl
+         | noSendRoom => exact Or.inl rfl
+         | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
+         | refusedSyn _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
+         | @taken offers handed _ _ _ _ selected _ _ _ _ =>
+           cases handed with
+           | none => exact Or.inl rfl
+           | some listener => exact Or.inr (Or.inr (Or.inr ⟨listener, _, offers, rfl, tick, selected⟩))
        | gone find tick _ view _ full =>
          subst hs
          rw [hfind'] at find
@@ -648,16 +679,16 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          subst hs
          rw [hfind'] at find
          cases ok_inj find
-         exact Or.inr (Or.inr ⟨(fun hunt => by cases hunt), _, tick⟩)
+         exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
        | moved find tick _ atRow =>
          subst hs
          rw [hfind'] at find
          cases ok_inj find
          obtain ⟨ho, hl⟩ := tickOwed tick
          cases atRow with
-         | refused view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
-         | refusedSyn view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
-         | taken => exact Or.inr (Or.inr ⟨(fun hunt => by cases hunt), _, tick⟩))
+         | noSendRoom | taken => exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
+         | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
+         | refusedSyn _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩))
 
 private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -698,13 +729,10 @@ private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
             (∃ idx0 s1, idx0.val < rs.length ∧
               Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
-            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-              ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-               (r.state = .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            dispatchAt(rs, pair, arr, idx) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) ∨
+            handoffTo(mem, sClk, rs, network, bytes, TcpLayerStepClock.effNow s now, pair, arr, idx)))) := by
   have htg_clk : Tcp.take_general mem (TcpLayerStepClock.stepped s now)
       network bytes syns false (TcpLayerStepClock.effNow s now) =
       Tcp.take_general mem s network bytes syns false now := by
@@ -809,13 +837,10 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
             (∃ idx0 s1, idx0.val < rs.length ∧
               Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
-            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-              ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-               (r.state = .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            dispatchAt(rs, pair, arr, idx) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1))))) := by
+              Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) ∨
+            handoffTo(mem, sClk, rs, network, bytes, TcpLayerStepClock.effNow s now, pair, arr, idx)))) := by
   have hnet_eq : TcpSegmentRfc.netOf network = net⟦network⟧ := by cases network <;> rfl
   have htb_eq : TcpSegmentRfc.tb bytes.val = ⟪bytes.val⟫ := rfl
   have hck : TcpProtoSpec.checksumOk net⟦network⟧ ⟪bytes.val⟫ = true := by
@@ -871,7 +896,10 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
   - `Arrived.Closed`: no TCB or listener matches, meeting
     `Lookup.Dispatch ... (.closed reply)` for every `ClosedOk` reply.
   - `Arrived.Row idx`: matches either an exact TCB (`Lookup.Dispatch ... (.tcb pair)`)
-    or a listener with no matching TCB (`Lookup.Dispatch ... (.listen l)`). -/
+    or a listener with no matching TCB (`Lookup.Dispatch ... (.listen l)`).
+    A prior match can also be redirected by an expiring tick or a TIME-WAIT handoff.
+    For a handoff, the receipt ties the original lookup and non-expiring tick to
+    the listener chosen for the segment decoded from the same bytes. -/
 theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -923,13 +951,10 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
             (∃ idx0 s1, idx0.val < rs.length ∧
               Tcp.tick_row_for_take mem sClk idx0 nowClk = ok (true, s1))) ∧
           (∀ idx, arrived = .Row idx →
-            (idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-              ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
-               (r.incarnation.state = .Listen ∧
-                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.listen (rowAwaits r))))) ∨
+            dispatchAt(rs, pair, arr, idx) ∨
             (∃ idx0 s1, idx0.val < rs.length ∧
-              Tcp.tick_row_for_take mem sClk idx0 nowClk = ok (true, s1))))) := by
+              Tcp.tick_row_for_take mem sClk idx0 nowClk = ok (true, s1)) ∨
+            handoffTo(mem, sClk, rs, network, bytes, nowClk, pair, arr, idx)))) := by
   let sClk : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
   have hsClk_rows : sClk.rows = s.rows := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_eta : { sClk with rows := s.rows } = sClk := by rw [← hsClk_rows]
