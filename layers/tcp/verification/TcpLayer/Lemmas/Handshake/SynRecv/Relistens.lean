@@ -96,6 +96,6 @@ theorem retry_listener_of_row {a : Agreed} {p : List Event}
     (recorded : reopenedLog p = false) :
     TcpLayerReturnsToListen.returnsToListen row = true ↔
       relistens a p = true ∧ reopenedLog p = false := by
-  rw [back, recorded, and_true]
+  simp [back, recorded]
 
 end TcpLayerTopInv

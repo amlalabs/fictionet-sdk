@@ -56,12 +56,23 @@ from what a step changes. -/
 def SynUnackedUnseen {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   HasFourTuple row.state → row.send.una = row.send.iss → row.retrans.probe_seen = false
 
-/-- A <SYN,ACK> owed after the log `p` means our FIN is not sent, it is the
-head of the owed list, and no other <SYN,ACK> is owed behind it. -/
-def SynAckHeadLog (a : Agreed) (p : List Event) : Prop :=
+/-- The first SYN,ACK precedes our FIN and is the unique queue head. -/
+def FirstSynAckHeadLog (a : Agreed) (p : List Event) : Prop :=
   Reply.synAck ∈ owedReplies a p →
     ourFinSeq p = none ∧ (owedReplies a p).head? = some Reply.synAck ∧
       Reply.synAck ∉ (owedReplies a p).tail
+
+/-- The head and FIN constraints hold up to the first SYN,ACK on the wire. -/
+def SynAckHeadLog (a : Agreed) (p : List Event) : Prop :=
+  (ourSyns p).any (·.isSynAck) = false → FirstSynAckHeadLog a p
+
+theorem noSynAck_before_append {p q : List Event}
+    (after : (ourSyns (p ++ q)).any (·.isSynAck) = false) :
+    (ourSyns p).any (·.isSynAck) = false := by
+  have append : ourSyns (p ++ q) = ourSyns p ++ ourSyns q := by
+    simp [ourSyns, txs, List.filterMap_append]
+  rw [append, List.any_append, Bool.or_eq_false_iff] at after
+  exact after.1
 
 /-- `SynAckHeadLog` of a record's last log. -/
 def SynAckOwedHead (inc : Inc Msg) : Prop := SynAckHeadLog inc.agreed inc.proto
@@ -113,11 +124,11 @@ section Head
 
 /-- A log that owes no <SYN,ACK>. -/
 theorem head_of_notMem {a : Agreed} {p : List Event}
-    (h : Reply.synAck ∉ owedReplies a p) : SynAckHeadLog a p := fun hm => absurd hm h
+    (h : Reply.synAck ∉ owedReplies a p) : SynAckHeadLog a p := fun _ hm => absurd hm h
 
 /-- The empty log owes nothing. -/
 theorem head_nil (a : Agreed) : SynAckHeadLog a [] := by
-  intro hm
+  intro _ hm
   have h0 : owedReplies a [] = [] := rfl
   rw [h0] at hm
   cases hm
@@ -149,14 +160,15 @@ theorem head_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
       first
         | rfl
         | (simp [Event.tx?] at he)
-  intro hm
+  intro first hm
+  specialize old (noSynAck_before_append first)
   rw [howed] at hm ⊢
   exact ⟨hfin (old hm).1, (old hm).2⟩
 
 /-- A close owes nothing after it. -/
 theorem head_snoc_closed (a : Agreed) (p : List Event) (t : Nat) (r : CloseCause) :
     SynAckHeadLog a (p ++ [.closed t r]) := by
-  intro hm
+  intro _ hm
   rw [ResetProgress.owedReplies_append] at hm
   simp [TcpProtoSpec.owedStep] at hm
 
@@ -176,33 +188,58 @@ private theorem pop_no_synAck {o : List Reply} (hd : o.head? = some Reply.synAck
     simp only [hna, Bool.false_eq_true, ↓reduceIte]
     exact htl
 
+/-- A non-reset send can leave a unique head SYN-ACK only by sending a queued
+standalone ACK while the retransmission is blocked. -/
+theorem retained_synAck_is_retry {a : Agreed} {p : List Event} {x : Tx}
+    (noReset : x.seg.header.flags.rst = false) (old : FirstSynAckHeadLog a p)
+    (after : Reply.synAck ∈ owedReplies a (p ++ [.sent x])) :
+    retryAckForm a p x.seg (owedReplies a p) = true := by
+  rw [ResetProgress.owedReplies_append] at after
+  have before := (Replies.owedStep_sent_sublist _).subset after
+  obtain ⟨_, _, unique⟩ := old before
+  cases queue : owedReplies a p with
+  | nil => rw [queue] at before; cases before
+  | cons head rest =>
+    rw [queue] at after unique
+    cases form : retryAckForm a p x.seg (head :: rest) with
+    | true => rfl
+    | false =>
+      simp only [TcpProtoSpec.owedStep, noReset, form, Bool.false_eq_true, ↓reduceIte] at after
+      exact False.elim (unique (List.mem_filter.mp after).1)
+
+/-- If the first SYN,ACK is the unique head, any handshake debt surviving
+a non-reset send belongs to a SYN,ACK already recorded on the wire. -/
+theorem retained_synAck_has_prior {a : Agreed} {p : List Event} {x : Tx}
+    (noReset : x.seg.header.flags.rst = false)
+    (first : SynAckHeadLog a p)
+    (after : Reply.synAck ∈ owedReplies a (p ++ [.sent x])) :
+    (ourSyns p).any (·.isSynAck) = true := by
+  cases prior : (ourSyns p).any (·.isSynAck) with
+  | true => rfl
+  | false =>
+    have form := retained_synAck_is_retry noReset (first prior) after
+    cases queue : owedReplies a p with
+    | nil => rw [queue] at form; cases form
+    | cons head rest =>
+      rw [queue] at form
+      obtain ⟨_, _, sent, _⟩ := Replies.retryAckForm_cons.mp form
+      exact Bool.noConfusion (prior.symm.trans sent)
+
 /-- **A segment we send keeps the reads.** A <SYN,ACK> owed is the head and
 the only one (`old`): a segment that answers the head pops it, so none is
 owed after it; a reset that answers an owed reset behind it leaves the head
 in place, and a reset carries no FIN. -/
 theorem head_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
     (old : SynAckHeadLog a p) : SynAckHeadLog a (p ++ [.sent x]) := by
-  intro hm
-  rw [ResetProgress.owedReplies_append] at hm ⊢
-  unfold TcpProtoSpec.owedStep at hm ⊢
-  simp only at hm ⊢
+  intro first hm
+  have unsent := noSynAck_before_append first
   cases hrst : x.seg.header.flags.rst with
   | false =>
-    simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hm
-    revert hm
-    generalize hqueue : owedReplies a p = queue
-    cases queue with
-    | nil => intro empty; cases empty
-    | cons r rest =>
-      intro member
-      have inTail := List.mem_of_mem_filter member
-      have inQueue : Reply.synAck ∈ owedReplies a p := by
-        rw [hqueue]
-        exact List.mem_cons_of_mem _ inTail
-      obtain ⟨_, _, noDuplicate⟩ := old inQueue
-      rw [hqueue] at noDuplicate
-      exact False.elim (noDuplicate inTail)
+    exact False.elim (Bool.noConfusion (unsent.symm.trans (retained_synAck_has_prior hrst old hm)))
   | true =>
+    specialize old unsent
+    rw [ResetProgress.owedReplies_append] at hm ⊢
+    unfold TcpProtoSpec.owedStep at hm ⊢
     simp only [hrst, ↓reduceIte] at hm ⊢
     cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
     | none =>
@@ -250,13 +287,9 @@ theorem head_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
 arrival that enters ESTABLISHED turns every owed <SYN,ACK> into an ACK. -/
 private theorem settle_eq_of_mem {a : Agreed} {p : List Event} {x : Rx} {o : List Reply}
     (h : Reply.synAck ∈ settleOwed a p x o) : settleOwed a p x o = o := by
-  unfold settleOwed at h ⊢
-  split
-  · rename_i hent
-    rw [ite_eq_left hent] at h
-    obtain ⟨q, -, hq⟩ := List.mem_map.1 h
-    cases q <;> simp [Reply.settled] at hq
-  · rfl
+  cases enters : entersEstablished a p x with
+  | false => exact settleOwed_of_not_enters o enters
+  | true => exact False.elim (synAck_notMem_settleOwed_of_enters o enters h)
 
 /-- **An arrival keeps the reads** when the <SYN,ACK> it may demand comes with
 nothing owed before it and our FIN not sent (`hdem`): the arrivals of LISTEN
@@ -270,7 +303,8 @@ theorem head_snoc_received {a : Agreed} {p : List Event} {x : Rx}
   have hfin : ourFinSeq p = none → ourFinSeq (p ++ [.received x]) = none := by
     intro h
     rw [SendStream.ourFinSeq_append, h]
-  intro hm
+  intro first hm
+  specialize old (noSynAck_before_append first)
   rw [ResetProgress.owedReplies_append] at hm ⊢
   unfold TcpProtoSpec.owedStep at hm ⊢
   simp only at hm ⊢
@@ -421,22 +455,12 @@ theorem mem_snoc_sent {a : Agreed} {p : List Event} {x : Tx} {q : Reply}
   rw [ResetProgress.owedReplies_append] at hm
   exact (Replies.owedStep_sent_sublist _).subset hm
 
-/-- A segment we send that is no reset leaves no <SYN,ACK> owed: an owed one is
-the head and the only one, and the segment pops the head. -/
+/-- A send that answers the first handshake reply removes it. -/
 theorem notMem_snoc_sent {a : Agreed} {p : List Event} {x : Tx}
-    (hrst : x.seg.header.flags.rst = false) (old : SynAckHeadLog a p) :
-    Reply.synAck ∉ owedReplies a (p ++ [.sent x]) := by
-  intro hm
-  obtain ⟨-, hd, htl⟩ := old (mem_snoc_sent hm)
-  rw [ResetProgress.owedReplies_append] at hm
-  unfold TcpProtoSpec.owedStep at hm
-  simp only [hrst, Bool.false_eq_true, ↓reduceIte] at hm
-  revert hm hd htl
-  cases owedReplies a p with
-  | nil => intro hd; cases hd
-  | cons r rest =>
-    intro _ htl hm
-    exact htl (List.mem_of_mem_filter hm)
+    (hrst : x.seg.header.flags.rst = false) (old : FirstSynAckHeadLog a p)
+    (ordinary : retryAckForm a p x.seg (owedReplies a p) = false) :
+    Reply.synAck ∉ owedReplies a (p ++ [.sent x]) :=
+  fun member => Bool.noConfusion (ordinary.symm.trans (retained_synAck_is_retry hrst old member))
 
 /-- An event that is no segment and no close keeps the owed replies. -/
 theorem owed_snoc_quiet {a : Agreed} {p : List Event} {e : Event}
