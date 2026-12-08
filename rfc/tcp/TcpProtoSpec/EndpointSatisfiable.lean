@@ -503,7 +503,7 @@ theorem wit_r1 : R1Ok ecfg agreed wit := by
     exact absurd ⟨y, hox, hoz⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem wit_r2 : R2Ok ecfg agreed wit := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro j z n hz _ y _ hout
     wit_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -514,6 +514,10 @@ theorem wit_r2 : R2Ok ecfg agreed wit := by
     all_goals cases hout
   · intro i t h
     wit_at i h
+  · rw [wit_prefixes]
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+    and_intros <;> dsimp only [RetryAckThresholdOk] <;>
+      exact fun form => absurd form (by decide +kernel)
 
 theorem wit_timeoutClose : TimeoutCloseOk ecfg agreed wit := by
   intro i t c hc h

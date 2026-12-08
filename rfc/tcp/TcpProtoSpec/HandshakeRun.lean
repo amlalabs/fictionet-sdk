@@ -244,6 +244,78 @@ theorem b1 : EventOk peerNet peerConfig peerAgreed ([.received synTaken], .sent 
 theorem b2 : EventOk peerNet peerConfig peerAgreed ([.received synTaken, .sent synAckSent], .received ackTaken) := by
   event_rules []
 
+/-- The opening SYN is repeated after our SYN-ACK, just before the final ACK. -/
+private def duplicateSyn : Rx :=
+  { synTaken with t := 8, d := { synTaken.d with inWindow := false, verdict := .outsideWindow, action := .replyAck } }
+
+/-- A valid completing ACK consumes a pending repeat; unrelated replies retain their positions. -/
+theorem final_ack_settles_retry :
+    let sent := [Event.received synTaken, .sent synAckSent]
+    let pending := sent ++ [.received duplicateSyn]
+    EventOk peerNet peerConfig peerAgreed (sent, .received duplicateSyn) ∧
+    EventOk peerNet peerConfig peerAgreed (pending, .received ackTaken) ∧
+    owedReplies peerAgreed pending = [.synAck] ∧
+    owedReplies peerAgreed (pending ++ [.received ackTaken]) = [] ∧
+    ∀ n s, settleOwed peerAgreed pending ackTaken [.ack n, .synAck, .rst s] = [.ack n, .rst s] := by
+  dsimp only
+  refine ⟨?_, ?_, by decide +kernel, by decide +kernel, ?_⟩
+  · event_rules []
+  · event_rules []
+  · intro n s
+    rw [settleOwed_retry _ (by decide +kernel) (by decide +kernel)]
+    rfl
+
+/-- The unpaced retry covers the handshake window on the wire. The completing
+ACK keeps that cover before another byte of the stream has gone. -/
+theorem repeated_syn_ack_covers_establishment (rx : RecvMore) (tx : SendMore) :
+    let first : List (Entry Unit) := [.received synTaken rx, .sent synAckSent tx]
+    let pending := first ++ [.received duplicateSyn rx]
+    let resend := { synAckSent with t := 9 }
+    let sent := pending ++ [.sent resend tx]
+    let opened := sent ++ [.received ackTaken rx]
+    lastReductionOffset peerAgreed first = none ∧ lastReductionOffset peerAgreed pending = none ∧
+      EventOk peerNet peerConfig peerAgreed (proj pending, .sent resend) ∧
+      EventOk peerNet peerConfig peerAgreed (proj sent, .received ackTaken) ∧
+      lastReductionOffset peerAgreed sent = some 0 ∧ reducedThisWindow peerAgreed sent = true ∧
+      established peerAgreed (proj opened) = true ∧
+      lastReductionOffset peerAgreed opened = some 0 ∧ reducedThisWindow peerAgreed opened = true := by
+  dsimp only
+  refine ⟨rfl, rfl, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  · have held : synAckSent.loc.held = fun _ => false := rfl
+    have sack : synAckSent.seg.sackValues = [] := rfl
+    have stamp : synAckSent.seg.tsValues = [] := rfl
+    change EventOk peerNet peerConfig peerAgreed
+      ([.received synTaken, .sent synAckSent, .received duplicateSyn], .sent { synAckSent with t := 9 })
+    have owed : owedReplies peerAgreed [.received synTaken, .sent synAckSent, .received duplicateSyn] = [.synAck] := by decide +kernel
+    event_rules [held, sack, stamp, owed]
+  · change EventOk peerNet peerConfig peerAgreed
+      ([.received synTaken, .sent synAckSent, .received duplicateSyn, .sent { synAckSent with t := 9 }], .received ackTaken)
+    event_rules []
+
+/-- The first retransmission timeout and its physical SYN,ACK response record
+the same stream boundary while the SYN is still unacknowledged. -/
+theorem timed_syn_ack_covers_same_window (rx : RecvMore) (more : SendMore) :
+    let first : List (Entry Unit) := [.received synTaken rx, .sent synAckSent more]
+    let timed := first ++ [.timerExpired 1006]
+    let retry := { synAckSent with t := 1006 }
+    let sent := timed ++ [.sent retry more]
+    earliestRtoPosition peerAgreed first = some 5000 ∧
+      inResponse sent 2 3 = true ∧ EventOk peerNet peerConfig peerAgreed (proj timed, .sent retry) ∧
+      repeatsOutstandingSynAck peerAgreed (proj timed) retry.seg = true ∧
+      lastReductionOffset peerAgreed first = none ∧
+      lastReductionOffset peerAgreed timed = some (sentNew peerAgreed timed) ∧
+      lastReductionOffset peerAgreed sent = lastReductionOffset peerAgreed timed ∧
+      reducedThisWindow peerAgreed sent = true := by
+  dsimp only
+  refine ⟨rfl, inResponse_next _ _, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  have held : synAckSent.loc.held = fun _ => false := rfl
+  have sack : synAckSent.seg.sackValues = [] := rfl
+  have stamp : synAckSent.seg.tsValues = [] := rfl
+  change EventOk peerNet peerConfig peerAgreed
+    ([.received synTaken, .sent synAckSent], .sent { synAckSent with t := 1006 })
+  have owed : owedReplies peerAgreed [.received synTaken, .sent synAckSent] = [] := by decide +kernel
+  event_rules [held, sack, stamp, owed]
+
 theorem passiveLog_valid : ValidTrace peerCfgOf 0 peerNet 0 peerAgreed passiveLog := by
   unfold ValidTrace
   rw [peerCfgOf_zero]

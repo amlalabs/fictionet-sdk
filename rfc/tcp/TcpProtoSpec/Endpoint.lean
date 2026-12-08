@@ -1,4 +1,4 @@
-import TcpProtoSpec
+import TcpProtoSpec.HandshakeDebt.RetryAck
 import AddressesRoutes
 
 /-!
@@ -4138,21 +4138,24 @@ theorem r1Report_of_take_eq {cfg : EndpointConfig} {a : Agreed} {tr tr' : List (
   exact ⟨k, t, sameR1Stall_of_take_eq a tr tr' y k j same continuity,
     by rwa [takeEq k (Nat.le_of_lt earlier)], by rwa [entry k earlier]⟩
 
+private theorem index_before_snoc {α : Type} {tr : List α} {e x : α} {i : Nat}
+    (seen : (tr ++ [e])[i]? = some x) (different : e ≠ x) : i < tr.length := by
+  by_contra outside
+  have available := (List.getElem?_eq_some_iff.mp seen).1
+  have terminal : i = tr.length := by
+    simp only [List.length_append, List.length_cons, List.length_nil] at available
+    omega
+  subst i
+  rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at seen
+  exact different (Option.some.inj seen)
+
 /-- An entry other than a physical send adds no new R1 obligation. -/
 theorem r1Ok_snoc_nonSend (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
     (e : Entry Message) (notSend : ∀ tx m, e ≠ .sent tx m)
     (ok : R1Ok cfg a tr) : R1Ok cfg a (tr ++ [e]) := by
   intro i j x m z n y order first retry firstSend firstOccupies secondSend secondOccupies
     notFirstSynAck reachedR1 unanswered previous
-  have retryBound : j < tr.length := by
-    by_contra outside
-    have available := (List.getElem?_eq_some_iff.mp retry).1
-    have terminal : j = tr.length := by
-      simp only [List.length_append, List.length_cons, List.length_nil] at available
-      omega
-    subst j
-    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at retry
-    exact notSend z n (Option.some.inj retry)
+  have retryBound := index_before_snoc retry (notSend z n)
   have firstBound : i < tr.length := Nat.lt_trans order retryBound
   have firstPrefix : (tr ++ [e]).take i = tr.take i :=
     List.take_append_of_le_length (Nat.le_of_lt firstBound)
@@ -4264,6 +4267,29 @@ theorem r2ReachedAtTimeout_timeoutsAndElapsed (a : Agreed) (tr : List (Entry Mes
         reached a (tr ++ [.timerExpired t]) y t (.elapsed ms)) := by
   simp [r2ReachedAtTimeout, reached, retransmissionTimeouts_snoc_timeout, holdest]
 
+/-- An owed standalone ACK can pass a blocked SYN,ACK only while the oldest
+outstanding position is ISS and the configured R2 threshold is reached. -/
+def RetryAckThresholdOk (cfg : EndpointConfig) (a : Agreed) (before : List (Entry Message))
+    (x : Tx) : Prop :=
+  let wire := proj before
+  retryAckForm a wire x.seg (owedReplies a wire) = true →
+    ∃ y threshold, (sndState a wire).iss = some y ∧ earliestRtoPosition a before = some y ∧
+      (thresholds cfg a before y).2 = some threshold ∧ reached a before y x.t threshold = true ∧
+      probesAnswered a wire = false
+
+theorem Replies.retryAckThreshold_of_nonStream {M : Type} {cfg a} {tr : List (Entry M)} {x : Tx}
+    (nonStream : streamSend a (proj tr) x.seg = false) : RetryAckThresholdOk cfg a tr x := by
+  dsimp only [RetryAckThresholdOk]
+  intro form
+  cases queue : owedReplies a (proj tr) with
+  | nil => rw [queue] at form; cases form
+  | cons head rest =>
+    rw [queue] at form
+    have bare := (Replies.retryAckForm_cons.mp form).2.1
+    simp only [bareAck, Bool.and_eq_true, Bool.not_eq_true', and_assoc] at bare
+    obtain ⟨_, _, _, rst, _, keep⟩ := bare
+    simp [streamSend, rst, keep] at nonStream
+
 /-- RFC 9293 §3.8.3: "(c) When the number of transmissions of the same
 segment reaches a threshold R2 greater than R1, close the connection." Once
 R2 is reached, the segment is not transmitted again; when the timer next
@@ -4295,7 +4321,60 @@ def R2Ok (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop 
     ∃ k t', inResponse tr i k = true ∧
       (tr[k]? = some (.wire (.closed t' .timeout)) ∨
         (relistens a (proj (tr.take i)) = true ∧
-          tr[k]? = some (.wire (.closed t' .toListenTimeout)))))
+          tr[k]? = some (.wire (.closed t' .toListenTimeout))))) ∧
+  (∀ pe ∈ prefixes tr, match pe.2 with
+    | .sent x _ => RetryAckThresholdOk cfg a pe.1 x
+    | _ => True)
+
+/-- A threshold expiry at the end of the trace still needs its response. -/
+abbrev NoPendingR2Timeout (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i t, tr[i]? = some (.timerExpired t) →
+      ∀ y, earliestRtoPosition a (tr.take i) = some y →
+      ∀ r2, (thresholds cfg a (tr.take i) y).2 = some r2 →
+        r2ReachedAtTimeout a (tr.take i) y t r2 = true → probesAnswered a (proj (tr.take i)) = false →
+        i + 1 < tr.length
+
+/-- Appending a non-stream event preserves R2 when each earlier threshold timeout already has its response. -/
+theorem R2Ok.snoc_nonStream {cfg a} {tr : List (Entry Message)} {e : Entry Message}
+    (ok : R2Ok cfg a tr) (nonStream : ∀ x m, e = .sent x m → streamSend a (proj tr) x.seg = false)
+    (responded : NoPendingR2Timeout cfg a tr) : R2Ok cfg a (tr ++ [e]) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro j x m seen stream
+    by_cases before : j < tr.length
+    · rw [List.getElem?_append_left before] at seen
+      rw [List.take_append_of_le_length before.le] at stream ⊢
+      exact ok.1 j x m seen stream
+    · have bound := (List.getElem?_eq_some_iff.mp seen).1
+      simp only [List.length_append, List.length_singleton] at bound
+      obtain rfl : j = tr.length := by omega
+      simp only [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero,
+        Option.some.injEq] at seen
+      rw [List.take_left, nonStream x m seen] at stream
+      cases stream
+  · intro i t timer following y oldest threshold chosen hit unanswered
+    have before : i < tr.length := by simpa using following
+    rw [List.getElem?_append_left before] at timer
+    rw [List.take_append_of_le_length before.le] at oldest chosen hit unanswered
+    have next := responded i t timer y oldest threshold chosen hit unanswered
+    obtain ⟨k, date, during, response⟩ := ok.2.1 i t timer next y oldest threshold chosen hit unanswered
+    have bound : k < tr.length := by
+      rcases response with closed | ⟨_, closed⟩ <;> exact (List.getElem?_eq_some_iff.mp closed).1
+    refine ⟨k, date, ?_⟩
+    rw [inResponse_append _ _ _ _ bound.le, List.getElem?_append_left bound,
+      List.take_append_of_le_length before.le]
+    exact ⟨during, response⟩
+  · intro pe member
+    rw [prefixes_append_singleton, List.mem_append, List.mem_singleton] at member
+    rcases member with old | rfl
+    · exact ok.2.2 pe old
+    · cases e with
+      | sent x m => exact Replies.retryAckThreshold_of_nonStream (nonStream x m rfl)
+      | _ => trivial
+
+theorem R2Ok.snoc_nonSend {cfg a} {tr : List (Entry Message)} {e : Entry Message}
+    (ok : R2Ok cfg a tr) (noSend : ∀ x m, e ≠ .sent x m) (responded : NoPendingR2Timeout cfg a tr) :
+    R2Ok cfg a (tr ++ [e]) :=
+  ok.snoc_nonStream (fun x m same => (noSend x m same).elim) responded
 
 /- RFC 9293 §3.8.4, verbatim:
 
@@ -6294,6 +6373,11 @@ def congestionSignal (a : Agreed) (pre : List (Entry Message)) : Bool :=
   | some (_, .timerExpired _) | some (_, .lossDetected _ _) => true
   | _ => false
 
+/-- A committed SYN,ACK repeats our outstanding handshake at its original wire sequence. -/
+def repeatsOutstandingSynAck (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  s.isSynAck && !(sndState a p).synAcked &&
+    (ourSyns p).any (fun previous => previous.isSynAck && previous.header.seq == s.header.seq)
+
 /-- Unbounded stream offset (`sentNew`) at the most recent congestion window
 reduction in `tr` (`.timerExpired _`, `.lossDetected _ _`, and, when they
 answer a congestion signal (`congestionSignal`), `.wire (.cwndReduced _)` and
@@ -6311,6 +6395,8 @@ they add no sent octets, so a reduction among them leaves the same offset
 either way. -/
 def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
+    | .sent tx _ =>
+        if repeatsOutstandingSynAck a (proj pe.1) tx.seg then some (sentNew a pe.1) else acc
     | .wire (.cwndReduced _) =>
         if congestionSignal a pe.1 then some (sentNew a pe.1) else acc
     | .timerExpired _ | .lossDetected _ _ =>
@@ -6333,6 +6419,13 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
           if strictDrop || floorEce then some (sentNew a pe.1) else acc
         | none => acc
     | _ => acc) none
+
+theorem lastReductionOffset_sent (a : Agreed) (p : List (Entry Message)) (tx : Tx) (more : SendMore) :
+    lastReductionOffset a (p ++ [.sent tx more]) =
+      if repeatsOutstandingSynAck a (proj p) tx.seg then some (sentNew a p) else lastReductionOffset a p := by
+  unfold lastReductionOffset
+  rw [prefixes_append_singleton, List.foldl_append]
+  rfl
 
 /-- Whether a congestion reduction has already occurred in the current flight
 window: either bytes from that window remain unacknowledged

@@ -1,4 +1,5 @@
 import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.HandshakeDebt.RetryAck
 
 /-!
 # Every reply the RFC owes is sent, in an endless run
@@ -104,19 +105,6 @@ theorem not_ending_action (n : Nat) (x : Rx) (hx : r n = .received x) :
   cases hact : x.d.action <;> simp [hact] at he ⊢
 
 omit hv in
-theorem settled_settled (k k' : UInt32) (q : Reply) :
-    Reply.settled k' (Reply.settled k q) = Reply.settled k q := by
-  cases q <;> rfl
-
-omit hv in
-theorem map_settled_settled (k k' : UInt32) (o : List Reply) :
-    (o.map (Reply.settled k)).map (Reply.settled k') = o.map (Reply.settled k) := by
-  rw [List.map_map]
-  congr 1
-  funext q
-  exact settled_settled k k' q
-
-omit hv in
 /-- An arrival that enters ESTABLISHED from SYN-RECEIVED carries an ACK: the
 latch that our SYN was acknowledged moves only on a processed ACK. -/
 theorem entersEstablished_ack {p : List Event} {x : Rx}
@@ -149,54 +137,61 @@ theorem entersEstablished_ack {p : List Event} {x : Rx}
     rw [ZeroWindow.sndState_append, hsame, hold, Bool.and_false] at hest
     cases hest
 
-/-- Until a segment is sent, the replies owed only grow at the end, except
-that an arrival entering ESTABLISHED from SYN-RECEIVED settles an owed
-<SYN,ACK> into the ACK of the peer's SYN (`settleOwed`). -/
+/-- A receive in a continuing run settles existing handshake debt, then
+appends any new demand. -/
+private theorem owed_after_receive (k : Nat) (x : Rx) (at_ : r k = .received x) (queue : List Reply) :
+    ∃ added, owedStep a queue (pre r k, .received x) = settleOwed a (pre r k) x queue ++ added := by
+  simp only [owedStep, not_ending_action hv k x at_, Bool.false_eq_true, ↓reduceIte]
+  cases demand : demandedReply a (pre r k) x with
+  | none => exact ⟨[], (List.append_nil _).symm⟩
+  | some reply =>
+    simp only [beq_iff_eq, not_rstClose hv k x at_, ↓reduceIte]
+    exact queueDemand_append _ reply _
+
+/-- Without a send, new demands grow the queue at its end. An arrival
+completing the handshake may settle the original queue exactly once. -/
 theorem owed_grow (n : Nat) : ∀ d, (∀ j, n ≤ j → j < n + d → ∀ x, r j ≠ .sent x) →
-    ∃ extra, owedReplies a (pre r (n + d)) = owedReplies a (pre r n) ++ extra ∨
-      ∃ k, owedReplies a (pre r (n + d)) = (owedReplies a (pre r n)).map (Reply.settled k) ++ extra := by
+    ∃ base extra, owedReplies a (pre r (n + d)) = base ++ extra ∧
+      (base = owedReplies a (pre r n) ∨ ∃ j y, n ≤ j ∧ j < n + d ∧ r j = .received y ∧
+        entersEstablished a (pre r j) y = true ∧
+        base = settleOwed a (pre r j) y (owedReplies a (pre r n))) := by
   intro d
   induction d with
-  | zero => intro _; exact ⟨[], .inl (by simp)⟩
+  | zero => intro _; exact ⟨_, [], by simp, .inl rfl⟩
   | succ d ih =>
-    intro hns
-    obtain ⟨extra, he⟩ := ih (fun j h1 h2 x => hns j h1 (by omega) x)
+    intro noSend
+    obtain ⟨base, tail, before, origin⟩ := ih (fun j lo hi x => noSend j lo (by omega) x)
     rw [show n + (d + 1) = (n + d) + 1 by omega, pre_succ, owedReplies_append]
-    -- What `settleOwed` does to the replies owed so far.
-    have hsettle : ∀ y : Rx, ∃ extra', settleOwed a (pre r (n + d)) y
-        (owedReplies a (pre r (n + d))) = owedReplies a (pre r n) ++ extra' ∨
-        ∃ k, settleOwed a (pre r (n + d)) y (owedReplies a (pre r (n + d))) =
-          (owedReplies a (pre r n)).map (Reply.settled k) ++ extra' := by
-      intro y
-      unfold settleOwed
-      split
-      · rcases he with he | ⟨k, he⟩ <;> rw [he, List.map_append]
-        · exact ⟨_, .inr ⟨y.d.rcvNxt, rfl⟩⟩
-        · rw [map_settled_settled]
-          exact ⟨_, .inr ⟨k, rfl⟩⟩
-      · exact ⟨extra, he⟩
-    cases hr : r (n + d) with
-    | sent x => exact absurd hr (hns (n + d) (by omega) (by omega) x)
-    | received x =>
-      simp only [owedStep, not_ending_action hv (n + d) x hr, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨extra', hs⟩ := hsettle x
-      cases hd : demandedReply a (pre r (n + d)) x with
-      | none => exact ⟨extra', hs⟩
-      | some q =>
-        have hne := not_rstClose hv (n + d) x hr
-        simp only [beq_iff_eq, hne, ↓reduceIte]
-        rcases hs with hs | ⟨k, hs⟩ <;> rw [hs]
-        · exact ⟨extra' ++ [q], .inl (by simp)⟩
-        · exact ⟨extra' ++ [q], .inr ⟨k, by simp⟩⟩
+    have keep : base = owedReplies a (pre r n) ∨ ∃ j y, n ≤ j ∧ j < n + (d + 1) ∧
+        r j = .received y ∧ entersEstablished a (pre r j) y = true ∧
+        base = settleOwed a (pre r j) y (owedReplies a (pre r n)) := by
+      rcases origin with same | ⟨j, y, lo, hi, at_, enters, settled⟩
+      · exact .inl same
+      · exact .inr ⟨j, y, lo, by omega, at_, enters, settled⟩
+    cases at_ : r (n + d) with
+    | sent x => exact absurd at_ (noSend _ (by omega) (by omega) x)
     | closed t c =>
-      have h := never_ended hv (n + d + 1)
-      rw [pre_succ, ended_append, hr] at h
-      simp at h
-    | cwndReduced t => exact ⟨extra, he⟩
-    | pathMtuReduced t m => exact ⟨extra, he⟩
-    | pathMtuConfirmed t m => exact ⟨extra, he⟩
-    | pathProbeRequested t y m => exact ⟨extra, he⟩
-    | closeRequested t => exact ⟨extra, he⟩
+      have ended := never_ended hv (n + d + 1)
+      rw [pre_succ, ended_append, at_] at ended
+      simp at ended
+    | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _
+    | closeRequested _ => exact ⟨base, tail, before, keep⟩
+    | received x =>
+      let settle := settleOwed a (pre r (n + d)) x
+      have next : settle base = owedReplies a (pre r n) ∨ ∃ j y, n ≤ j ∧ j < n + (d + 1) ∧
+          r j = .received y ∧ entersEstablished a (pre r j) y = true ∧
+          settle base = settleOwed a (pre r j) y (owedReplies a (pre r n)) := by
+        cases enters : entersEstablished a (pre r (n + d)) x with
+        | false => simpa only [settle, settleOwed_of_not_enters _ enters] using keep
+        | true =>
+          rcases keep with same | ⟨j, y, lo, hi, prev, entered, same⟩
+          · exact .inr ⟨n + d, x, by omega, by omega, at_, enters, congrArg settle same⟩
+          · have clear := synAck_notMem_settleOwed_of_enters (owedReplies a (pre r n)) entered
+            rw [← same] at clear
+            exact .inr ⟨j, y, lo, hi, prev, entered, (settleOwed_of_no_synAck _ _ _ clear).trans same⟩
+      obtain ⟨added, append⟩ := owed_after_receive hv _ _ at_ (owedReplies a (pre r (n + d)))
+      rw [append, before, settleOwed_append, List.append_assoc]
+      exact ⟨_, _, rfl, next⟩
 
 /-- A segment sent while a reply is owed either answers the oldest owed reply
 (`ReplyOk`) or answers an owed `.rst` out of order (A10 Option (a)): `SendRules`
@@ -207,22 +202,23 @@ theorem sent_is_reply (k : Nat) (x : Tx) (hx : r k = .sent x) (q : Reply) (rest 
     (x.seg.header.flags.rst = true ∧
       (q :: rest).any (fun r' => match r' with
         | .rst orig => decide (RstFormOk orig x.seg)
-        | _ => false) = true) := by
+        | _ => false) = true) ∨ retryAckForm a (pre r k) x.seg (q :: rest) = true := by
   have hev := eventOk_at hv k
   rw [hx] at hev
-  have hsend := hev.2.2.2.2.2.2.2.1
+  have hsend := hev.sent_rules
   unfold SendRules at hsend
   have h3 := hsend.2.2.1
   rw [ho] at h3
-  rcases h3 with h | ⟨hrst, hany⟩ | ⟨hrst, -⟩
+  rcases h3 with h | ⟨hrst, hany⟩ | ⟨hrst, -⟩ | retry
   · exact .inl h
-  · exact .inr ⟨hrst, hany⟩
+  · exact .inr (.inl ⟨hrst, hany⟩)
   · have hp := no_pendingAbort hv (k + 1)
     rw [pre_succ, hx] at hp
     unfold pendingAbort at hp
     simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or,
       List.dropLast_concat, ho, hrst, Bool.true_and, Bool.not_eq_false'] at hp
-    exact .inr ⟨hrst, hp⟩
+    exact .inr (.inl ⟨hrst, hp⟩)
+  · exact .inr (.inr retry)
 
 omit hv in
 private theorem removeAnsweredRst_some_of_any (s : Segment) : ∀ (o : List Reply),
@@ -302,7 +298,7 @@ private theorem removeAnsweredRst_split (s : Segment) (q : Reply) (rest : List R
       · exact .inr (.inr ⟨rest', rfl⟩)
 
 omit hv in
-private theorem removeAnsweredRst_sublist {seg : Segment} {before after : List Reply}
+theorem removeAnsweredRst_sublist {seg : Segment} {before after : List Reply}
     (step : removeAnsweredRst seg before = some after) : List.Sublist after before := by
   induction before generalizing after with
   | nil => simp [removeAnsweredRst] at step
@@ -321,7 +317,7 @@ private theorem removeAnsweredRst_sublist {seg : Segment} {before after : List R
     | ack _ | ackData | synAck => exact keepsHead step
 
 omit hv in
-private theorem owedStep_sent_sublist {a : Agreed} {pre : List Event} {tx : Tx}
+theorem owedStep_sent_sublist {a : Agreed} {pre : List Event} {tx : Tx}
     (old : List Reply) : List.Sublist (owedStep a old (pre, .sent tx)) old := by
   by_cases reset : tx.seg.header.flags.rst = true
   · simp only [owedStep, reset, ↓reduceIte]
@@ -335,13 +331,20 @@ private theorem owedStep_sent_sublist {a : Agreed} {pre : List Event} {tx : Tx}
         split
         · exact List.filter_sublist.trans (List.sublist_cons_self head rest)
         · exact List.sublist_cons_self head rest
-  · simp only [owedStep, reset]
+  · have noReset := Bool.eq_false_iff.mpr reset
+    simp only [owedStep, noReset, Bool.false_eq_true, ↓reduceIte]
     cases old with
     | nil => exact .slnil
-    | cons head rest => exact List.filter_sublist.trans (List.sublist_cons_self head rest)
+    | cons head rest =>
+      change (if retryAckForm a pre tx.seg (head :: rest) then
+        (head :: rest).filter (fun q => q != .ack tx.seg.header.ack)
+        else rest.filter (fun q => !(head.coalesces tx.seg q))).Sublist (head :: rest)
+      split
+      · exact List.filter_sublist
+      · exact List.filter_sublist.trans (List.sublist_cons_self head rest)
 
 omit hv in
-private theorem owedStep_handshake_mem {a : Agreed} {pre : List Event}
+theorem owedStep_handshake_mem {a : Agreed} {pre : List Event}
     {old : List Reply} {ev : Event} {q : Reply}
     (handshake : q = .synAck ∨ q = .ackData)
     (member : q ∈ owedStep a old (pre, ev)) :
@@ -365,11 +368,11 @@ private theorem owedStep_handshake_mem {a : Agreed} {pre : List Event}
           obtain rfl := List.mem_singleton.mp member
           exact Or.inr ⟨rx, rfl, demanded⟩
         · simp only [closes] at member
-          rcases List.mem_append.mp member with kept | added
+          rcases mem_queueDemand.mp member with kept | added
           · rcases mem_settleOwed kept with oldReply | ⟨converted, _⟩
             · exact Or.inl oldReply
             · rcases handshake with rfl | rfl <;> cases converted
-          · obtain rfl := List.mem_singleton.mp added
+          · subst q
             exact Or.inr ⟨rx, rfl, demanded⟩
   | sent tx => exact Or.inl ((owedStep_sent_sublist old).subset member)
   | closed _ _ => simp [owedStep] at member
@@ -377,14 +380,15 @@ private theorem owedStep_handshake_mem {a : Agreed} {pre : List Event}
   | closeRequested _ => exact Or.inl member
 
 omit hv in
-private theorem demandedHandshake_firstPeerSyn {net cfg a pre rx q}
+theorem demandedHandshake_firstPeerSyn {net cfg a pre rx q}
     (valid : RecvOk net cfg a pre rx) (handshake : q = .synAck ∨ q = .ackData)
-    (demanded : demandedReply a pre rx = some q) :
+    (demanded : demandedReply a pre rx = some q)
+    (ordinary : rx.d.action = .replyAck → passiveSynRetry a pre rx = false) :
     peerSyn pre = none ∧ peerSyn (pre ++ [.received rx]) = some rx := by
   have processed : rx.d.action = .process := by
     cases action : rx.d.action <;> try rfl
     all_goals
-      rcases handshake with rfl | rfl <;> simp [demandedReply, action] at demanded
+      rcases handshake with rfl | rfl <;> simp_all [demandedReply]
   have before : phase a pre = .start ∨ phase a pre = .synSent := by
     cases hp : phase a pre with
     | start => exact Or.inl rfl
@@ -400,7 +404,7 @@ private theorem demandedHandshake_firstPeerSyn {net cfg a pre rx q}
       rw [found] at before
       split at before <;> simp at before
   have syn : rx.seg.header.flags.syn = true := by
-    have action := valid.2.2.2.2.2.2.2.1
+    have action := valid.action
     split at action
     · rw [processed] at action
       cases action
@@ -415,25 +419,28 @@ private theorem demandedHandshake_firstPeerSyn {net cfg a pre rx q}
 
 omit hv in
 /-- Handshake replies are queued by the first processed peer SYN. -/
-theorem owedHandshakeReplies_disjoint {net : Network} {cfg : LocalConfig} {a : Agreed}
-    (tr : List Event) (valid : ∀ pe ∈ withPrefix tr, EventOk net cfg a pe) :
+theorem owedHandshakeReplies_disjoint_of_retry {net : Network} {cfg : LocalConfig} {a : Agreed}
+    (tr : List Event) (valid : ∀ pe ∈ withPrefix tr, EventOk net cfg a pe)
+    (exclude : ∀ pre rx, (∀ pe ∈ withPrefix pre, EventOk net cfg a pe) →
+      .ackData ∈ owedReplies a pre → rx.d.action = .replyAck → passiveSynRetry a pre rx = false) :
     (peerSyn tr = none → ∀ q ∈ owedReplies a tr, q ≠ .synAck ∧ q ≠ .ackData) ∧
     (Reply.synAck ∈ owedReplies a tr → Reply.ackData ∉ owedReplies a tr) := by
   induction tr using List.reverseRecOn with
   | nil => simp [owedReplies, withPrefix, withPrefixAux]
   | append_singleton pre ev ih =>
-    have before := ih (fun pe member => valid pe (by
-      rw [withPrefix_append]
-      exact List.mem_append_left _ member))
+    have validPre : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe member =>
+      valid pe (by rw [withPrefix_append]; exact List.mem_append_left _ member)
+    have before := ih validPre
     have validLast := valid (pre, ev) (by rw [withPrefix_append]; simp)
-    have oldOrFirst (q : Reply) (handshake : q = .synAck ∨ q = .ackData)
+    have oldOrFirst (noPeer : peerSyn pre = none) (q : Reply) (handshake : q = .synAck ∨ q = .ackData)
         (member : q ∈ owedReplies a (pre ++ [ev])) :
         q ∈ owedReplies a pre ∨
           (peerSyn pre = none ∧ (peerSyn (pre ++ [ev])).isSome = true) := by
       rw [owedReplies_append] at member
       rcases owedStep_handshake_mem handshake member with old | ⟨rx, rfl, demanded⟩
       · exact Or.inl old
-      · have step := demandedHandshake_firstPeerSyn validLast.2.2.2.2.2.2 handshake demanded
+      · have step := demandedHandshake_firstPeerSyn validLast.recv_ok handshake demanded
+          (fun _ => by simp [passiveSynRetry, noPeer])
         exact Or.inr ⟨step.1, by rw [step.2]; rfl⟩
     constructor
     · intro noPeer q member
@@ -445,11 +452,11 @@ theorem owedHandshakeReplies_disjoint {net : Network} {cfg : LocalConfig} {a : A
           rw [List.filterMap_append, List.find?_append, read] at noPeer
           cases noPeer
       constructor <;> intro same <;> subst q
-      · rcases oldOrFirst _ (Or.inl rfl) member with old | ⟨_, first⟩
+      · rcases oldOrFirst oldNoPeer _ (Or.inl rfl) member with old | ⟨_, first⟩
         · exact (before.1 oldNoPeer _ old).1 rfl
         · rw [noPeer] at first
           cases first
-      · rcases oldOrFirst _ (Or.inr rfl) member with old | ⟨_, first⟩
+      · rcases oldOrFirst oldNoPeer _ (Or.inr rfl) member with old | ⟨_, first⟩
         · exact (before.1 oldNoPeer _ old).2 rfl
         · rw [noPeer] at first
           cases first
@@ -462,11 +469,16 @@ theorem owedHandshakeReplies_disjoint {net : Network} {cfg : LocalConfig} {a : A
       · rcases ackDataSource with oldAck | ⟨rx, rfl, newAck⟩
         · exact before.2 oldSyn oldAck
         · exact (before.1
-            (demandedHandshake_firstPeerSyn validLast.2.2.2.2.2.2 (Or.inr rfl) newAck).1
+            (demandedHandshake_firstPeerSyn validLast.recv_ok (Or.inr rfl) newAck
+              (fun act => by
+                cases retry : passiveSynRetry a pre rx with
+                | false => rw [demandedReply_ordinary act retry] at newAck
+                | true => rw [demandedReply_retry act retry] at newAck; cases newAck)).1
             _ oldSyn).1 rfl
       · rcases ackDataSource with oldAck | ⟨other, same, newAck⟩
         · exact (before.1
-            (demandedHandshake_firstPeerSyn validLast.2.2.2.2.2.2 (Or.inl rfl) newSyn).1
+            (demandedHandshake_firstPeerSyn validLast.recv_ok (Or.inl rfl) newSyn
+              (exclude pre rx validPre oldAck)).1
             _ oldAck).2 rfl
         · obtain rfl := Event.received.inj same
           rw [newSyn] at newAck
@@ -484,7 +496,7 @@ private theorem demandedAck_hasPeerSyn {net cfg a pre rx n}
     split <;> simp
   cases ha : rx.d.action with
   | replyAck =>
-    have action := valid.2.2.2.2.2.2.2.1
+    have action := valid.action
     split at action
     · rw [ha] at action
       cases action
@@ -503,7 +515,9 @@ private theorem demandedAck_hasPeerSyn {net cfg a pre rx n}
 omit hv in
 /-- At most one SYN-ACK is owed, and only resets can precede it. -/
 theorem owedSynAck_ordered {net : Network} {cfg : LocalConfig} {a : Agreed}
-    (tr : List Event) (valid : ∀ pe ∈ withPrefix tr, EventOk net cfg a pe) :
+    (tr : List Event) (valid : ∀ pe ∈ withPrefix tr, EventOk net cfg a pe)
+    (noRetry : ∀ pre rx, (pre, .received rx) ∈ withPrefix tr →
+      rx.d.action = .replyAck → passiveSynRetry a pre rx = false) :
     (owedReplies a tr).Pairwise
       (fun earlier later => later = .synAck → ∃ seg, earlier = .rst seg) := by
   let ordered := fun earlier later : Reply => later = .synAck → ∃ seg, earlier = .rst seg
@@ -516,6 +530,7 @@ theorem owedSynAck_ordered {net : Network} {cfg : LocalConfig} {a : Agreed}
     have validPre : ∀ pe ∈ withPrefix pre, EventOk net cfg a pe := fun pe member =>
       valid pe (by rw [withPrefix_append]; exact List.mem_append_left _ member)
     have before := ih validPre
+      (fun q rx member => noRetry q rx (by rw [withPrefix_append]; exact List.mem_append_left _ member))
     have validLast := valid (pre, ev) (by rw [withPrefix_append]; simp)
     have noPeerBefore (noPeer : peerSyn (pre ++ [ev]) = none) : peerSyn pre = none := by
       cases found : peerSyn pre with
@@ -533,31 +548,31 @@ theorem owedSynAck_ordered {net : Network} {cfg : LocalConfig} {a : Agreed}
     | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _
     | closeRequested _ => exact ⟨fun noPeer => before.1 (noPeerBefore noPeer), before.2⟩
     | received rx =>
-      have recvOk : RecvOk net cfg a pre rx := validLast.2.2.2.2.2.2
+      have recvOk : RecvOk net cfg a pre rx := validLast.recv_ok
+      have ordinary := noRetry pre rx (by rw [withPrefix_append]; simp)
       let kept := settleOwed a pre rx (owedReplies a pre)
       have keptOrdered : kept.Pairwise ordered := by
-        unfold kept settleOwed
-        split
-        · apply List.pairwise_map.mpr
-          apply List.Pairwise.imp _ before.2
-          intro earlier later _ same
-          cases later <;> cases same
-        · exact before.2
+        cases enters : entersEstablished a pre rx with
+        | false => simpa only [kept, settleOwed_of_not_enters _ enters] using before.2
+        | true =>
+          cases prior : (ourSyns pre).any (·.isSynAck) with
+          | true => rw [show kept = _ from settleOwed_retry _ enters prior]; exact before.2.filter _
+          | false =>
+            rw [show kept = _ from settleOwed_first _ enters prior]
+            apply List.pairwise_map.mpr
+            apply List.Pairwise.imp _ before.2
+            intro earlier later _ same
+            cases later <;> cases same
       have keptResets (noPeer : peerSyn pre = none) : ∀ q ∈ kept, ∃ seg, q = .rst seg := by
-        intro q member
-        unfold kept settleOwed at member
-        split at member
-        · obtain ⟨original, originalMem, rfl⟩ := List.mem_map.mp member
-          obtain ⟨seg, rfl⟩ := before.1 noPeer original originalMem
-          exact ⟨seg, rfl⟩
-        · exact before.1 noPeer q member
+        rw [show kept = owedReplies a pre from settleOwed_of_peerSyn_none rx _ noPeer]
+        exact before.1 noPeer
       have demandedReset {q} (demanded : demandedReply a pre rx = some q)
           (noPeer : peerSyn (pre ++ [.received rx]) = none) : ∃ seg, q = .rst seg := by
         cases q with
         | rst seg => exact ⟨seg, rfl⟩
         | ack n => exact False.elim (demandedAck_hasPeerSyn recvOk demanded (noPeerBefore noPeer))
         | synAck | ackData =>
-          have step := demandedHandshake_firstPeerSyn recvOk (by simp) demanded
+          have step := demandedHandshake_firstPeerSyn recvOk (by simp) demanded ordinary
           rw [step.2] at noPeer
           cases noPeer
       by_cases flushed :
@@ -567,19 +582,26 @@ theorem owedSynAck_ordered {net : Network} {cfg : LocalConfig} {a : Agreed}
         cases demanded : demandedReply a pre rx with
         | none => exact ⟨fun noPeer => keptResets (noPeerBefore noPeer), keptOrdered⟩
         | some reply =>
+          have append : queueDemand kept reply (rx.d.action == .replyAck) = kept ++ [reply] := by
+            apply queueDemand_ordinary
+            rintro ⟨act, rfl, _⟩
+            have act := beq_iff_eq.mp act
+            rw [demandedReply_ordinary act (ordinary act)] at demanded
+            cases demanded
           by_cases closes : (rx.d.action == .rstClose) = true
-          · change (peerSyn (pre ++ [.received rx]) = none → ∀ q ∈
-                (if (rx.d.action == .rstClose) = true then [reply] else kept ++ [reply]),
-                ∃ seg, q = .rst seg) ∧
-              (if (rx.d.action == .rstClose) = true then [reply] else kept ++ [reply]).Pairwise ordered
+          · change (_ → ∀ q ∈ (if (rx.d.action == .rstClose) = true then [reply] else
+                queueDemand kept reply (rx.d.action == .replyAck)), ∃ seg, q = .rst seg) ∧
+              (if (rx.d.action == .rstClose) = true then [reply] else
+                queueDemand kept reply (rx.d.action == .replyAck)).Pairwise ordered
             rw [ite_eq_left closes]
             refine ⟨?_, List.pairwise_singleton _ _⟩
             intro noPeer q member
             obtain rfl := List.mem_singleton.mp member
             exact demandedReset demanded noPeer
-          · simp only [closes]
-            change (_ → ∀ q ∈ kept ++ [reply], ∃ seg, q = .rst seg) ∧
-              (kept ++ [reply]).Pairwise ordered
+          · simp only [closes, Bool.false_eq_true, ↓reduceIte]
+            change (_ → ∀ q ∈ queueDemand kept reply _, ∃ seg, q = .rst seg) ∧
+              (queueDemand kept reply _).Pairwise ordered
+            rw [append]
             refine ⟨?_, List.pairwise_append.mpr ⟨keptOrdered, List.pairwise_singleton _ _, ?_⟩⟩
             · intro noPeer q member
               rcases List.mem_append.mp member with old | added
@@ -589,7 +611,7 @@ theorem owedSynAck_ordered {net : Network} {cfg : LocalConfig} {a : Agreed}
             · intro earlier mem later thisReply synAck
               have same := (List.mem_singleton.mp thisReply).symm.trans synAck
               exact keptResets (demandedHandshake_firstPeerSyn recvOk (Or.inl rfl)
-                (demanded.trans (congrArg some same))).1 earlier mem
+                (demanded.trans (congrArg some same)) ordinary).1 earlier mem
 
 omit hv in
 /-- The segment discharges the head and any later reply it also covers. -/
@@ -600,7 +622,10 @@ theorem owed_after_head_send (k : Nat) (x : Tx) (hx : r k = .sent x) (q : Reply)
   clear ho hx
   dsimp only [owedStep]
   cases hrst : x.seg.header.flags.rst with
-  | false => rfl
+  | false =>
+    have no : retryAckForm a (pre r k) x.seg (q :: rest) = false :=
+      Bool.eq_false_iff.mpr (fun retry => (retryAckForm_reply retry).2 hrep)
+    simp [no]
   | true =>
     cases q with
     | ack _ => rw [hrep.2.2.1] at hrst; cases hrst
@@ -618,15 +643,17 @@ theorem owed_after_head_send (k : Nat) (x : Tx) (hx : r k = .sent x) (q : Reply)
       simp
 
 omit hv in
-theorem coalesces_isAck {head : Reply} {s : Segment} {q : Reply}
-    (h : head.coalesces s q = true) : q.isAck = true := by
+theorem coalesces_synAck {head : Reply} {s : Segment}
+    (covered : head.coalesces s .synAck = true) {a : Agreed} {p : List Event} :
+    ReplyOk a p s .synAck := by
   cases head with
-  | ack _ | ackData => exact h
-  | rst _ => cases h
-  | synAck =>
-    cases q with
-    | ack _ => rfl
-    | ackData | synAck | rst _ => cases h
+  | ack n =>
+    change (false || (true && s.isSynAck && !s.header.flags.rst && !s.header.flags.fin)) = true at covered
+    simp only [Bool.false_or, Bool.true_and, Segment.isSynAck, Bool.and_eq_true,
+      Bool.not_eq_true'] at covered
+    obtain ⟨⟨⟨syn, ack⟩, rst⟩, fin⟩ := covered
+    exact ⟨syn, ack, rst, fin⟩
+  | ackData | synAck | rst _ => exact Bool.noConfusion covered
 
 omit hv in
 /-- `q'` is the owed reply `q` as it stands later: `q` itself, or, when `q` is
@@ -663,6 +690,33 @@ theorem settles_settled {n j : Nat} {q q' : Reply} {y : Rx} (k : UInt32) (hs : S
     · cases hq'
   | ack _ | ackData | rst _ => exact hs
 
+omit hv in
+theorem original_synAck_of_settles {n : Nat} {q : Reply} (hs : Settles a r n q .synAck) :
+    q = .synAck := by
+  rcases hs with same | ⟨same, _⟩
+  · exact same.symm
+  · exact same
+
+/-- How an owed reply is discharged in a continuing trace. -/
+inductive Answered (a : Agreed) (r : Nat → Event) (n : Nat) (q : Reply) : Prop where
+  | sent {k x q'} (settled : Settles a r n q q') (after : n ≤ k) (event : r k = .sent x)
+      (reply : ReplyOk a (pre r k) x.seg q')
+  | coalesced {k x q' head} (settled : Settles a r n q q') (after : n ≤ k) (event : r k = .sent x)
+      (covers : head.coalesces x.seg q' = true) (reply : ReplyOk a (pre r k) x.seg head)
+  | acknowledged {k x} (syn : q = .synAck) (after : n ≤ k) (event : r k = .received x)
+      (complete : acknowledgesRetry a (pre r k) x)
+
+omit hv in
+theorem Answered.earlier {n m : Nat} {q q' : Reply} (outcome : Answered a r m q')
+    (before : n ≤ m) (settled : Settles a r n q q') : Answered a r n q := by
+  cases outcome with
+  | sent hs later event reply =>
+    exact .sent (settles_trans settled (settles_mono before hs)) (before.trans later) event reply
+  | coalesced hs later event covers reply =>
+    exact .coalesced (settles_trans settled (settles_mono before hs)) (before.trans later) event covers reply
+  | acknowledged syn later event complete =>
+    exact .acknowledged (original_synAck_of_settles (syn ▸ settled)) (before.trans later) event complete
+
 private theorem owed_step_until_head (n d : Nat) (l : List Reply) (q : Reply) (rest : List Reply)
     (ho : owedReplies a (pre r n) = l ++ q :: rest)
     (hno : ∀ j, n ≤ j → j < n + d →
@@ -670,15 +724,15 @@ private theorem owed_step_until_head (n d : Nat) (l : List Reply) (q : Reply) (r
         ¬ (match owedReplies a (pre r j) with
            | hd :: _ => ReplyOk a (pre r j) x.seg hd
            | [] => False)) :
-    (∃ j x q', Settles a r n q q' ∧ n ≤ j ∧ j < n + d ∧ r j = .sent x ∧ ReplyOk a (pre r j) x.seg q') ∨
+    Answered a r n q ∨
     (∃ l' q' rest', Settles a r n q q' ∧ owedReplies a (pre r (n + d)) = l' ++ q' :: rest' ∧
       l'.length ≤ l.length) := by
   induction d with
   | zero => exact .inr ⟨l, q, rest, .inl rfl, ho, Nat.le_refl _⟩
   | succ d ih =>
     rcases ih (fun j h1 h2 => hno j h1 (by omega)) with
-      ⟨j, x, q', hs, h1, h2, hx, hr⟩ | ⟨l', q', rest', hs, ho', hlen⟩
-    · exact .inl ⟨j, x, q', hs, h1, by omega, hx, hr⟩
+      answered | ⟨l', q', rest', hs, ho', hlen⟩
+    · exact .inl answered
     · rw [show n + (d + 1) = (n + d) + 1 by omega, pre_succ, owedReplies_append, ho']
       cases hr : r (n + d) with
       | sent x =>
@@ -691,7 +745,7 @@ private theorem owed_step_until_head (n d : Nat) (l : List Reply) (q : Reply) (r
           have h := hno (n + d) (by omega) (by omega) x hr
           rw [ho', heq] at h
           exact h
-        rcases sent_is_reply hv (n + d) x hr hd tl (by rw [ho', heq]) with hrep | ⟨hrst, hany⟩
+        rcases sent_is_reply hv (n + d) x hr hd tl (by rw [ho', heq]) with hrep | ⟨hrst, hany⟩ | retry
         · exact absurd hrep hnot_hd
         · rw [← heq] at hany
           obtain ⟨o', ho'_eq⟩ := removeAnsweredRst_some_of_any x.seg _ hany
@@ -701,27 +755,35 @@ private theorem owed_step_until_head (n d : Nat) (l : List Reply) (q : Reply) (r
           rcases removeAnsweredRst_split x.seg q' rest' l' o' ho'_eq with
             ⟨l'', rfl, hlt⟩ | ⟨orig, rfl, hrf⟩ | ⟨rest'', rfl⟩
           · exact .inr ⟨l'', q', rest', hs, rfl, by omega⟩
-          · exact .inl ⟨n + d, x, .rst orig, hs, by omega, by omega, hr, hrf⟩
+          · exact .inl (.sent hs (by omega) hr hrf)
           · exact .inr ⟨l', q', rest'', hs, rfl, hlen⟩
+        · rcases owedStep_retryAck_at l' q' rest' heq retry with answered | ⟨front, back, kept, bound⟩
+          · exact .inl (.sent hs (by omega) hr answered)
+          · exact .inr ⟨front, q', back, hs, kept, bound.trans hlen⟩
       | received x =>
-        simp only [owedStep, not_ending_action hv (n + d) x hr, Bool.false_eq_true, ↓reduceIte]
-        have hset : ∃ l2 q2 rest2, Settles a r n q q2 ∧
+        have hset : Answered a r n q ∨ ∃ l2 q2 rest2, Settles a r n q q2 ∧
             settleOwed a (pre r (n + d)) x (l' ++ q' :: rest') = l2 ++ q2 :: rest2 ∧
             l2.length ≤ l.length := by
-          unfold settleOwed
-          split
-          · rename_i hen
-            exact ⟨l'.map (Reply.settled x.d.rcvNxt), q'.settled x.d.rcvNxt,
-              rest'.map (Reply.settled x.d.rcvNxt),
-              settles_settled x.d.rcvNxt hs (by omega) hr hen, by simp, by simpa using hlen⟩
-          · exact ⟨l', q', rest', hs, rfl, hlen⟩
-        obtain ⟨l2, q2, rest2, hs2, hset2, hlen2⟩ := hset
-        cases hq : demandedReply a (pre r (n + d)) x with
-        | none => exact .inr ⟨l2, q2, rest2, hs2, hset2, hlen2⟩
-        | some q'' =>
-          simp only [beq_iff_eq, not_rstClose hv (n + d) x hr, ↓reduceIte]
-          rw [hset2]
-          exact .inr ⟨l2, q2, rest2 ++ [q''], hs2, by simp, hlen2⟩
+          cases enters : entersEstablished a (pre r (n + d)) x with
+          | false => exact .inr ⟨_, _, _, hs, settleOwed_of_not_enters _ enters, hlen⟩
+          | true =>
+            cases prior : (ourSyns (pre r (n + d))).any (·.isSynAck) with
+            | false =>
+              rw [settleOwed_first _ enters prior]
+              exact .inr ⟨l'.map (Reply.settled x.d.rcvNxt), _, rest'.map (Reply.settled x.d.rcvNxt),
+                settles_settled x.d.rcvNxt hs (by omega) hr enters,
+                by simp, by simpa using hlen⟩
+            | true =>
+              by_cases syn : q' = .synAck
+              · exact .inl (.acknowledged (original_synAck_of_settles (syn ▸ hs)) (by omega) hr ⟨enters, prior⟩)
+              · rw [settleOwed_retry _ enters prior, List.filter_append]
+                simp only [List.filter_cons, bne_iff_ne.mpr syn, ↓reduceIte]
+                exact .inr ⟨_, _, _, hs, rfl, (List.length_filter_le _ _).trans hlen⟩
+        rcases hset with answered | ⟨l2, q2, rest2, hs2, hset2, hlen2⟩
+        · exact .inl answered
+        obtain ⟨added, append⟩ := owed_after_receive hv _ _ hr (l' ++ q' :: rest')
+        rw [append, hset2]
+        exact .inr ⟨l2, q2, rest2 ++ added, hs2, by simp, hlen2⟩
       | closed t c =>
         have h := never_ended hv (n + d + 1)
         rw [pre_succ, ended_append, hr] at h
@@ -733,96 +795,77 @@ private theorem owed_step_until_head (n d : Nat) (l : List Reply) (q : Reply) (r
 variable (htime : ∀ t, ∃ n, t ≤ (r n).time) (hrep : RepliesSent a r)
 include htime hrep
 
-/-- `owed_answered` for the reply as it stands later (`Settles`). -/
-theorem owed_answered_settles : ∀ (L : Nat) (n : Nat) (l : List Reply) (q : Reply) (rest : List Reply),
-    l.length ≤ L → owedReplies a (pre r n) = l ++ q :: rest →
-    (∃ k x q', Settles a r n q q' ∧ n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q') ∨
-    (∃ q0, Settles a r n q q0 ∧
-      ∃ k x q', n ≤ k ∧ r k = .sent x ∧ q'.coalesces x.seg q0 = true ∧
-        ReplyOk a (pre r k) x.seg q') := by
+/-- Every effective head discharge advances the tracked reply in FIFO order. -/
+theorem owed_answered_settles : ∀ (L n : Nat) (l : List Reply) (q : Reply) (rest : List Reply),
+    l.length ≤ L → owedReplies a (pre r n) = l ++ q :: rest → Answered a r n q := by
   intro L
-  induction L with
-  | zero =>
-    intro n l q rest hl ho
-    obtain rfl : l = [] := List.length_eq_zero_iff.1 (by omega)
-    have hex : ∃ d, ∃ x, r (n + d) = .sent x ∧
-        match owedReplies a (pre r (n + d)) with
-        | hd :: _ => ReplyOk a (pre r (n + d)) x.seg hd
-        | [] => False := by
-      rcases hrep htime n (by rw [ho]; simp) with ⟨k, x, hk, hx, hhd⟩ | ⟨k, _, he⟩
-      · exact ⟨k - n, x, by rw [show n + (k - n) = k by omega]; exact hx,
-          by rw [show n + (k - n) = k by omega]; exact hhd⟩
-      · rw [never_ended hv k] at he; cases he
+  induction L using Nat.strong_induction_on with
+  | _ L ih =>
+    intro n l q rest bound owed
+    let progress (k : Nat) : Prop :=
+      (∃ x, r k = .sent x ∧ match owedReplies a (pre r k) with
+        | head :: _ => ReplyOk a (pre r k) x.seg head
+        | [] => False) ∨
+      (∃ x, r k = .received x ∧ (owedReplies a (pre r k)).head? = some .synAck ∧
+        acknowledgesRetry a (pre r k) x)
+    have eventually : ∃ d, progress (n + d) := by
+      rcases hrep htime n (by rw [owed]; simp) with ⟨k, x, lo, event, head⟩ |
+        ⟨k, _, ended⟩ | ⟨k, x, lo, event, head, complete⟩
+      · exact ⟨k - n, by rw [show n + (k - n) = k by omega]; exact .inl ⟨x, event, head⟩⟩
+      · rw [never_ended hv k] at ended; cases ended
+      · exact ⟨k - n, by rw [show n + (k - n) = k by omega]; exact .inr ⟨x, event, head, complete⟩⟩
     classical
-    let d := Nat.find hex
-    obtain ⟨x, hx, hhd⟩ := Nat.find_spec hex
-    have hmin : ∀ j, n ≤ j → j < n + d → ∀ y, r j = .sent y →
+    let d := Nat.find eventually
+    have earliest : ∀ j, n ≤ j → j < n + d → ∀ x, r j = .sent x →
         ¬ (match owedReplies a (pre r j) with
-           | hd :: _ => ReplyOk a (pre r j) y.seg hd
+           | hd :: _ => ReplyOk a (pre r j) x.seg hd
            | [] => False) := by
-      intro j h1 h2 y hy hok
-      exact Nat.find_min hex (show j - n < d by omega)
-        ⟨y, by rw [show n + (j - n) = j by omega]; exact hy,
-            by rw [show n + (j - n) = j by omega]; exact hok⟩
-    rcases owed_step_until_head hv n d [] q rest ho hmin with
-      ⟨j, y, q', hs, h1, _, hy, hok⟩ | ⟨l', q', rest', hs, ho', hlen⟩
-    · exact .inl ⟨j, y, q', hs, h1, hy, hok⟩
-    · obtain rfl : l' = [] := by simpa using hlen
-      rw [ho'] at hhd
-      exact .inl ⟨n + d, x, q', hs, by omega, hx, hhd⟩
-  | succ L ih =>
-    intro n l q rest hl ho
-    have hex : ∃ d, ∃ x, r (n + d) = .sent x ∧
-        match owedReplies a (pre r (n + d)) with
-        | hd :: _ => ReplyOk a (pre r (n + d)) x.seg hd
-        | [] => False := by
-      rcases hrep htime n (by rw [ho]; simp) with ⟨k, x, hk, hx, hhd⟩ | ⟨k, _, he⟩
-      · exact ⟨k - n, x, by rw [show n + (k - n) = k by omega]; exact hx,
-          by rw [show n + (k - n) = k by omega]; exact hhd⟩
-      · rw [never_ended hv k] at he; cases he
-    classical
-    let d := Nat.find hex
-    obtain ⟨x, hx, hhd⟩ := Nat.find_spec hex
-    have hmin : ∀ j, n ≤ j → j < n + d → ∀ y, r j = .sent y →
-        ¬ (match owedReplies a (pre r j) with
-           | hd :: _ => ReplyOk a (pre r j) y.seg hd
-           | [] => False) := by
-      intro j h1 h2 y hy hok
-      exact Nat.find_min hex (show j - n < d by omega)
-        ⟨y, by rw [show n + (j - n) = j by omega]; exact hy,
-            by rw [show n + (j - n) = j by omega]; exact hok⟩
-    rcases owed_step_until_head hv n d l q rest ho hmin with
-      ⟨j, y, q', hs, h1, _, hy, hok⟩ | ⟨l', q', rest', hs, ho', hlen⟩
-    · exact .inl ⟨j, y, q', hs, h1, hy, hok⟩
-    · cases l' with
+      intro j lo hi x event head
+      apply Nat.find_min eventually (show j - n < d by omega)
+      rw [show n + (j - n) = j by omega]
+      exact .inl ⟨x, event, head⟩
+    rcases owed_step_until_head hv n d l q rest owed earliest with answered | ⟨front, current, back, hs, queue, size⟩
+    · exact answered
+    have later : n ≤ n + d := by omega
+    have nextRank (shorter : List Reply) (tail : List Reply) (smaller : shorter.length < L)
+        (next : owedReplies a (pre r (n + d + 1)) = shorter ++ current :: tail) : Answered a r n q :=
+      (ih shorter.length smaller _ shorter current tail (Nat.le_refl _) next).earlier (by omega) hs
+    rcases Nat.find_spec eventually with ⟨x, event, head⟩ | ⟨x, event, head, complete⟩
+    · cases front with
       | nil =>
-        rw [ho'] at hhd
-        exact .inl ⟨n + d, x, q', hs, by omega, hx, hhd⟩
-      | cons h l'' =>
-        have hk' : owedReplies a (pre r (n + d)) = h :: (l'' ++ q' :: rest') := by simpa using ho'
-        rw [hk'] at hhd
-        have hafter := owed_after_head_send (a := a) (r := r) (n + d) x hx h _ hk' hhd
-        have hl'' : l''.length ≤ L := by simp only [List.length_cons] at hlen; omega
-        -- What the rest of the run does for the tracked reply `q'`, from entry `n + d + 1` on.
-        have hlift : ∀ l0 rest0, l0.length ≤ L → owedReplies a (pre r (n + d + 1)) = l0 ++ q' :: rest0 →
-            (∃ k x q'', Settles a r n q q'' ∧ n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q'') ∨
-            (∃ q0, Settles a r n q q0 ∧
-              ∃ k x q'', n ≤ k ∧ r k = .sent x ∧ q''.coalesces x.seg q0 = true ∧
-                ReplyOk a (pre r k) x.seg q'') := by
-          intro l0 rest0 hl0 ho0
-          rcases ih (n + d + 1) l0 q' rest0 hl0 ho0 with
-            ⟨k', x', q'', hs', hk', hx', hr'⟩ | ⟨q0, hs0, k', x', q'', hk', hx', hq'', hr'⟩
-          · exact .inl ⟨k', x', q'', settles_trans hs (settles_mono (by omega) hs'), by omega, hx', hr'⟩
-          · exact .inr ⟨q0, settles_trans hs (settles_mono (by omega) hs0),
-              k', x', q'', by omega, hx', hq'', hr'⟩
-        cases hq : h.coalesces x.seg q' with
-        | true => exact .inr ⟨q', hs, n + d, x, h, by omega, hx, hq, hhd⟩
+        rw [queue] at head
+        exact .sent hs later event head
+      | cons first front =>
+        have headQueue : owedReplies a (pre r (n + d)) = first :: (front ++ current :: back) := queue
+        rw [headQueue] at head
+        have after := owed_after_head_send (n + d) x event first _ headQueue head
+        cases covers : first.coalesces x.seg current with
+        | true => exact .coalesced hs later event covers head
         | false =>
-          rw [List.filter_append, List.filter_cons, hq] at hafter
-          simp only [Bool.not_false, ↓reduceIte] at hafter
-          have hlf : (l''.filter fun q => !h.coalesces x.seg q).length ≤ L :=
-            Nat.le_trans (List.length_filter_le _ _) hl''
-          exact hlift _ _ hlf hafter
+          rw [List.filter_append, List.filter_cons, covers] at after
+          simp only [Bool.not_false, ↓reduceIte] at after
+          apply nextRank _ _ _ after
+          have := List.length_filter_le (fun item => !first.coalesces x.seg item) front
+          simp only [List.length_cons] at size
+          omega
+    · by_cases syn : current = .synAck
+      · exact .acknowledged (original_synAck_of_settles (syn ▸ hs)) later event complete
+      · cases front with
+        | nil => rw [queue] at head; exact False.elim (syn (Option.some.inj head))
+        | cons first front =>
+          rw [queue] at head
+          obtain rfl : first = .synAck := Option.some.inj head
+          obtain ⟨extra, append⟩ := owed_after_receive hv _ _ event (owedReplies a (pre r (n + d)))
+          have after : owedReplies a (pre r (n + d + 1)) =
+              ((Reply.synAck :: front ++ current :: back).filter (· != .synAck)) ++ extra := by
+            rw [pre_succ, owedReplies_append, event, append, queue, settleOwed_retry _ complete.1 complete.2]
+
+          simp only [List.cons_append, List.filter_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+            List.filter_append, bne_iff_ne.mpr syn, ↓reduceIte, List.append_assoc, List.cons_append] at after
+          apply nextRank _ _ _ after
+          have := List.length_filter_le (fun item : Reply => item != .synAck) front
+          simp only [List.length_cons] at size
+          omega
 
 /-- **Liveness of the replies.** In an endless correct run satisfying
 `RepliesSent`, a reply is sent in its own form or covered by a send that
@@ -833,14 +876,18 @@ theorem owed_answered : ∀ (L : Nat) (n : Nat) (l : List Reply) (q : Reply) (re
     (∃ k x, n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q) ∨
     (∃ q0, Settles a r n q q0 ∧
       ∃ k x q', n ≤ k ∧ r k = .sent x ∧ ReplyOk a (pre r k) x.seg q' ∧
-        (q' = q0 ∨ q'.coalesces x.seg q0 = true)) := by
+        (q' = q0 ∨ q'.coalesces x.seg q0 = true)) ∨
+    (q = .synAck ∧ ∃ k x, n ≤ k ∧ r k = .received x ∧ acknowledgesRetry a (pre r k) x) := by
   intro L n l q rest hl ho
-  rcases owed_answered_settles hv htime hrep L n l q rest hl ho with
-    ⟨k, x, q', hs, hk, hx, hr⟩ | ⟨q0, hs, k, x, q', hk, hx, hcov, hr⟩
-  · rcases hs with rfl | hsettled
-    · exact .inl ⟨k, x, hk, hx, hr⟩
-    · exact .inr ⟨q', .inr hsettled, k, x, q', hk, hx, hr, .inl rfl⟩
-  · exact .inr ⟨q0, hs, k, x, q', hk, hx, hr, .inr hcov⟩
+  cases owed_answered_settles hv htime hrep L n l q rest hl ho with
+  | sent hs hk hx hr =>
+    rcases hs with rfl | settled
+    · exact .inl ⟨_, _, hk, hx, hr⟩
+    · exact .inr (.inl ⟨_, .inr settled, _, _, _, hk, hx, hr, .inl rfl⟩)
+  | coalesced hs hk hx covers hr =>
+    exact .inr (.inl ⟨_, hs, _, _, _, hk, hx, hr, .inr covers⟩)
+  | acknowledged syn hk hx complete =>
+    exact .inr (.inr ⟨syn, _, _, hk, hx, complete⟩)
 
 /-- **Every arrival that owes a reply is answered.** The reply can be
 sent itself, settled by a later arrival, or covered by a send for an
@@ -850,16 +897,14 @@ theorem arrival_answered (i : Nat) (x : Rx) (hi : r i = .received x) (q : Reply)
     (∃ k y, i < k ∧ r k = .sent y ∧ ReplyOk a (pre r k) y.seg q) ∨
     (∃ q0, Settles a r (i + 1) q q0 ∧
       ∃ k y q', i < k ∧ r k = .sent y ∧ ReplyOk a (pre r k) y.seg q' ∧
-        (q' = q0 ∨ q'.coalesces y.seg q0 = true)) := by
-  have ho : owedReplies a (pre r (i + 1)) =
-      settleOwed a (pre r i) x (owedReplies a (pre r i)) ++ q :: [] := by
+        (q' = q0 ∨ q'.coalesces y.seg q0 = true)) ∨
+    (q = .synAck ∧ ∃ k y, i < k ∧ r k = .received y ∧ acknowledgesRetry a (pre r k) y) := by
+  have member : q ∈ owedReplies a (pre r (i + 1)) := by
     rw [pre_succ, owedReplies_append, hi]
     simp only [owedStep, not_ending_action hv i x hi, Bool.false_eq_true, ↓reduceIte, hq,
-      beq_iff_eq, not_rstClose hv i x hi]
-  rcases owed_answered hv htime hrep _ (i + 1) _ q [] (Nat.le_refl _) ho with
-    ⟨k, y, hk, hy, hr⟩ | ⟨q0, hs, k, y, q', hk, hy, hr, hcov⟩
-  · exact .inl ⟨k, y, by omega, hy, hr⟩
-  · exact .inr ⟨q0, hs, k, y, q', by omega, hy, hr, hcov⟩
+      beq_iff_eq, not_rstClose hv i x hi, mem_queueDemand, or_true]
+  obtain ⟨before, after, present⟩ := List.append_of_mem member
+  exact owed_answered hv htime hrep _ (i + 1) before q after (Nat.le_refl _) present
 
 end Run
 
@@ -958,12 +1003,14 @@ prefix of its run is a correct log. -/
 theorem silentListener_not_repliesSent : ¬RepliesSent listenAgreed silentListener := by
   intro h
   rcases h silentListener_time 1 (by rw [(silentListener_quiet 0).2.2.2.1]; simp) with
-    ⟨k, x, _, hk, _⟩ | ⟨k, _, hk⟩
+    ⟨k, x, _, hk, _⟩ | ⟨k, _, hk⟩ | ⟨k, x, lo, event, _⟩
   · unfold silentListener at hk
     split at hk <;> cases hk
   · cases k with
     | zero => cases hk
     | succ k => rw [(silentListener_quiet k).1] at hk; cases hk
+
+  · simp [silentListener, show k ≠ 0 by omega] at event
 
 /-! ## A run that sends its replies -/
 
@@ -1020,7 +1067,7 @@ theorem idleRun_answered :
     decide +kernel
   refine ⟨ho, ?_⟩
   rcases owed_answered idleRun_valid idleRun_time idleRun_repliesSent 0 2 [] .ackData []
-      (Nat.le_refl _) (by simpa using ho) with h | ⟨q0, hs, k, x, q', hk, hx, hr, hcov⟩
+      (Nat.le_refl _) (by simpa using ho) with h | ⟨q0, hs, k, x, q', hk, hx, hr, hcov⟩ | ⟨syn, _⟩
   · exact .inl h
   · have hq0 : q0 = .ackData := hs.resolve_right (fun ⟨h, _⟩ => by cases h)
     subst q0
@@ -1031,5 +1078,7 @@ theorem idleRun_answered :
         | ack _ | ackData => rfl
         | synAck | rst _ => cases hcov
       exact .inr ⟨rfl, k, x, q', hk, hx, hq', hr⟩
+
+  · cases syn
 
 end TcpProtoSpec.Replies

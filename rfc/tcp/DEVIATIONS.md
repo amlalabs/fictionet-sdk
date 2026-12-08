@@ -44,6 +44,33 @@ Kinds:
   `retrans_timer_ge_lastSend`).
 - **Goes away:** no.
 
+## Early SYN,ACK resend after a duplicate passive SYN
+
+- **Does:** in passive SYN-RECEIVED, a SYN with no payload at IRS can resend
+  the original SYN,ACK. Attempts share the 500 ms invalid-ACK spacing.
+- **RFC 9293 3.10.7.4:** the segment is outside the receive window and normally
+  gets an empty ACK.
+- **Kind:** Adds a reply.
+- **Why:** a lost SYN,ACK otherwise costs a full RTO.
+- **Timer:** the earlier description said the timer keeps running. On the
+  early resend the deadline becomes `max(current deadline, send time + RTO)`
+  with the current RTO. The resend neither backs off nor takes an RTT sample.
+- **Fair runs.** Previously, a reply at the head of the queue had to be
+  sent or the connection had to end. A valid peer ACK that establishes the
+  connection can now discharge a queued SYN,ACK at the head when the wire
+  history already contains our SYN,ACK. Other replies keep their FIFO order.
+  The first crossing still requires its physical reply or connection
+  termination. The initial window is capped at one SMSS when the repeated
+  SYN,ACK is sent, as specified by RFC 5681 section 3.1.
+- **ECN reduction history.** The earlier scan recorded timer and loss
+  events but omitted the congestion response on an early resend. The scan
+  now records the sent-data offset when a SYN,ACK actually repeats our
+  still-unacknowledged SYN at its original sequence number. A timer-driven
+  repeat records the same offset. A first SYN,ACK, standalone ACK, or
+  blocked send contributes no reduction through this rule. A later ECE in
+  the same window does not cut the window again (RFC 3168 section 6.1.2).
+- **Goes away:** no.
+
 ## Reno fast-recovery inflation capped
 
 - **Does:** Reno's window inflation during fast recovery stops at

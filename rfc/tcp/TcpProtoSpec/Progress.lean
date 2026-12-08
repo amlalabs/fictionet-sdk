@@ -454,6 +454,12 @@ theorem timeWait_rst (a : Agreed) : timeWait a (tr ++ [.sent t]) = timeWait a tr
 
 end
 
+theorem retryAckForm_of_rst {a p s} (rst : s.header.flags.rst = true) (o : List Reply) :
+    retryAckForm a p s o = false := by
+  cases o with
+  | nil => rfl
+  | cons head rest => cases head <;> simp [retryAckForm, bareAck, rst]
+
 /-- A reset of this side's own (`pendingAbort`) went out only where §3.10.5
 sends one, never in LAST-ACK or TIME-WAIT, and sending it changes neither. -/
 theorem pending_not_closing {Secret : Type} {cfgOf : Secret → LocalConfig}
@@ -479,7 +485,7 @@ theorem pending_not_closing {Secret : Type} {cfgOf : Secret → LocalConfig}
         | nil => rw [ho] at h3; exact (h3 hrst).1
         | cons q rest =>
           rw [ho] at h3
-          rcases h3 with hq | ⟨_, hany⟩ | ⟨_, hab, _⟩
+          rcases h3 with hq | ⟨_, hany⟩ | ⟨_, hab, _⟩ | retry
           · exfalso
             cases q with
             | ack _ => simp [ReplyOk, hrst] at hq
@@ -491,6 +497,8 @@ theorem pending_not_closing {Secret : Type} {cfgOf : Secret → LocalConfig}
           · exfalso
             simp [pendingAbort, ho, hany] at hp
           · exact hab
+          · rw [retryAckForm_of_rst hrst] at retry
+            cases retry
       simp only [abortMayRst, Bool.and_eq_true, Bool.not_eq_true'] at hab
       rw [lastAck_rst hrst, timeWait_rst hrst]
       exact ⟨hab.1.2, hab.2⟩
@@ -689,6 +697,14 @@ theorem withPrefixAux_append_list (acc l m : List Event) :
   | nil => simp [withPrefixAux]
   | cons x l ih => simp [withPrefixAux, ih, List.append_assoc]
 
+theorem withPrefix_take_subset (tr : List Event) (n : Nat) :
+    withPrefix (tr.take n) ⊆ withPrefix tr := by
+  have parts : withPrefix tr = withPrefix (tr.take n) ++ withPrefixAux (tr.take n) (tr.drop n) := by
+    simpa only [withPrefix, List.take_append_drop, List.nil_append] using
+      withPrefixAux_append_list [] (tr.take n) (tr.drop n)
+  rw [parts]
+  exact fun _ member => List.mem_append_left _ member
+
 theorem timesOk_take : ∀ (tr : List Event) (n : Nat), TimesOk tr → TimesOk (tr.take n)
   | [], _, _ => by simp [TimesOk]
   | [_], n, _ => by cases n <;> simp [TimesOk]
@@ -818,24 +834,8 @@ theorem validTrace_take {Secret : Type} {cfgOf : Secret → LocalConfig}
     · intro m
       rw [List.take_take]
       exact hcount.1 (min m n)
-    · intro pe hpe
-      apply hcount.2
-      have : withPrefix tr = withPrefix (tr.take n) ++ withPrefixAux (tr.take n) (tr.drop n) := by
-        have h := withPrefixAux_append_list [] (tr.take n) (tr.drop n)
-        rw [List.take_append_drop, List.nil_append] at h
-        unfold withPrefix
-        exact h
-      rw [this]
-      exact List.mem_append_left _ hpe
-  · intro pe hpe
-    apply hevs
-    have : withPrefix tr = withPrefix (tr.take n) ++ withPrefixAux (tr.take n) (tr.drop n) := by
-      have h := withPrefixAux_append_list [] (tr.take n) (tr.drop n)
-      rw [List.take_append_drop, List.nil_append] at h
-      unfold withPrefix
-      exact h
-    rw [this]
-    exact List.mem_append_left _ hpe
+    · exact fun _ member => hcount.2 _ (withPrefix_take_subset tr n member)
+  · exact fun _ member => hevs _ (withPrefix_take_subset tr n member)
 
 /-- The cwnd reductions after `conn.take 8`. -/
 def tail (d : Nat) : List Event := (List.range d).map (fun j => .cwndReduced (1000 * (8 + j)))

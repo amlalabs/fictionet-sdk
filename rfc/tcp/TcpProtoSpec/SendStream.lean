@@ -435,26 +435,8 @@ theorem peerSyn_notReceived (p : List Event) (e : Event) (he : e.rx? = none) :
 
 /-- An <RST> this side sends has no SYN. -/
 theorem rst_no_syn {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
-    (hrst : x.seg.header.flags.rst = true) : x.seg.header.flags.syn = false := by
-  unfold SendRules at h
-  have h3 := h.2.2.1
-  cases ho : owedReplies a p with
-  | nil =>
-    rw [ho] at h3
-    exact (h3 hrst).2.2.2
-  | cons q rest =>
-    rw [ho] at h3
-    rcases h3 with hq | ⟨_, hany⟩ | ⟨_, _, _, _, hs⟩
-    · cases q with
-      | ack _ => simp [ReplyOk, hrst] at hq
-      | ackData => simp [ReplyOk, hrst] at hq
-      | synAck => simp [ReplyOk, hrst] at hq
-      | rst o => exact hq.2.2.2.2.1
-    · obtain ⟨q', -, hq'⟩ := List.any_eq_true.mp hany
-      cases q' with
-      | rst o => exact (of_decide_eq_true hq').2.2.2.2.1
-      | ack _ | ackData | synAck => cases hq'
-    · exact hs
+    (hrst : x.seg.header.flags.rst = true) : x.seg.header.flags.syn = false :=
+  Handshake.rst_no_syn_of_rules h hrst
 
 /-- A SYN this side sends has no RST. -/
 theorem syn_no_rst {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
@@ -765,6 +747,7 @@ theorem noIss_send {p : List Event} {x : Tx} (hn : NoIss a p) (hev : EventOk net
       | cons q rest =>
         rw [ho] at howed
         simp only at howed
+        simp only [Replies.retryAckForm_of_no_syn hn.syns, Bool.false_eq_true, or_false] at howed
         rcases howed with hq | ⟨h, -⟩ | ⟨h, -⟩
         · cases q with
           | ack rc =>
@@ -803,10 +786,11 @@ theorem pendingAbort_sent_own (p : List Event) (x : Tx) (h : x.seg.header.flags.
   | ack _ | ackData | synAck => simp
 
 theorem owed_sent (p : List Event) (x : Tx) {q : Reply} {rest : List Reply}
-    (ho : owedReplies a p = q :: rest) (hrst : x.seg.header.flags.rst = false) :
+    (ho : owedReplies a p = q :: rest) (hrst : x.seg.header.flags.rst = false)
+    (ordinary : retryAckForm a p x.seg (q :: rest) = false) :
     owedReplies a (p ++ [.sent x]) = rest.filter (fun r => !(q.coalesces x.seg r)) := by
   rw [ResetProgress.owedReplies_append, ho]
-  simp [owedStep, hrst]
+  simp [owedStep, hrst, ordinary]
 
 theorem pendingAbort_notSent (p : List Event) (e : Event) (he : e.tx? = none) :
     pendingAbort a (p ++ [e]) = false := by
@@ -914,53 +898,7 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
     · rw [ResetProgress.owedReplies_append]
       intro hm
       apply hn.noAckData
-      unfold owedStep at hm
-      have hsub : ∀ (l l' : List Reply), removeAnsweredRst x.seg l = some l' →
-          ∀ r', r' ∈ l' → r' ∈ l := by
-        intro l
-        induction l with
-        | nil => intro _ h; cases h
-        | cons u v ihv =>
-          intro l' h r' hr'
-          cases u with
-          | rst orig =>
-            simp only [removeAnsweredRst] at h
-            split at h
-            · cases h; exact List.mem_cons_of_mem _ hr'
-            · simp only [Option.map_eq_some_iff] at h
-              obtain ⟨w, hw, rfl⟩ := h
-              rcases List.mem_cons.mp hr' with rfl | h2
-              · exact List.mem_cons_self
-              · exact List.mem_cons_of_mem _ (ihv w hw r' h2)
-          | ack _ | ackData | synAck =>
-            simp only [removeAnsweredRst, Option.map_eq_some_iff] at h
-            obtain ⟨w, hw, rfl⟩ := h
-            rcases List.mem_cons.mp hr' with rfl | h2
-            · exact List.mem_cons_self
-            · exact List.mem_cons_of_mem _ (ihv w hw r' h2)
-      have hpop : ∀ (l : List Reply) (r' : Reply),
-          r' ∈ (match l with
-            | [] => []
-            | r :: rest => if r.isAck then rest.filter (fun (q : Reply) => !q.isAck) else rest) →
-          r' ∈ l := by
-        intro l r' hr'
-        cases l with
-        | nil => cases hr'
-        | cons u v =>
-          dsimp only at hr'
-          split at hr'
-          · exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hr')
-          · exact List.mem_cons_of_mem _ hr'
-      dsimp only at hm
-      split at hm
-      · cases hrm : removeAnsweredRst x.seg (owedReplies a p) with
-        | some o' => rw [hrm] at hm; exact hsub _ _ hrm _ hm
-        | none => rw [hrm] at hm; exact hpop _ _ hm
-      · cases ho : owedReplies a p with
-        | nil => simp [ho] at hm
-        | cons q rest =>
-          rw [ho] at hm
-          exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hm)
+      exact (Replies.owedStep_sent_sublist _).subset hm
     · intro hps
       rw [peerSyn_notReceived _ _ rfl] at hps
       have hj := hn.synAck hps
@@ -1063,8 +1001,14 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
               have hq : q = Reply.ack rc := (List.cons.inj e).1
               right; right; right
               have h2 := owed_sent (a := a) p x ho (Bool.eq_false_iff.mpr hrst)
+                (Replies.retryAckForm_of_no_syn hn.syns _)
               rw [h2, hq]
-              exact List.mem_filter.2 ⟨hin (by rw [hq]; exact Reply.noConfusion), rfl⟩
+              refine List.mem_filter.2 ⟨hin (by rw [hq]; exact Reply.noConfusion), ?_⟩
+              have noSyn := hnotsyn.resolve_left hrst
+              change (!(false || (true && x.seg.isSynAck && !x.seg.header.flags.rst &&
+                !x.seg.header.flags.fin))) = true
+              rw [show x.seg.isSynAck = false from by simp only [Segment.isSynAck, noSyn, Bool.false_and]]
+              rfl
   | received r =>
     have hend' : ended p = false := hend
     refine ⟨?_, hwnd', ?_, ?_, hsa', ?_, ?_⟩
@@ -1092,10 +1036,9 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
         · simp only [List.mem_singleton] at hm
           subst hm
           split at hd <;> (try split at hd) <;> (try split at hd) <;> simp_all
-        · rcases List.mem_append.1 hm with h | h
+        · rcases mem_queueDemand.mp hm with h | h
           · exact h
-          · simp only [List.mem_singleton] at h
-            subst h
+          · subst q
             split at hd <;> (try split at hd) <;> (try split at hd) <;> simp_all
       · exact hm
     · intro hps
@@ -1144,7 +1087,7 @@ theorem noIss_inv : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net cf
           rw [ResetProgress.lastRxTx_append]
           simp_all
         · right; right; right
-          apply List.mem_append.2
+          apply mem_queueDemand.mpr
           rw [peerSyn_received] at hps
           cases hps0 : peerSyn p with
           | some ps =>
@@ -2377,7 +2320,8 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               · simp [h] at hend'
             have how' : owedReplies a (pre ++ [.received r]) =
                 match demandedReply a pre r with
-                | some rep => if r.d.action == .rstClose then [rep] else owedReplies a pre ++ [rep]
+                | some rep => if r.d.action == .rstClose then [rep] else
+                    queueDemand (owedReplies a pre) rep (r.d.action == .replyAck)
                 | none => owedReplies a pre := by
               rw [owedReplies_snoc]; unfold TcpProtoSpec.owedStep; dsimp only
               rw [settleOwed_of_ourSyns_nil r _ h5]; simp [hend_step]; rfl
@@ -2392,7 +2336,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                   unfold demandedReply; rw [hact, hph0]
                 have hnr : (r.d.action == .rstClose) = false := by rw [hact]; rfl
                 right; right; refine ⟨owedReplies a pre, [], hall_rst, ?_⟩
-                rw [how', hdem, hnr]; rfl
+                rw [how', hdem, hnr]; simp [queueDemand, hact]
               · have hps_same : (peerSyn (pre ++ [.received r])).isSome = false := by
                   unfold peerSyn rxs at hps0 ⊢
                   rw [List.filterMap_append, List.find?_append]
@@ -2427,7 +2371,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                 · have hdem : demandedReply a pre r = some (.rst r.seg) := by unfold demandedReply; rw [hrr]
                   have hnr : (r.d.action == .rstClose) = false := by rw [hrr]; rfl
                   rw [how', hdem, hnr] at hq
-                  simp only [Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton] at hq
+                  simp only [Bool.false_eq_true, ↓reduceIte, mem_queueDemand] at hq
                   rcases hq with hq0 | rfl
                   · exact hall_rst q hq0
                   · exact ⟨r.seg, rfl⟩
@@ -2445,7 +2389,9 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                   unfold awaitingRstClose lastRxTx
                   rw [List.filter_append]
                   simp [hrc_eq]
-                · right; right; exact ⟨rsts, tail ++ [rep], hall_rst, by simp [hrc, List.append_assoc]⟩
+                · obtain ⟨extra, append⟩ := queueDemand_append (rsts ++ .synAck :: tail) rep
+                      (r.d.action == .replyAck)
+                  right; right; exact ⟨rsts, tail ++ extra, hall_rst, by simp [hrc, append, List.append_assoc]⟩
         · intro iss hiss
           refine ⟨(hiss_eq iss hiss).1, fun hnw => (hiss_eq iss hiss).2 ?_⟩
           rw [hst'_eq] at hnw; split at hnw
@@ -2486,27 +2432,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
           rcases Bool.or_eq_true _ _ |>.mp hskip with hr | hka
           · exact hr
           · unfold keepAliveForm at hka; rw [a2] at hka; simp at hka
-        have hsyn_f : t.seg.header.flags.syn = false := by
-          have hor := hsr.2.2.1
-          cases how0 : owedReplies a pre with
-          | nil => rw [how0] at hor; exact (hor hrst_t).2.2.2
-          | cons rep rest =>
-            rw [how0] at hor
-            rcases hor with hrep | hab
-            · cases rep with
-              | ack _ =>
-                unfold TcpProtoSpec.ReplyOk at hrep
-                rw [hrst_t] at hrep
-                cases hrep.2.2.1
-              | ackData => unfold TcpProtoSpec.ReplyOk at hrep; exact hrep.2.1
-              | synAck => unfold TcpProtoSpec.ReplyOk at hrep; rw [hrst_t] at hrep; cases hrep.2.2.1
-              | rst o => exact hrep.2.2.2.2.1
-            · rcases hab with ⟨_, hany⟩ | hab2
-              · obtain ⟨q, _, hq⟩ := List.any_eq_true.mp hany
-                cases q with
-                | rst orig => simp only [decide_eq_true_eq] at hq; exact hq.2.2.2.2.1
-                | ack _ | ackData | synAck => simp at hq
-              · exact hab2.2.2.2.2
+        have hsyn_f := rst_no_syn hsr hrst_t
         have hos_id : ourSyns (pre ++ [.sent t]) = [] := by
           unfold ourSyns txs; rw [List.filterMap_append, List.map_append, List.filter_append]
           have : ourSyns pre = [] := a5
@@ -2764,6 +2690,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
               rcases how_st hev_ok.2.1 hpa_pre with ⟨hps_f, _⟩ | ⟨_, o, how0⟩ | ⟨rsts, tail, hall_rst, how0⟩
               · rw [hps_t] at hps_f; cases hps_f
               · have hor := hsr.2.2.1; rw [how0] at hor
+                simp only [Replies.retryAckForm_of_no_syn hos0, Bool.false_eq_true, or_false] at hor
                 rcases hor with hrep | ⟨h1, _⟩ | ⟨h1, _⟩
                 · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hrst_f] at hrep; cases hrep.2.2.2.1
                 · rw [hrst_f] at h1; cases h1
@@ -2772,6 +2699,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                 cases rsts with
                 | nil =>
                   simp only [List.nil_append] at hor
+                  simp only [Replies.retryAckForm_of_no_syn hos0, Bool.false_eq_true, or_false] at hor
                   rcases hor with hrep | ⟨h1, _⟩ | ⟨h1, _⟩
                   · unfold TcpProtoSpec.ReplyOk at hrep; rw [hsy_f] at hrep; cases hrep.1
                   · rw [hrst_f] at h1; cases h1
@@ -2779,6 +2707,7 @@ private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a :
                 | cons hd tl =>
                   obtain ⟨orig, rfl⟩ := hall_rst hd List.mem_cons_self
                   simp only [List.cons_append] at hor
+                  simp only [Replies.retryAckForm_of_no_syn hos0, Bool.false_eq_true, or_false] at hor
                   rcases hor with hrep | ⟨h1, _⟩ | ⟨h1, _⟩
                   · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hrst_f] at hrep; cases hrep.2.2.2.1
                   · rw [hrst_f] at h1; cases h1
@@ -3316,6 +3245,33 @@ theorem sndFlight_lt_half_of_eventOk {net : Network} {cfg : LocalConfig} {a : Ag
   have bound := sndFlight_le_window_max_of_eventOk events selected
   split_ifs at bound <;> omega
 
+/-- Before the first peer SYN, the local SYN occupies a positive flight
+strictly within one serial half-space. -/
+theorem synSentFlight_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed} {p : List Event}
+    (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) (phaseRead : phase a p = .synSent) :
+    ∃ iss, (sndState a p).iss = some iss ∧ (sndState a p).una = iss ∧
+      0 < ((sndState a p).nxt - iss).toNat ∧ ((sndState a p).nxt - iss).toNat < 2 ^ 31 := by
+  obtain ⟨beforeIss, afterIss, ackedPeer, _⟩ := sndOctetsInv_of_eventOk events
+  cases selected : (sndState a p).iss with
+  | none =>
+    obtain ⟨_, _, _, _, noSyns, _⟩ := beforeIss selected
+    unfold phase at phaseRead
+    rw [noSyns] at phaseRead
+    split at phaseRead <;> try contradiction
+    split at phaseRead <;> contradiction
+  | some iss =>
+    cases acked : (sndState a p).synAcked with
+    | true =>
+      have establishedNow : established a p = true := by
+        simp [established, ackedPeer acked, acked]
+      rw [phase_synchronized_of_established establishedNow] at phaseRead
+      contradiction
+    | false =>
+      obtain ⟨una, lower⟩ := ((afterIss iss selected).1 acked)
+      have upper := sndFlight_lt_half_of_eventOk events (by simp [selected])
+      rw [una] at lower upper
+      exact ⟨iss, rfl, una, lower, upper⟩
+
 /-- A FIN can be recorded only after the peer's SYN. -/
 theorem ourFinSeq_none_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
@@ -3332,6 +3288,21 @@ theorem wnd_none_of_iss_none {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
     (h : (sndState a p).iss = none) : (sndState a p).wnd = none :=
   ((sndOctetsInv_of_eventOk events).1 h).2.2.1
+
+/-- Before this side sends a SYN, its reply queue contains only resets,
+or resets followed by the pending first SYN,ACK. -/
+theorem owedReplies_of_iss_none {net : Network} {cfg : LocalConfig} {a : Agreed} {p : List Event}
+    (events : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    (iss : (sndState a p).iss = none) (live : ended p = false)
+    (settled : awaitingRstClose p = false) (noAbort : pendingAbort a p = false) :
+    ((peerSyn p).isSome = false ∧ ∀ q ∈ owedReplies a p, ∃ o, q = .rst o) ∨
+    ∃ rsts tail, (∀ q ∈ rsts, ∃ o, q = .rst o) ∧ owedReplies a p = rsts ++ .synAck :: tail := by
+  obtain ⟨_, _, _, _, _, owed⟩ := (sndOctetsInv_of_eventOk events).1 iss
+  rcases owed live noAbort with resets | ⟨waiting, _⟩ | synAck
+  · exact Or.inl resets
+  · rw [settled] at waiting
+    cases waiting
+  · exact Or.inr synAck
 
 /-- Before ISS is chosen, the retransmission queue is empty. -/
 theorem sentOctets_nil_of_iss_none {net : Network} {cfg : LocalConfig} {a : Agreed}
@@ -3872,6 +3843,25 @@ theorem syn_seq_iss : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net 
         have := (hrules.2.2.2.1) hsyn i hi
         simp [this]
     | _ => simp [Event.tx?] at hx
+
+/-- In a valid send history each local SYN has the same wire sequence. The
+committed repeated SYN,ACK is therefore determined by its flags, whether the
+SYN is still unacknowledged, and the earlier physical SYN,ACK. -/
+theorem repeatsOutstandingSynAck_iff {p : List Event} {tx : Tx}
+    (valid : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
+    (rules : SendRules net cfg a p tx) :
+    repeatsOutstandingSynAck a p tx.seg = true ↔ tx.seg.isSynAck = true ∧
+      (sndState a p).synAcked = false ∧ (ourSyns p).any (·.isSynAck) = true := by
+  simp only [repeatsOutstandingSynAck, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_true,
+    beq_iff_eq, and_assoc]
+  refine ⟨fun ⟨wire, unacked, prev, member, ack, _⟩ => ⟨wire, unacked, prev, member, ack⟩, ?_⟩
+  rintro ⟨wire, unacked, prev, member, ack⟩
+  refine ⟨wire, unacked, prev, member, ack, ?_⟩
+  obtain ⟨listed, syn⟩ := List.mem_filter.mp member
+  obtain ⟨old, oldMem, rfl⟩ := List.mem_map.mp listed
+  have nowSyn := (Bool.and_eq_true_iff.mp wire).1
+  have oldAt := syn_seq_iss p valid old oldMem syn
+  exact (rules.2.2.2.1 nowSyn old.seg.header.seq oldAt).symm
 
 /-- A segment in the protocol log of an endpoint log whose segments are
 entered with their values was sent at an entry `.sent`. -/
