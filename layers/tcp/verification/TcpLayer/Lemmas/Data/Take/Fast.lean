@@ -535,7 +535,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [hsegq, hseq_eq]; exact hwire) hflg' hearly hsw (by rw [hsegw]; exact hwin)
       (by rw [hsegs]; exact hts_r) hpaws1 (by rw [hsegt]; exact htp)
       (by rw [hsegk]; exact hlift_ack) hack_lt hack_le hrw.send_shift hrw.next_lim
-      (bufLaw laws) (runsLaw laws) hrw.cold hrw.tx_wf hrw.sacked hrw.iss_lo hrw.iss_una hrw.max_lim
+      (bufLaw laws) (runsLaw laws) hrw.cold hrw.tx_wf hrw.flight.bounds hrw.sacked hrw.iss_lo hrw.iss_una hrw.max_lim
       hrw.flight hrw.cong hrw.rtt_v hrw.rtt_b hX
     have hT : T = ok (Arrived.Row at_, { s1 with rows := back (some X) }) := by
       rw [← htk]
