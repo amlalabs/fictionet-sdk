@@ -273,7 +273,7 @@ theorem ip_path_too_big_v4_spec
   have hexp4Pos : 0 < s.host.config.path_mtu_expiry_ms.1.val := by
     have := hinv.expiry4Min; omega
   obtain ⟨entries, view, bounds⟩ := hinv.pmtu4
-  obtain ⟨p4, learned, updated, hlower, view', cacheEq', bounds', hother, -⟩ :=
+  obtain ⟨p4, learned, updated, hlower, view', cacheEq', bounds', hother, -, -⟩ :=
     lower_path_observed mem hinv.memLaws { s.host with now := eff } dst t s.host.config.mtu.val
       (by have := hinv.mtuLo; omega) hinv.mtuHi hinv.payload4 hexp4Pos entries view bounds
   let h2 := { s.host with now := eff, pmtu4 := p4, has_pmtu4 := learned }

@@ -707,7 +707,8 @@ theorem lower_path_observed
         IpLayerPmtu.Times4 updated h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1
           (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
            then c.learnAt link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val h.now.val
-           else c)) := by
+           else c)) ∧
+      (∀ i, i ≠ dst.val % h.path_mtu_entries.1.val → updated.val[i]? = entries.val[i]?) := by
   have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
       row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val :=
     fun row hmem hne => (bounds row hmem hne).1
@@ -724,7 +725,7 @@ theorem lower_path_observed
         · have : total ≤ headerLen := h2
           simp [this]
       refine ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hcond, ↓reduceIte], view,
-        by simp [small], bounds, fun _ _ => rfl, fun _ cc _ times => ?_⟩
+        by simp [small], bounds, fun _ _ => rfl, fun _ cc _ times => ?_, fun _ _ => rfl⟩
       rw [ite_eq_left unicast]
       have hnone : cc.named link dst.bv (t.mtu.val % 65536) total.val headerLen.val = none := by
         unfold Pmtu4Cache.named
@@ -802,7 +803,7 @@ theorem lower_path_observed
         have hcacheEq : IpLayerPmtu.ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 =
             cache.lower link dst.bv mtu.val := by
           rw [← sameCount, post.cache_eq]
-        refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_⟩
+        refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_, post.rows_other⟩
         · exact post.frame ▸ post.view
         · rw [← sameCount, post.cache_eq, sameCount, mtuVal, correction]
         · simpa only [sameCount] using post.bounds
@@ -844,7 +845,7 @@ theorem lower_path_observed
             hlink hwidth hpayload (by rw [mtuVal]; exact le_max_left _ _) hexp entries view bounds
           have sameCount : out.path_mtu_entries.1 = h.path_mtu_entries.1 :=
             congrArg (fun a => a.path_mtu_entries.1) post.frame
-          refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_⟩
+          refine ⟨out.pmtu4, out.has_pmtu4, updated, post.run.trans (congrArg ok post.frame), ?_, ?_, ?_, post.other_slots, ?_, post.rows_other⟩
           · exact post.frame ▸ post.view
           · rw [← sameCount, post.cache_eq, sameCount, mtuVal]
           · simpa only [sameCount] using post.bounds
@@ -868,7 +869,7 @@ theorem lower_path_observed
         · have hlow : ¬ (UScalar.cast .U16 t.mtu < total) := lower
           refine ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hlow, ↓reduceIte], view,
             by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], bounds, fun _ _ => rfl,
-            fun _ cc _ times => ?_⟩
+            fun _ cc _ times => ?_, fun _ _ => rfl⟩
           rw [ite_eq_left unicast]
           have hnone : cc.named link dst.bv announced.val total.val headerLen.val = none := by
             unfold Pmtu4Cache.named
@@ -880,7 +881,7 @@ theorem lower_path_observed
     exact ⟨h.pmtu4, h.has_pmtu4, entries,
       by unfold v4.lower_path; rw [unicast4_native dst, bind_ok, ite_eq_right no],
       view, by rw [ite_eq_right unicast], bounds, fun _ _ => rfl,
-      fun _ cc _ times => by rw [ite_eq_right unicast]; exact times⟩
+      fun _ cc _ times => by rw [ite_eq_right unicast]; exact times, fun _ _ => rfl⟩
 
 theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig) (now : Nat)
     (w : List UInt8) (link : StackBoundary.LinkCast) (h : icmpType (payload4 w) ≠ 3) :
