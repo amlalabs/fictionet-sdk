@@ -84,7 +84,6 @@ open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_
 open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue NoNewAck)
 open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
@@ -229,7 +228,15 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hkarn : Fld.holds (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync)
-    (hidle_owed : row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On) :
+    (hidle_owed : row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On)
+    -- the owed SYN,ACK precedes our FIN and, before any SYN,ACK has gone, heads the queue
+    -- (`RowReads.synack_head`)
+    (hhead : row.state ≠ .TimeWait →
+      TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto)
+    -- with SND.NXT at ISS a segment without SYN is the acknowledgment sent alone while the
+    -- SYN,ACK's retransmission is held: it leaves the cursor at ISS (`plan_row`, `Conn::sent`)
+    (hkeep_cursor : row.send.next = row.send.iss → tx.seg.header.flags.syn = false →
+      row'.send.next = row'.send.iss) :
     RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
@@ -692,7 +699,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     case owed_sync =>
       dsimp only [Fld.holds]
       exact TcpLayerTopTimersRowEmitActive.owed_sync_after_emit hft hrm0 hno_rst
-        hvu'.2.2.2.2.2.2.2.2.2.2 hack_val
+        hvu'.2.2.2.2.2.2.2.2.2.2 hhead f_iss_una f_una_nxt f_nxt_max hkeep_cursor hack_val
     case ack_allowance_sync =>
       dsimp only [Fld.holds]
       exact TcpLayerTopTimersRowEmitActive.ack_allowance_sync_after_emit hcore
