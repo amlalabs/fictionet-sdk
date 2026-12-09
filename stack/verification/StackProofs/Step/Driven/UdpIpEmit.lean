@@ -279,10 +279,9 @@ theorem udp_ip_emit_keeps
 /-- **`udpIpEmit` returns**: the emit on the prepare's plan and a buffer of
 the plan's length returns. -/
 theorem udp_ip_emit_returns
-    (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (hf : IpHeaderFacts Rel₂) (ko : IpKeepsOwn)
+    (hf : IpHeaderFacts Rel₂)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
     {st₁ : Stack} {udp₁ : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan}
@@ -290,8 +289,7 @@ theorem udp_ip_emit_returns
     (hp : tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁))
     (hlen : out.length = plan.total.val)
     : ∃ r, tx.Stack.emit_udp_ip umem st₁ udp₁ plan out = ok r := by
-  obtain ⟨⟨l₁, l₂, l₃, l₄, h₁, h₂, hpl, h₃, h₄, i₁, i₂, i₃, i₄, j, t₁, t₂, t₃, t₄⟩, o⟩ :=
-    Grown.start (r₁ := r₁) (r₂ := r₂) (r₃ := r₃) (r₄ := r₄) s.stack.last_now hr
+  obtain ⟨h₁, h₂, hpl, h₃, h₄, i₁, i₂, i₃, i₄, j, -⟩ := hr
   obtain ⟨ou, u₁, es, hpr, i₄₁, at', clSome, -⟩ := m₄.prepare s.stack.last_now i₄
   have hpr' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       umem s.up.udp s.stack.last_now = ok (ou, u₁) := hpr
