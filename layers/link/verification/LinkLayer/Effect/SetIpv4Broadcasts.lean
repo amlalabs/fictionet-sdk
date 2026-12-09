@@ -169,7 +169,7 @@ private theorem loop1_of_run
       cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
       cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
       cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
-      cur.upward_notices cur.now cur.due cur.arp_due cur.deferred at_ =
+      cur.upward_notices cur.now cur.due cur.arp_due cur.deferred cur.last_deferral cur.prior_deferral at_ =
       ok (packLink final) := by
   induction r with
   | done hge =>
@@ -196,7 +196,7 @@ private theorem loop1_to_run_aux
         cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
         cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
         cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
-        cur.upward_notices cur.now cur.due cur.arp_due cur.deferred at_ =
+        cur.upward_notices cur.now cur.due cur.arp_due cur.deferred cur.last_deferral cur.prior_deferral at_ =
         ok (packLink final) →
       SetIpv4BroadcastsLoopRun mem cur at_ final := by
   intro fuel

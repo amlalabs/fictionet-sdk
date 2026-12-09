@@ -89,7 +89,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
         s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
         s.nd.random s.nd.nonces s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
         s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-        s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
+        s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
         due cache k = ok d ∧
       d.val ≤ due.val ∧
       ∀ i, k.val ≤ i → i < cache.val.length → ∀ n, cache.val[i]? = some n →
@@ -490,7 +490,7 @@ structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache
       s.nd.link_mtu s.nd.dad_transmits s.nd.solicitations s.nd.solicit_at
       s.nd.random s.nd.nonces s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
       s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-      s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred
+      s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral
       now count cache k = ok idx
   k_le : k.val ≤ idx.val
   idx_le : idx.val ≤ count.val

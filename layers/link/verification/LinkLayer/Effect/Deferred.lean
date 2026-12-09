@@ -33,10 +33,10 @@ theorem deferred_eq
   rw [advance_eq, Std.bind_ok]
   unfold markDeferred
   cases h : (advancedLink s now).last_deferral with
-  | Never => simp [h, deferredAt]
+  | Never => simp [deferredAt]
   | At t =>
     by_cases ht : t = (advancedLink s now).now
-    · subst ht; simp [h, deferredAt]
-    · simp [h, deferredAt, ht]
+    · subst ht; simp [deferredAt]
+    · simp [deferredAt, ht]
 
 end LinkEffect

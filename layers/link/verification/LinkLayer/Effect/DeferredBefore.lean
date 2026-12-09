@@ -44,7 +44,7 @@ theorem deferred_before_eq
         simp [this, hbv']
       · have : u ≠ b := fun e => h (by rw [e, hbv'])
         simp [this, h]
-    simp only [h0, ↓reduceIte, hb, Std.bind_ok, hv, decide_false, Bool.not_false,
+    simp only [h0, ↓reduceIte, hb, Std.bind_ok, hv,
       decide_true, Bool.true_and, ne_eq, not_false_eq_true]
     cases s.last_deferral <;> cases s.prior_deferral <;> simp [whenAt, key]
 
