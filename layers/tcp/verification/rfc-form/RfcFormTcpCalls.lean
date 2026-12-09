@@ -476,7 +476,8 @@ def IncFinishedCalls {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     FinishedAckOkCalls log nm c.agreed c.proto ∧
     (((lastAck c.agreed c.proto && ourFinAcked c.agreed c.proto) ||
       timeWait c.agreed c.proto) = true → ended c.proto = true) ∧
-    NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened ∧
+    NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened
+      (c.own.any Ev.isRebuilt) ∧
     ((entries c.log).any Entry.closeCall = true →
       (ourFinSeq c.proto).isSome = true ∨ ended c.proto = true) ∧
     ((entries c.log).any Entry.abortCall = true → ended c.proto = true) ∧

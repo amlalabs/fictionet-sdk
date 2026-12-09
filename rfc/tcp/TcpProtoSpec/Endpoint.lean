@@ -8837,13 +8837,42 @@ theorem PendingRttSamplesOk.rttPerRttOk {a : Agreed} {tr : List (Entry Message)}
     (h : PendingRttSamplesOk a tr) : RttPerRttOk a tr :=
   fun i j s n x m hij _ => h i j s n x m hij
 
+/-- `PendingRttSamplesOk` for a connection that may have opened from a SYN
+cookie (RFC 4987 §3.6): the same rule, except that the <SYN,ACK> of a cookie
+connection (`cookie = true`) owes no measurement, as in `RttPerRttOkWith`. -/
+def PendingRttSamplesOkWith (cookie : Bool) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i j s n x m, i < j → tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
+    (cookie = false ∨ s.seg.header.flags.syn = false) →
+    streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
+    RttSamplingPossible a tr i j →
+    ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)
+
+/-- `PendingRttSamplesOk` gives the rule with any cookie flag. -/
+theorem PendingRttSamplesOk.withCookie {a : Agreed} {tr : List (Entry Message)}
+    (h : PendingRttSamplesOk a tr) (cookie : Bool) : PendingRttSamplesOkWith cookie a tr :=
+  fun i j s n x m hij hs hx _ => h i j s n x m hij hs hx
+
+/-- Without a cookie the rule is `PendingRttSamplesOk`. -/
+theorem pendingRttSamplesOkWith_false_iff (a : Agreed) (tr : List (Entry Message)) :
+    PendingRttSamplesOkWith false a tr ↔ PendingRttSamplesOk a tr :=
+  ⟨fun h i j s n x m hij hs hx => h i j s n x m hij hs hx (Or.inl rfl),
+    fun h => h.withCookie false⟩
+
+theorem PendingRttSamplesOkWith.rttPerRttOkWith {cookie : Bool} {a : Agreed}
+    {tr : List (Entry Message)} (h : PendingRttSamplesOkWith cookie a tr) :
+    RttPerRttOkWith cookie a tr :=
+  fun i j s n x m hij _ => h i j s n x m hij
+
 /-- No mandatory next-entry report, congestion/RTT record, or deletion is left
 pending at the end of a finished endpoint log (`CloseReportOk` MUST-12,
 `UrgentReportOk` MUST-32, `IcmpOk` MUST-47, `CloseCallOk` §3.10.4, `R2Ok`
 §3.8.3, `LossRecoveryOk` RFC 5681 §4.3, `RttPerRttOk` RFC 6298 §3, and user
-timeout expiry RFC 9293 §3.10.8). -/
+timeout expiry RFC 9293 §3.10.8). With `cookie` the RTT rule is
+`PendingRttSamplesOkWith`: a cookie <SYN,ACK> owes no sample. -/
 def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
-    (reopened : Bool := false) : Prop :=
+    (reopened : Bool := false) (cookie : Bool := false) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
   (∀ i t c, tr[i]? = some (.wire (.closed t c)) →
     (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) →
@@ -8888,7 +8917,7 @@ def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List 
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
-  PendingRttSamplesOk a tr ∧
+  PendingRttSamplesOkWith cookie a tr ∧
   (∀ i t, tr[i]? = some (.timerExpired t) →
     userTimeoutExpiredAt a (tr.take i) t = true →
     i + 2 < tr.length) ∧
@@ -8911,7 +8940,7 @@ def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
     (handedOff : Bool := false) (cookie : Bool := false) : Prop :=
   EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie ∧
   ValidFinishedTrace cfgOf secret net tolPpm a (proj tr) ∧
-  NoPendingEndpointObligations cfg a tr reopened ∧
+  NoPendingEndpointObligations cfg a tr reopened cookie ∧
   (tr.any Entry.closeCall = true → (ourFinSeq (proj tr)).isSome = true ∨ ended (proj tr) = true) ∧
   (tr.any Entry.abortCall = true → ended (proj tr) = true) ∧
   RetransmittedOnExpiry a tr ∧ ActiveOpenSentOk net a tr

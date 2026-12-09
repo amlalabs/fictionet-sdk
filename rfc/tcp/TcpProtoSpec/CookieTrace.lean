@@ -23,9 +23,11 @@ from the peer; its acknowledgment.
   `cookie` relaxes reject it with `cookie := false`: the cookie is not the
   clock-driven ISS (RFC 9293 §3.4.1 MUST-8), and the rebuilt <SYN,ACK>,
   acknowledged by the <ACK>, has no RTT measurement (RFC 6298 §3).
-* `cookieWit_pendingRtt_rejects`: `EndpointFinished` (through
-  `NoPendingEndpointObligations`, `PendingRttSamplesOk`) rejects it too,
-  for the second reason, whatever `cookie` is.
+* `cookieWit_pendingRtt_rejects`: `NoPendingEndpointObligations` (through
+  `PendingRttSamplesOk`) rejects it too without the flag, for the second
+  reason.
+* `cookieWit_pendingRtt`, `cookieWit_noPending`: with `cookie := true`
+  (`PendingRttSamplesOkWith`) nothing is left pending.
 -/
 
 namespace TcpProtoSpec.CookieTrace
@@ -574,14 +576,52 @@ theorem cookieWit_not_rttPerRtt : ¬ RttPerRttOk peerAgreed cookieWit := by
     ⟨5003, by decide +kernel⟩ synAck_samplingPossible
   cookie_at k hr
 
-/-- `EndpointFinished` rejects the log whatever `cookie` is: its
-`NoPendingEndpointObligations` holds `PendingRttSamplesOk`, which owes the
-measurement of the rebuilt <SYN,ACK> as `RttPerRttOk` does. -/
+/-- Without the cookie flag `NoPendingEndpointObligations` rejects the log:
+`PendingRttSamplesOk` owes the measurement of the rebuilt <SYN,ACK> as
+`RttPerRttOk` does. -/
 theorem cookieWit_pendingRtt_rejects : ¬ PendingRttSamplesOk peerAgreed cookieWit := by
   intro h
   obtain ⟨k, _, _, t, r, hr⟩ := h 2 3 synAckRebuilt peerSendMore ackTaken peerRecvMore
     (by decide) rfl rfl (by decide +kernel) synAck_sentOnce
     ⟨5003, by decide +kernel⟩ synAck_samplingPossible
   cookie_at k hr
+
+
+/-- With `cookie := true` no measurement is owed at the end of the log
+either: the rebuilt <SYN,ACK> is exempt, and the other segments occupy no
+sequence position. -/
+theorem cookieWit_pendingRtt : PendingRttSamplesOkWith true peerAgreed cookieWit := by
+  intro i j s n x m hij hs hx hck _ _ hex _
+  cookie_at i hs <;> cookie_at j hx
+  all_goals obtain ⟨rfl, rfl⟩ := hs
+  all_goals obtain ⟨rfl, rfl⟩ := hx
+  all_goals first
+    | exact absurd hck (by decide +kernel)
+    | exact absurd hex (no_occupied _ _ (by decide +kernel))
+
+/-- **Nothing is left pending for a cookie connection.** With `cookie :=
+true` the log meets `NoPendingEndpointObligations`, so `EndpointFinished`
+is not refused for the missing sample of the rebuilt <SYN,ACK>. -/
+theorem cookieWit_noPending :
+    NoPendingEndpointObligations ecfg peerAgreed cookieWit false true := by
+  refine ⟨?_, ?_, ?_, fun i t e h => by cookie_at i h, ?_, fun i t h => by cookie_at i h,
+    fun i t y h => by cookie_at i h, ?_, fun i t y h => by cookie_at i h, cookieWit_pendingRtt,
+    fun i t h => by cookie_at i h, fun i t h => by cookie_at i h⟩
+  · intro i x m h ha
+    cookie_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd ha (by decide +kernel)
+  · intro i t c h _
+    cookie_at i h
+  · intro i x m h _ _ _ _ _ uOff hu
+    cookie_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hu (ne_some_of_isNone (by decide +kernel) uOff)
+  · intro i t h _ hph
+    cookie_at i h
+  · intro i x m h hrep
+    cookie_at i h
+    all_goals obtain ⟨rfl, rfl⟩ := h
+    all_goals exact absurd hrep (by decide +kernel)
 
 end TcpProtoSpec.CookieTrace

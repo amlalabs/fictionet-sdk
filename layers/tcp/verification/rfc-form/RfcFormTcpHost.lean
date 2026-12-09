@@ -97,10 +97,12 @@ namespace TcpProtoSpec
 variable {Message : Type}
 
 /-- The event takes or gives a segment, an ICMP error, or advice for its path:
-what goes below or down with the addresses of its pair. -/
+what goes below or down with the addresses of its pair, and a segment
+rebuilt from a SYN cookie, which is of its pair too. -/
 def Ev.addressed : Ev Message → Bool
   | .entry (.sent ..) | .entry (.received ..) | .entry (.icmp ..) | .entry (.negativeAdvice _) => true
   | .dropped .. | .reset .. => true
+  | .rebuilt (.sent ..) | .rebuilt (.received ..) => true
   | _ => false
 
 /-- The local port, remote port and local address of the segment the event
