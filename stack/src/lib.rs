@@ -95,6 +95,16 @@ impl Routing {
     };
 }
 
+/// `count`, at most [`IFACE_MAX_ADDR_COUNT`]: the addresses of a list given
+/// to [`Stack::configure`] that it reads.
+const fn address_count(count: usize) -> usize {
+    if count < IFACE_MAX_ADDR_COUNT {
+        count
+    } else {
+        IFACE_MAX_ADDR_COUNT
+    }
+}
+
 /// Replaces IP's static routes with `routing`'s.
 #[cold]
 #[inline(never)]
@@ -568,16 +578,8 @@ impl Stack {
         routing: &Routing,
     ) -> bool {
         let now = self.last_now;
-        let len4 = if addrs4_len < IFACE_MAX_ADDR_COUNT {
-            addrs4_len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
-        let len6 = if addrs6_len < IFACE_MAX_ADDR_COUNT {
-            addrs6_len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
+        let len4 = address_count(addrs4_len);
+        let len6 = address_count(addrs6_len);
         if !Ip::<IpArena>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
             return false;
         }
