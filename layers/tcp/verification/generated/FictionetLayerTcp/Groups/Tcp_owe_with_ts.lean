@@ -48,6 +48,9 @@ def Tcp.owe_with_ts
     | arrive.Reply.None =>
       let t := as_mut_back places
       ok { self with owed := t }
+    | arrive.Reply.Advise =>
+      let t := as_mut_back places
+      ok { self with owed := t }
     | arrive.Reply.Reset seq =>
       let «at» ← self.owed_start + self.owed_len
       let at1 ← if «at» >= size

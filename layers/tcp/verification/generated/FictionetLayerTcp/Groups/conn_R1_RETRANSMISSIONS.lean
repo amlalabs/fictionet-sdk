@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_ECE
 public import FictionetLayerTcp.Groups.arrive_CWR
+public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
@@ -41,10 +42,10 @@ def arrive.Conn.retry_passive_syn
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
   (lifted_seq : Std.U64) (paws : Bool) (unsent : Bool) :
-  Result (Bool × (conn.Conn B E))
+  Result ((Option arrive.Reply) × (conn.Conn B E))
   := do
   if paws
-  then ok (false, self)
+  then ok (none, self)
   else
     let i ← lift (arrive.ECE ||| arrive.CWR)
     let i1 ← lift (~~~ i)
@@ -80,7 +81,7 @@ def arrive.Conn.retry_passive_syn
             then
               if unsent
               then
-                ok (true,
+                ok (some arrive.Reply.None,
                   {
                     self
                       with
@@ -97,12 +98,12 @@ def arrive.Conn.retry_passive_syn
                         incarnation := { self.incarnation with state := s }
                     } 0#u64
                 if b2
-                then ok (true, self1)
+                then ok (some arrive.Reply.None, self1)
                 else
                   if self1.incarnation.retrans.retransmissions >=
                     conn.R1_RETRANSMISSIONS
                   then
-                    ok (true,
+                    ok (some arrive.Reply.Advise,
                       {
                         self1
                           with
@@ -126,7 +127,7 @@ def arrive.Conn.retry_passive_syn
                           owes := true
                       })
                   else
-                    ok (true,
+                    ok (some arrive.Reply.None,
                       {
                         self1
                           with
@@ -144,14 +145,14 @@ def arrive.Conn.retry_passive_syn
                           owes := true
                       })
             else
-              ok (false,
+              ok (none,
                 { self with incarnation := { self.incarnation with state := s }
                 })
           else
-            ok (false,
+            ok (none,
               { self with incarnation := { self.incarnation with state := s } })
-        else ok (false, self)
-      else ok (false, self)
-    else ok (false, self)
+        else ok (none, self)
+      else ok (none, self)
+    else ok (none, self)
 
 end fictionet_layer_tcp
