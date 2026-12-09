@@ -936,6 +936,6 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl
-    · rcases hkind2 e h2 with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> rfl
+    · rcases hkind2 e h2 with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
 
 end LinkLayerNdRecv

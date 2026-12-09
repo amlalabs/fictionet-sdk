@@ -369,8 +369,8 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
               (fun e he => by simp at he; subst he; exact ⟨rfl, rfl⟩),
               (fun e he t' ht => by
                 simp only [List.mem_singleton] at he; subst he
-                simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht; omega),
-              le_refl _, si.ipv6_enabled, rfl, hnod_mid, rfl, rfl, rfl, rfl, rfl,
+                simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht),
+              si.clock_le, si.ipv6_enabled, si.missed_false, hnod_mid, rfl, rfl, rfl, rfl, rfl,
               (by simp [q_mid, _root_.Link.Calls.State.at]),
               (fun h => by simp [hmcast] at h), (fun _ => by
                 simp only [hkn, ↓reduceIte, s1, true_and]

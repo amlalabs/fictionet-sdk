@@ -2643,7 +2643,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           exact ⟨⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, Or.inr (Or.inr ⟨⟨act, rfl⟩, hna⟩)⟩
         · have hs5n : s5.now = s.now := nowAfterWrite
           obtain ⟨hsil_e, sol, mac, he_eq⟩ := hsil_ret e h3
-          rw [hs5n] at hsil_e he_eq
+          rw [hs5n] at hsil_e
           exact ⟨hsil_e, Or.inr (Or.inl ⟨sol, mac, he_eq⟩)⟩
     have hinc_ev : en.reach = .Incomplete → ∀ e ∈ es_col ++ (es_ns ++ es_ret),
         (∃ a, e = .collect s.now.val a) ∨ (∃ cl a, e = .evict s.now.val cl a) ∨
