@@ -39,6 +39,7 @@ import LinkLayer.Step.Nd.Core
 import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Stack.SyncLinkDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -201,7 +202,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
     exact packetBytes
   let next : Stack := { s with link := link, ip := ip, link_due := if link.due < link.arp_due then link.due else link.arp_due }
   have synced : Stack.sync_link_due { s with link := link, ip := ip } = ok next := by
-    by_cases h : link.due < link.arp_due <;> simp [Stack.sync_link_due, next, h]
+    by_cases h : link.due < link.arp_due <;> simp [StackEffect.sync_link_due_eq, next, h]
   refine ⟨next, written, body, packet, prefixBytes, frame, ?_, rfl, ipClock, remaining,
     writtenLen, frameLen, writtenVal, packetLen, packetBytes, framePacket, writtenBytes, bodyRoom, ipEmit, wrapped, prefixLen⟩
   unfold tx.Stack.emit_ip

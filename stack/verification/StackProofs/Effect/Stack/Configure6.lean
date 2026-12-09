@@ -38,6 +38,7 @@ import LinkLayer.Step.Nd.Core
 import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Stack.Configure6Loop
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
@@ -79,7 +80,7 @@ private theorem configure6_loop_queue_clock
   generalize hd : limit.val - j.val = n
   induction n using Nat.strong_induction_on generalizing j host host' with
   | h n ih =>
-    rw [Stack.configure6_loop] at run
+    rw [StackEffect.configure6_loop_eq] at run
     by_cases hj : j < limit
     · simp only [hj, ↓reduceIte] at run
       obtain ⟨cidr, hcidr, run⟩ := (do_eq_ok_iff _ _ _).mp run

@@ -40,6 +40,11 @@ import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Ingress.DeliverLinkUpNotice
+import StackProofs.Effect.Stack.DrainLinkUpLoop
+import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Stack.LowerWake
+import StackProofs.Effect.Stack.NextPollMs
+import StackProofs.Effect.Stack.ClampedNow
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -51,7 +56,7 @@ namespace StackDifftest
 private theorem drain_link_up_loop_true
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64) :
     Stack.drain_link_up_loop l ip failed now true = ok (l, ip, failed) := by
-  rw [Stack.drain_link_up_loop]
+  rw [StackEffect.drain_link_up_loop_eq]
   simp
 
 private theorem drain_link_up_loop_step_nothing
@@ -59,7 +64,7 @@ private theorem drain_link_up_loop_step_nothing
     (hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       LinkLayerState.Mem l now = ok (.Nothing, l1)) :
     Stack.drain_link_up_loop l ip failed now false = ok (l1, ip, failed) := by
-  rw [Stack.drain_link_up_loop]
+  rw [StackEffect.drain_link_up_loop_eq]
   simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_ok]
   exact drain_link_up_loop_true l1 ip failed now
 
@@ -83,7 +88,7 @@ private theorem drain_link_up_loop_step_up_to
     (receipt : deliver_link_up_notice ip now rec = ok (true, ip1)) :
     Stack.drain_link_up_loop l ip failed now false =
       Stack.drain_link_up_loop l1 ip1 (failed || raised) now false := by
-  conv_lhs => rw [Stack.drain_link_up_loop]
+  conv_lhs => rw [StackEffect.drain_link_up_loop_eq]
   simp [hpull, classification, receipt, massert]
 
 /-- A pull before both deadlines advances the physical FIFO by one entry,
@@ -570,7 +575,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
   let s' : Stack := { s with link := l', ip := ip', link_failed := failed', link_due := ld }
   have hsync : Stack.sync_link_due { s with link := l', ip := ip', link_failed := failed' } = ok s' := by
-    unfold Stack.sync_link_due
+    rw [StackEffect.sync_link_due_eq]
     by_cases hlt : l'.due < l'.arp_due <;> simp [s', ld, hlt]
   have hld_val : s'.link_due.val = min s'.link.due.val s'.link.arp_due.val := by
     dsimp [s', ld]
@@ -613,7 +618,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
         omega)
       simp [hmax]
   have hlower : Stack.lower_wake s' = ok lw := by
-    unfold Stack.lower_wake
+    rw [StackEffect.lower_wake_eq]
     rw [hlw]
     simp only [Std.bind_ok]
     rw [hiw]
@@ -633,7 +638,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     rw [hnd_eq]
   refine ⟨s', hdrain, hup0, hld_val, hparams, ?_⟩
   intro w hnext
-  unfold Stack.next_poll_ms Stack.clamped_now at hnext
+  rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq] at hnext
   have hnot_self : ¬ (s'.last_now < s'.last_now) := by scalar_tac
   simp only [hnot_self, ↓reduceIte, Std.bind_ok, hlower] at hnext
   rw [hlw_min_max] at hnext

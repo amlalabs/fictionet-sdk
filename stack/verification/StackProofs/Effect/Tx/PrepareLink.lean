@@ -39,6 +39,7 @@ import LinkLayer.Step.Nd.Core
 import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Stack.SyncLinkDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -74,7 +75,7 @@ theorem prepare_link_empty_up_plan_frame (s next : Stack) (link : LinkLayerState
         (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run); exact ⟨rfl, by simp_all⟩)
   obtain ⟨same, shape⟩ := result
   subst next
-  unfold Stack.sync_link_due at synced_eq
+  rw [StackEffect.sync_link_due_eq] at synced_eq
   split at synced_eq <;>
     (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, rfl, rfl, shape⟩)
 
