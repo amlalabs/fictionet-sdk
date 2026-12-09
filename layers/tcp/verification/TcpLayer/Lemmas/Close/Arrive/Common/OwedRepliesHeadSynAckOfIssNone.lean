@@ -485,7 +485,8 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     resend := h2.resend.trans h1.resend,
     cold_limited := h2.cold_limited.trans h1.cold_limited,
     next_rtt_config := h2.next_rtt_config.trans h1.next_rtt_config,
-    orphaned := h2.orphaned.trans h1.orphaned }
+    orphaned := h2.orphaned.trans h1.orphaned,
+    listener_port := h2.listener_port.trans h1.listener_port }
 
 theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.incarnation.state = conn.State.TimeWait)
@@ -573,7 +574,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
        htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
        htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
        htp2.probe_answered, ?_, htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early,
-       htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited, htp2.next_rtt_config, htp2.orphaned⟩,
+       htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited, htp2.next_rtt_config, htp2.orphaned, htp2.listener_port⟩,
       hka_far, rfl, rfl, ?_, hnot_idle, id, fun due => (noRetry due).elim⟩
     · exact (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive
     · unfold isTimeWaitDue TcpEffect.tickTailRow at *

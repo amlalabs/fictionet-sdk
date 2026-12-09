@@ -45,6 +45,7 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -413,6 +414,16 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         simp [phase, established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init,
           peerSyn, ourSyns, ourFinSeq, rxs, txs, Event.rx?, Event.tx?, rx, Rx.taken, Rx.seg,
           Segment.isSyn, harr_arr.1, hsyn, hrst]
+  case release_orphaned =>
+    -- the LISTEN log released no name, and the received SYN is no RELEASE
+    intro h
+    have hl : releasedIn inc'.log = releasedIn inc.log := by
+      show releasedIn (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
+      rw [← List.append_assoc]
+      exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+    rw [hl, TcpLayerLogReleased.releasedIn_false_of_listen_entries
+      (hrm.listen_sync hlis).2.2.2.2.1] at h
+    cases h
   case passive_binding_sync =>
     -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
     -- nor closes the record

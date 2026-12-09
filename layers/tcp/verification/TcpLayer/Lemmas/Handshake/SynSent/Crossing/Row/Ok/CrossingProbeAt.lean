@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Agree
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,7 +122,7 @@ def crossingKept : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .path_room,
     .our_syns_ws, .settings_sync, .settings_reads, .pair_eq, .listening_eq, .state_sync,
     .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release, .invalid_ack_sync,
-    .passive_binding_sync]
+    .passive_binding_sync, .release_orphaned]
 
 /-- What the case proves itself. -/
 def crossingNeeds : List Fld :=
@@ -623,6 +624,9 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
     simp only [Fld.holds] at h ⊢
     rw [hl']
     exact ⟨fun ht => absurd ht (by decide), fun _ => h.2 hlisten⟩
+  · -- release_orphaned: a received SYN is no RELEASE
+    simpa only [Fld.holds, TcpLayerLogReleased.releasedIn_eq_lastCall, crossingInc_entries, hlc]
+      using h
 
 #print axioms crossing_fieldKept
 

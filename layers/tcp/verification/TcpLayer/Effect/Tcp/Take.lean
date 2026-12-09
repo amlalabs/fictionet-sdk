@@ -1,4 +1,3 @@
-import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 import TcpLayer.Effect.Tcp.TakeUnmarkedWithMtu
 
 /-! # `Tcp::take`, the one place proofs read it
@@ -18,13 +17,17 @@ namespace TcpEffect
 
 /-- `Tcp::take` is `take_unmarked_with_mtu` with route MTU 0. -/
 theorem Tcp.take_eq_unmarked
-    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns) (now : Std.U64) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
+  (syns : Syns) (now : Std.U64) :
     fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
       fictionet_layer_tcp.Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes syns now 0#u32 := by
   unfold fictionet_layer_tcp.Tcp.take; rfl
 
-/-- `Tcp::take` written out: `take_unmarked_with_mtu` with every `mtu = 0`
-test taken. -/
+/-- `Tcp::take` written out: `take_unmarked_with_mtu` with every `mtu = 0` test taken. -/
 theorem Tcp.take_eq
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
@@ -32,7 +35,6 @@ theorem Tcp.take_eq
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
   (syns : Syns) (now : Std.U64) :
-
   fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
     ((do
       let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
@@ -74,18 +76,22 @@ theorem Tcp.take_eq
           | none =>
             Tcp.take_scanned memoryMemoryInst self1 network bytes syns source_port
               destination_port seq_wire ack_wire w3 w4 data_offset header_len flags
-              window now1
+              window now1 0#u32
           | some «at» =>
             let (o1, self2) ←
               Tcp.take_fast memoryMemoryInst self1 «at» bytes seq_wire ack_wire
                 w3 w4 data_offset header_len flags window now1
             match o1 with
             | none =>
-              Tcp.take_general memoryMemoryInst self2 network bytes syns false now1
+              Tcp.take_general memoryMemoryInst self2 network bytes syns false
+                now1
             | some taken => ok (taken, self2)
-        else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-      else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-      ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
+        else
+          Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+      else
+        Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+    ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))) := by
   rw [Tcp.take_eq_unmarked, Tcp.take_unmarked_with_mtu_eq]
   rfl
 

@@ -54,6 +54,7 @@ import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnListenAgain
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -495,6 +496,10 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
   case probe_at_sync =>
     exact TcpLayerTopFrame.probeAt_far
       (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
+  case release_orphaned =>
+    intro h
+    rw [TcpLayerLogReleased.releasedIn_false_of_listen_entries clean.2.2.2.2.1] at h
+    cases h
 
 /-- The row from rejecting the provisional SYN meets the listener slot
 invariant for the original application record. -/

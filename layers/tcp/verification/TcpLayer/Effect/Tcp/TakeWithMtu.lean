@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
+import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 
 /-! # `Tcp::take_with_mtu`, the one place proofs read it
 

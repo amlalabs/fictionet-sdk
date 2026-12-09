@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Match
+import FictionetLayerTcp.Groups.Tcp_exhausted_listener_slot
 import Library
 
 /-! # `Tcp::exhausted_listener_slot`, the one place proofs read it

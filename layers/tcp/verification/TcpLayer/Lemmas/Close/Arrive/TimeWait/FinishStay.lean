@@ -349,6 +349,7 @@ theorem finish_tw_stay
       hlh_le0 hkaf_le0 hxt hnsyn hact_stay hrs hdone hq hrn hfinAt hps_some
       (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot h4t) hstay hopen hno'
       (by rw [hid_c']; exact hnm_in') hsettled hen0
+      (by rw [hhost_eq]; exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open _ _ _ rfl)
   have hslotWf' : SlotWf laws config cs' l' i c' :=
     slotWf_tw_stay hRows hact htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hstay hlast_c' hrmi'
   have hact_new : ActiveRowInc mem laws s' cs' l' i c' inc' :=

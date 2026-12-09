@@ -491,9 +491,10 @@ theorem owe_with_ts_item_syn_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {ends : conn.Ends} {reply : arrive.Reply} {tos : U8} {hop : Option U8}
     {ts_present : Bool} {ts_val ts_ecr : U32}
     (run : Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s')
-    (hr : reply ≠ .None) (quiet : reply ≠ .Advise := by nofun) {item : Owed}
+    (hr : reply ≠ .None) {item : Owed}
     (read : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
-      ((owedLaw laws).view s.owed).length]? = some item) :
+      ((owedLaw laws).view s.owed).length]? = some item)
+    (quiet : reply ≠ .Advise := by nofun) :
     item.syn_mss = 0#u16 := by
   obtain ⟨s2, run2, -, -, -, -, -, -, -, -, -, -, -, -, hsome⟩ :=
     owe_with_ts_spec_full laws s hcap_pos hcap_ok hstart hlen ends reply tos hop ts_present ts_val ts_ecr quiet

@@ -64,6 +64,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -459,6 +460,12 @@ theorem close_sync_transition
       dsimp only [TcpLayerTopFrame.Fld.holds]
       rw [haw, show listens inc1.log = listens inc.log from listens_extendLast_close inc t, hr1_eq']
       exact hm.passive_binding_sync
+    case release_orphaned =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .release_orphaned
+      dsimp only [TcpLayerTopFrame.Fld.holds]
+      rw [TcpLayerLogReleased.releasedIn_of_entries_noRelease hinc1_ent
+        (by intro e he t h; subst h; simp at he), hr1_eq']
+      exact hm.release_orphaned
     case orphan_release =>
       intro _ _ _ released
       have prior : r.orphaned = true := by rwa [hr1_eq'] at released

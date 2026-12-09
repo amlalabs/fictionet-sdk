@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp
@@ -231,13 +232,8 @@ theorem listenRow_match_of {Bf Rn : Type}
     -- The carried LISTEN log holds no RELEASE: its user calls are the passive OPEN, STATUS,
     -- empty RECEIVEs and settings.
     intro h
-    exfalso
-    rw [hlog] at h
-    obtain ⟨e, he, hrel⟩ := List.any_eq_true.mp h
-    have hok := hall e he
-    cases e with
-    | user t c => cases c <;> simp_all [UserCall.isSetting]
-    | _ => simp at hrel
+    rw [hlog, TcpLayerLogReleased.releasedIn_false_of_listen_entries hall] at h
+    cases h
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the
 SYN, with the listener settings made since. -/

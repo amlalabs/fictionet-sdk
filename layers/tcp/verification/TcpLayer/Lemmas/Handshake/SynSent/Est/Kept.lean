@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Step
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # SYN-SENT `<SYN,ACK>`: the log reads the swapped `Agreed` keeps (`TcpLayerTopHandshakeSynSentEstKept`)
 
@@ -352,6 +353,9 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
         using hlisten
     simp only [Fld.holds] at h ⊢
     exact ⟨fun ht => absurd ht (by rw [hl']; decide), fun _ => h.2 hlisten⟩
+  · -- release_orphaned: the SYN,ACK's entries hold no RELEASE
+    simpa only [Fld.holds, TcpLayerLogReleased.releasedIn_eq_lastCall, synAckInc_entries,
+      TcpLayerTopHandshakeEstRxTrace.lastCall_estBurst] using h
 
 end TcpLayerTopHandshakeSynSentEstKept
 

@@ -54,6 +54,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 4: a matched ICMP error with reports on -/
 
@@ -434,6 +435,12 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       dsimp only [TcpLayerTopFrame.Fld.holds]
       rw [haw_eq, hl]
       exact hrm.passive_binding_sync
+    case release_orphaned =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .release_orphaned
+      dsimp only [TcpLayerTopFrame.Fld.holds]
+      rw [TcpLayerLogReleased.releasedIn_of_entries_noUser hinc'_ent
+        (by intro e he t c h; subst h; simp at he)]
+      exact hrm.release_orphaned
     case listen_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
       exact fun hlis => by rw [hlis] at hft; exact False.elim hft

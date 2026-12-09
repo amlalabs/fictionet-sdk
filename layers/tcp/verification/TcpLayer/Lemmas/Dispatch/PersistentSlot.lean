@@ -2,6 +2,7 @@ import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Effect.Tcp.BoundToPeer
 
 /-! # The row `persistent_listener_slot` finds is a port the host keeps
 

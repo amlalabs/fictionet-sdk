@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -832,11 +833,22 @@ theorem go_slice_match_fields
       (listens inc'.log = false → c'.listener_port = none)
     rw [hid, haw, hlistens, finalListenerPort, finalBound]
     exact hmatch0.passive_binding_sync
+  -- the received segment is no RELEASE and the row keeps its released flag
+  by_cases hro : f = .release_orphaned
+  · subst f
+    have hrel : releasedIn inc'.log = releasedIn inc.log := by
+      rw [hinc']
+      show releasedIn (inc.carried ++ (inc.own ++ [Entry.received x m].map Ev.entry)) = _
+      rw [← List.append_assoc]
+      exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+    show releasedIn inc'.log = true → c'.orphaned = true
+    rw [hrel, owner]
+    exact hmatch0.release_orphaned
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro).elim
 
 #print axioms go_slice_match_fields
 

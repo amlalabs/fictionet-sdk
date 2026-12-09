@@ -650,6 +650,8 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   cold_limited : (r1.cold_mask.val &&& conn.COLD_LIMITED.val) = (r0.cold_mask.val &&& conn.COLD_LIMITED.val)
   next_rtt_config : r1.next_rtt_config = r0.next_rtt_config
   orphaned : r1.orphaned = r0.orphaned
+  listener_port : r1.listener_port = r0.listener_port := by
+    first | rfl | assumption
 
 theorem TwPreserved.with_clock {B E : Type} {row : conn.Conn B E}
     (now : U64) (owes : Bool) (state : row.state = .TimeWait) :
