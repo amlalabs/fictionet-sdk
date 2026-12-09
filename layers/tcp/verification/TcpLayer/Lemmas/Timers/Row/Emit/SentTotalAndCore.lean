@@ -71,15 +71,21 @@ structure SentFlightPost {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lw : PoolProofs.Lawful eR eM) (bR : core.convert.AsRef B (Slice U8))
     (bM : core.convert.AsMut B (Slice U8)) (before after : conn.Conn B E) (plan : output.Plan) : Prop where
-  wf : FlightWf lw after.flight after.send.iss.val after.send.una.val after.send.max.val
-    (textStart after + after.send_buffer.len.val)
+  /-- A segment's text is stored in the table at its sequence numbers, so the
+  table keeps every group past ISS when the text goes after our SYN is
+  acknowledged. -/
+  wf : (0 < plan.text.val → before.send.iss.val < before.send.una.val) →
+    FlightWf lw after.flight after.send.iss.val after.send.una.val after.send.max.val
+      (textStart after + after.send_buffer.len.val)
   beforeSyn : EmptyFlightBeforeSyn before → EmptyFlightBeforeSyn after
   repairShrinks : before.incarnation.resend = .No →
     output.Conn.plan_path_retry bR bM eR eM before = ok (some plan) →
     TcpLayerFlight.flightRetryWork after.flight < TcpLayerFlight.flightRetryWork before.flight
 
-/-- Combined totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row. -/
-theorem sent_total_and_core {B E : Type}
+/-- Totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row, with
+the table well formed against any bound `issBound` below its groups and below
+the start of the segment's text. -/
+theorem sent_total_and_core_at {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM)
@@ -93,12 +99,20 @@ theorem sent_total_and_core {B E : Type}
     (hrx_edge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
     (hrx_nxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (hmss : c.incarnation.congestion.mss.val ≤ 65535)
-    (hflight : TcpLayerTopInv.FlightWf lwE c.flight c.incarnation.send.iss.val
+    (issBound : Nat)
+    (hflight : TcpLayerTopInv.FlightWf lwE c.flight issBound
       c.incarnation.send.una.val c.incarnation.send.max.val (textStart c + c.send_buffer.len.val))
+    (hpast : 0 < b.plan.text.val → issBound < b.plan.seq.val)
     (hsend_end : textStart c + c.send_buffer.len.val < seq.LIMIT.val) :
     ∃ c1 : conn.Conn B E,
       output.Conn.sent bR bM eR eM c b now = ok c1 ∧
-      SentCorePreserved c c1 ∧ SentFlightPost lwE bR bM c c1 b.plan := by
+      SentCorePreserved c c1 ∧
+      FlightWf lwE c1.flight issBound c1.send.una.val c1.send.max.val
+        (textStart c1 + c1.send_buffer.len.val) ∧
+      (EmptyFlightBeforeSyn c → EmptyFlightBeforeSyn c1) ∧
+      (c.incarnation.resend = .No →
+        output.Conn.plan_path_retry bR bM eR eM c = ok (some b.plan) →
+        TcpLayerFlight.flightRetryWork c1.flight < TcpLayerFlight.flightRetryWork c.flight) := by
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hu64_max : UScalar.max .U64 = 18446744073709551615 := by rw [UScalar.max_def]; decide
   obtain ⟨_, htot_le, hmax_le, _, _⟩ :=
@@ -123,7 +137,7 @@ theorem sent_total_and_core {B E : Type}
   obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := b.plan.seq) (y := b.plan.text) (by omega))
   have hstep0 : ∃ f0 : flight.Flight E,
       TcpEffect.SentRepairRun eR eM c b.plan f0 ∧
-      TcpLayerTopInv.FlightWf lwE f0 c.incarnation.send.iss.val
+      TcpLayerTopInv.FlightWf lwE f0 issBound
         c.incarnation.send.una.val c.incarnation.send.max.val (textStart c + c.send_buffer.len.val) := by
     by_cases hretx : b.plan.seq < c.incarnation.send.max ∧ b.plan.text > 0#u64
     · rcases hretx with ⟨hlt, hpos⟩
@@ -142,6 +156,7 @@ theorem sent_total_and_core {B E : Type}
           have := (hspan_txt hposv).2.1; omega
         obtain ⟨f0, hret, hwf0, _⟩ := TcpLayerFlight.flight_retransmitted_total hflight hmax_lt
           b.plan.seq retxEnd c.incarnation.send.una (by omega) (by omega) (by omega) (by omega)
+          (hpast hposv)
         exact ⟨f0, .retransmitted hlt hpos hcond hi3 hmin hret, hwf0⟩
     · exact ⟨c.flight, .skip hretx, hflight⟩
   obtain ⟨f0, hrep_run, hwf0⟩ := hstep0
@@ -207,7 +222,7 @@ theorem sent_total_and_core {B E : Type}
         ⟨fun h => hcms1.1 h, fun h => hcms1.2 h⟩, hmss1, hrecv1, hsend1, hflt1⟩
   obtain ⟨idle, self2, hidle_run, hp2, hcms2, hmss2, hrecv2, hsend2, hflt2⟩ := hs2_ex
   let flightWellFormed (f : flight.Flight E) : Prop :=
-    TcpLayerTopInv.FlightWf lwE f c.incarnation.send.iss.val c.incarnation.send.una.val
+    TcpLayerTopInv.FlightWf lwE f issBound c.incarnation.send.una.val
       c.incarnation.send.max.val (textStart c + c.send_buffer.len.val)
   have beforeFin : flightWellFormed self2.flight := by
     unfold flightWellFormed
@@ -329,11 +344,11 @@ theorem sent_total_and_core {B E : Type}
   -- Stage 5a: `SentFlightRecordRun`
   have hs5f_ex : ∃ f1 : flight.Flight E,
       TcpEffect.SentFlightRecordRun eR eM c self4 b.plan i3 end1 f1 ∧
-      FlightWf lwE f1 c.send.iss.val c.send.una.val
+      FlightWf lwE f1 issBound c.send.una.val
         (max c.send.max.val i3.val) (textStart c + c.send_buffer.len.val) := by
-    have hwf4 : FlightWf lwE self4.flight c.send.iss.val c.send.una.val c.send.max.val
+    have hwf4 : FlightWf lwE self4.flight issBound c.send.una.val c.send.max.val
         (textStart c + c.send_buffer.len.val) := hflt4
-    have keepFlight : FlightWf lwE self4.flight c.send.iss.val c.send.una.val
+    have keepFlight : FlightWf lwE self4.flight issBound c.send.una.val
         (max c.send.max.val i3.val) (textStart c + c.send_buffer.len.val) :=
       hwf4.mono (Nat.le_max_left _ _) (Nat.le_refl _) id
     by_cases hadv : end1 > self4.incarnation.send.max
@@ -360,10 +375,15 @@ theorem sent_total_and_core {B E : Type}
             exact ⟨htxt_pos, by omega, by omega, ⟨1, by omega⟩, Nat.le_max_right _ _, hi3_text⟩
           obtain ⟨f1, hrec, recorded, _⟩ := TcpLayerFlight.flight_record_packet_total keepFlight newMaxInRange
             b.plan.seq i3 self4.incarnation.send.una b.plan.text (by rw [huna4]; exact room) hpwf hafter
+            (hpast htxt_pos)
           exact ⟨f1, .record_packet hadv hbig hfresh hrec, recorded⟩
         · obtain ⟨f1, hrec, recorded, _⟩ := TcpLayerFlight.flight_record_total hwf4 (Nat.le_max_left _ _)
             (Nat.le_refl _) newMaxInRange c.incarnation.send.max i3 self4.incarnation.send.una
             (by rw [huna4]; exact room) (Nat.le_refl _) (Nat.le_max_right _ _) hi3_text (by omega)
+            (by
+              have past := hpast htxt_pos
+              have below : ¬ c.incarnation.send.max.val ≤ b.plan.seq.val := hfresh
+              omega)
           exact ⟨f1, .record_overlap hadv hbig hfresh hrec, recorded⟩
       · exact ⟨self4.flight, .small_text hadv hbig, keepFlight⟩
     · exact ⟨self4.flight, .no_advance hadv, keepFlight⟩
@@ -504,12 +524,12 @@ theorem sent_total_and_core {B E : Type}
     exact ⟨TcpEffect.sentFinalRow self9 moreText,
       .mk hu hpers_run harm_run hsettle_run hmore_run, hp_fin⟩
   obtain ⟨c1, htail_run, hp_fin, flightFin, maxFin⟩ := hs8_ex
-  have flightFinal : FlightWf lwE c1.flight c1.send.iss.val c1.send.una.val c1.send.max.val
+  have flightFinal : FlightWf lwE c1.flight issBound c1.send.una.val c1.send.max.val
       (textStart c1 + c1.send_buffer.len.val) := by
     have textEq : textStart c1 = textStart c := by
       unfold textStart
       rw [hp_fin.send_iss_eq, hp_fin.send_una_eq]
-    rw [flightFin, maxFin, textEq, hp_fin.send_buffer_eq, hp_fin.send_iss_eq, hp_fin.send_una_eq]
+    rw [flightFin, maxFin, textEq, hp_fin.send_buffer_eq, hp_fin.send_una_eq]
     exact flightRecorded.mono newMaxLe (Nat.le_refl _) id
   have flightKarn : self4.flight = self3.flight := by
     cases hkarn_run with
@@ -619,9 +639,53 @@ theorem sent_total_and_core {B E : Type}
         exact consumes actualCapacity beforePending
   exact ⟨c1, (TcpEffect.sent_effect bR bM eR eM c b now c1).mpr
     (.mk hrep_run hres_run hidle_run hend_run hkarn_run hrec_run hack_run hretrans_run hsf_cold_run htail_run),
-    hp_fin, ⟨flightFinal, beforeSyn, repairShrinks⟩⟩
+    hp_fin, flightFinal, beforeSyn, repairShrinks⟩
+
+/-- Combined totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row.
+The table is well formed past ISS when the segment's text goes after our SYN is
+acknowledged; without that the run is total against the bound 0, below ISS
+(`hiss_min`). -/
+theorem sent_total_and_core {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (b : output.Built) (len : Usize) (now : U64)
+    (ready : PreparedRowReady bR bM eR eM c b len)
+    (hcms : ColdMaskSound c)
+    (hsack : TcpLayerSackInv.SackBoardInv lwE c)
+    (hspan_max : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
+    (hspan_txt : TcpLayerSegmentFin.PlanTextSpan c b.plan)
+    (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
+    (hrx_edge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
+    (hrx_nxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
+    (hmss : c.incarnation.congestion.mss.val ≤ 65535)
+    (hflight : TcpLayerTopInv.FlightWf lwE c.flight c.incarnation.send.iss.val
+      c.incarnation.send.una.val c.incarnation.send.max.val (textStart c + c.send_buffer.len.val))
+    (hsend_end : textStart c + c.send_buffer.len.val < seq.LIMIT.val)
+    (hiss_min : seq.CYCLE.val ≤ c.incarnation.send.iss.val) :
+    ∃ c1 : conn.Conn B E,
+      output.Conn.sent bR bM eR eM c b now = ok c1 ∧
+      SentCorePreserved c c1 ∧ SentFlightPost lwE bR bM c c1 b.plan := by
+  have hiss_pos : 0 < c.incarnation.send.iss.val := by
+    have cycle := seq.CYCLE_val
+    omega
+  by_cases acked : 0 < b.plan.text.val → c.incarnation.send.iss.val < c.incarnation.send.una.val
+  · obtain ⟨c1, run, core, wf, beforeSyn, shrinks⟩ := sent_total_and_core_at bR bM eR eM lwE c b len
+      now ready hcms hsack hspan_max hspan_txt hrx_sh hrx_edge_lt hrx_nxt_le hmss
+      c.incarnation.send.iss.val hflight
+      (fun positive => Nat.lt_of_lt_of_le (acked positive) (hspan_txt positive).1) hsend_end
+    refine ⟨c1, run, core, ⟨fun _ => ?_, beforeSyn, shrinks⟩⟩
+    rw [core.send_iss_eq]
+    exact wf
+  · obtain ⟨c1, run, core, _, beforeSyn, shrinks⟩ := sent_total_and_core_at bR bM eR eM lwE c b len
+      now ready hcms hsack hspan_max hspan_txt hrx_sh hrx_edge_lt hrx_nxt_le hmss 0
+      (hflight.mono (Nat.le_refl _) (Nat.le_refl _) (fun syn => Nat.lt_of_le_of_lt (Nat.zero_le _) syn))
+      (fun positive => Nat.lt_of_lt_of_le hiss_pos
+        (Nat.le_trans ready.iss_una (hspan_txt positive).1)) hsend_end
+    exact ⟨c1, run, core, ⟨fun fact => (acked fact).elim, beforeSyn, shrinks⟩⟩
 
 end WriteSentEmitTotal
 
+#print axioms sent_total_and_core_at
 #print axioms sent_total_and_core
 end TcpLayerTopTimersRowEmit

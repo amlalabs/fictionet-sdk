@@ -1358,7 +1358,7 @@ theorem rowEmitStepResidual_of_minimal
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
-          hceil hcnq (by
+          hceil hcnq htext_acked (by
             intro _ idx rx q hlt hidx hneeds hra hno
             obtain ⟨n, h1, h2, h3⟩ := (hrm0.unacked_rx_le hft).2 idx rx q hlt hidx hneeds hra hno
             have recvLe := (hwf0.connected hft).next_le_edge

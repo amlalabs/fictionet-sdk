@@ -138,6 +138,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     (fits : plan.text.val ≤ row.incarnation.agreed.send_mss.val)
     (small : plan.text.val ≤ 65535)
     (dataBound : 0 < plan.text.val → dataEnd.val ≤ textBound)
+    (textPastIss : 0 < plan.text.val → row.incarnation.send.iss.val < plan.seq.val)
     (retryPlan : sentRepairCond row plan = true →
       output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
     (run : SentRepairRun eR eM row plan stored) :
@@ -206,7 +207,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     have bound := dataBound positive
     obtain ⟨result, actual, resultWf, cutOf⟩ := TcpLayerFlight.flight_retransmitted_total wf
       maxInRange plan.seq retxEnd row.incarnation.send.una (by omega) (by omega) (by omega)
-      (by omega)
+      (by omega) (textPastIss positive)
     have sameTable : stored = result := Library.ok_inj (resent.symm.trans actual)
     subst sameTable
     have cut := cutOf (by omega)
@@ -267,6 +268,7 @@ theorem sent_record_table {law : PoolProofs.Lawful eR eM} {row mid : conn.Conn B
     (fits : plan.text.val ≤ mss)
     (small : plan.text.val ≤ 65535)
     (dataBound : 0 < plan.text.val → dataEnd.val ≤ textBound)
+    (textPastIss : 0 < plan.text.val → row.incarnation.send.iss.val < plan.seq.val)
     (seqLe : plan.seq.val ≤ row.incarnation.send.max.val)
     (textLimit : textBound < seq.LIMIT.val)
     (maxInRange : row.incarnation.send.max.val < seq.LIMIT.val)
@@ -325,6 +327,7 @@ theorem sent_record_table {law : PoolProofs.Lawful eR eM} {row mid : conn.Conn B
       exact ⟨by omega, by omega, ordered, ⟨1, by omega⟩, Nat.le_max_right _ _, bound⟩
     obtain ⟨result, actual, resultWf, post⟩ := TcpLayerFlight.flight_record_packet_total keepFlight
       (by omega) start dataEnd mid.incarnation.send.una packetLen (by rw [midUna]; omega) group after
+      (by have := textPastIss positive; omega)
     have sameTable : final = result := Library.ok_inj (native.symm.trans actual)
     subst sameTable
     rw [← place]

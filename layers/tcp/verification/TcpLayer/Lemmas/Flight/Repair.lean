@@ -173,8 +173,19 @@ theorem flight_replace_packet_total {E : Type _}
     · have := hsent_bounds hlt; rw [this.2]; omega
     · dsimp only [p3] at *; omega
     · dsimp only [p4] at *; omega
+  have hgroup_iss : iss < group.start.val := by
+    have h := hwf.groups_past_iss offset.val hoff_lt
+    rw [← hgrp_eq] at h; exact h
+  have hparts_iss : ∀ p ∈ nonEmptyParts parts.val, iss < p.start.val := by
+    intro p hp
+    rcases hmem_case p hp with ⟨rfl, _⟩ | ⟨rfl, hlt⟩ | ⟨rfl, hlt⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+    · dsimp only [p0]; omega
+    · have := hpt_pos hlt; rw [this.1, hkept_v]; omega
+    · have := hsent_bounds hlt; rw [this.1]; omega
+    · dsimp only [p3]; omega
+    · dsimp only [p4]; omega
   obtain ⟨f', hrep, hwf', origin⟩ := flight_replace_groups_total hwf hcap_p hlim offset after_ parts una_
-    hroom (by omega) (by omega) hpwf_all hpw_sorted hleft hright
+    hroom (by omega) (by omega) hpwf_all hpw_sorted hparts_iss hleft hright
   refine ⟨f', (flight_replace_packet_effect eR eM f offset group packet repaired una_ f').mpr
     (.mk hkept_ok hpt_step hsent hpend hafter hrep), hwf', ?_, ?_, ?_⟩
   · intro i pos present
@@ -303,13 +314,7 @@ theorem flight_repaired_total {E : Type _}
         RepairedCut lw f f' start.val end_.val) := by
   let f0 : flight.Flight E := { f with retry_at := end_ }
   have hwf0 : FlightWf lw f0 iss una maxBound textBound :=
-    { cap := ⟨hwf.cap.cap_ok⟩
-      empty_tail := hwf.empty_tail
-      groups_wf := fun i hi => by simpa [flightGroupAt, f0] using hwf.groups_wf i hi
-      groups_sorted := fun i j hij hj => by simpa [flightGroupAt, f0] using hwf.groups_sorted i j hij hj
-      retry_end_le := hwf.retry_end_le
-      retry_after_syn := hwf.retry_after_syn
-      fin_storage := hwf.fin_storage }
+    hwf.of_marks hwf.retry_end_le hwf.retry_after_syn hwf.fin_storage
   obtain ⟨offset, hfirst, hoff_le, beforeOffset, hoff_gt⟩ := flight_first_after_total hwf0 hlim start
   have fromSource (source : FlightContainsPacket lw f start.val end_.val)
       (strict : start.val < end_.val) :
@@ -351,14 +356,7 @@ theorem flight_repaired_total {E : Type _}
             retry_at := end_,
             pending_packet_end := if end_ = pkt.end then 0#u64 else pkt.end }
         have hwf_pend : FlightWf lw f_pend iss una maxBound textBound :=
-          { cap := ⟨hwf.cap.cap_ok⟩
-            empty_tail := hwf.empty_tail
-            groups_wf := fun i hi => by simpa [flightGroupAt, f_pend] using hwf.groups_wf i hi
-            groups_sorted := fun i j hij hj => by
-              simpa [flightGroupAt, f_pend] using hwf.groups_sorted i j hij hj
-            retry_end_le := hwf.retry_end_le
-            retry_after_syn := hwf.retry_after_syn
-            fin_storage := hwf.fin_storage }
+          hwf.of_marks hwf.retry_end_le hwf.retry_after_syn hwf.fin_storage
         have hgv_pend : (group.start.val, group.end.val, group.packet_len.val) =
             flightGroupAt lw f_pend offset.val := by
           simpa [flightGroupAt, f0, f_pend] using hgv

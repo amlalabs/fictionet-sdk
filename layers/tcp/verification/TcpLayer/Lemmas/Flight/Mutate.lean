@@ -104,15 +104,8 @@ theorem flight_initialize_capacity_total {E : Type _}
       · have heq : f'.capacity.val = f.capacity.val := by omega
         simp only [flightGroupAt, f', ha, heq]
     have hwf' : FlightWf lw f' iss una maxBound textBound :=
-      { cap := hcap'
-        empty_tail := hwf.empty_tail
-        groups_wf := fun i hi => by rw [hgrp_eq i hi]; exact hwf.groups_wf i hi
-        groups_sorted := fun i j hij hj => by
-          rw [hgrp_eq i (by omega), hgrp_eq j hj]
-          exact hwf.groups_sorted i j hij hj
-        retry_end_le := hwf.retry_end_le
-        retry_after_syn := hwf.retry_after_syn
-        fin_storage := hwf.fin_storage }
+      hwf.of_groups_from hcap' hwf.empty_tail id (fun _ hi => hi) (fun _ _ hij _ => hij) hgrp_eq
+        hwf.retry_end_le hwf.retry_after_syn hwf.fin_storage
     refine ⟨f', hrun, hwf', rfl, rfl, rfl, ha, rfl, rfl, rfl, hgrp_eq, fun a' ha' => ?_⟩
     simp only [f', ha, Option.some.injEq] at ha'
     subst ha'; exact hcapv
@@ -228,8 +221,7 @@ theorem flight_discard_acked_groups_total {E : Type _}
               rw [hh_eq, Nat.mod_add_mod, Nat.add_assoc]
             rw [hmod]
         have hwf' : FlightWf lw f' iss una maxBound textBound :=
-          { cap := hcap'
-            empty_tail := fun hz => by
+          hwf.of_groups_from hcap' (fun hz => by
               by_cases hfl0 : f.len.val = 0
               · exact hwf.empty_tail hfl0
               · exfalso
@@ -252,16 +244,10 @@ theorem flight_discard_acked_groups_total {E : Type _}
                       exact ih (by omega)
                 have hpos_len : 0 < len'.val :=
                   hgt_one (f.head, f.len) (head', len') hrun (by show 0 < f.len.val; omega)
-                simp [f'] at hz; omega
-            groups_wf := fun i hi => by
-              rw [hgrp_eq i hi]
-              exact hwf.groups_wf (f.len.val - f'.len.val + i) (by simp [f'] at hi ⊢; omega)
-            groups_sorted := fun i j hij hj => by
-              rw [hgrp_eq i (by omega), hgrp_eq j hj]
-              exact hwf.groups_sorted _ _ (by omega) (by simp [f'] at hj ⊢; omega)
-            retry_end_le := hwf.retry_end_le
-            retry_after_syn := hwf.retry_after_syn
-            fin_storage := hwf.fin_storage }
+                simp [f'] at hz; omega)
+            (fun i => f.len.val - f'.len.val + i) (fun i hi => by simp [f'] at hi ⊢; omega)
+            (fun _ _ hij _ => by omega) hgrp_eq
+            hwf.retry_end_le hwf.retry_after_syn hwf.fin_storage
         exact ⟨f', (flight_discard_acked_groups_effect eR eM f una_ f').mpr (.trim htail ha href hrun),
           hwf', rfl, ha, rfl, rfl, rfl, hle', hgrp_eq⟩
       intro d
@@ -322,18 +308,12 @@ theorem flight_begin_retry_total {E : Type _}
     flight_discard_acked_groups_total hwf (Nat.le_of_lt hlim) una_
   let f2 : flight.Flight E := { f1 with retry_at := una_, retry_end := max_, retry_fin := retryFin }
   have hwf2 : FlightWf lw f2 iss una maxBound textBound :=
-    { cap := ⟨hwf1.cap.cap_ok⟩
-      empty_tail := hwf1.empty_tail
-      groups_wf := fun i hi => by simpa [flightGroupAt, f2] using hwf1.groups_wf i hi
-      groups_sorted := fun i j hij hj => by simpa [flightGroupAt, f2] using hwf1.groups_sorted i j hij hj
-      retry_end_le := hmax_le
-      retry_after_syn := hsyn
-      fin_storage := by
-        intro retained
-        rcases retained with packet | pending
-        · exact hwf1.fin_storage (Or.inl packet)
-        · have storage := finStored pending
-          simpa only [FlightStoresFin, f2, arena] using storage }
+    hwf1.of_marks hmax_le hsyn (by
+      intro retained
+      rcases retained with packet | pending
+      · exact hwf1.fin_storage (Or.inl packet)
+      · have storage := finStored pending
+        simpa only [FlightStoresFin, f2, arena] using storage)
   cases retryFin with
   | true =>
     exact ⟨f2, (flight_begin_retry_effect eR eM f una_ max_ mss true f2).mpr (.fin hdisc), hwf2⟩
@@ -372,24 +352,12 @@ theorem flight_acknowledge_retry_total {E : Type _}
       by_cases hp : f1.pending_packet_end ≤ una_
       · let f2 : flight.Flight E := { f1 with retry_at := na, pending_packet_end := 0#u64 }
         have hwf2 : FlightWf lw f2 iss una maxBound textBound :=
-          { cap := ⟨hwf1.cap.cap_ok⟩
-            empty_tail := hwf1.empty_tail
-            groups_wf := fun i hi => by simpa [flightGroupAt, f2] using hwf1.groups_wf i hi
-            groups_sorted := fun i j hij hj => by simpa [flightGroupAt, f2] using hwf1.groups_sorted i j hij hj
-            retry_end_le := hwf1.retry_end_le
-            retry_after_syn := hwf1.retry_after_syn
-            fin_storage := hwf1.fin_storage }
+          hwf1.of_marks hwf1.retry_end_le hwf1.retry_after_syn hwf1.fin_storage
         exact ⟨true, f2, (flight_acknowledge_retry_effect eR eM f una_ (true, f2)).mpr
           (.active_clear_pending hdisc hempty hge hmax hp), hwf2, hlen1⟩
       · let f2 : flight.Flight E := { f1 with retry_at := na }
         have hwf2 : FlightWf lw f2 iss una maxBound textBound :=
-          { cap := ⟨hwf1.cap.cap_ok⟩
-            empty_tail := hwf1.empty_tail
-            groups_wf := fun i hi => by simpa [flightGroupAt, f2] using hwf1.groups_wf i hi
-            groups_sorted := fun i j hij hj => by simpa [flightGroupAt, f2] using hwf1.groups_sorted i j hij hj
-            retry_end_le := hwf1.retry_end_le
-            retry_after_syn := hwf1.retry_after_syn
-            fin_storage := hwf1.fin_storage }
+          hwf1.of_marks hwf1.retry_end_le hwf1.retry_after_syn hwf1.fin_storage
         exact ⟨true, f2, (flight_acknowledge_retry_effect eR eM f una_ (true, f2)).mpr
           (.active_keep_pending hdisc hempty hge hmax hp), hwf2, hlen1⟩
 
@@ -447,7 +415,8 @@ theorem flight_append_group_total {E : Type _}
     (start end_ plen una_ : U64)
     (hroom : maxBound - una_.val ≤ 2147483647)
     (hpwf : PacketGroupWf (start.val, end_.val, plen.val) maxBound textBound)
-    (hafter : ∀ i, i < f.len.val → (flightGroupAt lw f i).2.1 ≤ start.val) :
+    (hafter : ∀ i, i < f.len.val → (flightGroupAt lw f i).2.1 ≤ start.val)
+    (hiss : iss < start.val) :
     ∃ f' : flight.Flight E,
       flight.Flight.append_group eR eM f start end_ plen una_ = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧
@@ -510,6 +479,11 @@ theorem flight_append_group_total {E : Type _}
             have h1 : 0 + 1 = f'.len.val := by simp [f']; omega
             simpa [flightGroupAt, h1, f'] using hpwf
           groups_sorted := fun i j hij hj => by simp [f'] at hj; omega
+          groups_past_iss := fun i hi => by
+            have hi0 : i = 0 := by simp [f'] at hi; omega
+            subst hi0
+            have h1 : 0 + 1 = f'.len.val := by simp [f']; omega
+            simpa [flightGroupAt, h1, f'] using hiss
           retry_end_le := hwf2.retry_end_le
           retry_after_syn := hwf2.retry_after_syn
           fin_storage := hwf2.fin_storage }
@@ -615,6 +589,17 @@ theorem flight_append_group_total {E : Type _}
                 exact le_trans hs hpack_st
               · rw [hslot_new i (by omega), hslot_new j (by omega)]
                 exact hwf2.groups_sorted i j hij (by omega)
+          groups_past_iss := fun i hi => by
+            have hi' : i < f2.len.val + 1 := by simp [f'] at hi; omega
+            by_cases h1 : i = f2.len.val
+            · subst h1; rw [hslot_tail]; exact hiss
+            · by_cases h2 : i = f2.len.val - 1
+              · subst h2; rw [hslot_prev]
+                have h := hwf2.groups_past_iss (f2.len.val - 1) (by omega)
+                have hlast : f2.len.val - 1 + 1 = f2.len.val := by omega
+                simp only [flightGroupAt, hlast, ↓reduceIte] at h
+                exact Nat.lt_of_lt_of_le h hpack_st
+              · rw [hslot_new i (by omega)]; exact hwf2.groups_past_iss i (by omega)
           retry_end_le := hwf2.retry_end_le
           retry_after_syn := hwf2.retry_after_syn
           fin_storage := fun _ => by
@@ -652,7 +637,8 @@ theorem flight_record_packet_total {E : Type _}
     (start end_ una_ plen : U64)
     (hroom : maxBound - una_.val ≤ 2147483647)
     (hpwf : PacketGroupWf (start.val, end_.val, plen.val) maxBound textBound)
-    (hafter : ∀ i, i < f.len.val → (flightGroupAt lw f i).2.1 ≤ start.val) :
+    (hafter : ∀ i, i < f.len.val → (flightGroupAt lw f i).2.1 ≤ start.val)
+    (hiss : iss < start.val) :
     ∃ f' : flight.Flight E,
       flight.Flight.record_packet eR eM f start end_ una_ plen = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧
@@ -705,6 +691,13 @@ theorem flight_record_packet_total {E : Type _}
             simpa [flightGroupAt, hlast, f'] using hs
           · rw [hgrp_ne i (by omega), hgrp_ne j (by omega)]
             exact hwf.groups_sorted i j hij hj
+        groups_past_iss := fun i hi => by
+          dsimp only [f'] at hi
+          by_cases h1 : i = f.len.val - 1
+          · subst h1
+            have h := hwf.groups_past_iss (f.len.val - 1) hi
+            simpa [flightGroupAt, hlast, f'] using h
+          · rw [hgrp_ne i (by omega)]; exact hwf.groups_past_iss i hi
         retry_end_le := hwf.retry_end_le
         retry_after_syn := hwf.retry_after_syn
         fin_storage := hwf.fin_storage }
@@ -719,7 +712,7 @@ theorem flight_record_packet_total {E : Type _}
     · refine Or.inl ⟨i, hi, ?_⟩
       rw [hgrp_ne i (by omega)]
       exact ⟨le_refl _, rfl, rfl⟩
-  · obtain ⟨f', happ, hwf', recorded⟩ := flight_append_group_total hwf hlim start end_ plen una_ hroom hpwf hafter
+  · obtain ⟨f', happ, hwf', recorded⟩ := flight_append_group_total hwf hlim start end_ plen una_ hroom hpwf hafter hiss
     exact ⟨f', (flight_record_packet_effect eR eM f start end_ una_ plen f').mpr (.append hext happ), hwf', recorded⟩
 
 theorem flight_record_total {E : Type _}
@@ -735,7 +728,8 @@ theorem flight_record_total {E : Type _}
     (hstart_ge : oldMax ≤ start.val)
     (hend_le_max : end_.val ≤ newMax)
     (hend_le_text : end_.val ≤ newText)
-    (hlen_le : end_.val - start.val ≤ 1073741826) :
+    (hlen_le : end_.val - start.val ≤ 1073741826)
+    (hiss : iss < start.val) :
     ∃ f' : flight.Flight E,
       flight.Flight.record eR eM f start end_ una_ = ok f' ∧
       FlightWf lw f' iss una newMax newText ∧
@@ -756,7 +750,7 @@ theorem flight_record_total {E : Type _}
       dsimp only [PacketGroupWf] at h
       omega
     obtain ⟨f', hrec, hwf', recorded⟩ :=
-      flight_record_packet_total hwf_new hlim start end_ una_ plen hroom hpwf hafter
+      flight_record_packet_total hwf_new hlim start end_ una_ plen hroom hpwf hafter hiss
     exact ⟨f', (flight_record_effect eR eM f start end_ una_ f').mpr (.kept hmin hgt hrec), hwf', hplenv ▸ recorded⟩
   · refine ⟨f, (flight_record_effect eR eM f start end_ una_ f).mpr (.small hmin hgt),
       hwf_new, rfl, rfl, rfl, ?_⟩
@@ -777,10 +771,11 @@ theorem flight_record_origin {E : Type _}
     (hend_le_max : end_.val ≤ newMax)
     (hend_le_text : end_.val ≤ newText)
     (hlen_le : end_.val - start.val ≤ 1073741826)
+    (hiss : iss < start.val)
     (run : flight.Flight.record eR eM f start end_ una_ = ok f') :
     FlightRecordPost lw f f' start.val end_.val (end_.val - start.val) := by
   obtain ⟨out, outOk, _, readback⟩ := flight_record_total hwf hmax_le htext_le hlim
-    start end_ una_ hroom hstart_ge hend_le_max hend_le_text hlen_le
+    start end_ una_ hroom hstart_ge hend_le_max hend_le_text hlen_le hiss
   rw [run] at outOk
   have outEq : out = f' := (Library.ok_inj outOk).symm
   subst out

@@ -471,6 +471,7 @@ theorem flight_replace_groups_total {E : Type _}
     (hparts_wf : ∀ p ∈ nonEmptyParts parts.val,
       PacketGroupWf (p.start.val, p.end.val, p.packet_len.val) maxBound textBound)
     (hparts_sorted : (nonEmptyParts parts.val).Pairwise (fun a b => a.end.val ≤ b.start.val))
+    (hparts_iss : ∀ p ∈ nonEmptyParts parts.val, iss < p.start.val)
     (hleft : ∀ i p, i < first.val → p ∈ nonEmptyParts parts.val →
       (flightGroupAt lw f i).2.1 ≤ p.start.val)
     (hright : ∀ j p, after_.val ≤ j → j < f.len.val → p ∈ nonEmptyParts parts.val →
@@ -490,13 +491,7 @@ theorem flight_replace_groups_total {E : Type _}
   · let f1 : flight.Flight E := { f with len := 0#usize, tail := { f.tail with packet_len := 0#u64 } }
     let f2 := flightCancelled f1
     have hwf1 : FlightWf lw f1 iss una maxBound textBound :=
-      { cap := hwf.cap.of_clear_groups
-        empty_tail := fun _ => by simp [f1]
-        groups_wf := fun _ hi => by simp [f1] at hi
-        groups_sorted := fun _ _ _ hj => by simp [f1] at hj
-        retry_end_le := hwf.retry_end_le
-        retry_after_syn := hwf.retry_after_syn
-        fin_storage := hwf.fin_storage }
+      hwf.of_clear_groups
     exact ⟨f2, (flight_replace_groups_effect eR eM f first after_ parts una_ f2).mpr
       (.overflow hcnt hrem hbase hroom_u hover (flight_clear_groups_eq f) (flight_cancel_retry_eq f1)),
       hwf1.of_cancel_retry, Or.inl ⟨rfl, rfl, rfl⟩⟩
@@ -657,6 +652,28 @@ theorem flight_replace_groups_total {E : Type _}
             have hs := hwf.groups_sorted (after_.val + (i - (first.val + count.val)))
               (after_.val + (j - (first.val + count.val))) (by omega) (by omega)
             omega
+      have hslot_iss : ∀ i, i < new_len.val →
+          iss < (flightSlotUnpack (g3.val.getD ((f.head.val + i) % f.capacity.val) zeroRun)).1 := by
+        intro i hi
+        by_cases h1 : i < first.val
+        · have hout := hg3_out i (by omega) (Or.inl h1)
+          have hpre := hg2_pre i (by omega)
+          rw [hout, hpre]
+          exact Nat.lt_of_lt_of_le (hwf.groups_past_iss i (by omega)) (hg1_slots i (by omega)).2.1
+        · by_cases h2 : i < first.val + count.val
+          · have hk : i - first.val < (nonEmptyParts parts.val).length := by omega
+            have heq : first.val + (i - first.val) = i := by omega
+            have hmid := hg3_mid (i - first.val) hk
+            rw [heq] at hmid
+            exact Nat.lt_of_lt_of_le (hparts_iss _ (List.getElem_mem hk)) hmid.2.1
+          · have hout := hg3_out i (by omega) (Or.inr (by omega))
+            have hk : i - (first.val + count.val) < f.len.val - after_.val := by omega
+            have heq : after_.val - removed.val + count.val + (i - (first.val + count.val)) = i := by omega
+            have hsuf := hg2_suf (i - (first.val + count.val)) hk
+            rw [heq] at hsuf
+            rw [hout, hsuf]
+            exact Nat.lt_of_lt_of_le (hwf.groups_past_iss _ (by omega))
+              (hg1_slots (after_.val + (i - (first.val + count.val))) (by omega)).2.1
       by_cases hnz : new_len = 0#usize
       · let f_mid : flight.Flight E := { f with arena := some (back g3) }
         let f' : flight.Flight E := { f_mid with len := 0#usize, tail := { f_mid.tail with packet_len := 0#u64 } }
@@ -665,16 +682,13 @@ theorem flight_replace_groups_total {E : Type _}
           right; refine ⟨by rw [hvb, hg3_len_a]; exact hcap_len, fun hz => by dsimp only [f_mid] at hz; omega,
             fun _ => ⟨hhead_lt, hlen_le_cap⟩⟩
         have hwf' : FlightWf lw f' iss una maxBound textBound :=
-          { cap := hcap_mid.of_clear_groups
-            empty_tail := fun _ => by simp [f']
-            groups_wf := fun _ hi => by simp [f'] at hi
-            groups_sorted := fun _ _ _ hj => by simp [f'] at hj
-            retry_end_le := hwf.retry_end_le
-            retry_after_syn := hwf.retry_after_syn
-            fin_storage := fun _ => by
+          hwf.of_groups_from hcap_mid.of_clear_groups (fun _ => by simp [f']) id
+            (fun _ hi => by simp [f'] at hi) (fun _ _ _ hj => by simp [f'] at hj)
+            (fun _ hi => by simp [f'] at hi) hwf.retry_end_le hwf.retry_after_syn
+            (fun _ => by
               change 0 < (lw.view (back g3)).length
               rw [hvb, hg3_len_a, ← hcap_len]
-              exact hcap_gt }
+              exact hcap_gt)
         exact ⟨f', (flight_replace_groups_effect eR eM f first after_ parts una_ f').mpr
           (.to_empty hcnt hrem hbase hroom_u hover hnl ha hmut hspill hshift hwrite hnz
             (flight_clear_groups_eq f_mid)), hwf',
@@ -713,6 +727,7 @@ theorem flight_replace_groups_total {E : Type _}
             groups_sorted := fun i j hij hj => by
               dsimp only [f'] at hj
               rw [hgrp_eq i (by omega), hgrp_eq j hj]; exact hslot_sorted i j hij hj
+            groups_past_iss := fun i hi => by rw [hgrp_eq i hi]; exact hslot_iss i hi
             retry_end_le := hwf.retry_end_le
             retry_after_syn := hwf.retry_after_syn
             fin_storage := fun _ => by

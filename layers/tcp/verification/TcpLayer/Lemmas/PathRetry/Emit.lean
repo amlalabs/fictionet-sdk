@@ -18,9 +18,10 @@ grown by that segment. It discharges the premises of
   length;
 * a segment that occupies a position is no keep-alive (`stream_of_plan`).
 
-What it reads of the row beyond the plan: no stored group holds ISS
-(`issClear`), a FIN of the plan sits at the end of the queued text
-(`finQueued`), a FIN sent before sits there and below SND.MAX (`finSent`). -/
+What it reads of the row beyond the plan: text goes only after our SYN is
+acknowledged (`textAcked`), a FIN of the plan sits at the end of the queued
+text (`finQueued`), a FIN sent before sits there and below SND.MAX
+(`finSent`). No stored group holds ISS: `FlightWf.groups_past_iss`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -230,8 +231,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
     (seqLo : (0 < built.plan.text.val ∨ built.plan.flags.val.testBit 1 = true ∨
       built.plan.flags.val.testBit 0 = true) → row.send.una.val ≤ built.plan.seq.val)
     (synAt : built.plan.flags.val.testBit 1 = true → built.plan.seq.val = row.send.iss.val)
-    (issClear : ∀ i, i < row.flight.len.val →
-      row.send.iss.val < (flightGroupAt law row.flight i).1)
+    (textAcked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val)
     (finQueued : built.plan.flags.val.testBit 0 = true →
       textStart row + row.send_buffer.len.val ≤ built.plan.seq.val + built.plan.text.val)
     (finSent : ∀ at_ : U64, row.send.fin = .Sent at_ → row.send.una.val ≤ at_.val →
@@ -287,6 +287,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
     rw [dataLen, synBit, finBit, synVal, finVal]
   refine retry.after_sent_run wf ready.max_lt room textLimit ready.plan_facts.seq_le_max fits
     small (fun positive => by have := (span positive).2.1; omega)
+    (fun positive => Nat.lt_of_lt_of_le (textAcked positive) (span positive).1)
     (fun repair => ready_repair_selected ready repair) run
     (stream_of_plan rst seqEq dataLen (fun positive => (span positive).1)
       ready.plan_facts.seq_le_max room ready.una_max sync unsentSyn)
@@ -323,7 +324,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
   · -- No stored group holds the SYN or the FIN of the segment.
     intro i pos present low groupLow groupHigh fromEnd toEnd
     obtain ⟨_, _, _, _, _, belowText⟩ := wf.groups_wf i present
-    have clear := issClear i present
+    have clear := wf.groups_past_iss i present
     cases sb : built.plan.flags.val.testBit 1
     · rw [sb] at synVal
       cases fb : built.plan.flags.val.testBit 0

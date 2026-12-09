@@ -56,6 +56,7 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
     (small : built.plan.text.val ≤ 65535)
     (dataBound : 0 < built.plan.text.val →
       built.plan.seq.val + built.plan.text.val ≤ textBound)
+    (textPastIss : 0 < built.plan.text.val → before.send.iss.val < built.plan.seq.val)
     (retryPlan : sentRepairCond before built.plan = true →
       output.Conn.plan_path_retry bR bM eR eM before = ok (some built.plan))
     (run : output.Conn.sent bR bM eR eM before built now = ok after)
@@ -92,7 +93,7 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
   have trace := sent_flight_trace bR bM eR eM run
   obtain ⟨dataEnd, endSeq, added, endValue, maxAfter, finAfter, table⟩ :=
     sent_table wf retry.pending retry.marked maxInRange room textLimit seqLe fits small
-      dataBound retryPlan trace
+      dataBound textPastIss retryPlan trace
   have dataValue : dataEnd.val = built.plan.seq.val + built.plan.text.val := Library.add_val added
   have una : after.send.una = before.send.una := trace.una
   have mss : after.agreed.send_mss = before.agreed.send_mss :=

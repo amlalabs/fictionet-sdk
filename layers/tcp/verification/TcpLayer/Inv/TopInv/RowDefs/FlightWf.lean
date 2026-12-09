@@ -281,6 +281,62 @@ theorem FlightWf.of_empty {E : Type _}
   retry_after_syn := fun hne => by omega
   fin_storage := finStorage
 
+/-- Frame for a step whose groups are groups of a well-formed table, kept in
+order (`index` names where each one comes from): the group clauses carry over,
+and the step states the rest. -/
+theorem FlightWf.of_groups_from {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {f f' : flight.Flight E}
+    {iss una maxBound textBound : Nat}
+    (h : FlightWf lw f iss una maxBound textBound)
+    (cap : FlightCapWf lw f')
+    (empty_tail : f'.len.val = 0 → f'.tail.packet_len.val = 0)
+    (index : Nat → Nat)
+    (present : ∀ i, i < f'.len.val → index i < f.len.val)
+    (ordered : ∀ i j, i < j → j < f'.len.val → index i < index j)
+    (same : ∀ i, i < f'.len.val → flightGroupAt lw f' i = flightGroupAt lw f (index i))
+    (retry_end_le : f'.retry_end.val ≤ maxBound)
+    (retry_after_syn : f'.retry_end.val ≠ 0 → iss < una)
+    (fin_storage : f'.fin_packet_len ≠ 0#u64 ∨ f'.retry_fin = true → FlightStoresFin lw f') :
+    FlightWf lw f' iss una maxBound textBound where
+  cap := cap
+  empty_tail := empty_tail
+  groups_wf := fun off hlt => by
+    rw [same off hlt]; exact h.groups_wf _ (present off hlt)
+  groups_sorted := fun i j hij hlt => by
+    rw [same i (by omega), same j hlt]
+    exact h.groups_sorted _ _ (ordered i j hij hlt) (present j hlt)
+  groups_past_iss := fun off hlt => by
+    rw [same off hlt]; exact h.groups_past_iss _ (present off hlt)
+  retry_end_le := retry_end_le
+  retry_after_syn := retry_after_syn
+  fin_storage := fin_storage
+
+/-- Frame for a step that changes only the retry, pending and FIN marks: the
+ring (`len`, `head`, `capacity`, `tail`, `arena`) is the same, so the
+capacity and group clauses carry over, and the step states the marks. -/
+theorem FlightWf.of_marks {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {f f' : flight.Flight E}
+    {iss una maxBound textBound : Nat}
+    (h : FlightWf lw f iss una maxBound textBound)
+    (retry_end_le : f'.retry_end.val ≤ maxBound)
+    (retry_after_syn : f'.retry_end.val ≠ 0 → iss < una)
+    (fin_storage : f'.fin_packet_len ≠ 0#u64 ∨ f'.retry_fin = true → FlightStoresFin lw f')
+    (hlen : f'.len = f.len := by rfl) (hhead : f'.head = f.head := by rfl)
+    (hcapacity : f'.capacity = f.capacity := by rfl) (htail : f'.tail = f.tail := by rfl)
+    (harena : f'.arena = f.arena := by rfl) :
+    FlightWf lw f' iss una maxBound textBound :=
+  have same : ∀ i, flightGroupAt lw f' i = flightGroupAt lw f i := fun i => by
+    simp only [flightGroupAt, hlen, htail, harena, hhead, hcapacity]
+  h.of_groups_from
+    ⟨by have c := h.cap.cap_ok; rw [harena, hcapacity, hhead, hlen]; exact c⟩
+    (fun z => by rw [htail]; exact h.empty_tail (by rw [← hlen]; exact z))
+    id (fun i hi => by rw [← hlen]; exact hi) (fun _ _ hij _ => hij) (fun i _ => same i)
+    retry_end_le retry_after_syn fin_storage
+
 theorem FlightWf.mono {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}

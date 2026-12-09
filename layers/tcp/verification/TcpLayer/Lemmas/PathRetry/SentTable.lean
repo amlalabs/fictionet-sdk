@@ -62,6 +62,8 @@ theorem sent_table {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E
     (small : built.plan.text.val ≤ 65535)
     (dataBound : 0 < built.plan.text.val →
       built.plan.seq.val + built.plan.text.val ≤ textBound)
+    (textPastIss : 0 < built.plan.text.val →
+      before.incarnation.send.iss.val < built.plan.seq.val)
     (retryPlan : sentRepairCond before built.plan = true →
       output.Conn.plan_path_retry bR bM eR eM before = ok (some built.plan))
     (trace : SentFlightTrace eR eM before after built) :
@@ -80,7 +82,7 @@ theorem sent_table {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E
     have limit := dataBound positive
     omega
   obtain ⟨keepsR, originR, pendingR, wfR⟩ := sent_repair_table wf pending marked maxInRange room
-    added fits small bound retryPlan repair
+    added fits small bound textPastIss retryPlan repair
   obtain ⟨keepsF, originF, pendingF, wfF, finNone, finSome⟩ :=
     sent_fin_table (una := before.incarnation.send.una.val)
       (mss := before.incarnation.agreed.send_mss.val)
@@ -88,7 +90,7 @@ theorem sent_table {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E
   subst midFlight
   obtain ⟨keepsC, originC, pendingC, _⟩ :=
     sent_record_table (mss := before.incarnation.agreed.send_mss.val) wfF pendingF keepsF.marked
-      midUna room added fits small bound seqLe textLimit maxInRange record
+      midUna room added fits small bound textPastIss seqLe textLimit maxInRange record
   have fieldsR := sent_repair_fin_fields repair
   have fieldsC := sent_record_fin_fields record
   have groupEnd : ∀ k, k < before.flight.len.val →

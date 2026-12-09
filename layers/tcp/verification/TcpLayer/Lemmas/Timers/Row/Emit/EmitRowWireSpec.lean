@@ -357,7 +357,7 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
   exact sent_total_and_core _ _ _ _ (runsLaw laws) row s.built len s.clock ready
     (rows.cold_mask_sound i row present) rowWf.sack_board
     (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
-    connected.next_le_edge connected.congestion_wf.1 flight queuedEnd
+    connected.next_le_edge connected.congestion_wf.1 flight queuedEnd connected.iss_min
 
 theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -406,6 +406,8 @@ theorem write_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built hd.len)
     (flightRows : RowsPlanningFlightWf laws chosen)
+    (textAcked : 0 < chosen.built.plan.text.val →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val)
     (len : out.length = hd.len.val) (write : Tcp.write_chosen mem chosen now out = ok (after, out')) :
     RowsPlanningFlightWf laws after := by
   have keepSlot := present
@@ -418,7 +420,7 @@ theorem write_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, post⟩ := prepared_sent_post_of_run now hd rel prep chosenRel
     selected keepSlot selectedFlight.bounds sent
   exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut flightRows rowMut rows
-    fun _ => ⟨post.wf, post.beforeSyn selectedFlight.beforeSyn⟩
+    fun _ => ⟨post.wf textAcked, post.beforeSyn selectedFlight.beforeSyn⟩
 
 theorem unsent_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -429,7 +431,10 @@ theorem unsent_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen))
     (chosenRel : TcpTopRel mem laws config key chosen (events ++ es) history)
     (selected : chosen.prepared = .Row i) (present : SlotSome mem chosen i row)
-    (flightRows : RowsPlanningFlightWf laws chosen) (refused : Tcp.unsent_chosen mem chosen now = ok after) :
+    (flightRows : RowsPlanningFlightWf laws chosen)
+    (textAcked : 0 < chosen.built.plan.text.val →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val)
+    (refused : Tcp.unsent_chosen mem chosen now = ok after) :
     RowsPlanningFlightWf laws after := by
   have keepSlot := present
   obtain ⟨_, _, _, read⟩ := present
@@ -439,7 +444,7 @@ theorem unsent_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, post⟩ := prepared_sent_post_of_run now hd rel prep chosenRel
     selected keepSlot selectedFlight.bounds sent
   exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut flightRows rowMut rows
-    fun _ => ⟨post.wf, post.beforeSyn selectedFlight.beforeSyn⟩
+    fun _ => ⟨post.wf textAcked, post.beforeSyn selectedFlight.beforeSyn⟩
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/

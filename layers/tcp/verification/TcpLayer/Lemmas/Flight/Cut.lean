@@ -220,6 +220,15 @@ theorem PartOrigin.cut (origin : PartOrigin law table start finish ps pe pl)
     rw [group] at b1 b4 b5 b6 b7
     exact Or.inr ⟨k', a, b, old, b1, by omega, by omega, b4, b5, b6, by omega, by omega⟩
 
+/-- A piece starts at or past the start of the old group it lies in, so past
+any bound every old group starts past. -/
+theorem PartOrigin.start_past {iss : Nat} (origin : PartOrigin law table start finish ps pe pl)
+    (past : ∀ k, k < table.len.val → iss < (flightGroupAt law table k).1) : iss < ps := by
+  rcases origin with ⟨k, present, lo, _⟩ | ⟨k, a, b, present, lo, aps, _⟩
+  · exact Nat.lt_of_lt_of_le (past k present) lo
+  · have := past k present
+    omega
+
 /-- `CutOrigin` from the origin of each group as a piece or as the resent range. -/
 theorem CutOrigin.of_parts
     (groups : ∀ i, i < after.len.val →

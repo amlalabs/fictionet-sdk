@@ -46,6 +46,7 @@ theorem sent_flight_post_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     ready (rows.cold_mask_sound i row present) rowWf.sack_board
     (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
     connected.next_le_edge connected.congestion_wf.1 rowWf.flight.planning.bounds queuedEnd
+    connected.iss_min
   rw [run] at run'
   obtain rfl := ok_inj run'
   exact post

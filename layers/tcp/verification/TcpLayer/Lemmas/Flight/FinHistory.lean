@@ -62,10 +62,7 @@ private theorem flight_recorded_fin_preserves_wf {E : Type _}
     have changed (retryFin : Bool) :
         FlightWf lw { ready with fin_packet_len := packetLen, retry_fin := retryFin }
           iss una maxBound textBound :=
-        { cap := ⟨prior.cap.cap_ok⟩, empty_tail := prior.empty_tail,
-          groups_wf := prior.groups_wf, groups_sorted := prior.groups_sorted,
-          retry_end_le := prior.retry_end_le, retry_after_syn := prior.retry_after_syn,
-          fin_storage := fun _ => stored }
+        prior.of_marks prior.retry_end_le prior.retry_after_syn fun _ => stored
     cases repaired with
     | false =>
       rw [flight_recorded_fin_with_capacity ready packetLen configured]
