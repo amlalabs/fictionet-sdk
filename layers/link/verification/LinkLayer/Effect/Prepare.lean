@@ -205,17 +205,6 @@ private theorem ite_of_arp {now : U64} {t s' : Link M A N O N6 R6 D6 Ow OU}
   | quiet harp => simp only [eq_true harp, ↓reduceIte]
   | request harp run => simp only [eq_false harp, ↓reduceIte]; exact run
 
-/-- The ARP tail of `prepare` as the native writes it (the deferral read only
-when a request would be offered), with the deferral read first. -/
-private theorem arp_tail_eq (now : U64) (t : Link M A N O N6 R6 D6 Ow OU) :
-    (if now < t.arp_due then ok (none, t) else do
-        let b ← Link.deferred_now mem t
-        if b then ok (none, t) else Link.request_header mem t) =
-      (if deferredAt t.deferred t.now = true then ok (none, t) else
-        if now < t.arp_due then ok (none, t) else Link.request_header mem t) := by
-  rw [deferred_now_eq, Std.bind_ok]
-  by_cases h1 : now < t.arp_due <;> cases deferredAt t.deferred t.now <;> simp [h1]
-
 /-- `prepare` after its prefix, with the deferral read first in every
 branch. -/
 private theorem prepare_eq_settled {s s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {now : U64}
@@ -245,8 +234,8 @@ private theorem prepare_eq_settled {s s1 s2 s3 : Link M A N O N6 R6 D6 Ow OU} {n
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
   rw [settle.advance, Std.bind_ok, ite_of_timers mem settle.timers, Std.bind_ok,
     ite_of_prune mem settle.prune, Std.bind_ok]
-  simp only [arp_tail_eq mem, deferred_now_eq, Std.bind_ok]
-  all_goals (cases deferredAt s3.deferred s3.now <;> rfl)
+  simp only [deferred_now_eq, Std.bind_ok]
+  cases deferredAt s3.deferred s3.now <;> simp only [↓reduceIte, ite_self, Bool.false_eq_true]
 
 theorem prepare_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))

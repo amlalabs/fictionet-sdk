@@ -59,7 +59,7 @@ theorem wake_effect
       split
       · simp only [Std.bind_ok]
         split
-        · simp only [↓reduceIte, hw]
+        · simp only [hw]
         · rename_i hlt hle
           cases run with
           | up h => exact absurd h hup
@@ -73,7 +73,7 @@ theorem wake_effect
           | timer _ _ => simp [hlt]
       · simp only [Std.bind_ok]
         split
-        · simp only [↓reduceIte, hw]
+        · simp only [hw]
         · rename_i hlt hle
           cases run with
           | up h => exact absurd h hup
