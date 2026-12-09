@@ -491,7 +491,7 @@ theorem arrive_synRecv_due_selected_plus
 transport segment arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has already
 been sent and whose timer is due at `max now s.clock` satisfies `ArriveObl`,
 carrying `TcpTopInvPlus` across all five branches of `Tcp.tick_row_for_take` and
-discharging `twStay`, `hco`, `hnc`, and `hchallenge` directly from `TcpTopInvPlus`. -/
+discharging `hco`, `hnc`, and `hchallenge` directly from `TcpTopInvPlus`. -/
 theorem arrive_synRecv_due_sent_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}

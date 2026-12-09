@@ -471,13 +471,13 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     exact Or.inl (unsent_arm_nonProc_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
       hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hopen hgen hsegrel hdisc act throttled hact
       checkedThrottle hrecv hrow hece hreply hwithheld hinv_at)
-  | reset hnone hrecv _ _ hrow =>
+  | reset hnone hrecv _ hrow =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
     exact Or.inl (unsent_arm_reset_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
       hnet_pair htake_arr wr hrw hnot uenv hopen hrecv hcold hm0)
-  | toListenPassive hnone hrecv hpassive _ hrow =>
+  | toListenPassive hnone hrecv hpassive hrow =>
     subst hnone
     obtain ⟨final, es, run, rel', at', on', step⟩ :=
       TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_records F hRel hR hRowsPlus.1 hNB hDue

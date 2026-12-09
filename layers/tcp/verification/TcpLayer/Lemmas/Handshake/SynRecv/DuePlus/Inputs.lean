@@ -67,7 +67,7 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Named post-tick continuations for `arrive_synRecv_due_sent_plus` over
-`TcpTopInvPlus` — eliminating `twStay`, `hco`, `hnc`, and `hchallenge` from
+`TcpTopInvPlus` — eliminating `hco`, `hnc`, and `hchallenge` from
 `SynRecvDueInputs`, and handing `TcpTopInvPlus` directly to the post-tick
 continuations on `after`. -/
 structure SynRecvDuePlusInputs

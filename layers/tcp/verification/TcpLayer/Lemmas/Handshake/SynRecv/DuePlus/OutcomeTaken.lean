@@ -179,7 +179,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := by
     intro hfull; cases wr with | false => exact hrw hfull | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply hwithheld hcross hinv_at =>
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply _ hwithheld hcross hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -268,7 +268,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
         hm.invalid_ack_sync hft heff_far rfl hinv_at)
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
-  | reset hnone hrecv _ _ _ _ hrow =>
+  | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
@@ -305,7 +305,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
-  | toListenPassive hnone hrecv hpassive _ hrow =>
+  | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none

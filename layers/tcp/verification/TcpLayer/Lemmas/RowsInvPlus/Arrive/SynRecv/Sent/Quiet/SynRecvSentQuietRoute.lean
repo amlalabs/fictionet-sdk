@@ -213,14 +213,14 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply silent hcross hsent hgen hsegrel
       hnotCross hdisc hwithheld hinv_at
-  | reset hnone hrecv _ _ _ _ hrow _ =>
+  | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_reset_taken_plus F hRel hR hRowsPlus
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       hrecv hcold hm0
-  | toListenPassive hnone hrecv hpassive _ hrow _ =>
+  | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     obtain ⟨final, es, run, rel', at', on', step⟩ :=
       TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_records F hRel hR hRows hNB hDue hslot
