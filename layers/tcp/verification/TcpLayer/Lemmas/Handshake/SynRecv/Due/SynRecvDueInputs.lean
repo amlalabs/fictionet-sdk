@@ -28,13 +28,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
-open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
-open TcpLayerTopHandshakeSynRecvConnected (SynRecvRoute)
-open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
-open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
-open TcpLayerTopCloseArriveUntaken (NetMatches SameRows find_for_conn_ends below_transport_eq find_for_congr_ok)
-open TcpLayerTopTimersTickRelOut (TickFrame)
-open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
+open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
