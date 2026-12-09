@@ -1020,7 +1020,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The header of the planned segment with window field `window`,
     /// including ECN flags (RFC 3168) and the URG pointer (RFC 9293
     /// sections 3.8.5 and 3.10.2).
-    #[inline]
+    #[allow(clippy::inline_always, reason = "one body with the header it fills")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn outgoing(&self, plan: &Plan, window: u16) -> Outgoing {
         let ack = if plan.flags & ACK != 0 {
             wire(self.incarnation.recv.next)
@@ -1163,6 +1164,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Writes a SYN or SYN,ACK header (handshake options), out of line.
+    #[cold]
     fn begin_syn(&self, built: &Built, header: &mut [u8], text: usize) -> Option<Internet> {
         let outgoing = self.outgoing(&built.plan, built.window);
         segment::begin(&self.incarnation.ends.network, &outgoing, &[], header, text)

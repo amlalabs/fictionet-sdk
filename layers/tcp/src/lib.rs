@@ -684,7 +684,11 @@ impl<M: Memory> Tcp<M> {
 
     /// Finds a matching connection or the first matching listener. A TIME-WAIT
     /// hand-off uses the same scan and stops at the first listener.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "a scan of a few rows costs less than the call"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn find_for_with<const LISTENER_ONLY: bool>(
         &self,
         network: &Network,
@@ -1268,6 +1272,11 @@ impl<M: Memory> Tcp<M> {
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
     /// (RFC 3168 section 6.1).
+    #[allow(
+        clippy::inline_always,
+        reason = "a branch in the caller to the path the segment takes"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[cfg_attr(feature = "trace", traced(host::take_with_ce))]
     pub(crate) fn take_with_ce(
         &mut self,
@@ -1286,6 +1295,11 @@ impl<M: Memory> Tcp<M> {
     /// As [`Tcp::take`], carrying IP's ECN bit and using the device IP MTU
     /// for the local MSS offered by a passive open or TIME-WAIT reopen.
     /// Zero selects the standalone defaults.
+    #[allow(
+        clippy::inline_always,
+        reason = "a branch in the caller to the path the segment takes"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[cfg_attr(feature = "trace", traced(host::take_with_mtu))]
     pub(crate) fn take_with_mtu(
         &mut self,
@@ -1305,8 +1319,8 @@ impl<M: Memory> Tcp<M> {
 
     /// General RFC 9293 segment reception path for handshake, control,
     /// out-of-order, non-standard option, and unmatched segments.
-    #[cold]
-    #[inline(never)]
+    #[allow(clippy::inline_always, reason = "a call straight to the general path")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn take_general(
         &mut self,
         network: &Network,
