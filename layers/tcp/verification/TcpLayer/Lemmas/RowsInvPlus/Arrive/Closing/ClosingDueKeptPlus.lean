@@ -74,6 +74,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.OpenGo.Retry.Go
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -738,6 +739,8 @@ theorem closing_due_kept_plus
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
+        (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1 env hgo hrun hsr hflags
+          hverd (by rw [hnow1]; exact hact) (by omega) hout)
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'

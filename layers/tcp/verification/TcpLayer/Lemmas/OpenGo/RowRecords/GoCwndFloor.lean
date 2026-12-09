@@ -168,7 +168,7 @@ theorem go_keeps
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
   refine TcpLayerTopOpenGoReads.goKeeps_of (bufLaw laws) (runsLaw laws) henv hack k ?_
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
   · exact TcpLayerTopOpenGoReads.close_tail_keeps (bufLaw laws) (runsLaw laws) henv hcl hrfin hseg
       hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
   · exact TcpLayerTopOpenGoReads.open_tail_keeps (bufLaw laws) (runsLaw laws) henv hack out
@@ -203,7 +203,7 @@ theorem go_fw1SynCong
   intro hfw' hu'
   -- the row before the step: FIN-WAIT-1 or CLOSING at SND.UNA = ISS
   have hc2 : c2.state = .FinWait1 ∨ c2.state = .Closing := by
-    rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
+    rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
     · obtain ⟨-, -, hs', -⟩ :=
         TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv
           hcl hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun

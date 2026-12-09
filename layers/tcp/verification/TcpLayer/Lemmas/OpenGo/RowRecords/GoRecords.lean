@@ -164,7 +164,7 @@ theorem go_finAckOwed
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) : FinAckOwed c' := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, hrfin, out⟩
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, hrfin, out⟩
   · exact TcpLayerTopOpenGoReads.reads_finAckOwed_close (bufLaw laws) (runsLaw laws) henv hm hcl
       hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun hrec.2.1.fin_ack_owed
   · exact TcpLayerTopOpenGoReads.reads_finAckOwed_open
