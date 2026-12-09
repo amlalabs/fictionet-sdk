@@ -3309,14 +3309,34 @@ theorem owe_challenge_throttled_wit :
     simp [cBad, chalThrottledRow] at ha)
   (pin := 2209541604744345116)
 
-#rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
-  (mutant arrive.Conn.can_reopen_time_wait := fun _ _ _ _ c _ =>
-    ok (match c.incarnation.state with | .TimeWait => true | _ => false))
+/-- A TIME-WAIT row that may hand its port to a new connection: no ACK owed
+or timed, nothing buffered, RCV.NXT at sequence number 1. -/
+def twDonor : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { rowT with owes := false, incarnation.ack_owed := false, incarnation.timers.ack := seq.FAR }
+
+/-- A bare SYN for the donor's port, sequence number 1000: beyond RCV.NXT - 1,
+so new under RFC 6191 with no timestamps. -/
+def freshSynR : arrive.Seg := { ackSegR with seq := 1000#u32, flags := 2#u8 }
+
+/-- The donor hands its port off to the fresh SYN (the selected listener
+offers no timestamps). -/
+theorem tw_donor_hands_off :
+    arrive.Conn.may_hand_off_time_wait asRef asMut asRefRuns asMutRuns twDonor freshSynR false =
+      ok true := by
+  rw [TcpLayerTier1.may_hand_off_time_wait_rfc]
+  simp [twDonor, rowT, rowA, freshSynR, ackSegR, noRuns, seq.LIMIT_eq, seq.FAR_eq]
+  decide
+
+#rfc_acceptance TcpLayerTier1.may_hand_off_time_wait_rfc
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, twDonor,
+    freshSynR, false, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ _ _ _ => ok false)
   (refutes := fun claim => by
-    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
-    simp [rowT, rowA, ackSegR, seq.LIMIT_eq, seq.FAR_eq] at h)
-  (pin := 238813717095146429)
+    have h := (claim asRef asMut asRefRuns asMutRuns twDonor freshSynR false).trans
+      ((TcpLayerTier1.may_hand_off_time_wait_rfc asRef asMut asRefRuns asMutRuns twDonor
+        freshSynR false).symm.trans tw_donor_hands_off)
+    simp at h)
+  (pin := 0)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
