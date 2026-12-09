@@ -375,12 +375,15 @@ private theorem release_prefix_step
       rw [show next = TcpEffect.releasedRow stamped from
         TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
       unfold TcpEffect.releasedRow
+      dsimp only
       split
-      · unfold TcpEffect.armedFinWait2
-        split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨timers, marker, shape⟩ :=
+          TcpEffect.armedFinWait2_row_shape ({ stamped with orphaned := true } : conn.Conn Bf Rn)
+        rw [shape]
+        exact ⟨rfl, rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl, rfl⟩
     refine previous.of_snoc
-      (retry := fun r => r.of_silent_one keeps.1 (congrArg conn.Sending.una keeps.2.1)
+      (retry := fun r => r.of_silent_one (e := .user t .release) keeps.1 (congrArg conn.Sending.una keeps.2.1)
         (congrArg conn.Sending.max keeps.2.1) (congrArg conn.Sending.fin keeps.2.1)
         (congrArg conn.Agreed.send_mss keeps.2.2.1)
         (fun four => by rw [keeps.2.2.2] at four; exact four) rfl
