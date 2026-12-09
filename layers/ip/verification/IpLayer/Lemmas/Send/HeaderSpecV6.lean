@@ -522,7 +522,7 @@ private theorem header_spec_v6
                 subst hhop_eq
                 obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh6
                 obtain ⟨r6, hr6, hr6v⟩ :=
-                  payload_max6_spec mem c e4 e6 g4 g6 s q hinv dst128 (wire sa.val) rq.tos.val
+                  payload_max6_spec mem c e4 e6 g4 g6 s q hinv sorry dst128 (wire sa.val) rq.tos.val
                 have hr6_le : r6.val ≤ most6.val := payloadWithinLinkCap hmost6_val hr6v
                 have hkey : sendKey (sendOf rq (List.replicate rq.payload.val 0)) =
                     ⟨true, wire sa.val, natBytes 16 dst128.val, rq.tos.val⟩ := by

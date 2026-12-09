@@ -111,6 +111,7 @@ theorem payload_max6_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (aged : q.aged = s.host.now.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 mem s.host d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
@@ -126,7 +127,8 @@ theorem payload_max6_spec
     cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits] <;> omega
   let t' := IpLayerPmtu.held6 s.host.now s.host.config.path_mtu_expiry_ms.2 t
   have size' : t'.length = q.pmtu6Slots := by simp [t', IpLayerPmtu.held6_length, size]
-  have records' : q.paths.paths = IpLayerPmtu.pmtuPaths t' := by simpa [t', t, sameCount] using records
+  have records' : q.paths.paths = IpLayerPmtu.pmtuPaths t' := by
+    simpa [t', t, sameCount, aged] using records
   obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native mem s.host entries view d
   refine ⟨r, hr, ?_⟩
   rw [sendLimit6_entry q size' width records' rfl]

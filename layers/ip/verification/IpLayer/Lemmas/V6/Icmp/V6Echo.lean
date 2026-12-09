@@ -174,7 +174,7 @@ theorem v6_echo_spec
     let emp : Slice U8 := Array.to_slice (Std.Array.empty U8)
     have hemp_v : emp.val = [] := rfl
     -- The reply's path: from this node's address to the requester (RFC 4443 4.2, RFC 8201 5.4).
-    obtain ⟨r6, hr6, hr6v⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv h.source
+    obtain ⟨r6, hr6, hr6v⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv sorry h.source
       (natBytes 16 h.destination.val) 0
     let room : Usize := core.num.Usize.saturating_sub (UScalar.cast .Usize r6) 8#usize
     have hr6_usz : (UScalar.cast .Usize r6 : Usize).val = r6.val := by

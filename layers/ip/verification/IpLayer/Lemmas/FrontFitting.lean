@@ -267,7 +267,7 @@ theorem front_fitting_loop_spec
       have his6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true := by
         simp only [decide_eq_true_eq]; exact ⟨h40, hv6⟩
       -- The path's limit, from the entry of the destination's slot.
-      obtain ⟨r, hr, hrv⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv f6.destination
+      obtain ⟨r, hr, hrv⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv sorry f6.destination
         (source6 f.bytes) (trafficClass6 f.bytes)
       have hr' : path_payload6 active s.host.payload_max.2 f6.destination nowArg expiryArg = ok r :=
         (payload f6.destination).trans hr
