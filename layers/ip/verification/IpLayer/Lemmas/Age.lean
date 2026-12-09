@@ -51,7 +51,7 @@ theorem ip_age
   let exp6 := s.host.config.path_mtu_expiry_ms.2
   let keep4 := IpLayerPmtu.keep4At entries4 now' exp4
   let keep6 := IpLayerPmtu.keep6At now' exp6
-  let qa : Whole.State := { q with pmtu4 := q.pmtu4.keep keep4,
+  let qa : Whole.State := { q with pmtu4 := Whole.Pmtu4Cache.keep q.pmtu4 keep4,
     paths := { q.paths with paths := q.paths.paths.filter keep6 } }
   have floor6 : 300000 ≤ exp6.val := by
     have := hinv.expiry6Min; rw [← hinv.cfgEq] at this; exact this
@@ -76,7 +76,7 @@ theorem ip_age
     exact (IpLayerPmtu.pmtuPaths_held6_age hge _).symm
   case pmtu4 =>
     refine ⟨entries4, view4, ?_, floor4⟩
-    change q.pmtu4.keep keep4 = _
+    change Whole.Pmtu4Cache.keep q.pmtu4 keep4 = _
     rw [cache4]
     exact (IpLayerPmtu.ipv4CacheAt_age hge _ _ _).symm
 
