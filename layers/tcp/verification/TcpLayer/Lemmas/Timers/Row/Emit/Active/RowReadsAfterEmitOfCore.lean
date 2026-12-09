@@ -1680,8 +1680,6 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         · exact Or.inr hlt
         · refine Or.inl (hseated hsr0 (UScalar.eq_of_val_eq ?_))
           have := hiss_le_max
-          change row.incarnation.send.max.val = row.incarnation.send.iss.val
-          change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hlt
           omega
       change row'.incarnation.congestion.recover = row'.incarnation.send.iss
       rw [hrec, hcore.send_iss_eq]

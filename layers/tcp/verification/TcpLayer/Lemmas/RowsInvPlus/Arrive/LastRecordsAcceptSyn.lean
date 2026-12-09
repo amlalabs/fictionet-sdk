@@ -407,6 +407,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
         iw_cap := Nat.le_of_eq congWindow
         early_far := earlyFar
         recover_iss := fun h => h.elim (fun due => absurd hisnDue due) (fun lt => by
+          have lt' : row'.send.iss.val < row'.send.max.val := lt
           have e1 := congrArg UScalar.val hmax
           have e2 := congrArg UScalar.val hiss
           have e3 := congrArg UScalar.val hunaC
