@@ -107,7 +107,8 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
         ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % ((owedLaw laws).view s.owed).length]?)
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length]? = some item)
     (hmatch : OwedItemMatches item (.reply arr r_seg bs))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key) l [ev]
@@ -279,7 +280,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.nonConn hnc)
         clock_inv := by
-          refine hRel.clock_inv.frame [.log, .clock, .owed, .owedLen] ?_ ?_
+          refine hRel.clock_inv.frame [.log, .clock, .owed, .owedLen, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => rw [hs'_clk]; exact hclk_le
             case count => rw [hs'_rows]
