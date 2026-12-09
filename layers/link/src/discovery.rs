@@ -1021,7 +1021,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// Removes any queued anycast Neighbor Advertisement whose RFC 4861
-    /// section 7.2.4 response window has passed.
+    /// section 7.2.4 response window has passed, unless the layer below
+    /// answered "later" at the time before: that moved its deadline to now.
     fn expire_anycast_owed(&mut self, now: u64) {
         let size = self.owed.as_ref().len();
         let mut k = 0;
@@ -1031,7 +1032,10 @@ impl<M: Memory> Link<M> {
             let expired = match item {
                 Owed::Arp(_) => false,
                 Owed::Nd(out) => match out.anycast_at {
-                    When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
+                    When::At(t) => {
+                        crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+                            && !self.deferred_before(now)
+                    }
                     When::Never => false,
                 },
             };

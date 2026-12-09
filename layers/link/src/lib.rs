@@ -320,6 +320,10 @@ pub struct Link<M: Memory> {
     /// When the layer below last answered "later" for the frame `prepare`
     /// offered: nothing is offered again until the link's time moves on.
     pub deferred: When,
+    /// When the layer below last answered "later", kept through
+    /// `unblocked`: a frame due by then is still owed at the next time
+    /// (its deadline moves to the next time), so it is not expired then.
+    pub last_deferral: When,
 }
 
 struct NeighbourHint {
@@ -489,6 +493,7 @@ impl<M: Memory> Link<M> {
             due: u64::MAX,
             arp_due: u64::MAX,
             deferred: When::Never,
+            last_deferral: When::Never,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
         link.owed_up.as_mut().fill(NOTHING_UP);
@@ -1381,6 +1386,16 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Whether the layer below last answered "later" at the time before
+    /// `now`.
+    #[inline]
+    pub(crate) const fn deferred_before(&self, now: u64) -> bool {
+        match self.last_deferral {
+            When::At(at) => (at < now) && (now - at == 1),
+            When::Never => false,
+        }
+    }
+
     /// Whether the layer below deferred a frame at the link's time now.
     #[inline]
     const fn deferred_now(&self) -> bool {
@@ -2082,6 +2097,7 @@ impl<M: Memory> Layer for Link<M> {
     fn deferred(&mut self, now: u64) {
         self.advance(now);
         self.deferred = When::At(self.now);
+        self.last_deferral = When::At(self.now);
     }
 
     /// The layer below may now take what it deferred.
