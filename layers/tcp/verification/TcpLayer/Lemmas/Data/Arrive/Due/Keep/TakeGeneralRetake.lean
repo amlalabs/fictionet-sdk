@@ -411,7 +411,8 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     congr 1
     funext x
     obtain ⟨b, t⟩ := x
-    dsimp only
+    show ok ({ t with rows := R } : Tcp M Bf Rn Rw Ow) =
+      Std.bind (ok t) (fun s => ok ({ s with rows := R } : Tcp M Bf Rn Rw Ow))
     rw [Std.bind_ok]
   | ResetAck ak =>
     simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok]
@@ -420,7 +421,8 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     congr 1
     funext x
     obtain ⟨b, t⟩ := x
-    dsimp only
+    show ok ({ t with rows := R } : Tcp M Bf Rn Rw Ow) =
+      Std.bind (ok t) (fun s => ok ({ s with rows := R } : Tcp M Bf Rn Rw Ow))
     rw [Std.bind_ok]
 
 #print axioms owe_with_ts_rows
