@@ -195,8 +195,84 @@ theorem udp_ip_emit_keeps
       have : out.val.length = out.length := rfl
       omega)]
     rw [List.drop_take, Nat.sub_self, List.take_zero, List.nil_append]
-  trace_state
-  sorry
+  -- IP's header over `out[..total]`
+  have szi : sz₂ hd.requested (pre.length - ipHd.len.val) := by
+    have : pre.length - ipHd.len.val = hd.len.val := by omega
+    rw [this]
+    exact szd
+  obtain ⟨ip', pOut, es₂, hw, pOutLen, pOutDrop, szl, i₂', at₂, on₂⟩ :=
+    wrapC s.stack.last_now pre (by omega) szi
+  have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      s.stack.ip s.stack.last_now hd.requested pre = ok (ip', pOut) := hw
+  rw [idx₂, bind_ok] at he
+  simp only [Aeneas.Std.uncurry, hw', bind_ok] at he
+  obtain ⟨rfl, hrest⟩ := Prod.mk.inj (Result.ok_injective he)
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrest
+  have out2Val : (back₂ pOut).val = pOut.val := by
+    rw [backVal₂ pOut (by rw [pOutLen, preLen])]
+    have : (back₁ bOut).val.drop i.val = [] := List.drop_eq_nil_of_le (by
+      change (back₁ bOut).length ≤ i.val
+      omega)
+    rw [this, List.append_nil]
+  have padIp : pad ipHd.least.val pOut.val = pOut.val := pad_of_le (by
+    have : pOut.val.length = pOut.length := rfl
+    omega)
+  -- the bare link: no header in front, nothing written
+  have sup : fictionet_layer_link.Link.supports_family
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s.stack.link ipHd.requested.next_hop = ok true := by
+    rw [supports_same_family fam]
+    exact carried
+  have fits : fictionet_layer_link.Link.fits_mtu
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s.stack.link ipHd.requested = ok true := by
+    rw [LinkEffect.fits_mtu_eq]
+    obtain ⟨dm, lm⟩ := o.ip_fits_link hmed
+    congr 1
+    apply decide_eq_true
+    show ipHd.requested.bytes.val ≤ (LinkEffect.sendMtu s.stack.link ipHd.requested.next_hop).val
+    cases ipHd.requested.next_hop <;> simp only [LinkEffect.sendMtu] <;> omega
+  have lh : linkTakes.LayerInst.header s.stack.link ipHd.requested = ok (.Now LinkDriven.bareHeader) :=
+    (LinkDriven.header_bare_iff _ s.stack.link hmed ipHd.requested).mpr ⟨sup, fits⟩
+  obtain ⟨o₁, ho₁, nowL, -, -⟩ := m₁.header ipHd.requested i₁
+  rw [lh] at ho₁
+  have eo₁ : Sending.Now LinkDriven.bareHeader = o₁ := Result.ok_injective ho₁
+  subst eo₁
+  obtain ⟨-, -, wrapL, -⟩ := nowL _ rfl
+  have szk : sz₁ ipHd.requested ((back₂ pOut).length - LinkDriven.bareHeader.len.val) := by
+    have e : (back₂ pOut).length - LinkDriven.bareHeader.len.val = (pad ipHd.least.val pOut.val).length := by
+      rw [padIp]
+      change (back₂ pOut).val.length - 0 = _
+      rw [out2Val]
+      rfl
+    rw [e]
+    exact szl
+  obtain ⟨s₁, lo, es₁, hwl, -, -, -, i₁', at₁, on₁⟩ :=
+    wrapL s.stack.last_now (back₂ pOut) (by simp [LinkDriven.bareHeader]) szk
+  have hwb := LinkDriven.wrap_bare _ s.stack.link hmed s.stack.last_now ipHd.requested (back₂ pOut)
+  have hwl' : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s.stack.link s.stack.last_now ipHd.requested (back₂ pOut) = ok (s₁, lo) := hwl
+  rw [hwb] at hwl'
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hwl')
+  -- the joins: UDP's octets down through IP and the bare link, out of the stack
+  rw [preDrop, padIp] at i₂'
+  have pad0 : pad LinkDriven.bareHeader.least.val (back₂ pOut).val = pOut.val := by
+    rw [out2Val]
+    exact pad_of_le (by simp [LinkDriven.bareHeader])
+  have drop0 : (back₂ pOut).val.drop LinkDriven.bareHeader.len.val = pOut.val := by
+    rw [out2Val]
+    simp [LinkDriven.bareHeader]
+  rw [drop0, pad0] at i₁'
+  obtain ⟨ep, j'⟩ := joins_unit_down j hd.requested bOut.val ipHd.requested pOut.val
+    LinkDriven.bareHeader.requested pOut.val
+  refine ⟨_, Grown.finish (s := ⟨{ s.stack with ip := ip' }, { s.up with udp := u₂ }⟩)
+    ⟨l₁ ++ es₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', _, _, _, h₃, _, i₁', i₂', i₃, i₄₂, j', stamped_grow t₁ at₁ on₁,
+      stamped_grow t₂ at₂ on₂, t₃, stamped_grow (stamped_grow t₄ at' on) at'' on''⟩
+    (own_after (s' := ⟨{ s.stack with ip := ip' }, { s.up with udp := u₂ }⟩) o rfl rfl
+      (LinkOwnKept.refl _ _) (ko.wrap _ _ _ _ _ _ hw) o.link_due), by simp, _, ?_⟩
+  simp [out2Val]
 
 
 end StackDriven
