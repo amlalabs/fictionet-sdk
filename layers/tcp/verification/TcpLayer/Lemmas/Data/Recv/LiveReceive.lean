@@ -50,6 +50,8 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
   hlast_tr : ∀ net, network last.pair = some net →
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+        (hostHandedOff (toHostLog l) cs (tcpNameId nm) last)
   hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
     x.time ≤ (tcpHostForm config.receive_bytes key).clock l now
   hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val

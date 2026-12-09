@@ -77,7 +77,9 @@ theorem receive_closing
     last.start.isReopened hent_du
   have htr_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
+        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
     intro net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
       hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_

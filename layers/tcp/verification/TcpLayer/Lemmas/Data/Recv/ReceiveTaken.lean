@@ -118,7 +118,7 @@ theorem receive_taken
   have hwin_rx : row0.recv.edge.val - row0.recv.next.val ≤ 1073741824 :=
     (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.1 hcl
   obtain ⟨row1, hcons1, hrow'_eq, hwf_rbuf', hst_rbuf', hlen_rbuf', hrb_drop', hdef', hlim', hiw',
-    howes_mono, hack_mono, hwindow_credit⟩ :=
+    howes_mono, hack_mono, hwindow_credit, hack_syn⟩ :=
     user_consume_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -187,7 +187,9 @@ theorem receive_taken
   -- Prove `EndpointTraceUntimed` on `entries last.log ++ [ent]`
   have htr_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
+        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
     intro net hnet
     have htr0 := hlast_tr net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du htr0 hmatch0.no_pending_obl
@@ -766,6 +768,7 @@ theorem receive_taken
       subst hL
       exact old.of_snoc (row' := row1) (inc' := last')
         (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row1) (inc' := last')
+          (ackSource := fun hs h => by rw [← hack_syn hs]; exact h)
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hr_state ▸ f)
             (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
             (by rw [hr_sbuf]) hiw' (by rw [hsc]) (by rw [hrow'_eq]) (by rw [hrow'_eq])

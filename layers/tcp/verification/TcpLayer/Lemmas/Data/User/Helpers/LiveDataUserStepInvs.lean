@@ -162,7 +162,9 @@ theorem live_dataUser_step_invs
         (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened)
+        last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+        (hostHandedOff (toHostLog l) cs (tcpNameId nm) last))
     (hr_match' :
       let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
@@ -205,7 +207,9 @@ theorem live_dataUser_step_invs
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
     rw [hto_snoc]
-    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+        (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
       obtain ⟨net, hnet, hsh, _⟩ :=
         (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hcs_nm]; simp)
       refine ⟨net, hnet, fun ev0 hev0 => ?_, ?_⟩
@@ -215,9 +219,11 @@ theorem live_dataUser_step_invs
         · rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
       · show EndpointTraceUntimed _ _ _ _ _ last.agreed
           (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last)
         rw [← List.append_assoc, entries_snoc_entry]
         exact hlast_ok net hnet
-    refine hostReads_snoc_conn_dataUser he hreads hmatch0.in_names hcs_nm ?_ ?_ hlast_inc_ok
+    refine hostReads_snoc_conn_dataUser he hreads hmatch0.in_names hcs_nm ?_ ?_ hlast_inc_ok hrows.handOffs_complete
     · intro e0 he0 te hte
       have h1 := hclock.host_time_le e0 he0 te hte
       have h2 : e.time = now1.val := ht_e.trans ht_eq.symm
@@ -446,8 +452,98 @@ theorem live_dataUser_step_invs
         exact hrows.listen_start_clean _ hn_old last (by rw [hcs_nm]; simp) (hstart ▸ hx)
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.listen_start_clean _ hn_old inc hinc hx
+  have hact_back : ∀ i r0 inc', ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc' →
+      (i = nm.row ∧ r0 = row' ∧ inc' = last' ∧ ActiveRowInc mem laws s cs l nm.row row last) ∨
+      (i ≠ nm.row ∧ ActiveRowInc mem laws s cs l i r0 inc') := by
+    intro i r0 inc' ⟨hs', hne0, hgl', hm'⟩
+    rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
+    · have hinc_eq : inc' = last' := by
+        rw [hrec_id'] at hgl'; simp [cs', last'] at hgl'; exact hgl'.symm
+      subst hinc_eq
+      left
+      refine ⟨rfl, rfl, rfl, hslot, hne_cl, by rw [hrec_id, hcs_nm]; simp, by rw [hrec_id]; exact hmatch0⟩
+    · right
+      have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
+        simp [cs', hother_id_ne i r0 hne]
+      have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by rw [← hcs_eq]; exact hgl'
+      -- Recover `RowMatchesInc` at `l` from `hrows.slot_wf`
+      have hwf := hrows.slot_wf i r0 hs
+      have hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
+        cases hst : r0.state with
+        | Closed => exact absurd hst hne0
+        | Listen =>
+          obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.listener hst
+          rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
+        | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+          have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
+          obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
+          rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
+      exact ⟨hne, hs, hne0, hgl, hm⟩
+  have hrec := hreads.1 (tcpNameId nm) hmatch0.in_names
+  have length : (subLog (tcpNameId nm) (toHostLog l)).length =
+      TcpLayerTopRecoverable.total init + last.own.length := by
+    have flattened := congrArg List.length hrec.ownEvents
+    rw [hcs_nm] at flattened
+    simpa [TcpLayerTopRecoverable.total] using flattened
+  have currentFrame (i n : Nat) :
+      (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+      (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key :=
+    TcpLayerTopRecoverable.current_key_csSnoc_prefix hcs_nm length (.entry e) i n
+  have ordinary : ∀ n x u, HostEv.conn n x ∈ [hev] → x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n x u member
+    obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
+    exact fun same => isDataUserEntry_not_wire he (.closed u .handOff) (Ev.entry.inj same)
+  have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ [ev])) :=
+    hto_snoc.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete ordinary
+  have priorEnded : ∀ c ∈ init, ended c.proto = true :=
+    Uniq.ended_of_mem_init_linked init last (by rw [← hcs_nm]; exact hrec.2.1)
+  have onlyOld : last ∉ init := fun member =>
+    Bool.false_ne_true (hmatch0.not_ended.symm.trans (priorEnded last member))
+  have onlyNew : last' ∉ init := fun member =>
+    Bool.false_ne_true ((show ended last'.proto = false by rw [hproto_last']; exact hmatch0.not_ended).symm.trans
+      (priorEnded last' member))
+  have recipient : ∀ i r0 c, ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 c →
+      r0.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ [ev])) cs' (slotRecordId i r0) c = true := by
+    intro i r0 c active reopen
+    rw [hto_snoc]
+    rcases hact_back i r0 c active with ⟨rfl, rfl, rfl, old⟩ | ⟨different, old⟩
+    · rw [hrec_id']
+      apply TcpLayerTopRecoverable.hostHandedOff_append_extend_last hcs_nm (by simp [cs', last'])
+        onlyOld onlyNew rfl rfl rfl (show last'.own = last.own ++ [.entry e] from rfl) currentFrame
+        (fun i n => TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n))
+      rw [← hrec_id]
+      exact hrows.handoff_recipient nm.row row last old (hr_reopen ▸ reopen)
+    · have same : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
+        simp [cs', hother_id_ne i r0 different]
+      rw [hostHandedOff_append_same same
+        (fun j donor close t _ got closes _ =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix hrows.handOffs_complete ordinary j donor close t got closes)
+        (fun j n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame j n))
+        (fun j _ n _ => congrArg (·.listening)
+          (TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take j)) (currentFrame j n)))
+        c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
+      exact hrows.handoff_recipient i r0 c old reopen
+  have floor : HandoffIsnFloor mem laws s' cs' (l ++ [ev]) := by
+    apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
+      hrows.handOffs_complete hto_snoc ordinary currentFrame
+    intro i r0 c active k bound chosen
+    rcases hact_back i r0 c active with ⟨rfl, rfl, rfl, old⟩ | ⟨different, old⟩
+    · rw [hrec_id', length] at bound
+      rw [hrec_id', show cs' (tcpNameId nm) = init ++ [last'] by simp [cs', last'],
+        TcpLayerTopRecoverable.incAt_snoc_of_lt init last' k (by simp [last']; omega)] at chosen
+      have beyond : ¬ k < TcpLayerTopRecoverable.total init := by
+        intro early
+        rw [ite_eq_left early] at chosen
+        exact onlyNew (incAt_mem init k last' chosen)
+      have oldRead : incAt (cs (tcpNameId nm)) k = some last := by
+        rw [hcs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init last k bound, ite_eq_right beyond]
+      exact ⟨nm.row, row, last, old, hrec_id'.trans hrec_id.symm, hr_reopen,
+        by rw [hproto_last']; exact id, hrec_id.symm ▸ oldRead⟩
+    · rw [show cs' (slotRecordId i r0) = cs (slotRecordId i r0) by
+        simp [cs', hother_id_ne i r0 different]] at chosen
+      exact ⟨i, r0, c, old, rfl, rfl, id, chosen⟩
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by
-    refine hrows.keep (gen := hhost_gen) (fun i g hnm => by
+    refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun i g hnm => by
       have hnm_l := (hnames_eq _).mp hnm
       exact hnm_l)
       ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, ?_, ?_⟩
@@ -548,44 +644,15 @@ theorem live_dataUser_step_invs
           have hgl := hact.2.2.1
           rw [hrec_id'] at hgl; simp [cs', last'] at hgl; exact hgl.symm
         subst hinc_eq
-        obtain ⟨h1, h2, saved, pre, prev, savedRead, hcs_eq, hbody, hbodySeat⟩ :=
+        obtain ⟨h1, h2, hbodySeat⟩ :=
           hrows.reopen_saved_sync nm.row row last hact0 hftw0
-        refine ⟨by rw [hr_state]; exact h1, h2, saved, pre, prev,
-          by rw [hr_reopen]; exact savedRead, ?_, ?_,
-            TcpLayerTopInv.ReopenSeatIss.frame hbodySeat hr_iss (by rw [hr_reopen])
-              (fun hd => ⟨hr_isn.trans hd, hr_max⟩)⟩
-        · rw [hrec_id']; simp only [cs', ↓reduceIte]
-          rw [hrec_id] at hcs_eq
-          have hinit_eq : init = pre ++ [prev] := by
-            have h1 : init ++ [last] = (pre ++ [prev]) ++ [last] := by
-              simpa [List.append_assoc] using hcs_nm.symm.trans hcs_eq
-            exact List.append_inj_left' h1 rfl
-          rw [hinit_eq]; simp [List.append_assoc, last']
-        · have body : TcpLayerTopTimersTickSlot.ReopenBody config key last prev saved row.settings
-              row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row.now.val :=
-            hbody
-          have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono body hnow_mono
-          rw [hr_reopen, hr_settings, hr_ends, hr_rbuf_cap]
-          change TcpLayerTopTimersTickSlot.ReopenBody config key last' prev saved row.settings
-            row.reopen.prev_max row.ends ((bufLaw laws).view row.recv_buffer.storage).length row'.now.val
-          have appended : entries last'.log = entries last.log ++ [e] := by
-            have entryLog : last'.log = last.log ++ [.entry e] := by
-              unfold Conn.log
-              simp [last', List.append_assoc]
-            rw [entryLog, entries_snoc_entry]
-          have settingsKept (defaults : Settings) :
-              defaults.read (entries last.log ++ [e]) = defaults.read (entries last.log) :=
-            settings_read_snoc_dataUser defaults _ he
-          unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
-          dsimp only at retimed ⊢
-          rw [appended, show last'.pair = last.pair from rfl]
-          simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
-            diffservNow, ttlNow, settingsNow, settingsKept, lastCall_append]
-          rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ |
-            ⟨_, _, _, rfl⟩ <;>
-            simpa only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
-              diffservNow, ttlNow, settingsNow, lastCall, List.reverse_singleton,
-              List.filterMap_cons, List.filterMap_nil, List.head?_nil, Option.none_or] using retimed
+        have currentState : row'.state = .SynReceived := hr_state.trans h1
+        refine ⟨currentState, (hr_match'.syn_recv_passive currentState).mp ?_,
+          TcpLayerTopInv.ReopenSeatIss.frame hbodySeat hr_iss (by rw [hr_reopen])
+            (fun hd => ⟨hr_isn.trans hd, hr_max⟩)⟩
+        change passiveOpen last'.proto = true
+        rw [hproto_last']
+        exact (hmatch0.syn_recv_passive h1).mpr h2
       · have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
           simp [cs', hother_id_ne i r0 hne]
         have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by
@@ -601,35 +668,7 @@ theorem live_dataUser_step_invs
             have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
             obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
-        rw [hcs_eq]
         exact hrows.reopen_saved_sync i r0 inc' ⟨hs, hact.2.1, hgl, hm⟩ hftw
-  have hact_back : ∀ i r0 inc', ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc' →
-      (i = nm.row ∧ r0 = row' ∧ inc' = last' ∧ ActiveRowInc mem laws s cs l nm.row row last) ∨
-      (i ≠ nm.row ∧ ActiveRowInc mem laws s cs l i r0 inc') := by
-    intro i r0 inc' ⟨hs', hne0, hgl', hm'⟩
-    rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
-    · have hinc_eq : inc' = last' := by
-        rw [hrec_id'] at hgl'; simp [cs', last'] at hgl'; exact hgl'.symm
-      subst hinc_eq
-      left
-      refine ⟨rfl, rfl, rfl, hslot, hne_cl, by rw [hrec_id, hcs_nm]; simp, by rw [hrec_id]; exact hmatch0⟩
-    · right
-      have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) := by
-        simp [cs', hother_id_ne i r0 hne]
-      have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by rw [← hcs_eq]; exact hgl'
-      -- Recover `RowMatchesInc` at `l` from `hrows.slot_wf`
-      have hwf := hrows.slot_wf i r0 hs
-      have hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
-        cases hst : r0.state with
-        | Closed => exact absurd hst hne0
-        | Listen =>
-          obtain ⟨_, inc0, hgl0, hm0, _⟩ := hwf.listener hst
-          rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
-        | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-          have hft : HasFourTuple r0.state := by simp [HasFourTuple, hst]
-          obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
-          rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
-      exact ⟨hne, hs, hne0, hgl, hm⟩
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact hne_far

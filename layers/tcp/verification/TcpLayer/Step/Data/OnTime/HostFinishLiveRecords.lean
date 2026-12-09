@@ -147,48 +147,6 @@ theorem incReopens_append_finish {Secret : Type}
               have hfol_dc := hlk_tail.1.2.2
               rw [show c.toConn.start = .resumed r_flag from hr_eq] at hfol_dc
               obtain ⟨bc, hbc, hcar_c, hag_c, -⟩ := hfol_dc
-              simp only [Option.some.injEq] at hbc; subst hbc
-              have hfol_ad' := hfol_ad.2.2
-              rw [hst] at hfol_ad'
-              obtain ⟨x0, _, m0, hgl_a, _⟩ := hfol_ad'
-              have hdrop_proj : proj (entries a.log.dropLast) = a.proto.dropLast := by
-                have hne_a : a.log ≠ [] := fun h => by rw [h] at hgl_a; cases hgl_a
-                have hsp : a.log = a.log.dropLast ++ [.entry (.received x0 m0)] := by
-                  have h1 := List.dropLast_append_getLast hne_a
-                  have h2 : a.log.getLast hne_a = .entry (.received x0 m0) := by
-                    rw [List.getLast?_eq_some_getLast hne_a] at hgl_a; exact Option.some.inj hgl_a
-                  rw [h2] at h1; exact h1.symm
-                have hp : a.proto = proj (entries a.log.dropLast) ++ [.received x0] := by
-                  unfold Conn.proto; conv_lhs => rw [hsp, entries_append, proj_append]
-                  simp [entries, proj, Entry.event?]
-                rw [hp]; simp
-              have hproto_eq : a.proto.dropLast ++ proj (entries (resumedOwn [c'.toConn])) = c'.proto := by
-                simp only [resumedOwn, c', extendOwn, hres, ↓reduceIte]
-                have savedProjection : proj (entries c.carried) = a.proto.dropLast := by
-                  rw [hcar_c, resumeCarried_proj, hdrop_proj]
-                change a.proto.dropLast ++ proj (entries (c.own ++ List.map Ev.entry suf)) =
-                  proj (entries (c.carried ++ (c.own ++ List.map Ev.entry suf)))
-                rw [entries_append c.carried, proj_append (entries c.carried), savedProjection]
-              refine ⟨?_, ?_⟩
-              · rw [hproto_eq, ← hag_c]
-                exact hvalid
-              · intro last hlast_d e he
-                simp only [resumedOwn, c', extendOwn, hres, ↓reduceIte,
-                  entries_append, entries_map_entry, proj_append, List.mem_append] at he
-                rcases he with he_old | he_suf
-                · exact (hres_old htl).2 last hlast_d e (by simpa [resumedOwn, hres] using he_old)
-                · obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp he_suf
-                  have ht_ent : ent.time = t := (hvf ent hent).2.2.1
-                  have ht_ev : e.time = t := by
-                    cases ent with
-                    | user t0 uc =>
-                      cases uc <;> simp [Entry.event?] at hev
-                      subst hev; exact ht_ent
-                    | wire _ | sent _ _ | received _ _ =>
-                      simp [Entry.event?] at hev; subst hev; simpa [Entry.time, Event.time] using ht_ent
-                    | _ => simp [Entry.event?] at hev
-                  rw [ht_ev]
-                  exact htg d (List.mem_cons_of_mem _ List.mem_cons_self) last (List.mem_of_getLast? hlast_d)
             · have hro_eq : resumedOwn [c'.toConn] = resumedOwn [c.toConn] := by
                 simp [resumedOwn, c', extendOwn, hres]
               rw [hro_eq]; exact hro0
@@ -211,7 +169,8 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     {l : List (CallsEv Message)} {nm : Nat} {c : Inc Message}
     {net : Network} {suf : List (Entry Message)}
     (hnet : network c.pair = some net)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed)
     (hdead : AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)))
     (how : owedReplies c.agreed (proj (entries c.log ++ suf)) = [])
     (hpa : pendingAbort c.agreed (proj (entries c.log ++ suf)) = false)
@@ -220,7 +179,7 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     (hend : ended (proj (entries c.log ++ suf)) = true) :
     let c' := extendOwn c (suf.map Ev.entry)
     AckDeadlinesOkCalls l nm c'.agreed c'.proto ∧
-    IncFinishedCalls cfgOf secret tolPpm cfg l nm c' := by
+    IncFinishedCalls cfgOf secret tolPpm cfg l nm c' offer handed := by
   intro c'
   have hlog_eq : entries c'.log = entries c.log ++ suf := by
     unfold Conn.log; simp [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
@@ -232,6 +191,14 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     fun _ => hend, hnp, fun _ => Or.inr hend, fun _ => hend,
     fun _ _ _ _ _ => Or.inr (Or.inr hend), fun _ _ _ _ _ _ _ => Or.inr hend⟩
 
+private theorem incLive_mono_member {P Q : Inc Msg → Prop} {xs : List (Inc Msg)}
+    (step : ∀ c ∈ xs, P c → Q c) (live : IncLive P xs) : IncLive Q xs := by
+  induction xs with
+  | nil => trivial
+  | cons c rest ih =>
+    exact ⟨fun ns => step c List.mem_cons_self (live.1 ns),
+      ih (fun d member => step d (List.mem_cons_of_mem _ member)) live.2⟩
+
 /-- Finish a list of distinct live records `todo` at time `t`, then drain all owed resets
 and pending reports at time `t`, proving `(HostCalls.form ...).Recoverable l t`. -/
 theorem host_finish_live_records {Secret : Type}
@@ -240,6 +207,7 @@ theorem host_finish_live_records {Secret : Type}
     {st : OwedState} {prs : List (Nat × Report)} {t : Nat}
     (todo : List Nat) (hnodup : todo.Nodup)
     (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hst : owedState l = some st)
     (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l)
@@ -249,12 +217,15 @@ theorem host_finish_live_records {Secret : Type}
     (hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hdone : ∀ nm ∈ names (toHostLog l), nm ∉ todo →
       (∀ c ∈ cs nm, AckDeadlinesOkCalls l nm c.agreed c.proto) ∧
-      IncLive (IncFinishedCalls cfgOf secret tolPpm cfg l nm) (cs nm))
+      IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg l nm c
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)) (cs nm))
     (htodo : ∀ nm ∈ todo, nm ∈ names (toHostLog l) ∧
       ∃ pre c, cs nm = pre ++ [c] ∧
         (∀ d ∈ pre, AckDeadlinesOkCalls l nm d.agreed d.proto ∧
-          IncFinishedCalls cfgOf secret tolPpm cfg l nm d) ∧
-        ReadyToFinish cfgOf secret tolPpm cfg l nm t pre c) :
+          IncFinishedCalls cfgOf secret tolPpm cfg l nm d
+            (hostStaleOffer (toHostLog l) cs nm d) (hostHandedOff (toHostLog l) cs nm d)) ∧
+        ReadyToFinish cfgOf secret tolPpm cfg l nm t pre c
+          (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)) :
     (HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t := by
   induction todo generalizing l cs st prs with
   | nil =>
@@ -294,7 +265,7 @@ theorem host_finish_live_records {Secret : Type}
   | cons nm rest ih =>
     obtain ⟨hnm_not_in, hnd_rest⟩ := List.nodup_cons.mp hnodup
     obtain ⟨hnm_mem, pre, c, hcs_nm, hpre_fin,
-      net, suf, cause, hnet, hne, hvf, noHardIcmp, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', hcause_ne, causeNotIcmp, ht_pre⟩ :=
+      net, suf, cause, hnet, hne, hvf, noHardIcmp, ordinary, hrst_only, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast', hcause_ne, causeNotIcmp, ht_pre⟩ :=
       htodo nm List.mem_cons_self
     let step : List (CallsEv Msg) := suf.map (finishEntryToCalls nm c.pair)
     let c' : Inc Msg := extendOwn c (suf.map Ev.entry)
@@ -316,7 +287,8 @@ theorem host_finish_live_records {Secret : Type}
       rw [toHostLog_append, finishEntryToCalls_toHostLog, List.map_map]; rfl
     have hrec_nm := hR.1 nm hnm_mem
     rw [hcs_nm] at hrec_nm
-    have hok_c' : c'.Ok cfgOf secret tolPpm cfg := by
+    have hok_c' : c'.Ok cfgOf secret tolPpm cfg
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
       obtain ⟨net0, hnet0, hown_ok, _⟩ := hrec_nm.2.2.2.2.2.2.2.2 c (by simp)
       have hnet_eq : net0 = net := by rw [hnet] at hnet0; exact (Option.some.inj hnet0).symm
       subst hnet_eq
@@ -340,7 +312,13 @@ theorem host_finish_live_records {Secret : Type}
       cases cause <;> first | rfl | exact absurd rfl hcause_ne | exact absurd rfl (causeNotIcmp _)
     have hR' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ step)) cs' := by
       rw [hto_step]
-      exact hostReads_append_finish hR hnm_mem hcs_nm hne hvf noHardIcmp hrst_only hhost_le hnext_c' hok_c' hre_c'
+      refine hostReads_append_finish hR hnm_mem hcs_nm hvf noHardIcmp hrst_only hhost_le hnext_c'
+        complete ordinary (HandoffIssChange.of_eq ?_) hok_c' hre_c'
+      change (sndState c.agreed (extendOwn c (suf.map Ev.entry)).proto).iss = _
+      have hproto : (extendOwn c (suf.map Ev.entry)).proto = c.proto ++ proj suf := by
+        unfold Conn.proto Conn.log
+        simp only [extendOwn, ← List.append_assoc, entries_append, entries_map_entry, proj_append]
+      rw [hproto, sndState_append_finish hvf hrst_only]
     have hst' : owedState (l ++ step) = some st := by
       unfold owedState at hst ⊢
       rw [owedFrom_append, hst, Option.bind_some]
@@ -377,60 +355,121 @@ theorem host_finish_live_records {Secret : Type}
         rw [finishEntryToTag_ev] at hta
         simp only [Ev.time, (hvf ent hent).2.2.1, Option.some.injEq] at hta
         omega
-    have hinc_all_live : ∀ xs : List (Inc Msg),
-        (∀ d ∈ xs, IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) nm d) →
-        IncLive (IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) nm) xs := by
-      intro xs hall
-      induction xs with
-      | nil => trivial
-      | cons a tl ihx => exact ⟨fun _ => hall a List.mem_cons_self, ihx (fun d hd => hall d (List.mem_cons_of_mem _ hd))⟩
+    have ordinaryHost : ∀ n x time,
+        HostEv.conn n x ∈ (suf.map (finishEntryToTag c.pair)).map (HostEv.conn nm) →
+        x.ev ≠ .entry (.wire (.closed time .handOff)) := by
+      intro n x time member
+      obtain ⟨tag, present, same⟩ := List.mem_map.mp member
+      obtain rfl := (HostEv.conn.inj same).2
+      obtain ⟨ent, hent, rfl⟩ := List.mem_map.mp present
+      rw [finishEntryToTag_ev]
+      intro closes
+      exact ordinary time ((Ev.entry.inj closes) ▸ hent)
+    have complete' : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ step)) :=
+      hto_step.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe complete ordinaryHost
+    have currentFrame (i n : Nat) :
+        (current (cs' n) (subLog n ((toHostLog l).take i)).length).map key =
+        (current (cs n) (subLog n ((toHostLog l).take i)).length).map key := by
+      by_cases named : n = nm
+      · subst n
+        rw [show cs' nm = pre ++ [c'] by simp [cs'], hcs_nm]
+        exact TcpLayerTopTimersTickReads.current_key_extendMany c (suf.map Ev.entry) pre _
+          (by
+            have count := congrArg List.length (hR.1 nm hnm_mem).ownEvents
+            rw [hcs_nm] at count
+            have length : (subLog nm (toHostLog l)).length = total pre + c.own.length := by
+              simpa [total] using count
+            rw [← length]
+            exact subLog_take_length_le nm (toHostLog l) i)
+      · simp [cs', named]
+    have recordFrame (i n : Nat) :
+        recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n :=
+      stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)
+    have contextOther (n : Nat) (different : n ≠ nm) (known : n ∈ names (toHostLog l))
+        (d : Inc Msg) (member : d ∈ cs n) :
+        hostStaleOffer (toHostLog (l ++ step)) cs' n d = hostStaleOffer (toHostLog l) cs n d ∧
+        hostHandedOff (toHostLog (l ++ step)) cs' n d = hostHandedOff (toHostLog l) cs n d := by
+      rw [hto_step]
+      have same : cs' n = cs n := by simp [cs', different]
+      have listed : d ∈ cs' n := same.symm ▸ member
+      refine ⟨funext (hostStaleOffer_append_same same (hR.1 n known).ownEvents
+        (fun i _ n _ => ⟨congrArg (·.listening) (recordFrame i n),
+          tsForNewAt_eq_of_current_key (currentFrame i n)⟩) d listed), ?_⟩
+      exact hostHandedOff_append_same same
+        (fun i donor x t _ got closed paired =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix complete ordinaryHost i donor x t got closed)
+        (fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (currentFrame i n))
+        (fun i _ n _ => congrArg (·.listening) (recordFrame i n)) d listed
+    have finishAppend (n : Nat) (known : n ∈ names (toHostLog (l ++ step))) (d : Inc Msg)
+        (member : d ∈ cs' n) {offer : Nat → List (Option Bool)} {handed : Bool}
+        (finished : IncFinishedCalls cfgOf secret tolPpm cfg l n d offer handed) :
+        IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) n d
+          (hostStaleOffer (toHostLog (l ++ step)) cs' n d)
+          (hostHandedOff (toHostLog (l ++ step)) cs' n d) :=
+      incFinishedCalls_append_right finished ((hR'.1 n known).incOk d member)
     obtain ⟨hdead_c', hfin_c'⟩ := incFinishedCalls_of_finish hnet htr'
-      (ackDeadlinesOkCalls_mono hsub_l hdead') how' hpa'
-      (finishedAckOkCalls_mono hsub_l hfinAck') hnp' hend'
+      hdead' how' hpa' hfinAck' hnp' hend'
     have hdone' : ∀ n ∈ names (toHostLog (l ++ step)), n ∉ rest →
         (∀ d ∈ cs' n, AckDeadlinesOkCalls (l ++ step) n d.agreed d.proto) ∧
-        IncLive (IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) n) (cs' n) := by
+        IncLive (fun d => IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) n d
+          (hostStaleOffer (toHostLog (l ++ step)) cs' n d)
+          (hostHandedOff (toHostLog (l ++ step)) cs' n d)) (cs' n) := by
       intro n hn hnr
       by_cases hnn : n = nm
-      · subst hnn
-        simp only [cs', ↓reduceIte]
-        refine ⟨?_, hinc_all_live _ ?_⟩
+      · subst n
+        refine ⟨?_, incLive_of_forall ?_⟩
         · intro d hd
-          rcases List.mem_append.mp hd with hp | hc0
+          simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hd
+          rcases hd with hp | rfl
           · exact ackDeadlinesOkCalls_mono hsub_l (hpre_fin d hp).1
-          · simp only [List.mem_singleton] at hc0; subst hc0; exact hdead_c'
+          · exact ackDeadlinesOkCalls_mono hsub_l hdead_c'
         · intro d hd
-          rcases List.mem_append.mp hd with hp | hc0
-          · exact incFinishedCalls_mono hsub_l (hpre_fin d hp).2
-          · simp only [List.mem_singleton] at hc0; subst hc0; exact hfin_c'
+          have located := hd
+          simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hd
+          rcases hd with hp | rfl
+          · exact finishAppend nm hn d located (hpre_fin d hp).2
+          · exact finishAppend nm hn c' located hfin_c'
       · have hn_l : n ∈ names (toHostLog l) := by
           rw [hto_step, names_append, names_map_conn, List.mem_append] at hn
           rcases hn with hl0 | hs0
           · exact hl0
           · obtain ⟨_, _, heq⟩ := List.mem_map.mp hs0; exact absurd heq.symm hnn
         have hn_not : n ∉ nm :: rest := by simp [hnn, hnr]
-        simp only [cs', hnn, ↓reduceIte]
-        exact ⟨fun d hd => ackDeadlinesOkCalls_mono hsub_l ((hdone n hn_l hn_not).1 d hd),
-          TcpLayerTopRecoverable.incLive_mono (fun _ => incFinishedCalls_mono hsub_l) (hdone n hn_l hn_not).2⟩
+        have same : cs' n = cs n := by simp [cs', hnn]
+        refine ⟨fun d hd => ackDeadlinesOkCalls_mono hsub_l ((hdone n hn_l hn_not).1 d (same ▸ hd)), ?_⟩
+        apply incLive_mono_member (fun d located finished => finishAppend n hn d located finished)
+        rw [same]
+        exact (hdone n hn_l hn_not).2
     have htodo' : ∀ n ∈ rest, n ∈ names (toHostLog (l ++ step)) ∧
         ∃ pre0 c0, cs' n = pre0 ++ [c0] ∧
           (∀ d ∈ pre0, AckDeadlinesOkCalls (l ++ step) n d.agreed d.proto ∧
-            IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) n d) ∧
-          ReadyToFinish cfgOf secret tolPpm cfg (l ++ step) n t pre0 c0 := by
+            IncFinishedCalls cfgOf secret tolPpm cfg (l ++ step) n d
+              (hostStaleOffer (toHostLog (l ++ step)) cs' n d)
+              (hostHandedOff (toHostLog (l ++ step)) cs' n d)) ∧
+          ReadyToFinish cfgOf secret tolPpm cfg (l ++ step) n t pre0 c0
+            (hostStaleOffer (toHostLog (l ++ step)) cs' n c0)
+            (hostHandedOff (toHostLog (l ++ step)) cs' n c0) := by
       intro n hn
       have hne_nm : n ≠ nm := fun h => by subst h; exact hnm_not_in hn
       obtain ⟨hn_l, pre0, c0, hcs0, hpre0,
-        net0, suf0, cause0, hnet0, hne0, hvf0, noHard0, hrst0, htr0, hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, hcause_ne0, causeNotIcmp0, htp0⟩ :=
+        net0, suf0, cause0, hnet0, hne0, hvf0, noHard0, ordinary0, hrst0, htr0,
+        hdead0, how0, hpa0, hfin0, hnp0, hend0, hlast0, hcause_ne0, causeNotIcmp0, htp0⟩ :=
         htodo n (List.mem_cons_of_mem _ hn)
-      refine ⟨by rw [hto_step, names_append]; exact List.mem_append_left _ hn_l,
-        pre0, c0, by simp only [cs', hne_nm, ↓reduceIte]; exact hcs0,
-        fun d hd => ⟨ackDeadlinesOkCalls_mono hsub_l (hpre0 d hd).1,
-          incFinishedCalls_mono hsub_l (hpre0 d hd).2⟩,
-        net0, suf0, cause0, hnet0, hne0, hvf0, noHard0, hrst0, htr0,
-        ackDeadlinesOkCalls_mono hsub_l hdead0, how0, hpa0,
-        finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, hcause_ne0, causeNotIcmp0, htp0⟩
+      have known : n ∈ names (toHostLog (l ++ step)) := by
+        rw [hto_step, names_append]; exact List.mem_append_left _ hn_l
+      have records : cs' n = pre0 ++ [c0] := by simp only [cs', hne_nm, ↓reduceIte]; exact hcs0
+      refine ⟨known, pre0, c0, records, ?_, ?_⟩
+      · intro d hd
+        have member : d ∈ cs' n := by rw [records]; exact List.mem_append_left _ hd
+        exact ⟨ackDeadlinesOkCalls_mono hsub_l (hpre0 d hd).1,
+          finishAppend n known d member (hpre0 d hd).2⟩
+      · obtain ⟨offerEq, handedEq⟩ := contextOther n hne_nm hn_l c0 (by rw [hcs0]; simp)
+        rw [offerEq, handedEq]
+        exact ⟨net0, suf0, cause0, hnet0, hne0, hvf0, noHard0, ordinary0, hrst0, htr0,
+          ackDeadlinesOkCalls_mono hsub_l hdead0, how0, hpa0,
+          finishedAckOkCalls_mono hsub_l hfin0, hnp0, hend0, hlast0, hcause_ne0, causeNotIcmp0, htp0⟩
     obtain ⟨ext_rest, hown_r, hfrom_r, hfin_r⟩ :=
-      ih hnd_rest hR' hst' hprs' hnd' unmatched' hle' hhost_le' hdone' htodo'
+      ih hnd_rest hR' complete' hst' hprs' hnd' unmatched' hle' hhost_le' hdone' htodo'
     refine ⟨step ++ ext_rest, ?_, ?_, by simpa [List.append_assoc] using hfin_r⟩
     · intro e he
       rcases List.mem_append.mp he with hs | hr

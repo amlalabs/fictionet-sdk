@@ -26,7 +26,8 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsDataUserEntry e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (huserState : match e with
@@ -78,7 +79,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         | .invalidRemote, .openActive _ b _ => b = true ∨ net.remoteInvalid = true
         | _, _ => False
       | _ => True) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isDataUserEntry_event?_none he)
   have hnr : e.isReaction = false := isDataUserEntry_isReaction_false he
   rcases htr with
@@ -765,7 +766,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   · refine ⟨?_, hTsOffer.2.1.snoc_nonReceive (isDataUserEntry_not_received he),
       hTsOffer.2.2.1.snoc_nonSend (isDataUserEntry_not_sent he),
       hTsOffer.2.2.2.snoc (fun t => isDataUserEntry_not_wire he (.closed t .orphanExpired))⟩
-    exact timestampOfferOk_snoc (fun x m sent => (isDataUserEntry_not_sent he x m sent).elim)
+    exact timestampOfferOkWith_snoc (fun x m sent => (isDataUserEntry_not_sent he x m sent).elim)
       (fun x m received => (isDataUserEntry_not_received he x m received).elim) hTsOffer.1
 
 #print axioms endpointTraceUntimed_snoc_dataUser
