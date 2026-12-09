@@ -94,17 +94,21 @@ theorem ip_meets_rfc_aux
         have hinv6_pre : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm := reasmV6Inv_of_pre4 hpre hinv6
         have hmove_pre : ∀ aged n : Nat, aged ≤ n → (aged = q0.aged ∨ aged = r.clock (l ++ pre) now) →
             (n = s1.host.now.val ∨ n = r.clock (l ++ pre) now) → aged = n ∨ n = r.clock (l ++ pre) now := by
-          rw [hclk_pre]
           intro aged n hle haged hn
+          generalize hC : r.clock (l ++ pre) now = C at haged hn ⊢
+          rw [hclk_pre] at hC
           have hb := hrq.aged
-          have hc : s.host.now.val ≤ r.clock l now := by rw [hclk]; exact Nat.le_max_right _ _
-          have hs1 : s1.host.now.val = s.host.now.val ∨ s1.host.now.val = r.clock l now := by
+          have hc : s.host.now.val ≤ C := by rw [← hC, hclk]; exact Nat.le_max_right _ _
+          have hs1 : s1.host.now.val = s.host.now.val ∨ s1.host.now.val = C := by
             rcases hnow1pre with ⟨_, h1⟩ | ⟨_, h1⟩
             · exact Or.inl h1
-            · exact Or.inr h1
-          have hq0 := haged_pre
-          rcases haged with rfl | rfl <;> rcases hn with rfl | rfl <;> rcases hs1 with h1 | h1 <;>
-            rcases hq0 with h2 | h2 <;> omega
+            · exact Or.inr (by rw [← hC]; exact h1)
+          have hq0 : q0.aged = q.aged ∨ q0.aged = C := by
+            rcases haged_pre with h2 | h2
+            · exact Or.inl h2
+            · exact Or.inr (by rw [← hC]; exact h2)
+          clear hC
+          omega
         rcases hres with ⟨rfl, hs_eq, hp1, hfits⟩ |
           ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
@@ -287,8 +291,7 @@ theorem ip_meets_rfc_aux
           ⟨s1, q0, pre, hpre, hinv1, hinv6_pre, hs4x, ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
           refine ⟨rfl, howes_of_fits now hinv hinv6 (hinv.unfinished hrun) hfits, hctrl6, [],
-            ⟨q, { aged := by simpa using hrq.aged, runs := by simpa using hrun, inv := hinv, v6_entries := hinv6,
-              kept := by simpa using kept_offered _ hkept, now_eq := by simpa using hnow_eq }⟩,
+            ⟨q, { aged := by simpa using hrq.aged, runs := by simpa using hrun, inv := hinv, v6_entries := hinv6, kept := by simpa using kept_offered _ hkept, now_eq := by simpa using hnow_eq }⟩,
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
         · left
@@ -304,17 +307,21 @@ theorem ip_meets_rfc_aux
           have hont_pre := hpf.on_time
           have hmove_pre : ∀ aged n : Nat, aged ≤ n → (aged = q0.aged ∨ aged = r.clock (l ++ pre) now) →
               (n = s1.host.now.val ∨ n = r.clock (l ++ pre) now) → aged = n ∨ n = r.clock (l ++ pre) now := by
-            rw [hclk_pre]
             intro aged n hle haged hn
+            generalize hC : r.clock (l ++ pre) now = C at haged hn ⊢
+            rw [hclk_pre] at hC
             have hb := hrq.aged
-            have hc : s.host.now.val ≤ r.clock l now := by rw [hclk]; exact Nat.le_max_right _ _
-            have hs1 : s1.host.now.val = s.host.now.val ∨ s1.host.now.val = r.clock l now := by
+            have hc : s.host.now.val ≤ C := by rw [← hC, hclk]; exact Nat.le_max_right _ _
+            have hs1 : s1.host.now.val = s.host.now.val ∨ s1.host.now.val = C := by
               rcases hnow1pre with ⟨_, h1⟩ | ⟨_, h1⟩
               · exact Or.inl h1
-              · exact Or.inr h1
-            have hq0 := haged_pre
-            rcases haged with rfl | rfl <;> rcases hn with rfl | rfl <;> rcases hs1 with h1 | h1 <;>
-              rcases hq0 with h2 | h2 <;> omega
+              · exact Or.inr (by rw [← hC]; exact h1)
+            have hq0 : q0.aged = q.aged ∨ q0.aged = C := by
+              rcases haged_pre with h2 | h2
+              · exact Or.inl h2
+              · exact Or.inr (by rw [← hC]; exact h2)
+            clear hC
+            omega
           rw [← hclk_pre] at htm hbody
           refine (arrive_goal_of_pre m r RfcFormIpReading.ipBackUp (IpRelCore mem c e4 e6 g4 g6) s' a
             (.Packet (.Ipv6 p mc)) now l pre h hclk_pre hat_pre hont_pre ?_).elim
