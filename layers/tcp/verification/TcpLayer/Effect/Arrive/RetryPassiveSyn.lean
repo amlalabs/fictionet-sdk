@@ -30,8 +30,10 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
             let (paced, checked) ← conn.Conn.invalid_ack_paced iR iM eR eM row 0#u64
             ok (true, if paced then checked else
               if checked.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then
-                { checked with owes := true, incarnation.send.next := checked.incarnation.send.iss,
-                  incarnation.retrans.negative_advice_owed := true }
+                { checked with
+                    owes := true
+                    incarnation.send.next := checked.incarnation.send.iss
+                    incarnation.retrans.negative_advice_owed := true }
               else { checked with owes := true, incarnation.send.next := checked.incarnation.send.iss })
         else ok (false, row)
       else ok (false, row)) := by
