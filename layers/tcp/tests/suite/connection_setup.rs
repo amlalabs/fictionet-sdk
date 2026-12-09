@@ -2827,3 +2827,37 @@ fn time_wait_syn_with_no_listener_is_answered_with_an_ack() {
     assert_eq!(out.len(), 1, "one answer");
     assert_eq!(out[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_ACK);
 }
+
+/// A passive SYN retry after R1 SYN,ACK timeouts sends the SYN,ACK
+/// again; RFC 9293 section 3.8.3 (b) asks for negative advice before that
+/// transmission of the same segment.
+#[test]
+fn passive_retry_after_r1_owes_negative_advice() {
+    let mut b = passive_b();
+    let syn = from_a(7000, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0);
+    assert_eq!(drain(&mut b, 0).len(), 1);
+    for k in 1..=fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = b.rows[0].incarnation.timers.retransmit;
+        let again = drain(&mut b, at);
+        assert_eq!(again.len(), 1, "SYN,ACK again at timeout {k}");
+        assert_eq!(b.rows[0].incarnation.retrans.retransmissions, k);
+        assert_eq!(
+            crate::common::take_advice(&mut b),
+            k == fictionet_layer_tcp::R1_RETRANSMISSIONS,
+            "advice at R1, timeout {k}"
+        );
+    }
+    let now = b.rows[0].now + 1;
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, now);
+    let pending = b.rows[0].incarnation;
+    assert_eq!(pending.state, State::SynReceived);
+    assert_eq!(pending.send.next, pending.send.iss, "the retry rewound SND.NXT");
+    let retry = drain(&mut b, now);
+    assert_eq!(retry.len(), 1, "the SYN,ACK goes again");
+    assert_eq!(retry[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    assert!(
+        crate::common::take_advice(&mut b),
+        "no negative advice for the SYN,ACK sent again after R1"
+    );
+}
