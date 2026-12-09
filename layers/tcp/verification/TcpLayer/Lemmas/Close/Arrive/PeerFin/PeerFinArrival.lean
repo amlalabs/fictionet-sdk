@@ -627,7 +627,8 @@ theorem peerFin_arrival_quiet
             processed.honored_ecn processed.receive_queue processed.timestamp_sample).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1b hR
+    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out
+      (handoffIssued := Or.inl (open_data_state_ne openRow).2.2.2.1) rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb processed.output
       (by change now1.val = max (callTime now1) now1.val; exact (max_eq_right (TcpLayerStepClock.callTime_le now1)).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat' (Or.inl (open_data_state_ne openRow).2.2.2.2)
