@@ -143,7 +143,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords SavedEst LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 

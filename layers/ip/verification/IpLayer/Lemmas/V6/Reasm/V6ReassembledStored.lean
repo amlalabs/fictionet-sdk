@@ -31,8 +31,8 @@ structure V6ReassembledStoredPost
   reassembled_ok : v6.reassembled mem s now atIdx = ok (a, s')
   core : HostSameCore s.host { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   outcome : ((a = .Held ∧ Nonempty (V6HeldData mem c e4 e6 g4 g6 s' { q with held := some k } storedCfg)) ∨
-       (a = .Done ∧ ∃ ev q', SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Inv storedCfg)
-         { q with held := some k } ev q'))
+       (a = .Done ∧ ∃ ag qa ev q', AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
+         SilentStep6 mem c e4 e6 g4 g6 now.val s' q (ReasmV6Inv storedCfg) qa ev q'))
 
 theorem v6_reassembled_stored_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -68,7 +68,7 @@ theorem v6_reassembled_stored_spec
     { reassembled_ok := hre.reassembled_ok
       core := hre.core
       outcome := ?_ }⟩
-  rcases hre.outcome with ⟨held, ⟨data⟩⟩ | ⟨done, ev, q', hsilent⟩
+  rcases hre.outcome with ⟨held, ⟨data⟩⟩ | ⟨done, ag, qa, ev, q', hag, hsilent⟩
   · exact Or.inl ⟨held, ⟨{ toV6HeldStoredData := data, reasm6Inv := reasmV6Inv_filter hinv6 _ }⟩⟩
   · have noFragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
       intro t p group position field equal
@@ -77,8 +77,8 @@ theorem v6_reassembled_stored_spec
       change [Whole.Below.input (.ipv6 p group)] = [] at below
       contradiction
     have liveAfter : ReasmV6Inv storedCfg q'.reasm :=
-      reasmV6Entries_of_step hsilent.step noFragment hinv6
-    exact Or.inr ⟨done, ev, q', { hsilent with table := liveAfter }⟩
+      reasmV6Entries_of_step hsilent.step noFragment (by rw [hag.reasm_eq]; exact hinv6)
+    exact Or.inr ⟨done, ag, qa, ev, q', hag, { hsilent with table := liveAfter }⟩
 
 
 end IpLayerV6

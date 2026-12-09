@@ -640,7 +640,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       idle_deadlines_exact := hidle_ex
       rtt_min_floor := by rw [htk.rtt_config, hcfg2]; exact hNB.rtt_min_floor at_ c hslot
       timers_wake_eq := hwake_eq
-      owed_conn_replies := fun _ => hreadyR
+      owed_conn_replies := fun _ => Or.inl hreadyR
       active_open_syn_due := fun h => absurd h hnss'
       ack_deadline_armed := fun _ _ _ _ _ => ⟨hncl', hnl', hnss', Or.inl ⟨hack_owed', howes'⟩⟩
       unacked_rto_armed := fun t0 ht0 =>

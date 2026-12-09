@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 import Library
 
 /-! # `Conn::check_retrans_r1_r2`, the one place proofs read it

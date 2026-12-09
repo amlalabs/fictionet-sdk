@@ -109,19 +109,8 @@ export TcpLayerTimeWait (enter_time_wait_spec)
 def reopenTwScope (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   TcpLayerTier1.timeWaitSynScope c seg
 
-/-- Freshness for an eligible TIME-WAIT donor under its own timestamp offer. -/
-def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
-  reopenTwScope c seg && TcpLayerTier1.timeWaitSynFresh c seg c.settings.offer_timestamps
-
 theorem reopenTwScope_eq (c : conn.Conn B E) (seg : arrive.Seg) :
     reopenTwScope c seg = TcpLayerTier1.timeWaitSynScope c seg := rfl
-
-theorem canReopenTw_recv_empty (c : conn.Conn B E) (seg : arrive.Seg)
-    (h : canReopenTw c seg = true) : c.recv_buffer.len = 0#usize := by
-  have scope := (Bool.and_eq_true_iff.mp h).1
-  simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
-    decide_eq_true_eq] at scope
-  exact scope.1.1.1.1.1.2
 
 theorem reopenTwScope_false_of_state (c : conn.Conn B E) (seg : arrive.Seg)
     (h : c.state ≠ .TimeWait) : reopenTwScope c seg = false := by

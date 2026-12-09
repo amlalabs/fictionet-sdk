@@ -242,7 +242,7 @@ theorem fast_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
           if row2.ack_owed
           then
             let t := row_mut_back (some { row2 with owes := true })
-            ok (Arrived.Row at_, { self1 with rows := t })
+            ok (some (Arrived.Row at_), { self1 with rows := t })
           else
             let i41 ←
               conn.Conn.unsent
@@ -272,14 +272,14 @@ theorem fast_data_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
                       incarnation.resend := r2,
                       incarnation.keep_alive_owed := ka
                   })
-              ok (Arrived.Row at_, { self1 with rows := t })
+              ok (some (Arrived.Row at_), { self1 with rows := t })
             else
               let t :=
                 row_mut_back (some
                   { row2 with incarnation.resend := r2, incarnation.keep_alive_owed := ka })
-              ok (Arrived.Row at_, { self1 with rows := t })
-    ) : Result (Arrived × Tcp M Bf Rn Rw Ow)) =
-      ok (Arrived.Row at_, { self1 with rows := row_mut_back (some X) }) := by
+              ok (some (Arrived.Row at_), { self1 with rows := t })
+    ) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) =
+      ok (some (Arrived.Row at_), { self1 with rows := row_mut_back (some X) }) := by
   -- the general path's run, step by step
   have hc1st : c1.state = .Established := by rw [hc1]; exact hst
   have hc1recv : c1.recv = row.recv := by rw [hc1]
@@ -553,7 +553,7 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
                     incarnation.recv := r,
                     incarnation.recv_cold := rc
                 })
-            ok (Arrived.Row at_, { self1 with rows := t })
+            ok (some (Arrived.Row at_), { self1 with rows := t })
           else
             let t :=
               row_mut_back (some
@@ -567,9 +567,9 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
                     incarnation.recv := r,
                     incarnation.recv_cold := rc
                 })
-            ok (Arrived.Row at_, { self1 with rows := t })
-    ) : Result (Arrived × Tcp M Bf Rn Rw Ow)) =
-      ok (Arrived.Row at_, { self1 with rows := row_mut_back (some X) }) := by
+            ok (some (Arrived.Row at_), { self1 with rows := t })
+    ) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) =
+      ok (some (Arrived.Row at_), { self1 with rows := row_mut_back (some X) }) := by
   have hc1st : c1.state = .Established := by rw [hc1]; exact hst
   have hc1recv : c1.recv = row.recv := by rw [hc1]
   have hadv : ∀ (mw : U64) (z : conn.Conn Bf Rn), arrive.Conn.advance_una

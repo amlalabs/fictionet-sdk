@@ -69,6 +69,24 @@ Kinds:
   repeat records the same offset. A first SYN,ACK, standalone ACK, or
   blocked send contributes no reduction through this rule. A later ECE in
   the same window does not cut the window again (RFC 3168 section 6.1.2).
+- **Owed acknowledgments.** The bare ACK sent while a SYN,ACK resend is
+  held is at RCV.NXT, so it answers every owed acknowledgment, as any ACK
+  does; the earlier rule removed only the owed ACK of its own number, and a
+  valid run then ended with the ACK credit spent and an older ACK still
+  owed. The SYN,ACK stays owed.
+- **Held resend.** When the R2 threshold blocks the resend, the row sends
+  nothing, is neither ready nor deferred, and still owes the SYN,ACK until
+  the next timeout returns it to LISTEN or a valid SYN,ACK goes out. The
+  owed-reply invariant names that state: one owed SYN,ACK, SYN-RECEIVED,
+  SND.UNA = SND.NXT = ISS < SND.MAX, R2 reached, and the retransmit timer
+  armed (or, at the clock limit where `now + RTO` saturates, the same
+  progress clock every other armed row uses). Earlier the invariant said
+  an owed reply always meant ready or deferred, which is false for this
+  state.
+- **Retransmission timing.** The resend is timed by the owed reply, not by
+  a timer expiry: `RetransmitTimingOk` accepts a SYN,ACK at the ISS while
+  the log owes one. Earlier only the first SYN,ACK after a crossing SYN was
+  accepted there, so the spec owed the reply and forbade sending it.
 - **Goes away:** no.
 
 ## Reno fast-recovery inflation capped

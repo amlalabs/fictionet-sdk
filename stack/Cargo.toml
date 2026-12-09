@@ -21,11 +21,12 @@ workspace = true
 cubic = ["fictionet-layer-tcp/cubic"]
 default = ["cubic"]
 # Inline hints stop forcing inlining, for the smallest code.
-small = ["fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small"]
+small = ["fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small"]
 
 [dependencies]
 fictionet-core = { version = "0.1.0", path = "../base/core" }
 fictionet-interface-datagrams = { version = "0.1.0", path = "../interfaces/datagrams" }
+fictionet-interface-datagrams-with-ports = { version = "0.1.0", path = "../interfaces/datagrams-with-ports" }
 fictionet-interface-frames = { version = "0.1.0", path = "../interfaces/frames" }
 fictionet-interface-packets = { version = "0.1.0", path = "../interfaces/packets" }
 fictionet-layer-ip = { version = "0.1.0", path = "../layers/ip" }
@@ -39,7 +40,6 @@ fictionet-layer-udp = { version = "0.1.0", path = "../layers/udp" }
 divan = "0.1"
 fictionet-bench-support = { path = "../tools/bench/support" }
 fictionet-core-examples = { path = "../base/core-examples" }
-fictionet-interface-datagrams-with-ports = { path = "../interfaces/datagrams-with-ports" }
 fictionet-interface-streams = { path = "../interfaces/streams" }
 fictionet-proto-tcp = { path = "../protocols/tcp" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "proto-ipv6", "proto-ipv4-fragmentation", "reassembly-buffer-size-4096", "socket-tcp", "socket-tcp-reno", "socket-udp"] }

@@ -129,7 +129,7 @@ private theorem stalledSince_snoc_np {M' : Type} {x : Rx} (hne : x.d.action ≠ 
     TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne,
     Bool.and_false, Bool.false_and, Bool.or_false]
 
-private theorem tsState_none_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
+theorem tsState_none_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) (hnc : crossingSynAck p x = false)
     (hnone : tsState a p = none) :
     tsState a (p ++ [.received x]) = none := by
@@ -141,7 +141,7 @@ private theorem tsState_none_snoc_nonProcess (a : Agreed) (p : List Event) (x : 
     rfl
   cases hp : peerSyn p <;> simp [rxEffect, hb, hhs, hp]
 
-private theorem peerSynIrs_snoc_nonProcess {row : conn.Conn Bf Rn} (p : List Event) (x : Rx)
+theorem peerSynIrs_snoc_nonProcess {row : conn.Conn Bf Rn} (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process)
     (old : TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row p) :
     TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row (p ++ [.received x]) := by
@@ -166,6 +166,7 @@ theorem rowRecovery_synRecv_nonProc
     (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (old : RowRecovery row inc)
     (hne : x.d.action ≠ .process)
+    (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
@@ -349,6 +350,7 @@ theorem rowRecovery_synRecv_nonProc
           change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
           rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+        (.of_received_nonProcess hag hlog keep)
   case iw_count =>
     exact TcpLayerTopRowIwCount.IwCount.of_not_est (by
       change established inc'.agreed (proj (entries inc'.log)) = false
@@ -478,6 +480,7 @@ theorem rowRecords_synRecv_nonProc
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hne : x.d.action ≠ .process)
+    (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hnc : crossingSynAck inc.proto x = false)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
@@ -495,7 +498,7 @@ theorem rowRecords_synRecv_nonProc
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hnest : established inc.agreed inc.proto = false) :
     RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
-  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm invAt old.1 hne hag hlog hlim hnest,
+  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm invAt old.1 hne keep hag hlog hlim hnest,
    rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer ordinary hak_mono flagSource hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),

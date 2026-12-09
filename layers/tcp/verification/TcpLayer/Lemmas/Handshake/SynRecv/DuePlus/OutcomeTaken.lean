@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -30,7 +31,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
@@ -81,11 +82,9 @@ open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowsInvPlusSteps
-open TcpLayerTopRowsInvPlusReturns
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -94,8 +93,8 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `synRecv_of_outcome_taken`,
-discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
+/-- The taken outcomes of `synRecv_of_outcome` over the carried relation
+(`TcpTopInvPlus` / `RowsInvPlus`), each as `TakenArriveObl`, discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
 and `RowsInvPlus` into `hprocTaken`. -/
 theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -148,7 +147,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c'))
     (hce' : ce' = true → ce = true)
     (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
@@ -181,7 +180,8 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := by
     intro hfull; cases wr with | false => exact hrw hfull | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply hwithheld hcross hinv_at =>
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply silent hwithheld hcross
+      hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -214,6 +214,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
     obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation)
+      (ordinary := ordinary) (hdrop_ack := fun drop _ _ flag => silent drop flag)
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)
@@ -270,7 +271,13 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
         hm.invalid_ack_sync hft heff_far rfl hinv_at)
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
-  | reset hnone hrecv _ _ _ _ hrow =>
+  | retrySynAck hnone hrecv retry _ unpaced hcross hrow =>
+    subst hnone
+    subst hrow
+    exact TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_taken F hRel hR hRows hNB hDue
+      hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv retry
+      unpaced hcross
+  | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
@@ -307,7 +314,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
-  | toListenPassive hnone hrecv hpassive _ hrow =>
+  | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none
@@ -317,13 +324,6 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hpassive hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
       (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
-  | toListenRestore hnone hrecv hreopen hrow =>
-    subst hnone
-    exact TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore_taken F hRel hR hRows hNB hDue
-      hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-      (x := openRx { row with now := eff } eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none)
-      rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) hrow
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply; subst hrow
     have hflags := hsegrel.flags

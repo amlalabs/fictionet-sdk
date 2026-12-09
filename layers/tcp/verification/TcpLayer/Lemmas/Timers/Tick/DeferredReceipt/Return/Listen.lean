@@ -607,7 +607,7 @@ theorem deferred_return_listen_branch
   have hslot' : SlotSome mem (raiseFlags R { s with rows := back (some R) }) at_ R := hslot0
   have keep := keep_pair_of_gone (closed := false) hslot
     ⟨suffix, framed.1, hatNow, hownEs, hframe, fun hn _ => (hn hwake).elim,
-      R, hslot', ⟨(fun h0 => by cases h0), (fun h0 => by cases h0)⟩, Or.inr (Or.inr ⟨hst, Or.inl rfl⟩)⟩
+      R, hslot', ⟨(fun h0 => by cases h0), (fun h0 => by cases h0)⟩, Or.inr (Or.inr ⟨hst, rfl⟩)⟩
     ⟨suffix, framed.1, hatNow, hownEs, records, postReads, postRows,
       framed.2.2.2.1, framed.2.2.2.2.1, otherRecords, temporal⟩
     (fun r hr => by rw [slot_eq hr hslot', show R.state = .Listen from rfl]; exact id)

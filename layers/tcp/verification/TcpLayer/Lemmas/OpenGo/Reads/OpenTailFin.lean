@@ -654,16 +654,21 @@ theorem reads_synUnseen (gk : GoKeeps c c') (four : HasFourTuple c.state)
   omega
 
 /-- **The owed <SYN,ACK> head** (`synack_head`): the agreement is kept and the
-log grows past the peer's SYN (`head_append_synced`). -/
+log grows past the peer's SYN by one arrival that is no passive SYN retry
+(`head_snoc_received_synced`) and congestion reductions (`head_append_cwnd`). -/
 theorem reads_synackHead (four : HasFourTuple c.state) (ntw : c.state ≠ .TimeWait)
-    (old : RowReads c inc) (hag : inc'.agreed = inc.agreed) {es : List Event}
-    (hp : inc'.proto = inc.proto ++ es) (hps : (peerSyn inc.proto).isSome = true) :
+    (old : RowReads c inc) (hag : inc'.agreed = inc.agreed) {x : Rx} {ws : List Event}
+    (hp : inc'.proto = inc.proto ++ [.received x] ++ ws)
+    (hps : (peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
+    (cwnd : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws) :
     HasFourTuple c'.state → c'.state ≠ .TimeWait →
       TcpLayerTopRowSynUnacked.SynAckOwedHead inc' := by
   intro _ _
   unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
   rw [hag, hp]
-  exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old.synack_head four ntw)
+  exact TcpLayerTopRowSynUnacked.head_append_cwnd cwnd
+    (TcpLayerTopRowSynUnacked.head_snoc_received_synced hps ordinary (old.synack_head four ntw))
 
 end Reads
 

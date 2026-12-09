@@ -291,6 +291,38 @@ fn an_arrival_left_for_a_full_queue_first_drops_what_outgrew_its_path() {
     );
 }
 
+#[test]
+fn an_arrival_left_for_a_full_queue_reads_the_paths_at_its_own_time() {
+    let mut ip = build();
+    let _ = arrive(&mut ip, 10, &echo_request(1400));
+    let _ = arrive(&mut ip, 15, &echo_request(1400));
+    assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
+    // A transport reports a path of 1300 octets: both owed replies (1448
+    // octets) are over it while the estimate holds.
+    let learned_at = 20;
+    ip.path_too_big(
+        learned_at,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::V6(PEER6.to_be_bytes()),
+            mtu: 1300,
+            quoted: (0, 0),
+        },
+    );
+    let clock = ip.host.now;
+    assert_eq!(ip.host.payload_max6(PEER6), 1260);
+    // An ICMPv6 arrival once the estimate has expired: settled at the
+    // arrival's time, both replies fit the link again, nothing is dropped,
+    // the queue stays full and the arrival is left for later. The host clock
+    // does not move, and at it the estimate still holds.
+    let later = learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
+    assert!(!arrive(&mut ip, later, &echo_request(1000)));
+    assert_eq!(ip.host.icmp.len, ip.host.icmp.count);
+    assert_eq!(ip.host.now, clock);
+    assert_eq!(ip.host.payload_max6(PEER6), 1260);
+    // `prepare` at that time answers the head reply.
+    assert_eq!(ip.prepare(later).expect("the first reply").len, 1448);
+}
+
 /// `p`, an IPv6 packet with no extension header, sent as two fragments
 /// (RFC 8200 4.5): the first 1000 octets of its payload, then the rest.
 fn fragments(p: &[u8]) -> [Vec<u8>; 2] {

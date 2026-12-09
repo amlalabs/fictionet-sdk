@@ -474,7 +474,7 @@ theorem rfc1191_6_4_repeat_ptb_retransmit_rejected :
     show _ ∈ prefixes ((onPtb ++ [ptbAt 14]) ++ [.sent (small 14) sMore])
     exact mem_prefixes_last _ _)
   rcases this (by decide +kernel) 1001 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, s, hs, hlt⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, s, hs, hlt⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (onPtb ++ [ptbAt 14]) 1001 = some (13, 1000) := by
       decide +kernel
@@ -491,6 +491,7 @@ theorem rfc1191_6_4_repeat_ptb_retransmit_rejected :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [onPtb, ptbBase, ptbAt] at hj)
     all_goals first | (cases hj; omega) | cases hj
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- An arrival between the notification and the resend takes it
@@ -506,7 +507,7 @@ theorem rfc6298_5_late_ptb_retransmit_rejected :
         [.sent (small 15) sMore])
       exact mem_prefixes_last _ _)
   rcases this (by decide +kernel) 1001 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed
         (ptbBase ++ [ptbAt 13, .received (mkRx 14 5001 1001 fAck 5001) rMore]) 1001 =
@@ -520,6 +521,7 @@ theorem rfc6298_5_late_ptb_retransmit_rejected :
       rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [ptbBase, ptbAt] at hj)
     all_goals first | (cases hj; revert hresp; decide +kernel) | cases hj
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- A second 100-octet segment right after `big` (120 octets on the wire). -/

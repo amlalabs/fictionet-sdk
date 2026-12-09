@@ -41,7 +41,7 @@ import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.OpenFields
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.RowMatch.PeerFinProcRowOkOfMatch
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.RowMatch.PeerFinRowMatchesIncOfAckTimer
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.SlotRows
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Fin.TakeTextReachesBackedFinWithBytes
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -421,7 +421,7 @@ theorem fw2_kept_join_procRowOk
         TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report c.now.val (Report.urgent n)) := by
       show [] ++ _ ++ [] ++ [] = _
       simp
-    rw [hb]; exact hstep0 [] u
+    rw [hb]; exact @hstep0 [] u
   refine ⟨htw_st, hstep, ?_⟩
   -- the reactions
   have hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val := fun e he =>

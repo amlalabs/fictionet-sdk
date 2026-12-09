@@ -35,7 +35,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -149,14 +149,13 @@ def arrive.Conn.arrive_open_general_with
       b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
       ((lifted_seq = i) && b3)))))
     then
-      let (b5, self1) ←
+      let (o, self1) ←
         arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self seg lifted_seq (b1 && (¬ unsent))
           unsent
-      if b5
-      then ok (arrive.Reply.None, self1)
-      else
+      match o with
+      | none =>
         let (s, synchronized) ←
           match self1.incarnation.state with
           | conn.State.Closed => ok (conn.State.Closed, false)
@@ -173,14 +172,14 @@ def arrive.Conn.arrive_open_general_with
         let paced_length ← if b2 && synchronized
                              then ok 0#u64
                              else ok length
-        let (b6, self2) ←
+        let (b5, self2) ←
           conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self1 with incarnation := { self1.incarnation with state := s } }
             paced_length
         let self3 ←
-          if b6
+          if b5
           then ok self2
           else
             ok
@@ -208,6 +207,7 @@ def arrive.Conn.arrive_open_general_with
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self4 seg.flags seg.seq seg.text
           ok (arrive.Reply.None, self5)
+      | some reply => ok (reply, self1)
     else
       if b2
       then

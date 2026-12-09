@@ -344,7 +344,8 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     { owed_conn_replies := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.owed_conn_replies at_ row' c0 ha_rel
-        · exact hDue.owed_conn_replies j rj c0 ha0
+        · intro hne
+          exact owedHeld_mono (hDue.owed_conn_replies j rj c0 ha0 hne) hclk_le
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.active_open_syn_due at_ row' c0 ha_rel hss hnx

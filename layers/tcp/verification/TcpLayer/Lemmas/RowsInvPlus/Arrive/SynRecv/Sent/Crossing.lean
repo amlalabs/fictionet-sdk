@@ -210,8 +210,10 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
             sndState inc.agreed (proj ((entries inc.log).take i)) := fun i =>
           (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _
             (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have e_ow : owedReplies a' inc.proto = owedReplies inc.agreed inc.proto :=
+          (TcpLayerTopAgreedSameUserCommon.owedReplies_same _ _ hS).symm
         have o := old.go_back_pending; unfold GoBackPending at o ⊢
-        simpa only [hl, hp, e_stream, e_eo, e_sk] using o
+        simpa only [hl, hp, e_stream, e_eo, e_sk, e_ow] using o
       dup_idle := by
         have o := old.dup_idle; unfold DupIdle at o ⊢
         simpa only [hl, hp, e_dup] using o
@@ -243,12 +245,12 @@ theorem rowRecovery_crossing
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
     {eff : U64} {k : Took}
     (old : RowRecovery row inc) (hS : Same inc.agreed a' inc.proto)
-    (hne : x.d.action ≠ .process) (RF : RowFacts lwB row x eff k)
+    (hne : x.d.action ≠ .process) (hreply : x.d.action = .replyAck) (RF : RowFacts lwB row x eff k)
     (notFast : row.congestion.recovery ≠ .Fast)
     (hnest : established inc.agreed inc.proto = false) :
     RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
-    eff true true k.ch k.ece k.mask k.invAt (rowRecovery_agreed_same old hS notFast hnest) hne rfl
+    eff true true k.ch k.ece k.mask k.invAt (rowRecovery_agreed_same old hS notFast hnest) hne (.inr (.inl hreply)) rfl
     (crossingInc_entries inc a' x m) RF.limited
     ((TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)
   refine RowRecovery.append_quiet

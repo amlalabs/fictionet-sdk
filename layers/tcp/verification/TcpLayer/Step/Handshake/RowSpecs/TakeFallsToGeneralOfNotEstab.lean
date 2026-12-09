@@ -22,6 +22,7 @@ import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Flow.TakeByFindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,11 +47,13 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.find_for mem s net sp dp = ok (some i) →
       ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
         row.state ≠ .Established)
-    (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
+    (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp := by one_connection) :
     ∃ eff s0, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
       TcpRowsEquiv mem s0 { s with clock := eff } ∧
       Tcp.take mem s net bytes syns now =
         Tcp.take_general mem s0 net bytes syns false eff := by
+  have counted := hcnt
   obtain ⟨n, hn⟩ := hcnt
   obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -58,9 +61,9 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
     obtain ⟨s0, heq, htk⟩ := h
     exact ⟨eff, s0, hclk, heq, htk⟩
-  simp only [TcpEffect.Tcp.take_eq]
-  rw [hclk, bind_ok]
-  simp only [uncurry_apply_pair]
+  rw [TcpLayerFlow.take_by_find_for hRows counted net one bytes syns now,
+    TcpLayerFlow.takeWith_of_clock _ hclk]
+  simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]
     have hge : 20 ≤ bytes.length := by
@@ -109,11 +112,12 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
       | some at_ =>
         dsimp only
         obtain ⟨o1, back, ho1, hmut1⟩ := hRows.1 s1.rows at_
-        rw [hmut1, bind_ok]
+        rw [TcpEffect.Tcp.take_fast_eq, hmut1, bind_ok]
         simp only [uncurry_apply_pair]
         cases o1 with
         | none =>
           have hb := hRows.2.2.2 s1.rows at_ back hmut1
+          simp only [bind_ok, uncurry_apply_pair]
           rw [hb]
           exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
         | some row =>

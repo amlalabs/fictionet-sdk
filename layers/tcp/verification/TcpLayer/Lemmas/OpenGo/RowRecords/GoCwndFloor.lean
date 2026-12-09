@@ -249,15 +249,11 @@ theorem go_fw1SynCong
     hrangeInside.window_range
   have inRangeFacts := hin hrangeInside
   have hunaEq := inRangeFacts.una_after
-  have hnextEq := inRangeFacts.next_after
   have hnadv : ¬ c.send.una.val < ack.val := by
     intro hlt
     simp only [hlt, ↓reduceIte] at hunaEq
     have h := congrArg UScalar.val (hunaEq.symm.trans hu2)
     omega
-  have hnext2 : c2.send.next = c.send.next := by
-    rw [hnextEq]
-    simp only [hnadv, ↓reduceIte]
   -- the congestion state the ACK leaves
   have hmaxle : c.send.max.val ≤ c.send.iss.val + 2 := by
     rcases hcfw with e | e
@@ -275,18 +271,15 @@ theorem go_fw1SynCong
   have hcw := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   have hp := go_proto x es hlog
   have hxs : x.seg.header.flags.syn = false := by rw [hx]; exact hflags.2.1
-  have hours := go_ourSyns x es hlog hes
   have hlost : synLost inc'.proto = synLost inc.proto := by
     rw [hp, synLost_congr (TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hcw)
       (TcpLayerTopDataGeneralGoAckObs.rxs_cwnd _ _ hcw)]
     exact synLost_snoc_received _ _ (by rw [hxs, Bool.and_false])
-  have hnext' : c'.send.next = c.send.next := by rw [k.send]; exact hnext2
-  have hiss' : c'.send.iss = c.send.iss := by rw [k.send]; exact hiss2
   refine ⟨⟨by rw [hmss', hsm']; exact h0.mss_eq, by rw [hcg, crec]; exact h0.not_fast,
     by rw [k.cold, cprev]; exact h0.prev_loss_zero, ?_⟩, fun l => ?_⟩
   · rw [hmss', hcg]
     exact Nat.le_trans ccwnd h0.iw_cap
-  · rw [hlost, hours, hnext', hiss'] at l
+  · rw [hlost] at l
     rw [hmss', hcg]
     exact Nat.le_trans ccwnd (hl l)
 

@@ -896,7 +896,11 @@ theorem offer_tail_single_pass_plus
                         (TcpLayerTopTimersOfferRow.slotInv_denied_no_ack mem nextReads invEq noReset four hUnaLtMax
                           hNoAckOwed whenReached whenNotReached hRmiNoAck2
                           inputs.rto (fun _ last syn => ((nextRows.reads nextSlot last).syn_sent syn).hold_clear)
-                          (fun _ last => (nextRows.reads nextSlot last).synack_ack))
+                          (fun _ last state una member mark =>
+                            (((nextRows.reads nextSlot last).synack_ack state una).1 member mark))
+                          (fun _ last notTw member =>
+                            ((nextRows.reads nextSlot last).synack_head four notTw).before_fin member)
+                          (hBlocked rfl).1)
                         rfl hro hao)
                 obtain ⟨relP, rowsP, nbP, dueP⟩ := TcpLayerTopRowsInvPlusSteps.lift_update_same_last
                   H_den nextRows.2 nextSlot update rfl

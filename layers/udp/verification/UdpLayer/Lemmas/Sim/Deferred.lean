@@ -311,6 +311,20 @@ theorem next_sender_deferred_loop_spec
         · rw [ho, Result.ok.injEq, Option.some.injEq] at hs'; subst hs'
           exact Or.inl (UScalar.eq_of_val_eq (by rw [hlenv]; rfl))
 
+/-- What the sender selection at `now` leaves of the rows of `s` (the first
+`n`) and its `deferred_at`, in `s1`: both as they were, or, when `now` moved
+past a deferral, `deferred_at` cleared and each populated row's socket with
+`deferred := false`. -/
+def SelectKept (s s1 : Udp X M P R AD) (n : Usize) (now : U64) : Prop :=
+  (s1.rows = s.rows ∧ s1.deferred_at = s.deferred_at) ∨
+  (s.deferred_at ≠ core.num.U64.MAX ∧ now ≠ s.deferred_at ∧ s1.deferred_at = core.num.U64.MAX ∧
+    ∀ i, i.val < n.val →
+      (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok none →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok none) ∧
+      (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i =
+          ok (some { sock with deferred := false })))
+
 /-- What the shared sender selection gives from the state `s` at `now`: the
 state `s1` and row `r` it answers, `s1` standing for `q` with its pending error
 and turn kept, `deferred_at` cleared or `now` (cleared when `now` moved on), the
@@ -352,6 +366,12 @@ structure SelectSenderOut (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups
     | none => ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows i = ok (some sock) →
         sock.tx.len = 0#usize ∨
           (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true)
+  /-- The rows and `deferred_at` as they were, or cleared when `now` moved on. -/
+  kept : SelectKept mem s s1 n now
+  /-- The row chosen is not deferred, unless no deferral is set. -/
+  fresh : ∀ at', r = some at' → ∀ sock,
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows at' = ok (some sock) →
+    sock.deferred = true → s1.deferred_at = core.num.U64.MAX
 
 /-- What `next_sender` answers on `u` (`r`): the same for every state with
 `u`'s rows and turn, and a row among the first `n` with a queued datagram,
@@ -408,7 +428,7 @@ theorem select_sender_spec
     have hns := hno.answer
     have hns' := hno.stable
     have hm := hno.found
-    refine ⟨s, r, { sel := (by simp [hdef, hns]), sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inl hdef, cleared := (fun h => absurd hdef h), idem := (fun u hr ht hd => by simp [hd, hdef, hns' u hr ht]), found := ?_ }⟩
+    refine ⟨s, r, { sel := (by simp [hdef, hns]), sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inl hdef, cleared := (fun h => absurd hdef h), idem := (fun u hr ht hd => by simp [hd, hdef, hns' u hr ht]), found := ?_, kept := Or.inl ⟨rfl, rfl⟩, fresh := fun _ _ _ _ _ => hdef }⟩
     rcases r with _ | at'
     · intro i sock hi hsi; exact Or.inl (hm i sock hi hsi)
     · exact hm
@@ -432,7 +452,7 @@ theorem select_sender_spec
           rw [ha0]; split <;> rfl, bind_ok]
         exact hr
       have hbne : (now != s.deferred_at) = false := by simp [hnow]
-      refine ⟨s, r, { sel := ?_, sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inr hnow.symm, cleared := (fun _ hne => absurd hnow hne), idem := (fun u hr' ht' hd' => ?_), found := ?_ }⟩
+      refine ⟨s, r, { sel := ?_, sim := hs, send_error := rfl, send_error_at := rfl, turn := rfl, deferred_at := Or.inr hnow.symm, cleared := (fun _ hne => absurd hnow hne), idem := (fun u hr' ht' hd' => ?_), found := ?_, kept := Or.inl ⟨rfl, rfl⟩, fresh := ?_ }⟩
       · simp only [hdef, ↓reduceIte]
         unfold Udp.next_sender_maybe_deferred
         simp [hbne, hnsd s rfl rfl]
@@ -446,6 +466,13 @@ theorem select_sender_spec
           · exact Or.inl h0
           · exact Or.inr ⟨hnow.symm, hdef, hd⟩
         · exact ⟨hm.1, let ⟨sock, hsock, hne, _⟩ := hm.2; ⟨sock, hsock, hne⟩⟩
+      · intro at' hr' sock hsock hd
+        subst hr'
+        obtain ⟨-, sock', hsock', -, hfalse⟩ := hm
+        rw [hsock, Result.ok.injEq, Option.some.injEq] at hsock'
+        subst hsock'
+        rw [hd] at hfalse
+        cases hfalse
     · obtain ⟨s1, hcd⟩ :=
         clear_deferred_spec mem hRows hs
       have hclr := hcd.clear
@@ -459,7 +486,7 @@ theorem select_sender_spec
       have hns' := hno.stable
       have hm := hno.found
       have hbne : (now != s.deferred_at) = true := by simp [hnow]
-      refine ⟨s1, r, { sel := ?_, sim := hsim1, send_error := hse1, send_error_at := hsea1, turn := ht1, deferred_at := Or.inl hd1, cleared := (fun _ _ => hd1), idem := (fun u hr' ht' hd' => by simp [hd', hd1, hns' u hr' ht']), found := ?_ }⟩
+      refine ⟨s1, r, { sel := ?_, sim := hsim1, send_error := hse1, send_error_at := hsea1, turn := ht1, deferred_at := Or.inl hd1, cleared := (fun _ _ => hd1), idem := (fun u hr' ht' hd' => by simp [hd', hd1, hns' u hr' ht']), found := ?_, kept := Or.inr ⟨hdef, hnow, hd1, hcd.rows⟩, fresh := fun _ _ _ _ _ => hd1 }⟩
       · simp only [hdef, ↓reduceIte]
         unfold Udp.next_sender_maybe_deferred
         simp [hbne, hclr, hns]

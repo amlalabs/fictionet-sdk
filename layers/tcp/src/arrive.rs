@@ -39,11 +39,16 @@ pub const TS_IDLE_LIMIT_MS: u64 = 24 * 24 * 60 * 60 * 1000;
 
 /// A reset the host sends in answer to a segment (section 3.10.7.1 and the
 /// ACK checks of 3.10.7.2 to 3.10.7.4): its sequence number and, when it
-/// carries one, its acknowledgment.
+/// carries one, its acknowledgment. A passive SYN retry past R1 answers
+/// with `Advise` instead: no reset, and negative advice owed to the layer
+/// above (section 3.8.3 (b)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reply {
     /// No reset.
     None,
+    /// No reset; the SYN,ACK the arrival sends again is past R1, so the
+    /// host owes negative advice before it.
+    Advise,
     /// `<SEQ=SEG.ACK><CTL=RST>`.
     Reset(u32),
     /// `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`.
@@ -1148,14 +1153,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.refresh_cold_mask();
     }
 
-    /// Handles a repeated passive SYN at IRS while the SYN,ACK timer runs.
+    /// Handles a repeated passive SYN at IRS while the SYN,ACK timer runs:
+    /// the arrival's reply when it does (`Reply::Advise` when the SYN,ACK
+    /// goes again past R1), `None` when the segment is not such a SYN.
     const fn retry_passive_syn(
         &mut self,
         seg: &Seg,
         lifted_seq: u64,
         paws: bool,
         unsent: bool,
-    ) -> bool {
+    ) -> Option<Reply> {
         if !paws
             && (seg.flags & !(ECE | CWR)) == SYN
             && seg.text == 0
@@ -1166,10 +1173,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if !unsent && !self.invalid_ack_paced(0) {
                 self.incarnation.send.next = self.incarnation.send.iss;
                 self.owes = true;
+                // The SYN,ACK goes again: another transmission of the same
+                // segment, so past R1 negative advice is owed before it, as
+                // at a retransmission timeout (RFC 9293 section 3.8.3 (b)).
+                if self.incarnation.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS {
+                    self.incarnation.retrans.negative_advice_owed = true;
+                    return Some(Reply::Advise);
+                }
             }
-            return true;
+            return Some(Reply::None);
         }
-        false
+        None
     }
 
     /// General RFC 9293 section 3.10.7.4 arrival path with optional incoming
@@ -1215,8 +1229,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | ((lifted_seq == self.incarnation.recv.next.saturating_add(1))
                     & has(seg.flags, ACK)));
         if paws | (!is_acc & !zw_allow) {
-            if self.retry_passive_syn(seg, lifted_seq, paws, unsent) {
-                return Reply::None;
+            if let Some(reply) = self.retry_passive_syn(seg, lifted_seq, paws, unsent) {
+                return reply;
             }
             // A SYN on a synchronized connection gets the challenge ACK
             // (RFC 5961 section 4.2), paced as the ACKs of the other

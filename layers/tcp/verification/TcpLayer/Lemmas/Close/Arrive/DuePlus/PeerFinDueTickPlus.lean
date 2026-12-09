@@ -184,7 +184,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
   have hft : HasFourTuple row.state := hco.four
   have hnotTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock := hco.not_twDue
   have hlive : row.state ≠ .Closed := hco.ne_closed
-  have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
+  have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := TcpLayerTopTimersTickReturnRun.runPre_of_slotInv hinv hft
   obtain ⟨row1, back, closed, after, hrun0, hmut, htick, hdirect⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock hinv hslot hdue
   have hrun_bumped : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -205,7 +205,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       ⟨cs', reads', rowsPlus', nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
   have stateOrOf (cur : conn.Conn Bf Rn)
       (hs : cur.state = row.state ∨ cur.state = .Closed ∨
-        (row.state = .SynReceived ∧ (cur.state = .Listen ∨ cur.state = .TimeWait))) :
+        (row.state = .SynReceived ∧ cur.state = .Listen)) :
       cur.state = row.state ∨ cur.state = .Closed := by
     rcases hs with h0 | h0 | ⟨hsr, _⟩
     · exact Or.inl h0
@@ -239,8 +239,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       · by_cases hr2 : RtoR2Hit row s0.clock
         · -- Branch 2: outstanding R2 abort (`closed = true`).
           have hnsr : ¬ (row.state = .SynReceived ∧
-              ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                TcpLayerReturnsToListen.returnsToListen row = true)) :=
+              TcpLayerReturnsToListen.returnsToListen row = true) :=
             fun hsr => hco.ne_synReceived hsr.1
           obtain ⟨out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
@@ -289,8 +288,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
           have hstate : row1.state = row.state := keptParts .state (by decide)
           have hnamed : nm ∈ names (toHostLog l) := matched.in_names
           have hmember : inc ∈ cs nm := by rw [hcs_last]; simp
-          have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-            (hR.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
+          have hvalid := (hR.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
           have hsamples : RttSamplesOk inc.agreed (entries inc.log) := by
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := hvalid
             exact sampleRule
@@ -321,7 +319,8 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
               episodeSpan historyAfter
           have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
               (toHostLog (l ++ evs)) records :=
-            host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended validAfter
+            host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended
+              hRows.handOffs_complete validAfter
           have hactual : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst row s0.clock row1 := by

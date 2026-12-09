@@ -488,11 +488,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         (s.header.seq = rcvNxt + 1 ∧ f.ack = true)) ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true)
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
-    (verdict ≠ .accept → f.rst = false → ¬ zwAllow → reply = .None ∧
-      (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → rejected = ok c' ∨
+    (verdict ≠ .accept → f.rst = false → ¬ zwAllow →
+      (restart → reply = .None ∧ conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
+      (¬ restart → (reply = .None ∧ rejected = ok c') ∨
         ∃ lifted, seq.lift_seq c.incarnation.recv.next sg.seq = ok lifted ∧
-          arrive.Conn.retry_passive_syn iR iM eR eM c sg lifted false false = ok (true, c'))) ∧
+          arrive.Conn.retry_passive_syn iR iM eR eM c sg lifted false false = ok (some reply, c'))) ∧
     (f.rst = true → reply = .None ∧
       (s.header.seq = rcvNxt → c'.incarnation.state = resetState) ∧
       (s.header.seq ≠ rcvNxt →
@@ -753,11 +753,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     rw [length, window] at read
     exact ok_inj (read.symm.trans hacc)
   -- Refusal, from the verdict (when non-RST and not zero-window allowance).
-  have refused : verdict ≠ .accept → f.rst = false → ¬ zwAllow → reply = .None ∧
-      (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → rejected = ok c' ∨
+  have refused : verdict ≠ .accept → f.rst = false → ¬ zwAllow →
+      (restart → reply = .None ∧ conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
+      (¬ restart → (reply = .None ∧ rejected = ok c') ∨
         ∃ lifted, seq.lift_seq c.incarnation.recv.next sg.seq = ok lifted ∧
-          arrive.Conn.retry_passive_syn iR iM eR eM c sg lifted false false = ok (true, c')) := by
+          arrive.Conn.retry_passive_syn iR iM eR eM c sg lifted false false = ok (some reply, c')) := by
     intro hv hr hnz
     have hG0 : (P || !inW) = true := by
       cases hg : (P || !inW)
@@ -786,9 +786,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     | .passiveRetry (r := r) (checks := checks) (retry := retry) .. =>
       have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
       rw [retryInput.clear, readUnsent checks] at retry
-      refine ⟨rfl, ?_, fun _ => Or.inr ⟨r.lifted, checks.liftSeq, retry⟩⟩
-      intro again
-      exact nomatch retryInput.state.symm.trans again.1
+      refine ⟨fun again => (nomatch retryInput.state.symm.trans again.1),
+        fun _ => Or.inr ⟨r.lifted, checks.liftSeq, retry⟩⟩
     | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
         (pacing := pacing) (answer := answer) (after := after) .. =>
       have hlen : r.length = L := ok_inj (checks.segmentLength.symm.trans hL)
@@ -841,7 +840,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         have hnot : verdict ≠ .outsideWindow := fun v => by
           rw [hp] at houtside
           exact Bool.noConfusion (houtside.mp v).2
-        refine ⟨rfl, fun x => absurd x hnr, fun _ => Or.inl ?_⟩
+        refine ⟨fun x => absurd x hnr, fun _ => Or.inl ⟨rfl, ?_⟩⟩
         simp only [rejected, hnot, false_and, ↓reduceIte]
         rw [hrow1_eq]
       | .crossing (row2 := row2) (miss := miss) (synAck := mask) (crossed := crossed)
@@ -858,7 +857,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         have hnr : ¬ restart := fun r => Bool.noConfusion (synFlag.symm.trans r.2.2.2.1)
         obtain rfl := ok_inj (timeWait.symm.trans
           (time_wait_again_of_syn iR iM eR eM row2 sg.flags sg.seq sg.text syn))
-        refine ⟨rfl, fun x => absurd x hnr, fun _ => Or.inl ?_⟩
+        refine ⟨fun x => absurd x hnr, fun _ => Or.inl ⟨rfl, ?_⟩⟩
         simp only [rejected, hout, mask, true_and, ↓reduceIte]
         exact crossed
       | .outside (miss := miss) (notSynAck := mask) (timeWait := timeWait) .. =>
@@ -897,7 +896,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             refine ⟨a, hne, by rw [hfin]; exact b, by rw [hsyn]; exact b2, d, ?_⟩
             rw [hseq, hdl']
             exact (fin_again_iff _ _ _ hB (by have := sg.seq.hBounds; simpa using this) htext).mp e'
-        refine ⟨rfl, fun hre => by rw [← hch_now]; exact t1 (hiff.mp hre), fun hre => Or.inl ?_⟩
+        refine ⟨fun hre => ⟨rfl, by rw [← hch_now]; exact t1 (hiff.mp hre)⟩,
+          fun hre => Or.inl ⟨rfl, ?_⟩⟩
         simp only [rejected, hout, mask, and_false, ↓reduceIte]
         rw [t2 (fun x => hre (hiff.mpr x))]
     | .syn (checks := checks) (accepted := accepted) .. => exact (turned checks accepted).elim
@@ -1244,14 +1244,13 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       obtain ⟨r1, r3⟩ := r2 hn
       exact ⟨r1, fun hv' => absurd hv hv', fun _ => r3⟩
     · have hnz : ¬ zwAllow := fun hz => by dsimp only [zwAllow] at hz; rw [hs] at hz; exact absurd hz.2.1 (by decide)
-      obtain ⟨r1, -, r3⟩ := refused hv hr hnz
+      obtain ⟨-, r3⟩ := refused hv hr hnz
       have noRestart : ¬ restart := by
         rintro ⟨-, -, -, hsy, -⟩
         rw [hs] at hsy
         exact absurd hsy (by simp)
-      refine ⟨r1, fun _ => ?_, fun hv' => absurd hv' hv⟩
-      rcases r3 noRestart with rejected | ⟨_, _, retry⟩
-      · exact rejected
+      rcases r3 noRestart with ⟨r1, rejected⟩ | ⟨_, _, retry⟩
+      · exact ⟨r1, fun _ => rejected, fun hv' => absurd hv' hv⟩
       · have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
         have returns : TcpLayerReturnsToListen.returnsToListen c = true :=
           Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans retryInput.listener)
@@ -1362,11 +1361,11 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         (s.header.seq = rcvNxt + 1 ∧ f.ack = true)) ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true)
     TcpProtoSpec.PawsTsInput negotiated s tsVal ∧
-    (verdict ≠ .accept → f.rst = false → ¬ zwAllow → reply = .None ∧
-      (restart → conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
-      (¬ restart → rejected = ok c' ∨
+    (verdict ≠ .accept → f.rst = false → ¬ zwAllow →
+      (restart → reply = .None ∧ conn.Conn.enter_time_wait iR iM eR eM challenge c.now = ok c') ∧
+      (¬ restart → (reply = .None ∧ rejected = ok c') ∨
         ∃ lifted, seq.lift_seq c.incarnation.recv.next sg.seq = ok lifted ∧
-          arrive.Conn.retry_passive_syn iR iM eR eM c sg lifted false false = ok (true, c'))) ∧
+          arrive.Conn.retry_passive_syn iR iM eR eM c sg lifted false false = ok (some reply, c'))) ∧
     (f.rst = true → reply = .None ∧
       (s.header.seq = rcvNxt → c'.incarnation.state = resetState) ∧
       (s.header.seq ≠ rcvNxt →

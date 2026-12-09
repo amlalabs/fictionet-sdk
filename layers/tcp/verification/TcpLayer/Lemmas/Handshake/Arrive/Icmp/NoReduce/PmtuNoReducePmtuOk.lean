@@ -633,7 +633,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       have cap := hwin.synRecv_cap hcmle (Or.inl st0) h0.iw_cap
       subst hshape
       exact ⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1, h0.early_far,
-        h0.recover_unsent⟩
+        h0.recover_iss⟩
     case syn_recv_lost =>
       have old := reads.syn_recv_lost
       intro st

@@ -714,7 +714,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
             ((rows.1.syn_una_iss_sync i r present four).1 (Or.inr (state.symm.trans hsr))))
             (TcpLayerTopRowReads.le_initialWindow _),
           by rw [kept .recvColdFin (by decide)]; exact h0.early_far,
-          fun he _ => absurd he hmax_ne_iss_row⟩
+          fun _ => UScalar.eq_of_val_eq (by
+            -- the timeout sets `recover` to SND.MAX - 1, and SND.MAX = ISS + 1 here
+            have r1 := congestion.2.2.1
+            have m := hrd0.synrecv_max (state.symm.trans hsr)
+            have o := Nat.lt_of_le_of_lt issUna branch.outstanding
+            rw [show row.send.iss = r.send.iss from kept .sendIss (by decide)]
+            omega)⟩
       case rto_armed =>
         exact TcpLayerTopRowReads.rtoArmed_of_deadline_val
             (by rw [fields.clock_eq]; exact hdeadline)

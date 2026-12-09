@@ -556,7 +556,7 @@ theorem take_general_after_tick_no_match_rst_spec
   apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff
     decoded seg slot present echo clock decode segment keep stamp selected tick noMatch).2
     (Or.inr rst) ends .None _ endsRun resetRun
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
   rw [mutate, bind_ok]
   simp only [uncurry_apply_pair]
   split <;> rfl

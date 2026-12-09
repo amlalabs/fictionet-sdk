@@ -95,6 +95,10 @@ theorem GoBackPending.of_send_timer {Bf Rn : Type} {row row' : conn.Conn Bf Rn} 
       (fun tr e q => ourSyns_snoc_quiet tr e q) _ _ quiet, proj_snoc_none _ _ rfl]
   refine h.of_same four send agreed ([.timerExpired t] ++ es) (by rw [log, List.append_assoc])
     (fun e he s n hs => ?_) hsyn
+    (.of_silent agreed _ (by rw [log, List.append_assoc]) (fun e he => by
+      rcases List.mem_append.mp he with he | he
+      · simp at he; subst he; exact .inl rfl
+      · exact (quiet e he).1))
   rcases List.mem_append.mp he with he | he
   · simp at he; subst he; cases hs
   · exact (quiet e he).not_sent s n hs

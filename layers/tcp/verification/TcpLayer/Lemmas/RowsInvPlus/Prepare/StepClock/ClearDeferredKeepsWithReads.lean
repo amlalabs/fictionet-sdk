@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
 import TcpLayer.Lemmas.Frame.Rows.Same
@@ -170,7 +171,7 @@ timer, selection, emission, deferral, and refusal lifecycle:
 theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
     (hrows_eq : b.rows = a.rows) (hclk_eq : b.clock = a.clock)
-    (hrep_eq : b.reports_owed = a.reports_owed)
+    (_hrep_eq : b.reports_owed = a.reports_owed)
     (hRows : RowsInvPlus mem laws config key a cs l)
     (hnb : NotBeforeInv mem laws a cs l)
     (hdue : DueInv mem laws a cs l)
@@ -203,32 +204,10 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot i r).1 hs)
         timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot i r).1 hs) }
   · exact
-      { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact i r inc).1 ha)
-        active_open_syn_due := fun i r inc ha hst hnx => by
-          rw [hclk_eq]
-          exact hdue.active_open_syn_due i r inc ((hact i r inc).1 ha) hst hnx
-        ack_deadline_armed := fun i r inc idx rx ha hrx hn hno => by
-          rw [hclk_eq]
-          exact hdue.ack_deadline_armed i r inc idx rx ((hact i r inc).1 ha) hrx hn hno
-        unacked_rto_armed := fun i r inc t0 ha ht0 => by
-          rw [hclk_eq]
-          exact hdue.unacked_rto_armed i r inc t0 ((hact i r inc).1 ha) ht0
-        unacked_retransmit_armed := fun i r inc ha hlt => by
-          rw [hclk_eq]
-          exact hdue.unacked_retransmit_armed i r inc ((hact i r inc).1 ha) hlt
-        zwp_armed := fun i r inc bb ha hpw hlen => by
-          rw [hclk_eq]
-          exact hdue.zwp_armed i r inc bb ((hact i r inc).1 ha) hpw hlen
-        fin_queued_progress := fun i r inc ha hfin => by
-          rw [hclk_eq]
-          exact hdue.fin_queued_progress i r inc ((hact i r inc).1 ha) hfin
-        fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact i r inc).1 ha)
-        unsent_progress := fun i r inc ha hft hns hbuf huna => by
-          rw [hclk_eq]
-          exact hdue.unsent_progress i r inc ((hact i r inc).1 ha) hft hns hbuf huna
-        pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot i r).1 hs)
-        pending_report_pullable := fun i r inc ha hnp => by
-          rw [hrep_eq]; exact hdue.pending_report_pullable i r inc ((hact i r inc).1 ha) hnp }
+      TcpLayerTopFrameHostDue.due_after_slots (Nat.le_of_eq (by rw [hclk_eq]))
+        (fun _ h => h) hdue
+        (fun i r inc ha => Or.inr ((hact i r inc).1 ha))
+        (fun i r hs => Or.inr ((hslot i r).1 hs))
 
 theorem rmi_same_host_local {Bf' Rn' : Type}
     {bR : core.convert.AsRef Bf' (Slice U8)} {bM : core.convert.AsMut Bf' (Slice U8)}
@@ -258,7 +237,7 @@ theorem recordsStep_same_host_same_rows
     (hdue : DueInv mem laws s cs l)
     (hrows_eq : s'.rows = s.rows)
     (hclk_le : s.clock.val ≤ s'.clock.val)
-    (hrep_eq : s'.reports_owed = s.reports_owed)
+    (_hrep_eq : s'.reports_owed = s.reports_owed)
     (hsame : toHostLog (l ++ es) = toHostLog l)
     (hrec_back : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
       ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
@@ -297,43 +276,10 @@ theorem recordsStep_same_host_same_rows
         rtt_min_floor := fun i row hs => hnb.rtt_min_floor i row ((hslot_iff i row).1 hs)
         timers_wake_eq := fun i row hs => hnb.timers_wake_eq i row ((hslot_iff i row).1 hs) }
   · exact
-      { owed_conn_replies := fun i row inc ha =>
-          hdue.owed_conn_replies i row inc (hact_back i row inc ha)
-        active_open_syn_due := fun i row inc ha hst hnx =>
-          (hdue.active_open_syn_due i row inc (hact_back i row inc ha) hst hnx).imp id
-            (fun ⟨hu, hr⟩ => ⟨hu, hr.imp id (fun _ => by omega)⟩)
-        ack_deadline_armed := fun i row inc idx rx ha hrx hneed hnot => by
-          obtain ⟨h1, h2, h3, hr⟩ :=
-            hdue.ack_deadline_armed i row inc idx rx (hact_back i row inc ha) hrx hneed hnot
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases hr with ha1 | ⟨hb1, hb2, hdef | hclk⟩ | hc1
-          · exact Or.inl ha1
-          · exact Or.inr (Or.inl ⟨hb1, hb2,
-              Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)⟩)
-          · exact Or.inr (Or.inl ⟨hb1, hb2, Or.inr (by omega)⟩)
-          · exact Or.inr (Or.inr hc1)
-        unacked_rto_armed := fun i row inc t0 ha ht0 => by
-          obtain ⟨hlt, hr⟩ := hdue.unacked_rto_armed i row inc t0 (hact_back i row inc ha) ht0
-          exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hfar => hfar.clock_mono (by omega)))⟩
-        unacked_retransmit_armed := fun i row inc ha hlt =>
-          (hdue.unacked_retransmit_armed i row inc (hact_back i row inc ha) hlt).imp id
-            (fun h => h.imp (fun hfar => hfar.clock_mono (by omega)) id)
-        zwp_armed := fun i row inc bb ha hpw hlen => by
-          obtain ⟨hz1, hz2⟩ := hdue.zwp_armed i row inc bb (hact_back i row inc ha) hpw hlen
-          exact ⟨fun he => (hz1 he).imp id (fun h => h.imp id (fun h2 => h2.imp id (fun hfar => hfar.clock_mono (by omega)))),
-                 fun hl => (hz2 hl).imp id (fun h => h.imp id (fun hfar => hfar.clock_mono (by omega)))⟩
-        fin_queued_progress := fun i row inc ha hfin =>
-          (hdue.fin_queued_progress i row inc (hact_back i row inc ha) hfin).imp id
-            (fun h => h.imp id (fun h2 => h2.imp id (fun _ => by omega)))
-        fin_queued_ready := fun i row inc ha =>
-          hdue.fin_queued_ready i row inc (hact_back i row inc ha)
-        unsent_progress := fun i row inc ha hft hns hbuf huna =>
-          (hdue.unsent_progress i row inc (hact_back i row inc ha) hft hns hbuf huna).imp id
-            (fun h => h.imp id (fun _ => by omega))
-        pending_reset_tracked := fun i row hs =>
-          hdue.pending_reset_tracked i row ((hslot_iff i row).1 hs)
-        pending_report_pullable := fun i row inc ha hnp => by
-          rw [hrep_eq]; exact hdue.pending_report_pullable i row inc (hact_back i row inc ha) hnp }
+      TcpLayerTopFrameHostDue.due_after_slots hclk_le
+        (fun _ h => List.mem_append_left _ h) hdue
+        (fun i r inc ha => Or.inr (hact_back i r inc ha))
+        (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
 
 /-- `RowRecords` across a row that changes only `owes` and `incarnation.cold_mask`. -/
 theorem rowRecords_of_owes_cold {Bf' Rn' : Type}
@@ -523,7 +469,11 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   have hdue' : DueInv mem laws (cleared s t') cs l :=
     { owed_conn_replies := fun i row' inc ha hne => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-        exact walkRow_ready b row (hdue.owed_conn_replies i row inc hrow hne)
+        obtain ⟨o, c, heq⟩ := walkRow_eq b row
+        have hready := walkRow_ready b row
+        rw [heq] at hready ⊢
+        exact owedHeld_frame (hdue.owed_conn_replies i row inc hrow hne) hready (Nat.le_refl _)
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl
       active_open_syn_due := fun i row' inc ha hst hnx => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         obtain ⟨o, c, heq⟩ := walkRow_eq b row

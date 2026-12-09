@@ -625,6 +625,7 @@ theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := H.st
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
+  intro offer handed
   by_cases hu : c'.congestion.cwnd = c.congestion.cwnd ∧
       c'.congestion.ssthresh = c.congestion.ssthresh ∧ c'.ecn.reduced_until = c.ecn.reduced_until
   · have hnil : (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false) = [] := by

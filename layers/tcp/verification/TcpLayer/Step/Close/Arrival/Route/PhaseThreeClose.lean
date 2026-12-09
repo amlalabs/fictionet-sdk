@@ -44,7 +44,7 @@ namespace TcpLayerTopCloseArrivalRoute
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the public close arrival. TIME-WAIT uses the translated deadline
-checks and the existing live reopen-or-stay proof. -/
+checks and the live hand-off or donor receive. -/
 private theorem arrive_phase_three_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -75,13 +75,8 @@ private theorem arrive_phase_three_unicast
         exact arrive_phase3_timeWait_live mem laws config key now b rel target state timeWait
           userTimeout unicast (inputs.time_wait_retransmit i row hasFin selected state)
           (inputs.time_wait_timestamp i row hasFin selected state)
-          inputs.prepare_owed
-          (inputs.time_wait_no_room i row hasFin selected state due)
-          (fun ordinary => arrive_phase3_timeWait mem laws config key now b rel target state timeWait
-            userTimeout unicast (inputs.time_wait_retransmit i row hasFin selected state)
-            (inputs.time_wait_timestamp i row hasFin selected state)
-            (inputs.time_wait_challenge i row hasFin selected state) ordinary
-            (inputs.time_wait_stay i row hasFin selected state due))
+          (inputs.time_wait_challenge i row hasFin selected state)
+          (inputs.time_wait_stay i row hasFin selected state due)
     all_goals simp [state, IsClosingState] at closing
   · subst hasFin
     exact inputs.peer_fin i row selected openRow

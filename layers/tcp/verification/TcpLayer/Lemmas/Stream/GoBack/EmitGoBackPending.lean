@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.GoBack.Emit
+import TcpLayer.Lemmas.Stream.GoBack.EmitRetryOwed
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
@@ -145,6 +146,7 @@ theorem emit_go_back_pending
   have hnext := C.hcur.next_val
   have hmax := C.hcur.max_val
   refine h.go_back_pending.of_sent (fun hf z hz1 hzu hz2 => ?_) (appendOwn_agreed _ _) hent
+    C.hcore.send_iss_eq (emit_retry_owed_kept C)
   change row'.incarnation.send.next.val ≤ z at hz1
   change row'.incarnation.send.una.val ≤ z at hzu
   change z < row'.incarnation.send.max.val at hz2

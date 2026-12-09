@@ -71,6 +71,19 @@ fn iface(device: &mut Pipe, last: u8) -> Interface {
 
 const SERVER: IpAddress = IpAddress::v4(10, 0, 0, 2);
 
+/// As smoltcp's: `update_ip_addrs` panics on an address a host may not
+/// hold (RFC 1122 section 3.2.1.3), here a loopback address.
+#[test]
+#[should_panic(expected = "an address a host may not hold")]
+fn update_ip_addrs_panics_on_an_address_a_host_may_not_hold() {
+    let mut device = Pipe {
+        rx: Shared::default(),
+        tx: Shared::default(),
+    };
+    let mut iface = iface(&mut device, 1);
+    iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8)).unwrap());
+}
+
 struct World {
     a: Interface,
     b: Interface,

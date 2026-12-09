@@ -126,7 +126,8 @@ theorem post_slot_after_emit
           (TcpProtoSpec.receiveState inc.agreed (inc.proto.take idx)) rx = some q →
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
-        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true) :
+        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
+    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -139,7 +140,7 @@ theorem post_slot_after_emit
       hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
    changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
-      hno_rst hack_bit hack_val h_unacked_rx_le⟩
+      hno_rst hack_bit hack_val h_unacked_rx_le gate⟩
 
 end PostSlot
 

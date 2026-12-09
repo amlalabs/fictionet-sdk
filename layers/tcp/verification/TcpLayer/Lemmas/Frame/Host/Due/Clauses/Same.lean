@@ -48,11 +48,15 @@ so the step proves only the clauses that read what it changes.
 
 /-- A row field read by a slot clause of `NotBeforeInv` or `DueInv` and by no
 field of `RowMatchesInc`. `owes` and the ECN hold are read only as flags that
-the clauses need set, so a step keeps them when it does not clear them. -/
+the clauses need set, so a step keeps them when it does not clear them.
+`firstSynAck` and `synRetry` (the retry clock, the SYN limit and the
+retransmission count) are what a held SYN,ACK retry reads beyond the `Part`s
+(`SynAckHeld.frame_reads`). -/
 inductive TPart where
   | persist | timeWait | idleTimer | wake | keepAliveAt | userTimeoutAt | rttConfig
   | keepAliveIntvlMs
   | owes | coldDeferred | ecnHold | reset
+  | firstSynAck | synRetry
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -70,5 +74,9 @@ def TPart.Same {Bf Rn : Type} : TPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
     (r'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r.cold_mask.val &&& conn.COLD_DEFERRED.val)
   | .ecnHold, r, r' => r.ecn.timer_hold = true → r'.ecn.timer_hold = true
   | .reset, r, r' => r'.reset = r.reset
+  | .firstSynAck, r, r' => r'.send_cold.first_syn_ack = r.send_cold.first_syn_ack
+  | .synRetry, r, r' =>
+    r'.retrans.retry_since = r.retrans.retry_since ∧ r'.retrans.r2_syn_ms = r.retrans.r2_syn_ms ∧
+    r'.retrans.retransmissions = r.retrans.retransmissions
 
 end TcpLayerTopFrameHostDue

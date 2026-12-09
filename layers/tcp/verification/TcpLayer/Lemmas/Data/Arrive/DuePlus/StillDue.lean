@@ -92,7 +92,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath
@@ -298,7 +297,7 @@ theorem dataStillDue_plus
     split at hc
     · exact hc
     · exact absurd hc (by decide)
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+  obtain ⟨ends, -, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨final, hopen_with, hrun⟩ := TcpLayerTopDataCloseDueCompose.arrive_open_with_sync_total_general
     row decoded sg bytes ends (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective openRow hwf
@@ -308,11 +307,12 @@ theorem dataStillDue_plus
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row row base.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective ends hrowTick (TcpLayerTopCloseArrivePeerFin.open_data_open_with_state openRow) hends
+    (TcpLayerTopCloseArriveCommon.dgCeBit dg) (TcpEffect.rowSynOffer row sg) effective hrowTick (TcpLayerTopCloseArrivePeerFin.open_data_open_with_state openRow)
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (TcpLayerTopCloseArriveCommon.dgCeBit dg) effective =
+      decoded.fields.source_port decoded.fields.destination_port (TcpLayerTopCloseArriveCommon.dgCeBit dg)
+      (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final) := by
     rw [hrow_arr]; exact hopen_with
   have hrow_far : row.now.val < seq.FAR.val := by rw [hnow_eq]; exact hfar
@@ -493,7 +493,9 @@ theorem dataStillDue_plus
       reports_owed := (TcpLayerTopDataGeneralClassify.owing row ak ow ch ece cm invAt).reports.pending ||
         (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl)
+      (hdrop_ack := fun _ received => absurd received (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.1)
+      (x := xN) (m := m)
       (s' := afterN) (now := effective) (b := b)
       relP hR hRows hNb hDue hslot h4t (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.1
       (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm

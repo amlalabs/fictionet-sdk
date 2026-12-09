@@ -234,7 +234,9 @@ theorem tcpTopRel_clock_step_core_with
       rtt_min_floor := fun i row hs => hNB.rtt_min_floor i row ((hslot_iff i row).mp hs)
       timers_wake_eq := fun i row hs => hNB.timers_wake_eq i row ((hslot_iff i row).mp hs) }
   have hDue' : DueInv mem laws sClk cs (l ++ [.clockTick t]) :=
-    { owed_conn_replies := fun i row inc hact => hDue.owed_conn_replies i row inc ((hact_iff _ _ _).mp hact)
+    { owed_conn_replies := fun i row inc hact hne =>
+        owedHeld_mono (hDue.owed_conn_replies i row inc ((hact_iff _ _ _).mp hact) hne)
+          (by rw [hsClk_val]; omega)
       active_open_syn_due := fun i row inc hact hss hnx =>
         (hDue.active_open_syn_due i row inc ((hact_iff _ _ _).mp hact) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hsClk_val]; omega)⟩)
       ack_deadline_armed := fun i row inc idx rx hact hi hna hun => by

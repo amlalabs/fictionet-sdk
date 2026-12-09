@@ -51,9 +51,6 @@ Producers:
   `reopenedSettled_of_crossing`): a bare SYN moves a SYN-SENT row to
   SYN-RECEIVED with IRS := SEG.SEQ, ISS and SND.MAX kept, and the log gains
   the processed SYN, the first the log processed;
-* the TIME-WAIT reopen step (`reopen_not_awaited`, `reopenedSettled_of_reopen`,
-  `awaitedSyns_of_reopen`): `reopen_from_time_wait` starts a fresh incarnation,
-  whose crossing marker is `Settled` (RFC 9293 section 3.6.1, RFC 6191);
 
 and frames over the steps a SYN-RECEIVED row takes while it keeps its IRS, ISS
 and SND.MAX: arrivals that process no initial SYN (`peerSynIrs_append`),

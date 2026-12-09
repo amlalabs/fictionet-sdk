@@ -28,13 +28,18 @@ theorem owe_with_ts_generation
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.generation = s.generation := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
+  cases advises : TcpEffect.Tcp.replyAdvises reply
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at howe
+    rw [← ok_inj howe]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at howe
   obtain ⟨⟨places, back⟩, -, howe⟩ := bind_ok_inv howe
   change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
   split at howe
   · rw [← ok_inj howe]
   · cases reply with
     | None => rw [← ok_inj howe]
+    | Advise => rw [← ok_inj howe]
     | Reset sq =>
       obtain ⟨_, _, howe⟩ := bind_ok_inv howe
       obtain ⟨_, _, howe⟩ := bind_ok_inv howe

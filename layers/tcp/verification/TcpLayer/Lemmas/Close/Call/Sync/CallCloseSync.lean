@@ -1613,8 +1613,8 @@ theorem close_sync_transition
     · exact {
         owed_conn_replies := fun j r' c hact ho => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact Or.inl (by rw [hr1_eq'])
-          · exact hdue.owed_conn_replies j r' c ha0 ho
+          · exact Or.inl (Or.inl (by rw [hr1_eq']))
+          · exact owedHeld_mono (hdue.owed_conn_replies j r' c ha0 ho) hle
         active_open_syn_due := fun j r' c hact hst hni => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
           · exact Or.inl (Or.inl (by rw [hr1_eq']))

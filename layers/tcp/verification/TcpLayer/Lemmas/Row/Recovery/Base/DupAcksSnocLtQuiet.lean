@@ -226,11 +226,14 @@ theorem GoBackCover.of_full {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
 section 3.5): every lifted position from SND.NXT to SND.MAX was outstanding when a
 retransmission timer expired with data outstanding and has not been taken by a stream send
 since, or it is the ISS rewound by a crossing SYN (the peer's SYN is in the log) before this
-side sent any <SYN,ACK> (positions below SND.UNA are not outstanding and need no reason).
-`retransmit_timeout` sets SND.NXT := SND.UNA (the ISS for the SYN) with every position up
-to SND.MAX outstanding; a crossing SYN in SYN-SENT sets SND.NXT := ISS with only our SYN
-outstanding; every other step moves SND.NXT up or to SND.MAX, and a send moves it past
-every position it takes. -/
+side sent any <SYN,ACK>, or it is the ISS rewound by the passive SYN retry: a <SYN,ACK> went
+out and the log owes one again (positions below SND.UNA are not outstanding and need no
+reason). `retransmit_timeout` sets SND.NXT := SND.UNA (the ISS for the SYN) with every
+position up to SND.MAX outstanding; a crossing SYN in SYN-SENT sets SND.NXT := ISS with only
+our SYN outstanding; the passive SYN retry (`retry_passive_syn`) sets SND.NXT := ISS in
+SYN-RECEIVED with its <SYN,ACK> sent, and the specification owes the <SYN,ACK> again
+(`passiveSynRetry`); every other step moves SND.NXT up or to SND.MAX, and a send moves it
+past every position it takes. -/
 def GoBackPending {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
     ∀ z, row.send.next.val ≤ z → row.send.una.val ≤ z → z < row.send.max.val →
@@ -241,7 +244,9 @@ def GoBackPending {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
           occupies s.seg (UInt32.ofNat z) = false ∨
             streamSend inc.agreed (proj ((entries inc.log).take j)) s.seg = false) ∨
       (z = row.send.iss.val ∧ (ourSyns inc.proto).any (·.isSynAck) = false ∧
-        (peerSyn inc.proto).isSome = true)
+        (peerSyn inc.proto).isSome = true) ∨
+      (z = row.send.iss.val ∧ (ourSyns inc.proto).any (·.isSynAck) = true ∧
+        Reply.synAck ∈ owedReplies inc.agreed inc.proto)
 
 /-- The peer's SYN stays in a log that grows. -/
 theorem peerSyn_isSome_append {tr es : List (Entry Msg)}

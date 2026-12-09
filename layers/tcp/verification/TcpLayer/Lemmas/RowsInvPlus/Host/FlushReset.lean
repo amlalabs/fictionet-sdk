@@ -225,7 +225,8 @@ theorem step_flush_row_reset_owed_plus
           · exact hNB.timers_wake_eq at_ row hslot
           · exact hNB.timers_wake_eq j rj hsj0 }
   · exact
-      { owed_conn_replies := fun j rj c0 ha => hDue.owed_conn_replies j rj c0 (hact_back j rj c0 ha).2
+      { owed_conn_replies := fun j rj c0 ha hne =>
+          owedHeld_mono (hDue.owed_conn_replies j rj c0 (hact_back j rj c0 ha).2 hne) hclk_le
         active_open_syn_due := fun j rj c0 ha hss hnx =>
           (hDue.active_open_syn_due j rj c0 (hact_back j rj c0 ha).2 hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk_le _))⟩)

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.TwBranchEnv
 import TcpLayer.Lemmas.Close.Arrive.Tw.Spec.ArriveTextTwSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
+import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Seq.Constants
@@ -46,6 +47,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {offers : Bool}
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem tw_branch_rej
@@ -54,7 +57,7 @@ theorem tw_branch_rej
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs)
+    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (hrej : twPawsBool c1 seg = true ∨ twInWin row segSpec = false)
     (hno_zw : twPawsBool c1 seg = false →
@@ -81,7 +84,7 @@ theorem tw_branch_rej
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         (TcpEffect.oowAckRow c1 pl) seg.flags seg.seq seg.text = ok c2) :
-    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec offers := by
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
   let lenNat : Nat := seg.text.val +
     (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
@@ -182,10 +185,10 @@ theorem tw_branch_rej
   have hrc1 : c1.incarnation.recv_cold = row.incarnation.recv_cold := env.hc1_pres.recv_cold
   have hsync_nr1 : ∀ (hel_all : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
       TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
-        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = isEmpty),
+        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = isEmpty),
       ∀ (rb : Usize) (k : Std.Array U8 32#usize),
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
-          (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej)]) with
+          (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej)]) with
       | none => nr1.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => nr1.incarnation.recv_cold.invalid_ack_at.val = t := by
     intro hel_all
@@ -201,6 +204,8 @@ theorem tw_branch_rej
       (by rw [env.hc1_st]; trivial) (by rw [env.hc1_pres.now]; exact env.hnow1_lt_far)
       config.receive_bytes key rfl
     rwa [env.hc1_pres.now] at h
+  have hretry : ∀ y : Rx, passiveSynRetry inc.agreed inc.proto y = false := fun y =>
+    TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized inc.agreed inc.proto y env.hph_sync
   have hact_f : (actRej == .process || actRej == .reopen || actRej == .replyRst) = false := by
     dsimp only [actRej]; cases suppressed <;> rfl
   cases hpaws : twPawsBool c1 seg
@@ -214,7 +219,7 @@ theorem tw_branch_rej
       nr1 seg.flags seg.seq seg.text hnr_rx_lim env.htext_le
     rw [htw_ag] at htw_t; obtain rfl := Result.ok_injective htw_t
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) := by
+        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) := by
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, reduceCtorEq, false_and, false_or, ↓reduceIte, twVerd, twVerdW, hpaws, hinw_f]
@@ -229,19 +234,19 @@ theorem tw_branch_rej
       simp only [env.htw_proto, Bool.not_true, Bool.and_false, Bool.false_or,
         ← hempty_eq, ← hwp_cfg]
       cases hs : suppressed
-      · simp [actRej, suppressed, hs]
-      · simp [actRej, suppressed, hs]
+      · simp [actRej, suppressed, hs, hretry]
+      · simp [actRej, suppressed, hs, hretry]
     have hel_oob : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
         TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
-          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = isEmpty := by
+          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = isEmpty := by
       intro rb k
-      have hzw_f : TcpProtoSpec.zeroWindowAllowed (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = false :=
+      have hzw_f : TcpProtoSpec.zeroWindowAllowed (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = false :=
         hno_zw hpaws
       unfold TcpProtoSpec.invalidAckPaceEligible
       rw [hzw_f]
       cases hsup : suppressed
       · have har : actRej = .replyAck := by simp [actRej, hsup]
-        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, har, hrst_s,
+        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, har, hrst_s,
           twVerd, twVerdW, hpaws, hinw_f, ← hempty_eq]
       · have he : isEmpty = true := by simp [suppressed] at hsup; exact hsup.1
         have hsy : segSpec.header.flags.syn = false := by
@@ -249,7 +254,7 @@ theorem tw_branch_rej
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
           exact this.1.2
         have hni : segSpec.isInitialSyn = false := by simp [Segment.isInitialSyn, Segment.isSyn, hsy]
-        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hrst_s, hni,
+        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, hrst_s, hni,
           twVerd, twVerdW, hpaws, hinw_f, ← hempty_eq]
     have hnr1_st : nr1.state = conn.State.TimeWait := hnr1_core.state.trans env.hc1_st
     have hnr1_rfin : nr1.recv.fin = true := by rw [hnr1_core.recv]; exact env.hc1_rfin
@@ -265,7 +270,7 @@ theorem tw_branch_rej
         nr1.recv.fin = true ∧
         ∃ lifted : U64, seq.lift_seq nr1.recv.next seg.seq = ok lifted ∧
           lifted.val + seg.text.val + 1 = nr1.recv.next.val) ↔
-        restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = true := by
+        restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = true := by
       unfold restartsTimeWait
       dsimp only [twMkRx, twRcvNxt, Rx.seg, dgArrival, twVerd, twVerdW]
       rw [hpaws, hinw_f, hrst_s, env.hpf_eq, env.hfl_fin, env.hfl_syn, hnr1_st, hnr1_rfin, hnr1_rnext]
@@ -307,7 +312,7 @@ theorem tw_branch_rej
       obtain ⟨tm, hc2_eq, htm1, htm2, htm3, htm4, htm5, htm6⟩ := hfires_t hfir
       have hnr1_now : nr1.now = now1 := hnr1_core.now.trans env.hc1_pres.now
       rw [hnr1_now] at htm5
-      have hrtw_t : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = true :=
+      have hrtw_t : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = true :=
         hfires_iff.mp hfir
       obtain ⟨htw_ex', hwk'⟩ := env.htw_restarted actRej tm (Or.inr hact_ne_proc) hrtw_t
         htm1 htm2 htm3 htm4 htm5 htm6
@@ -331,10 +336,10 @@ theorem tw_branch_rej
         (Or.inl (hnr1_ch.trans env.hc1_pres.challenge))
         (hsync_nr1 hel_oob)
     · have hc2_eq : c2 = nr1 := hfires_f hfir
-      have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = false :=
+      have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = false :=
         Bool.eq_false_iff.mpr (fun h => hfir (hfires_iff.mpr h))
       subst hc2_eq
-      have howed_nr1 : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej)]) ≠ [] →
+      have howed_nr1 : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej)]) ≠ [] →
           (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) → RowReadyOrDeferred nr1 := by
         cases hsup : suppressed
         · exact env.howed_of_owes_true actRej (hnr1_owes_ack_of_nsup hsup).1
@@ -371,7 +376,7 @@ theorem tw_branch_rej
   · -- CASE 1b: `pawsBool = true, rst = false` → `.replyAck` (or `.dropSilent` when paced)
     have hc2_eq : c2 = nr1 := h1_paws hpaws
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) := by
+        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) := by
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, twVerd, twVerdW, hpaws]
@@ -379,16 +384,16 @@ theorem tw_branch_rej
       simp only [env.htw_proto, Bool.not_true, Bool.and_false, Bool.false_or,
         ← hempty_eq, ← hwp_cfg]
       cases hs : suppressed
-      · simp [actRej, suppressed, hs]
-      · simp [actRej, suppressed, hs]
+      · simp [actRej, suppressed, hs, hretry]
+      · simp [actRej, suppressed, hs, hretry]
     have hel_paws : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
         TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
-          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = isEmpty := by
+          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = isEmpty := by
       intro rb k
       unfold TcpProtoSpec.invalidAckPaceEligible
       cases hsup : suppressed
       · have har : actRej = .replyAck := by simp [actRej, hsup]
-        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, har, hrst_s,
+        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, har, hrst_s,
           twVerd, twVerdW, hpaws, ← hempty_eq]
       · have he : isEmpty = true := by simp [suppressed] at hsup; exact hsup.1
         have hsy : segSpec.header.flags.syn = false := by
@@ -396,13 +401,13 @@ theorem tw_branch_rej
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
           exact this.1.2
         have hni : segSpec.isInitialSyn = false := by simp [Segment.isInitialSyn, Segment.isSyn, hsy]
-        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hrst_s, hni,
+        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, hrst_s, hni,
           twVerd, twVerdW, hpaws, ← hempty_eq]
-    have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej) = false := by
+    have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, twVerd, twVerdW]; rw [hpaws]; simp [hact_ne_proc]
     refine env.hfinish_stay actRej hact_in (Or.inr hact_ne_proc) (fun h => absurd h hact_ne_proc) hact_ok ?_ (fun h => absurd h hact_ne_proc)
     subst hc2_eq
-    have howed_nr1 : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actRej)]) ≠ [] →
+    have howed_nr1 : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej)]) ≠ [] →
         (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) → RowReadyOrDeferred nr1 := by
       cases hsup : suppressed
       · exact env.howed_of_owes_true actRej (hnr1_owes_ack_of_nsup hsup).1

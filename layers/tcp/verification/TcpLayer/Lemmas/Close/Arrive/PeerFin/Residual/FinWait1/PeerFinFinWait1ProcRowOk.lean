@@ -995,7 +995,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       -- our FIN (`phase`), and a log with our FIN owes no <SYN,ACK> (`RowReads.synack_head`).
       have hnoSynAck : Reply.synAck ∉ owedReplies inc.agreed inc.proto := by
         intro hown
-        have hnone := (hrec.2.1.synack_head hft (by rw [hfw1]; intro h0; cases h0) hown).1
+        have hnone := TcpLayerTopRowSynUnacked.SynAckHeadLog.before_fin
+          (hrec.2.1.synack_head hft (by rw [hfw1]; intro h0; cases h0)) hown
         have hph : phase inc.agreed inc.proto = .synchronized := by
           rw [hmatch0.phase_eq]; simp only [rowPhase, hfw1]
         have hnest : established inc.agreed inc.proto = false := by

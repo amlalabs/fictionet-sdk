@@ -167,7 +167,7 @@ public import FictionetLayerTcp.Groups.seq_in_window
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
+public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
@@ -183,7 +183,7 @@ public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreMarkerStructuralPar
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpPartialEqStep_eq
 public import FictionetLayerTcp.Groups.arrive_Step_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.arrive_Conn_first_syn_ack_owed
-public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.assemble_Run_Insts_CoreCmpPartialEqRun_eq
@@ -432,6 +432,10 @@ public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.after
+public import FictionetLayerTcp.Groups.FLOW_BUCKETS
+public import FictionetLayerTcp.Groups.FLOW_WAYS
+public import FictionetLayerTcp.Groups.FLOW_NONE
+public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
@@ -444,15 +448,16 @@ public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.Match
+public import FictionetLayerTcp.Groups.Tcp_flow_holds
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
-public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
+public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room

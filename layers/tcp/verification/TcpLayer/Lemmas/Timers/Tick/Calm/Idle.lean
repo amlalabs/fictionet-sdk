@@ -300,7 +300,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       idle_deadlines_exact := h.idle_deadlines_exact
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
-      owed_conn_replies := fun _ _ _ => hrd
+      owed_conn_replies := fun _ _ _ => Or.inl hrd
       active_open_syn_due := fun _ _ _ _ => Or.inl hrd
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨n1, n2, n3, hd⟩ := h.ack_deadline_armed inc idx rx (hback inc ha) hrx hn hno
@@ -504,7 +504,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
           fun _ => ⟨hka, hut⟩, KaOwedDue.frame hdue1 rfl rfl rfl rfl rfl rfl rfl (le_refl _)⟩
         rtt_min_floor := h.rtt_min_floor
         timers_wake_eq := hwt
-        owed_conn_replies := fun inc ha => h.owed_conn_replies inc (activeAt_back' h ha rfl rfl)
+        owed_conn_replies := fun _ _ _ => Or.inl (Or.inl howes)
         active_open_syn_due := fun inc ha => h.active_open_syn_due inc (activeAt_back' h ha rfl rfl)
         ack_deadline_armed := hack_armed
         unacked_rto_armed := fun inc t0 ha => h.unacked_rto_armed inc t0 (activeAt_back' h ha rfl rfl)

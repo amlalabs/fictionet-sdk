@@ -17,7 +17,7 @@ it marks `COLD_RX` and, with reports on, reports R1 (`advised`).
 When the count is past R1 and the R2 time has passed (`r2Due`), the row
 ends. A SYN-RECEIVED row that `returns_to_listen` goes back to LISTEN
 (`passive_back_to_listen`). Any other row is closed with the report
-`Aborted` and its buffers cleared (`delete_timed_out`).
+`Aborted` and its buffers cleared.
 
 Otherwise, with no data outstanding (SND.MAX = SND.UNA), the RTO backs off
 for the first segment still waiting (`backoff_waiting_first`). With data

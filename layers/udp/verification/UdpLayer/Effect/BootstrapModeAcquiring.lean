@@ -7,8 +7,7 @@ import Library
 `mem.BOOTSTRAP` and `self.mode` are `Bootstrap.Acquiring`, and `false`
 otherwise.
 
-`bootstrap_mode_acquiring_effect` states its run as `BootstrapModeAcquiringRun`,
-carrying the one step the call takes. This is the only file that unfolds
+`bootstrap_mode_acquiring_effect` states its run as `BootstrapModeAcquiringRun`. This is the only file that unfolds
 `BootstrapMode.acquiring`. -/
 
 open Aeneas Aeneas.Std Result
@@ -23,37 +22,20 @@ def isBootstrapAcquiring : Bootstrap → Bool
   | .Off => false
   | .Acquiring => true
 
-/-- What a run of `BootstrapMode::acquiring` answers and the step it takes. -/
+/-- What a run of `BootstrapMode::acquiring` answers. -/
 inductive BootstrapModeAcquiringRun {X M P R AD : Type}
-    (mem : memory.Memory X M P R AD) (self : BootstrapMode X) : Bool → Nat → Prop
+    (mem : memory.Memory X M P R AD) (self : BootstrapMode X) : Bool → Prop
   /-- Memory's `BOOTSTRAP` constant is `Off`: returns `false`. -/
   | disabled (boot_off : mem.BOOTSTRAP = ok .Off) :
-      BootstrapModeAcquiringRun mem self false 1
+      BootstrapModeAcquiringRun mem self false
   /-- Memory's `BOOTSTRAP` constant is `Acquiring`: returns `isBootstrapAcquiring self.mode`. -/
   | enabled (boot_on : mem.BOOTSTRAP = ok .Acquiring) :
-      BootstrapModeAcquiringRun mem self (isBootstrapAcquiring self.mode) 1
-
-/-- Every run of `BootstrapMode::acquiring` produces the same boolean and step count. -/
-theorem BootstrapModeAcquiringRun.det {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {self : BootstrapMode X}
-    {b1 b2 : Bool} {s1 s2 : Nat}
-    (r1 : BootstrapModeAcquiringRun mem self b1 s1)
-    (r2 : BootstrapModeAcquiringRun mem self b2 s2) :
-    b1 = b2 ∧ s1 = s2 := by
-  match r1 with
-  | .disabled (boot_off := h1) =>
-    match r2 with
-    | .disabled .. => exact ⟨rfl, rfl⟩
-    | .enabled (boot_on := h2) => rw [h1, Result.ok.injEq] at h2; cases h2
-  | .enabled (boot_on := h1) =>
-    match r2 with
-    | .disabled (boot_off := h2) => rw [h1, Result.ok.injEq] at h2; cases h2
-    | .enabled .. => exact ⟨rfl, rfl⟩
+      BootstrapModeAcquiringRun mem self (isBootstrapAcquiring self.mode)
 
 theorem bootstrap_mode_acquiring_to_run {X M P R AD : Type}
     {mem : memory.Memory X M P R AD} {self : BootstrapMode X} {out : Bool}
     (h : BootstrapMode.acquiring mem self = ok out) :
-    BootstrapModeAcquiringRun mem self out 1 := by
+    BootstrapModeAcquiringRun mem self out := by
   unfold BootstrapMode.acquiring at h
   obtain ⟨b, hb, h1⟩ := Library.bind_ok_inv h
   cases b with
@@ -74,8 +56,8 @@ theorem bootstrap_mode_acquiring_to_run {X M P R AD : Type}
       simpa [hm, isBootstrapAcquiring] using BootstrapModeAcquiringRun.enabled (self := self) hb
 
 theorem bootstrap_mode_acquiring_of_run {X M P R AD : Type}
-    {mem : memory.Memory X M P R AD} {self : BootstrapMode X} {out : Bool} {steps : Nat}
-    (run : BootstrapModeAcquiringRun mem self out steps) :
+    {mem : memory.Memory X M P R AD} {self : BootstrapMode X} {out : Bool}
+    (run : BootstrapModeAcquiringRun mem self out) :
     BootstrapMode.acquiring mem self = ok out := by
   unfold BootstrapMode.acquiring
   match run with
@@ -92,7 +74,7 @@ theorem bootstrap_mode_acquiring_of_run {X M P R AD : Type}
 theorem bootstrap_mode_acquiring_effect {X M P R AD : Type}
     (mem : memory.Memory X M P R AD) (self : BootstrapMode X) (out : Bool) :
     BootstrapMode.acquiring mem self = ok out ↔
-      BootstrapModeAcquiringRun mem self out 1 :=
+      BootstrapModeAcquiringRun mem self out :=
   ⟨bootstrap_mode_acquiring_to_run, bootstrap_mode_acquiring_of_run⟩
 
 end UdpEffect

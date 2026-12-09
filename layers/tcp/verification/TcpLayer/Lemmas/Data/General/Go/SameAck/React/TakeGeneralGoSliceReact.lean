@@ -636,7 +636,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       rcases h'wake with h | h
       · exact h
       · rw [h]; exact hNB.timers_wake_eq at_ c hslot
-    owed_conn_replies := h_owed_conn_replies
+    owed_conn_replies := fun owed => Or.inl (h_owed_conn_replies owed)
     active_open_syn_due := fun hss => by
       rw [h'st] at hss; rcases hest with e | e | e <;> rw [e] at hss <;> cases hss
     ack_deadline_armed := TcpLayerTopDataGeneralGoAdvRow.ack_armed_react hreact
@@ -714,9 +714,9 @@ theorem take_general_go_slice_react
     (hfar : ((c.now = seq.FAR) && c.incarnation.tw_at_far) = false)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     -- the branch `arrive_open_with` takes (`route_general`, `route_same_ack_pure`)
-    (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hroute : ∀ offers, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ends ce c.now =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ce offers =
         arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
@@ -947,8 +947,10 @@ theorem take_general_go_slice_react
       RowReadyOrDeferred c' := by
     intro hne
     apply hready
-    apply hDue.owed_conn_replies at_ c inc hactive
-    rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hne
+    -- an established row holds no SYN,ACK retry
+    refine (hDue.owed_conn_replies at_ c inc hactive ?_).resolve_right (fun held => ?_)
+    · rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed] at hne
+    · exact conn.State.noConfusion (hest.symm.trans held.2.1)
   -- the fields of the match: those `go_slice_match_fields` proves for the arrival alone,
   -- carried over the reaction (`react_frame`, `react_kept`), and the named ones
   have hfields1 := go_slice_match_fields (hkiss := Or.inl hkiss) (inc' := procInc inc [Entry.received x m])

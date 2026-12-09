@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Core.PruneOwed
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.SilentAtRuns
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
 
@@ -277,107 +278,6 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
     ∃ a s' es q', LinkLayerNdBridge.ArriveDispatchTopSpecPost c s q now below a s' es q'
 
 /-! ## Section 4: Proofs of all 8 `MeetsRfc` fields from `TopDeps` -/
-
-/-- What `finish_topRel` gives about `es_all`, `q_fin`. -/
-structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (s' : ArrayLink) (l : List _root_.Link.Calls.Ev) (q : _root_.Link.Calls.State) (now : U64) (h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-    (fictionet_interface_packets.ToIp (Slice U8))
-    (fictionet_interface_packets.Frame U32)
-    fictionet_interface_packets.Taken
-    fictionet_interface_frames.Device
-    fictionet_interface_frames.Device
-    fictionet_interface_packets.LinkCall
-    fictionet_interface_packets.LinkAnswer
-    fictionet_interface_datagrams.SendRefusal)) (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
-  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es_all q_fin
-  rel : TopRel c s' (l ++ es_all) (h ++ xs)
-  at_time : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_all
-  on_time : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es_all
-      ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)
-  inv : StateInv c s' q_fin
-  solicit_at : SolicitAtInv s'
-  table_fresh : (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + c.station.timeout)
-  clean : (CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q_fin (max s.now.val (min now.val (U64.max - 1))))
-
-/-- Helper: given any timed step `(s, q) → (s', q')` via `es` with `q'.arp.clock = max s.now.val (min now.val (U64.max - 1))`,
-append `flush_expired_clean` to produce `TopRel c s' (l ++ es_all) (h ++ xs)`, `At`, and `OnTime`. -/
-theorem finish_topRel {c : _root_.Link.Calls.Config}
-    {s s' : ArrayLink} {l es : List _root_.Link.Calls.Ev}
-    {q q' : _root_.Link.Calls.State} {now : U64}
-    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
-      (fictionet_interface_packets.ToIp (Slice U8))
-      (fictionet_interface_packets.Frame U32)
-      fictionet_interface_packets.Taken
-      fictionet_interface_frames.Device
-      fictionet_interface_frames.Device
-      fictionet_interface_packets.LinkCall
-      fictionet_interface_packets.LinkAnswer
-      fictionet_interface_datagrams.SendRefusal)}
-    (hrun : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
-      (_root_.Link.Calls.Step c) l q)
-    (hkept : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h)
-    (inv : StateInv c s q)
-    (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (hb : es.flatMap (_root_.Link.Calls.rfc c).below = Machines.Calls.tookBelow linkReading h xs)
-    (ha : es.flatMap (_root_.Link.Calls.rfc c).above = Machines.Calls.tookAbove linkReading h xs)
-    (hu : List.Forall₂ linkReading.up (Machines.Calls.ups xs)
-      (es.flatMap (_root_.Link.Calls.rfc c).up))
-    (hd : List.Forall₂ linkReading.down (Machines.Calls.downs xs)
-      (es.flatMap (_root_.Link.Calls.rfc c).down))
-    (htime : ∀ e ∈ es, (_root_.Link.Calls.rfc c).time e = none ∨
-      (_root_.Link.Calls.rfc c).time e = some (max s.now.val (min now.val (U64.max - 1))))
-    (inv' : StateInv c s' q') (hsol' : SolicitAtInv s')
-    (hcap' : ResolutionCapacity s')
-    (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
-    (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1)))) :
-    ∃ es_all q_fin, FinishTopRelPost c s s' l q now h xs es_all q_fin := by
-  obtain ⟨esf, qf, flush_expired_clean_post⟩ := flush_expired_clean inv'
-  have hrunf := flush_expired_clean_post.runs
-  have hsilf := flush_expired_clean_post.silent
-  have hclkf := flush_expired_clean_post.clock_eq
-  have invf := flush_expired_clean_post.inv
-  have hfreshf := flush_expired_clean_post.fresh
-  have hcleanf := flush_expired_clean_post.clean
-  have hrun_all : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (es ++ esf) qf :=
-    runs_append hrun_es hrunf
-  have hkept_all : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading (l ++ (es ++ esf)) (h ++ xs) := by
-    apply kept_extend hrun hrun_all hkept
-    · rw [List.flatMap_append, hb, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).below_nil), List.append_nil]
-    · rw [List.flatMap_append, ha, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).above_nil), List.append_nil]
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).up_nil), List.append_nil]
-      exact hu
-    · rw [List.flatMap_append, List.flatMap_eq_nil_iff.mpr (fun e he => (hsilf e he).down_nil), List.append_nil]
-      exact hd
-  have hclk := clock_eq_max hrun inv now
-  have hat_all : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) (es ++ esf) := by
-    rw [hclk]
-    apply at_of_time_eq
-    intro e he
-    rcases List.mem_append.mp he with h1 | h2
-    · exact htime e h1
-    · exact Or.inr (by rw [(hsilf e h2).time_eq, hclk_eq])
-  have hclean_all : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' qf (max s.now.val (min now.val (U64.max - 1))) :=
-    fun hcl => hcleanf (max s.now.val (min now.val (U64.max - 1))) (le_of_eq hclk_eq) (hclean hcl)
-  have hon_all : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (es ++ esf)
-      ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-    rw [hclk]
-    exact onTime_of_cleanAt hrun hrun_all inv invf (le_max_left _ _)
-      (by rw [hclkf, hclk_eq]) hclean_all
-  exact ⟨es ++ esf, qf, { runs := hrun_all,
-                          rel := ⟨qf, runs_append hrun hrun_all, hkept_all, invf, hsol', hcap', hfreshf⟩,
-                          at_time := hat_all,
-                          on_time := hon_all,
-                          inv := invf,
-                          solicit_at := hsol',
-                          table_fresh := hfreshf,
-                          clean := hclean_all }⟩
 
 /-- `prepare s now` equals `prepare s s.now` whenever `now ≤ s.now`. -/
 theorem prepare_eq_at_now (s : ArrayLink) (now : U64) (hle : min now.val (U64.max - 1) ≤ s.now.val) :

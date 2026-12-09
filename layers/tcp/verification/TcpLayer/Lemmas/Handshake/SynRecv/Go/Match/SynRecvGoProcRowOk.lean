@@ -2061,8 +2061,9 @@ theorem synRecv_go_urgent_sync
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hui : c.send.una = c.send.iss)
@@ -3070,8 +3071,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {nm : Nat} {l r : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
@@ -3516,8 +3518,9 @@ theorem synRecv_go_procRowOk
     {l rest : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l (slotRecordId at_ c) c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -3558,7 +3561,8 @@ theorem synRecv_go_procRowOk
     (old_os : c.outstanding_since.val ≤ c.now.val)
     (old_lh : c.last_heard.val ≤ c.now.val)
     (old_ps : c.retrans.probe_since = seq.FAR ∨ c.retrans.probe_since.val ≤ c.now.val)
-    (old_owed : TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred c)
+    (old_owed : TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
+      RowReadyOrDeferred c ∨ SynAckHeld c inc clk)
     (old_armed : TcpLayerTopCloseArriveClosingGoMatch.AckArmed c inc.agreed inc.proto l
       (slotRecordId at_ c) clk.val)
     -- the receive premises of `open_tail_shape`
@@ -3687,7 +3691,25 @@ theorem synRecv_go_procRowOk
       owed_conn_replies := fun hne => by
         have hverd0 := hverd
         rcases hverd0 with h0 | ⟨h0, -, -⟩
-        · exact r_ready (old_owed (synRecv_go_owed_ne hph hact (hacc.trans h0) hes hne))
+        · rcases old_owed (synRecv_go_owed_ne hph hact (hacc.trans h0) hes hne) with ready | held
+          · exact Or.inl (r_ready ready)
+          · -- a held SYN,ACK has gone, so the acknowledgment of our SYN ends its debt: nothing
+            -- is owed after the arrival
+            exfalso
+            have hft0 : HasFourTuple c.state := by
+              rw [show c.state = .SynReceived from state]; trivial
+            have sent : (ourSyns inc.proto).any (·.isSynAck) = true := by
+              cases any : (ourSyns inc.proto).any (·.isSynAck) with
+              | true => rfl
+              | false =>
+                have read := (old_reads.first_syn_ack hft0).1 (Or.inl state) hui held.2.2.2.2.1
+                simp [any, held.2.2.2.2.2.1] at read
+            have hsnd' := synRecv_go_snd_sync
+              (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+              (nm' := slotRecordId at_ c) (m := m) (es := es) state wf hm hui hshift hlo hwnd
+              hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
+            have hest := synRecv_go_established k hph hui (by rw [hxseg]; exact hsyn) hes hsnd'
+            exact hne (synRecv_go_owed_nil_of_sent hph hact (hacc.trans h0) hes hest sent held.1)
         · have hrej : rxPawsRej c seg = false := by
             cases h1 : rxPawsRej c seg
             · rfl
@@ -3696,7 +3718,7 @@ theorem synRecv_go_procRowOk
             cases h1 : rxInWin c seg
             · rfl
             · simp [rxVerd, hrej, h1] at h0
-          exact Or.inl (outsideOwes hout).2
+          exact Or.inl (Or.inl (outsideOwes hout).2)
       active_open_syn_due := fun state next => Or.inl (r_syn_due state next)
       ack_deadline_armed := by rw [hid]; exact hreact
       unacked_rto_armed := fun t0 h => by

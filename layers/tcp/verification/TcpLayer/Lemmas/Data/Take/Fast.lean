@@ -42,6 +42,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Conn.Room
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
@@ -149,7 +150,8 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
           (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
-        ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg := by
+        ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧
+          TcpObsEq mem { sf with flows := sg.flows } sg := by
   set now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock with hnow1
   set s1 : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s with hs1
   have hsc : Tcp.step_clock mem s now = ok (now1, s1) := TcpLayerStepClock.step_clock_eq mem s now
@@ -163,11 +165,13 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   have fall : ∀ s0, TcpObsEq mem s0 s1 →
       Tcp.take_general mem s0 net bytes sy false now1 = T →
       ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
-        ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem sf sg :=
+        ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg :=
     fun s0 h0 he => ⟨s0, h0, fun arr sg h => ⟨sg, by rw [← he, h], TcpObsEq.refl mem sg⟩⟩
-  simp only [TcpEffect.Tcp.take_eq] at htk
-  rw [hsc, bind_ok] at htk
-  simp only [uncurry_apply_pair] at htk
+  obtain ⟨n_rows, hn_rows, -⟩ := hRows.count_ok
+  rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_rows, hn_rows⟩ net
+      (TcpLayerFlow.oneConnection_of_rowsInv hRows net) bytes sy now,
+    TcpLayerFlow.takeWith_of_clock _ hsc] at htk
+  simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast] at htk
   by_cases hge20 : Slice.len bytes >= 20#usize
   swap
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hge20)] at htk; exact fall s1 (TcpObsEq.refl mem s1) htk
@@ -229,8 +233,8 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨o1, back, hrow_r, hmut⟩ := laws.rows.1 s1.rows at_
   rw [hrow_at] at hrow_r; obtain rfl := ok_inj hrow_r
   simp only [] at htk
-  rw [hmut, bind_ok] at htk
-  simp only [uncurry_apply_pair] at htk
+  rw [TcpEffect.Tcp.take_fast_eq, hmut, bind_ok] at htk
+  simp only [uncurry_apply_pair, hlift, bind_ok] at htk
   obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
     exact ⟨_, TcpEffect.wire_eq _⟩
   have hback : ∀ r', r' = row → TcpObsEq mem { s1 with rows := back (some r') } s1 := by
@@ -246,7 +250,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [hfin, hidl, bind_ok, uncurry_apply_pair] at htk
   all_goals try
     (simp only [Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk;
-        exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk)
+        (try simp only [bind_ok, uncurry_apply_pair] at htk); exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk)
   simp only [Bool.and_true, Bool.true_and] at htk
   by_cases hrg : (decide (bytes.len ≤ row.tx_max_len) && decide (seq_wire = w_rx) && decide (row.early.len = 0#usize) &&
                 decide (row.incarnation.last_keep_alive = seq.FAR) && decide (row.send.window > 0#u64) &&
@@ -254,7 +258,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
             decide ¬(decide (row.timers.wake ≤ now1) && decide (row.timers.wake < seq.FAR)) = true) = true
   swap
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hrg)] at htk
-    exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
+    (try simp only [bind_ok, uncurry_apply_pair] at htk); exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
   rw [ite_eq_left_of_eq_true _ _ (eq_true hrg)] at htk
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hrg hhdr
   obtain ⟨⟨⟨⟨⟨⟨hlen_max, hseq_eq⟩, hearly⟩, hka⟩, hsw⟩, hwin⟩, hnot_due⟩ := hrg
@@ -272,7 +276,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   simp only [bind_ok, uncurry_apply_pair] at htk
   cases opt_ok
   · simp only [Bool.false_eq_true, ↓reduceIte] at htk
-    exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
+    (try simp only [bind_ok, uncurry_apply_pair] at htk); exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
   simp only [↓reduceIte] at htk
   have hrow_e : ({ row with incarnation.state := .Established, incarnation.idle := .Off, incarnation.send := { row.send with fin := .None } } :
       conn.Conn Bf Rn) = row := by rw [← hst, ← hfin, ← hidl]
@@ -361,7 +365,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
             decide (i33 = 0#u64)) = true
     swap
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hdc)] at htk
-      exact fall _ (hback _ rfl) htk
+      (try simp only [bind_ok, uncurry_apply_pair] at htk); exact fall _ (hback _ rfl) htk
     rw [ite_eq_left_of_eq_true _ _ (eq_true hdc)] at htk
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hdc
     obtain ⟨⟨⟨⟨hack_eq, huna_le⟩, htw⟩, htrm⟩, hi33z⟩ := hdc
@@ -464,17 +468,27 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [hsegq, hseq_eq]; exact hwire) hflg' hearly hsw (by rw [hsegw]; exact hwin)
       (by rw [hsegs]; exact hts_r) hpaws1 htp (by rw [hsegk, hack_eq]; exact hw_una) huna_le
       hrwnd htw hrm htrm hrw.send_shift hlen' hn hwrite hnext hX
-    have hT : T = ok (Arrived.Row at_, { s1 with rows := back (some X) }) := by
+    obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hcnt1 { s1 with rows := back (some X) } net
+      (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ (Arrived.Row at_)
+    have hT : T = ok (Arrived.Row at_, s3) := by
       rw [← htk]
       simp only [hlift, bind_ok, uncurry_apply_pair, Bool.and_true, Bool.true_and,
         Bool.false_eq_true] at htail
-      convert htail using 30
+      refine TcpLayerTopDataTakeFastRow.bind_ok_of
+        (some (Arrived.Row at_), { s1 with rows := back (some X) }) ?_ ?_
+      · convert htail using 30
+      · simp only [uncurry_apply_pair, hs3, bind_ok]
     obtain ⟨harr, rows2, hsg, hcnt2, hrow2, hother2⟩ := hpost hrep
-    refine ⟨{ s1 with rows := back (some X) }, by rw [hT, harr], ?_⟩
-    rw [hsg]
-    exact obs_accept mem laws s1 at_ row X back rows2 hmut hcnt2 hrow2 hother2
+    have obs := obs_accept mem laws s1 at_ row X back rows2 hmut hcnt2 hrow2 hother2
       (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row (hslot1 at_ row hslotr))
       (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row (hslot1 at_ row hslotr)) hXrep
+    rw [← hsg] at obs
+    refine ⟨s3, by rw [hT, harr], ?_⟩
+    have same : ({ s1 with rows := back (some X) } : Tcp M Bf Rn Rw Ow).flows = sg.flows := by
+      have e := congrArg Tcp.flows obs.1
+      exact e
+    convert obs using 1
+    rw [TcpLayerFlow.afterFast_flows hs3, ← same]
   · rw [ite_eq_right_of_eq_false _ _ (eq_false htp)] at htk
     have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     obtain ⟨ack, hlift_ack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.send.una ack_wire
@@ -483,7 +497,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hac : (decide (row.send.una < ack) && decide (ack ≤ row.send.max)) = true
     swap
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hac)] at htk
-      exact fall _ (hback _ rfl) htk
+      (try simp only [bind_ok, uncurry_apply_pair] at htk); exact fall _ (hback _ rfl) htk
     rw [ite_eq_left_of_eq_true _ _ (eq_true hac)] at htk
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hac
     obtain ⟨hack_lt, hack_le⟩ := hac
@@ -537,17 +551,27 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [hsegk]; exact hlift_ack) hack_lt hack_le hrw.send_shift hrw.next_lim
       (bufLaw laws) (runsLaw laws) hrw.cold hrw.tx_wf hrw.table.bounds hrw.sacked hrw.iss_lo hrw.iss_una hrw.max_lim
       hrw.flight hrw.cong hrw.rtt_v hrw.rtt_b hX
-    have hT : T = ok (Arrived.Row at_, { s1 with rows := back (some X) }) := by
+    obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hcnt1 { s1 with rows := back (some X) } net
+      (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ (Arrived.Row at_)
+    have hT : T = ok (Arrived.Row at_, s3) := by
       rw [← htk]
       simp only [hlift, bind_ok, uncurry_apply_pair, Bool.and_true, Bool.true_and,
         Bool.false_eq_true] at htail
-      convert htail using 30
+      refine TcpLayerTopDataTakeFastRow.bind_ok_of
+        (some (Arrived.Row at_), { s1 with rows := back (some X) }) ?_ ?_
+      · convert htail using 30
+      · simp only [uncurry_apply_pair, hs3, bind_ok]
     obtain ⟨harr, rows2, hsg, hcnt2, hrow2, hother2⟩ := hpost hrep
-    refine ⟨{ s1 with rows := back (some X) }, by rw [hT, harr], ?_⟩
-    rw [hsg]
-    exact obs_accept mem laws s1 at_ row X back rows2 hmut hcnt2 hrow2 hother2
+    have obs := obs_accept mem laws s1 at_ row X back rows2 hmut hcnt2 hrow2 hother2
       (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row (hslot1 at_ row hslotr))
       (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row (hslot1 at_ row hslotr)) hXrep
+    rw [← hsg] at obs
+    refine ⟨s3, by rw [hT, harr], ?_⟩
+    have same : ({ s1 with rows := back (some X) } : Tcp M Bf Rn Rw Ow).flows = sg.flows := by
+      have e := congrArg Tcp.flows obs.1
+      exact e
+    convert obs using 1
+    rw [TcpLayerFlow.afterFast_flows hs3, ← same]
 
 /-- `GeneralTake` for a transport datagram whose octets `decode_received`
 accepts: with CE `take_with_ce` runs `take_general`; without it, `take_route`. -/

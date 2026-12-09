@@ -115,7 +115,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
       (by simp [tookBelow])
       (by simp [tookAbove, tcpReading, hnm_eq, UserCall.toAsk])
       (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
-      (by simp [downs]) (by intro eq; cases eq)
+      (by simp [downs]) (by intro eq; cases eq) rfl
     exact ⟨(.Status status, []), s1, _, hcall, hRel', hAt, hOT⟩
   · exact call_status_refused now nm data hRel href
 

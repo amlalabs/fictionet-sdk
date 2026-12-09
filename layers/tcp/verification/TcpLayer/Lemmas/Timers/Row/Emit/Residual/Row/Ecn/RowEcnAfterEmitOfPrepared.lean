@@ -107,10 +107,13 @@ theorem row_ecn_after_emit_of_prepared
     (textEq : tx.seg.data.length = s'.built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (finBit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
+    (reads : TcpLayerTopRowReads.RowReads row inc)
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
-      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+      staleOffer handedOff)
     (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
@@ -127,6 +130,11 @@ theorem row_ecn_after_emit_of_prepared
     Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   have four : HasFourTuple row.state := ready.live
+  obtain ⟨_, _, _, ackBit⟩ := emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len out out' tx.seg
+    (endsToPair row.ends) ready span ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ rfl
+    write encoded
   have flight := ((rows.slot_wf at_ row slot).connected four).send_room
   have finPosition := ((rows.slot_wf at_ row slot).connected four).fin_sent
   have events := trace.events_ok
@@ -263,7 +271,10 @@ theorem row_ecn_after_emit_of_prepared
     (TcpLayerTopTimersRowEmitActive.ect_clears_cwr _ _ _ _ tosRun actualEct synBit newCount probeZero)
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)
-    post.ecn_ece_eq post.ecn_hold_kept post.ecn_reduced_eq (fun _ => timer)
+    post.ecn_ece_eq post.ecn_hold_kept
+    (TcpLayerTopTimersRowEmitActive.ecn_boundary_after_send rows slot four flags matched reads.first_syn_ack reads.fin_past_iss
+      core cursor synBit ackBit events sendOk.2.1 newCount monotone post.ecn_reduced_eq)
+    (fun _ => timer)
     newCount newTextSynSent monotone covered dataEndLe
 
 end TouchedFields

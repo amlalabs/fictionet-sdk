@@ -91,7 +91,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
     ChangedDue mem laws s cs l slot row inc := by
   have ready : RowReadyOrDeferred row := Or.inl owes
   exact
-    { owed_conn_replies := fun _ _ => ready
+    { owed_conn_replies := fun _ _ => Or.inl ready
       active_open_syn_due := fun _ _ _ => Or.inl ready
       ack_deadline_armed := fun idx received _ entry needs _ => by
         rw [proto] at entry
@@ -208,92 +208,26 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
       (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
     (hr'_owes : finalRow.owes = true)
     (hr'_rst : finalRow.reset = conn.Reset.None)
-    (noPending : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
+    (_noPending : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
       (entries inc'.log) inc'.start.isReopened)
     (hproto' : inc'.proto = [.received rx])
     (noAck : needsAck inc'.agreed [] rx = false)
     (finalClock : s2.clock = eff) (hclk_le : s.clock.val ≤ eff.val)
-    (finalReports : s2.reports_owed = s.reports_owed)
+    (_finalReports : s2.reports_owed = s.reports_owed)
     (finalFlight : finalRow.send.una = finalRow.send.max) :
     DueInv mem laws s2 cs' (l ++ [.host he]) := by
   have selected : ChangedDue mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
     changedDue_accept_syn hr'_owes hr'_rst hproto' noAck finalFlight
-  exact
-    { owed_conn_replies := fun j rj c0 ha how => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.owed_conn_replies ha how
-        · exact hdue.owed_conn_replies j rj c0 ha0 how
-      active_open_syn_due := fun j rj c0 ha hst hne => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.active_open_syn_due ha hst hne
-        · exact (hdue.active_open_syn_due j rj c0 ha0 hst hne).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [finalClock]; omega)⟩)
-      ack_deadline_armed := fun j rj c0 idx r0 ha hi hna hno => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.ack_deadline_armed idx r0 ha hi hna hno
-        · rcases hdue.ack_deadline_armed j rj c0 idx r0 ha0 hi hna hno with ⟨h1, h2, h3, h4⟩
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases h4 with h4a | ⟨h4b1, h4b2, h4b3⟩ | h4c
-          · exact Or.inl h4a
-          · refine Or.inr (Or.inl ⟨h4b1, h4b2, ?_⟩)
-            rcases h4b3 with hdb | hle
-            · exact Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdb)
-            · exact Or.inr (by rw [finalClock]; exact Nat.le_trans hle hclk_le)
-          · exact Or.inr (Or.inr h4c)
-      unacked_rto_armed := fun j rj c0 t0 ha heo => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.unacked_rto_armed t0 ha heo
-        · obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
-          refine ⟨h1, ?_⟩
-          rcases h2 with h2a | h2b | h2c
-          · exact Or.inl h2a
-          · exact Or.inr (Or.inl h2b)
-          · exact Or.inr (Or.inr (h2c.clock_mono (by rw [finalClock]; exact hclk_le)))
-      unacked_retransmit_armed := fun j rj c0 ha hlt => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.unacked_retransmit_armed ha hlt
-        · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
-            (fun h => h.imp (fun hfar => hfar.clock_mono (by rw [finalClock]; exact hclk_le)) id)
-      zwp_armed := fun j rj c0 b ha hpw hb => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.zwp_armed b ha hpw hb
-        · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hb
-          refine ⟨fun h => ?_, fun h => ?_⟩
-          · rcases h1 h with ha1 | hb1 | hrt_zwp | hc1
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl hb1)
-            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-            · exact Or.inr (Or.inr (Or.inr (hc1.clock_mono (by rw [finalClock]; exact hclk_le))))
-          · rcases h2 h with ha1 | hb1 | hc1
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl hb1)
-            · exact Or.inr (Or.inr (hc1.clock_mono (by rw [finalClock]; exact hclk_le)))
-      fin_queued_progress := fun j rj c0 ha hfq => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.fin_queued_progress ha hfq
-        · rcases hdue.fin_queued_progress j rj c0 ha0 hfq with h1 | h2 | h3 | h4
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (Or.inl h3))
-          · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
-      fin_queued_ready := fun j rj c0 ha queued acknowledged empty hfree => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.fin_queued_ready ha queued acknowledged empty hfree
-        · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty hfree
-      unsent_progress := fun j rj c0 ha hft hns hb hu => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact selected.unsent_progress ha hft hns hb hu
-        · rcases hdue.unsent_progress j rj c0 ha0 hft hns hb hu with h1 | h2 | h3
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (by rw [finalClock]; omega))
-      pending_reset_tracked := fun j rj hsj hrstj => by
-        rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact selected.pending_reset_tracked hrstj
-        · exact hdue.pending_reset_tracked j rj hs_old hrstj
-      pending_report_pullable := fun j rj c0 ha hnp => by
-        rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact False.elim (hnp noPending)
-        · rw [finalReports]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
+  refine TcpLayerTopFrameHostDue.due_after_slots (by rw [finalClock]; exact hclk_le)
+    (fun _ h => List.mem_append_left _ h) hdue ?_ ?_
+  · intro j rj c0 ha
+    rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
+    · exact Or.inl selected
+    · exact Or.inr ha0
+  · intro j rj hs
+    rcases (hslot2_cases j rj).mp hs with ⟨rfl, rfl⟩ | ⟨_, hs_old⟩
+    · exact Or.inl ⟨inc', selected⟩
+    · exact Or.inr hs_old
 
 /-- The selected listener's native acceptance and the exact record replacement. -/
 def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)

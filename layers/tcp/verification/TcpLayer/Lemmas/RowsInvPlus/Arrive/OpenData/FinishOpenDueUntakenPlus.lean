@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Flow.WithFlowsPlus
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -281,6 +282,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowRecovery row inc)
     (hne : x.d.action ≠ .process)
+    (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
@@ -463,6 +465,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
           rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+        (.of_received_nonProcess hag hlog keep)
   case iw_count =>
     iw_same old.iw_count [hiw] (TcpLayerTopRowIwFrames.iwLogKept_snoc_np hne hag hlog)
   case lt_credit =>
@@ -546,20 +549,16 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
   case fin_ack_owed => exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
   case synack_head => exact synackHead_of_synced old.synack_head rfl hag x hproto hpeer ordinary
   case synack_ack =>
-    exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary rfl rfl hack_mono rfl
+    exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary rfl rfl hack_mono rfl rfl
+      (fun sr => absurd sr hne_st.2.2.2.1)
   case first_syn_ack =>
     -- the arrival is past the peer's SYN: it owes no <SYN,ACK> the log did not, and sends none
     exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
-      (fun h => by
-        rw [hag, hproto] at h
-        exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced hpeer ordinary h)
       (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
         simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
   case fw1_syn_cong =>
-    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
-      (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
-        simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
@@ -571,6 +570,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (hpeer : (peerSyn inc.proto).isSome = true)
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hne : x.d.action ≠ .process)
+    (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hnc : crossingSynAck inc.proto x = false)
     (hxt : x.t = row.now.val)
     (hece : ece = row.ecn.ece_owed)
@@ -589,7 +589,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords (runsLaw laws) (owing row ak ow ch ece cm invAt) inc' :=
-  ⟨rowRecovery_nonProcess_open old.1 hne hag hlog hlim hiw,
+  ⟨rowRecovery_nonProcess_open old.1 hne keep hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
      old.2.1 hopen hpeer ordinary hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
@@ -708,18 +708,18 @@ theorem tcpObsEq_symm {a b : Tcp M Bf Rn Rw Ow} (h : TcpObsEq mem a b) :
   refine ⟨?_, h.2.1.symm, fun j => (h.2.2 j).symm⟩
   have h1 := h.1
   cases a; cases b
-  injection h1 with _ h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15
-  subst h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15; rfl
+  injection h1 with _ h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16
+  subst h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16; rfl
 
 theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
     (h1 : TcpObsEq mem a b) (h2 : TcpObsEq mem b c) : TcpObsEq mem a c := by
   refine ⟨?_, h1.2.1.trans h2.2.1, fun j => (h1.2.2 j).trans (h2.2.2 j)⟩
   have e1 := h1.1; have e2 := h2.1
   cases a; cases b; cases c
-  injection e1 with _ a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
-  injection e2 with _ b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15
-  subst a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
-  subst b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15; rfl
+  injection e1 with _ a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16
+  injection e2 with _ b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16
+  subst a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16
+  subst b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16; rfl
 
 /-- Compose a prior `events` burst (at effective arrival clock `clock`) with a second-lookup
 `TcpTopInvPlus` suffix (modulo `TcpObsEq`) into `ArriveOblPlus`. -/
@@ -730,14 +730,15 @@ theorem compose_arriveOblPlus_after_events
     (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
-    (obs : TcpObsEq mem sf sg)
+    {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
     (related : TcpTopInvPlus mem laws config key sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
     (atTime : (tcpHostForm config.receive_bytes key).At clock.val suffix)
     (onTime : OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val) :
     ArriveOblPlus mem laws config key s l h now b := by
   have relatedSf : TcpTopInvPlus mem laws config key sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
-    simpa only [List.append_assoc] using tcpTopInvPlus_of_obsEq obs related
+    simpa only [List.append_assoc] using
+      TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
   refine ⟨.Done, sf, arrived, trivial, .inl ⟨events ++ suffix, relatedSf, ?_, ?_, ?_, ?_⟩⟩
   · rw [← clockBefore]
     intro event member time recorded
@@ -760,7 +761,7 @@ theorem finish_open_due_untaken_plus
     (control : (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record b)))
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
-    (obs : TcpObsEq mem sf after)
+    {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } after)
     (kept : TcpTopInvPlus mem laws config key after (l ++ events) h)
     (atTime : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) events)
@@ -781,7 +782,8 @@ theorem finish_open_due_untaken_plus
       · rw [downs_append]; change List.Forall₂ tcpReading.down (downs h ++ []) _; rw [List.append_nil]; exact kept.kept.down
     exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
   exact ⟨.Done, sf, arrived, trivial,
-    Or.inr ⟨rfl, prepare positive, control, events, tcpTopInvPlus_of_obsEq obs offered, atTime, onTime⟩⟩
+    Or.inr ⟨rfl, prepare positive, control, events,
+      TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs offered) sf.flows, atTime, onTime⟩⟩
 
 end ClosingTickSecondLookup
 

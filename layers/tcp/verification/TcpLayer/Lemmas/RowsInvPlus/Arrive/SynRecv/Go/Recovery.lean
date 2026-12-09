@@ -529,7 +529,7 @@ theorem goRowRecovery : GoRowRecovery := by
   have window (lost : synLost inc.proto = true) :
       c'.congestion.cwnd.val ≤ c'.congestion.mss.val := by
     rw [cg.mss]
-    exact cg.cwnd_le.trans ((oldReads.syn_recv_lost hsr).2 (Or.inl lost))
+    exact cg.cwnd_le.trans ((oldReads.syn_recv_lost hsr).2 lost)
   have initialCount : TcpLayerTopRowIwCount.IwCount c' inc' := by
     intro live _ _ _ _ _
     refine ⟨?_, initial, ?_, fun lost => ?_⟩

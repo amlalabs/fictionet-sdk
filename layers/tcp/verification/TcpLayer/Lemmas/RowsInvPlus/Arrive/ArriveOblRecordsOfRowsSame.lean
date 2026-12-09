@@ -603,6 +603,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   case go_back_pending =>
     exact TcpLayerTopRowRecovery.GoBackPending.of_same old.go_back_pending id rfl hag _
         hlog (by simp) (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+        (.of_received_nonProcess hag hlog (.inl hact))
   case iw_count =>
     exact old.iw_count.of_same id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (TcpLayerTopRowIwFrames.iwLogKept_snoc_np hne hag hlog)

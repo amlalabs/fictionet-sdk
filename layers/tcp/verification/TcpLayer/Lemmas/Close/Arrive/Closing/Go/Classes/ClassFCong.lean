@@ -575,7 +575,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hls : lossSuffix c c2 (X).t (ecnOn c) = lossSuffix c r (X).t (ecnOn c) := by
     unfold lossSuffix; rw [hc2]
   rw [hls]
-  intro htr hnp
+  intro offer handed htr hnp
   exact TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (x := X) (seg := sg) (ack := ack) (m := m) (optUrg := none)
     (reduced := ecnOn c) H.env H.match0 hft hestL hact H.ackf H.syn hfinS hempty_x hak hgd.1

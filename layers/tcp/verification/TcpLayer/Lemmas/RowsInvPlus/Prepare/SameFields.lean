@@ -200,7 +200,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       exact hrec0.go_back.of_same hft.mp hsend rfl [] (List.append_nil _).symm (by simp)
     case go_back_pending =>
       exact hrec0.go_back_pending.of_same hft.mp hsend rfl []
-          (List.append_nil _).symm (by simp) rfl
+          (List.append_nil _).symm (by simp) rfl (.of_eq rfl rfl)
     case lost_owed =>
       exact by
         rcases hresend with e | e

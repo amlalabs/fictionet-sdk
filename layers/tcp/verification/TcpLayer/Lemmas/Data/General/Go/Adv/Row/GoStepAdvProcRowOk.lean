@@ -1384,12 +1384,14 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         · rw [h2]; exact hNB.timers_wake_eq at_ c hslot
     owed_conn_replies := fun hne => by
       cases hin : rxInWin c arv.segment
-      · exact Or.inl (goStep_slice_recv_tail_untaken hRows hslot hmatch0 env hrecv hseg hdisc hce
+      · exact Or.inl (Or.inl (goStep_slice_recv_tail_untaken hRows hslot hmatch0 env hrecv hseg hdisc hce
           hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry
-          history hfin hverd hce_back hbytes hdata samp hsamp hin).1
-      apply hready
-      apply hDue.owed_conn_replies at_ c inc hact
-      rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed hin] at hne
+          history hfin hverd hce_back hbytes hdata samp hsamp hin).1)
+      -- a row past SYN-RECEIVED holds no SYN,ACK retry
+      refine Or.inl (hready ((hDue.owed_conn_replies at_ c inc hact ?_).resolve_right
+        (fun held => ?_)))
+      · rwa [hproto, hagreed, owedReplies_cwnd _ _ _ hws, howed hin] at hne
+      · rcases hest.1 with he | he <;> exact conn.State.noConfusion (he.symm.trans held.2.1)
     active_open_syn_due := fun hss => absurd hss ht'.ne_synSent
     ack_deadline_armed := by
       have h0 := hArm

@@ -139,7 +139,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
       row.incarnation.recv_cold.invalid_ack_at
-      old hsr hle hne hnc rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (fun _ => Or.inr ⟨Or.inr hact, id⟩) (Or.inl rfl) rfl
+      old hsr hle hne (.inr (.inr hact)) hnc rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (fun _ => Or.inr ⟨Or.inr hact, id⟩) (Or.inl rfl) rfl
       (established_false_of_synReceived inc.agreed inc.proto hph0)
   let inc2 := rstInc inc x m tx more
   have htx_eq : tx = rstTx netR x.seg t stamp hold (tsval := tsval) :=
@@ -323,6 +323,10 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           simp only [List.mem_cons, List.mem_nil_iff, or_false] at he
           subst he; cases hs; exact hq.rst)
         (fun hs => by rw [hours2]; exact hs)
+        (.of_owed fun owed => by
+          rw [queue1] at owed
+          rw [queue2]
+          simpa using owed)
     case iw_count => exact TcpLayerTopRowIwCount.IwCount.of_not_est hest2
     case lt_credit => exact TcpLayerTopRowIwCount.LtCredit.of_not_est hest2
   have hreads2 : RowReads { row with now := eff, owes := ow } inc2 := by

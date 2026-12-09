@@ -182,7 +182,7 @@ structure StepCompleteReasmIcmp4Facts (cfg : HostConfig) (ch : Choices) (q : Sta
   answer : Answer4 cfg ch now q.paths full link act owe paths
   rerouted : Rerouted cfg paths q.owed owed'
   state_eq : q' = { q with paths := paths, owed := owed' ++ owe,
-                           pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg full link,
+                           pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now full link,
                            reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            held := if q.held = some k then none else q.held }
 

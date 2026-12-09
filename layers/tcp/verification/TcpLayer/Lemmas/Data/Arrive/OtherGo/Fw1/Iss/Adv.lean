@@ -439,7 +439,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
         rw [tailCong, n_mss]; exact le_trans n_cwnd hcong0.iw_cap)
       (fun hl => by
         show c'.congestion.cwnd.val ≤ c'.congestion.mss.val
-        rw [tailCong, n_mss]; exact le_trans n_cwnd (hlost0 (Or.inl hl)))
+        rw [tailCong, n_mss]; exact le_trans n_cwnd (hlost0 hl))
       (fun r hr => hrtt bts (ce0 && ecnOn c) q r hr) honce
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_gen (s' := s')
     (hloss := fun _ _ h => nomatch h)

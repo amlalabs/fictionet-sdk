@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Stream.HeldNotPrepared
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedDue after the emit -/
 
@@ -123,7 +124,8 @@ theorem changedDue_after_emit
           (TcpProtoSpec.receiveState inc.agreed (inc.proto.take idx)) rx = some q →
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
-        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true) :
+        le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
+    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -249,7 +251,9 @@ theorem changedDue_after_emit
       · exact hpost.owes_kept (Or.inl hao)
       · exact hpost.owes_kept (Or.inl hao)
       · exact hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hni))))))
-    exact hready_of_owes how (hDue.owed_conn_replies at_ row inc hact0 hne0)
+    rcases hDue.owed_conn_replies at_ row inc hact0 hne0 with rowReady | held
+    · exact Or.inl (hready_of_owes how rowReady)
+    · exact absurd held (TcpLayerTopStreamHeld.not_prepared ready gate)
   · -- `active_open_syn_due`
     have how : row'.owes = row.owes :=
       hpost.owes_kept (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hni'))))))

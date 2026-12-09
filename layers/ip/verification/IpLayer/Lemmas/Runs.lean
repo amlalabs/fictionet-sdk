@@ -98,7 +98,7 @@ theorem step_frame {q q' : Whole.State} {e : Whole.Ev}
     q'.reasm = q.reasm ∧ q'.held = q.held := by
   cases e <;> try exact absurd trivial hne
   all_goals
-    simp only [Whole.Step, Whole.State.owe] at hs
+    simp only [Whole.Step, Whole.State.owe, Whole.Aged] at hs
     aesop
 
 /-- A step keeps the link MTU unless it receives a link MTU notice. -/
@@ -113,6 +113,52 @@ theorem step_linkMtu_frame {q q' : Whole.State} {e : Whole.Ev}
     repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
+
+/-- A step keeps when the estimates were last aged, unless it is the `age` event, which
+ages them at its own time. -/
+theorem step_aged {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.Step cfg ch q e q') :
+    q'.aged = q.aged ∨ (Whole.whole cfg ch).time e = some q'.aged := by
+  cases e
+  case age t k4 k6 =>
+    right
+    simp only [Whole.Step, Whole.Aged] at step
+    obtain ⟨-, -, rfl⟩ := step
+    rfl
+  all_goals
+    left
+    simp only [Whole.Step, Whole.State.owe] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
+
+/-- A step whose event is untimed or at `t` leaves when the estimates were aged as it was, or
+at `t`. -/
+theorem step_aged_at {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
+    (step : Whole.Step cfg ch q e q')
+    (ht : (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    q'.aged = q.aged ∨ q'.aged = t := by
+  rcases step_aged step with h | h
+  · exact Or.inl h
+  · rcases ht with ht | ht <;> rw [ht] at h
+    · cases h
+    · exact Or.inr (Option.some.inj h).symm
+
+/-- Events each untimed or at `t` leave when the estimates were aged as it was, or at `t`. -/
+theorem runs_aged_at {q q' : Whole.State} {es : List Whole.Ev} {t : Nat}
+    (runs : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) es q')
+    (ht : ∀ e ∈ es, (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    q'.aged = q.aged ∨ q'.aged = t := by
+  revert ht
+  induction runs with
+  | nil h0 =>
+    intro _
+    exact Or.inl (by rw [h0])
+  | snoc _ hs ih =>
+    intro ht
+    have h1 := ih (fun e he => ht e (List.mem_append_left _ he))
+    have h2 := step_aged_at hs (ht _ (List.mem_append_right _ (List.mem_singleton_self _)))
+    omega
 
 theorem runs_linkMtu_frame {start last : Whole.State} {events : List Whole.Ev}
     (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last)

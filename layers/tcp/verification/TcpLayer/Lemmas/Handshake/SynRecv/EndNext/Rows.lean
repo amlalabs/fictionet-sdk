@@ -481,8 +481,8 @@ theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row r
       unsent_progress := ?_, pending_reset_tracked := ?_, pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i how
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
-    · exact H.owed_ready how
-    · exact hDue.owed_conn_replies i r0 inc0 hact0 how
+    · exact Or.inl (H.owed_ready how)
+    · exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 hact0 how) hclk_le
   · intro i r0 inc0 hact_i hss
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact0⟩
     · exact absurd hss H.not_syn_sent

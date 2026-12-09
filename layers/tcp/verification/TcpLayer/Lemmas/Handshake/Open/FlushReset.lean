@@ -460,7 +460,9 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             · exact hnb.timers_wake_eq at_ row hslot
             · exact hnb.timers_wake_eq j rj hsj }
     · refine
-        { owed_conn_replies := fun j rj c0 ha => hdue.owed_conn_replies j rj c0 (hact_cases j rj c0 ha).2
+        { owed_conn_replies := fun j rj c0 ha hne =>
+            owedHeld_mono (hdue.owed_conn_replies j rj c0 (hact_cases j rj c0 ha).2 hne)
+              (by rw [hfl_clk]; exact hclk_le)
           active_open_syn_due := fun j rj c0 ha hss hnx =>
             (hdue.active_open_syn_due j rj c0 (hact_cases j rj c0 ha).2 hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hfl_clk]; omega)⟩)
           fin_queued_ready := fun j rj c0 ha => hdue.fin_queued_ready j rj c0 (hact_cases j rj c0 ha).2

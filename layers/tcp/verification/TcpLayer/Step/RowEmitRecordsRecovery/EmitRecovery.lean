@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Conn.Constants
@@ -513,12 +514,11 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
       rw [TcpLayerTopInv.ourSyns_snoc_sent_keep _ _ hnosyn,
         TcpLayerTopTimersSendRfc.rxs_snoc_sent] at hs
       exact hs
-    have hcg : row'.incarnation.congestion = row.incarnation.congestion := C.hpost.congestion_eq
     obtain ⟨a1, b1⟩ := l1 hs0
     change row'.incarnation.congestion.cwnd.val ≤ row'.incarnation.congestion.mss.val ∧
       row'.incarnation.congestion.recovery ≠ .Timeout
-    rw [hcg]
-    exact ⟨a1, b1⟩
+    rw [C.hpost.mss_eq, C.hpost.recovery_eq]
+    exact ⟨C.hpost.cwnd_le.trans a1, b1⟩
 
 /-- **`RowRecovery` across the emit.** -/
 theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)

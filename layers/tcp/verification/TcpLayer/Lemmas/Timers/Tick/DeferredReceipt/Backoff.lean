@@ -797,7 +797,7 @@ theorem deferred_backoff_branch
             (hwf.keep_alive_owed.imp_right (fun h => ⟨h.1, h.2.2⟩))⟩
         rtt_min_floor := by simpa only [hwf.rtt_config] using hS.rtt_min_floor
         timers_wake_eq := hwf.timers_wake_eq
-        owed_conn_replies := fun _ _ _ => howed
+        owed_conn_replies := fun _ _ _ => Or.inl howed
         active_open_syn_due := fun _ _ _ _ => Or.inl howed
         ack_deadline_armed := fun inc0 idx rx ha hrx hneed hnoAck => by
           obtain rfl := hcur inc0 ha
@@ -917,6 +917,7 @@ theorem deferred_backoff_branch
             rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases same))
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
           hm hft hntw hiss huna
+          (fun st => (hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr st))
           (UScalar.eq_of_val_eq (by have hu := congrArg UScalar.val huna; omega))
           (fun h1 h2 => TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
             (by simpa [TcpLayerTopRowReads.syncedStates] using

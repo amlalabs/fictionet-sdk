@@ -431,7 +431,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         pending_report_pullable := ?_ }
     · intro i r' inc ha hne
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      exact hdue.owed_conn_replies i r inc ha0 hne
+      exact owedHeld_mono (hdue.owed_conn_replies i r inc ha0 hne) hcl
     · intro i r' inc ha hst hnx
       obtain ⟨r, x, rfl, -, ha0⟩ := activeRowInc_back laws config hrows hs ha
       exact (hdue.active_open_syn_due i r inc ha0 hst hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hcl _))⟩)

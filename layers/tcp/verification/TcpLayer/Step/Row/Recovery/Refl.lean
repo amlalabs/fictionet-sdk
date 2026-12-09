@@ -204,7 +204,9 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
           change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
           rw [log, append_reaction_of_snoc (fun tr => ourSyns (proj tr)) ourSyns_snoc_reaction _ _
             react]
-          exact hs),
+          exact hs)
+        (.of_silent agreed es log (fun e he => (react e he).elim (fun q => q.1)
+          (fun ⟨_, _, hy⟩ => by subst hy; exact Or.inl rfl))),
       (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [fin]; exact hp) rxt).append_nosent agreed es
         log (fun e he z n hs => by

@@ -598,7 +598,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have b3 := u64_le_far after.timers.ack
       have b4 := u64_le_far after.timers.idle
       omega
-    owed_conn_replies := fun _ => Or.inl hA_owes
+    owed_conn_replies := fun _ => Or.inl (Or.inl hA_owes)
     active_open_syn_due := fun h => by rw [hA_st] at h; cases h
     ack_deadline_armed := fun _ _ _ _ _ =>
       ⟨(by rw [hA_st]; intro h; cases h), (by rw [hA_st]; intro h; cases h),

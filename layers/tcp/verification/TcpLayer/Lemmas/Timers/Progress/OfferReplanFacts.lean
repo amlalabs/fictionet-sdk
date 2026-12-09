@@ -137,12 +137,18 @@ private theorem owe_with_rows_clock
     (ts_p : Bool) (ts_v ts_e : U32)
     (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
+  cases advises : TcpEffect.Tcp.replyAdvises rep
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at h
+    obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
   · cases rep with
     | None =>
+      obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
+    | Advise =>
       obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
     | Reset _ =>
       obtain ⟨_, _, h⟩ := bind_ok_inv h

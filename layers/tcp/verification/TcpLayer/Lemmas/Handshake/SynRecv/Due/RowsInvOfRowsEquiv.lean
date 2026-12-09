@@ -195,7 +195,8 @@ theorem dueInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
     intro i r inc; simp only [ActiveRowInc, hslot_iff]
   exact
-    { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
+    { owed_conn_replies := fun i r inc ha => by
+        rw [hclk]; exact hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
       active_open_syn_due := fun i r inc ha => by
         rw [hclk]; exact hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
       ack_deadline_armed := fun i r inc idx rx ha => by

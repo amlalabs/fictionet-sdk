@@ -448,7 +448,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       idle_deadlines_exact := ?_
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
-      owed_conn_replies := fun inc ha _ => rdOf inc ha
+      owed_conn_replies := fun inc ha _ => Or.inl (rdOf inc ha)
       active_open_syn_due := fun inc ha _ _ => Or.inl (rdOf inc ha)
       ack_deadline_armed := fun inc idx rx active received needed unanswered => by
         have hne := (h.ack_deadline_armed inc idx rx (hback inc active) received needed unanswered).2.2.1

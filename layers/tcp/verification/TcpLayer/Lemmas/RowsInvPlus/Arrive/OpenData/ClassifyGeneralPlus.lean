@@ -524,6 +524,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
               (openRxWithThrottle c t bts arv act false rs.queued none false)
               (Or.inl env.phase) env.time_wait hact_or hrs
               (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hinw hzw_f
+              (passiveSynRetry_of_synchronized a p _ env.phase)
             have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
                 oowPaceable := by
               dsimp only [oowPaceableOf, oowPaceable, openRxWithThrottle, openRx]

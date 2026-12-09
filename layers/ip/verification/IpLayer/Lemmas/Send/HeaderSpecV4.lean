@@ -113,7 +113,8 @@ theorem header_spec_v4
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 4#usize)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V4 da) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hdst_eq : rq.destination = .V4 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
   unfold HeaderSpecProp
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -161,21 +162,24 @@ theorem header_spec_v4
       cases hhl : rq.hop_limit with
       | none => left; exact ⟨rfl, by simp [ttl, hhl]⟩
       | some h => right; simp [ttl, hhl]
-    obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor⟩ := hinv.pmtu4
+    obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, -⟩ := hinv.pmtu4
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host entries pmtuView dst32
-    have hslotZero : (IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32).mtu = 0#u16 := by
-      unfold IpLayerPmtu.pathSlot4
-      rw [List.getD_eq_getElem?_getD]
-      cases h : (entries.val.take s.host.path_mtu_entries.1.val)[dst32.val % s.host.path_mtu_entries.1.val]? with
-      | none => rfl
-      | some e => exact pmtuView.empty hinv.noPmtu4 e (List.mem_of_getElem? h)
+    set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
+    have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
+      IpLayerPmtu.pathSlot4_floor entries _ dst32 (fun row hmem hne => (pmtuFloor row hmem hne).1)
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
       rw [most4Value, hpmax.payload4]
-      simp [IpLayerPmtu.holds4, hslotZero]
+      split <;> omega
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
-      rw [pmtuRead, IpLayerPmtu.ipv4CacheOf_limit, most4Value, hpmax.payload4]
-      simp only [IpLayerPmtu.holds4, hslotZero, ne_eq, not_true_eq_false, false_and, ↓reduceIte]
-      omega
+      rw [← IpLayerPmtu.limit_estimates4, pmtuRead, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N, IpLayerPmtu.ipv4CacheAt_limit, most4Value,
+        hpmax.payload4]
+      have hlo := (hostOf_mtu4_ge_576 hinv.cfgOk).1
+      by_cases holds : IpLayerPmtu.holds4 e4slot dst32 s.host.now s.host.config.path_mtu_expiry_ms.1
+      · have h68 := hslotFloor holds.1
+        simp only [← he4slot, holds, ↓reduceIte]
+        omega
+      · simp only [← he4slot, holds, ↓reduceIte]
+        omega
     have currentLimit (pay : List UInt8) :
         Whole.sendLimit4 (hostOf c e4 e6 g4 g6) q.paths q.pmtu4 (sendOf rq pay) = most4.val + 20 := by
       unfold Whole.sendLimit4
@@ -473,6 +477,8 @@ theorem header_spec_v4
                         case owedOk => exact howedOk_fin
                         case limitLeNow =>
                           simp only [s', hw4.limit]; have := hinv.limitLeNow; have := hw4.now_val; omega
+                        case agedLe =>
+                          simp only [s', q']; have := hinv.agedLe; have := hw4.now_val; omega
                         case nowBelowMax =>
                           simp only [s']; have := hinv.nowBelowMax; have := hw4.now_val; omega
                         case paths => exact hpaths_fin
@@ -484,7 +490,7 @@ theorem header_spec_v4
                               · exact hwb.atomic
                         case pmtu =>
                           simp only [Pmtu6Related, IpLayerPmtu.Pmtu6View, s', q', hw4.pmtu6,
-                            hw4.path_mtu_entries, hw4.has_pmtu6]
+                            hw4.path_mtu_entries, hw4.has_pmtu6, hw4.config]
                           exact hinv.pmtu.withPaths hcache_fin.2.2.1)
                 exact ⟨s', out', .send4 t 0 (sendOf rq (wire (out.val.drop 20))) (.sent (natBytes 4 nh.val) [dg]) [fr] .sent,
                   q', hw4.wrap_eq, hwb.length_eq, hwb.drop_eq, hstep, rfl, rfl, rfl, rfl, rfl, hw4.now_val, by simp [s', hw4.icmp], rfl, rfl, hinv'⟩

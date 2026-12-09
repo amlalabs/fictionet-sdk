@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -308,6 +309,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t (slotRecordId i row) false])
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
+    (hretry : shape.retrans.retry_since = row.retrans.retry_since)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -935,10 +937,18 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         { owed_conn_replies := fun j rj c0 ha hne => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hinc'_proto] at hne
-              rcases hdue.owed_conn_replies i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne with h1 | h2
-              · exact Or.inl (hpres.owes_mono h1)
-              · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
-            · exact hdue.owed_conn_replies j rj c0 ha0 hne
+              rcases hdue.owed_conn_replies i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne with
+                (h1 | h2) | held
+              · exact Or.inl (Or.inl (hpres.owes_mono h1))
+              · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact Or.inr (held.frame_reads (by rw [hf_clk]; exact hclk_le)
+                  (by rw [hinc'_proto]) hpres.state (congrArg (·.iss) hpres.send)
+                  (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
+                  (congrArg (·.max) hpres.send) (congrArg (·.first_syn_ack) hpres.send_cold)
+                  hpres.ack_owed hretry hpres.retrans_r2_syn hpres.retrans_count hpres.timer_retx
+                  (congrArg (·.rto) hpres.rtt) (fun held => hpres.ecn_hold.trans held))
+            · exact owedHeld_mono (hdue.owed_conn_replies j rj c0 ha0 hne)
+                (by rw [hf_clk]; exact hclk_le)
           active_open_syn_due := fun j rj c0 ha hss hnx => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · rw [hf_clk]

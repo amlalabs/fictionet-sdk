@@ -756,7 +756,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         have b3 := TcpLayerTopHandshakeSynSentEstProcRow.u64_le_far offered.timers.ack
         have b4 := TcpLayerTopHandshakeSynSentEstProcRow.u64_le_far offered.timers.idle
         omega
-    owed_conn_replies := fun _ => Or.inl hA_owes
+    owed_conn_replies := fun _ => Or.inl (Or.inl hA_owes)
     active_open_syn_due := fun h => absurd h hA_ne.2.2.1
     ack_deadline_armed := fun _ _ _ _ _ =>
       ⟨hA_ne.1, hA_ne.2.1, hA_ne.2.2.1, Or.inl ⟨aft.ack_owed, hA_owes⟩⟩

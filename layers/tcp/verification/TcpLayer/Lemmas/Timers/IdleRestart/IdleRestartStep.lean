@@ -276,8 +276,14 @@ theorem slotInv_after_idleRestart
       owed_conn_replies := fun inc0 ha hne => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         rw [hagr', hproto'] at hne
-        simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask] using
-          hold.owed_conn_replies inc ha_old hne
+        rcases hold.owed_conn_replies inc ha_old hne with ready | held
+        · exact Or.inl (by
+            simpa only [RowReadyOrDeferred, hframe.owes, hframe.cold_mask] using ready)
+        · exact Or.inr (held.frame (Nat.le_refl _) (by rw [hagr', hproto']) hframe.state
+            hframe.send (congrArg (·.first_syn_ack) hframe.send_cold) hframe.ack_owed
+            hframe.probe_answered hframe.retrans (congrArg (·.r2_ms) hframe.settings)
+            (congrArg (·.retransmit) hframe.timers) (congrArg (·.rto) hframe.rtt)
+            (fun held => (congrArg (·.timer_hold) hframe.ecn).trans held))
       active_open_syn_due := fun inc0 ha hss => by
         rw [hframe.state] at hss; exact (noSs hss).elim
       ack_deadline_armed := fun inc0 idx rx ha hget hneed hnoack => by

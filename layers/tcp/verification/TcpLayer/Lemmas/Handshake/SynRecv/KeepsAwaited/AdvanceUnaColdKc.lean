@@ -51,11 +51,8 @@ namespace TcpLayerTopHandshakeSynRecvKeepsAwaited
 
 `crossing_syn_ack_arrived` (`layers/tcp/src/arrive.rs`) is the only native
 step that marks a row `Crossing::Arrived` (RFC 9293 section 3.10.7.4, the first
-crossing SYN,ACK of a simultaneous open), and `restore_time_wait` the only one
-that puts back a saved incarnation's marker. `arrive_open_general_with` on a
-segment with neither SYN nor RST calls the first only for a SYN,ACK and the
-second only through `reset` on a SYN-RECEIVED row, which the text step never
-sees (the ACK check left SYN-RECEIVED before it).
+crossing SYN,ACK of a simultaneous open). `arrive_open_general_with` calls it
+only for a SYN,ACK, so a segment with neither SYN nor RST leaves the marker.
 
 * `Kc`: the marker and the state; the steps of the ACK check keep both
   (`*_kc`), but for `ack_of_syn` (SYN-RECEIVED to ESTABLISHED or FIN-WAIT-1)

@@ -550,7 +550,9 @@ theorem step_fresh_open_passive_plus
     { owed_conn_replies := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · intro hc; rw [hinc_proto] at hc; exact False.elim (hc rfl)
-        · exact hdue.owed_conn_replies j rj c0 ha0
+        · intro hne
+          exact owedHeld_mono (hdue.owed_conn_replies j rj c0 ha0 hne)
+            (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hr'_st] at hss; cases hss

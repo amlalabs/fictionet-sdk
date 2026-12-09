@@ -337,4 +337,12 @@ theorem initial_count_snoc_new_text {M : Type} (a : Agreed)
 
 #print axioms initial_count_snoc_new_text
 
+/-- The obligations of a send on a record that is not a hand-off recipient's also hold when
+the ISN formula is asked only of a record that is neither reopened nor handed off. -/
+theorem SentEndpointObl.handed {M : Type} {net : Network} {lcfg : LocalConfig}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {x : Tx} {m : SendMore}
+    {reopened : Bool} (h : SentEndpointObl net lcfg cfg a tr x m reopened) (handedOff : Bool) :
+    SentEndpointObl net lcfg cfg a tr x m (handedOff || reopened) :=
+  { h with isn_new := fun both => h.isn_new (Bool.or_eq_false_iff.mp both).2 }
+
 end TcpLayerTopTimersSendEndpoint

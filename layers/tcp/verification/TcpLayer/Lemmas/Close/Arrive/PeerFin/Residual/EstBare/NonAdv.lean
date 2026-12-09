@@ -232,7 +232,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat â
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
     (open_data_state6 hopen) (by rw [hcs_nm]; simp) hmatch0
-  have hstep := hleaf
+  have hstep := @hleaf
   -- the witnesses: no congestion record in the burst; after it the SACK entry's loss reaction
   -- when the ACK check enters recovery, the same-ACK quiet reaction otherwise (`pinReaction`)
   let rs := pinReaction c c2 c' ack sg c.now.val

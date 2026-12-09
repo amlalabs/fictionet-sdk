@@ -125,7 +125,12 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
     unfold QueueOk
     rw [hback x hx, hx]
     exact ⟨hq.1, hn⟩
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
+  cases advises : TcpEffect.Tcp.replyAdvises reply
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at h
+    rw [← ok_inj h]
+    exact hq
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨places, bk⟩, hm', h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   rw [hm] at hm'
@@ -140,6 +145,8 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
       rw [Slice.len_val] at this
       omega
     split at h
+    · rw [← ok_inj h]
+      exact keep _ rfl _ hq.2
     · rw [← ok_inj h]
       exact keep _ rfl _ hq.2
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
