@@ -50,6 +50,15 @@ theorem proj_snoc (tr : List (Entry Msg)) (t : Nat) :
     proj (tr ++ [.negativeAdvice t]) = proj tr :=
   TcpLayerTopDataRfcTick.proj_snoc_timerOrAdvice tr _ (isTimerOrAdvice t)
 
+/-- The advice entry leaves the RTO state as it was. -/
+theorem rtoAfter_snoc (p : RtoProfile) (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
+    rtoAfter p a (tr ++ [.negativeAdvice t]) = rtoAfter p a tr := by
+  unfold rtoAfter
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  unfold rtoStep; dsimp only
+  rw [proj_snoc]
+  simp
+
 /-- The host log of the call-log advice event. -/
 theorem toHostLog_advice (l : List (CallsEv Msg)) (nm : Nat)
     (pair : Lookup.Pair AddressesRoutes.Address) (t : Nat) :
@@ -208,11 +217,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
   case alive => simp
   case rto =>
     refine ⟨?_, fun y => ?_⟩
-    · unfold rtoAfter
-      rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      unfold rtoStep; dsimp only
-      rw [hproj]
-      simp
+    · exact rtoAfter_snoc _ _ _ t
     · conv_lhs => unfold lastSend
       rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       rfl
