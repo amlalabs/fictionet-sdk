@@ -759,6 +759,31 @@ fn ipv4_same_mtu_renews_only_after_half_the_expiry() {
 }
 
 #[test]
+fn ipv4_estimate_outlasts_its_last_too_big_by_five_minutes() {
+    // RFC 1191 3: no increase "less than 5 minutes after a Datagram Too Big
+    // message has been received for the given destination". The same report
+    // just before half the expiry is not renewed natively; the estimate still
+    // holds five minutes after it.
+    let learned_at = 100;
+    let expiry = fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
+    let report = fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu: 1330,
+        quoted: (1500, 20),
+    };
+    let mut ip = layer();
+    let original = ip.max_sizes4(0, (ME, YOU, 0)).1;
+    ip.path_too_big(learned_at, report);
+    let last = learned_at + expiry / 2 - 1;
+    ip.path_too_big(last, report);
+    let five_minutes = 300_000;
+    ip.host.path_mtu_clock(last + five_minutes - 1);
+    assert_eq!(ip.max_sizes4(last + five_minutes - 1, (ME, YOU, 0)).1, 1310);
+    ip.host.path_mtu_clock(learned_at + expiry);
+    assert_eq!(ip.max_sizes4(learned_at + expiry, (ME, YOU, 0)).1, original);
+}
+
+#[test]
 fn build_enforces_path_mtu_expiry_minima() {
     let limits = Limits::new(1500, 1504);
     let addrs4 = [Cidr4 {
