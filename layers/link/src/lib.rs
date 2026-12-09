@@ -324,6 +324,10 @@ pub struct Link<M: Memory> {
     /// `unblocked`: a frame due by then is still owed at the next time
     /// (its deadline moves to the next time), so it is not expired then.
     pub last_deferral: When,
+    /// The time of the "later" before `last_deferral`, at an earlier time:
+    /// after "later" at two times in a row, a frame is still owed at the
+    /// second.
+    pub prior_deferral: When,
 }
 
 struct NeighbourHint {
@@ -494,6 +498,7 @@ impl<M: Memory> Link<M> {
             arp_due: u64::MAX,
             deferred: When::Never,
             last_deferral: When::Never,
+            prior_deferral: When::Never,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
         link.owed_up.as_mut().fill(NOTHING_UP);
@@ -1390,10 +1395,19 @@ impl<M: Memory> Link<M> {
     /// `now`.
     #[inline]
     pub(crate) const fn deferred_before(&self, now: u64) -> bool {
-        match self.last_deferral {
-            When::At(at) => (at < now) && (now - at == 1),
-            When::Never => false,
+        if now == 0 {
+            return false;
         }
+        let before = now - 1;
+        let last = match self.last_deferral {
+            When::At(at) => at == before,
+            When::Never => false,
+        };
+        let prior = match self.prior_deferral {
+            When::At(at) => at == before,
+            When::Never => false,
+        };
+        last | prior
     }
 
     /// Whether the layer below deferred a frame at the link's time now.
@@ -2097,7 +2111,14 @@ impl<M: Memory> Layer for Link<M> {
     fn deferred(&mut self, now: u64) {
         self.advance(now);
         self.deferred = When::At(self.now);
-        self.last_deferral = When::At(self.now);
+        let again = match self.last_deferral {
+            When::At(at) => at == self.now,
+            When::Never => false,
+        };
+        if !again {
+            self.prior_deferral = self.last_deferral;
+            self.last_deferral = When::At(self.now);
+        }
     }
 
     /// The layer below may now take what it deferred.
