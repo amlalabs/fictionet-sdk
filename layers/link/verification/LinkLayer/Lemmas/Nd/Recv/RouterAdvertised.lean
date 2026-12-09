@@ -13,6 +13,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Effect.Nd.NoActions
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Lemmas.Nd.Recv.AdvertisedTime
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -1086,6 +1087,10 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               rw [hsf_f.keeps.owed_start]; exact inv1_rl.owed_start_lt
             case owedLenLe =>
               rw [hsf_f.keeps.owed_len]; exact inv1_rl.owed_len_le
+            case deferredNowFresh =>
+              exact deferredNowFresh_of_sublist inv1_rl.deferred_now_fresh hsf_f.keeps.now
+                hsf_f.keeps.last_deferral hsf_f.keeps.prior_deferral
+                (fun o ho => by rwa [hsf_f.keeps.owed, hsf_f.keeps.owed_start, hsf_f.keeps.owed_len] at ho)
             case owedArpRel =>
               rw [hsf_f.keeps.address, hsf_f.keeps.owed, hsf_f.keeps.owed_start, hsf_f.keeps.owed_len]
               exact inv1_rl.owed_arp_rel
