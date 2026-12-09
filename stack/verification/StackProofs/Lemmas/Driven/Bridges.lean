@@ -1,4 +1,8 @@
 import StackProofs.Lemmas.Driven.Holds
+import LinkLayer.Step.Driven.Pads
+import LinkLayer.Effect.Pull
+import IpLayer.Effect.ArriveNotice
+import IpLayer.Lemmas.Wire
 
 /-! # What the driven steps read of the link and IP besides `MeetsRfc`
 
@@ -9,10 +13,10 @@ facts (`Own`) read native fields no relation states. Each such fact is a
 hypothesis here, named; the release (`D-M`) discharges each for the link's
 and IP's relations. The native check of each is named with it.
 
-Calls outside `MeetsRfc`:
+Calls outside `MeetsRfc`, hypotheses here:
 * `AdvanceKeeps` (`Rel.lean`, bridge L1): `Link::advance`.
 * `TickKeeps`: IP's `Host::path_mtu_clock`, which `Stack::advance_clock`
-  calls.
+  calls (`IpLayerDriven.ip_tick_keeps` proves it for IP's relation).
 * `ExpireKeeps` (bridge I1, `IpLayerDriven.ip_expire_keeps` over IP's own
   relation): `Ip::expire` at a time not before IP's clock.
 * `PullKeepsPlan`: `prepare_link` pulls the link's notices between the
@@ -21,22 +25,29 @@ Calls outside `MeetsRfc`:
   `a_failed_neighbour_is_pulled_between_a_plan_and_its_emit` (7 plans
   with notices pulled before the emit, each writing the frame an emit
   right after `prepare` writes).
-* `PreparePadsNothing`: the link's `prepare` asks no padding
-  (`least <= len`; every `Header` the link's `prepare` answers has
-  `least: 0`, `layers/link/src/lib.rs:2024-2054`, `:1725`).
-* `PullsNotices`, `TakesNotices`: the link's `pull` hands up only notices
-  (an address report, link parameters, a neighbour unreachable), and IP
-  answers `Done` to each (`drain_link_up`'s `debug_assert!`; checked by
-  `notices_done` in both link-twin runs of `driven_step_tests.rs`).
 * `PullsEnd`: from a related link, `pull`s that hand notices up at one
   time come to an end (the link's `owed_up` queue is finite and a `pull`
   takes one notice from it).
 
-Native fields `Own` reads (`LinkOwn`, `IpOwn`): a link call at `now` keeps
-the link's medium, on the IP medium its device MTU and Neighbor
-Discovery's link MTU, and a clock at `now`; an IP call at `now` keeps
-IP's MTU and moves IP's clock to no later than `now`. Native:
-`own_tests.rs` checks `Own` after every call the facade makes. -/
+Facts of the native code, proved here for every relation:
+* `prepare_pads_nothing`: the link's `prepare` asks no padding (every
+  `Header` it answers has `least: 0`, `LinkDriven.prepare_least_zero`).
+* `pulls_notices`, `takes_notices`: the link's `pull` hands up only
+  notices (an address report, link parameters, a neighbour unreachable,
+  `LinkEffect.pull_up_notice`), and IP answers `Done` to each
+  (`IpEffect.arrive_notice_done`).
+* `ipMem_laws`: IP's arenas, as the stack holds them, are slices.
+
+What `Own` reads of the link and IP (`LinkOwn`, `IpOwn`), hypotheses here:
+each relation fixes it. A related link's clock is its log's latest time,
+and two related links have the same medium, and on the IP medium the same
+device MTU and Neighbor Discovery link MTU; a related IP's clock is its
+log's latest time, and two related IPs have the same MTU
+(`LinkDriven.link_driven_meets_rfc`, `IpLayerDriven.ip_driven_meets_rfc`
+give them for the layers' relations). So a call at `now` that keeps the
+relation, its events at the call's clock, keeps what `Own` reads
+(`LinkOwn.holds`, `IpOwn.holds`). Native: `own_tests.rs` checks `Own`
+after every call the facade makes. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -117,32 +128,62 @@ theorem own_of_keeps {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 variable {E₁ E₂ Q₁ A₁ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ : Type}
 
-/-- **Bridge: the link's calls keep what `Own` reads**, from a related
-link. -/
-structure LinkOwn (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop where
-  pull : ∀ {s l h} (now : U64) {p s'}, Rel₁ s l h → linkTakes.pull s now = ok (p, s') →
-    LinkKeeps s s' now
-  prepare : ∀ {s l h} (now : U64) {o s'}, Rel₁ s l h →
-    linkTakes.LayerInst.prepare s now = ok (o, s') → LinkKeeps s s' now
-  emit : ∀ {s l h} (now : U64) {out s' out'}, Rel₁ s l h →
-    linkTakes.LayerInst.emit s now out = ok (s', out') → LinkKeeps s s' now
-  want : ∀ {s l h} (now : U64) {rq s'}, Rel₁ s l h →
-    linkTakes.LayerInst.want s now rq = ok s' → LinkKeeps s s' now
-  wrap : ∀ {s l h} (now : U64) {rq out s' out'}, Rel₁ s l h →
-    linkTakes.LayerInst.wrap s now rq out = ok (s', out') → LinkKeeps s s' now
+/-- **Bridge: what `Own` reads of the link, its relation fixes.** A related
+link's clock is its log's latest time; two related links have the same
+medium, and on the IP medium the same device MTU and Neighbor Discovery
+link MTU. -/
+structure LinkOwn (r₁ : Rfc E₁ B₁ U₁ W₁ D₁)
+    (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop where
+  now : ∀ {s l h}, Rel₁ s l h → s.now.val = r₁.latest l
+  fixed : ∀ {s l h s' l' h'}, Rel₁ s l h → Rel₁ s' l' h' → s'.medium = s.medium ∧
+    (s.medium = .Ip → s'.device_mtu = s.device_mtu ∧ s'.nd.link_mtu = s.nd.link_mtu)
 
-/-- **Bridge: IP's calls keep what `Own` reads**, from a related IP. -/
-structure IpOwn (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop where
-  arrive : ∀ {s l h} (now : U64) {b a s'}, Rel₂ s l h → ipTakes.arrive s now b = ok (a, s') →
-    IpKeeps s s' now
-  prepare : ∀ {s l h} (now : U64) {o s'}, Rel₂ s l h →
-    ipTakes.LayerInst.prepare s now = ok (o, s') → IpKeeps s s' now
-  unsent : ∀ {s l h} (now : U64) {f s'}, Rel₂ s l h →
-    ipTakes.LayerInst.unsent s now f = ok s' → IpKeeps s s' now
-  emit : ∀ {s l h} (now : U64) {out s' out'}, Rel₂ s l h →
-    ipTakes.LayerInst.emit s now out = ok (s', out') → IpKeeps s s' now
-  expire : ∀ {s l h} (now : U64) {s'}, Rel₂ s l h →
-    fictionet_layer_ip.Ip.expire ipMem s now = ok s' → IpKeeps s s' now
+/-- **Bridge: what `Own` reads of IP, its relation fixes.** A related IP's
+clock is its log's latest time; two related IPs have the same MTU. -/
+structure IpOwn (r₂ : Rfc E₂ B₂ U₂ W₂ D₂)
+    (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop where
+  now : ∀ {s l h}, Rel₂ s l h → s.host.now.val = r₂.latest l
+  mtu : ∀ {s l h s' l' h'}, Rel₂ s l h → Rel₂ s' l' h' → s'.host.config.mtu = s.host.config.mtu
+
+/-- A log `l` stamped from `g` at `T` is no later than the clock `g` reads
+at `T`, which is `T`'s or `l`'s. -/
+theorem stamped_latest {E B U W D : Type} {r : Rfc E B U W D} {g l : List E} {T : U64}
+    (st : Stamped r g T l) :
+    r.latest l ≤ r.clock g T ∧ r.latest g ≤ r.latest l ∧ r.clock g T ≤ max (callTime T) (r.latest l) := by
+  obtain ⟨es, rfl, at', -⟩ := st
+  have hes := Machines.Calls.latest_le_at at'
+  rw [Machines.Calls.latest_append]
+  unfold Rfc.clock at hes ⊢
+  refine ⟨?_, Nat.le_max_left _ _, ?_⟩ <;> omega
+
+/-- **A call that keeps the link's relation keeps what `Own` reads of the
+link.** -/
+theorem LinkOwn.holds {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
+    {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop} (lo : LinkOwn r₁ Rel₁)
+    {g l es : List E₁} {T : U64} {s s' : LinkState} {h h' : List (LinkEv Q₁ A₁)}
+    (o : Holds Rel₁ r₁ g T s l h) (o' : Holds Rel₁ r₁ g T s' (l ++ es) h') : LinkKeeps s s' T := by
+  obtain ⟨med, mtus⟩ := lo.fixed o.1 o'.1
+  refine ⟨med, mtus, fun c => ?_⟩
+  have n := lo.now o.1
+  have n' := lo.now o'.1
+  obtain ⟨a₁, a₂, a₃⟩ := stamped_latest o.2
+  obtain ⟨b₁, b₂, b₃⟩ := stamped_latest o'.2
+  have grow : r₁.latest l ≤ r₁.latest (l ++ es) := by
+    rw [Machines.Calls.latest_append]
+    exact Nat.le_max_left _ _
+  omega
+
+/-- **A call that keeps IP's relation keeps what `Own` reads of IP.** -/
+theorem IpOwn.holds {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
+    {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop} (io : IpOwn r₂ Rel₂)
+    {g l l' : List E₂} {T : U64} {s s' : IpState} {h h' : List (IpEv Q₂ A₂)}
+    (o : Holds Rel₂ r₂ g T s l h) (o' : Holds Rel₂ r₂ g T s' l' h') : IpKeeps s s' T := by
+  refine ⟨io.mtu o.1 o'.1, ?_⟩
+  have n := io.now o.1
+  have n' := io.now o'.1
+  obtain ⟨a₁, a₂, a₃⟩ := stamped_latest o.2
+  obtain ⟨b₁, b₂, b₃⟩ := stamped_latest o'.2
+  omega
 
 /-! ## Calls outside `MeetsRfc` -/
 
@@ -185,6 +226,14 @@ def PreparePadsNothing (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A
   ∀ {s l h} (now : U64) {hd s'}, Rel₁ s l h →
     linkTakes.LayerInst.prepare s now = ok (some hd, s') → hd.least.val ≤ hd.len.val
 
+/-- **The link's `prepare` asks no padding**, from any state: every header
+it answers has `least = 0` (`LinkDriven.prepare_least_zero`). -/
+theorem prepare_pads_nothing {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop} :
+    PreparePadsNothing Rel₁ := by
+  intro s l h now hd s' _ e
+  rw [LinkDriven.prepare_least_zero linkMem s now e]
+  exact Nat.zero_le _
+
 /-- A notice of the link to IP: an address report, link parameters, a
 neighbour unreachable; not a packet. -/
 def IsNotice : fictionet_interface_packets.ToIp (Slice U8) → Prop
@@ -195,14 +244,42 @@ def IsNotice : fictionet_interface_packets.ToIp (Slice U8) → Prop
 def PullsNotices (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
   ∀ {s l h} (now : U64) {x s'}, Rel₁ s l h → linkTakes.pull s now = ok (.Up x, s') → IsNotice x
 
+/-- **The link's `pull` hands up only notices**, from any state
+(`LinkEffect.pull_up_notice`). -/
+theorem pulls_notices {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop} :
+    PullsNotices Rel₁ := by
+  intro s l h now x s' _ e
+  have n := LinkEffect.pull_up_notice linkMem s now e
+  cases x <;> exact n
+
 /-- **Bridge: IP answers `Done` to each notice of the link.** -/
 def TakesNotices (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop :=
   ∀ {s l h} (now : U64) {x a s'}, Rel₂ s l h → IsNotice x → ipTakes.arrive s now x = ok (a, s') →
     a = .Done
 
+/-- **IP answers `Done` to each notice of the link**, from any state
+(`IpEffect.arrive_notice_done`). -/
+theorem takes_notices {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop} :
+    TakesNotices Rel₂ := by
+  intro s l h now x a s' _ n e
+  exact IpEffect.arrive_notice_done ipMem s now (by cases x <;> exact n) e
+
 /-- **Bridge: the link's notices at one time come to an end.** -/
 def PullsEnd (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
   ∃ μ : U64 → LinkState → Nat, ∀ {s l h} (now : U64) {x s'}, Rel₁ s l h →
     linkTakes.pull s now = ok (.Up x, s') → μ now s' < μ now s
+
+/-- **IP's arenas, as the stack holds them, are slices.** -/
+theorem ipMem_laws : IpLayerWire.MemLaws ipMem where
+  law4 := Machines.Storage.sliceLawful_array _ _
+  law6 := Machines.Storage.sliceLawful_array _ _
+  lawR4 := Machines.Storage.sliceLawful_array _ _
+  lawR6 := Machines.Storage.sliceLawful_array _ _
+  lawSl := Machines.Storage.sliceLawful_array _ _
+  lawRe := Machines.Storage.sliceLawful_array _ _
+  lawM := Machines.Storage.sliceLawful_array _ _
+  lawB := Machines.Storage.sliceLawful_array _ _
+  lawP4 := Machines.Storage.sliceLawful_array _ _
+  lawP6 := Machines.Storage.sliceLawful_array _ _
 
 end StackDriven

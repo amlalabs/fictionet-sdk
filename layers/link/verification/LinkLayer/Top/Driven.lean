@@ -5,6 +5,7 @@ import LinkLayer.Step.Driven.Advance.DisabledV6
 import LinkLayer.Step.Driven.Broadcasts.Top
 import LinkLayer.Step.Driven.Broadcasts.BareIp
 import LinkLayer.Step.Driven.Broadcasts.DisabledV6
+import LinkLayer.Step.Driven.Own
 
 /-! # The link as the fused stack drives it
 
@@ -21,6 +22,10 @@ theorem needs them for the same relation:
 
 So the relation here is a family over the directed broadcasts the spec's
 configuration carries (`withBroadcasts`); `Link.new` starts it at none.
+A related link's clock is its log's latest time, its medium the one it was
+built for, and on the bare IP medium its device MTU and Neighbor
+Discovery's link MTU the device MTU it was built with: the native fields
+the fused stack's own facts read.
 `address4`, `request` and `report` are `Link::call` (`Step/Driven/Calls`),
 kept by any relation that meets the spec; the bare IP medium's facts
 (`Step/Driven/BareIp`) need no relation. -/
@@ -75,7 +80,10 @@ theorem link_driven_meets_rfc
             ((_root_.Link.Calls.rfc (withBroadcasts cfg bc)).clock l now)) ∧
       (∀ bc {s s' l h} (bs : Slice U32), Rel bc s l h → CallsOnly h →
         s.neighbours_used = 0#usize → Link.set_ipv4_broadcasts Mem s bs = ok s' →
-        Rel ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4) s' l h) := by
+        Rel ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4) s' l h) ∧
+      (∀ bc {s l h}, Rel bc s l h →
+        s.now.val = (_root_.Link.Calls.rfc (withBroadcasts cfg bc)).latest l ∧ s.medium = medium ∧
+          (medium = .Ip → s.device_mtu = deviceMtu ∧ s.nd.link_mtu = deviceMtu)) := by
   intro cfg
   cases medium with
   | Ip =>
@@ -84,7 +92,11 @@ theorem link_driven_meets_rfc
       fun bc => LinkLayerBareIp.bare_ip_meets_rfc _,
       fun bc _ _ _ now rel => advance_keeps_bare now rel,
       fun bc _ _ _ _ bs rel calls unused run =>
-        set_broadcasts_keeps_bare (c := withBroadcasts cfg bc) bs rel calls unused run⟩
+        set_broadcasts_keeps_bare (c := withBroadcasts cfg bc) bs rel calls unused run,
+      fun bc _ _ _ rel => by
+        obtain ⟨n, m, d, k⟩ := bare_ip_own rel
+        have dev : _ = deviceMtu := UScalar.eq_of_val_eq d
+        exact ⟨n, m, fun _ => ⟨dev, k.trans dev⟩⟩⟩
   | Ethernet =>
     have hrouters_eq : max 2
         (_root_.Link.Calls.linkRouterPlaces
@@ -129,13 +141,15 @@ theorem link_driven_meets_rfc
         fun bc _ _ _ _ bs rel calls unused run =>
           set_broadcasts_keeps_top (c := withBroadcasts (linkCfg address individual
             s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) bc)
-            bs rel calls unused run⟩
+            bs rel calls unused run,
+        fun bc _ _ _ rel => ⟨(top_own rel).1, (top_own rel).2, fun h => by cases h⟩⟩
     · refine ⟨fun bc => LinkLayerDisabledV6Eth.DisabledV6EthRel (withBroadcasts cfg bc),
         LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _
           hrouters_eq deviceMtu s₀ start (by omega),
         fun bc => LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (LinkLayerNdBridge.topDeps _),
         fun bc _ _ _ now rel => advance_keeps_disabled_v6 now rel,
         fun bc _ _ _ _ bs rel calls unused run =>
-          set_broadcasts_keeps_disabled_v6 (c := withBroadcasts cfg bc) bs rel calls unused run⟩
+          set_broadcasts_keeps_disabled_v6 (c := withBroadcasts cfg bc) bs rel calls unused run,
+        fun bc _ _ _ rel => ⟨(disabled_v6_own rel).1, (disabled_v6_own rel).2, fun h => by cases h⟩⟩
 
 end LinkDriven

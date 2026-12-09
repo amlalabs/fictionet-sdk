@@ -1,6 +1,7 @@
 import IpLayer.Step.Build
 import IpLayer.Step.V6.Reasm
 import IpLayer.Top.Rfc.IpMeetsRfcAux
+import IpLayer.Top.Rfc.BuildRel
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
@@ -91,24 +92,10 @@ theorem ip_meets_rfc
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hcfg_eq := hb.host_eq
-  have hinv0 := hb.inv
-  have hinv6_0 := hb.v6_inv
-  have hnow0 := hb.now_zero
-  have hicmp_pos := hb.icmp_pos
-  have hslots_pos := hb.slots_pos
   have hto_half := hb.timeout_half
-  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ?_, ?_⟩
-  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val), { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_, aged := by rw [hnow0]; rfl }⟩
-    · exact
-        { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val),
-            .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩
-          below := rfl
-          above := rfl
-          up := .nil
-          down := .nil }
-    · rw [hnow0]; rfl
-  · rw [← hcfg_eq]
-    exact ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half
+  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ip_built_rel hb, ?_⟩
+  rw [← hcfg_eq]
+  exact ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half
 
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems

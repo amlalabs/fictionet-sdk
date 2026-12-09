@@ -10,7 +10,8 @@ import StackProofs.Effect.Tx.EmitLink
 `emit` writes it (the plan asks no padding, so the buffer is the frame),
 after the pulls `prepare_link` made between the link's `prepare` and this
 `emit` (`PullKeepsPlan`). Exactly the octets written cross the stack's
-lower side. -/
+lower side. `linkEmit_returns`: on a buffer of the plan's length,
+`emit_link` returns. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -48,8 +49,7 @@ and exactly the octets written go down. -/
 theorem linkEmit_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn Rel₁) (io : IpOwn Rel₂) (keep : PullKeepsPlan r₁ Rel₁)
-    (pads : PreparePadsNothing Rel₁)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan r₁ Rel₁)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
     {st₁ st' : Stack} {plan : tx.LinkPlan} {out out' : Slice U8}
@@ -60,7 +60,7 @@ theorem linkEmit_keeps
   obtain ⟨h₁, h₂, hp, h₃, h₄, o₁, o₂, o₃, o₄, j, own⟩ := rel_holds (r₁ := r₁) (r₂ := r₂)
     (r₃ := r₃) (r₄ := r₄) hrel s.stack.last_now
   obtain ⟨l₁', l₂', h₁', h₂', q₁, q₂, j', lk, ik, last, -, emits⟩ :=
-    prepare_link_keeps hl hi lo io keep pads prep o₁ o₂ j
+    prepare_link_keeps hl hi lo io keep prep o₁ o₂ j
   obtain ⟨hd, elen, eframe, -, em⟩ := emits plan rfl
   have hn : plan.len.val = out.length := by rw [hlen, elen, eframe]
   have hguard : (decide (plan.len ≤ plan.frame_len) && decide (plan.frame_len ≤ out.len)) = true := by
@@ -94,7 +94,7 @@ theorem linkEmit_keeps
   have f₁ : self1.link = l := by rw [est]
   have f₂ : self1.ip = st₁.ip := by rw [est]
   have f₃ : self1.last_now = st₁.last_now := by rw [est]
-  have lk' := lo.emit s.stack.last_now q₁.1 e
+  have lk' := lo.holds q₁ q₁'
   refine ⟨H ++ [.down (.unit hd.requested s1.val)],
     within_of_holds (by rw [f₁]; exact q₁') (by rw [f₂]; exact q₂) o₃ o₄
       (j'.linkDown (.unit hd.requested s1.val)) ?_, ?_⟩
@@ -108,5 +108,47 @@ theorem linkEmit_keeps
   · refine ⟨by simp, hd.requested, ?_⟩
     rw [wrote]
     simp
+
+/-- **`emit_link` returns** on the plan `prepare_link` gave from a related
+state and a buffer of the plan's length: the plan's guard holds, the link's
+`emit` writes the frame (`Emits`), and the plan asks no zero tail. -/
+theorem linkEmit_returns
+    (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
+    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan r₁ Rel₁)
+    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+    {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
+    {st₁ : Stack} {plan : tx.LinkPlan}
+    (prep : tx.Stack.prepare_link s.stack = ok (some plan, st₁)) (out : Slice U8)
+    (hlen : out.length = plan.frame_len.val) :
+    ∃ r, tx.Stack.emit_link st₁ plan out = ok r := by
+  obtain ⟨h₁, h₂, hp, h₃, h₄, rel₁, rel₂, -, -, j, -⟩ := hrel
+  have o₁ : Holds Rel₁ r₁ (bottoms g) s.stack.last_now s.stack.link (bottoms g) h₁ := Holds.start rel₁
+  have o₂ : Holds Rel₂ r₂ (middles g) s.stack.last_now s.stack.ip (middles g) h₂ := Holds.start rel₂
+  obtain ⟨l₁', l₂', h₁', h₂', -, -, -, -, -, last, -, emits⟩ :=
+    prepare_link_keeps hl hi lo io keep prep o₁ o₂ j
+  obtain ⟨hd, elen, eframe, -, em⟩ := emits plan rfl
+  have hn : plan.len.val = out.length := by rw [hlen, elen, eframe]
+  have hguard : (decide (plan.len ≤ plan.frame_len) && decide (plan.frame_len ≤ out.len)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rw [elen, eframe]
+    · scalar_tac
+  have nlt : ¬ plan.len < plan.frame_len := by
+    intro hlt
+    have : plan.len.val < plan.frame_len.val := hlt
+    rw [elen, eframe] at this
+    omega
+  rw [StackEffect.Tx.emit_link_eq]
+  dsimp only
+  simp only [hguard, ↓reduceIte]
+  obtain ⟨backs, hidx⟩ := index_mut_upto_all_ok hn
+  refine bind_ex hidx ?_
+  obtain ⟨s'', o'', -, e, -, -⟩ := em out (by rw [← hn, elen])
+  rw [← last] at e
+  refine bind_ex e ?_
+  simp only [nlt, ↓reduceIte, Std.bind_ok]
+  obtain ⟨self1, hsync⟩ := sync_link_due_returns { st₁ with link := s'' }
+  exact bind_ex hsync ⟨_, rfl⟩
 
 end StackDriven
