@@ -1159,8 +1159,8 @@ private theorem sent_next_rtt_config {B E : Type}
       cases resend_run with
       | no_resend _ => rfl
       | waits _ _ _ => rfl
-      | resent_text _ _ hr => exact hres hr
-      | resent_empty _ _ _ hr => exact hres hr
+      | resent_text _ _ hr => exact (hres hr).trans rfl
+      | resent_empty _ _ _ hr => exact (hres hr).trans rfl
     have h2 : self2.next_rtt_config = c.next_rtt_config := by
       cases idle_run with
       | on _ hi =>
@@ -1172,7 +1172,7 @@ private theorem sent_next_rtt_config {B E : Type}
       cases end_run with
       | plain _ _ => exact h2
       | syn_only _ _ _ _ _ => exact h2
-      | with_fin _ _ _ hf _ _ =>
+      | with_fin _ _ _ _ _ hf _ _ =>
         rw [TcpLayerTopTimersEmitSent.after_fin_sent_spec] at hf
         obtain rfl := ok_inj hf
         exact h2
@@ -1458,16 +1458,16 @@ theorem sent_post_spec {B E : Type}
         intro b; cases b <;> rfl
       cases hend_run with
       | plain hsf0 he =>
-        have hv := add_ok b.plan.seq b.plan.text end1 he
+        have hv := add_ok b.plan.seq b.plan.text _ he
         have hs0 : ((syn_fin &&& arrive.SYN) != 0#u8) = false := by
           rw [show syn_fin = 0#u8 from hsf0]; rewrite [arrive.SYN_eq]; decide
         have hf0 : ((syn_fin &&& arrive.FIN) != 0#u8) = false := by
           rw [show syn_fin = 0#u8 from hsf0]; rewrite [arrive.FIN_eq]; decide
-        change end1.val = b.plan.seq.val + b.plan.text.val +
+        change _ = b.plan.seq.val + b.plan.text.val +
           (if ((syn_fin &&& arrive.SYN) != 0#u8) = true then 1 else 0) +
           (if ((syn_fin &&& arrive.FIN) != 0#u8) = true then 1 else 0)
         rw [hs0, hf0, hv]; simp
-      | syn_only _ _ he1 he2 he3 | with_fin _ _ he1 _ he2 he3 =>
+      | syn_only _ _ he1 he2 he3 | with_fin _ _ he1 _ _ _ he2 he3 =>
         have hv1 := add_ok b.plan.seq b.plan.text _ he1
         have hv2 := add_ok _ _ _ he2
         have hv3 := add_ok _ _ end1 he3
@@ -1544,7 +1544,7 @@ theorem sent_post_spec {B E : Type}
           by rw [hs2_snd], by rw [hs2_snd], by rw [hs2_snd], hs2_rcv, hs2_ag, hs2_cg, hs2_cc,
           hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, True.intro, True.intro, True.intro, True.intro,
           hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set, hs2_ow, hs2_rst, hs2_sb, hs2_rb⟩
-      | @with_fin i3 _ _ _ _ hfn hi3 hs4 _ _ =>
+      | @with_fin i3 _ _ _ _ _ _ hfn hi3 _ _ hs4 _ _ =>
         have hfin : ((syn_fin &&& arrive.FIN) != 0#u8) = true := by
           cases hb : ((syn_fin &&& arrive.FIN) != 0#u8)
           · unfold TcpEffect.sentHasFin TcpEffect.sentSynFin at hfn
@@ -1629,7 +1629,7 @@ theorem sent_post_spec {B E : Type}
     -- Step 5: next1, max1, ACK/offered/offer_window
     let next1 : U64 := TcpEffect.sentNextSeq self4 b.plan end1
     let max1 : U64 := TcpEffect.sentMaxSeq self4 end1
-    have hs5_f := sent_ack_step lwB c self4 self5 b end1 idle tc0 ready.built_ok hcms4
+    have hs5_f := sent_ack_step lwB c self4 self5 b end1 f1 idle tc0 ready.built_ok hcms4
       (hs4_rcv.trans hs3_rcv) (hs4_ag.trans hs3_ag) (hs4_ao.trans hs3_ao) (hs4_las.trans hs3_las)
       (hs4_tm.trans hs3_tm) hwf_rb hrx_sh hedge_room hedge_1g hedge_sh hnxt_le hedge_lt hack_run
     obtain ⟨hcms5, hs5_st, hs5_reop, hs5_fin, hs5_iss, hs5_una, hs5_nxt, hs5_max, hs5_win,
