@@ -299,4 +299,174 @@ theorem udp_eth_emit_keeps
       hd₁.requested, ?_⟩
     simp [wv]
 
+/-- **`udpEthEmit` returns**: the emit on the prepare's plan and a buffer of
+the plan's frame length returns, on Ethernet (`r₃` is any spec of the TCP
+part; the emit does not read it). -/
+theorem udp_eth_emit_returns
+    (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
+    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
+    (r₃ : Rfc E₃ B₃ U₃ W₃ D₃) (hf : IpHeaderFacts Rel₂) (l2 : BridgeL2)
+    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (hmed : s.stack.link.medium = .Ethernet)
+    {st₁ : Stack} {udp₁ : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan}
+    {out : Slice U8}
+    (hp : tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁))
+    (hlen : out.length = plan.frame_len.val)
+    : ∃ r, tx.Stack.emit_udp_eth umem st₁ udp₁ plan out = ok r := by
+  obtain ⟨hg, -⟩ := Grown.start (r₁ := r₁) (r₂ := r₂) (r₃ := r₃) (r₄ := r₄) s.stack.last_now hr
+  obtain ⟨l₁, l₂, l₃, L₄, h₁, h₂, hpl, h₃, h₄, hd, ipHd, mac, i₁, i₂, i₃, i₄, j, t₁, t₂, t₃, t₄,
+    emitC, szd, ha, hs, eip, enow, edue, vhdr, vtot, vfl, emac, eipr, elr⟩ :=
+    udp_eth_prepare_emit m₂ m₄ hg hp
+  have h14 : fictionet_layer_link.HEADER.val = 14 := by unfold fictionet_layer_link.HEADER; rfl
+  have h60 : fictionet_layer_link.MIN_FRAME.val = 60 := by unfold fictionet_layer_link.MIN_FRAME; rfl
+  have outLen : out.val.length = plan.frame_len.val := hlen
+  -- the emit's guard holds
+  rw [StackEffect.Tx.emit_udp_eth_eq]
+  have c1 : fictionet_layer_link.HEADER ≤ plan.hdr_len := by
+    show fictionet_layer_link.HEADER.val ≤ plan.hdr_len.val
+    omega
+  have c2 : plan.hdr_len ≤ plan.total := by show plan.hdr_len.val ≤ plan.total.val; omega
+  have c3 : plan.total ≤ plan.frame_len := by show plan.total.val ≤ plan.frame_len.val; omega
+  have c4 : plan.frame_len ≤ Slice.len out := by
+    show plan.frame_len.val ≤ (Slice.len out).val
+    simp only [Slice.len_val]
+    omega
+  simp only [c1, c2, c3, c4, decide_true, Bool.and_self, ↓reduceIte]
+  -- UDP's octets into `out[hdr..total]`
+  obtain ⟨body, back₁, idx₁, bodyVal, backVal₁⟩ :=
+    range_write out plan.hdr_len plan.total c2 (by omega)
+  have bodyLen : body.length = hd.len.val := by
+    change body.val.length = _
+    rw [bodyVal]
+    simp only [List.length_take, List.length_drop]
+    omega
+  obtain ⟨u₂, bOut, es', hem, bOutLen, i₄₂, at'', on''⟩ := emitC body bodyLen
+  have hem' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      umem udp₁ s.stack.last_now body = ok (u₂, bOut) := hem
+  rw [enow, idx₁, bind_ok]
+  simp only [Aeneas.Std.uncurry, hem', bind_ok]
+  have bOutLen' : bOut.val.length = hd.len.val := bOutLen
+  set P := out.val.take plan.hdr_len.val with hP
+  set D := out.val.drop plan.total.val with hD
+  have PLen : P.length = plan.hdr_len.val := by rw [hP, List.length_take]; omega
+  have out1Val : (back₁ bOut).val = P ++ (bOut.val ++ D) := by
+    rw [backVal₁ bOut (by rw [bOutLen]; omega), List.append_assoc]
+  have out1Len : (back₁ bOut).length = plan.frame_len.val := by
+    change (back₁ bOut).val.length = _
+    rw [out1Val, List.length_append, List.length_append, PLen, bOutLen', hD, List.length_drop]
+    omega
+  -- IP's header into `out[14..total]`
+  obtain ⟨ipIn, back₂, idx₂, ipInVal, backVal₂⟩ :=
+    range_write (back₁ bOut) fictionet_layer_link.HEADER plan.total (by omega) (by omega)
+  have ipInEq : ipIn.val = P.drop 14 ++ bOut.val := by
+    rw [ipInVal, out1Val, h14, List.drop_append_of_le_length (by omega), ← List.append_assoc]
+    exact List.take_left' (by rw [List.length_append, List.length_drop, PLen, bOutLen']; omega)
+  have ipInLen : ipIn.length = plan.total.val - 14 := by
+    change ipIn.val.length = _
+    rw [ipInEq, List.length_append, List.length_drop, PLen, bOutLen']
+    omega
+  have ipInDrop : ipIn.val.drop ipHd.len.val = bOut.val := by
+    rw [ipInEq]
+    exact List.drop_left' (by rw [List.length_drop, PLen]; omega)
+  obtain ⟨o₂, ho₂, nowC, -, -⟩ := m₂.header hd.requested i₂
+  rw [ha] at ho₂
+  have eo₂ : fictionet_core.layer.Sending.Now ipHd = o₂ := Result.ok_injective ho₂
+  subst eo₂
+  obtain ⟨wlen, -, wrapC, -⟩ := nowC ipHd rfl
+  obtain ⟨fam, bytesLe, leastLe⟩ := hf _ _ _ _ _ i₂ ha
+  have szi : sz₂ hd.requested (ipIn.length - ipHd.len.val) := by
+    have : ipIn.length - ipHd.len.val = hd.len.val := by omega
+    rw [this]
+    exact szd
+  obtain ⟨ip', ipOut, es₂, hw, ipOutLen, ipOutDrop, szl, i₂', at₂, on₂⟩ :=
+    wrapC s.stack.last_now ipIn (by omega) szi
+  have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      s.stack.ip s.stack.last_now hd.requested ipIn = ok (ip', ipOut) := hw
+  rw [idx₂, bind_ok]
+  simp only [Aeneas.Std.uncurry, eip, eipr, hw', bind_ok]
+  have ipOutLen' : ipOut.val.length = plan.total.val - 14 := by
+    change ipOut.length = _
+    rw [ipOutLen, ipInLen]
+  have out2Val : (back₂ ipOut).val = P.take 14 ++ (ipOut.val ++ D) := by
+    rw [backVal₂ ipOut (by rw [ipOutLen, ipInLen, h14]), out1Val, h14, List.append_assoc]
+    congr 1
+    · exact List.take_append_of_le_length (by omega)
+    · congr 1
+      rw [← List.append_assoc]
+      exact List.drop_left' (by rw [List.length_append, PLen, bOutLen']; omega)
+  have out2Len : (back₂ ipOut).length = plan.frame_len.val := by
+    change (back₂ ipOut).val.length = _
+    rw [out2Val, List.length_append, List.length_append, List.length_take, ipOutLen', hD,
+      List.length_drop]
+    omega
+  -- the link's Ethernet header over `out[..total]`
+  obtain ⟨pre, back₃, idx₃, preVal, backVal₃⟩ := prefix_write (back₂ ipOut) plan.total (by omega)
+  have preEq : pre.val = P.take 14 ++ ipOut.val := by
+    rw [preVal, out2Val, ← List.append_assoc]
+    exact List.take_left' (by rw [List.length_append, List.length_take, ipOutLen']; omega)
+  have preLen : pre.length = plan.total.val := by
+    change pre.val.length = _
+    rw [preEq, List.length_append, List.length_take, ipOutLen']
+    omega
+  have preDrop : pre.val.drop 14 = ipOut.val := by
+    rw [preEq]
+    exact List.drop_left' (by rw [List.length_take]; omega)
+  obtain ⟨hd₁, hh₁, shape, weq⟩ := l2.now _ _ _ _ hs
+  obtain ⟨hlen₁, hleast₁⟩ := shape hmed
+  obtain ⟨o₁, ho₁, nowL, -, -⟩ := m₁.header ipHd.requested i₁
+  rw [hh₁] at ho₁
+  have eo₁ : fictionet_core.layer.Sending.Now hd₁ = o₁ := Result.ok_injective ho₁
+  subst eo₁
+  obtain ⟨-, -, wrapL, -⟩ := nowL hd₁ rfl
+  have padIp : pad ipHd.least.val ipOut.val = ipOut.val := pad_of_le (by omega)
+  have szk : sz₁ ipHd.requested (pre.length - hd₁.len.val) := by
+    have e : pre.length - hd₁.len.val = (pad ipHd.least.val ipOut.val).length := by
+      rw [padIp, hlen₁, h14, preLen, ipOutLen']
+    rw [e]
+    exact szl
+  obtain ⟨link₂, lOut, es₁, hwl, lOutLen, -, -, i₁', at₁, on₁⟩ :=
+    wrapL s.stack.last_now pre (by rw [hlen₁, h14, preLen]; omega) szk
+  have hwr : fictionet_layer_link.Link.wrap_resolved LKM st₁.link s.stack.last_now ipHd.requested mac pre =
+      ok (link₂, lOut) := by rw [← weq]; exact hwl
+  rw [idx₃, bind_ok]
+  simp only [Aeneas.Std.uncurry, elr, emac, hwr, bind_ok]
+  have lOutLen' : lOut.val.length = plan.total.val := by change lOut.length = _; rw [lOutLen, preLen]
+  have out3Len : (back₃ lOut).length = plan.frame_len.val := by
+    change (back₃ lOut).val.length = _
+    rw [backVal₃ lOut (by rw [lOutLen, preLen]), List.length_append, lOutLen', List.length_drop]
+    change plan.total.val + ((back₂ ipOut).length - plan.total.val) = _
+    rw [out2Len]
+    omega
+  have pad : ∀ (X : Stack) (Y : fictionet_layer_udp.Udp UX UM UP UR UAD),
+      ∃ r, (if plan.total < plan.frame_len then (do
+        let (s6, index_mut_back3) ← core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeUsizeSlice U8) (back₃ lOut)
+          { start := plan.total, «end» := plan.frame_len }
+        let s7 ← core.slice.Slice.fill core.clone.CloneU8 s6 0#u8
+        ok (X, Y, index_mut_back3 s7))
+      else ok (X, Y, back₃ lOut)) = ok r := by
+    intro X Y
+    by_cases short : plan.total < plan.frame_len
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true short)]
+      obtain ⟨tail, back₄, idx₄, -, -⟩ := range_write (back₃ lOut) plan.total plan.frame_len c3 (by omega)
+      obtain ⟨zeros, filled, -⟩ := StackDifftest.ok_of_spec
+        (core.slice.Slice.fill.spec core.clone.CloneU8 tail 0#u8 (by simp [liftFun1]))
+      rw [idx₄, bind_ok]
+      simp only [Aeneas.Std.uncurry, filled, bind_ok]
+      exact ⟨_, rfl⟩
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false short)]
+      exact ⟨_, rfl⟩
+  cases hnh : ipHd.requested.next_hop with
+  | V4 a =>
+    simp only [hnh, bind_ok, Aeneas.Std.uncurry, Bool.false_eq_true, ↓reduceIte]
+    exact pad _ _
+  | V6 a =>
+    simp only [hnh, bind_ok, Aeneas.Std.uncurry, ↓reduceIte]
+    obtain ⟨st₃, hsy', -⟩ := sync_keeps
+      { st₁ with last_now := s.stack.last_now, link := link₂, ip := ip' }
+    rw [hsy', bind_ok]
+    exact pad _ _
+
 end StackDriven
