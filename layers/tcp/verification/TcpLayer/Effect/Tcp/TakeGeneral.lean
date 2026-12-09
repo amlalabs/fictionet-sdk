@@ -60,7 +60,7 @@ inductive ResetFields (row : conn.Conn Bf Rn) : U8 → Option U8 → U32 → Pro
 /-- The host's advice flag raised when the arrived row owes negative advice
 (`tick_row_for_take` and the arrival both hand the row's flag to the host). -/
 def adviseHost (row : conn.Conn Bf Rn) (h : Tcp M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow :=
-  if row.incarnation.retrans.negative_advice_owed then { h with advice_owed := true } else h
+  { h with advice_owed := row.incarnation.retrans.negative_advice_owed || h.advice_owed }
 
 /-- Closing the matched TIME-WAIT row on hand-off (`end_time_wait`), or writing
 it back unchanged when no hand-off happens (or the slot is empty). -/
@@ -276,18 +276,19 @@ private theorem tcp_reports_owed_eta (h : Tcp M Bf Rn Rw Ow) (r : Rw) :
       { h with rows := r } := by
   cases h; rfl
 
-private theorem tcp_advice_owed_eta (h : Tcp M Bf Rn Rw Ow) (r : Rw) (rep : Bool) :
-    ({ h with rows := r, reports_owed := rep, advice_owed := h.advice_owed } : Tcp M Bf Rn Rw Ow) =
-      { h with rows := r, reports_owed := rep } := by
-  cases h; rfl
+private theorem bind_ite_ok {α β : Type} (c : Prop) [Decidable c] (a b : α) (f : α → Result β) :
+    (do let x ← (if c then ok a else ok b); f x) = f (if c then a else b) := by
+  split <;> rfl
+
+private theorem ite_true_or (c b : Bool) : (if c = true then true else b) = (c || b) := by
+  cases c <;> rfl
 
 set_option hygiene false in
 /-- The end of the row arrival: the report flag raised, then the reply owed. -/
 local macro "owe_mpr" curRow:ident : tactic => `(tactic| (
-    cases advised : (conn.Conn.incarnation $curRow).retrans.negative_advice_owed <;>
     cases pending : (conn.Conn.reports $curRow).pending <;>
-      (try simp only [adviseHost, advised, pending, Bool.false_eq_true, ↓reduceIte, bind_ok,
-        tcp_advice_owed_eta] at owe ⊢) <;>
+      (try simp only [adviseHost, pending, Bool.false_eq_true, ↓reduceIte, bind_ok, bind_ite_ok,
+        ite_true_or] at owe ⊢) <;>
       cases owe with
       | none noReply =>
         subst noReply
@@ -478,24 +479,28 @@ local macro "hand_off_mp" targetSlot:ident : tactic => `(tactic| (
     have handRes : ∃ (h1 : Tcp M Bf Rn Rw Ow),
         t = h1.rows ∧ b4 = h1.reports_owed ∧ h1.key = s2.key ∧ HandOff mem s2 $targetSlot handed h1 prevMax ∧
           (∀ r rep, ({ s2 with rows := r, reports_owed := rep } : Tcp M Bf Rn Rw Ow) =
-            { h1 with rows := r, reports_owed := rep }) := by
+            { h1 with rows := r, reports_owed := rep }) ∧
+          (∀ r rep adv, ({ s2 with rows := r, reports_owed := rep, advice_owed := adv } :
+            Tcp M Bf Rn Rw Ow) = { h1 with rows := r, reports_owed := rep, advice_owed := adv }) ∧
+          s2.advice_owed = h1.advice_owed := by
       cases handed with
       | none =>
         obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-        exact ⟨s2, rfl, rfl, rfl, .none rfl, fun _ _ => rfl⟩
+        exact ⟨s2, rfl, rfl, rfl, .none rfl, fun _ _ => rfl, fun _ _ _ => rfl, rfl⟩
       | some listener =>
         obtain ⟨⟨o3, back0⟩, slotH, handInner⟩ := Library.bind_ok_inv handInner
         try simp only [uncurry_apply_pair] at handInner
         cases o3 with
         | none =>
           obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
-          exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl⟩
+          exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl,
+            fun _ _ _ => rfl, rfl⟩
         | some twRow =>
           obtain ⟨twRow1, ended, handInner⟩ := Library.bind_ok_inv handInner
           obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
           exact ⟨{ s2 with rows := back0 (some twRow1), reports_owed := true }, rfl, rfl, rfl,
-            .live rfl slotH ended, fun _ _ => rfl⟩
-    obtain ⟨h1, rfl, rfl, h1_key, handProof, h1_upd⟩ := handRes))
+            .live rfl slotH ended, fun _ _ => rfl, fun _ _ _ => rfl, rfl⟩
+    obtain ⟨h1, rfl, rfl, h1_key, handProof, h1_upd, h1_upd3, h1_adv⟩ := handRes))
 
 set_option hygiene false in
 /-- A run's `FinishHandoff` step read back into `FinishHandoff`. -/
@@ -507,26 +512,25 @@ set_option hygiene false in
 local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
     have rflAt1 : at1 = handoffSlot handed $targetSlot := hat1_eq
     subst rflAt1
-    cases advised' : row2.incarnation.retrans.negative_advice_owed <;>
     cases pending : row2.reports.pending <;>
-      (try simp only [advised', pending, Bool.false_eq_true, ↓reduceIte, bind_ok, h1_upd,
-        tcp_advice_owed_eta, tcp_reports_owed_eta] at h) <;>
+      (try simp only [pending, Bool.false_eq_true, ↓reduceIte, bind_ok, bind_ite_ok, ite_true_or,
+        h1_upd3, h1_adv] at h) <;>
       cases r1 with
       | None =>
-        try simp only [bind_ok, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
+        try simp only [bind_ok, ↓reduceIte] at h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
         exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
           handProof (.live slot arrived finishProof fields (by
-            simp only [adviseHost, advised', pending, Bool.false_eq_true, ↓reduceIte]
+            simp only [adviseHost, pending, Bool.false_eq_true, ↓reduceIte]
             exact .none rfl))
       | _ =>
-        try simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
+        try simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
         obtain ⟨owed', oweRun, h⟩ := Library.bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
         exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
           handProof (.live slot arrived finishProof fields (by
-            simp only [adviseHost, advised', pending, Bool.false_eq_true, ↓reduceIte]
+            simp only [adviseHost, pending, Bool.false_eq_true, ↓reduceIte]
             exact .reset (fun e => by cases e) readEnds (by simpa [stampEcr] using oweRun)))))
 
 set_option hygiene false in
@@ -541,7 +545,8 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
     | none =>
       try simp only [] at inner
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple7 inner
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, h1_upd, tcp_advice_owed_eta] at h
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, bind_ite_ok, ite_true_or, Bool.false_or,
+        h1_upd3] at h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       have := hat1_eq; subst this
       exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
@@ -777,10 +782,9 @@ def written (s2 : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw) (r
 set_option hygiene false in
 /-- The row arrival's tail in `take_general_row_eq`: the report flag, then the reply owed. -/
 local macro "row_eq_owe" : tactic => `(tactic| (
-    cases advised : row'.incarnation.retrans.negative_advice_owed <;>
     cases pending : row'.reports.pending <;> cases repOwed : s2.reports_owed <;> cases reply <;>
-      simp only [written, adviseHost, advised, pending, repOwed, stampEcr, bind_ok, Bool.false_eq_true,
-        ↓reduceIte, Option.isSome_none, Option.isSome_some] <;>
+      simp only [written, adviseHost, pending, repOwed, stampEcr, bind_ok, bind_ite_ok, ite_true_or,
+        Bool.false_eq_true, ↓reduceIte, Option.isSome_none, Option.isSome_some] <;>
       rfl))
 
 set_option hygiene false in
