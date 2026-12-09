@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{CookieKey, Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -56,12 +56,12 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8) -> Interface {
-    let mut iface = Interface::new(
-        super::config_of(HardwareAddress::Ip, 0x5eed + u64::from(last)),
-        device,
-        Instant::from_millis(0),
-    );
+fn iface(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> Interface {
+    let mut config = super::config_of(HardwareAddress::Ip, 0x5eed + u64::from(last));
+    if let Some(key) = cookie_key {
+        config = config.with_cookie_key(key);
+    }
+    let mut iface = Interface::new(config, device, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
             .unwrap()
@@ -92,6 +92,11 @@ fn tcp_socket() -> tcp::Socket<'static> {
 
 impl World {
     fn new() -> Self {
+        Self::with_server_cookie_key(None)
+    }
+
+    /// The server interface `b` built with `key` (`Config::with_cookie_key`).
+    fn with_server_cookie_key(key: Option<CookieKey>) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let mut da = Pipe {
@@ -99,8 +104,8 @@ impl World {
             tx: y.clone(),
         };
         let mut db = Pipe { rx: y, tx: x };
-        let a = iface(&mut da, 1);
-        let b = iface(&mut db, 2);
+        let a = iface(&mut da, 1, None);
+        let b = iface(&mut db, 2, key);
         World {
             a,
             b,
@@ -122,6 +127,52 @@ impl World {
             }
         }
         panic!("the link never went quiet");
+    }
+
+    /// As `settle`, and answers how many segments with RST the server sent
+    /// to the client's port `port`.
+    fn settle_counting_resets_to(&mut self, port: u16) -> usize {
+        let now = Instant::from_millis(self.now);
+        let mut resets = 0;
+        for _ in 0..100 {
+            resets += self
+                .da
+                .rx
+                .borrow()
+                .iter()
+                .filter(|p| p.len() >= 40 && p[9] == 6)
+                .filter(|p| {
+                    let at = usize::from(p[0] & 0x0f) * 4;
+                    p.len() >= at + 14
+                        && u16::from_be_bytes([p[at + 2], p[at + 3]]) == port
+                        && p[at + 13] & 0x04 != 0
+                })
+                .count();
+            self.a.poll(now, &mut self.da, &mut self.sa);
+            self.b.poll(now, &mut self.db, &mut self.sb);
+            if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
+                return resets;
+            }
+        }
+        panic!("the link never went quiet");
+    }
+
+    /// Advances the clock in 100 ms steps, settling each, until `next` has
+    /// received `want` octets or `limit` ms pass; answers what it received.
+    fn receive_within(&mut self, next: SocketHandle, want: usize, limit: i64) -> Vec<u8> {
+        let mut got = Vec::new();
+        let start = self.now;
+        loop {
+            let mut buf = [0; 16];
+            if let Ok(n) = self.sb_(next).recv_slice(&mut buf) {
+                got.extend_from_slice(&buf[..n]);
+            }
+            if got.len() >= want || self.now >= start + limit {
+                return got;
+            }
+            self.now += 100;
+            self.settle();
+        }
     }
 
     fn client(&mut self, port: u16) -> SocketHandle {
@@ -159,6 +210,92 @@ fn two_listeners_on_one_port_take_two_connections() {
     for &h in &handles {
         assert_eq!(w.sb_(h).state(), tcp::State::Established);
     }
+}
+
+/// A smoltcp server listens with one socket, and calls `listen` on a new
+/// socket once that one is taken. A client that connects in between is
+/// answered with a cookie (the server has a cookie key) and its data reaches
+/// the new socket once it listens.
+#[test]
+fn a_port_keeps_listening_while_its_only_socket_is_established() {
+    let mut w = World::with_server_cookie_key(Some(CookieKey::new([23; 32])));
+    let mut first = tcp_socket();
+    first.listen(80).unwrap();
+    let first = w.sb.add(first);
+    let c1 = w.client(10001);
+    w.settle();
+    assert_eq!(w.sb_(first).state(), tcp::State::Established);
+
+    let c2 = w.client(10002);
+    w.settle();
+    assert_eq!(w.ca(c2).state(), tcp::State::Established);
+
+    let mut next = tcp_socket();
+    next.listen(80).unwrap();
+    let next = w.sb.add(next);
+    assert_eq!(w.ca(c2).send_slice(b"second"), Ok(6));
+    w.settle();
+    let data = w.receive_within(next, 6, 10_000);
+    assert_eq!(
+        data,
+        b"second",
+        "c2 {:?}, next {:?}",
+        w.ca(c2).state(),
+        w.sb_(next).state()
+    );
+    assert_eq!(w.sb_(first).remote_endpoint(), w.ca(c1).local_endpoint());
+}
+
+/// As above, with the client's data sent while no socket listens: it waits
+/// out three seconds of window probes without a reset, then reaches the
+/// socket that listens next.
+#[test]
+fn data_sent_before_the_next_listen_arrives_after_it() {
+    let mut w = World::with_server_cookie_key(Some(CookieKey::new([23; 32])));
+    let mut first = tcp_socket();
+    first.listen(80).unwrap();
+    let first = w.sb.add(first);
+    let c1 = w.client(10001);
+    w.settle();
+    assert_eq!(w.sb_(first).state(), tcp::State::Established);
+
+    let c2 = w.client(10002);
+    w.settle();
+    assert_eq!(w.ca(c2).state(), tcp::State::Established);
+    assert_eq!(w.ca(c2).send_slice(b"second"), Ok(6));
+    let mut resets = w.settle_counting_resets_to(10002);
+    let start = w.now;
+    while w.now < start + 3_000 {
+        w.now += 100;
+        resets += w.settle_counting_resets_to(10002);
+    }
+    assert_eq!(w.ca(c2).state(), tcp::State::Established);
+    assert_eq!(resets, 0, "the server reset c2 while no socket listened");
+
+    let mut next = tcp_socket();
+    next.listen(80).unwrap();
+    let next = w.sb.add(next);
+    let mut got = Vec::new();
+    let start = w.now;
+    loop {
+        resets += w.settle_counting_resets_to(10002);
+        let mut buf = [0; 16];
+        if let Ok(n) = w.sb_(next).recv_slice(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        if got.len() >= 6 || w.now >= start + 10_000 {
+            break;
+        }
+        w.now += 100;
+    }
+    assert_eq!(
+        got,
+        b"second",
+        "c2 {:?}, resets to c2 {resets}, next {:?}",
+        w.ca(c2).state(),
+        w.sb_(next).state()
+    );
+    assert_eq!(w.sb_(first).remote_endpoint(), w.ca(c1).local_endpoint());
 }
 
 /// A server closes its connection and listens again on the same socket,

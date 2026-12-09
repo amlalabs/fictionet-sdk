@@ -330,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn cookie_reply_uses_the_listeners_advertised_mss_and_window() {
+    fn cookie_reply_offers_the_route_mss_and_no_window() {
         use fictionet_proto_tcp::segment;
 
         let codec = CookieCodec::new(CookieKey::new([7; 32]));
@@ -346,7 +346,10 @@ mod tests {
         assert_eq!(decoded.fields.destination_port, ENDS.remote_port);
         assert_eq!(decoded.fields.acknowledgment, 0);
         assert_eq!(decoded.fields.flags, SYN | ACK);
-        assert_eq!(decoded.fields.window, 4096);
+        assert_eq!(
+            decoded.fields.window, 0,
+            "a cookie SYN,ACK offers no window, whatever the listener's"
+        );
         assert_eq!(decoded.options.mss, Some(960));
         assert_eq!(
             codec.validate(&ENDS, peer_isn, decoded.fields.sequence, 0),

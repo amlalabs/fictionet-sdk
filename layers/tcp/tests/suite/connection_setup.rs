@@ -18,6 +18,7 @@ const B_TO_A: Network = Network::V4 {
     destination: A,
 };
 
+const F_FIN: u8 = 0x01;
 const F_SYN: u8 = 0x02;
 const F_ACK: u8 = 0x10;
 
@@ -132,6 +133,16 @@ fn exhausted_listener_lookup_follows_live_listener_order() {
 }
 
 fn to_listener(source_port: u16, sequence: u32, acknowledgment: u32, flags: u8) -> Vec<u8> {
+    to_listener_with(source_port, sequence, acknowledgment, flags, &[])
+}
+
+fn to_listener_with(
+    source_port: u16,
+    sequence: u32,
+    acknowledgment: u32,
+    flags: u8,
+    text: &[u8],
+) -> Vec<u8> {
     bytes_of(
         &A_TO_B,
         &Outgoing {
@@ -144,7 +155,7 @@ fn to_listener(source_port: u16, sequence: u32, acknowledgment: u32, flags: u8) 
             urgent: 0,
             options: Summary::absent(),
         },
-        &[],
+        text,
     )
 }
 
@@ -191,6 +202,7 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
     assert_eq!(cookie.fields.flags, F_SYN | F_ACK);
     assert_eq!(cookie.fields.acknowledgment, 201);
     assert_eq!(cookie.options.mss, Some(1240));
+    assert_eq!(cookie.fields.window, 0, "a cookie SYN,ACK offers no window");
 
     let confirmation = cookie.fields.sequence.wrapping_add(1);
     let ack = to_listener(10002, 201, confirmation, F_ACK);
@@ -218,7 +230,11 @@ fn cookie_waits_for_live_listener_without_evicting_connections() {
     );
     assert_eq!(host.rows[2].incarnation.agreed.receive_mss, 560);
     assert_eq!(host.rows[2].incarnation.agreed.send_mss, 536);
-    assert!(drain(&mut host, 4).is_empty());
+    let [(update, 0)] = drain(&mut host, 4)[..] else {
+        panic!("the seated row owes the peer one window update");
+    };
+    assert_eq!(update.fields.flags, F_ACK);
+    assert_eq!(update.fields.window, 65535);
     assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
     assert_eq!(host.rows[2].incarnation.state, State::Established);
@@ -271,6 +287,134 @@ fn cookie_confirmation_opens_previously_unadvertised_room() {
     };
     assert_eq!(update.fields.flags, F_ACK);
     assert_eq!(update.fields.window, 2048);
+}
+
+/// A zero-minimum host whose port's only row holds a connection: the client
+/// at port 10001 (ISN 200) got a cookie SYN,ACK at 1 ms and row 1 now
+/// listens. Answers the host and the confirmation's SEG.ACK.
+fn cookie_then_listen() -> (Host, u32) {
+    let mut host = made(2, 2048, 9);
+    let config = fictionet_layer_tcp::Config {
+        connections: 0,
+        receive_bytes: 0,
+        send_bytes: 0,
+        runs: 0,
+        early_runs: 0,
+        resets: RESETS,
+    };
+    let arenas = fictionet_layer_tcp::Arenas {
+        rows: core::mem::take(&mut host.rows),
+        owed: core::mem::take(&mut host.owed),
+    };
+    let mut host = Host::new(&config, arenas, [9; 32]).unwrap();
+    host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
+    host.listen(0, 80, Bound::Any).unwrap();
+    assert_eq!(
+        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, 0),
+        Arrived::Row(0)
+    );
+    assert_eq!(drain(&mut host, 0).len(), 1);
+    assert_eq!(
+        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        Arrived::Cookie
+    );
+    let [(cookie, 0)] = drain(&mut host, 1)[..] else {
+        panic!("a full binding owes a payload-free SYN,ACK");
+    };
+    host.listen(1, 80, Bound::Any).unwrap();
+    (host, cookie.fields.sequence.wrapping_add(1))
+}
+
+/// The flags of each segment in `sent`.
+fn flags_of_all(sent: &[(Decoded, usize)]) -> Vec<u8> {
+    sent.iter().map(|(s, _)| s.fields.flags).collect()
+}
+
+/// After a cookie SYN,ACK with window 0 the client may send a one-octet
+/// window probe (RFC 9293 3.8.6.1). It confirms the cookie: the row in
+/// LISTEN takes the connection, keeps the octet out of its window, and
+/// answers with its real window. It is not reset.
+#[test]
+fn a_zero_window_probe_confirms_a_cookie() {
+    let (mut host, confirmation) = cookie_then_listen();
+    let probe = to_listener_with(10001, 201, confirmation, F_ACK, b"x");
+    assert_eq!(host.take(&A_TO_B, &probe, Syns::Taken, 2), Arrived::Row(1));
+    let sent = drain(&mut host, 2);
+    let flags = flags_of_all(&sent);
+    assert!(
+        flags.iter().all(|f| f & fictionet_layer_tcp::RST == 0),
+        "the probe that confirms a cookie drew a reset: sent flags {flags:?}, row 1 {:?}",
+        host.rows[1].incarnation.state
+    );
+    assert_eq!(host.rows[1].incarnation.state, State::Established);
+    assert_eq!(host.rows[1].recv_buffer.len, 0);
+    let [(ack, 0)] = sent[..] else {
+        panic!("one ACK expected, sent flags {flags:?}");
+    };
+    assert_eq!(ack.fields.flags, F_ACK);
+    assert_eq!(ack.fields.acknowledgment, 201);
+    assert_eq!(ack.fields.window, 2048);
+}
+
+/// A client that closes before it sees a window sends FIN at IRS+1. It
+/// confirms the cookie like a bare ACK; once the row's window is out the
+/// same FIN is taken.
+#[test]
+fn a_fin_confirms_a_cookie() {
+    let (mut host, confirmation) = cookie_then_listen();
+    let fin = to_listener(10001, 201, confirmation, F_FIN | F_ACK);
+    assert_eq!(host.take(&A_TO_B, &fin, Syns::Taken, 2), Arrived::Row(1));
+    let sent = drain(&mut host, 2);
+    let flags = flags_of_all(&sent);
+    assert!(
+        flags.iter().all(|f| f & fictionet_layer_tcp::RST == 0),
+        "the FIN that confirms a cookie drew a reset: sent flags {flags:?}, row 1 {:?}",
+        host.rows[1].incarnation.state
+    );
+    assert_eq!(host.rows[1].incarnation.state, State::Established);
+    let [(ack, 0)] = sent[..] else {
+        panic!("one ACK expected, sent flags {flags:?}");
+    };
+    assert_eq!(ack.fields.flags, F_ACK);
+    assert_eq!(ack.fields.acknowledgment, 201);
+    assert_eq!(host.take(&A_TO_B, &fin, Syns::Taken, 3), Arrived::Row(1));
+    assert_eq!(host.rows[1].incarnation.state, State::CloseWait);
+}
+
+/// On a host with fixed arenas a cookie SYN,ACK still offers window 0, so
+/// the client sends nothing a row could not take; the row that takes the
+/// confirmation then offers its own window.
+#[test]
+fn a_cookie_syn_ack_offers_no_window() {
+    let mut host = made(2, 65536, 9);
+    host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
+    host.listen(0, 80, Bound::Any).unwrap();
+    assert_eq!(
+        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, 0),
+        Arrived::Row(0)
+    );
+    assert_eq!(drain(&mut host, 0).len(), 1);
+    assert_eq!(
+        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        Arrived::Cookie
+    );
+    let [(cookie, 0)] = drain(&mut host, 1)[..] else {
+        panic!("a full binding owes a payload-free SYN,ACK");
+    };
+    assert_eq!(cookie.fields.flags, F_SYN | F_ACK);
+    assert_eq!(
+        cookie.fields.window, 0,
+        "a cookie SYN,ACK on a fixed-arena host offers no window"
+    );
+    host.listen(1, 80, Bound::Any).unwrap();
+    let ack = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
+    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 2), Arrived::Row(1));
+    assert_eq!(host.rows[1].incarnation.state, State::Established);
+    let [(update, 0)] = drain(&mut host, 2)[..] else {
+        panic!("the seated row owes the peer one window update");
+    };
+    assert_eq!(update.fields.flags, F_ACK);
+    assert_eq!(update.fields.window, 65535);
 }
 
 /// As `passive_b`, with room for a second record.
