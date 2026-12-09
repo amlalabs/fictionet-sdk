@@ -74,4 +74,28 @@ theorem wake_max_plain
       have h1 : ¬ s.owed_len > 0#usize := hnow.1
       simp [plainWake, h1, hup]
 
+/-- A `wake` the plain answer keeps finite stays finite: the answers while a
+frame is deferred are 0, the next time, or the plain one. -/
+theorem wake_ne_max_of_plain
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (s : Link M A N O N6 R6 D6 Ow OU) (hplain : (plainWake s).val ≠ U64.max) :
+    ∃ w, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok w ∧
+      w.val ≠ U64.max := by
+  obtain ⟨w, hw, run⟩ := wake_effect mem s
+  refine ⟨w, hw, ?_⟩
+  have big : 1 ≤ U64.max := by simp [U64.max, U64.numBits]
+  cases run with
+  | plain _ => exact hplain
+  | held _ d =>
+    cases d with
+    | up _ => simp; omega
+    | next _ _ hv => omega
+    | timer hup hnow =>
+      simp only [owedNow, not_or] at hnow
+      have h1 : ¬ s.owed_len > 0#usize := hnow.1
+      have e : (if s.arp_due < s.due then s.arp_due else s.due) = plainWake s := by
+        simp [plainWake, h1, hup]
+      rw [e]; exact hplain
+
 end LinkEffect
