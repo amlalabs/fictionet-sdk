@@ -46,8 +46,9 @@ theorem pmtuPathsFrom_held6_of_unlearned {now expiry : U64} :
     have ih := pmtuPathsFrom_held6_of_unlearned (now := now) (expiry := expiry) t (j + 1) (fun x hx => h x (List.mem_cons_of_mem _ hx))
     simp only [held6, List.map_cons] at ih ⊢
     have hn : ¬ holds6Spec e now expiry := fun hh => hh.1 he
-    simp only [pmtuPathsFrom, hn, ↓reduceIte, ih, entryOf, he, none6]
-    simp
+    simp only [pmtuPathsFrom, hn, ↓reduceIte]
+    rw [ih]
+    simp [entryOf, none6, he]
 
 theorem pmtuPaths_held6_of_unlearned {now expiry : U64} (t : List Pmtu6) (h : ∀ e ∈ t, e.mtu.val = 0) :
     pmtuPaths (held6 now expiry t) = pmtuPaths t :=
