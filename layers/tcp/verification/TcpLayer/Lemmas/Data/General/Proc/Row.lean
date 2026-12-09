@@ -101,7 +101,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
             (min row'.timers.persist.val row'.timers.idle.val)))
   -- DueInv, at slot `at_`
   owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
-    RowReadyOrDeferred row'
+    RowReadyOrDeferred row' ∨ SynAckHeld row' inc' s'.clock
   active_open_syn_due : row'.state = .SynSent → row'.send.next = row'.send.iss →
     RowReadyOrDeferred row' ∨
     (row'.send.una.val < row'.send.max.val ∧

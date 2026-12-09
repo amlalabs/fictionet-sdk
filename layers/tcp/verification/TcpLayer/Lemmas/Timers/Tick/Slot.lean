@@ -127,7 +127,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
 
   owed_conn_replies : ∀ inc, ActiveAt laws cs l i row inc →
     TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨ SynAckHeld row inc clk
   active_open_syn_due : ∀ inc, ActiveAt laws cs l i row inc →
     row.state = .SynSent → row.send.next = row.send.iss →
     RowReadyOrDeferred row ∨
