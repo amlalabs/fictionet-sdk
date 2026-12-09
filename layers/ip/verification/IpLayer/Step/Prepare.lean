@@ -197,7 +197,11 @@ theorem ip_prepare_out
       (ok eff2 : Result U64) := by
     dsimp only [eff2]; split_ifs <;> rfl
   have heff2_val : eff2.val = max (callNow now).val s2.host.now.val := by
-    dsimp only [eff2]; split_ifs <;> scalar_tac
+    dsimp only [eff2]; split_ifs with hgt
+    · have h1 : s2.host.now.val < (callNow now).val := hgt
+      omega
+    · have h1 : ¬ s2.host.now.val < (callNow now).val := hgt
+      omega
   have hdn_iff : s2.deferred_at = eff2 ↔ DeferredNow s2 now := by
     unfold DeferredNow; rw [← heff2_val]
     exact ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
