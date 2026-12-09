@@ -415,7 +415,7 @@ theorem rowRecords_synRecv_ecn_release
             rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
             · rfl
             · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
-          (by rw [hsend]) hisn1
+          (by rw [hsend]) (by rw [hsend]) hisn1
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_idle
           (by rw [hsend]; exact Nat.le_of_not_lt hbr.no_outstanding)

@@ -340,7 +340,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     case syn_recv_fresh =>
       have old := reads.syn_recv_fresh
       exact fun st => TcpLayerTopRowReads.synRecvFresh_of_kept old state congestion agreedRow
-          sendCold.prev_loss earlyFin (by rw [send]) (synRecvIsn st) st
+          sendCold.prev_loss earlyFin (by rw [send]) (by rw [send]) (synRecvIsn st) st
     case rto_armed =>
       exact rtoArmed reads.rto_armed
     case iss_guard =>

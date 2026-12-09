@@ -260,6 +260,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hcong := hpost.congestion_eq)
     (hprev_keep := ?hprev_keep)
     (hsr_una := fun hsr => (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).1 (Or.inr hsr))
+    (hseated := fun hsr hmi hd => C.ready.syn_seated ⟨hd, Or.inr hsr, hmi⟩)
     (hbounds := ⟨C.ready.iss_next, hnext_max⟩)
     (hsyn_seq := fun hs => (hflags.syn_at_iss (C.hsyn.symm.trans hs)).1)
     (hprior_max := ?hprior_max)

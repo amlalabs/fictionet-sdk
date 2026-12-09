@@ -292,8 +292,10 @@ theorem synRecvFresh_of_same {row row' : conn.Conn Bf Rn} (old : SynRecvFresh ro
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
-    (recoverIss : (row.isn ≠ conn.Isn.Due → row.congestion.recover = row.send.iss) →
-      row'.isn ≠ conn.Isn.Due → row'.congestion.recover = row'.send.iss) :
+    (recoverIss : (row.isn ≠ conn.Isn.Due ∨ row.send.iss.val < row.send.max.val →
+        row.congestion.recover = row.send.iss) →
+      row'.isn ≠ conn.Isn.Due ∨ row'.send.iss.val < row'.send.max.val →
+        row'.congestion.recover = row'.send.iss) :
     SynRecvFresh row' := by
   intro st
   have h := old (state ▸ st)
@@ -308,11 +310,12 @@ theorem synRecvFresh_of_kept {row row' : conn.Conn Bf Rn} (old : SynRecvFresh ro
     (agreed : row'.agreed = row.agreed)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (earlyFin : row'.recv_cold.early_fin = row.recv_cold.early_fin)
-    (iss : row'.send.iss = row.send.iss) (isn : row'.isn = row.isn) :
+    (iss : row'.send.iss = row.send.iss) (smax : row'.send.max = row.send.max)
+    (isn : row'.isn = row.isn) :
     SynRecvFresh row' :=
   synRecvFresh_of_same old state (by rw [cong]) (by rw [agreed]) (by rw [cong]) prevLoss
     (by rw [cong]) earlyFin (fun h hd => by
-      rw [isn] at hd; rw [cong, iss]; exact h hd)
+      rw [isn, iss, smax] at hd; rw [cong, iss]; exact h hd)
 
 /-- A step that keeps the state, the ISS, SND.MAX and the SYN,ACKs sent, and
 leaves a window of at most one SMSS (the RTO of the SYN,ACK,

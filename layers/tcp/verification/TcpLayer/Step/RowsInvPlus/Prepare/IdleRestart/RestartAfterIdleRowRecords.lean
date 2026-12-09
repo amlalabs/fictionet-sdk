@@ -321,7 +321,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
           rw [hrest_eq]; exact hrv_eq
         have hsd : restarted.send = row.send := by rw [hrest_eq]
         have hid : restarted.isn = row.isn := by rw [hrest_eq]
-        rw [hid] at hd
+        rw [hid, hsd] at hd
         rw [hrv, hsd]
         exact h0.recover_iss hd
     case syn_recv_lost =>
