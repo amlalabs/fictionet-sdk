@@ -3,6 +3,7 @@ import IpLayer.Lemmas.Send.OwedFrame
 import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.Whole
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Effect.Ip.Wake
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -123,14 +124,21 @@ theorem pull_spec
     Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
       mem s now = ok (.Nothing, s) := rfl
 
-/-- `Ip.wake` answers `w`: 0 while frames are owed or a send waits, else the earlier of the send's and the
-reassemblies' wake-ups, `u64::MAX` only when neither wants one. -/
+/-- `Ip.wake` answers `w`: 0 while frames are owed and none is deferred at a clock IP's time has
+not passed, the earliest of the time after the deferral and the wake-ups while one is, else the earlier
+of the send's and the reassemblies' wake-ups, `u64::MAX` only when neither wants one. -/
 structure WakePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64) : Prop where
   wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w
-  owed_zero : q.owed ≠ [] → w.val = 0
+  run : IpEffect.IpWakeRun s w
+  owed_zero : q.owed ≠ [] → ¬ IpEffect.DeferredLive s → w.val = 0
+  /-- Owed and deferred: never after the time after the deferral, and not never. -/
+  owed_deferred : q.owed ≠ [] → IpEffect.DeferredLive s →
+    w.val ≤ IpEffect.deferredNext s ∧ w.val < U64.max
   want_zero : s.host.want_wake = 0#u64 → w.val = 0
+  /-- Never after the reassemblies' wake-up. -/
+  le_earliest : w.val ≤ s.reasm.earliest.val
   min_eq : q.owed = [] → w.val = min s.host.want_wake.val s.reasm.earliest.val
   /-- With nothing owed and no send waiting, the reassemblies' wake-up, `u64::MAX` exactly when there are
   none. -/
@@ -147,44 +155,40 @@ theorem wake_spec
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ w : U64, WakePost mem s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-  obtain ⟨hrw, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
+  obtain ⟨_, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  by_cases hgt : s.host.icmp.len > 0#usize
-  · have hne : q.owed ≠ [] := by
-      intro hnil; rw [hnil] at hlen; simp only [List.length_nil] at hlen; scalar_tac
-    refine ⟨0#u64,
-      { wake_eq := by unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake; simp [hgt], owed_zero := fun _ => rfl, want_zero := fun _ => rfl,
-        min_eq := fun hnil => absurd hnil hne, earliest_eq := fun hnil _ => absurd hnil hne,
-        max_idle := fun hnil _ => absurd hnil hne }⟩
-  · have hz : s.host.icmp.len.val = 0 := by scalar_tac
-    have hnil : q.owed = [] := List.eq_nil_of_length_eq_zero (by omega)
-    let w : U64 := if s.host.want_wake < s.reasm.earliest then s.host.want_wake else s.reasm.earliest
-    have hw_ok : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w := by
-      unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      simp only [hgt, ↓reduceIte, hrw, bind_ok]
-      dsimp only [w]; split_ifs <;> rfl
-    have hw_min : w.val = min s.host.want_wake.val s.reasm.earliest.val := by
-      dsimp only [w]; split_ifs <;> scalar_tac
-    refine ⟨w,
-      { wake_eq := by simpa [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake] using hw_ok,
-        owed_zero := fun h => absurd hnil h, want_zero := ?_, min_eq := fun _ => hw_min,
-        earliest_eq := ?_, max_idle := ?_ }⟩
-    · intro h0; rw [hw_min, h0]; simp
-    · intro _ hmax
-      have hnot : ¬ (s.host.want_wake < s.reasm.earliest) := by
-        have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]
-        have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
-        scalar_tac
-      have hwe : w = s.reasm.earliest := by dsimp only [w]; simp [hnot]
-      exact ⟨hwe, by rw [hwe]; exact hiff⟩
-    · intro _ hwmax
-      rw [hw_min] at hwmax
-      have h1 : s.host.want_wake.val ≤ U64.max := by scalar_tac
-      have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
-      have hww_max : s.host.want_wake.val = U64.max := by omega
-      have hea_max : s.reasm.earliest.val = U64.max := by omega
-      exact ⟨hiff.mpr hea_max, UScalar.eq_of_val_eq (by rw [hww_max, hmax64])⟩
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s
+  have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
+    rw [← hlen]; exact List.length_eq_zero_iff.symm
+  have hmin : q.owed = [] → w.val = min s.host.want_wake.val s.reasm.earliest.val :=
+    fun h => hrun.quiet (hnil_iff.mp h)
+  refine ⟨w, { wake_eq := hw_ok, run := hrun,
+      owed_zero := fun h hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) hl,
+      owed_deferred := fun h hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) hl,
+      want_zero := ?_, le_earliest := hrun.le_earliest, min_eq := hmin,
+      earliest_eq := ?_, max_idle := ?_ }⟩
+  · intro h0
+    have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
+    by_cases hz : s.host.icmp.len.val = 0
+    · rw [hrun.quiet hz, hw0]; simp
+    · by_cases hl : IpEffect.DeferredLive s
+      · rw [hrun.deferred hz hl, hw0]; simp
+      · exact hrun.owed hz hl
+  · intro hnil hmax
+    have hw := hmin hnil
+    have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]
+    have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
+    have hwe : w = s.reasm.earliest := UScalar.eq_of_val_eq (by rw [hw, h1]; omega)
+    exact ⟨hwe, by rw [hwe]; exact hiff⟩
+  · intro hnil hwmax
+    have hw := hmin hnil
+    rw [hw] at hwmax
+    have h1 : s.host.want_wake.val ≤ U64.max := by scalar_tac
+    have h2 : s.reasm.earliest.val ≤ U64.max := by scalar_tac
+    have hww_max : s.host.want_wake.val = U64.max := by omega
+    have hea_max : s.reasm.earliest.val = U64.max := by omega
+    exact ⟨hiff.mpr hea_max, UScalar.eq_of_val_eq (by rw [hww_max, hmax64])⟩
 
 /-- `Ip.emit` writes the first owed frame `f` into `out'` and gives `s'`; the formal host sends it,
 stepping to `q'` with `rest` owed, related again. -/
