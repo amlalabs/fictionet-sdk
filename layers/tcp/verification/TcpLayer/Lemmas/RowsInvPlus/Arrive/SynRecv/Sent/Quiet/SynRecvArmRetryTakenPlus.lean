@@ -1,13 +1,16 @@
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.RetryRecords
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.RetryAdviceRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfUnsentRun
 
 /-! # The passive SYN retry over the carried relation
 
 `synRecv_arm_retry_taken_plus`: the taken obligation with the row records
-(`TakenArriveOblPlus`) for the `retrySynAck` outcome. The take, `TcpTopRel`, `At`, `OnTime`
-and the witness with `RowsInv`, `NotBeforeInv` and `DueInv` come from
-`synRecv_arm_retry_step`; the records of the rewound row from `rowRecords_synRecv_retry`.
+(`TakenArriveOblPlus`) for the `retrySynAck` outcome. Below R1 the take, `TcpTopRel`, `At`,
+`OnTime` and the witness with `RowsInv`, `NotBeforeInv` and `DueInv` come from
+`synRecv_arm_retry_step`, the records of the rewound row from `rowRecords_synRecv_retry` (the
+R1 advice clause holds below R1: the counted timeouts are the row's retransmissions,
+`retrans_origin_sync`). Past R1 they come from `synRecv_arm_retry_r1_step`, the log also
+gaining the negative advice, and the records from `rowRecords_synRecv_retry_advice`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -87,10 +90,6 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   let nm := slotRecordId at_ row
   let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
-  obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
-    TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRowsPlus.1 hNB hDue
-      hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN
-      retry unpaced hnc
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hle : row.now.val ≤ eff.val := by
     have := hRel.clock_inv.row_now_le at_ row hslot
@@ -110,18 +109,67 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       TcpProtoSpec.Replies.owedStep_replyAck _ rfl, ite_eq_left retry]
     exact mem_queueDemand.mpr (.inr rfl)
   have noFin : ourFinSeq inc.proto = none := (hm.fin_sent_iff hft).2 env.fin
-  have hlast : (cs nm).getLast? = some inc := by
-    show (cs (slotRecordId at_ row)).getLast? = some inc
-    rw [hcs_nm]; simp
-  have advice : R1Advice row' inc' := by
-    by_cases below : retransmissionTimeouts inc'.agreed (entries inc'.log) (r1Pos row') < 3
-    · exact r1Advice_of_below below
-    · -- R1 reached: the native fix (RULINGS_R1_RETRY item 1) owes the negative advice here.
-      sorry
-  let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
-    reports_owed := row'.reports.pending || s2.reports_owed }
-  have hRec' : RecordsInv laws s' cs' :=
-    recordsInv_step (s' := s') hRowsPlus.2 (F.back_count _) (F.back_other _)
+  have hne : x.d.action ≠ .process := by
+    show RxAction.replyAck ≠ RxAction.process
+    decide
+  have notWait : row.state ≠ .FinWait2 := by rw [hsr]; exact conn.State.noConfusion
+  by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
+  · -- Past R1: the arrival and the negative advice.
+    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let inc2 : Inc Msg := { inc' with own := inc'.own ++ [.entry (.negativeAdvice t)] }
+    obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
+      TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_r1_step F hRel hR hRowsPlus.1 hNB
+        hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
+        hrecvN retry unpaced hnc reached
+    have hent2 : entries inc2.log = entries inc'.log ++ [.negativeAdvice t] := by
+      show entries (inc'.carried ++ (inc'.own ++ [.entry (.negativeAdvice t)])) =
+        entries (inc'.carried ++ inc'.own) ++ [.negativeAdvice t]
+      rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
+    have hRec' := recordsInv_step (s' := TcpLayerTakeGeneral.adviseHost row'
+        { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
+          reports_owed := row'.reports.pending || s2.reports_owed })
+      hRowsPlus.2 (F.back_count _) (F.back_other _)
+      (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
+      (fun old => by
+        change LastRecords (runsLaw laws) row' (cs' nm)
+        rw [hcs' nm, ite_eq_left rfl]
+        rw [hcs_nm] at old
+        exact old.of_snoc (row' := row') (inc' := inc2) (fun hold =>
+          rowRecords_synRecv_retry_advice eff hold hsr hle rfl hnc rfl hent rfl hent2 hnest
+            env.una_iss hsent sendMax prior owed noFin)
+          (OrphanDeadlineStep.of_state notWait))
+    exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
+      ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
+      hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
+  · -- Below R1: the arrival only.
+    obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
+      TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRowsPlus.1 hNB hDue
+        hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN
+        retry unpaced hnc reached
+    -- Below R1 the counted timeouts of SND.UNA are below three (`retrans_origin_sync`).
+    have below3 : ∀ hold : RowRecords (runsLaw laws) row inc,
+        retransmissionTimeouts inc'.agreed (entries inc'.log) (r1Pos row') < 3 := by
+      intro hold
+      have flight : row.send.una.val < row.send.max.val := by rw [env.una_iss]; exact hsent
+      obtain ⟨_, _, count⟩ := hold.1.retrans_origin_sync hft flight
+      have few : row.incarnation.retrans.retransmissions.val < conn.R1_RETRANSMISSIONS.val :=
+        Nat.lt_of_not_le reached
+      rw [conn.R1_RETRANSMISSIONS_val] at few
+      have old : retransmissionTimeouts inc.agreed (entries inc.log)
+          (UInt32.ofNat row.send.una.val) < 3 := by
+        change row.retrans.retransmissions.val = _ at count
+        rw [count, Nat.min_def] at few
+        split at few <;> omega
+      show retransmissionTimeouts inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) < 3
+      rw [hent, retransmissionTimeouts_snoc_received]
+      have notProc : (x.d.action == RxAction.process) = false := beq_false_of_ne hne
+      split
+      · omega
+      · rw [notProc, Bool.and_false, Bool.false_and, if_neg (by simp)]
+        exact old
+    have hRec' := recordsInv_step (s' := { ({ s2 with rows := back2 (some row') } :
+        Tcp M Bf Rn Rw Ow) with reports_owed := row'.reports.pending || s2.reports_owed })
+      hRowsPlus.2 (F.back_count _) (F.back_other _)
       (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
       (fun old => by
         change LastRecords (runsLaw laws) row' (cs' nm)
@@ -130,10 +178,10 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>
           rowRecords_synRecv_retry eff hold hsr hle rfl hnc rfl hent hnest env.una_iss hsent
             sendMax prior owed noFin
-            (r1Row_synRecv_retry eff hold.1 rfl rfl hent hnest advice))
-          (OrphanDeadlineStep.of_state (by
-            change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))
-  exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
+            (r1Row_synRecv_retry eff hold.1 rfl rfl hent hnest (r1Advice_of_below (below3 hold))))
+          (OrphanDeadlineStep.of_state notWait))
+    exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
+      ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
+      hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvRetry

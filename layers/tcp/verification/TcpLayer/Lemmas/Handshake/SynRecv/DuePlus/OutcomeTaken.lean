@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
@@ -274,11 +274,9 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   | retrySynAck hnone hrecv retry _ unpaced hcross hrow =>
     subst hnone
     subst hrow
-    obtain ⟨harr, hR1, hAt1, hOT1, -⟩ :=
-      TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot
-        hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv retry
-        unpaced hcross
-    exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
+    exact TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_taken F hRel hR hRows hNB hDue
+      hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv retry
+      unpaced hcross
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

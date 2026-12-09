@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.NonProc
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Reset
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Room

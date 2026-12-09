@@ -31,6 +31,9 @@ import TcpLayer.Effect.Arrive.RetryPassiveSyn
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor
 import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryRow
+import TcpLayer.Lemmas.Advice.RowMatch
+import TcpLayer.Lemmas.Frame.AdviseHost
 
 /-! # Phase 1 (`Handshake`): a SYN-RECEIVED row sends its SYN,ACK again
 
@@ -42,10 +45,11 @@ clock restarts, so the SYN,ACK goes out again. The log gains `.received x` for t
 `openRx … .replyAck`, whose owed reply the specification reads as `.synAck`
 (`passiveSynRetry`).
 
-`synRecv_arm_retry_step` gives the host's answer, `TcpTopRel`, `At`, `OnTime` and the witness
-of the grown log, through `TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor`
-with the cursor at ISS. `synRecv_arm_retry_taken` is the taken obligation and
-`synRecv_arm_retry` is `ArriveObl` by its first disjunct.
+`synRecv_arm_retry_rewound` gives `TcpTopRel`, `At`, `OnTime` and the witness of the grown
+log for the rewound row (`rewoundRow`), through
+`TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor` with the cursor at ISS.
+`synRecv_arm_retry_step` adds the host's answer below R1, where the retry leaves the rewound
+row; past R1 the row also owes negative advice (`RetryR1.lean`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -64,9 +68,9 @@ namespace TcpLayerTopHandshakeSynRecvArmOtherRetry
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The passive SYN retry on a SYN-RECEIVED row: the take, the relation after it and the
-witness of the grown log. -/
-theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
+/-- The passive SYN retry on a SYN-RECEIVED row, the rewound row written back: the relation
+after it and the witness of the grown log. -/
+theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -94,10 +98,6 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
-    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     -- The reset ring has room or the row would owe no reset.
     (wr : Bool)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -106,10 +106,6 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     -- The row's step and the classifier's `retrySynAck` outcome.
     {rs : ReceiveState}
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
-    (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.None, TcpEffect.passiveSynRetryRow { row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -123,10 +119,9 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
       .host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x segIn.ip)⟩)
-    let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
+    let row' := rewoundRow row eff
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At (r.clock l now) [ev] ∧
     OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
@@ -148,8 +143,6 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     have := TcpLayerStepClock.callTime_lt_far now
     have := hRel.clock_inv.clock_lt_far
     rw [F.eff_eq]; omega
-  -- The take writes the row back.
-  have harr := htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen)
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
@@ -164,11 +157,20 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerTopDataGeneralRxAction.invalidAckPaceEligible_passive_retry rb' key' inc.agreed
       inc.proto x env.phase (Or.inr rfl) retry]
     simp [env.our_syns]
-  have tracked : TcpLayerTopFrame.Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l
-      (slotRecordId at_ row) row'
+  have tracked0 : TcpLayerTopFrame.Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l
+      (slotRecordId at_ row) (TcpEffect.passiveSynRetryRow { row with now := eff })
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x segIn.ip)]) :=
     TcpLayerTopRowReads.passiveRetryOwedSync (row := row) (l' := l) hm env.una_iss rfl
       (by rw [TcpLayerTopFrame.appendOwn_proto]; rfl) rfl retry
+  have tracked : TcpLayerTopFrame.Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l
+      (slotRecordId at_ row) row'
+      (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x segIn.ip)]) := by
+    by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
+    · rw [passiveSynRetryRow_of_reached reached] at tracked0
+      exact TcpLayerTopFrame.Fld.row_frame _
+        (fun p _ => TcpLayerTopAdviceEntry.advised_parts_symm _ p) tracked0
+    · rw [passiveSynRetryRow_of_below reached] at tracked0
+      exact tracked0
   have step := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_cursor
     (nx := row.send.iss) (x := x) (m := segIn.ip) (s' := s') (row' := row') (now := now)
     (b := .Upward (.Transport proto dg))
@@ -217,10 +219,11 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
     (hs'_gen := F.generation)
-  exact ⟨harr, step⟩
+  exact step
 
-/-- The passive SYN retry on a SYN-RECEIVED row, as a taken arrival. -/
-theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
+/-- The passive SYN retry below R1: the take, the relation after it and the witness of the grown
+log. -/
+theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -269,15 +272,44 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none) = true)
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .replyAck false rs.queued none) = false) :
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
-      (.Upward (.Transport proto dg)) := by
-  obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot hsr
-    hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN retry
-    unpaced hnc
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+        .replyAck false rs.queued none) = false)
+    (below : ¬ row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) :
+    let r := tcpHostForm config.receive_bytes key
+    let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        .replyAck false rs.queued none)
+    let ev : CallsEv Msg :=
+      .host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received x segIn.ip)⟩)
+    let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
+    let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
+      reports_owed := row'.reports.pending || s2.reports_owed }
+    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    r.At (r.clock l now) [ev] ∧
+    OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
+    ∃ cs', (∀ n, cs' n = if n = slotRecordId at_ row then
+        init ++ [{ inc with own := inc.own ++ [.entry (.received x segIn.ip)] }] else cs n) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog (l ++ [ev])) cs' ∧
+      RowsInv mem laws config key s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
+      DueInv mem laws s' cs' (l ++ [ev]) := by
+  intro r x ev row' s'
+  have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
+  -- The take writes the row back; below R1 it owes no new advice.
+  have htake := synRecv_take_none F hsr wr hrw hnot hopen
+  rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot (i := at_) (row := row) hRel.host_queue hslot
+    (by rw [hrow]; rfl) F.advice_owed] at htake
+  have harr := htake_arr _ _ htake
+  have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
+    hbelow_eq hnet_pair wr hrw hnot env hrecvN retry unpaced hnc
+  have hs' : s' = { ({ s2 with rows := back2 (some (rewoundRow row eff)) } : Tcp M Bf Rn Rw Ow) with
+      reports_owed := (rewoundRow row eff).reports.pending || s2.reports_owed } := by
+    show { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
+      reports_owed := row'.reports.pending || s2.reports_owed } = _
+    rw [hrow]
+  rw [hs']
+  exact ⟨harr, step⟩
 
+#print axioms synRecv_arm_retry_rewound
 #print axioms synRecv_arm_retry_step
-#print axioms synRecv_arm_retry_taken
 
 end TcpLayerTopHandshakeSynRecvArmOtherRetry
