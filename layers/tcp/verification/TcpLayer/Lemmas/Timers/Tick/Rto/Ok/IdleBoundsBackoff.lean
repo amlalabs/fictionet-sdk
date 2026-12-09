@@ -472,20 +472,6 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       rw [hm] at outstanding
       exact absurd outstanding (Nat.lt_irrefl _)
 
-/-- `ReopenBody` reads its connection log through the pair and the settings
-calls, which the backoff entries leave alone. -/
-theorem reopenBody_backoff {inc prev : Inc Msg} {sv : conn.Incarnation} {settings : conn.Settings}
-    {prevMax : U64} {ends : conn.Ends} {storLen nowv : Nat}
-    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
-    (body : ReopenBody config key inc prev sv settings prevMax ends storLen nowv) :
-    ReopenBody config key (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry))
-      prev sv settings prevMax ends storLen nowv := by
-  unfold ReopenBody at body ⊢
-  simp only [appendOwn_pair, appendOwn_entries, entries_map_entry, nagleOn, cubicOn, r2Now,
-    userTimeoutNow, keepAliveNow, reportsOn, settingsNow, Settings.read, diffservNow, ttlNow,
-    lastCall_backoff] at body ⊢
-  exact body
-
 /-- An ordinary backoff keeps the row's settings and its TIME-WAIT-at-FAR mark:
 neither the idle step nor the expiry's backoff writes them. -/
 theorem backoff_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
