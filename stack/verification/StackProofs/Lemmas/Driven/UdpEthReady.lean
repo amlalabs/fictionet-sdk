@@ -135,8 +135,6 @@ theorem udp_eth_unit_emit
       have h14 : fictionet_layer_link.HEADER.val = 14 := by unfold fictionet_layer_link.HEADER; rfl
       have h60 : fictionet_layer_link.MIN_FRAME.val = 60 := by
         unfold fictionet_layer_link.MIN_FRAME; rfl
-      refine ⟨l₁, l₂, l₃, l₄ ++ es, h₁, h₂, hp, h₃, h₄, hd₀, ipHd, mac, i₁, i₂, i₃, i₄₁, j, t₁, t₂, t₃,
-        stamped_grow t₄ at' on, emitC, szd, ha, ?_⟩
       split at hc
       · rename_i hlt
         have := Result.ok_injective hc
@@ -144,14 +142,23 @@ theorem udp_eth_unit_emit
         obtain ⟨hplan, rfl, rfl⟩ := this
         cases hplan
         have hlt' : n2.val < 60 := by have := hlt; rw [← h60]; exact this
-        exact ⟨hs, rfl, rfl, rfl, by rw [v1, h14], v2, by rw [h60]; omega, rfl, rfl, rfl⟩
+        refine ⟨l₁, l₂, l₃, l₄ ++ es, h₁, h₂, hp, h₃, h₄, hd₀, ipHd, mac, i₁, i₂, i₃, i₄₁, j, t₁, t₂, t₃,
+          stamped_grow t₄ at' on, emitC, szd, ha, hs, rfl, rfl, rfl, by show n1.val = _; rw [v1, h14], v2,
+          ?_, rfl, rfl, rfl⟩
+        show fictionet_layer_link.MIN_FRAME.val = max 60 n2.val
+        rw [h60]
+        omega
       · rename_i hlt
         have := Result.ok_injective hc
         simp only [Prod.mk.injEq] at this
         obtain ⟨hplan, rfl, rfl⟩ := this
         cases hplan
         have hlt' : ¬ n2.val < 60 := by intro h; apply hlt; show n2.val < _; rw [h60]; exact h
-        exact ⟨hs, rfl, rfl, rfl, by rw [v1, h14], v2, by omega, rfl, rfl, rfl⟩
+        refine ⟨l₁, l₂, l₃, l₄ ++ es, h₁, h₂, hp, h₃, h₄, hd₀, ipHd, mac, i₁, i₂, i₃, i₄₁, j, t₁, t₂, t₃,
+          stamped_grow t₄ at' on, emitC, szd, ha, hs, rfl, rfl, rfl, by show n1.val = _; rw [v1, h14], v2,
+          ?_, rfl, rfl, rfl⟩
+        show n2.val = max 60 n2.val
+        omega
 
 /-- **What a planned Ethernet emit stands on**, from `prepare_udp_eth`. -/
 theorem udp_eth_prepare_emit
