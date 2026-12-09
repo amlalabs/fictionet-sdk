@@ -653,7 +653,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         optRtt optUrg optCong emitCwndRed rs (fun e he => (hrsx e he).1)
     exact ⟨TcpLayerTopFrame.passive_binding_sync_kept hmatch0.passive_binding_sync
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu port bound haw,
-      TcpLayerTopFrame.release_orphaned_kept hmatch0.release_orphaned
+      TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := slotRecordId at_ c) hmatch0.release_orphaned
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu owner⟩
   refine (TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
