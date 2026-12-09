@@ -45,4 +45,51 @@ inductive Directed : List fictionet_layer_ip.Cidr4 → List U32 → Prop
       (prefixLong : 31 ≤ c.prefix.val) (rest : Directed cs bs) :
       Directed (c :: cs) bs
 
+/-- The IP host as the stack holds it. -/
+abbrev StackHost := fictionet_layer_ip.Host IpArena
+  (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+  (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+  (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+  (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
+  (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+
+/-- `Host::add4` on each address of `cs` in turn, from `h` to `h'`;
+`taken` are the addresses it took (answered `true`), in order. -/
+inductive Took : StackHost → List fictionet_layer_ip.Cidr4 → StackHost → List fictionet_layer_ip.Cidr4 → Prop
+  | nil {h : StackHost} : Took h [] h []
+  | took {h h1 h' : StackHost} {c : fictionet_layer_ip.Cidr4} {cs taken : List fictionet_layer_ip.Cidr4}
+      (add : fictionet_layer_ip.Host.add4 NetTopCore.IpMem h c = ok (true, h1))
+      (rest : Took h1 cs h' taken) :
+      Took h (c :: cs) h' (c :: taken)
+  | refused {h h1 h' : StackHost} {c : fictionet_layer_ip.Cidr4} {cs taken : List fictionet_layer_ip.Cidr4}
+      (add : fictionet_layer_ip.Host.add4 NetTopCore.IpMem h c = ok (false, h1))
+      (rest : Took h1 cs h' taken) :
+      Took h (c :: cs) h' taken
+
+/-- `Took` is a function of where it starts and what it adds. -/
+theorem Took.unique {h : StackHost} {cs : List fictionet_layer_ip.Cidr4} {h₁ h₂ : StackHost}
+    {t₁ t₂ : List fictionet_layer_ip.Cidr4} (one : Took h cs h₁ t₁) (two : Took h cs h₂ t₂) :
+    h₁ = h₂ ∧ t₁ = t₂ := by
+  induction one generalizing h₂ t₂ with
+  | nil => cases two; exact ⟨rfl, rfl⟩
+  | took add rest ih =>
+    cases two with
+    | took add' rest' =>
+      rw [add] at add'
+      cases Result.ok_injective add'
+      obtain ⟨rfl, rfl⟩ := ih rest'
+      exact ⟨rfl, rfl⟩
+    | refused add' rest' =>
+      rw [add] at add'
+      cases Result.ok_injective add'
+  | refused add rest ih =>
+    cases two with
+    | took add' rest' =>
+      rw [add] at add'
+      cases Result.ok_injective add'
+    | refused add' rest' =>
+      rw [add] at add'
+      cases Result.ok_injective add'
+      exact ih rest'
+
 end NetConfigured
