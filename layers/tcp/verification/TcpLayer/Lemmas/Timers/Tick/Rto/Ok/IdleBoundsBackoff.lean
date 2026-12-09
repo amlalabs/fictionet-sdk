@@ -238,9 +238,10 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
         else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
           r.congestion.mss.val))
-    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
-    (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig ∧
+    (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ rtoEntries inc r c' now) inc.start.isReopened := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
@@ -281,7 +282,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       · trivial
       · rcases hk with ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
   · change EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).log) inc.start.isReopened
+      (entries (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).log) inc.start.isReopened offer handed
     rw [extendMany_log, TcpLayerTopTimersTickRtoRmiLog.entries_append_map]
     exact h1
 

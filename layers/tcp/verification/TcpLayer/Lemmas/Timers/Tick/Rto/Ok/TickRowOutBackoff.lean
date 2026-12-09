@@ -162,7 +162,8 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r clk = ok row)
     (samples : RttSamplesOk inc.agreed (entries inc.log))
-    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (loggedByNow : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ clk.val)
     (resent : ResentByTimerSync r inc)
     (retry : BackoffRetry (cfgOf secret) inc r clk)
@@ -173,7 +174,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       rowAvoidanceHistory row (Inc.appendOwn inc (es.map Ev.entry))) :
     let es := rtoEntries inc r row.congestion clk
     let after := Inc.appendOwn inc (es.map Ev.entry)
-    after.Ok cfgOf secret 0 tcpEndpointConfig ∧ ResentByTimerSync row after ∧
+    after.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧ ResentByTimerSync row after ∧
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair)) nm row after ∧
     (RttSpec.Precision.ContainsEstimate (RttProofs.tcp r.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
@@ -668,7 +669,8 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (rtoR1Hit r s.clock) (rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
   have member : inc ∈ cs nm := by rw [last]; simp
-  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
     (reads.1 nm named).2.2.2.2.2.2.2.2 inc member
   have samples : RttSamplesOk inc.agreed (entries inc.log) := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := valid
@@ -692,7 +694,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     row_matches_backoff slot matched branch run samples valid timed resent retry episodeSpan
       historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended validAfter
+      (toHostLog (l ++ evs)) records := host_reads_backoff reads named last oldTimes matched.not_ended rows.handOffs_complete validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
       (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
   have actual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst

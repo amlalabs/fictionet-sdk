@@ -609,7 +609,8 @@ valid log. The ordinary flight bound therefore applies at that earlier prefix. -
 theorem saved_flight_from_log {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
-    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (four : HasFourTuple r.state) (opened : established inc.agreed inc.proto = true)
     (fast : r.congestion.recovery = .Fast) : r.send_cold.loss_flight.val ≤ 1073741821 := by
   obtain ⟨_, _, _, _, _, fastEq, recovery, episodeSync, _⟩ := hrm.cong_sync four opened
