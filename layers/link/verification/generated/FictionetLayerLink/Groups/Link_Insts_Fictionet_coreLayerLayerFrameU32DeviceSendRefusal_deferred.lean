@@ -40,6 +40,11 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
     Clause0_OwedUp)
   := do
   let self1 ← Link.advance memoryMemoryInst self now
-  ok { self1 with deferred := (When.At self1.now) }
+  ok
+    {
+      self1
+        with
+        deferred := (When.At self1.now), last_deferral := (When.At self1.now)
+    }
 
 end fictionet_layer_link

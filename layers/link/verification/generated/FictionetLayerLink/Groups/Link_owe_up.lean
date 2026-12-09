@@ -133,7 +133,7 @@ def discovery.Link.timers_loop0
     fictionet_core.entropy.ChaCha20) × Std.U64 × Clause0_Destinations6 ×
     nd.Enabled × Std.U64 × Std.U64 × When × When × Std.Usize ×
     Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp × Std.Usize ×
-    Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 × When)
+    Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 × When × When)
   := do
   if «at» < self.nd.own_len
   then
@@ -164,7 +164,8 @@ def discovery.Link.timers_loop0
       self.nd.enabled, self.nd.enabled_at, self.nd.rs_delay, self.nd.last_rs,
       self.nd.ns_unheld, self.nd.dest_next, self.owed, self.owed_start,
       self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
-      self.upward_notices, self.now, self.due, self.arp_due, self.deferred)
+      self.upward_notices, self.now, self.due, self.arp_due, self.deferred,
+      self.last_deferral)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::timers]: loop 1:
@@ -188,7 +189,7 @@ def discovery.Link.timers_loop1
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
     × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
-    When)
+    When × When)
   := do
   let i ← nd.Nd.cache_len memoryMemoryInst self.nd
   if place < i
@@ -264,7 +265,7 @@ def discovery.Link.timers_loop1
       self.neighbours_used, self.neighbour_hint, self.keep_ms,
       self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
       self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
-      self.now, self.due, self.arp_due, self.deferred)
+      self.now, self.due, self.arp_due, self.deferred, self.last_deferral)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::timers]: loop 2:
@@ -366,10 +367,10 @@ def discovery.Link.timers
   := do
   let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, t3, i8, t4, t5, i9,
     i10, i11, i12, i13, i14, i15, i16, s, s1, i17, t6, e, i18, i19, w, w1, i20,
-    t7, i21, i22, t8, i23, i24, i25, i26, i27, i28, w2) ←
+    t7, i21, i22, t8, i23, i24, i25, i26, i27, i28, w2, w3) ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
   let (m1, i29, i30, a1, t9, i31, t10, i32, i33, t11, i34, nh1, i35, i36, n,
-    t12, i37, i38, t13, i39, i40, i41, i42, i43, i44, w3) ←
+    t12, i37, i38, t13, i39, i40, i41, i42, i43, i44, w4, w5) ←
     discovery.Link.timers_loop1 memoryMemoryInst
       {
         medium := m,
@@ -421,7 +422,8 @@ def discovery.Link.timers
         now := i26,
         due := i27,
         arp_due := i28,
-        deferred := w2
+        deferred := w2,
+        last_deferral := w3
       } now 0#usize
   let n1 ← discovery.Link.timers_loop2 memoryMemoryInst n now 0#usize
   let i45 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
@@ -458,7 +460,8 @@ def discovery.Link.timers
         now := i42,
         due := i43,
         arp_due := i44,
-        deferred := w3
+        deferred := w4,
+        last_deferral := w5
       }
   ok
     {
@@ -487,7 +490,8 @@ def discovery.Link.timers
       now := i42,
       due := i47,
       arp_due := i44,
-      deferred := w3
+      deferred := w4,
+      last_deferral := w5
     }
 
 end fictionet_layer_link

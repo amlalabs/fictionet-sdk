@@ -159,7 +159,8 @@ def Link.new
           now := 0#u64,
           due := core.num.U64.MAX,
           arp_due := core.num.U64.MAX,
-          deferred := When.Never
+          deferred := When.Never,
+          last_deferral := When.Never
         })
 
 end fictionet_layer_link

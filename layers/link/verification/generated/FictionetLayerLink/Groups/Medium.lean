@@ -66,6 +66,7 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   due : Std.U64
   arp_due : Std.U64
   deferred : When
+  last_deferral : When
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ipv6_disabled]:
     Source: 'layers/link/src/lib.rs'

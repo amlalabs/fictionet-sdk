@@ -67,8 +67,8 @@ def Link.set_ipv4_broadcasts_loop1
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (t3 : Clause0_Owed) (i7 : Std.Usize) (i8 : Std.Usize)
   (t4 : Clause0_OwedUp) (i9 : Std.Usize) (i10 : Std.Usize) (i11 : Std.Usize)
-  (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64) (w : When) (at1 : Std.Usize)
-  :
+  (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64) (w : When) (w1 : When)
+  (at1 : Std.Usize) :
   Result (Medium × Std.Usize × Std.U32 × (Array Std.U8 6#usize) ×
     Clause0_Addresses × Std.Usize × Clause0_Addresses × Std.Usize ×
     Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
@@ -76,7 +76,7 @@ def Link.set_ipv4_broadcasts_loop1
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
     × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
-    When)
+    When × When)
   := do
   if at1 < i4
   then
@@ -112,7 +112,8 @@ def Link.set_ipv4_broadcasts_loop1
           now := i12,
           due := i13,
           arp_due := i14,
-          deferred := w
+          deferred := w,
+          last_deferral := w1
         } n1.address
     if b
     then
@@ -144,7 +145,8 @@ def Link.set_ipv4_broadcasts_loop1
             now := i12,
             due := i13,
             arp_due := i14,
-            deferred := w
+            deferred := w,
+            last_deferral := w1
           } at1
       let (s1, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
@@ -158,14 +160,15 @@ def Link.set_ipv4_broadcasts_loop1
         self.broadcasts_len t5 self.neighbours_used self.neighbour_hint
         self.keep_ms self.unreachable_ms self.nd self.owed self.owed_start
         self.owed_len self.owed_up self.owed_up_start self.owed_up_len
-        self.upward_notices self.now self.due self.arp_due self.deferred at2
+        self.upward_notices self.now self.due self.arp_due self.deferred
+        self.last_deferral at2
     else
       let at2 ← at1 + 1#usize
       Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3
-        «at» t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w at2
+        «at» t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 at2
   else
     ok (m, i, i1, a, t, i2, t1, i3, «at», t2, i4, nh, i5, i6, n, t3, i7, i8,
-      t4, i9, i10, i11, i12, i13, i14, w)
+      t4, i9, i10, i11, i12, i13, i14, w, w1)
 partial_fixpoint
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::set_ipv4_broadcasts]:
@@ -193,14 +196,14 @@ def Link.set_ipv4_broadcasts
       0#usize
   let t := as_mut_back places1
   let (m, i, i1, a, t1, i2, t2, i3, i4, t3, i5, nh, i6, i7, n, t4, i8, i9, t5,
-    i10, i11, i12, i13, i14, i15, w) ←
+    i10, i11, i12, i13, i14, i15, w, w1) ←
     Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
       self.receive_limit self.device_mtu self.address self.addresses
       self.addresses_len t self.broadcasts_capacity «at» self.neighbours
       self.neighbours_used self.neighbour_hint self.keep_ms self.unreachable_ms
       self.nd self.owed self.owed_start self.owed_len self.owed_up
       self.owed_up_start self.owed_up_len self.upward_notices self.now 
-      self.due self.arp_due self.deferred 0#usize
+      self.due self.arp_due self.deferred self.last_deferral 0#usize
   let self1 ←
     Link.trim_neighbours memoryMemoryInst
       {
@@ -229,7 +232,8 @@ def Link.set_ipv4_broadcasts
         now := i13,
         due := i14,
         arp_due := i15,
-        deferred := w
+        deferred := w,
+        last_deferral := w1
       }
   let i16 ← Link.next_arp memoryMemoryInst self1
   ok { self1 with arp_due := i16 }
