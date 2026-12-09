@@ -609,6 +609,7 @@ theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}
   cases reply with
   | None => exact ⟨s.owed, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
       (.none rfl), rfl⟩
+  | Advise => exact absurd rfl quiet
   | Reset sq => exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
       (.reset (r := (false, _)) rfl (.full hmut hge)), hback _ rfl⟩
   | ResetAck ak => exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr

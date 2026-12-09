@@ -74,4 +74,38 @@ theorem queue_owed_effect (s : Tcp M Bf Rn Rw Ow) (owed : Owed) (r : Bool × Tcp
       unfold wrapAt at wrap
       simp only [wrap, bind_ok, write, grow]
 
+/-- `queue_owed` reads and writes only the owed ring: on a host with other rows it answers
+as on the host itself, with those rows. -/
+theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
+    Tcp.queue_owed mem { s with rows := R } owed =
+      (do let r ← Tcp.queue_owed mem s owed; ok (r.1, { r.2 with rows := R })) := by
+  unfold Tcp.queue_owed
+  cases mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed with
+  | ok pb =>
+    obtain ⟨places, back⟩ := pb
+    simp only [bind_ok]
+    split
+    · rfl
+    · cases s.owed_start + s.owed_len with
+      | ok tail =>
+        simp only [bind_ok]
+        cases (if tail >= Slice.len places then tail - Slice.len places else ok tail) with
+        | ok slot =>
+          simp only [bind_ok]
+          cases Slice.update places slot owed with
+          | ok p1 =>
+            simp only [bind_ok]
+            cases s.owed_len + 1#usize with
+            | ok len => rfl
+            | fail e => rfl
+            | div => rfl
+          | fail e => rfl
+          | div => rfl
+        | fail e => rfl
+        | div => rfl
+      | fail e => rfl
+      | div => rfl
+  | fail e => rfl
+  | div => rfl
+
 end TcpEffect

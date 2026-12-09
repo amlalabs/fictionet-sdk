@@ -400,17 +400,18 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
-  cases advises : TcpEffect.Tcp.replyAdvises reply
-  case true =>
-    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise,
-      TcpEffect.Tcp.owe_with_ts_advise, bind_ok]
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨back, hmut, -⟩ := (owedLaw laws).as_mut T.owed
-  simp only [hmut, bind_ok, uncurry_apply_pair]
-  by_cases hfull : T.owed_len >= Slice.len ((owedLaw laws).view T.owed)
-  · simp only [hfull, ↓reduceIte, bind_ok]
-  · simp only [hfull, ↓reduceIte, bind_ok]
-    cases reply <;> simp only [Std.bind_assoc, bind_assoc_eq, bind_ok, bind_tc_ok]
+  rw [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.owe_with_ts_eq]
+  cases reply with
+  | None => rfl
+  | Advise => rfl
+  | Reset sq =>
+    simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
+    rw [TcpEffect.queue_owed_rows]
+    cases Tcp.queue_owed mem T _ <;> rfl
+  | ResetAck ak =>
+    simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+    rw [TcpEffect.queue_owed_rows]
+    cases Tcp.queue_owed mem T _ <;> rfl
 
 #print axioms owe_with_ts_rows
 
@@ -477,7 +478,8 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
     {v : Arrived × Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general mem s net bytes sy ce now = ok v) :
+    (h : Tcp.take_general mem s net bytes sy ce now = ok v)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
@@ -524,10 +526,17 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     | moved find tick =>
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick; simp at tick
-    | row find tick atRow =>
+    | cookie find => rw [hfind] at find; simp at find
+    | goneCookie find tick =>
+      rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
+      rw [htick] at tick; simp at tick
+    | row find tick confirm atRow =>
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick
       obtain ⟨-, rfl⟩ := Prod.mk.inj (inj tick)
+      rw [TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem
+        (TcpLayerCookie.key_after_clock mem noKey hclk) htick)] at confirm
+      obtain rfl := inj confirm
       have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
         decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
         row2 hread (open_ne hst2).2.1

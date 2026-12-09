@@ -166,7 +166,8 @@ theorem release_same_state_match
   · frame_rest
     case release_orphaned =>
       intro _
-      simp [TcpEffect.releasedRow]
+      unfold TcpEffect.releasedRow
+      split <;> rfl
     case orphan_release =>
       intro _ _ _ _
       rw [TcpLayerTopFrame.appendOwn_entries, ← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]

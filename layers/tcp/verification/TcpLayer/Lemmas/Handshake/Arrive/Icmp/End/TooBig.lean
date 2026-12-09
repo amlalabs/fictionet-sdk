@@ -79,6 +79,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -1270,7 +1271,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       rcases member with
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
         rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf, entriesRead]
         exact fun old => readSinceAck_append (fun entry member => by
           rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl) old
@@ -1469,6 +1470,12 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           cases current <;> simp [suffix, congestionTail, Entry.closeCall]
         · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
             reportsOn, diffservNow, ttlNow, openedPassively, lastCallRead, policy, and_self]
+      · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
+          TcpLayerLogReleased.releasedIn_eq_lastCall, entriesRead, lastCall_append]
+        have noneRead : lastCall suffix TcpLayerLogReleased.releaseCall = none := by
+          cases current <;> rfl
+        rw [noneRead]
+        rfl
       · change awaitsAt (slotRecordId at_ row)
             (toHostLog ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)) =
           awaitsAt (slotRecordId at_ row) (toHostLog (l ++ [.clockTick t]))

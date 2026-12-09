@@ -212,7 +212,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
-    (hs'_gen := F.generation)
+    (hs'_gen := F.generation) (hs'_ck := F.cookies2)
   exact step
 
 /-- The passive SYN retry below R1: the take, the relation after it and the witness of the grown

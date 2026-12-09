@@ -708,15 +708,16 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     -- the arrival and its reactions hold no user call
     intro hrel
     have hsame : releasedIn (procInc inc (Entry.received x m :: es)).log = releasedIn inc.log := by
-      rw [TcpLayerLogReleased.releasedIn_eq_lastCall, TcpLayerLogReleased.releasedIn_eq_lastCall,
-        TcpLayerTopDataGeneralGoLog.procInc_entries,
+      simp only [TcpLayerLogReleased.releasedIn_eq_lastCall]
+      rw [TcpLayerTopDataGeneralGoLog.procInc_entries,
         TcpLayerTopDataGeneralGoAdvCong.lastCall_append_noUser]
       intro e member t call same
       subst same
       rcases List.mem_cons.mp member with arrival | reaction
       · cases arrival
       · rcases hes _ reaction with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
-    rw [hsame] at hrel
+    rw [show releasedIn (TcpLayerTopFrame.Inc.appendOwn inc
+        (List.map Ev.entry (Entry.received x m :: es))).log = releasedIn inc.log from hsame] at hrel
     exact k.orphaned ▸ hm.release_orphaned hrel
   case orphan_release =>
     intro _ _ hasFin released

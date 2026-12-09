@@ -573,7 +573,10 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     have hitem_mss : item.syn_mss = 0#u16 :=
       owe_with_ts_item_syn_mss laws (by rw [ho0]; exact hRel.clock_inv.owed_cap_pos)
         (by rw [ho0]; exact hRel.clock_inv.owed_cap_ok) (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
-        (by rw [ho0, hol0]; exact hlt_cap) howe hrep_ne hs2_new
+        (by rw [ho0, hol0]; exact hlt_cap) howe hrep_ne hs2_new (by
+          cases ha : seg.header.flags.ack with
+          | true => rw [hrf_ack hrst ha]; simp
+          | false => obtain ⟨a, heq, -⟩ := hrf_noack hrst ha; rw [heq]; simp)
     have hs2_ck : s2.cookies = s.cookies := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
     have hitem_pair : endsToPair item.ends = arr.pair := by
