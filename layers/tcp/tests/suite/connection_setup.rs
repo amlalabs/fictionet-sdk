@@ -474,8 +474,17 @@ fn time_wait_reopen_by_syn_without_timestamps() {
         urgent: 0,
         options: Summary::absent(),
     };
+    let donor_advice = b.rows[0].incarnation.retrans.negative_advice_owed;
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert!(handed(&b));
+    assert_eq!(
+        b.rows[0].incarnation.retrans.negative_advice_owed, donor_advice,
+        "the TIME-WAIT donor's advice bit is unchanged by the arrival"
+    );
+    assert!(
+        !b.rows[1].incarnation.retrans.negative_advice_owed,
+        "the seated SYN-RECEIVED row owes no advice"
+    );
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()
@@ -2840,6 +2849,11 @@ fn passive_retry_after_r1_owes_negative_advice() {
     let mut b = passive_b();
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(
+        !b.rows[0].incarnation.retrans.negative_advice_owed,
+        "a passive accept seats a row that owes no advice"
+    );
     assert_eq!(drain(&mut b, 0).len(), 1);
     for k in 1..=fictionet_layer_tcp::R1_RETRANSMISSIONS {
         let at = b.rows[0].incarnation.timers.retransmit;
