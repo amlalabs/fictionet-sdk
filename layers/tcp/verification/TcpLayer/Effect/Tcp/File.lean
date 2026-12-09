@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Tcp.FileLoop
+import TcpLayer.Effect.Tcp.FlowHolds
 import CoreProofs.Lemmas.Loop.For
 
 /-! The filing operation changes only its table. -/
@@ -197,5 +198,64 @@ theorem file_flows_of_run {out : Tcp M B E R O}
     (run : fictionet_layer_tcp.Tcp.file mem s at_ bucket = ok out) :
     out = { s with flows := out.flows } :=
   file_flows mem s at_ bucket ((file_effect mem s at_ bucket).mp run)
+
+private theorem file_loop_ok (free way : Usize)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (bucketBound : bucket.val < 256) :
+    ∃ out, fictionet_layer_tcp.Tcp.file_loop mem s at_ bucket free way = ok out := by
+  generalize hk : FLOW_WAYS.val - way.val = k
+  induction k generalizing free way with
+  | zero =>
+    have past : ¬ way < FLOW_WAYS := by change ¬ way.val < FLOW_WAYS.val; omega
+    rw [Tcp.file_loop_eq, ite_eq_right past]
+    by_cases space : free < FLOW_WAYS
+    · rw [ite_eq_left space]
+      obtain ⟨⟨a, back⟩, read, _⟩ := Library.ok_of_spec
+        (Array.index_mut_usize_spec s.flows bucket (by simpa using bucketBound))
+      rw [read, Library.bind_ok_pair]
+      simp only [lift, bind_ok]
+      obtain ⟨a1, write, _⟩ := Library.ok_of_spec
+        (Array.update_spec a free (UScalar.cast .U32 at_) (by simpa [FLOW_WAYS] using space))
+      rw [write, bind_ok]
+      exact ⟨_, rfl⟩
+    · rw [ite_eq_right space]
+      exact ⟨_, rfl⟩
+  | succ k ih =>
+    have below : way < FLOW_WAYS := by change way.val < FLOW_WAYS.val; omega
+    rw [Tcp.file_loop_eq, ite_eq_left below]
+    obtain ⟨a, read, _⟩ := Library.ok_of_spec
+      (Array.index_usize_spec s.flows bucket (by simpa using bucketBound))
+    obtain ⟨i, readWay, _⟩ := Library.ok_of_spec
+      (Array.index_usize_spec a way (by simpa [FLOW_WAYS] using below))
+    rw [read, bind_ok, readWay, bind_ok]
+    simp only [lift, bind_ok]
+    by_cases same : UScalar.cast .Usize i = at_
+    · rw [ite_eq_left same]
+      exact ⟨_, rfl⟩
+    · rw [ite_eq_right same]
+      obtain ⟨next, advance, val⟩ := Loop.loopIndex_next way FLOW_WAYS below
+      have choose : ∃ free1, nextFreeWay mem s bucket (UScalar.cast .Usize i) free way = ok free1 := by
+        unfold nextFreeWay
+        by_cases fresh : free = FLOW_WAYS
+        · rw [ite_eq_left fresh]
+          obtain ⟨b, hb⟩ := flow_holds_ok mem s (UScalar.cast .Usize i) bucket laws
+          rw [hb, bind_ok]
+          cases b <;> exact ⟨_, rfl⟩
+        · rw [ite_eq_right fresh]
+          exact ⟨_, rfl⟩
+      obtain ⟨free1, choose⟩ := choose
+      unfold nextFreeWay at choose
+      rw [choose, bind_ok, advance, bind_ok]
+      exact ih free1 next (by omega)
+
+theorem file_ok
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (bucketBound : bucket.val < 256) :
+    ∃ out, fictionet_layer_tcp.Tcp.file mem s at_ bucket = ok out := by
+  unfold fictionet_layer_tcp.Tcp.file
+  simp only [lift, bind_ok]
+  split
+  · exact ⟨_, rfl⟩
+  · exact file_loop_ok mem s at_ bucket FLOW_WAYS 0#usize laws bucketBound
 
 end TcpEffect
