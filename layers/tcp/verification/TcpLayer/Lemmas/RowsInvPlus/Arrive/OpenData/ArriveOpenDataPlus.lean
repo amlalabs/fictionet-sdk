@@ -509,7 +509,7 @@ theorem openData_classified_step_records
           rw [TcpLayerHas.has_eq] at h1
           exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout
     obtain ⟨hRel', hAt', hOT', hStep'⟩ := TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out
-      (hss := Or.inl hne0.2.2.2.2) hrel hR hRows hNB hDue
+      (hss := Or.inl hne0.2.2.2.2) (handoffIssued := Or.inl hne0.2.2.2.1) hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat' hrec_go
     rw [hL] at hAt' hOT'
@@ -1582,7 +1582,8 @@ theorem finish_open_due_listener_accept_plus
       listens wakeFar (Nat.le_refl _)).trans listened
   have htakeB := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws base2 net bytes sy ce
     clock clock decoded seg index base2_ticked row1 back2 ends false present echo
-    hstepB decode segment admitted stampMarks hfindB htickB mut2 readEnds
+    hstepB decode segment admitted stampMarks hfindB htickB mut2
+    (fun tw => conn.State.noConfusion (listens.symm.trans tw)) readEnds
     (fun _ => hquietR2) (fun _ => hquietO2)
   have hrun2 := (htakeB.2 (fun impossible => by cases impossible.2) .None stamped tos stamped.hop_limit
     hans2 marks).1 rfl
@@ -1715,7 +1716,7 @@ theorem finish_after_closing_tick_listener_plus
       have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
         starting net bytes sy ce startNow clock decoded seg initial index clocked after
         listener back ends present echo advance decode segment admitted stamps find tick next
-        mutate (fun tw => by cases listening.symm.trans tw) readEnds
+        mutate (fun tw => by cases listens.symm.trans tw) readEnds
         ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
       obtain ⟨sf, arrived, obs⟩ := publicRun _ _ take
