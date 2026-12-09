@@ -658,13 +658,13 @@ theorem ip_meets_rfc_aux
         rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
         exact .snoc (.snoc hrun A.step) hstepP
       have hkept' := kept_step (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)]) hrun' hkept
-        (by simp [Machines.Calls.tookBelow, A.below_nil, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, A.above_nil, hevA, evp, Whole.whole,
+        (by simp [Machines.Calls.tookBelow, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, hevA, evp, Whole.whole,
               Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-              RfcFormIpReading.ipReading, A.up_nil, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
+              RfcFormIpReading.ipReading, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
-              A.down_nil, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
+              hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
       have hat_ev : r.At (r.clock l now) [eva, evp] := by
         intro x hx t' ht'
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
