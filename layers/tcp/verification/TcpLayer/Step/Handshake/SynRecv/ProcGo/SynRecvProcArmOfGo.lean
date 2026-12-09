@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -66,7 +67,10 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
       hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     -- The take writes the processed row back.
-    have harr := htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen)
+    have htk := synRecv_take_none F hsr wr hrw hnot hopen
+    rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot] at htk <;>
+      try (first | exact hout.advice | exact F.advice_owed)
+    have harr := htake_arr _ _ htk
     obtain ⟨_, hb, _, _, _, _⟩ := synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft
       hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))

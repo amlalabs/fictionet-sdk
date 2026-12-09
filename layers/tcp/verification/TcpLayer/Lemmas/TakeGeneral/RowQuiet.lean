@@ -60,9 +60,9 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce offers eff = ok (.None, row')) :
     Tcp.take_general mem s network bytes syns ce now =
-      ok (.Row at_, if row'.reports.pending then
+      ok (.Row at_, TcpLayerTakeGeneral.adviseHost row' (if row'.reports.pending then
           { s2 with rows := back (some row'), reports_owed := true }
-        else { s2 with rows := back (some row') }) := by
+        else { s2 with rows := back (some row') })) := by
   obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row'
   exact TcpLayerTakeGeneral.take_general_row_eq mem s s1 s2 network bytes syns ce now eff
     decoded sg at_ offers owed row row' back .None tos hop tsVal clock decode seg keep find tick

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -355,6 +356,8 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
   subst hreply
   -- The take writes the final row back.
   have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+  rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot] at htk <;>
+    try (first | exact (congrArg (·.negative_advice_owed) hretr') | exact F.advice_owed)
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, -, -, -, -⟩ :=

@@ -206,8 +206,9 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
         ok (.None, c')) :
     (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) =
-      ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
-        reports_owed := c'.reports.pending || s2.reports_owed }) := by
+      ok (.Row at_, TcpLayerTakeGeneral.adviseHost c'
+        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+          reports_owed := c'.reports.pending || s2.reports_owed }) := by
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

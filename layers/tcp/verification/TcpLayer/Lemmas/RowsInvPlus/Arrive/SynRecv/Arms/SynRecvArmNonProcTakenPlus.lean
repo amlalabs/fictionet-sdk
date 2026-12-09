@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -191,6 +192,8 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨_, _, _, _, _, _, hrow.eq⟩
   -- The take writes the row back.
   have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot] at htk <;>
+    try (first | rfl | exact F.advice_owed)
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=

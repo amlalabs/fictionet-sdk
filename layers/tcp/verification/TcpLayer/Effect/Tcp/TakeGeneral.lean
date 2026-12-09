@@ -62,6 +62,17 @@ inductive ResetFields (row : conn.Conn Bf Rn) : U8 → Option U8 → U32 → Pro
 def adviseHost (row : conn.Conn Bf Rn) (h : Tcp M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow :=
   { h with advice_owed := row.incarnation.retrans.negative_advice_owed || h.advice_owed }
 
+/-- An unchanged advice flag leaves the host unchanged. -/
+theorem adviseHost_eq_self (row : conn.Conn Bf Rn) (h : Tcp M Bf Rn Rw Ow)
+    (unchanged : row.incarnation.retrans.negative_advice_owed = false ∨ h.advice_owed = true) :
+    adviseHost row h = h := by
+  have eq : (row.incarnation.retrans.negative_advice_owed || h.advice_owed) = h.advice_owed := by
+    rcases unchanged with noAdvice | already
+    · simp [noAdvice]
+    · simp [already]
+  unfold adviseHost
+  rw [eq]
+
 /-- Closing the matched TIME-WAIT row on hand-off (`end_time_wait`), or writing
 it back unchanged when no hand-off happens (or the slot is empty). -/
 inductive HandOff (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (handed : Option Usize) :

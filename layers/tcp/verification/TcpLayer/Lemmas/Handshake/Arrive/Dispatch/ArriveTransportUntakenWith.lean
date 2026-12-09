@@ -735,6 +735,20 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     | none => exact Or.inl ⟨hs, by simp [seg_ts_present, hs], by simp [seg_ts_ecr, hs]⟩
     | some p => exact Or.inr ⟨p.2, by simp [seg_ts_ecr, hs], by simp [seg_ts_present, hs]⟩
   have hrep_row1 : (row1.reports.pending || s0_ticked.reports_owed) = s0.reports_owed := hrep_b
+  have adviceUnchanged : row1.incarnation.retrans.negative_advice_owed = false ∨
+      s0_ticked.advice_owed = true := by
+    change row.retrans.negative_advice_owed = false ∨ s0.advice_owed = true
+    cases pending : row.retrans.negative_advice_owed
+    · exact Or.inl rfl
+    · exact Or.inr (by simpa only [pending, Bool.true_or] using hadv_b.symm)
+  have adviceKept : TcpLayerTakeGeneral.adviseHost (M := M) row1
+      { s0_ticked with
+        rows := back2 (some row1)
+        reports_owed := row1.reports.pending || s0_ticked.reports_owed } =
+      { s0_ticked with
+        rows := back2 (some row1)
+        reports_owed := row1.reports.pending || s0_ticked.reports_owed } :=
+    TcpLayerTakeGeneral.adviseHost_eq_self _ _ adviceUnchanged
   -- Flag bit bridges
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
     rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by omega), hseg_hdr, gfl]; rfl
@@ -799,7 +813,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
         hsg hign_sg hmarks hfind0' htick_take' hmut2 notTimeWait hends (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
-      rw [hgo.1 rfl, hrep_row1]
+      rw [hgo.1 rfl, adviceKept, hrep_row1]
     have harr := htake_arr (.Row at_) s2 htake_ok
     let he : HostEv Msg := .listen t nm arr none
     have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore true := by
@@ -879,7 +893,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
         have listenZero : TcpLayerTopCloseSpec.resetTimestampValue row1 = 0#u32 := by
           unfold TcpLayerTopCloseSpec.resetTimestampValue
           rw [show row1.incarnation.state = .Listen from hlis]
-        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1, listenZero]; exact howe)
+        exact hgo.2 s2 (fun h0 => by cases h0) (by rw [adviceKept, hrep_row1, listenZero]; exact howe)
       have harr := htake_arr (.Row at_) s2 htake_ok
       have hitem_pair : endsToPair item.ends = arr.pair := by
         rw [hitem_ends, hpair_eq]
