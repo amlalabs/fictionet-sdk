@@ -91,7 +91,7 @@ theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
     ChangedDue mem laws s cs l slot row inc := by
   have ready : RowReadyOrDeferred row := Or.inl owes
   exact
-    { owed_conn_replies := fun _ _ => ready
+    { owed_conn_replies := fun _ _ => Or.inl ready
       active_open_syn_due := fun _ _ _ => Or.inl ready
       ack_deadline_armed := fun idx received _ entry needs _ => by
         rw [proto] at entry
@@ -222,7 +222,8 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     { owed_conn_replies := fun j rj c0 ha how => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact selected.owed_conn_replies ha how
-        · exact hdue.owed_conn_replies j rj c0 ha0 how
+        · exact owedHeld_mono (hdue.owed_conn_replies j rj c0 ha0 how)
+            (by rw [finalClock]; exact hclk_le)
       active_open_syn_due := fun j rj c0 ha hst hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact selected.active_open_syn_due ha hst hne

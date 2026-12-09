@@ -179,7 +179,9 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
           idle_deadlines_exact := fun i r hs => hnb.idle_deadlines_exact i r ((hslot_iff i r).mp hs)
           rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
           timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) },
-        { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc (hact_mp i r inc ha)
+        { owed_conn_replies := fun i r inc ha hne =>
+            owedHeld_mono (hdue.owed_conn_replies i r inc (hact_mp i r inc ha) hne)
+              (Nat.le_of_eq (by rw [hclk]))
           active_open_syn_due := fun i r inc ha => by
             rw [hclk]; exact hdue.active_open_syn_due i r inc (hact_mp i r inc ha)
           ack_deadline_armed := fun i r inc idx rx ha => by
@@ -566,8 +568,13 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
   · exact
       { owed_conn_replies := fun j r inc ha => by
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩
-          · subst j; subst r; exact hdue.owed_conn_replies at_ row inc hab
-          · exact hdue.owed_conn_replies j r inc hab
+          · subst j; subst r
+            intro hne
+            exact owedHeld_frame (hdue.owed_conn_replies at_ row inc hab hne) id
+              (Nat.le_of_eq (by rw [h_ca, h_cb])) rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          · intro hne
+            exact owedHeld_mono (hdue.owed_conn_replies j r inc hab hne)
+              (Nat.le_of_eq (by rw [h_ca, h_cb]))
         active_open_syn_due := fun j r inc ha => by
           rw [h_ca, ← h_cb]
           rcases hact_to_b j r inc ha with ⟨hja, hr2e, hab⟩ | ⟨-, hab⟩

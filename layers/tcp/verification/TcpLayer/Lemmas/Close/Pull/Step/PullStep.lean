@@ -381,8 +381,12 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   · refine
       { owed_conn_replies := fun j r' inc ha => by
           rcases hactBack j r' inc ha with ⟨hji, hr', ha0⟩ | ⟨-, ha0⟩
-          · subst j; subst r'; exact hdue.owed_conn_replies i r inc ha0
-          · exact hdue.owed_conn_replies j r' inc ha0
+          · subst j; subst r'
+            intro hne
+            exact owedHeld_frame (hdue.owed_conn_replies i r inc ha0 hne) id hnow
+              rfl rfl rfl rfl rfl rfl rfl rfl rfl
+          · intro hne
+            exact owedHeld_mono (hdue.owed_conn_replies j r' inc ha0 hne) hnow
         active_open_syn_due := fun j r' inc ha hss hnx => by
           have h0 : RowReadyOrDeferred r' ∨ (r'.send.una.val < r'.send.max.val ∧
               (r'.timers.retransmit ≠ seq.FAR ∨
