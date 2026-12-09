@@ -60,7 +60,7 @@ fn sources() -> fictionet_layer_link::Sources {
     }
 }
 
-/// A stack on `medium` holding 10.0.0.1/24 and, when `v6`, fd00::1/64,
+/// A stack on `medium` holding `10.0.0.1/24` and, when `v6`, `fd00::1/64`,
 /// with no route besides the prefixes.
 fn stack(medium: LinkMedium, v6: bool) -> Stack {
     let mut stack = Stack::new(medium, MAC, 1500, sources(), 0).unwrap();
@@ -95,7 +95,7 @@ fn run_link(stack: &mut Stack, from: u64, to: u64) {
     }
 }
 
-/// An Ethernet stack whose IPv6 address fd00::1 passed Duplicate Address
+/// An Ethernet stack whose IPv6 address `fd00::1` passed Duplicate Address
 /// Detection, at 3 s.
 fn ethernet_v6() -> Stack {
     let mut stack = stack(LinkMedium::Ethernet, true);
@@ -147,8 +147,8 @@ fn tcp_opening(now: u64, local: Address, remote: Address) -> Tcp<Streams> {
     tcp
 }
 
-/// A UDP layer with one socket bound to `PORT`, sending from 10.0.0.1 or
-/// fd00::1.
+/// A UDP layer with one socket bound to `PORT`, sending from `10.0.0.1` or
+/// `fd00::1`.
 fn udp(stack: &Stack) -> Udp<Datagrams> {
     let config = UdpConfig {
         sockets: 1,
@@ -462,5 +462,8 @@ fn runt_ethernet_frame_does_not_reach_ip() {
     assert_eq!(fast_upper.up, 0);
     assert_eq!(fast.ip.host.now, ip_now, "IP read the runt frame");
     assert_eq!(fast_upper, slow_upper, "the link never saw the runt frame");
-    assert_eq!(fast.link.now, slow.link.now, "the link never saw the runt frame");
+    assert_eq!(
+        fast.link.now, slow.link.now,
+        "the link never saw the runt frame"
+    );
 }
