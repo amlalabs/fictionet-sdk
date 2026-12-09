@@ -1298,6 +1298,9 @@ impl Stack {
 }
 
 #[cfg(test)]
+mod family_order_tests;
+
+#[cfg(test)]
 mod link_decision_tests;
 
 #[cfg(test)]
