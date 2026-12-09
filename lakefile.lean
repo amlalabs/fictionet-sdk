@@ -7,7 +7,9 @@ open Lake DSL System
 (`lake build layerTcp`), and `lake build +<Module>` one module with what it
 imports. There is one library per tree, named after its folder: each crate's
 Aeneas translation (`cargo xtask aeneas` writes it to
-`<crate>/verification/generated`), each tree of hand-written proofs, each RFC
+`<crate>/verification/generated`), each crate's counted twins (`<Module>Counted`,
+which `cargo xtask counted` writes to `<crate>/verification/counted`), each tree
+of hand-written proofs, each RFC
 spec under `rfc/` and each tool under `tools/lean`. A tree with an RFC
 acceptance file also has `<lib>Acceptance`, its proof library's source folder
 with that one module (`<Lib>Acceptance.lean`), so `lake build` checks the
@@ -15,8 +17,8 @@ acceptance file with the proofs, and needs the input file `<lib>AcceptancePins`,
 the file's pin manifest (`<Lib>Acceptance.pins`, which `cargo xtask update-pin`
 writes), so a changed manifest checks the file again. Every hand-written library
 loads the lint plugin (`plugins := #[`@fictionet/FragileLint:shared]`), which
-fails any raised limit; the generated ones (each crate's translation and its
-`<Module>Pz`, a library of its own) do not, and `cargo xtask verify` refuses any
+fails any raised limit; the generated ones (each crate's translation, its
+`<Module>Pz` and its `<Module>Counted`, libraries of their own) do not, and `cargo xtask verify` refuses any
 other library without it. A new folder is one `lean_lib` here. Modules are found by their library's `srcDir`, `roots` and
 `globs`; the RFC acceptance checker and `cargo xtask lint`, `lemmas` and
 `verify` read the same from `.lake/build/libraries.json` (the `libraries`
@@ -105,6 +107,17 @@ target executables : FilePath := do
 @[default_target] lean_lib FictionetCodec where
   srcDir := "base/codec/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetCodecCounted where
+  srcDir := "base/codec/verification/counted"
+
+-- The work bounds over the codec's counted twins (#341).
+@[default_target] lean_lib codecWork where
+  srcDir := "base/codec/verification/work"
+  roots := #[`CodecWork]
+  globs := #[.andSubmodules `CodecWork]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib codec where
   srcDir := "base/codec/verification"
   roots := #[`Library, `Proofs, `Driver, `SourceRefines, `CodecMeaning, `CodecRfc]
@@ -152,6 +165,17 @@ input_file codecAcceptancePins where
 
 @[default_target] lean_lib FictionetCore where
   srcDir := "base/core/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetCoreCounted where
+  srcDir := "base/core/verification/counted"
+
+-- The work bounds over core's counted twins (#341).
+@[default_target] lean_lib coreWork where
+  srcDir := "base/core/verification/work"
+  roots := #[`CoreWork]
+  globs := #[.andSubmodules `CoreWork]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib core where
   srcDir := "base/core/verification"
@@ -207,6 +231,10 @@ input_file coreAcceptancePins where
 
 @[default_target] lean_lib FictionetPz where
   srcDir := "base/pz/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetPzCounted where
+  srcDir := "base/pz/verification/counted"
 
 @[default_target] lean_lib pz where
   srcDir := "base/pz/verification"
@@ -313,6 +341,17 @@ input_file engineHttp1AcceptancePins where
 
 @[default_target] lean_lib FictionetInterfaceDatagrams where
   srcDir := "interfaces/datagrams/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetInterfaceDatagramsCounted where
+  srcDir := "interfaces/datagrams/verification/counted"
+
+-- The work bounds over the datagram interface's counted twins (#341).
+@[default_target] lean_lib interfaceDatagramsWork where
+  srcDir := "interfaces/datagrams/verification/work"
+  roots := #[`DatagramsWork]
+  globs := #[.andSubmodules `DatagramsWork]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib interfaceDatagrams where
   srcDir := "interfaces/datagrams/verification"
@@ -422,6 +461,10 @@ input_file layerTcpAcceptancePins where
 @[default_target] lean_lib FictionetLayerUdp where
   srcDir := "layers/udp/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetLayerUdpCounted where
+  srcDir := "layers/udp/verification/counted"
+
 @[default_target] lean_lib layerUdp where
   srcDir := "layers/udp/verification"
   roots := #[`UdpLayer]
@@ -436,6 +479,20 @@ input_file layerUdpAcceptancePins where
   srcDir := "layers/udp/verification"
   roots := #[`LayerUdpAcceptance]
   needs := #[libraries, layerUdpAcceptancePins]
+  plugins := #[`@fictionet/FragileLint:shared]
+
+-- The work bounds over UDP's counted twins (#341).
+@[default_target] lean_lib layerUdpWork where
+  srcDir := "layers/udp/verification/work"
+  roots := #[`UdpWork]
+  globs := #[.andSubmodules `UdpWork]
+  plugins := #[`@fictionet/FragileLint:shared]
+
+-- The stack's work bounds per call (#341).
+@[default_target] lean_lib stackWork where
+  srcDir := "stack/verification/work"
+  roots := #[`StackWork]
+  globs := #[.andSubmodules `StackWork]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerUdpRfcForm where
@@ -1034,9 +1091,20 @@ input_file protoTlsAcceptancePins where
 @[default_target] lean_lib FictionetProtoUdp where
   srcDir := "protocols/udp/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetProtoUdpCounted where
+  srcDir := "protocols/udp/verification/counted"
+
 @[default_target] lean_lib FictionetProtoUdpPz where
   srcDir := "protocols/udp/verification"
   roots := #[`FictionetProtoUdpPz]
+
+-- The work bounds over UDP's protocol counted twins (#341).
+@[default_target] lean_lib protoUdpWork where
+  srcDir := "protocols/udp/verification/work"
+  roots := #[`ProtoUdpWork]
+  globs := #[.andSubmodules `ProtoUdpWork]
+  plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib protoUdp where
   srcDir := "protocols/udp/verification"

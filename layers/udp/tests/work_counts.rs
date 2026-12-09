@@ -1,0 +1,389 @@
+//! The storage callbacks UDP's calls make, counted natively on two table
+//! sizes, against the work bounds of `stack/verification/work/StackWork/Udp`
+//! (#341). Each callback is one step of a call's counted run, so a call's
+//! callbacks are at most its bound; a call that scans the rows makes one
+//! more `row` (or `row_mut`) for each more row, which the bound's
+//! coefficient of `n` covers.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::cell::Cell;
+
+use fictionet_core::Address;
+use fictionet_core::layer::{Arrival, Holds, Layer, Rows, Takes};
+use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
+use fictionet_interface_datagrams_with_ports::{BindRequest, ToUdp};
+
+use fictionet_layer_udp::{
+    AddressList, Arenas, Bootstrap, Config, FromIp, HostConfig, Memory, Meta, Queue, Socket,
+    SourceCheck, Udp, layout,
+};
+
+thread_local! {
+    static CALLS: Cell<usize> = const { Cell::new(0) };
+    static ROWS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn hit() {
+    CALLS.with(|c| c.set(c.get() + 1));
+}
+
+fn hit_row() {
+    hit();
+    ROWS.with(|c| c.set(c.get() + 1));
+}
+
+/// The callbacks, and the row reads among them, that `f` makes.
+fn counted(f: impl FnOnce()) -> (usize, usize) {
+    CALLS.with(|c| c.set(0));
+    ROWS.with(|c| c.set(0));
+    f();
+    (CALLS.with(Cell::get), ROWS.with(Cell::get))
+}
+
+struct CountMeta(Vec<Meta>);
+impl AsRef<[Meta]> for CountMeta {
+    fn as_ref(&self) -> &[Meta] {
+        hit();
+        &self.0
+    }
+}
+impl AsMut<[Meta]> for CountMeta {
+    fn as_mut(&mut self) -> &mut [Meta] {
+        hit();
+        &mut self.0
+    }
+}
+
+struct CountPayload(Vec<u8>);
+impl AsRef<[u8]> for CountPayload {
+    fn as_ref(&self) -> &[u8] {
+        hit();
+        &self.0
+    }
+}
+impl AsMut<[u8]> for CountPayload {
+    fn as_mut(&mut self) -> &mut [u8] {
+        hit();
+        &mut self.0
+    }
+}
+
+type Row = Socket<CountMeta, CountPayload>;
+
+struct CountRows(Vec<Row>);
+impl Rows<Row> for CountRows {
+    fn count(&self) -> usize {
+        hit();
+        self.0.len()
+    }
+    fn row(&self, at: usize) -> Option<&Row> {
+        hit_row();
+        self.0.get(at)
+    }
+    fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
+        hit_row();
+        self.0.get_mut(at)
+    }
+}
+
+/// The host's address lists: `A` places a family, all empty.
+struct CountAddresses(Vec<u32>, Vec<u128>);
+impl AddressList for CountAddresses {
+    fn ipv4(&self) -> &[u32] {
+        hit();
+        &self.0
+    }
+    fn ipv6(&self) -> &[u128] {
+        hit();
+        &self.1
+    }
+    fn any_ip(&self) -> bool {
+        hit();
+        false
+    }
+}
+
+struct Counting;
+impl Memory for Counting {
+    type Meta = CountMeta;
+    type Payload = CountPayload;
+    type Rows = CountRows;
+    type Addresses = CountAddresses;
+    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
+}
+
+/// The address lists' length.
+const A: usize = 4;
+
+fn config(n: usize) -> Config {
+    Config {
+        sockets: n,
+        entries: 4,
+        payload_bytes: fictionet_layer_udp::MIN_RECEIVE_BUFFER,
+    }
+}
+
+fn row(n: usize) -> Row {
+    let need = layout(&config(n));
+    Socket {
+        port: 0,
+        deferred: false,
+        address: None,
+        checked4: SourceCheck::Unchecked,
+        checked6: SourceCheck::Unchecked,
+        remote: None,
+        bootstrap: Bootstrap::Off,
+        rx: Queue::new(
+            CountMeta(vec![Meta::EMPTY; need.entries]),
+            CountPayload(vec![0; need.payload_bytes]),
+        ),
+        tx: Queue::new(
+            CountMeta(vec![Meta::EMPTY; need.entries]),
+            CountPayload(vec![0; need.payload_bytes]),
+        ),
+    }
+}
+
+const ME: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+
+fn arenas(n: usize) -> Arenas<Counting> {
+    Arenas {
+        rows: CountRows((0..n).map(|_| row(n)).collect()),
+        addresses: CountAddresses(vec![0; A], vec![0; A]),
+    }
+}
+
+fn host() -> HostConfig {
+    HostConfig {
+        source4: 0,
+        source6: ME,
+        size4_max: 1480,
+        size6_max: 1460,
+        ephemeral_key: [0; 32],
+    }
+}
+
+/// `n` rows, ports 1000.. on all but the last, port 53 on the last.
+fn layer(n: usize) -> Udp<Counting> {
+    let mut u: Udp<Counting> = Udp::new(&config(n), &host(), arenas(n)).expect("the arenas fit");
+    for (i, r) in u.rows.0.iter_mut().enumerate() {
+        r.port = if i + 1 == n { 53 } else { 1000 + i as u16 };
+    }
+    u
+}
+
+// The bounds of `StackWork/Udp/Bounds.lean`, `E` the longest send queue.
+fn wake_bound(n: usize) -> usize {
+    2 * n + 3
+}
+fn unblocked_bound(n: usize) -> usize {
+    2 * n + 3
+}
+fn set_sizes_bound(n: usize) -> usize {
+    12 * n + 3
+}
+fn prepare_bound(n: usize) -> usize {
+    8 * n + 60
+}
+fn emit_bound(n: usize, l: usize) -> usize {
+    2 * n + 2 * l + 400
+}
+fn arrive_bound(n: usize, a: usize, l: usize) -> usize {
+    6 * n + 3 * l + a + 300
+}
+fn pull_bound(n: usize, a: usize, e: usize) -> usize {
+    12 * n + 3 * a + 200 + e * (a + 12)
+}
+fn check_sources_bound(n: usize, a: usize, e: usize) -> usize {
+    n * (2 * a + 22 + e * (a + 12)) + 2 * a + 4
+}
+fn new_bound(n: usize, a: usize) -> usize {
+    11 * n + 6 * a + 60
+}
+fn call_bound(n: usize, a: usize, e: usize, l: usize, o: usize) -> usize {
+    64512 * (8 * n + 3) + 2 * n + 3 * a + 400 + e * (a + 12) + n * (14 + l) + l + 2 * o
+}
+
+/// The two table sizes each call is counted on.
+const SIZES: [usize; 2] = [4, 32];
+
+/// The callbacks at the two sizes: each within its bound, and the rows read
+/// growing by `per_row` for each more row.
+fn check(
+    name: &str,
+    bound: impl Fn(usize) -> usize,
+    per_row: usize,
+    f: impl Fn(usize) -> (usize, usize),
+) {
+    let [(c4, r4), (c32, r32)] = SIZES.map(&f);
+    println!("{name}: n=4: {c4} callbacks ({r4} rows), n=32: {c32} callbacks ({r32} rows)");
+    for (n, c) in [(4, c4), (32, c32)] {
+        assert!(
+            c <= bound(n),
+            "{name}: {c} callbacks over the bound {} at n = {n}",
+            bound(n)
+        );
+    }
+    assert_eq!(r32 - r4, per_row * 28, "{name}: rows read for 28 more rows");
+}
+
+#[test]
+fn wake_unblocked_prepare_pull_scan_the_rows_once() {
+    check("wake", wake_bound, 1, |n| {
+        let u = layer(n);
+        counted(|| {
+            let _ = u.wake();
+        })
+    });
+    check("unblocked", unblocked_bound, 1, |n| {
+        let mut u = layer(n);
+        u.deferred_at = 7;
+        counted(|| u.unblocked())
+    });
+    check("prepare", prepare_bound, 1, |n| {
+        let mut u = layer(n);
+        counted(|| {
+            let _ = u.prepare(0);
+        })
+    });
+    check(
+        "pull",
+        |n| pull_bound(n, A, 4),
+        1,
+        |n| {
+            let mut u = layer(n);
+            counted(|| {
+                let _ = Takes::pull(&mut u, 0);
+            })
+        },
+    );
+    check("set_sizes", set_sizes_bound, 1, |n| {
+        let mut u = layer(n);
+        counted(|| u.set_sizes(1480, 1460))
+    });
+}
+
+#[test]
+fn emit_and_the_answering_calls_are_fixed() {
+    check(
+        "emit",
+        |n| emit_bound(n, 64),
+        0,
+        |n| {
+            let mut u = layer(n);
+            let mut out = [0u8; 64];
+            counted(|| u.emit(0, &mut out))
+        },
+    );
+    check(
+        "answers",
+        |_| 7,
+        0,
+        |n| {
+            let mut u = layer(n);
+            // `header`, `want` and `wrap` take a `NoUnit`, which has no value:
+            // nothing calls them.
+            counted(|| {
+                Holds::release(&mut u, 0, None);
+                let _ = Takes::held(&u);
+            })
+        },
+    );
+}
+
+/// A datagram to port 53 (the last row) from port 4000, 8 octets of data.
+const P1: &str = "600000000030004020010db800000000000000000000000220010db800000000000000000000000111030000000000000000000000000000000000000000000000000000000000000fa000350010d7337061796c6f616421";
+
+fn hex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn arrive_scans_the_rows_once() {
+    let p1 = hex(P1);
+    check(
+        "arrive",
+        |n| arrive_bound(n, A, p1.len()),
+        1,
+        |n| {
+            let mut u = layer(n);
+            let d = Datagram {
+                packet: &p1[..],
+                start: 72,
+                end: 88,
+                specific: Specific::Destination,
+                link: LinkCast::Unicast,
+                reply_allowed: true,
+                directed_broadcast: false,
+                source_directed_broadcast: false,
+                from_outside: true,
+                source_anycast: false,
+            };
+            let below: FromIp<'_> = Up::Upward(Upward::Transport { protocol: 17, d });
+            counted(|| {
+                let a = u.arrive(0, below);
+                assert!(matches!(a, Arrival::Done));
+            })
+        },
+    );
+}
+
+#[test]
+fn check_sources_new_and_bind_scan_the_rows() {
+    check(
+        "check_sources",
+        |n| check_sources_bound(n, A, 4),
+        1,
+        |n| {
+            let mut u = layer(n);
+            counted(|| u.check_sources())
+        },
+    );
+    check(
+        "new",
+        |n| new_bound(n, A),
+        2,
+        |n| {
+            let a = arenas(n);
+            counted(|| {
+                let _ = Udp::<Counting>::new(&config(n), &host(), a);
+            })
+        },
+    );
+    check(
+        "call bind",
+        |n| call_bound(n, A, 4, 0, 8),
+        1,
+        |n| {
+            let mut u = layer(n);
+            let mut out = [0u8; 8];
+            let req = ToUdp::Bind(BindRequest {
+                address: None,
+                port: 9,
+                remote: None,
+            });
+            counted(|| {
+                let _ = u.call(0, req, &mut out);
+            })
+        },
+    );
+    check(
+        "call query",
+        |n| call_bound(n, A, 4, 0, 8),
+        0,
+        |n| {
+            let mut u = layer(n);
+            let mut out = [0u8; 8];
+            let req = ToUdp::Query(fictionet_interface_datagrams::Query::SrcAddr {
+                remote: Address::V6([0; 16]),
+                tos: 0,
+            });
+            counted(|| {
+                let _ = u.call(0, req, &mut out);
+            })
+        },
+    );
+}
