@@ -122,6 +122,37 @@ theorem cookieOpensOk_none_snoc {log : List (HostEv Message)} {e : HostEv Messag
     subst member
     exact fresh
 
+/-- Without a tag, `CookieOpensOk` says no event of the log is rebuilt. -/
+theorem cookieOpensOk_none_iff_mem (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) :
+    CookieOpensOk none log cs ↔ ∀ e ∈ log, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en := by
+  rw [cookieOpensOk_none_iff]
+  constructor
+  · intro h e he nm x en same
+    subst same
+    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp he
+    exact h i nm x en hi
+  · intro h i nm x en hi
+    exact h _ (List.mem_of_getElem? hi) nm x en rfl
+
+/-- Without a tag, inserting an event that is not a connection's keeps `CookieOpensOk`. -/
+theorem cookieOpensOk_none_insert_iff {pre post : List (HostEv Message)} {he : HostEv Message}
+    {cs cs' : Nat → List (Inc Message)} (hnc : ∀ n x, he ≠ .conn n x) :
+    CookieOpensOk none (pre ++ [he] ++ post) cs ↔ CookieOpensOk none (pre ++ post) cs' := by
+  rw [cookieOpensOk_none_iff_mem, cookieOpensOk_none_iff_mem]
+  constructor
+  · intro h e he' nm x en same
+    refine h e ?_ nm x en same
+    simp only [List.mem_append, List.mem_singleton] at he' ⊢
+    rcases he' with h1 | h1
+    · exact Or.inl (Or.inl h1)
+    · exact Or.inr h1
+  · intro h e he' nm x en same
+    simp only [List.mem_append, List.mem_singleton] at he'
+    rcases he' with (h1 | h1) | h1
+    · exact h e (List.mem_append_left _ h1) nm x en same
+    · subst h1; exact absurd same (hnc nm x)
+    · exact h e (List.mem_append_right _ h1) nm x en same
+
 /-- Events none of which is rebuilt keep the cookie flag of `Inc.Ok`. -/
 theorem any_isRebuilt_append {own es : List (Ev Message)}
     (fresh : ∀ e ∈ es, e.isRebuilt = false) :

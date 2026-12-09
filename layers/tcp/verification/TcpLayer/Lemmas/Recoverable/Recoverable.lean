@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.FinishOne
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRecoverable: the master Recoverable theorem from the relation -/
 
@@ -287,7 +288,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       rcases h0 i r hi hneeds with ⟨k, tx, hik, hk, htime, hacks⟩ | ⟨k, e, hik, hk, htime, hend⟩
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef_mono r), hacks⟩
       · exact Or.inr ⟨k, e, hik, hk, htime.imp id (hdef_mono r), hend⟩
-    exact ⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩
+    exact ⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c.withCookie _, hcl_c, hab_c,
+      hret_c, hact_c⟩
   -- Step 3: Induct over `todo ⊆ liveNms` (with `todo.Nodup`), finishing each active record in turn!
   have hstep_all : ∀ (todo done : List Nat), todo.Nodup →
       (∀ nm ∈ todo, nm ∈ liveNms) →

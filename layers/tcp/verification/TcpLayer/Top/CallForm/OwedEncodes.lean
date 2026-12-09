@@ -625,24 +625,8 @@ theorem owe_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ s', Tcp.owe_with_ts mem s ends .None 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
       QueueMatch lw cap s' q ∧ s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
-  obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
-  rw [hmut, bind_ok]
-  simp only [uncurry]
-  have hnot : ¬ (s.owed_len >= Slice.len (lw.view s.owed)) := by
-    intro hge; have : (Slice.len (lw.view s.owed)).val ≤ s.owed_len.val := hge
-    rw [Slice.len_val, hq.cap_eq] at this; omega
-  simp only [hnot, ↓reduceIte]
-  refine ⟨{ s with owed := back (lw.view s.owed) }, rfl, ?_, rfl, rfl, rfl⟩
-  have hv : lw.view (back (lw.view s.owed)) = lw.view s.owed := hback _ rfl
-  exact
-    { cap_eq := by rw [hv]; exact hq.cap_eq
-      cap_pos := hq.cap_pos
-      cap_add := hq.cap_add
-      start_lt := hq.start_lt
-      len_le := hq.len_le
-      q_len := hq.q_len
-      entry := fun k hk => by simp only [hv]; exact hq.entry k hk }
+  exact ⟨s, (TcpEffect.owe_with_ts_effect mem s ends .None 0#u8 none ts_present ts_val ts_ecr s).mpr
+    (.none rfl), hq, rfl, rfl, rfl⟩
 
 theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst

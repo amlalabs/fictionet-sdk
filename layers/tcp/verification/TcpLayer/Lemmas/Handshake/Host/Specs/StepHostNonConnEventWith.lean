@@ -25,6 +25,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Handshake.Host.Log.NonConnHandoff
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,6 +96,7 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfi
         obtain ⟨htake1, htake2⟩ :=
           take_after_host_insert pre post he (i := i - 1) (by omega)
         rw [show i - 1 + 1 = i by omega] at htake1
+        dsimp only [Option.map]
         rw [htake1, evOk_insert_non_conn cs' _ _ he e hnc, ← htake2]
         exact hev_all (i - 1) e hi'
   · constructor
@@ -225,7 +227,8 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfi
       · rw [List.mem_singleton] at ha'; subst ha'
         rw [htime] at hta; cases hta
         exact hpost_ge b hb tb htb
-  · exact (handOffsOk_insert_non_conn_iff _ post cs' he hnc complete).mpr hho
+  · exact ⟨(handOffsOk_insert_non_conn_iff _ post cs' he hnc complete).mpr hho.1,
+      (TcpLayerCookie.cookieOpensOk_none_insert_iff hnc).mpr hho.2⟩
 
 /-- Append a non-connection event that cannot be a port collision refusal. -/
 theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
@@ -374,6 +377,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨htake1, htake2⟩ :=
           take_after_host_insert (toHostLog l) post he (i := i) (by omega)
         have h0 := hev_all (i + 1) e hi'
+        dsimp only [Option.map] at h0
         rw [htake1, evOk_insert_non_conn cs' _ _ he e hnc, ← htake2] at h0
         exact h0
     · constructor
@@ -466,7 +470,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [List.pairwise_append, List.pairwise_append] at hpw
       rw [List.pairwise_append]
       exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
-    · exact (handOffsOk_insert_non_conn_iff _ post cs' he hnc hrows.handOffs_complete).mp hho
+    · exact ⟨(handOffsOk_insert_non_conn_iff _ post cs' he hnc hrows.handOffs_complete).mp hho.1,
+        (TcpLayerCookie.cookieOpensOk_none_insert_iff hnc).mp hho.2⟩
   have icmpAppend : ∀ {pre : List (CallsEv Msg)},
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre →
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

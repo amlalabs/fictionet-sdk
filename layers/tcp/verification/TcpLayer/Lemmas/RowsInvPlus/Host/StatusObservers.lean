@@ -210,6 +210,15 @@ theorem rmi_snoc_status_or_setting
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hent, hlis, hst]; exact hrm.listening_eq
+  case passive_binding_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .passive_binding_sync
+    have hl : listens inc'.log = listens inc.log := by
+      show listens (inc.carried ++ (inc.own ++ [.entry (.user t uc)])) = _
+      rw [← List.append_assoc]
+      exact TcpLayerTopHandshakeStatusSet.listens_snoc_status_or_setting _ t uc huc
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    rw [haw, hl, hpres.listener_port, hpres.bound]
+    exact hrm.passive_binding_sync
   case listen_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
     exact fun hli => by

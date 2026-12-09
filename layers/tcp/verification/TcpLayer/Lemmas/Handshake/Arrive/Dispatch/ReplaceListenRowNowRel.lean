@@ -106,7 +106,8 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
     (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hRel : TcpTopRel mem laws config key s l h)
-    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s0 l h := by
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := fun i r => by
     simp only [SlotSome, hcnt, hrow]
@@ -123,9 +124,10 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
       no_rtt_cleared := hRel.no_rtt_cleared
       open_first := hRel.open_first
       clock_inv := by
-        refine hRel.clock_inv.frame [.owed, .rows] ?_ ?_
+        refine hRel.clock_inv.frame [.owed, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [hclk])
+          case cookies => exact hs'_ck
         · clock_rest
           case owed_cap_pos => rw [hview]; exact hRel.clock_inv.owed_cap_pos
           case owed_cap_ok => rw [hview]; exact hRel.clock_inv.owed_cap_ok
@@ -206,7 +208,8 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
     (item : Owed)
     (hnet : HostForm.network arr.pair = some net_r)
     (hitem_net : endsToPair item.ends = arr.pair)
-    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none) :
+    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none)
+    (hitem_mss : item.syn_mss = 0#u16 := by first | rfl | assumption) :
     ∃ (r : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes),
       HostForm.ReplyOk arr (some (r, bs)) ∧
       OwedItemMatches item (.reply arr r bs) ∧
@@ -338,7 +341,8 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ = ok (some { row with now := eff }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
     (hR : TcpTopRel mem laws config key s_b l' h')
-    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
   have listen2 : row2.state = .Listen := hlis
@@ -385,9 +389,10 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       no_rtt_cleared := hR.no_rtt_cleared
       open_first := hR.open_first
       clock_inv := by
-        refine hR.clock_inv.frame [.clock, .rows] ?_ ?_
+        refine hR.clock_inv.frame [.clock, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [h_ca, h_cb])
+          case cookies => exact hs'_ck
         · clock_rest
           case clock_lt_far => rw [h_ca, ← h_cb]; exact hR.clock_inv.clock_lt_far
           case clock_eq => rw [h_ca, ← h_cb]; exact hR.clock_inv.clock_eq
