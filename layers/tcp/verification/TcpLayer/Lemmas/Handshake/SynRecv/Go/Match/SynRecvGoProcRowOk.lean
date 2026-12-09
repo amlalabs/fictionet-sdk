@@ -108,6 +108,8 @@ import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
+import TcpLayer.Lemmas.Frame.BindingKept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -3129,10 +3131,19 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened)
+    -- the events after the old log open nothing for the record
+    (hawaits : awaitsAt nm (toHostLog (l ++ r)) = awaitsAt nm (toHostLog l))
     -- the fields still named
     (named : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) nm c'
       (procInc inc (.received x m :: es))) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) nm c' (procInc inc (.received x m :: es)) := by
+  obtain ⟨port, bound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
+  have hnu : ∀ e ∈ Entry.received x m :: es, ∀ t c0, e ≠ Entry.user t c0 := by
+    intro e he t c0 same
+    subst same
+    rcases List.mem_cons.mp he with h | h
+    · cases h
+    · rcases hes _ h with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
   have hst : c.state = .SynReceived := state
   have hsynmax : c.send.max.val ≤ c.send.iss.val + 1 := hreads.synrecv_max hst
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
@@ -3195,11 +3206,18 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       case repair => exact k.repair
       case probeAt => exact hProbeAt
       case recvColdInvalidAck => exact k.invalid_ack_at
-      case orphaned => exact k.orphaned) ⟨rfl, rfl⟩
+      case orphaned => exact k.orphaned
+      case listenerPort => exact port) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
   intro f _
   cases f with
+  | passive_binding_sync =>
+    exact TcpLayerTopFrame.passive_binding_sync_kept hm.passive_binding_sync
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu port bound hawaits
+  | release_orphaned =>
+    exact TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := nm) hm.release_orphaned
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu k.orphaned
   | orphan_release =>
     intro _ _ fin released
     have notTw : c.state ≠ .TimeWait := by rw [hst]; exact conn.State.noConfusion
@@ -3619,6 +3637,10 @@ theorem synRecv_go_procRowOk
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened)
+    -- the arrival and its reactions open nothing for the record
+    (hawaits : awaitsAt (slotRecordId at_ c)
+      (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)) =
+        awaitsAt (slotRecordId at_ c) (toHostLog l))
     -- the fields still named
     (fields : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
@@ -3638,7 +3660,7 @@ theorem synRecv_go_procRowOk
     exact synRecv_go_rowMatchesInc htr state wf hm env hph hui hfin0 hshift old_smb old_reads
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
-      hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo fields
+      hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo hawaits fields
   obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf

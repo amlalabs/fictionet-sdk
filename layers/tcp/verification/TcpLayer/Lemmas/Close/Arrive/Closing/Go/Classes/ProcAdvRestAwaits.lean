@@ -54,4 +54,14 @@ theorem awaitsAt_proc_advRest (n nm : Nat) (l : List (CallsEv Msg)) (p : Lookup.
       awaitsAt n (toHostLog l) :=
   awaitsAt_proc_advRest_any n nm l p x m t optRtt none optCong emit rr reactions
 
+/-- Closes `awaitsAt n (toHostLog (l ++ procEv … :: advRest … rs)) = awaitsAt n (toHostLog l)`
+from a hypothesis in context that the reactions `rs` are reactions. -/
+macro "awaits_rest" : tactic => `(tactic| first
+  | rfl
+  | (refine TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ _ _ _ _ _ _ _ _ _ _ ?_
+     intro e he
+     first
+       | exact (‹∀ e ∈ _, TcpLayerTopDataGeneralGoReact.Reaction e ∧ _› e he).1
+       | exact ‹∀ e ∈ _, TcpLayerTopDataGeneralGoReact.Reaction e› e he))
+
 end TcpLayerTopCloseArriveClosingGoClasses

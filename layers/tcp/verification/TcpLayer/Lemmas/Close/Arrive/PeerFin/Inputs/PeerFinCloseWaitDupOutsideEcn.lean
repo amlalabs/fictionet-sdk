@@ -388,6 +388,9 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   invalid_ack_at : c'.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at
   /-- The receive tail writes no flight table. -/
   flight : c'.flight = c2.flight
+  /-- The receive tail writes no binding. -/
+  listener_port : c'.listener_port = c2.listener_port
+  bound : c'.bound = c2.bound
 
 /-- `FinTailKeep` composes along consecutive stages of the receive tail. -/
 theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
@@ -401,7 +404,8 @@ theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
     h23.sacked.trans h12.sacked, h23.send_buffer.trans h12.send_buffer,
     h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend,
     h23.orphaned.trans h12.orphaned, h23.invalid_ack_at.trans h12.invalid_ack_at,
-    h23.flight.trans h12.flight⟩
+    h23.flight.trans h12.flight, h23.listener_port.trans h12.listener_port,
+    h23.bound.trans h12.bound⟩
 
 variable {M Bf Rn Rw Ow : Type}
 

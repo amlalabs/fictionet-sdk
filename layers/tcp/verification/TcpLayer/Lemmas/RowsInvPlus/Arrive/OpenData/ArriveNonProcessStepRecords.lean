@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,6 +143,7 @@ theorem arrive_nonProcess_step_records
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row.reports.pending))
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -300,7 +302,8 @@ theorem arrive_nonProcess_step_records
         cases hla : inc.pair.localSocket.address <;> cases hra : inc.pair.remoteSocket.address <;>
           simp [hla, hra] at hnet <;> (subst hnet; rfl)
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
-      exact endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
+      exact endpointTraceUntimed_snoc_nonProcess
+        (htr0.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm) hmatch0.no_pending_obl
         hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne
         (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
@@ -613,6 +616,7 @@ theorem arrive_reset_step_records
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_rep : s'.reports_owed = true)
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)

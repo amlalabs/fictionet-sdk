@@ -66,6 +66,9 @@ import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Sack.Newest.Fin
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Frame.BindingKept
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -148,6 +151,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
     (ce : Bool) (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
@@ -398,6 +403,15 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [htk.retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sackLen hgo
   have owner := htk.orphaned.trans (TcpLayerTopOpenGoRowRecords.ack_go_release_frame env hgo).1
+  obtain ⟨ackPort, ackBound⟩ := TcpLayerOuter.ack_with_keeps_binding hgo
+  have hLport : c'.listener_port = c.listener_port := htk.listener_port.trans ackPort
+  have hBound : c'.bound = c.bound := htk.bound.trans ackBound
+  have hnu : ∀ e ∈ Entry.received x m :: es, ∀ t c0, e ≠ Entry.user t c0 := by
+    intro e he t c0 same
+    subst same
+    rcases List.mem_cons.mp he with h | h
+    · cases h
+    · rcases hes _ h with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
   have hInvAck : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
     have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
       rw [UScalarTy.Usize_numBits_eq]
@@ -422,7 +436,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     all_goals first
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hInvAck, hnow', hfin', hiss', hmax', hagr', hends', hnag',
-          hop', htos', hhop', hkam', hutm', hset', owner, Nat.le_refl, and_self]
+          hop', htos', hhop', hkam', hutm', hset', owner, hLport, Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
@@ -445,6 +459,12 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
+    case passive_binding_sync =>
+      exact TcpLayerTopFrame.passive_binding_sync_kept hmatch0.passive_binding_sync
+        (procInc_entries inc _) hnu hLport hBound hawaits
+    case release_orphaned =>
+      exact TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := slotRecordId at_ c)
+        hmatch0.release_orphaned (procInc_entries inc _) hnu owner
     case orphan_release =>
       intro _ _ hasFin released
       have notTw : c.state ≠ .TimeWait := by
@@ -808,6 +828,8 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
     (ce : Bool) (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
@@ -909,7 +931,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (hawaits := hawaits) (hunack_le := hunack'.2)
     (hack_arm := peerFin_ackArm_of_tw htw_ack' fun htw hne => by
       rcases htimer_ack' htw with hsame | hpos
       · rw [hsame] at hne
@@ -952,6 +974,8 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
     (ce : Bool) (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
@@ -1052,7 +1076,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (hawaits := hawaits) (hunack_le := hunack'.2)
     (hack_arm := fun hne => by
       rcases hack_timer' hne with hsame | hpos
       · rw [hsame] at hne
