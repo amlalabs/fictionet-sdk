@@ -1305,6 +1305,8 @@ mod own_tests;
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
 
     #[test]
@@ -1444,6 +1446,217 @@ mod tests {
         let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
         v6[..a6.len()].copy_from_slice(a6);
         stack.configure(&v4, a4.len(), &v6, a6.len(), &Routing::NONE)
+    }
+
+    /// Every table of IP that a reader can see, as text.
+    fn ip_tables(ip: &Ip<IpArena>) -> std::string::String {
+        let h = &ip.host;
+        let r = &ip.reasm;
+        std::format!(
+            "config={:?} v4={:?}/{} v6={:?}/{} last4={:?} last6={:?} limit={:?} limit4={:?} \
+             icmp={}/{}/{}/{} payload_max={:?} routes4={:?}/{} routes6={:?}/{} now={} \
+             last4_until={} last6_until={} want_wake={} redirect4=({},{},{},{},{}) \
+             groups4={:?}/{} groups6={:?}/{} link_mtu6={} mtu6={} \
+             reasm=({:?},{},{},{},{}) slots={:?} pmtu4={:?} pmtu6={:?}",
+            h.config,
+            h.v4,
+            h.v4_len,
+            h.v6,
+            h.v6_len,
+            h.last4,
+            h.last6,
+            h.limit,
+            h.limit4,
+            h.icmp.count,
+            h.icmp.size,
+            h.icmp.start,
+            h.icmp.len,
+            h.payload_max,
+            h.routes4,
+            h.routes4_len,
+            h.routes6,
+            h.routes6_len,
+            h.now,
+            h.last4_until,
+            h.last6_until,
+            h.want_wake,
+            h.redirect4_src,
+            h.redirect4_dst,
+            h.redirect4_tos,
+            h.redirect4_set,
+            h.redirect4_gw,
+            h.groups4,
+            h.groups4_len,
+            h.groups6,
+            h.groups6_len,
+            h.link_mtu6,
+            h.mtu6(),
+            r.memory.iter().map(|b| u64::from(*b)).sum::<u64>(),
+            r.count,
+            r.data_max,
+            r.holding,
+            r.earliest,
+            r.slots,
+            [0x0a00_0002u32, 0x0a00_00fe, 0x0808_0808, 0xc0a8_0102].map(|d| h.payload_max4(d)),
+            [v6(2), v6(9), 0x2001_0db8_0000_0000_0000_0000_0000_0009].map(|d| h.payload_max6(d)),
+        )
+    }
+
+    const fn v6(last: u8) -> u128 {
+        0xfd00_0000_0000_0000_0000_0000_0000_0000 | last as u128
+    }
+
+    /// The IP layer `Ip::build` gives for the addresses `stack`'s IP holds,
+    /// its MTU and loopback, and the gateways `gateway4` and `gateway6`.
+    fn built(stack: &Stack, gateway4: u32, gateway6: u128) -> Option<Ip<IpArena>> {
+        let host = &stack.ip.host;
+        let mut config = IpConfig::new(host.config.mtu);
+        config.gateway4 = gateway4;
+        config.gateway6 = gateway6;
+        config.loopback = host.config.loopback;
+        let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+        let arenas = IpArenas {
+            addresses4: [NO_CIDR4; IP_ADDRESSES],
+            addresses6: [NO_CIDR6; IP_ADDRESSES],
+            routes4: [NO_ROUTE4; IP_ROUTES],
+            routes6: [NO_ROUTE6; IP_ROUTES],
+            slots: [FREE; SLOTS],
+            reassembly: [0; REASSEMBLY_BYTES],
+            messages: [NO_MESSAGE; QUEUE],
+            message_bytes: [0; MESSAGE_BYTES],
+            path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
+            path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
+        };
+        Ip::build(
+            config,
+            &limits,
+            arenas,
+            &host.v4[..host.v4_len],
+            &host.v6[..host.v6_len],
+            &[],
+            &[],
+        )
+    }
+
+    /// One case of `configure_is_ip_build_on_the_held_addresses`: `None`
+    /// when `configure` refuses the addresses, else how many IPv6
+    /// addresses IP holds.
+    #[allow(clippy::type_complexity)]
+    fn configured_against_built(
+        (medium, mtu, a4, a6, gateway4, gateway6, loopback): (
+            LinkMedium,
+            usize,
+            &[Cidr4],
+            &[Cidr6],
+            u32,
+            u128,
+            bool,
+        ),
+    ) -> Option<usize> {
+        let mut stack = Stack::new(
+            medium,
+            [2, 0, 0, 0, 0, 1],
+            mtu,
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
+            0,
+        )
+        .unwrap();
+        stack.set_loopback(loopback);
+        let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+        v4[..a4.len()].copy_from_slice(a4);
+        let mut v6s = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+        v6s[..a6.len()].copy_from_slice(a6);
+        let routing = Routing {
+            gateway4,
+            gateway6,
+            ..Routing::NONE
+        };
+        if !stack.configure(&v4, a4.len(), &v6s, a6.len(), &routing) {
+            return None;
+        }
+        let Some(ip) = built(&stack, gateway4, gateway6) else {
+            panic!("Ip::build refused {a4:?} {a6:?} on {mtu}");
+        };
+        assert_eq!(
+            ip_tables(&stack.ip),
+            ip_tables(&ip),
+            "{medium:?} {mtu} {a4:?} {a6:?} {gateway4} {gateway6}"
+        );
+        Some(stack.ip.host.v6_len)
+    }
+
+    /// The stack `net` builds (`Stack::new` at time 0, then one
+    /// `configure` with addresses and default gateways and no static
+    /// route) holds the IP layer `Ip::build` gives for the addresses IP
+    /// took and the gateways, table by table: the start the IP proofs take.
+    #[test]
+    fn configure_is_ip_build_on_the_held_addresses() {
+        let c4 = |a: [u8; 4], prefix| Cidr4 {
+            address: u32::from_be_bytes(a),
+            prefix,
+        };
+        let c6 = |address, prefix| Cidr6 { address, prefix };
+        let lists4: [&[Cidr4]; 7] = [
+            &[],
+            &[c4([10, 0, 0, 1], 24)],
+            &[c4([10, 0, 0, 1], 24), c4([192, 168, 1, 5], 16)],
+            &[
+                c4([10, 0, 0, 1], 31),
+                c4([10, 0, 1, 1], 32),
+                c4([172, 16, 0, 9], 12),
+            ],
+            &[
+                c4([10, 0, 0, 1], 24),
+                c4([10, 1, 0, 1], 24),
+                c4([10, 2, 0, 1], 24),
+                c4([10, 3, 0, 1], 24),
+                c4([10, 4, 0, 1], 24),
+            ],
+            &[c4([10, 0, 0, 1], 24), c4([10, 0, 0, 1], 24)],
+            &[c4([10, 0, 0, 1], 8), c4([10, 0, 0, 2], 30)],
+        ];
+        let lists6: [&[Cidr6]; 3] = [
+            &[],
+            &[c6(v6(1), 64)],
+            &[
+                c6(v6(1), 64),
+                c6(0x2001_0db8_0000_0000_0000_0000_0000_0005, 64),
+            ],
+        ];
+        let mut compared = 0;
+        let mut held6 = std::collections::BTreeMap::new();
+        for (medium, mtu) in [
+            (LinkMedium::Ethernet, 1500),
+            (LinkMedium::Ethernet, 1000),
+            (LinkMedium::Ip, 1500),
+            (LinkMedium::Ip, 1280),
+            (LinkMedium::Ip, 600),
+        ] {
+            for a4 in lists4 {
+                for a6 in lists6 {
+                    for (gateway4, gateway6) in [
+                        (0, 0),
+                        (u32::from_be_bytes([10, 0, 0, 254]), 0),
+                        (0, 0xfe80_0000_0000_0000_0000_0000_0000_0001),
+                    ] {
+                        for loopback in [false, true] {
+                            let case = (medium, mtu, a4, a6, gateway4, gateway6, loopback);
+                            if let Some(v6_len) = configured_against_built(case) {
+                                *held6
+                                    .entry(std::format!("{medium:?} {mtu} {}", a6.len()))
+                                    .or_insert(0) += v6_len;
+                                compared += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        std::println!("compared {compared}; IPv6 addresses IP held: {held6:?}");
+        assert!(compared > 100);
     }
 
     /// RFC 1122 section 3.2.1.3 and RFC 4291 sections 2.5 and 2.7: a host
