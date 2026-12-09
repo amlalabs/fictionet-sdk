@@ -68,8 +68,8 @@ theorem rowRecovery_synRecv_retry_advice {row : conn.Conn Bf Rn} {inc inc1 inc2 
     (fun prior => prior.of_same id rfl rfl rfl rfl rfl)
     (fun prior => flightCover_of_same prior id rfl rfl hag2 ⟨_, hlog2⟩)
     rfl
-    (fun prior => FastGate.append_quiet prior id rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hag2 hlog2 quietL id)
+    (fun prior => FastGate.append_quiet prior id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl hag2 hlog2 quietL)
     (iwRow := id) (ltRow := id)
   have hproto1 : inc1.proto = inc.proto ++ [.received x] := by
     show proj (entries inc1.log) = proj (entries inc.log) ++ [.received x]
