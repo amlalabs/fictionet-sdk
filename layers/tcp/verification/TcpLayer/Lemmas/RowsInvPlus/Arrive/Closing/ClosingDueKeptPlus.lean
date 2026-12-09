@@ -703,6 +703,7 @@ theorem closing_due_kept_plus
         exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
       obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out
         (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
+        (handoffIssued := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         rel1 reads1
         rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
@@ -728,6 +729,7 @@ theorem closing_due_kept_plus
       refine ⟨finish (TcpTopRel mem laws config key) afterP esP htake relA atS' onS', fun goRecords => ?_⟩
       obtain ⟨relS'', -, -, stepS'⟩ := TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out
         (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
+        (handoffIssued := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         rel1 reads1 rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
         rfl rfl rfl ecount' hother' hat'
