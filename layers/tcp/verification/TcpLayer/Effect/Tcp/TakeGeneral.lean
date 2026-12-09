@@ -281,18 +281,13 @@ private theorem tcp_advice_owed_eta (h : Tcp M Bf Rn Rw Ow) (r : Rw) (rep : Bool
       { h with rows := r, reports_owed := rep } := by
   cases h; rfl
 
-private theorem tcp_advice_owed_true (h : Tcp M Bf Rn Rw Ow) (r : Rw) (rep : Bool) :
-    ({ h with rows := r, reports_owed := rep, advice_owed := true } : Tcp M Bf Rn Rw Ow) =
-      { ({ h with rows := r, reports_owed := rep } : Tcp M Bf Rn Rw Ow) with advice_owed := true } := by
-  cases h; rfl
-
 set_option hygiene false in
 /-- The end of the row arrival: the report flag raised, then the reply owed. -/
 local macro "owe_mpr" curRow:ident : tactic => `(tactic| (
     cases advised : (conn.Conn.incarnation $curRow).retrans.negative_advice_owed <;>
     cases pending : (conn.Conn.reports $curRow).pending <;>
       (try simp only [adviseHost, advised, pending, Bool.false_eq_true, ↓reduceIte, bind_ok,
-        tcp_advice_owed_eta, tcp_advice_owed_true] at owe ⊢) <;>
+        tcp_advice_owed_eta] at owe ⊢) <;>
       cases owe with
       | none noReply =>
         subst noReply
@@ -515,7 +510,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
     cases advised' : row2.incarnation.retrans.negative_advice_owed <;>
     cases pending : row2.reports.pending <;>
       (try simp only [advised', pending, Bool.false_eq_true, ↓reduceIte, bind_ok, h1_upd,
-        tcp_advice_owed_eta, tcp_advice_owed_true, tcp_reports_owed_eta] at h) <;>
+        tcp_advice_owed_eta, tcp_reports_owed_eta] at h) <;>
       cases r1 with
       | None =>
         try simp only [bind_ok, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
