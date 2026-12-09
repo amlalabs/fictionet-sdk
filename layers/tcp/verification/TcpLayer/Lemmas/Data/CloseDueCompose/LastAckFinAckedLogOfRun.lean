@@ -44,7 +44,6 @@ import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
-import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.CloseDueCompose.ArriveOpenSyncTotalEstData
 import TcpLayer.Lemmas.Data.Fast.ArriveSackRecoverySpec
 import TcpLayer.Lemmas.Data.General.Classify
@@ -90,7 +89,7 @@ open TcpLayerTopCloseArriveClosingArms
 open TcpLayerTopCloseArriveClosingGo TcpLayerTopCloseArriveClosingDueClose
 open TcpLayerTopCloseArriveLastAckFinLog
 open TcpLayerTopCloseArrivePeerFin TcpLayerTopCloseArrivePeerFinDue
-open TcpLayerTopDataGeneralDefs TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopDataGeneralGo (segRel_of_take connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
@@ -724,7 +723,7 @@ theorem arrive_open_with_sync_total_general
     {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (c : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (seg : arrive.Seg) (bytes : Slice U8) (_ends : conn.Ends) (ce : Bool) (_now : U64)
     (hopen : IsOpenDataState c.state)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (sound : ColdMaskSound c)
@@ -735,14 +734,14 @@ theorem arrive_open_with_sync_total_general
     ∃ final,
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now = ok (.None, final) ∧
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ce (TcpEffect.rowSynOffer c seg) = ok (.None, final) ∧
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes
         (runSack c decoded seg ce) (runSackLen c decoded seg ce)
         (if sackUsed c decoded seg ce then ce else false) = ok (.None, final) := by
-  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded seg bytes ends
-    ce now (open_data_state_ne hopen).2.1 (.inl (open_data_state_ne hopen).2.2.2.1)]
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded seg bytes
+    ce (TcpEffect.rowSynOffer c seg) (open_data_state_ne hopen).2.1 (.inl (open_data_state_ne hopen).2.2.2.1)]
   by_cases hsel : (((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((seg.flags &&& arrive.ACK) != 0#u8)) ||
       (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) = true
