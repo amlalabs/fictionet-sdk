@@ -744,4 +744,152 @@ mod tests {
         // [600, 1100) has already been resent fitting the reduced MSS; oversized must not flag it again.
         assert_eq!(flight.oversized(600, 100, 500), None);
     }
+
+    /// Runs random sends, ACKs, path cuts, path repairs and timer resends
+    /// against a per-octet record of the last packet that carried each
+    /// octet. It checks the two facts the path-retry proofs state: a stored
+    /// group is never longer than the last packet of an outstanding octet
+    /// in it, and an octet a path retry may select was last sent before the
+    /// cut in a packet longer than the cut MSS.
+    #[test]
+    fn path_retry_history_matches_last_packets() {
+        struct Octets {
+            base: u64,
+            last_len: Vec<u64>,
+            since_cut: Vec<bool>,
+        }
+        impl Octets {
+            fn sent(&mut self, start: u64, end: u64) {
+                for position in start..end {
+                    let at = (position - self.base) as usize;
+                    if at >= self.last_len.len() {
+                        self.last_len.resize(at + 1, 0);
+                        self.since_cut.resize(at + 1, true);
+                    }
+                    self.last_len[at] = end - start;
+                    self.since_cut[at] = true;
+                }
+            }
+            fn at(&self, position: u64) -> (u64, bool) {
+                let at = (position - self.base) as usize;
+                (self.last_len[at], self.since_cut[at])
+            }
+        }
+        fn check(
+            flight: &Flight<Vec<Run>>,
+            octets: &Octets,
+            una: u64,
+            max: u64,
+            mss: u64,
+            cut_mss: u64,
+        ) {
+            let mut previous_end = 0;
+            for offset in 0..flight.len {
+                let group = flight.group(offset);
+                assert!(previous_end <= group.start && group.start < group.end);
+                assert!(group.end <= max);
+                previous_end = group.end;
+                let mut position = max64(group.start, una);
+                while position < group.end {
+                    let (last_len, since_cut) = octets.at(position);
+                    assert!(group.packet_len <= last_len, "group longer than last packet");
+                    let pending = flight.pending_packet_end;
+                    let selectable = flight.has_retry()
+                        && flight.retry_at <= position
+                        && position < flight.retry_end
+                        && (mss < group.packet_len
+                            || (pending != 0
+                                && group.start < pending
+                                && pending <= group.end
+                                && position < pending));
+                    if selectable {
+                        assert!(!since_cut, "selectable octet was sent after the cut");
+                        assert!(last_len > cut_mss, "selectable octet fit the cut MSS");
+                    }
+                    position += 1;
+                }
+            }
+        }
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |bound: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % bound
+        };
+        for round in 0..4000u64 {
+            let capacity = [0usize, 1, 2, 3, 5, 8, 64][(round % 7) as usize];
+            let arena = if capacity == 0 && round % 2 == 0 {
+                None
+            } else {
+                Some(vec![Run::EMPTY; capacity])
+            };
+            let mut flight = Flight::new(arena);
+            let base = 100u64;
+            let mut una = base;
+            let mut max = base;
+            let mut mss = 200 + next(1300);
+            let mut cut_mss = mss;
+            let mut octets = Octets {
+                base,
+                last_len: Vec::new(),
+                since_cut: Vec::new(),
+            };
+            for _ in 0..120 {
+                match next(8) {
+                    0..=2 => {
+                        let len = if next(4) == 0 { 1 + next(mss) } else { mss };
+                        if len > SMALLEST_MSS {
+                            flight.record_packet(max, max + len, una, len);
+                        }
+                        octets.sent(max, max + len);
+                        max += len;
+                    }
+                    3 => {
+                        if una < max {
+                            una += 1 + next(max - una);
+                            flight.acknowledge(una);
+                        }
+                    }
+                    4 => {
+                        if mss > SMALLEST_MSS + 2 && una < max {
+                            mss = SMALLEST_MSS + 1 + next(mss - SMALLEST_MSS - 1);
+                            cut_mss = mss;
+                            for since in &mut octets.since_cut {
+                                *since = false;
+                            }
+                            flight.begin_retry(una, max, mss, false);
+                        }
+                    }
+                    5 | 6 => {
+                        if flight.has_retry()
+                            && let Some(packet) = flight.oversized(flight.retry_at(), una, mss)
+                        {
+                            let edge = packet.start + 1 + next(packet.end - packet.start);
+                            let end = min64(packet.end, edge);
+                            let text = min64(end - packet.start, mss);
+                            let start = packet.start;
+                            assert!(una <= start && start + text <= max);
+                            for position in start..start + text {
+                                let (last_len, since_cut) = octets.at(position);
+                                assert!(!since_cut, "repair resends an octet sent after the cut");
+                                assert!(last_len > cut_mss, "repair resends a fitting packet");
+                            }
+                            flight.repaired(una, start, start + text, mss);
+                            octets.sent(start, start + text);
+                        }
+                    }
+                    _ => {
+                        if una < max {
+                            let start = una + next(max - una);
+                            let end = min64(start + 1 + next(mss), max);
+                            flight.retransmitted(start, end, una);
+                            octets.sent(start, end);
+                        }
+                    }
+                }
+                check(&flight, &octets, una, max, mss, cut_mss);
+            }
+        }
+    }
 }
