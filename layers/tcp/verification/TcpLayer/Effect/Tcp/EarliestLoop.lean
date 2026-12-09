@@ -10,19 +10,19 @@ set_option autoImplicit false
 namespace TcpEffect
 
 theorem Tcp.earliest_loop_eq
-    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows) (t1 : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize) (a : Array Std.U8 32#usize) (i2 : Std.U64) (i3 : Std.Usize) (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool) (o : Option fictionet_interface_datagrams.TooBig) (i4 : Std.U8) (i5 : Std.U64) (i6 : Std.U64) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
-    fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 o i4 i5 i6 count wake «at» =
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows) (t1 : Clause0_Owed) (i : Std.Usize) (i1 : Std.Usize) (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (i2 : Std.U64) (i3 : Std.Usize) (p : Prepared) (b : output.Built) (b1 : Bool) (b2 : Bool) (o2 : Option fictionet_interface_datagrams.TooBig) (i4 : Std.U8) (i5 : Std.U64) (i6 : Std.U64) (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) :
+    fictionet_layer_tcp.Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 p b b1 b2 o2 i4 i5 i6 count wake «at» =
       ((do
       if «at» < count
       then
-        let o1 ←
+        let o3 ←
           memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
             t «at»
-        match o1 with
+        match o3 with
         | none =>
           let at1 ← «at» + 1#usize
-          Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 o i4 i5 i6
-            count wake at1
+          Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 p b b1 b2 o2 i4
+            i5 i6 count wake at1
         | some row =>
           if row.owes
           then
@@ -50,16 +50,16 @@ theorem Tcp.earliest_loop_eq
                 then ok row.incarnation.timers.wake
                 else ok wake
               let at1 ← «at» + 1#usize
-              Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 o i4 i5
-                i6 count wake1 at1
+              Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 p b b1 b2
+                o2 i4 i5 i6 count wake1 at1
           else
             let wake1 ←
               if row.incarnation.timers.wake < wake
               then ok row.incarnation.timers.wake
               else ok wake
             let at1 ← «at» + 1#usize
-            Tcp.earliest_loop memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 o i4 i5 i6
-              count wake1 at1
+            Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 p b b1 b2 o2
+              i4 i5 i6 count wake1 at1
       else
         let i7 ← seq.FAR / 2#u64
         if (wake = seq.FAR) && (i6 >= i7)
@@ -71,18 +71,20 @@ theorem Tcp.earliest_loop_eq
               owed_start := i,
               owed_len := i1,
               key := a,
+              cookies := o,
+              cookie_sent_at := o1,
               generation := i2,
               turn := i3,
               prepared := p,
               built := b,
               reports_owed := b1,
               advice_owed := b2,
-              too_big := o,
+              too_big := o2,
               deferred_mask := i4,
               deferred_at := i5,
               clock := i6
             }
         else ok wake
-      ) : Result Std.U64) := fictionet_layer_tcp.Tcp.earliest_loop.eq_def memoryMemoryInst t t1 i i1 a i2 i3 p b b1 b2 o i4 i5 i6 count wake «at»
+      ) : Result Std.U64) := fictionet_layer_tcp.Tcp.earliest_loop.eq_def memoryMemoryInst t t1 i i1 a o o1 i2 i3 p b b1 b2 o2 i4 i5 i6 count wake «at»
 
 end TcpEffect

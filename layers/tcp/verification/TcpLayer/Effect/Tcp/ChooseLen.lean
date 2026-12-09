@@ -33,13 +33,8 @@ theorem Tcp.choose_len_eq
                 memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
                   self3.owed
               let o1 ← Slice.index_usize s self3.owed_start
-              if o1.ts_present
-              then
-                let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
-                ok (some i1, { self3 with prepared := Prepared.Reset })
-              else
-                ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-                  { self3 with prepared := Prepared.Reset })
+              let i1 ← Owed.wire_len o1
+              ok (some i1, { self3 with prepared := Prepared.Reset })
             | some p =>
               let («at», len) := p
               ok (some len, { self3 with prepared := (Prepared.Row «at») })
@@ -48,13 +43,8 @@ theorem Tcp.choose_len_eq
               memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
                 self2.owed
             let o ← Slice.index_usize s self2.owed_start
-            if o.ts_present
-            then
-              let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
-              ok (some i1, { self2 with prepared := Prepared.Reset })
-            else
-              ok (some fictionet_proto_tcp.segment.FIXED_LEN,
-                { self2 with prepared := Prepared.Reset })
+            let i1 ← Owed.wire_len o
+            ok (some i1, { self2 with prepared := Prepared.Reset })
         else
           let count ←
             memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count

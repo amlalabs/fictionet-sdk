@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Arrived
+import FictionetLayerTcp.Groups.Arrived_Insts_CoreCmpPartialEqArrived_eq
 
 /-! The translated Arrived eq call. -/
 
@@ -29,7 +29,9 @@ theorem arrived_partial_eq_eq
           | Arrived.Row __arg1_0 =>
             lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
           | Arrived.Closed => ok true
+          | Arrived.Cookie => ok true
         | Arrived.Closed => ok true
+        | Arrived.Cookie => ok true
       else ok false
       ) : Result Bool) := rfl
 

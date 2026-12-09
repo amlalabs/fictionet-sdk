@@ -65,6 +65,8 @@ theorem Tcp.new_eq
                   owed_start := 0#usize,
                   owed_len := 0#usize,
                   key,
+                  cookies := none,
+                  cookie_sent_at := none,
                   generation := 0#u64,
                   turn := 0#usize,
                   prepared := Prepared.Nothing,

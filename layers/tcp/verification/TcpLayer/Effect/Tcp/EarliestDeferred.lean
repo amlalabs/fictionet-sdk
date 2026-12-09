@@ -29,10 +29,10 @@ theorem Tcp.earliest_deferred_eq
           memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
             self.rows
         Tcp.earliest_deferred_loop memoryMemoryInst i1 self.rows self.owed
-          self.owed_start self.owed_len self.key self.generation self.turn
-          self.prepared self.built self.reports_owed self.advice_owed
-          self.too_big self.deferred_mask self.deferred_at self.clock
-          (i != 0#u8) floor (self.owed_len < i2) count seq.FAR 0#usize
+          self.owed_start self.owed_len self.key self.cookies self.cookie_sent_at
+          self.generation self.turn self.prepared self.built self.reports_owed
+          self.advice_owed self.too_big self.deferred_mask self.deferred_at
+          self.clock (i != 0#u8) floor (self.owed_len < i2) count seq.FAR 0#usize
       ) : Result Std.U64) := rfl
 
 end TcpEffect

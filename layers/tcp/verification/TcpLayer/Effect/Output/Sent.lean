@@ -172,7 +172,7 @@ private def sentPack (c : conn.Conn B E) (tc : Bool) :=
    c.incarnation.user_timeout_at, c.incarnation.soft_error, c.incarnation.retrans,
    c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
    c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
-   c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.reset, c.generation, c.reports, c.reopen,
+   c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.listener_port, c.reset, c.generation, c.reports, c.reopen,
    c.sacked, c.send_buffer, c.recv_buffer, c.early, tc)
 
 private theorem conn_eta (c : conn.Conn B E) :
@@ -203,7 +203,7 @@ private theorem conn_eta (c : conn.Conn B E) :
         ecn := c.incarnation.ecn, send_cold := c.incarnation.send_cold, recv_cold := c.incarnation.recv_cold,
         cc := c.incarnation.cc, isn_chosen_at := c.incarnation.isn_chosen_at },
       recovery_exit := c.recovery_exit, settings := c.settings, next_rtt_config := c.next_rtt_config, orphaned := c.orphaned, owes := c.owes, changed := c.changed,
-      now := c.now, bound := c.bound, reset := c.reset, generation := c.generation, reports := c.reports,
+      now := c.now, bound := c.bound, listener_port := c.listener_port, reset := c.reset, generation := c.generation, reports := c.reports,
       reopen := c.reopen, sacked := c.sacked, send_buffer := c.send_buffer,
       recv_buffer := c.recv_buffer, early := c.early } : conn.Conn B E) = c := rfl
 

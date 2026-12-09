@@ -1,7 +1,8 @@
 import FictionetLayerTcp
 import Library
 
-/-! A passive open resets the settings and enters LISTEN, or returns the refusal. -/
+/-! A passive open resets the settings and enters LISTEN on `port`, keeping the
+port in `listener_port`, or returns the refusal. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,6 +26,7 @@ def passiveRow (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generati
       opened := .Passive }
     recovery_exit := none
     bound
+    listener_port := some port
     generation }
 
 inductive OpenPassiveRun (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generation : U64) :

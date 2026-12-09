@@ -1,9 +1,12 @@
 import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
+import TcpLayer.Effect.Tcp.TakeUnmarkedWithMtu
 
 /-! # `Tcp::take`, the one place proofs read it
 
-`Tcp.take_eq` states the call as the translation writes it. It is the only
-proof that unfolds `fictionet_layer_tcp.Tcp.take`.
+`take` is `take_unmarked_with_mtu` with no route MTU (`mtu = 0`), so every
+fallback goes to `take_general`. `Tcp.take_eq_unmarked` states that and is
+the only proof that unfolds `fictionet_layer_tcp.Tcp.take`; `Tcp.take_eq`
+writes the call out, read from `Tcp.take_unmarked_with_mtu_eq`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -13,7 +16,15 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- `Tcp::take` as the translation writes it. -/
+/-- `Tcp::take` is `take_unmarked_with_mtu` with route MTU 0. -/
+theorem Tcp.take_eq_unmarked
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns) (now : Std.U64) :
+    fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
+      fictionet_layer_tcp.Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes syns now 0#u32 := by
+  unfold fictionet_layer_tcp.Tcp.take; rfl
+
+/-- `Tcp::take` written out: `take_unmarked_with_mtu` with every `mtu = 0`
+test taken. -/
 theorem Tcp.take_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns) (now : Std.U64) :
     fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
@@ -698,6 +709,8 @@ theorem Tcp.take_eq
                   bytes syns false now1
         else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
       else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-      ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+      ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
+  rw [Tcp.take_eq_unmarked, Tcp.take_unmarked_with_mtu_eq]
+  rfl
 
 end TcpEffect
