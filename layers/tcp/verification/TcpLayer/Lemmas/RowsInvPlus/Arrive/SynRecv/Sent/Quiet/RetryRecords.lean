@@ -245,6 +245,29 @@ theorem rowRecords_synRecv_retry
         show row.send.iss.val ≤ row.send.una.val
         rw [una]⟩)
 
+/-- The R1 facts of the rewound row: those of the answered row, which do not read SND.NXT, and
+the advice clause, which the rewind (SND.NXT = SND.UNA) makes read the log. -/
+theorem r1Row_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
+    {m : RecvMore} (eff : U64) (old : RowRecovery row inc)
+    (hact : x.d.action = .replyAck)
+    (hag : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hnest : established inc.agreed inc.proto = false)
+    (advice : R1Advice (TcpEffect.passiveSynRetryRow { row with now := eff }) inc') :
+    R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
+  have hne : x.d.action ≠ .process := by rw [hact]; decide
+  have answered := rowRecovery_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff row.ack_owed
+    true row.challenge row.ecn.ece_owed row.cold_mask eff old hne (.inr (.inl hact)) hag hlog rfl
+    hnest
+  rw [passiveSynRetryRow_eq] at advice ⊢
+  exact ⟨answered.r1.guard, advice, answered.r1.report, answered.r1.advised, answered.r1.clock⟩
+
+/-- Below R1 the advice clause holds of any row. -/
+theorem r1Advice_of_below {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (below : retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) < 3) :
+    R1Advice row inc :=
+  fun _ _ reached => absurd reached (Nat.not_le.mpr below)
+
 end TcpLayerTopRowsInvPlusArriveSynRecvRetry
 
 #print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowRecovery_synRecv_retry
