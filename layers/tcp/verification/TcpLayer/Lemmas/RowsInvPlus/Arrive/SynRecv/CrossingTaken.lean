@@ -159,7 +159,8 @@ theorem rowReads_crossing
     {eff : U64} {k : Took}
     (old : RowReads row inc) (RF : RowFacts lwB row x eff k)
     (hsame : Same inc.agreed a' inc.proto)
-    (hne : x.d.action ≠ .process) (hc : crossingSynAck inc.proto x = true)
+    (hne : x.d.action ≠ .process) (hreply : x.d.action = .replyAck)
+    (hc : crossingSynAck inc.proto x = true)
     (hsa : x.seg.isSynAck = true) (hpeer : (peerSyn inc.proto).isSome = true)
     (hchal : k.ch = row.challenge ∨
       (k.ch.window_ms.val ≤ eff.val ∧
@@ -176,6 +177,12 @@ theorem rowReads_crossing
   have hours : ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto :=
     TcpLayerTopDataRfcRx.ourSyns_snoc_received _ _
   have hpeers := TcpLayerTopHandshakeSynRecvCrossingRowLog.peerSyns_snoc_crossing inc.proto x hne hc hsa
+  have notRetry (a : Agreed) : passiveSynRetry a inc.proto x = false := by
+    have ackSet : x.seg.header.flags.ack = true := by
+      have both := hsa
+      simp only [Segment.isSynAck, Bool.and_eq_true] at both
+      exact both.2
+    simp [passiveSynRetry, ackSet]
   obtain ⟨ch, mask, ts, sm, ss, rsh, st, sc, cmss, ccwnd, kact, tsat, ecn, ece⟩ := k
   have hk : st = row.agreed.stamps ∧ ts = row.incarnation.ts_recent ∧
       tsat = row.recv_cold.ts_recent_at ∧ kact = row.karn.active ∧
@@ -267,10 +274,10 @@ theorem rowReads_crossing
     intro four ntw
     show TcpLayerTopRowSynUnacked.SynAckHeadLog a' (crossingInc inc a' x m).proto
     rw [hproto]
-    refine TcpLayerTopRowSynUnacked.head_append_synced inc.proto [.received x] hpeer ?_
-    intro hm
-    rw [← TcpLayerTopAgreedSameEventCommon.owedReplies_agreed inc.agreed a' hsame] at hm ⊢
-    exact old.synack_head four ntw hm
+    have oldHead : TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto :=
+      old.synack_head four ntw
+    rw [TcpLayerTopAgreedSameEventCommon.owedReplies_agreed inc.agreed a' hsame] at oldHead
+    exact TcpLayerTopRowSynUnacked.head_snoc_received_synced hpeer (fun _ => notRetry a') oldHead
   case shift_off =>
     intro four ns off
     change sc = .Off at off
@@ -281,16 +288,14 @@ theorem rowReads_crossing
     rw [e1.1] at off
     exact old.shift_off four ns off
   case synack_ack =>
-    intro _ _ _
-    exact Or.inr rfl
+    intro _ _
+    refine ⟨fun _ _ => Or.inr rfl, fun _ _ _ _ => ⟨x.d.rcvNxt, ?_⟩⟩
+    show Reply.ack x.d.rcvNxt ∈ owedReplies a' (crossingInc inc a' x m).proto
+    rw [hproto, ResetProgress.owedReplies_append]
+    simp [Replies.owedStep_replyAck _ hreply, notRetry a']
   case first_syn_ack =>
     -- the crossing SYN,ACK follows the peer's SYN: no <SYN,ACK> owed that was not, and none sent
     exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
-      (fun hm => by
-        change Reply.synAck ∈ owedReplies a' (crossingInc inc a' x m).proto at hm
-        rw [hproto] at hm
-        rw [TcpLayerTopAgreedSameEventCommon.owedReplies_agreed inc.agreed a' hsame]
-        exact TcpLayerTopRowSynUnacked.mem_append_synced _ _ hpeer hm)
       (by rw [hproto, hours])
   case seat_reads =>
     intro _ hmax
@@ -324,7 +329,8 @@ theorem rowRecords_crossing
     {eff : U64} {k : Took}
     (old : RowRecords lwE row inc) (RF : RowFacts lwB row x eff k)
     (hsame : Same inc.agreed a' inc.proto)
-    (hne : x.d.action ≠ .process) (hc : crossingSynAck inc.proto x = true)
+    (hne : x.d.action ≠ .process) (hreply : x.d.action = .replyAck)
+    (hc : crossingSynAck inc.proto x = true)
     (hsa : x.seg.isSynAck = true) (hpeer : (peerSyn inc.proto).isSome = true)
     (hchal : k.ch = row.challenge ∨
       (k.ch.window_ms.val ≤ eff.val ∧
@@ -339,7 +345,7 @@ theorem rowRecords_crossing
       (reads.syn_recv_fresh RF.state).not_fast
   exact ⟨TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.rowRecovery_crossing recovery hsame hne RF
     (reads.syn_recv_fresh RF.state).not_fast hnest,
-    rowReads_crossing reads RF hsame hne hc hsa hpeer hchal, path', sack'⟩
+    rowReads_crossing reads RF hsame hne hreply hc hsa hpeer hchal, path', sack'⟩
 
 end Records
 
@@ -434,7 +440,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
           (crossingDecision { row with now := eff } eff.val segIn.bytes
             (arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip) :=
     fun old => rowRecords_crossing (m := segIn.ip) old RF hsame
-    (by show RxAction.replyAck ≠ .process; decide) hcross hsa hpeer hchal
+    (by show RxAction.replyAck ≠ .process; decide) rfl hcross hsa hpeer hchal
     (TcpLayerTopHandshakeSynRecvCrossingRowStep.established_false_of_sr env.phase)
   -- the host step (as `synRecv_crossing_arm_taken`), carried
   obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=

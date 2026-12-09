@@ -254,10 +254,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
         mark general
         (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with ⟨classified, notCross⟩ | crossing
-    · have noReopen : row.reopen.from_tw = true →
-          row.incarnation.send_cold.crossing ≠ .Awaited :=
-        (hRowsPlus.reads hslot hgl).reopened_settled hsr1
-      have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
+    · have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
         TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -268,7 +265,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
           (a := inc.agreed) (p := inc.proto) (rs := rs) (t := eff.val)
           (bts := segIn.bytes) (arv := (arrOf srcA dstA segIn seg).arrival)
           (sg := sg) (bytes := bytes) (sack := sack) (sack_len := sackLen)
-          (ce := ce') (reply := reply) hseg hsr1 hawaited noReopen
+          (ce := ce') (reply := reply) hseg hsr1 hawaited
           TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited general classified
       have rowEq := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final final unmarked
       rw [rowEq] at hopen
