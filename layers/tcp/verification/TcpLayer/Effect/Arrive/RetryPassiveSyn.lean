@@ -54,8 +54,11 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
           funext pacedRow
           obtain ⟨paced, checked⟩ := pacedRow
           cases paced
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            split <;> rfl
+          · first
+              | (split <;> rfl)
+              | (simp only [Bool.false_eq_true, ↓reduceIte]; split <;> rfl)
+              | (by_cases h : checked.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS <;>
+                  simp [h])
           · rfl
         · simp [lift, flags, empty, atIrs]
       · simp [lift, flags, empty]
@@ -131,9 +134,9 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
         | false =>
           rw [invalidAckPacedRow_zero_unpaced row interval]
           refine ⟨(true, passiveSynRetryRow row), ?_, .rewound matched interval⟩
-          unfold passiveSynRetryRow
-          dsimp only
-          split <;> rfl
+          by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
+          · simp only [passiveSynRetryRow, h, ↓reduceIte]
+          · simp only [passiveSynRetryRow, h, ↓reduceIte]
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
     exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
