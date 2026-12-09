@@ -69,6 +69,7 @@ private theorem rowMatchesInc_of_log_agree {Bf Rn : Type}
   { h with
     in_names := by rw [hn]; exact h.in_names
     listen_sync := fun hst => by rw [ha, hs]; exact h.listen_sync hst
+    passive_binding_sync := by rw [ha]; exact h.passive_binding_sync
     syn_recv_listen_carried := fun h1 h2 => by
       rw [ha]; exact h.syn_recv_listen_carried h1 h2 }
 

@@ -29,6 +29,8 @@ import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Lemmas.Queue.QueuedResets
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,7 +198,8 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     (hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
     (hpos : 0 < s.owed_len.val)
     (hout : out.length =
-      if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).ts_present then 32 else 20) :
+      if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).ts_present then 32 else 20)
+    (reset : (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16) :
     let cap := ((owedLaw laws).view s.owed).length
     let o := ((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart
     let net := match o.ends.network with
@@ -235,6 +238,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
   have hfix : (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val = 20 := by
     simp [fictionet_proto_tcp.segment.FIXED_LEN]
   rw [← ho] at hout ⊢
+  have hmss : o.syn_mss = 0#u16 := by rw [← ho]; exact reset
   cases hts : o.ts_present with
   | false =>
     simp only [hts, Bool.false_eq_true, ↓reduceIte] at hout ⊢
@@ -248,15 +252,16 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
         urgent := 0#u16,
         options := ab }
     obtain ⟨⟨b, out'⟩, hw, hm⟩ := TcpSegmentRfc.write_rfc o.ends.network outgoing
-      (Std.Array.empty U8).to_slice fictionet_proto_tcp.segment.FIXED_LEN out [] hemp
+      (Std.Array.empty U8).to_slice 20#usize out [] hemp
       (fun _ hx => by simp at hx)
     have hdrop : out.val.drop 20 = [] := by
       rw [List.drop_eq_nil_iff]; exact Nat.le_of_eq hout
+    have h20v : (20#usize).val = 20 := rfl
     cases b with
     | false =>
       exfalso
       simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-        hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, List.length_nil,
+        hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, List.length_nil,
         Nat.lt_irrefl, ↓reduceIte] at hm
       apply hm.2
       refine ⟨by omega, by omega, ⟨fun _ hx => by simp at hx, by decide⟩, by decide, ?_⟩
@@ -265,7 +270,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
           TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.maxSegmentLen]
     | true =>
       simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-        hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
+        hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
         ↓reduceIte] at hm
       obtain ⟨-, henc_eq, _⟩ := hm
       have hwr : Tcp.write_reset mem s out =
@@ -273,7 +278,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
                        deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
                        deferred_at := popDeferredAt s }, out') := by
         simp only [TcpEffect.Tcp.write_reset_eq]
-        simp [htake, hab, hts, lift, hw, outgoing]
+        simp [htake, hab, hts, lift, hw, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
       have hlen' : out'.length = 20 := by
         have h1 : (tcpOcts out'.val).length = out'.length := by simp [tcpOcts, Slice.length]
         rw [← h1]
@@ -335,7 +340,8 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
                        deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
                        deferred_at := popDeferredAt s }, out') := by
         simp only [TcpEffect.Tcp.write_reset_eq]
-        simp [htake, hab, hts, hadd32, lift, hw, outgoing, ab_ts]
+        simp [htake, hab, hts, hadd32, lift, hw, outgoing, ab_ts, TcpEffect.owed_wire_len_eq,
+          TcpEffect.wireLen, hmss]
       have hlen' : out'.length = 32 := by
         have h1 : (tcpOcts out'.val).length = out'.length := by simp [tcpOcts, Slice.length]
         rw [← h1]
@@ -352,8 +358,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (hp : s.prepared = Prepared.Reset)
     (hpos : 0 < s.owed_len.val)
     (hrq : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt)
-      (if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt).ts_present
-       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok rq)
+      (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt)) = ok rq)
     (hout : out.length =
       if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt).ts_present
       then 32 else 20) :
@@ -385,6 +390,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     simp only [hs1_ow, hs1_os]
   obtain ⟨a, d, out', r, hwr, hav, hdv, halt, hlen', henc_eq, hsp, hdp, hsq, hak, hfl, hwn, hur, hop, hdt⟩ :=
     write_reset_exact (mem := mem) (laws := laws) s1 out hstart1 hlen1 hpos1 (by rw [ho_eq]; exact hout)
+      (by rw [ho_eq]; exact hq.head_syn_mss hpos hci.owed_start_lt)
   rw [hs1_os, hs1_ow] at hav
   rw [hs1_ol] at hdv
   rw [hs1_ow] at halt
@@ -414,12 +420,15 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   obtain rfl := Option.some.inj hitem0
   rw [hrep_eq] at hent0
   obtain rfl := Option.some.inj hent0
-  have hlen_u_le : (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val ≤ 4294967295 := by
-    cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+  have hmss_o : o.syn_mss = 0#u16 := hq.head_syn_mss hpos hci.owed_start_lt
+  have hlen_u_le : (TcpEffect.wireLen o).val ≤ 4294967295 := by
+    unfold TcpEffect.wireLen; split
+    · simp
+    · split <;> simp
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     send_of_owed_fields o _ hlen_u_le rq hrq
   have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    rw [hrq_pay]; cases o.ts_present <;> simp [TcpEffect.wireLen, hmss_o]
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   have hprs_ex : ∃ prs, pendingReports l = some prs := by
     obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match; exact ⟨prs, hprs⟩
@@ -519,8 +528,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hp : s.prepared = Prepared.Reset)
     (hpos : 0 < s.owed_len.val)
     (hrq : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt)
-      (if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt).ts_present
-       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok rq) :
+      (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt)) = ok rq) :
     ∃ s'' es, (tcpTakes mem).LayerInst.unsent s now f = ok s'' ∧
       TcpTopRel mem laws config key s'' (l ++ es) (h ++ [.down (.request rq), .unsent f]) ∧
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
@@ -571,12 +579,15 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   obtain rfl := Option.some.inj hitem0
   rw [hrep_eq] at hent0
   obtain rfl := Option.some.inj hent0
-  have hlen_u_le : (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val ≤ 4294967295 := by
-    cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+  have hmss_o : o.syn_mss = 0#u16 := hq.head_syn_mss hpos hci.owed_start_lt
+  have hlen_u_le : (TcpEffect.wireLen o).val ≤ 4294967295 := by
+    unfold TcpEffect.wireLen; split
+    · simp
+    · split <;> simp
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     send_of_owed_fields o _ hlen_u_le rq hrq
   have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    rw [hrq_pay]; cases o.ts_present <;> simp [TcpEffect.wireLen, hmss_o]
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with

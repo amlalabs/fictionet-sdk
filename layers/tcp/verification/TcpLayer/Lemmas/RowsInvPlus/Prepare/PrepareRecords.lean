@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Finished.PrepareNoneContinuations
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.prepare records -/
 
@@ -195,7 +196,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
   cases choice with
   | none =>
     obtain ⟨head, _, chosen⟩ := selected
-    exact finish (TcpLayerTopTimersReset.owedHdrLen head) .Reset chosen
+    exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>
     obtain ⟨i, len⟩ := row
     exact finish len (.Row i) selected

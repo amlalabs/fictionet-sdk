@@ -32,6 +32,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,7 +40,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
-open TcpLayerTopTimersReset (owedHdrLen)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
@@ -55,25 +55,11 @@ row's `Tcp.offer_reset` queued a pending reset, or when `DEFERRED_OWED` was
 active at `effNow s now` and `Tcp.choose_rows_cold` fell back to the owed reset
 queue), `s'` has `0 < s'.owed_len.val`, `s'.clock = effNow s now`,
 `s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now`, and `hd` was built
-from `s'.owed[s'.owed_start]` with `hd.len = owedHdrLen head`. Feeding those
+from `s'.owed[s'.owed_start]` with `hd.len = TcpEffect.wireLen head`. Feeding those
 exact readback facts into `TcpLayerTopTimersProgressWrap.prepare_selected_reset`
 discharges the payload bound and all three `Layer` continuations (`emit`,
 `unsent`, `deferred`).
 -/
-
-private theorem fixed_len_add_12 :
-    fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
-  have h20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
-    rfl
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec
-    (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize) (by rw [h20]; scalar_tac))
-  rw [hz]
-  apply congrArg ok
-  apply UScalar.eq_of_val_eq
-  have h12 : (12#usize).val = 12 := rfl
-  have h32 : (32#usize).val = 32 := rfl
-  omega
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -151,7 +137,7 @@ private theorem offer_reset_some_readback
     s1.deferred_at = s.deferred_at ∧
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
-      len = owedHdrLen head := by
+      len = TcpEffect.wireLen head := by
   simp only [TcpEffect.Tcp.offer_reset_eq] at h
   rw [(owedLaw laws).as_ref, bind_ok] at h
   by_cases hge : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
@@ -184,19 +170,10 @@ private theorem offer_reset_some_readback
             (by dsimp only; rw [hs0_len, hs0_owed]; exact hge) hself2
         rw [(owedLaw laws).as_ref, bind_ok] at h
         obtain ⟨head, headAt, h⟩ := bind_ok_inv h
-        cases hts : head.ts_present with
-        | false =>
-          simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain rfl := (Option.some.inj hlen).symm
-          exact ⟨hpos2, hclk2.trans hs0_clk, hdm2.trans hs0_dm, hda2.trans hs0_da,
-            head, headAt, by simp [owedHdrLen, hts]⟩
-        | true =>
-          simp only [hts, ↓reduceIte, fixed_len_add_12, bind_ok] at h
-          obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain rfl := (Option.some.inj hlen).symm
-          exact ⟨hpos2, hclk2.trans hs0_clk, hdm2.trans hs0_dm, hda2.trans hs0_da,
-            head, headAt, by simp [owedHdrLen, hts]⟩
+        rw [TcpEffect.owed_wire_len_eq, bind_ok] at h
+        obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj h)
+        obtain rfl := (Option.some.inj hlen).symm
+        exact ⟨hpos2, hclk2.trans hs0_clk, hdm2.trans hs0_dm, hda2.trans hs0_da, head, headAt, rfl⟩
 
 private theorem offer_tail_reset_readback
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -210,7 +187,7 @@ private theorem offer_tail_reset_readback
     s1.deferred_at = s.deferred_at ∧
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
-      len = owedHdrLen head := by
+      len = TcpEffect.wireLen head := by
   unfold TcpLayerTopTimersProgress.offerTail at h
   cases howes : row.owes with
   | false =>
@@ -250,7 +227,7 @@ private theorem offer_some_reset_readback
     s1.deferred_at = s.deferred_at ∧
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
-      len = owedHdrLen head := by
+      len = TcpEffect.wireLen head := by
   simp only [TcpEffect.Tcp.offer_eq] at h
   obtain ⟨o0, back0, _, hmut0⟩ := laws.rows.1 s.rows at_
   rw [hmut0, bind_ok] at h
@@ -406,7 +383,7 @@ private theorem choose_len_loop0_reset_readback
       s'.deferred_at = cur.deferred_at ∧
       ∃ head,
         Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok head ∧
-        len = owedHdrLen head := by
+        len = TcpEffect.wireLen head := by
   intro fuel
   induction fuel with
   | zero =>
@@ -452,7 +429,7 @@ theorem choose_len_reset_facts
     (s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now) ∧
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok head ∧
-      len = owedHdrLen head := by
+      len = TcpEffect.wireLen head := by
   simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
@@ -514,17 +491,10 @@ theorem choose_len_reset_facts
                 rw [hcs, hclk3]; dsimp only [eff]; rw [effNow_val]; exact Nat.le_max_left _ _)]
               exact hcs.trans hclk3
             exact hda_eff.trans heff_sx.symm
-          cases hts : head.ts_present with
-          | false =>
-            simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-            obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            obtain rfl := (Option.some.inj hlen).symm
-            exact ⟨hpos3, hdef3 _ rfl rfl rfl, head, headAt, by simp [owedHdrLen, hts]⟩
-          | true =>
-            simp only [hts, ↓reduceIte, fixed_len_add_12, bind_ok] at hcl
-            obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            obtain rfl := (Option.some.inj hlen).symm
-            exact ⟨hpos3, hdef3 _ rfl rfl rfl, head, headAt, by simp [owedHdrLen, hts]⟩
+          rw [TcpEffect.owed_wire_len_eq, bind_ok] at hcl
+          obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+          obtain rfl := (Option.some.inj hlen).symm
+          exact ⟨hpos3, hdef3 _ rfl rfl rfl, head, headAt, rfl⟩
       · have hdowed_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false :=
           Bool.eq_false_iff.mpr hdowed
         simp only [hdowed_f, Bool.false_eq_true, ↓reduceIte] at hcl
@@ -542,17 +512,10 @@ theorem choose_len_reset_facts
               rw [hcs, hs2_fields.1]; dsimp only [eff]; rw [effNow_val]; exact Nat.le_max_left _ _)]
             exact hcs.trans hs2_fields.1
           exact hda_eff.trans heff_sx.symm
-        cases hts : head.ts_present with
-        | false =>
-          simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-          obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          obtain rfl := (Option.some.inj hlen).symm
-          exact ⟨hpos2, hdef2 _ rfl rfl rfl, head, headAt, by simp [owedHdrLen, hts]⟩
-        | true =>
-          simp only [hts, ↓reduceIte, fixed_len_add_12, bind_ok] at hcl
-          obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          obtain rfl := (Option.some.inj hlen).symm
-          exact ⟨hpos2, hdef2 _ rfl rfl rfl, head, headAt, by simp [owedHdrLen, hts]⟩
+        rw [TcpEffect.owed_wire_len_eq, bind_ok] at hcl
+        obtain ⟨hlen, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        obtain rfl := (Option.some.inj hlen).symm
+        exact ⟨hpos2, hdef2 _ rfl rfl rfl, head, headAt, rfl⟩
     · simp only [how2, ↓reduceIte] at hcl
       obtain ⟨cnt2, _, hcl⟩ := bind_ok_inv hcl
       split at hcl

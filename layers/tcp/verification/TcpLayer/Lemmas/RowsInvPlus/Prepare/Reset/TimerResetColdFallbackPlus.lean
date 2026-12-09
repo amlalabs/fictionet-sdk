@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Lemmas.Queue.QueuedResets
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -326,7 +327,7 @@ theorem prepare_selected_reset_plus
     (deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now)
     (head : Owed)
     (headAt : Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head)
-    (lenEq : len = TcpLayerTopTimersReset.owedHdrLen head) :
+    (lenEq : len = TcpEffect.wireLen head) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     let Rel := TcpTopInvPlus mem laws config key
@@ -363,10 +364,10 @@ theorem prepare_selected_reset_plus
         head :=
     indexed.symm.trans (ok_inj actualRead).symm
   have hlim : len.val ≤ TcpProtoSpec.maxIpPayload := by
-    rw [lenEq]; unfold TcpLayerTopTimersReset.owedHdrLen
+    rw [lenEq]; unfold TcpEffect.wireLen
     cases head.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.maxIpPayload]
   have hlen_val : len.val = (if head.ts_present then 32 else 20) := by
-    rw [lenEq]; unfold TcpLayerTopTimersReset.owedHdrLen
+    rw [lenEq]; unfold TcpEffect.wireLen
     cases head.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
   have send_matched :
       send_of_owed

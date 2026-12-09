@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     let o_head : Owed :=
       if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
       else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt
-    ∃ s' es, Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (owedHdrLen o_head), s') ∧
+    ∃ s' es, Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (TcpEffect.wireLen o_head), s') ∧
       s'.prepared = Prepared.Reset ∧
       0 < s'.owed_len.val ∧
       s'.clock = effNow s now ∧
@@ -167,7 +168,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     have h12 : (12#usize : Usize).val = 12 := rfl
     have h32 : (32#usize : Usize).val = 32 := rfl
     omega
-  have hoffer : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (owedHdrLen
+  have hoffer : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (TcpEffect.wireLen
       (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
        else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt)), s') := by
     simp only [TcpEffect.Tcp.offer_reset_eq]
@@ -183,14 +184,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     change (do let self2 ← Tcp.owe_with_ts mem s1r ends (arrive.Reply.Reset sq) tos hop ts_p ts_v ts_e
                let s2_sl ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self2.owed
                let o1_v ← Slice.index_usize s2_sl self2.owed_start
-               if o1_v.ts_present = true then do
-                 let i1 ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
-                 ok (some i1, { self2 with prepared := Prepared.Reset })
-               else
-                 ok (some fictionet_proto_tcp.segment.FIXED_LEN, { self2 with prepared := Prepared.Reset })) = _
-    cases hts : (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
-        else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt).ts_present <;>
-      simp [howe2, (owedLaw laws).as_ref, ho1, ho1_eq, owedHdrLen, hts, hadd12, s']
+               let i1 ← Owed.wire_len o1_v
+               ok (some i1, { self2 with prepared := Prepared.Reset })) = _
+    simp [howe2, (owedLaw laws).as_ref, ho1, ho1_eq, TcpEffect.owed_wire_len_eq, s']
   let nm := slotRecordId at_ row
   let ev : CallsEv Msg := .flushAbort (effNow s now).val nm
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _

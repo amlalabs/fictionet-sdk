@@ -783,6 +783,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq]; exact a4, a5, by rw [hsub_ne n hne]; exact a6⟩
+      passive_binding_sync := by rw [haw_eq]; exact hm.passive_binding_sync
       syn_recv_listen_carried := fun hs hp => by
         obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp
         exact ⟨a1, a2, a3, a4, by rw [haw_eq]; exact a5, a6, a7⟩ }
@@ -793,6 +794,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq] at a4; exact a4, a5, by rw [hsub_ne n hne] at a6; exact a6⟩
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [haw_eq] at h'; exact h'
       syn_recv_listen_carried := fun hs hp => by
         obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp
         exact ⟨a1, a2, a3, a4, by rw [haw_eq] at a5; exact a5, a6, a7⟩ }

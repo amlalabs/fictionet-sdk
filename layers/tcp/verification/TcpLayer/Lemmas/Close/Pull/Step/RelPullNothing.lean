@@ -122,6 +122,7 @@ theorem rmi_reports {Bf Rn : Type}
   { h with
     in_names := by rw [hl]; exact h.in_names
     listen_sync := by rw [hl]; exact h.listen_sync
+    passive_binding_sync := by rw [hl]; exact h.passive_binding_sync
     syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
     settings_sync := by
       have _ := hen

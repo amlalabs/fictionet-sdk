@@ -60,6 +60,7 @@ theorem rmi_same_host {Bf Rn : Type}
     listen_sync := fun hlis => by
       have ⟨h1, h2, h3⟩ := hm.listen_sync hlis
       exact ⟨h1, h2, by rw [hsame]; exact h3⟩
+    passive_binding_sync := by rw [hsame]; exact hm.passive_binding_sync
     syn_recv_listen_carried := fun h1 h2 => by
       obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
       exact ⟨c1, c2, c3, c4, by rw [hsame]; exact c5, c6⟩ }

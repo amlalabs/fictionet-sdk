@@ -95,6 +95,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
   { hm with
     in_names := by rw [hlog]; exact hm.in_names
     listen_sync := fun hlis => by rw [hlog]; exact hm.listen_sync hlis
+    passive_binding_sync := by rw [hlog]; exact hm.passive_binding_sync
     syn_recv_listen_carried := fun a b => by
       rw [hlog]; exact hm.syn_recv_listen_carried a b }
 

@@ -105,6 +105,11 @@ private theorem carriedSettings_entries {M : Type} (log : List (Ev M)) :
         (en :: entries rest).filter Entry.setting
       cases he : en.setting <;> simp [he, Ev.setting, entries, settingsCarried] at ih ⊢ <;>
         rw [ih]
+    | rebuilt en =>
+      change entries ((Ev.rebuilt en :: rest).filter Ev.setting) =
+        (en :: entries rest).filter Entry.setting
+      cases he : en.setting <;> simp [he, Ev.setting, entries, settingsCarried] at ih ⊢ <;>
+        rw [ih]
     | dropped => simpa [settingsCarried, Ev.setting, entries] using ih
     | reset t x err =>
       simpa [settingsCarried, Ev.setting, entries, Entry.setting] using ih

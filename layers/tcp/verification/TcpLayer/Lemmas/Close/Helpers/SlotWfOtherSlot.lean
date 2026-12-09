@@ -81,6 +81,7 @@ theorem rmi_of_subLog {l l' : List (CallsEv Msg)} {n : Nat}
     listen_sync := fun state => by
       rw [awaitsAt_eq_of_subLog same, same]
       exact before.listen_sync state
+    passive_binding_sync := by rw [awaitsAt_eq_of_subLog same]; exact before.passive_binding_sync
     syn_recv_listen_carried := by
       rw [awaitsAt_eq_of_subLog same]
       exact before.syn_recv_listen_carried }

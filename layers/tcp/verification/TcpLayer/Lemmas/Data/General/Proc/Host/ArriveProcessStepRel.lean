@@ -364,6 +364,7 @@ theorem arrive_process_step_rel_with
         · rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append,
             subLog_of_quiet_ne hquiet hne_n, List.append_nil]
           exact h6
+      passive_binding_sync := by rw [toHostLog_append, awaitsAt_append_quiet hquiet]; exact hm0.passive_binding_sync
       syn_recv_listen_carried := fun received passive => by
         have carried := hm0.syn_recv_listen_carried received passive
         rw [toHostLog_append, awaitsAt_append_quiet hquiet]

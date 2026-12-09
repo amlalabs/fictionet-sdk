@@ -417,6 +417,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) n rj c0 := fun n rj c0 hne hm =>
     { hm with
       in_names := (hnames_iff n).mpr hm.in_names
+      passive_binding_sync := by rw [haw_eq]; exact hm.passive_binding_sync
       syn_recv_listen_carried := by
         intro hs hp
         dsimp only
@@ -429,6 +430,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n rj c0 := fun n rj c0 hne hm =>
     { hm with
       in_names := (hnames_iff n).mp hm.in_names
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [haw_eq] at h'; exact h'
       syn_recv_listen_carried := by
         intro hs hp
         have carried := hm.syn_recv_listen_carried hs hp

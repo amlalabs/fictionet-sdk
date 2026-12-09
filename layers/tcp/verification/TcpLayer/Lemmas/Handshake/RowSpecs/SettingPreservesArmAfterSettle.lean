@@ -416,6 +416,8 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   last_keep_alive : c'.last_keep_alive = c.last_keep_alive
   next_rtt_config : c'.next_rtt_config = c.next_rtt_config
   orphaned : c'.orphaned = c.orphaned
+  /-- A status or setting call keeps the listener port (`open_passive` alone sets it). -/
+  listener_port : c'.listener_port = c.listener_port := by first | rfl | assumption
 
 theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
   state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl

@@ -29,7 +29,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
-open TcpLayerTopTimersReset (owedHdrLen)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false

@@ -43,7 +43,7 @@ namespace TcpLayerTopInv
 read by the fields that only bound something by the clock. -/
 inductive ClockPart where
   | key | log | clock | clockLe | owed | owedLen | owedStart | turn | count | rows
-  | deferredMask | deferredAt | cookies
+  | deferredMask | deferredAt | cookies | cookieSentAt
   deriving DecidableEq
 
 /-- The fields of `ClockInv`. -/
@@ -74,6 +74,7 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
   | .deferredMask => s'.deferred_mask = s.deferred_mask
   | .deferredAt => s'.deferred_at = s.deferred_at
   | .cookies => s'.cookies = s.cookies
+  | .cookieSentAt => s'.cookie_sent_at = s.cookie_sent_at
 
 /-- The parts field `f` reads. -/
 def ClockFld.reads : ClockFld → List ClockPart

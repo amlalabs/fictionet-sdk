@@ -182,6 +182,7 @@ theorem match_other (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow ini
       · rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append,
           subLog_of_quiet_ne H.quiet hne_n, List.append_nil]
         exact h6
+    passive_binding_sync := by rw [toHostLog_append, awaitsAt_append_quiet H.quiet]; exact hm0.passive_binding_sync
     syn_recv_listen_carried := fun received passive => by
       have carried := hm0.syn_recv_listen_carried received passive
       rw [toHostLog_append, awaitsAt_append_quiet H.quiet]

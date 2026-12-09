@@ -413,6 +413,7 @@ theorem live_dataUser_step_invs
           ⟨none, none, .entry e⟩
           (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl)]
         exact h4
+      passive_binding_sync := by simpa only [hto_snoc, hev, awaitsAt_snoc_nonOpen (slotRecordId i r0) (tcpNameId nm) (toHostLog l) ⟨none, none, .entry e⟩ hno] using hm.passive_binding_sync
       syn_recv_listen_carried := fun hst hop => by
         have hno : (Ev.entry e).isOpen = false := by
           rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl

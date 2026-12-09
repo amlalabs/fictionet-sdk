@@ -18,6 +18,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Extend
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRecoverable: HostReads of entries, ports and local address -/
 
@@ -172,34 +173,55 @@ theorem hostReads_entries_ports_localAddr
       | user _ c => cases c <;> cases witness
       | _ => cases witness
     have fromEntries : ∀ es : List (Ev Message),
-        Entry.wire finish ∈ entries es → Ev.entry (.wire finish) ∈ es := by
+        Entry.wire finish ∈ entries es →
+          Ev.entry (.wire finish) ∈ es ∨ Ev.rebuilt (.wire finish) ∈ es := by
       intro es
       induction es with
       | nil => intro impossible; cases impossible
       | cons ev tail ih =>
-        cases ev <;> simp [entries]
-        · intro he
-          rcases he with he | he
-          · exact Or.inl he
-          · exact Or.inr (ih he)
-        · exact ih
-        · exact ih
+        intro he
+        cases ev with
+        | entry e =>
+          simp only [entries, List.mem_cons] at he
+          rcases he with rfl | he
+          · exact Or.inl List.mem_cons_self
+          · exact (ih he).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
+        | rebuilt e =>
+          simp only [entries, List.mem_cons] at he
+          rcases he with rfl | he
+          · exact Or.inr List.mem_cons_self
+          · exact (ih he).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
+        | dropped =>
+          exact (ih (by simpa only [entries] using he)).imp (List.mem_cons_of_mem _)
+            (List.mem_cons_of_mem _)
+        | reset =>
+          simp only [entries, List.mem_cons] at he
+          rcases he with h0 | he
+          · cases h0
+          · exact (ih he).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
     have owned : Ev.entry (Entry.wire finish) ∈ a.own := by
       have recorded := fromEntries _ atEntry
       unfold Conn.log at recorded
-      rcases List.mem_append.mp recorded with fromCarried | fromOwn
-      · have inEntries : Entry.wire finish ∈ entries a.carried :=
-          entries_mem_mono (left := [Ev.entry (.wire finish)]) (fun e he => by
+      have notCarried : ∀ ev, ev ∈ a.carried →
+          (ev = Ev.entry (.wire finish) ∨ ev = Ev.rebuilt (.wire finish)) → False := by
+        intro ev fromCarried shape
+        have inEntries : Entry.wire finish ∈ entries a.carried :=
+          entries_mem_mono (left := [ev]) (fun e he => by
             simp only [List.mem_singleton] at he
             subst e
-            exact fromCarried) (by simp [entries])
+            exact fromCarried) (by rcases shape with rfl | rfl <;> simp [entries])
         have inProj : finish ∈ proj (entries a.carried) := List.mem_filterMap.mpr ⟨_, inEntries, rfl⟩
         obtain ⟨pre, post, equation⟩ := List.append_of_mem inProj
         rw [equation, show finish :: post = [finish] ++ post from rfl, ← List.append_assoc] at carried
         have endedBefore := ended_prefix_false _ _ carried
         rw [Uniq.ended_snoc] at endedBefore
         simp [finish] at endedBefore
+      rcases recorded with r | r <;> rcases List.mem_append.mp r with fromCarried | fromOwn
+      · exact (notCarried _ fromCarried (Or.inl rfl)).elim
       · exact fromOwn
+      · exact (notCarried _ fromCarried (Or.inr rfl)).elim
+      · exact absurd (List.any_eq_true.mpr ⟨_, fromOwn, rfl⟩)
+          (by rw [TcpLayerCookie.own_rebuilt_false hR hnm (by rw [ordered]; simp)]; decide)
     obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp owned
     obtain ⟨i, x, hi, shape, _, hcur⟩ := ownAt before a after ordered j _ hj
     have evidence := hR.2.1 i _ hi
@@ -264,34 +286,38 @@ theorem hostReads_entries_ports_localAddr
         m.localAddress = c.pair.localSocket.address) := by
     intro c hc
     have hmem_ev : ∀ (es : List (Ev Message)) (ent : Entry Message),
+        es.any Ev.isRebuilt = false →
         ent ∈ entries es →
         (∀ x m, ent = .sent x m → Ev.entry ent ∈ es) ∧
         (∀ x m, ent = .received x m → Ev.entry ent ∈ es) := by
       intro es ent
       induction es with
-      | nil => intro h; cases h
+      | nil => intro _ h; cases h
       | cons a r ih =>
-        intro h
+        intro hnr h
+        have hnr' : r.any Ev.isRebuilt = false := by
+          simp only [List.any_cons, Bool.or_eq_false_iff] at hnr; exact hnr.2
         cases a with
         | entry e0 =>
           simp only [entries, List.mem_cons] at h
           rcases h with rfl | hr
           · exact ⟨fun _ _ _ => List.mem_cons_self, fun _ _ _ => List.mem_cons_self⟩
-          · exact ⟨fun x m hm => List.mem_cons_of_mem _ ((ih hr).1 x m hm),
-              fun x m hm => List.mem_cons_of_mem _ ((ih hr).2 x m hm)⟩
+          · exact ⟨fun x m hm => List.mem_cons_of_mem _ ((ih hnr' hr).1 x m hm),
+              fun x m hm => List.mem_cons_of_mem _ ((ih hnr' hr).2 x m hm)⟩
         | dropped _ _ _ =>
-          exact ⟨fun x m hm => List.mem_cons_of_mem _ ((ih h).1 x m hm),
-            fun x m hm => List.mem_cons_of_mem _ ((ih h).2 x m hm)⟩
+          exact ⟨fun x m hm => List.mem_cons_of_mem _ ((ih hnr' h).1 x m hm),
+            fun x m hm => List.mem_cons_of_mem _ ((ih hnr' h).2 x m hm)⟩
         | reset _ _ _ =>
           simp only [entries, List.mem_cons] at h
           rcases h with rfl | hr
           · exact ⟨fun _ _ h0 => (by cases h0), fun _ _ h0 => (by cases h0)⟩
-          · exact ⟨fun x m hm => List.mem_cons_of_mem _ ((ih hr).1 x m hm),
-              fun x m hm => List.mem_cons_of_mem _ ((ih hr).2 x m hm)⟩
+          · exact ⟨fun x m hm => List.mem_cons_of_mem _ ((ih hnr' hr).1 x m hm),
+              fun x m hm => List.mem_cons_of_mem _ ((ih hnr' hr).2 x m hm)⟩
+        | rebuilt _ => simp [Ev.isRebuilt] at hnr
     refine ⟨fun x m hm => ?_, fun x m hm => ?_⟩
-    · have hev := (hmem_ev c.own (.sent x m) hm).1 x m rfl
+    · have hev := (hmem_ev c.own (.sent x m) (TcpLayerCookie.own_rebuilt_false hR hnm hc) hm).1 x m rfl
       exact hown_ends c hc _ hev _ _ _ rfl
-    · have hev := (hmem_ev c.own (.received x m) hm).2 x m rfl
+    · have hev := (hmem_ev c.own (.received x m) (TcpLayerCookie.own_rebuilt_false hR hnm hc) hm).2 x m rfl
       exact hown_ends c hc _ hev _ _ _ rfl
   -- Induct along `cs nm`, maintaining matching ports/localAddress AND that any `phase = .start`
   -- prefix of `c.log` contains zero `.sent` and zero `.received` entries!
@@ -425,30 +451,36 @@ theorem hostReads_entries_ports_localAddr
             -- Find index `j < k - a.carried.length` with `a.own[j]? = some (.entry (.received x m))`!
             have hex : ∃ j < (a.own.take (k - a.carried.length)).length,
                 (a.own.take (k - a.carried.length))[j]? = some (.entry (.received x m)) := by
-              have hgo_f : ∀ (es : List (Ev Message)), Entry.received x m ∈ entries es →
+              have hgo_f : ∀ (es : List (Ev Message)), es.any Ev.isRebuilt = false →
+                  Entry.received x m ∈ entries es →
                   ∃ j < es.length, es[j]? = some (.entry (.received x m)) := by
                 intro es
                 induction es with
-                | nil => intro h; cases h
+                | nil => intro _ h; cases h
                 | cons u v ihv =>
-                  intro h
+                  intro hnr h
+                  have hnr' : v.any Ev.isRebuilt = false := by
+                    simp only [List.any_cons, Bool.or_eq_false_iff] at hnr; exact hnr.2
                   cases u with
                   | entry e0 =>
                     simp only [entries, List.mem_cons] at h
                     rcases h with rfl | hr
                     · exact ⟨0, Nat.succ_pos _, rfl⟩
-                    · obtain ⟨j, hjlt, hj⟩ := ihv hr
+                    · obtain ⟨j, hjlt, hj⟩ := ihv hnr' hr
                       exact ⟨j + 1, Nat.succ_lt_succ hjlt, hj⟩
                   | dropped _ _ _ =>
-                    obtain ⟨j, hjlt, hj⟩ := ihv h
+                    obtain ⟨j, hjlt, hj⟩ := ihv hnr' h
                     exact ⟨j + 1, Nat.succ_lt_succ hjlt, hj⟩
                   | reset _ _ _ =>
                     simp only [entries, List.mem_cons] at h
                     rcases h with h0 | hr
                     · cases h0
-                    · obtain ⟨j, hjlt, hj⟩ := ihv hr
+                    · obtain ⟨j, hjlt, hj⟩ := ihv hnr' hr
                       exact ⟨j + 1, Nat.succ_lt_succ hjlt, hj⟩
-              exact hgo_f _ hmem
+                  | rebuilt _ => simp [Ev.isRebuilt] at hnr
+              exact hgo_f _ (List.any_eq_false.mpr fun e he =>
+                List.any_eq_false.mp (TcpLayerCookie.own_rebuilt_false hR hnm ha_mem) e
+                  (List.mem_of_mem_take he)) hmem
             obtain ⟨j, hjlt, hj⟩ := hex
             have hjlt_k : j < k - a.carried.length := by
               have := (List.length_take).symm ▸ hjlt; omega
@@ -692,10 +724,10 @@ theorem hostReads_entries_ports_localAddr
                 (∀ x m, Entry.received x m ∉ entries (listenCarried a.agreed a.log)) := by
               have hfilt_no : ∀ (es : List (Ev Message)),
                   (∀ x m, Entry.sent x m ∉ entries (es.filter fun
-                    | .entry (.user _ c) => isListenerSetting c
+                    | .entry (.user _ c) | .rebuilt (.user _ c) => isListenerSetting c
                     | _ => false)) ∧
                   (∀ x m, Entry.received x m ∉ entries (es.filter fun
-                    | .entry (.user _ c) => isListenerSetting c
+                    | .entry (.user _ c) | .rebuilt (.user _ c) => isListenerSetting c
                     | _ => false)) := by
                 intro es
                 induction es with
@@ -703,6 +735,13 @@ theorem hostReads_entries_ports_localAddr
                 | cons u v ihv =>
                   cases u with
                   | entry ent =>
+                    cases ent with
+                    | user t c =>
+                      by_cases hls : isListenerSetting c = true
+                      · simp [hls, entries, ihv]
+                      · simp [hls, ihv]
+                    | _ => simp [ihv]
+                  | rebuilt ent =>
                     cases ent with
                     | user t c =>
                       by_cases hls : isListenerSetting c = true

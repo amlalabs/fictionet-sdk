@@ -638,6 +638,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           exact h4
         · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc]
           exact h6
+      passive_binding_sync := by rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]; exact hrm.passive_binding_sync
       syn_recv_listen_carried := fun h1 h2 => by
         rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
         exact hrm.syn_recv_listen_carried h1 h2 }
@@ -653,6 +654,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           exact h4
         · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc] at h6
           exact h6
+      passive_binding_sync := by have h' := hrm.passive_binding_sync; rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h'; exact h'
       syn_recv_listen_carried := fun h1 h2 => by
         have h := hrm.syn_recv_listen_carried h1 h2
         rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h

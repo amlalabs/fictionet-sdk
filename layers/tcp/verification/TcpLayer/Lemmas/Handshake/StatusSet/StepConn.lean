@@ -516,6 +516,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl => by
         obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.listen_sync hl
         exact ⟨h1, h2, h3, by rw [haw_eq]; exact h4, h5, by rw [hthl, subLog_snoc_ne (Ne.symm hne)]; exact h6⟩
+      passive_binding_sync := by rw [haw_eq]; exact hm.passive_binding_sync
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨h1, h2, h3, h4, by rw [haw_eq]; exact h5, h6, h7⟩ }
@@ -526,6 +527,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl => by
         obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.listen_sync hl
         exact ⟨h1, h2, h3, by rw [haw_eq] at h4; exact h4, h5, by rw [hthl, subLog_snoc_ne (Ne.symm hne)] at h6; exact h6⟩
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [haw_eq] at h'; exact h'
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨h1, h2, h3, h4, by rw [haw_eq] at h5; exact h5, h6, h7⟩ }

@@ -23,6 +23,7 @@ import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -431,6 +432,14 @@ theorem fixed_len_add_12 :
     (by rw [usize_max_eq]; have := usize_max_ge_40; simp [fictionet_proto_tcp.segment.FIXED_LEN]; omega))
   have hx32 : x = 32#usize := UScalar.eq_of_val_eq (by simp [fictionet_proto_tcp.segment.FIXED_LEN] at hxv ⊢; exact hxv)
   rw [hx, hx32]
+
+/-- `Owed::wire_len` of a queued reset (no MSS option) is `owedLen`. -/
+theorem owed_wire_len_owedLen (o : Owed) (reset : o.syn_mss = 0#u16) :
+    Owed.wire_len o = ok (owedLen o) := by
+  rw [TcpEffect.owed_wire_len_eq]
+  unfold TcpEffect.wireLen owedLen
+  cases hts : o.ts_present <;> simp only [hts, reset, bne_self_eq_false, Bool.false_eq_true,
+    ↓reduceIte] <;> rfl
 
 /-! ### Reset encoding and ring-buffer FIFO simulation -/
 

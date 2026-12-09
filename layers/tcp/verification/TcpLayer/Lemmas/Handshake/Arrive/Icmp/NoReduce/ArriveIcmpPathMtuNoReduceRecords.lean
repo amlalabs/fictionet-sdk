@@ -586,6 +586,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq] at a4; exact a4, a5, by rw [hsub_ne n hne] at a6; exact a6⟩
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [haw_eq] at h'; exact h'
       syn_recv_listen_carried := fun received passive => by
         have carried := hm.syn_recv_listen_carried received passive
         rw [haw_eq] at carried

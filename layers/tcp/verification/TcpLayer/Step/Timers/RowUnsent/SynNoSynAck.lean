@@ -654,10 +654,8 @@ private theorem prepare_syn_no_syn_ack
               | none =>
                 obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
                 obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-                split at hcl
-                · obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
-                · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
+                obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+                obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
               | some p =>
                 rcases p with ⟨ridx, len'⟩
                 obtain ⟨hopt, rfl⟩ := Prod.mk.inj (ok_inj hcl)
@@ -671,10 +669,8 @@ private theorem prepare_syn_no_syn_ack
               simp only [hdef', Bool.false_eq_true, ↓reduceIte] at hcl
               obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
               obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-              split at hcl
-              · obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
-              · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
+              obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+              obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
           · simp only [howed, ite_false] at hcl
             obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
             split at hcl

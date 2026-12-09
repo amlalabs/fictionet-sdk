@@ -490,10 +490,6 @@ theorem find_aborts_of_mem_nodup (nm : Nat) (e : QueuedReply) :
       simp only [hb]
       exact find_aborts_of_mem_nodup nm e rest hnd.2 hrest
 
-/-- Wire header length of a queued `Owed` reset (`32` with Timestamps, `20` without). -/
-def owedHdrLen (o : Owed) : Usize :=
-  if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
-
 theorem owe_with_reset_exact
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32)

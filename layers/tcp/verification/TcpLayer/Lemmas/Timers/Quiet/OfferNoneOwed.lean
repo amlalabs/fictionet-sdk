@@ -560,9 +560,8 @@ private theorem offerTail_none_owed
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨o1, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases (Prod.mk.inj (ok_inj h)).1
-            · cases (Prod.mk.inj (ok_inj h)).1
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            cases (Prod.mk.inj (ok_inj h)).1
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rfl
 
 /-- `Tcp.offer_after_tick` returning `none` leaves the owed queue as it was. -/

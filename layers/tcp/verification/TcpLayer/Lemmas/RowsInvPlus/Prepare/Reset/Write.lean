@@ -150,14 +150,15 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
         sequence := o.seq, acknowledgment := o.ack, flags := o.flags,
         window := 0#u16, urgent := 0#u16, options := ab }
     obtain ⟨⟨b', out''⟩, hw_rfc, hm⟩ := TcpSegmentRfc.write_rfc o.ends.network outgoing
-      (Std.Array.empty U8).to_slice fictionet_proto_tcp.segment.FIXED_LEN out [] hemp
+      (Std.Array.empty U8).to_slice 20#usize out [] hemp
       (fun _ hx => by simp at hx)
     have hdrop : out.val.drop 20 = [] := List.drop_eq_nil_iff.mpr (Nat.le_of_eq hout)
+    have h20v : (20#usize).val = 20 := rfl
     cases b' with
     | false =>
       exfalso
       simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-        hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, List.length_nil,
+        hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, List.length_nil,
         Nat.lt_irrefl, ↓reduceIte] at hm
       apply hm.2
       refine ⟨by omega, by omega, ⟨fun _ hx => by simp at hx, by decide⟩, by decide, ?_⟩
@@ -166,7 +167,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
           TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.maxSegmentLen]
     | true =>
       simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-        hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
+        hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
         ↓reduceIte] at hm
       have hwr_calc : Tcp.write_reset mem s out = ok (s_tk, out'') := by
         simp only [TcpEffect.Tcp.write_reset_eq]

@@ -152,9 +152,11 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨-, henc_eq, henc⟩ := hm
     have hts' : o.ts_present = false := by rw [ho]; exact hts
     have hmss : o.syn_mss = 0#u16 := by rw [ho]; exact reset
+    have hw20 : fictionet_proto_tcp.segment.write o.ends.network outgoing (Std.Array.empty U8).to_slice
+        20#usize out = ok (true, out') := hw
     have hwr : Tcp.write_reset mem s out = ok (s1, out') := by
       unfold Tcp.write_reset
-      simp [htake, hab, hts', lift, hw, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
+      simp [htake, hab, hts', lift, hw20, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
     have hlen' : out'.length = 20 := by
       have h1 : ⟪out'.val⟫.length = out'.length := by simp [Slice.length]
       rw [← h1, henc_eq]

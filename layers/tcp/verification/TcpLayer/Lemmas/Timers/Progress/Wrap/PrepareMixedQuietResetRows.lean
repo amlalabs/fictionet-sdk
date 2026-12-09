@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Reset.OfferResetRel
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,7 +71,7 @@ theorem offer_pending_reset_rel
         ((tcpHostForm config.receive_bytes key).clock l now)
         ((tcpHostForm config.receive_bytes key).clock l now) ∧
       ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
-        len = TcpLayerTopTimersReset.owedHdrLen head := by
+        len = TcpEffect.wireLen head := by
   obtain ⟨count, counted, bound, read⟩ := slot
   obtain ⟨found, back, actualRead, write⟩ := laws.rows.1 s.rows i
   rw [read] at actualRead
@@ -135,7 +136,7 @@ theorem prepare_mixed_quiet_reset_rows
         current.deferred_mask = 0#u8 ∧ Rel current (l ++ es) h ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
         Slice.index_usize ((owedLaw laws).view current.owed) current.owed_start = ok head ∧
-        len = TcpLayerTopTimersReset.owedHdrLen head
+        len = TcpEffect.wireLen head
   have visit (current : Tcp M Bf Rn Rw Ow) (i : Usize)
       (observed : Ready none current) (inside : i < count) :
       ∃ len next, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (len, next) ∧ Ready len next := by

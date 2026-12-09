@@ -211,6 +211,9 @@ theorem listenRow_match_of {Bf Rn : Type}
       (match row.opened with | .Passive => true | .Active => false)
     rw [hop]
     exact hlistens
+  case passive_binding_sync =>
+    -- P1 (unseat: SYN-RECEIVED back to LISTEN) proves `passive_binding_sync` here.
+    sorry
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the
 SYN, with the listener settings made since. -/

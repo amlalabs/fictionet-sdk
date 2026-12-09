@@ -465,6 +465,7 @@ theorem endNext_matchOther (H : EndNextStep mem laws config key s s' cs l now at
       rw [endNext_toHostLog,
         TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen (slotRecordId i r0) (slotRecordId at_ row) _ _ rfl]
       exact h4
+    passive_binding_sync := by rw [endNext_toHostLog, TcpLayerTopDataRfc.awaitsAt_snoc_nonOpen (slotRecordId i r0) (slotRecordId at_ row) _ _ rfl]; exact hm0.passive_binding_sync
     syn_recv_listen_carried := fun hs hop => by
       have h := hm0.syn_recv_listen_carried hs hop
       dsimp only at h ⊢

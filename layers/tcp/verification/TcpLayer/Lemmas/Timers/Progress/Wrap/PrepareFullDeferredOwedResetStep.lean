@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Lemmas.Queue.QueuedResets
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,9 +72,9 @@ theorem prepare_owed_reset_spec
       s2.clock = effNow s now ∧
       (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
       o = ((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt ∧
-      send_of_owed o (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok r ∧
+      send_of_owed o (TcpEffect.wireLen o) = ok r ∧
       (tcpTakes mem).LayerInst.prepare s now =
-        ok (some { len := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN,
+        ok (some { len := TcpEffect.wireLen o,
                    requested := r, least := 0#usize },
           { s2 with prepared := Prepared.Reset }) := by
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
@@ -124,7 +126,7 @@ theorem prepare_owed_reset_spec
   have hlt_start : s.owed_start.val < ((owedLaw laws).view s.owed).length :=
     hRel.clock_inv.owed_start_lt
   obtain ⟨o, ho, ho_eq⟩ := ok_of_spec (Slice.index_usize_spec ((owedLaw laws).view s.owed) s.owed_start hlt_start)
-  let hlen : Usize := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
+  let hlen : Usize := TcpEffect.wireLen o
   have hcl : Tcp.choose_len mem s now =
       ok (some hlen, { s2 with prepared := Prepared.Reset }) := by
     simp only [TcpEffect.Tcp.choose_len_eq]
@@ -138,19 +140,7 @@ theorem prepare_owed_reset_spec
     simp only [hs2_pos, ↓reduceIte, lift, bind_ok, hs2_def, bne_self_eq_false, Bool.false_eq_true]
     rw [hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, bind_ok]
     dsimp only [hlen]
-    cases hts : o.ts_present
-    · simp
-    · simp only [↓reduceIte]
-      have hadd : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
-        have h20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-          unfold fictionet_proto_tcp.segment.FIXED_LEN; rfl
-        obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.add_spec
-          (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize) (by rw [h20]; scalar_tac))
-        rw [hz]; apply congrArg ok; apply UScalar.eq_of_val_eq
-        have h12 : (12#usize).val = 12 := rfl
-        have h32 : (32#usize).val = 32 := rfl
-        omega
-      rw [hadd, bind_ok]
+    rw [TcpEffect.owed_wire_len_eq, bind_ok]
   obtain ⟨r, hr⟩ := TcpLayerHost.send_of_owed_ok o hlen
   refine ⟨s2, o, r, hs2_or, hs2_owed, hs2_start, hs2_len,
     hs2_clk.trans (TcpLayerStepClock.stepped_clock s now), hs2_da, ho_eq, hr, ?_⟩
@@ -160,7 +150,6 @@ theorem prepare_owed_reset_spec
   simp only [uncurry_apply_pair, hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, hr]
   rfl
 
-open TcpLayerTopTimersReset (owedHdrLen) in
 private theorem prepare_reset_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -169,13 +158,13 @@ private theorem prepare_reset_continuations
     (deferral : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
     (head : Owed) (headEq : ((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt = head)
     (request : fictionet_interface_datagrams.IpSend U32 Unit)
-    (send : send_of_owed head (owedHdrLen head) = ok request) :
+    (send : send_of_owed head (TcpEffect.wireLen head) = ok request) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     let Rel := TcpTopRel mem laws config key
-    (owedHdrLen head).val ≤ TcpProtoSpec.maxIpPayload ∧
-        (∀ out : Slice U8, out.length = (owedHdrLen head).val →
-          ∃ s'' out' es', m.LayerInst.emit s now out = ok (s'', out') ∧ out'.length = (owedHdrLen head).val ∧
+    (TcpEffect.wireLen head).val ≤ TcpProtoSpec.maxIpPayload ∧
+        (∀ out : Slice U8, out.length = (TcpEffect.wireLen head).val →
+          ∃ s'' out' es', m.LayerInst.emit s now out = ok (s'', out') ∧ out'.length = (TcpEffect.wireLen head).val ∧
             Rel s'' (l ++ es') (h ++ [.down (.unit request out'.val)]) ∧
             r.At (r.clock l now) es' ∧
             OnTime r l es' (r.clock l now) (r.clock l now)) ∧
@@ -191,10 +180,12 @@ private theorem prepare_reset_continuations
   have fixedLen : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
     unfold fictionet_proto_tcp.segment.FIXED_LEN
     rfl
-  have lenValue : (owedHdrLen head).val = if head.ts_present then 32 else 20 := by
-    cases stamp : head.ts_present <;> simp [owedHdrLen, stamp, fixedLen]
+  have headReset : head.syn_mss = 0#u16 := by
+    rw [← headEq]; exact rel.host_queue.head_syn_mss positive rel.clock_inv.owed_start_lt
+  have lenValue : (TcpEffect.wireLen head).val = if head.ts_present then 32 else 20 := by
+    cases stamp : head.ts_present <;> simp [TcpEffect.wireLen, stamp, fixedLen, headReset]
   have sendHead : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)
-      (owedHdrLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)) =
+      (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)) =
       ok request := by
     rw [headEq]
     exact send
@@ -398,7 +389,7 @@ theorem prepare_selected_reset
     (prepared : after.prepared = .Reset) (positive : 0 < after.owed_len.val)
     (deferral : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now)
     (head : Owed) (headAt : Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head)
-    (lenEq : len = TcpLayerTopTimersReset.owedHdrLen head) :
+    (lenEq : len = TcpEffect.wireLen head) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     let Rel := TcpTopRel mem laws config key
@@ -456,7 +447,7 @@ theorem choose_len_of_deferred_owed_of_cold_walk
     | some (i, len) => Tcp.choose_len mem s now = ok (some len, { after with prepared := .Row i })
     | none =>
       ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
-        Tcp.choose_len mem s now = ok (some (TcpLayerTopTimersReset.owedHdrLen head),
+        Tcp.choose_len mem s now = ok (some (TcpEffect.wireLen head),
           { after with prepared := .Reset }) := by
   let clocked := TcpLayerStepClock.stepped s now
   have clockedEq : clocked = { s with clock := effNow s now } := by
@@ -510,7 +501,7 @@ theorem choose_len_of_deferred_owed_of_cold_walk
     simp only [finish, (owedLaw laws).as_ref, bind_ok, atHead] at native
     cases stamp : head.ts_present
     · exact ⟨head, atHead, by simpa only [stamp, Bool.false_eq_true, ↓reduceIte,
-        TcpLayerTopTimersReset.owedHdrLen] using native⟩
+        TcpEffect.wireLen] using native⟩
     · have lengthEq : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
         have length20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
           unfold fictionet_proto_tcp.segment.FIXED_LEN
@@ -525,7 +516,7 @@ theorem choose_len_of_deferred_owed_of_cold_walk
         rw [length20, length12] at val
         omega
       exact ⟨head, atHead, by simpa only [stamp, ↓reduceIte, lengthEq, bind_ok,
-        TcpLayerTopTimersReset.owedHdrLen] using native⟩
+        TcpEffect.wireLen] using native⟩
 
 #print axioms choose_len_of_deferred_owed_of_cold_walk
 
@@ -598,7 +589,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
   cases choice with
   | none =>
     obtain ⟨head, _, chosen⟩ := selected
-    exact finish (TcpLayerTopTimersReset.owedHdrLen head) .Reset chosen
+    exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>
     obtain ⟨i, len⟩ := row
     exact finish len (.Row i) selected
@@ -628,7 +619,7 @@ theorem owes_prepare_of_deferred_owed_of_cold_walk
   | none =>
     obtain ⟨head, _, selected⟩ := selected
     obtain ⟨hd, run, _⟩ :=
-      prepare_some_of_choose_len mem now (TcpLayerTopTimersReset.owedHdrLen head) rel selected
+      prepare_some_of_choose_len mem now (TcpEffect.wireLen head) rel selected
     exact ⟨hd, _, run⟩
 
 #print axioms owes_prepare_of_deferred_owed_of_cold_walk
@@ -714,7 +705,7 @@ theorem prepare_full_deferred_owed_reset_step
     simp only [notAhead, ↓reduceIte]
     exact atTime.trans (deferred.trans clock.symm)
   obtain ⟨hd, run, limit, emit, unsent, skipped⟩ :=
-    prepare_selected_reset mem now (TcpLayerTopTimersReset.owedHdrLen head) chosenRun afterRel
+    prepare_selected_reset mem now (TcpEffect.wireLen head) chosenRun afterRel
       rfl positiveAfter deferNow head headAt rfl
   exact ⟨hd, after, es, run, afterRel, atClock, limit, timed, emit, unsent, skipped⟩
 

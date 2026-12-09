@@ -315,7 +315,7 @@ theorem statusSet_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Na
     | (simp only [Part.Same, hpres.state, hpres.ends, hpres.bound, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.opened, hpres.congestion,
         hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed, hpres.last_ack_sent, hpres.send_buffer,
-        hpres.recv_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early,
+        hpres.recv_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early, hpres.listener_port,
         hpres.ts_recent, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, and_self])
 
 end TcpLayerTopStatusSetFrame

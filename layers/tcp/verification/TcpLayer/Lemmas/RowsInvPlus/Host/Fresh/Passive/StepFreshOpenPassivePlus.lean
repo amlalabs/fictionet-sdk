@@ -313,6 +313,7 @@ theorem step_fresh_open_passive_plus
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         exact ⟨a1, a2, a3, by rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne)]; exact a4, a5,
           by rw [hthl, TcpLayerTopHandshakeHostLog.subLog_snoc_ne (Ne.symm hne)]; exact a6⟩
+      passive_binding_sync := by rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne)]; exact hm.passive_binding_sync
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne)]; exact b5, b6, b7⟩ }
@@ -326,6 +327,7 @@ theorem step_fresh_open_passive_plus
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         exact ⟨a1, a2, a3, by rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne)] at a4; exact a4, a5,
           by rw [hthl, TcpLayerTopHandshakeHostLog.subLog_snoc_ne (Ne.symm hne)] at a6; exact a6⟩
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne)] at h'; exact h'
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne)] at b5; exact b5, b6, b7⟩ }

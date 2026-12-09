@@ -297,7 +297,8 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (hpos : s.owed_len > 0#usize)
     (ho : Slice.index_usize (lw.view s.owed) s.owed_start = ok o)
-    (hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED) :
+    (hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED)
+    (reset : o.syn_mss = 0#u16) :
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
     ∃ t' dm' da',
       Tcp.choose_len mem s now =
@@ -320,7 +321,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
     · refine ⟨s.rows, 0#u8, s.deferred_at, ?_, hcl, Or.inl rfl⟩
       simp only [hpos, hdm, hgt, hm0, lift, bind_ok, uncurry_apply_pair,
         decide_true, Bool.true_or, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true, lw.as_ref, ho]
-      cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, bind_ok]
+      simp [owed_wire_len_owedLen o reset, bind_ok]
     · simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
         uncurry_apply_pair]
       simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
@@ -330,7 +331,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [hdm, hmor, hm0, lift, bind_ok, bne_self_eq_false,
           Bool.false_eq_true, ↓reduceIte, hpos, lw.as_ref, ho]
         refine ⟨s.rows, 0#u8, seq.FAR, ?_, hcl, Or.inl rfl⟩
-        cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, bind_ok]
+        simp [owed_wire_len_owedLen o reset, bind_ok]
       · simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
           hne0, lift, bind_ok]
         obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows
@@ -339,7 +340,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hcold, bind_ok]
         simp only [uncurry_apply_pair, lw.as_ref, bind_ok, ho]
         refine ⟨t', DEFERRED_OWED, s.deferred_at, ?_, hcl', Or.inr rfl⟩
-        cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, ho, bind_ok]
+        simp [owed_wire_len_owedLen o reset, ho, bind_ok]
   · simp only [hgt, ↓reduceIte]
     simp only [TcpEffect.Tcp.choose_len_eq]
     simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
@@ -348,7 +349,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
     · refine ⟨s.rows, 0#u8, s.deferred_at, ?_, hcl, Or.inl rfl⟩
       simp only [hpos, hdm, hgt, hm0, lift, bind_ok, uncurry_apply_pair,
         decide_true, Bool.true_or, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true, lw.as_ref, ho]
-      cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, bind_ok]
+      simp [owed_wire_len_owedLen o reset, bind_ok]
     · simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
         uncurry_apply_pair]
       simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
@@ -358,7 +359,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [hdm, hmor, hm0, lift, bind_ok, bne_self_eq_false,
           Bool.false_eq_true, ↓reduceIte, hpos, lw.as_ref, ho]
         refine ⟨s.rows, 0#u8, seq.FAR, ?_, hcl, Or.inl rfl⟩
-        cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, bind_ok]
+        simp [owed_wire_len_owedLen o reset, bind_ok]
       · simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
           hne0, lift, bind_ok]
         obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows
@@ -368,7 +369,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hcold, bind_ok]
         simp only [uncurry_apply_pair, lw.as_ref, bind_ok, ho]
         refine ⟨t', DEFERRED_OWED, s.deferred_at, ?_, hcl', Or.inr rfl⟩
-        cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, ho, bind_ok, hdm]
+        simp [owed_wire_len_owedLen o reset, ho, bind_ok, hdm]
 
 /-! ### Stepping `take_with_ce` on all-closed rows -/
 
