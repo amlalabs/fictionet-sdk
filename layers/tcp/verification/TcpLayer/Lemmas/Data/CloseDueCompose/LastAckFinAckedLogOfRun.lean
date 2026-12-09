@@ -22,7 +22,6 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
-import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Closing.Arms.LastAckClosedRunChecks
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
@@ -139,7 +138,9 @@ theorem lastAck_finAckedLog_of_run
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
       x.d.action = .process ∧
-      FinAckedLog config.receive_bytes key net dst inc x rsE := by
+      FinAckedLog config.receive_bytes key net dst inc x rsE
+        (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) := by
   let now1 : U64 := arrivalClock s now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := arrivalClock_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
