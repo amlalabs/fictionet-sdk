@@ -1,4 +1,4 @@
-import FictionetStack.Groups.Stack_udp_max_sizes
+import StackProofs.Effect.Stack.UdpMaxSizes
 import StackProofs.Effect.Ingress.ErrorTaken
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Lemmas.Clock
@@ -29,7 +29,7 @@ theorem udp_max_sizes_v4_of_ip (s : Stack) (loc : fictionet_core.addresses.Addre
     ∃ rSz sSz : Usize,
       Stack.udp_max_sizes s loc (.V4 d) tos = ok (rSz, sSz) ∧
       rSz.val = recv.val ∧ sSz.val = send.val := by
-  unfold Stack.udp_max_sizes
+  rw [StackEffect.udp_max_sizes_eq]
   cases loc with
   | V4 b =>
     dsimp only [local4Of] at hmax
@@ -54,7 +54,7 @@ theorem udp_max_sizes_v6_of_ip (s : Stack) (loc : fictionet_core.addresses.Addre
     ∃ rSz sSz : Usize,
       Stack.udp_max_sizes s loc (.V6 d) tos = ok (rSz, sSz) ∧
       rSz.val = recv.val ∧ sSz.val = send.val := by
-  unfold Stack.udp_max_sizes
+  rw [StackEffect.udp_max_sizes_eq]
   simp only [lift, bind_ok]
   rw [hmax, bind_ok]
   simp only [Std.uncurry_apply_pair]

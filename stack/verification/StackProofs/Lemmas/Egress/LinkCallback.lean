@@ -39,6 +39,8 @@ import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Tx.PrepareLink
+import StackProofs.Effect.Tx.HasLinkOwed
+import StackProofs.Effect.Tx.NeedsIpDrain
 import StackProofs.Effect.Tx.EmitLink
 import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Effect.Stack.Sync6
@@ -120,7 +122,7 @@ theorem native_link_quiet_source {c : _root_.Link.Calls.Config}
       LinkLayerState.Mem s.link s.last_now = ok (none, next.link) ∧
       next.ip = s.ip ∧ next.last_now = s.last_now := by
   have native := quiet
-  unfold tx.Stack.prepare_link at native
+  rw [StackEffect.Tx.prepare_link_eq] at native
   obtain ⟨⟨header, link⟩, prepared, _⟩ := LinkLayerState.bind_success native
   have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now
     (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) header prepared
@@ -175,8 +177,8 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) prepared
   have positive : next.ip.host.icmp.len > 0#usize := by rw [ip]; exact owed
   refine ⟨ip, clock, ?_, ?_⟩
-  · simp [tx.Stack.has_link_owed, readyNext]
-  · simp [tx.Stack.needs_ip_drain, fictionet_layer_ip.reasm.Reassembly.wake, positive]
+  · simp [StackEffect.Tx.has_link_owed_eq, readyNext]
+  · simp [StackEffect.Tx.needs_ip_drain_eq, fictionet_layer_ip.reasm.Reassembly.wake, positive]
 /-- Native IPv6 synchronization after the quiet Link exit keeps the Link
 quiet. An owed frame after synchronization enables the IP drain. -/
 theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
@@ -203,9 +205,9 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
     | true => exact owedAfter rfl
   refine ⟨sameIcmp, ?_, ?_, ?_, ?_⟩
   · rw [hostClock, sameIp]
-  · unfold tx.Stack.has_link_owed at noLink ⊢
+  · rw [StackEffect.Tx.has_link_owed_eq] at noLink ⊢
     simpa only [sameLink] using noLink
-  · simp [tx.Stack.needs_ip_drain, fictionet_layer_ip.reasm.Reassembly.wake, positive]
+  · simp [StackEffect.Tx.needs_ip_drain_eq, fictionet_layer_ip.reasm.Reassembly.wake, positive]
   · intro noChange
     rw [unchanged noChange]
     exact clock
@@ -229,7 +231,7 @@ theorem native_link_callback_source {c : _root_.Link.Calls.Config}
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
         LinkLayerState.Mem link s.last_now body = ok (next.link, wire) := by
   have native := prepared
-  unfold tx.Stack.prepare_link at native
+  rw [StackEffect.Tx.prepare_link_eq] at native
   obtain ⟨⟨header, link⟩, rawPrepared, _⟩ := LinkLayerState.bind_success native
   have up := LinkLayerNdCore.prepare_owed_up_eq_before_due inv s.last_now
     (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) header rawPrepared
