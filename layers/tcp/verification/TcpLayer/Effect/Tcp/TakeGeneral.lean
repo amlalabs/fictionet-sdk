@@ -278,7 +278,7 @@ private theorem tcp_reports_owed_eta (h : Tcp M Bf Rn Rw Ow) (r : Rw) :
 
 private theorem bind_ite_ok {α β : Type} (c : Prop) [Decidable c] (a b : α) (f : α → Result β) :
     (do let x ← (if c then ok a else ok b); f x) = f (if c then a else b) := by
-  split <;> rfl
+  split <;> simp only [bind_ok]
 
 private theorem ite_true_or (c b : Bool) : (if c = true then true else b) = (c || b) := by
   cases c <;> rfl
@@ -546,7 +546,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       try simp only [] at inner
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple7 inner
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, bind_ite_ok, ite_true_or, Bool.false_or,
-        h1_upd3] at h
+        h1_upd3, h1_adv] at h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       have := hat1_eq; subst this
       exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
