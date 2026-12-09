@@ -88,11 +88,9 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
-    (retry : passiveSynRetry inc.agreed inc.proto x = true)
     (hnc : crossingSynAck inc.proto x = false)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
-    (hpeer : (peerSyn inc.proto).isSome = true)
     (una : row.send.una = row.send.iss) (hsent : row.send.iss.val < row.send.max.val)
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
     (noFin : ourFinSeq inc.proto = none) :
