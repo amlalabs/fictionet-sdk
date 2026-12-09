@@ -241,7 +241,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       idle_deadlines_exact := h.idle_deadlines_exact
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hwake
-      owed_conn_replies := fun _ _ _ => hrd
+      owed_conn_replies := fun _ _ _ => Or.inl hrd
       active_open_syn_due := fun _ _ _ _ => Or.inl hrd
       ack_deadline_armed := fun inc idx rx ha hrx hn hno => by
         obtain ⟨n1, n2, n3, hd⟩ := h.ack_deadline_armed inc idx rx (activeAt_back' h ha rfl rfl) hrx hn hno

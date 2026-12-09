@@ -21,7 +21,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Arrive.CrossingHostReads

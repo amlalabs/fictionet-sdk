@@ -180,7 +180,12 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := by
     intro hfull; cases wr with | false => exact hrw hfull | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
+<<<<<<< HEAD
   | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply _ hwithheld hcross hinv_at =>
+=======
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply silent hwithheld hcross
+      hinv_at =>
+>>>>>>> rel/main-candidate
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -213,7 +218,11 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
     obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation)
+<<<<<<< HEAD
       (ordinary := ordinary)
+=======
+      (hdrop_ack := fun drop _ _ flag => silent drop flag)
+>>>>>>> rel/main-candidate
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)

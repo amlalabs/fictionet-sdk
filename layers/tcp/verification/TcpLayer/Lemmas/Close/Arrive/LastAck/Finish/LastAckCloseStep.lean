@@ -776,7 +776,8 @@ theorem lastAck_close_step
         · exact hNb.timers_wake_eq j r' hsl0 }
   -- `DueInv`
   have hDue' : DueInv mem laws s' cs' l' :=
-    { owed_conn_replies := fun j r' c0 hact' hne => hDue.owed_conn_replies j r' c0 (hact_back j r' c0 hact').2.2 hne
+    { owed_conn_replies := fun j r' c0 hact' hne =>
+        owedHeld_mono (hDue.owed_conn_replies j r' c0 (hact_back j r' c0 hact').2.2 hne) hclk_le
       active_open_syn_due := fun j r' c0 hact' hss hnxt =>
         (hDue.active_open_syn_due j r' c0 (hact_back j r' c0 hact').2.2 hss hnxt).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by show seq.FAR.val ≤ now1.val + _; omega)⟩)
       ack_deadline_armed := fun j r' c0 idx rx hact' hidx hna hnoack => by

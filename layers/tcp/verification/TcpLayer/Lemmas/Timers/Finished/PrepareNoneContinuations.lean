@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Quiet.PrepareNoneOnTime
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -288,7 +289,21 @@ theorem prepare_none_finished_of_rel
         rw [heo_none] at ht0; cases ht0
     have hno_owed : owedReplies inc.agreed inc.proto = [] := by
       by_contra hne
-      exact hnr (hDue'.owed_conn_replies i row inc hact hne)
+      rcases hDue'.owed_conn_replies i row inc hact hne with ready | held
+      · exact hnr ready
+      · rcases held.timer_or_clock with armed | saturated
+        · exact armed hret_far
+        · -- The deadline lay past the limit of the clock: the row has work near it.
+          have received : row.incarnation.state = .SynReceived := held.state_eq
+          have hft : HasFourTuple row.incarnation.state := by rw [received]; trivial
+          have hrto_le : row.rtt.rto.val ≤ 60000 := ((hRows'.connected hslot hft)).rto_max
+          have hhalf : seq.FAR.val / 2 ≤ s'.clock.val := by
+            rcases saturated with bound | ⟨_, near⟩
+            · rw [seq.FAR_val] at bound ⊢; omega
+            · exact near
+          have notListen : row.incarnation.state ≠ .Listen := by rw [received]; nofun
+          have work : NearWork row := ⟨hlive, notListen, Or.inr (Or.inl held.una_lt_max)⟩
+          exact hno_near hhalf work
     -- Helper: `ActiveOpenSentOk`
     have hact_open : ActiveOpenSentOk net inc.agreed (entries inc.log) := by
       intro idx t l_opt r_opt hidx _ hph_i

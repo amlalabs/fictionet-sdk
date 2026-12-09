@@ -826,7 +826,9 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         · simp [row2, synSentAbortedRow, conn.Timers.NONE_eq]
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv mem laws s' cs' (l ++ es) :=
-    { owed_conn_replies := fun j rj c0 ha hne => hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne
+    { owed_conn_replies := fun j rj c0 ha hne =>
+        owedHeld_mono (hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne)
+          (by rw [hf_clk]; exact hclk_le)
       fin_queued_ready := fun j rj c0 ha h1 h2 h3 hfree =>
         hdue.fin_queued_ready j rj c0 (hact_other j rj c0 ha).2 h1 h2 h3 hfree
       active_open_syn_due := fun j rj c0 ha hss hnx => by

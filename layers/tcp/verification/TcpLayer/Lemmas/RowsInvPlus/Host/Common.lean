@@ -195,8 +195,8 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
         rtt_min_floor := fun i row hs => hNB.rtt_min_floor i row ((hslot_iff i row).mp hs)
         timers_wake_eq := fun i row hs => hNB.timers_wake_eq i row ((hslot_iff i row).mp hs) }
   · exact
-      { owed_conn_replies := fun i row inc ha =>
-          hDue.owed_conn_replies i row inc (hact_back i row inc ha)
+      { owed_conn_replies := fun i row inc ha hne =>
+          owedHeld_mono (hDue.owed_conn_replies i row inc (hact_back i row inc ha) hne) hclk
         active_open_syn_due := fun i row inc ha hss hnx =>
           (hDue.active_open_syn_due i row inc (hact_back i row inc ha) hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk _))⟩)

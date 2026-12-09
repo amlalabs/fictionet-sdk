@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,7 +165,12 @@ theorem synRecv_nonProcess_step_plus
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hphase]; nofun
   have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hphase
   have hne : x.d.action ≠ .process := TcpLayerTopDataArriveRfcCore.isNonProcessReply_ne_process hact
+  have hnoFlag (drop : x.d.action = .dropSilent) (sent : row.send.iss.val < row.send.max.val)
+      (flag : ak = true) : row.ack_owed = true :=
+    ((flagSource (fun eq => by rw [eq] at sent; exact Nat.lt_irrefl _ sent)).resolve_left
+      (by rw [drop]; nofun)).2 flag
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
+    (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag)
     (x := x) (m := m) (s' := s') (row' := row') (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact ordinary hnc hq hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
@@ -397,10 +403,19 @@ theorem synRecv_nonProcess_step_plus
     TcpLayerTopFrameHostDue.due_after H hRows hDue
       { owed_conn_replies := fun _ howed' => by
           rcases hact with hrep | hdrop
-          · exact hreply_owes hrep
-          · rw [show inc'.agreed = inc.agreed from rfl, hproto_inc',
-              TcpLayerTopDataArriveRfcCore.owedReplies_snoc_dropSilent _ _ _ hdrop] at howed'
-            exact hrdy_mono (hDue.owed_conn_replies at_ row inc hact0 howed')
+          · exact Or.inl (hreply_owes hrep)
+          · have owedKept : owedReplies inc'.agreed inc'.proto =
+                owedReplies inc.agreed inc.proto := by
+              rw [show inc'.agreed = inc.agreed from rfl, hproto_inc',
+                TcpLayerTopDataArriveRfcCore.owedReplies_snoc_dropSilent _ _ _ hdrop]
+            rw [owedKept] at howed'
+            rcases hDue.owed_conn_replies at_ row inc hact0 howed' with ready | held
+            · exact Or.inl (hrdy_mono ready)
+            · have ackKept : ak = row.ack_owed := by
+                rw [held.ack_clear]
+                exact Bool.eq_false_iff.mpr (fun flag =>
+                  absurd (hnoFlag hdrop held.iss_lt_max flag) (by rw [held.ack_clear]; decide))
+              exact Or.inr (held.frame H.clk_le owedKept rfl rfl rfl ackKept rfl rfl rfl rfl)
         active_open_syn_due := fun _ hss => absurd hss (by change row.state ≠ .SynSent; rw [hsr]; nofun)
         ack_deadline_armed := fun idx rx _ hidx hneeds hno_ack => by
           rw [hproto_inc'] at hidx hneeds hno_ack

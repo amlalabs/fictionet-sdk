@@ -529,7 +529,9 @@ theorem peerFin_arrival_quiet
         | false =>
           have := rel.host_queue.reports_owed_sound hro i row hslot
           rw [hp] at this; cases this
-    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
+    have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl)
+      (hdrop_ack := fun _ received => absurd received (open_data_state_ne openRow).2.2.2.1)
+      (x := xN) (m := m)
       (s' := { s1 with
         clock := now1
         rows := rows_final

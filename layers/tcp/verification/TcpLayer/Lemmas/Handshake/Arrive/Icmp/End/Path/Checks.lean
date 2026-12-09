@@ -479,7 +479,9 @@ theorem path_reduction_due_checks
       unsent_progress := fun _ four notSyn hasData matched => ?_
       pending_reset_tracked := fun pending => ?_ }
   · rw [repliesRead] at pending
-    exact readyAfter (pathDue.owed_conn_replies at_ row incPath oldActive pending)
+    have held := pathDue.owed_conn_replies at_ row incPath oldActive pending
+    subst rowShape
+    exact owedHeld_frame held readyAfter step.clk_le repliesRead rfl rfl rfl rfl rfl rfl rfl rfl
   · rw [rowShape] at state unsent
     rw [sendRead, timerRead]
     rcases pathDue.active_open_syn_due at_ row incPath oldActive state unsent with

@@ -196,7 +196,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (by show row.now.val ≤ eff.val; omega)⟩
     rtt_min_floor := hNB.rtt_min_floor at_ row hslot
     timers_wake_eq := hNB.timers_wake_eq at_ row hslot
-    owed_conn_replies := fun _ => Or.inl rfl
+    owed_conn_replies := fun _ => Or.inl (Or.inl rfl)
     active_open_syn_due := fun h => absurd (show row.state = .SynSent from h) (by rw [hst]; intro h; cases h)
     ack_deadline_armed := fun _ _ _ _ _ =>
       ⟨hcl, (show row.state ≠ .Listen by rw [hst]; intro h; cases h),

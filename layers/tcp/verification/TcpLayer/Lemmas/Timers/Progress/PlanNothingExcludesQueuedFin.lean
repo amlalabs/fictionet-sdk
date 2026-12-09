@@ -428,7 +428,7 @@ theorem slotInv_denied_ack_selected
         KaOwedDue.frame h.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl nowLe⟩
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
-      owed_conn_replies := fun _ _ _ => rd
+      owed_conn_replies := fun _ _ _ => Or.inl rd
       active_open_syn_due := fun _ _ _ _ => Or.inl rd
       ack_deadline_armed := ?_
       unacked_rto_armed := fun inc t active outstanding =>

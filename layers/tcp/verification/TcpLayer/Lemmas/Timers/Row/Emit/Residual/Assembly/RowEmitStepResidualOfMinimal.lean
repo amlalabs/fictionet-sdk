@@ -1326,7 +1326,11 @@ theorem rowEmitStepResidual_of_minimal
             have h3' : row.incarnation.recv.edge.val < n + 2 ^ 31 := h3
             have hle : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := recvLe
             rw [h1]
-            exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega)) }
+            exact TcpLayerTopDataProcPos.le32_ofNat_true h2' (by omega))
+          (by
+            obtain ⟨s0, now0, hp0⟩ := hprep
+            exact TcpLayerTopStreamResendGate.prepare_resend_gate laws now0 hd at_ row hp0 hsel
+              hslot) }
 
 end ValidSentAndMinimalResidual
 

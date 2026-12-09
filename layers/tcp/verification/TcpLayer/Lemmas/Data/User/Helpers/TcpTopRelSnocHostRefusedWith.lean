@@ -340,7 +340,8 @@ theorem tcpTopRel_snoc_hostRefused_with
       · exact hnb.timers_wake_eq i row0 hs0
   have hdue' : DueInv mem laws s' cs (l ++ [ev]) := by
     have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
-    refine ⟨fun i row' inc hact => hdue.owed_conn_replies i row' inc ((hact_iff i row' inc).mp hact),
+    refine ⟨fun i row' inc hact hne =>
+      owedHeld_mono (hdue.owed_conn_replies i row' inc ((hact_iff i row' inc).mp hact) hne) clockLe,
       fun i row' inc hact hss hnx => (hdue.active_open_syn_due i row' inc ((hact_iff i row' inc).mp hact) hss hnx).imp id
         (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hclk, hnow1]; omega)⟩),
       fun i row' inc idx rx hact hidx hneeds hno => ?_,

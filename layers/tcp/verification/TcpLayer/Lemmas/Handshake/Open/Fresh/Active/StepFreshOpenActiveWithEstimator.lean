@@ -874,7 +874,9 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         { owed_conn_replies := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro hc; rw [hinc_proto] at hc; exact False.elim (hc rfl)
-            · exact hdue0.owed_conn_replies j rj c0 ha0
+            · intro hne
+              exact owedHeld_mono (hdue0.owed_conn_replies j rj c0 ha0 hne)
+                (by dsimp only [s']; rw [hi_clk]; exact hclk_le)
           active_open_syn_due := fun j rj c0 ha => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · intro _ _; exact Or.inl (Or.inl hr'_owes)

@@ -245,7 +245,8 @@ theorem dueInv_same_host_same_rows
       ActiveRowInc mem laws s cs l i row inc := fun i row inc ha =>
     ⟨(hslot_iff i row).1 ha.1, ha.2.1, ha.2.2.1, rmi_same_host _ _ hsame.symm ha.2.2.2⟩
   exact
-    { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_back i row inc ha)
+    { owed_conn_replies := fun i row inc ha owed =>
+        owedHeld_mono (hdue.owed_conn_replies i row inc (hact_back i row inc ha) owed) hclk_le
       active_open_syn_due := fun i row inc ha hss hnx =>
         (hdue.active_open_syn_due i row inc (hact_back i row inc ha) hss hnx).imp id
           (fun h => ⟨h.1, h.2.imp id (fun hfar => by omega)⟩)

@@ -343,6 +343,7 @@ private theorem release_prefix_step
       rw [appended]
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
       exact .snoc_release old.settings_reads.2.2.2)
+    rfl
     (by simpa only [stepped] using write.generation)
   obtain ⟨related, atTime, onTime, witness⟩ := step
   obtain ⟨records, postReads, postRows, postBefore, postDue, recorded, unchanged, init, inc,

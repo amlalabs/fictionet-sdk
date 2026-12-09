@@ -549,6 +549,7 @@ theorem receive_taken
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
       (hr_lh := by rw [hrow'_eq])
+      (hr_first := by rw [hrow'_eq]) (hr_ack_syn := fun syn => hack_syn syn)
       hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
       now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
