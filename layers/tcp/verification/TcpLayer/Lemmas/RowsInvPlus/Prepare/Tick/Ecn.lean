@@ -243,6 +243,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+  have i_flight : rowI.flight = row.flight := by
+    rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
+    · rfl
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+  have g_flight : row1.flight = row.flight := by rw [hrow1, hr2eq]; exact i_flight
   have g_res : row1.incarnation.resend = row.incarnation.resend := by rw [hrow1, hr2eq]; exact i_res
   have g_isn : row1.isn = row.isn := by rw [hrow1, hr2eq]; exact i_isn
   have g_st : row1.state = row.state := by rw [hrow1, hr2eq]; exact i_st
@@ -328,11 +333,20 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rw [rmi0.tw_retransmit_clear htw] at hfinite
       exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
-      refine old.of_snoc (fun _ => ?_) ?_
+      refine old.of_snoc (fun _ => ?_) ?_ (retry := ?_)
       rotate_left
       · exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet
           (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) rfl rfl rfl g_st
           (by rw [hrow1, hr2eq, hrI]) (by rw [hrow1, hr2eq, hrI]) (by rw [hrow1, hr2eq, hrI])
+      · -- the release keeps the table and the send positions; the log grows by a timer
+        exact fun retry => TcpLayerPathRetry.RowRetry.of_silent (es := [.timerExpired now.val])
+          retry g_flight
+          (congrArg (·.una) g_send) (congrArg (·.max) g_send) (congrArg (·.fin) g_send)
+          (congrArg (·.send_mss) g_ag) (fun four => g_st ▸ four) rfl
+          (by
+            show entries (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.timerExpired now.val)]).log = _
+            rw [TcpLayerTopFrame.appendOwn_entries]; rfl)
+          (fun e member => by rw [List.mem_singleton] at member; subst member; rfl)
       set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))
       have hinc'_ag : inc'.agreed = inc.agreed := rfl
       have hinc'_ent : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by
