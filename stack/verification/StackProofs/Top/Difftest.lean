@@ -2534,7 +2534,7 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       rw [config]
     have sameMtuHost : s'.ip.host.config.mtu = s.ip.host.config.mtu := by rw [config]
     refine ⟨IpInvFrame.inv_frame_cfg inv
-      [.config, .v6, .v6Len, .last6, .icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen]
+      [.config, .v6, .v6Len, .last6, .last6Until, .icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen]
       [.owed, .paths]
       (by
         intro p hp
@@ -2549,7 +2549,6 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
           | rfl)
       (by
         ip_frame_rest
-        case cfgEq => rfl
         case cfgOk => exact valid
         case pmax =>
           refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
