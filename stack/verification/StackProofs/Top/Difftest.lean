@@ -8,6 +8,7 @@ import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.New
+import StackProofs.Lemmas.IpInvCfgFrame
 import IpLayer.Lemmas.Host.HostJoinGroup6
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
@@ -2529,79 +2530,79 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
     obtain ⟨owed, count, size, _⟩ := sync6_owed_geometry s s' true q.owed inv.memLaws inv.owed
       inv.icmpCountHalf inv.routes6Empty run
     obtain ⟨_, paths, owedOk⟩ := sync6_owed_refines s s' true inv run
-    refine ⟨{
-      memLaws := inv.memLaws
-      cfgEq := rfl
-      cfgOk := valid
-      pmax := by
-        refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
-                 mtu6_floor := ?_, mtu6_le := ?_ }
-        · have prior := inv.pmax.payload4
+    have sameExp : s'.ip.host.config.path_mtu_expiry_ms = s.ip.host.config.path_mtu_expiry_ms := by
+      rw [config]
+    have sameMtuHost : s'.ip.host.config.mtu = s.ip.host.config.mtu := by rw [config]
+    refine ⟨IpInvFrame.inv_frame_cfg inv
+      [.config, .v6, .v6Len, .last6, .icmpQueue, .icmpBytes, .icmpCount, .icmpSize, .icmpStart, .icmpLen]
+      [.owed, .paths]
+      (by
+        intro p hp
+        cases p <;> first
+          | (exfalso; revert hp; decide)
+          | (show _ = _; rw [shape])
+          | (show _ = _; rw [reasm]))
+      (by
+        intro p hp
+        cases p <;> first
+          | (exfalso; revert hp; decide)
+          | rfl)
+      (by
+        ip_frame_rest
+        case cfgEq => rfl
+        case cfgOk => exact valid
+        case pmax =>
+          refine { payload4 := ?_, payload6 := ?_, mtu6_eq := ?_,
+                   mtu6_floor := ?_, mtu6_le := ?_ }
+          · have prior := inv.pmax.payload4
+            rw [shape]
+            simpa only [sameMtu, inv.cfgEq] using prior
+          · have prior := inv.pmax.payload6
+            rw [shape]
+            simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
+            simpa only [sameMtu, inv.cfgEq] using prior
+          · have prior := inv.pmax.mtu6_eq
+            rw [shape]
+            simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
+            simpa only [sameMtu, inv.cfgEq] using prior
+          · have prior := inv.pmax.mtu6_floor
+            rw [shape]
+            simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
+            simpa only [sameMtu, inv.cfgEq] using prior
+          · have prior := inv.pmax.mtu6_le
+            rw [shape]
+            simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
+            simpa only [sameMtu, inv.cfgEq] using prior
+        case addr6 =>
+          refine ⟨s'.ip.host.v6.to_slice, rfl, ?_, by simp only [Std.Array.val_to_slice]⟩
+          rw [addressCount]
+          simpa only [Slice.length, Std.Array.val_to_slice, s'.ip.host.v6.property, four] using capacity
+        case last4 => rw [shape, sameHop4]; exact inv.last4
+        case last6 =>
           rw [shape]
-          simpa only [sameMtu, inv.cfgEq] using prior
-        · have prior := inv.pmax.payload6
-          rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
-          simpa only [sameMtu, inv.cfgEq] using prior
-        · have prior := inv.pmax.mtu6_eq
-          rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6, IpLayerPmtu.hostMtu6] at prior ⊢
-          simpa only [sameMtu, inv.cfgEq] using prior
-        · have prior := inv.pmax.mtu6_floor
-          rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
-          simpa only [sameMtu, inv.cfgEq] using prior
-        · have prior := inv.pmax.mtu6_le
-          rw [shape]
-          simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf_mtu6] at prior ⊢
-          simpa only [sameMtu, inv.cfgEq] using prior
-      addr4 := by rw [shape]; exact inv.addr4
-      addr6 := ⟨s'.ip.host.v6.to_slice, rfl, ?_, by simp only [Std.Array.val_to_slice]⟩
-      groups4Len := by rw [shape]; exact inv.groups4Len
-      groups4Take := by rw [shape]; exact inv.groups4Take
-      groups6Len := by rw [shape]; exact inv.groups6Len
-      groups6Take := by rw [shape]; exact inv.groups6Take
-      last4 := by rw [shape, sameHop4]; exact inv.last4
-      last4Redir := by rw [shape]; exact inv.last4Redir
-      last6 := by
-        rw [shape]
-        intro source destination hop impossible
-        have contradiction := congrArg (fun value => value.2.2) impossible
-        cases contradiction
-      reasm := (sync6_reasm_inv s s' true inv stored run).1
-      reasmV4Ok := sync6_v4_expirable s s' true (q := q) inv stored run valid
-      owed := owed
-      icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
-      icmpSizeMtu := by rw [size, sameMtu]; exact inv.icmpSizeMtu
-      icmpSizeMax := by rw [size]; exact inv.icmpSizeMax
-      owedOk := owedOk
-      limit := by rw [shape]; exact inv.limit
-      limit4 := by rw [shape]; exact inv.limit4
-      limitLeNow := by rw [shape]; exact inv.limitLeNow
-      nowBelowMax := by rw [shape]; exact inv.nowBelowMax
-      paths := paths
-      sent4Atomic := inv.sent4Atomic
-      heldNone := inv.heldNone
-      anyIpOff := by simpa only [config, inv.cfgEq] using inv.anyIpOff
-      routes4Empty := by rw [shape]; exact inv.routes4Empty
-      routes6Empty := by rw [shape]; exact inv.routes6Empty
-      noPmtu4 := by rw [shape]; exact inv.noPmtu4
-      noPmtu6 := by rw [shape]; exact inv.noPmtu6
-      slotsFrozen := by rw [reasm]; exact inv.slotsFrozen
-      ringFrozen := by rw [count]; exact inv.ringFrozen
-      reassemblyData4 := by
-        change q.reassembly_data4 = some s'.ip.reasm.data_max.val
-        rw [reasm]
-        exact inv.reassemblyData4
-      dataRoom := by rw [reasm, sameLimit4]; exact inv.dataRoom
-      sound := inv.sound
-      v4Live := inv.v4Live
-      pmtu := by rw [shape, sameMtu]; exact inv.pmtu
-      pmtu4 := by rw [shape]; exact inv.pmtu4
-      acquiring4 := by rw [shape]; exact inv.acquiring4
-      holdNone := by rw [reasm]; exact inv.holdNone }, stored⟩
-    rw [addressCount]
-    simpa only [Slice.length, Std.Array.val_to_slice, s'.ip.host.v6.property, four] using capacity
+          intro source destination hop impossible
+          have contradiction := congrArg (fun value => value.2.2) impossible
+          cases contradiction
+        case reasm => exact (sync6_reasm_inv s s' true inv stored run).1
+        case reasmV4Ok => exact sync6_v4_expirable s s' true (q := q) inv stored run valid
+        case owed => exact owed
+        case icmpCountHalf => rw [count]; exact inv.icmpCountHalf
+        case icmpSizeMtu => rw [size, sameMtu]; exact inv.icmpSizeMtu
+        case icmpSizeMax => rw [size]; exact inv.icmpSizeMax
+        case owedOk => exact owedOk
+        case paths => exact paths
+        case anyIpOff => simpa only [config, inv.cfgEq] using inv.anyIpOff
+        case expiry6Min => rw [sameExp, inv.cfgEq]; exact inv.expiry6Min
+        case expiry4Min => rw [sameExp, inv.cfgEq]; exact inv.expiry4Min
+        case ringFrozen => rw [count]; exact inv.ringFrozen
+        case dataRoom => rw [reasm, sameLimit4]; exact inv.dataRoom
+        case pmtu =>
+          rw [sameMtu]
+          exact IpInvFrame.pmtu6Related_of_host (by rw [shape]) (by rw [shape]) (by rw [shape])
+            sameExp inv.pmtu
+        case pmtu4 =>
+          exact IpInvFrame.pmtu4Related_of_host (by rw [shape]) (by rw [shape]) (by rw [shape])
+            sameMtuHost sameExp inv.pmtu4), stored⟩
 
 end Sync6Reassembly
 
