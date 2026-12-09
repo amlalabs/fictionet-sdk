@@ -234,7 +234,7 @@ theorem udp_ip_emit_keeps
     show ipHd.requested.bytes.val ≤ (LinkEffect.sendMtu s.stack.link ipHd.requested.next_hop).val
     cases ipHd.requested.next_hop <;> simp only [LinkEffect.sendMtu] <;> omega
   have lh : linkTakes.LayerInst.header s.stack.link ipHd.requested = ok (.Now LinkDriven.bareHeader) :=
-    (LinkDriven.header_bare_iff _ s.stack.link hmed ipHd.requested).mpr ⟨sup, fits⟩
+    (LinkDriven.header_bare_iff fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s.stack.link hmed ipHd.requested).mpr ⟨sup, fits⟩
   obtain ⟨o₁, ho₁, nowL, -, -⟩ := m₁.header ipHd.requested i₁
   rw [lh] at ho₁
   have eo₁ : fictionet_core.layer.Sending.Now LinkDriven.bareHeader = o₁ := Result.ok_injective ho₁
@@ -250,7 +250,7 @@ theorem udp_ip_emit_keeps
     exact szl
   obtain ⟨s₁, lo, es₁, hwl, -, -, -, i₁', at₁, on₁⟩ :=
     wrapL s.stack.last_now (back₂ pOut) (by simp [LinkDriven.bareHeader]) szk
-  have hwb := LinkDriven.wrap_bare _ s.stack.link hmed s.stack.last_now ipHd.requested (back₂ pOut)
+  have hwb := LinkDriven.wrap_bare fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s.stack.link hmed s.stack.last_now ipHd.requested (back₂ pOut)
   have hwl' : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       s.stack.link s.stack.last_now ipHd.requested (back₂ pOut) = ok (s₁, lo) := hwl
