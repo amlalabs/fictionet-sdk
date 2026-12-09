@@ -521,11 +521,11 @@ theorem finish_open_due_listener_zero_mss_plus
     { after with rows := back (some listener), reports_owed := listener.reports.pending || after.reports_owed }
   obtain ⟨queued, enqueueRun, _, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
     finalDeferred, finalStart, finalCap, _, queuedMarks⟩ :=
-    owe_with_ts_spec laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
+    owe_with_ts_spec_full laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
       prior.clock_inv.owed_start_lt room ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo
   have queuedEq := ok_inj (enqueueRun.symm.trans enqueue)
   subst queued
-  obtain ⟨finalLen, finalOld, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, _⟩ :=
+  obtain ⟨finalLen, finalOld, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, itemMss, _⟩ :=
     queuedMarks (by intro impossible; cases impossible)
   have itemEq := Option.some.inj (itemStored.symm.trans stored)
   subst queuedItem

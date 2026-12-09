@@ -768,6 +768,7 @@ theorem arrive_synSent_crossing_taken
     exact room0
   obtain ⟨afterRow, rowsFinal, hArrRow, htg, hcnt, hatRow, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing
+      (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
       startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit (by rw [flags]; exact noAck)
@@ -959,6 +960,7 @@ private theorem synAck_native_after_est
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows j := by
     by_cases htex : Textual sg = true
     · exact TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text
+        (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
         mem laws (bufLaw laws) (runsLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
@@ -966,6 +968,7 @@ private theorem synAck_native_after_est
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded rfin0 early0
         far hwfRing textBound hfit htex
     · exact TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare
+        (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
         mem laws (bufLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit

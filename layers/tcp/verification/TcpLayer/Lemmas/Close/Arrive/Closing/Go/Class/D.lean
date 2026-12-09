@@ -83,6 +83,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Class D of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClassD`)
 
@@ -407,6 +408,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   -- the cut's facts on the log
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
   have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htr H.match0 hft issMax
     H.env.una_le_max H.env.flight_le
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts H.match0 hreads hft hnss

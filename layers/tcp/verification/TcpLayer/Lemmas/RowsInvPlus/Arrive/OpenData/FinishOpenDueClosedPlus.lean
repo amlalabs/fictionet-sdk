@@ -131,6 +131,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -547,6 +548,8 @@ theorem finish_open_due_listener_ignored_plus
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
+    (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none)
     mem laws starting clocked after net bytes sy ce startNow clock decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   let final : Tcp M Bf Rn Rw Ow :=
