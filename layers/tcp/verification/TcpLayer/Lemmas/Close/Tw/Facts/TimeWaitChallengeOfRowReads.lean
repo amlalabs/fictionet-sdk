@@ -168,6 +168,7 @@ theorem reset_closed_in_place_twFacts {B E : Type}
   obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   rewrite [conn.Incarnation.EMPTY_eq] at incarnationRun
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
@@ -201,6 +202,7 @@ theorem reset_closed_in_place_runs_cleared {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj earlyRun
