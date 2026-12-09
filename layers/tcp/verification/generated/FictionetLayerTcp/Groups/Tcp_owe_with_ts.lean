@@ -36,40 +36,50 @@ def Tcp.owe_with_ts
   (ts_ecr : Std.U32) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  match reply with
-  | arrive.Reply.None => ok self
-  | arrive.Reply.Reset seq =>
-    let (_, self1) ←
-      Tcp.queue_owed memoryMemoryInst self
-        {
-          ends,
-          seq,
-          ack := 0#u32,
-          flags := arrive.RST,
-          syn_mss := 0#u16,
-          tos,
-          hop_limit,
-          ts_present,
-          ts_val,
-          ts_ecr
-        }
-    ok self1
-  | arrive.Reply.ResetAck ack =>
-    let i ← lift (arrive.RST ||| arrive.ACK)
-    let (_, self1) ←
-      Tcp.queue_owed memoryMemoryInst self
-        {
-          ends,
-          seq := 0#u32,
-          ack,
-          flags := i,
-          syn_mss := 0#u16,
-          tos,
-          hop_limit,
-          ts_present,
-          ts_val,
-          ts_ecr
-        }
-    ok self1
+  let b ←
+    match reply with
+    | arrive.Reply.None => ok false
+    | arrive.Reply.Advise => ok true
+    | arrive.Reply.Reset _ => ok false
+    | arrive.Reply.ResetAck _ => ok false
+  if b
+  then ok { self with advice_owed := true }
+  else
+    match reply with
+    | arrive.Reply.None => ok self
+    | arrive.Reply.Advise => ok self
+    | arrive.Reply.Reset seq =>
+      let (_, self1) ←
+        Tcp.queue_owed memoryMemoryInst self
+          {
+            ends,
+            seq,
+            ack := 0#u32,
+            flags := arrive.RST,
+            syn_mss := 0#u16,
+            tos,
+            hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr
+          }
+      ok self1
+    | arrive.Reply.ResetAck ack =>
+      let i ← lift (arrive.RST ||| arrive.ACK)
+      let (_, self1) ←
+        Tcp.queue_owed memoryMemoryInst self
+          {
+            ends,
+            seq := 0#u32,
+            ack,
+            flags := i,
+            syn_mss := 0#u16,
+            tos,
+            hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr
+          }
+      ok self1
 
 end fictionet_layer_tcp

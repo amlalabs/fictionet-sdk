@@ -437,6 +437,7 @@ def Tcp.take_general_with_mtu
                   let b6 ←
                     match reply with
                     | arrive.Reply.None => ok true
+                    | arrive.Reply.Advise => ok false
                     | arrive.Reply.Reset _ => ok false
                     | arrive.Reply.ResetAck _ => ok false
                   if b6
@@ -602,6 +603,7 @@ def Tcp.take_general_with_mtu
               let b4 ←
                 match reply with
                 | arrive.Reply.None => ok true
+                | arrive.Reply.Advise => ok false
                 | arrive.Reply.Reset _ => ok false
                 | arrive.Reply.ResetAck _ => ok false
               if b4
@@ -805,6 +807,7 @@ def Tcp.take_general_with_mtu
                 let b6 ←
                   match reply with
                   | arrive.Reply.None => ok true
+                  | arrive.Reply.Advise => ok false
                   | arrive.Reply.Reset _ => ok false
                   | arrive.Reply.ResetAck _ => ok false
                 if b6
@@ -966,6 +969,7 @@ def Tcp.take_general_with_mtu
             let b4 ←
               match reply with
               | arrive.Reply.None => ok true
+              | arrive.Reply.Advise => ok false
               | arrive.Reply.Reset _ => ok false
               | arrive.Reply.ResetAck _ => ok false
             if b4
