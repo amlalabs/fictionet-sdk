@@ -567,6 +567,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (hpeer : (peerSyn inc.proto).isSome = true)
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hne : x.d.action ≠ .process)
+    (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hnc : crossingSynAck inc.proto x = false)
     (hxt : x.t = row.now.val)
     (hece : ece = row.ecn.ece_owed)
