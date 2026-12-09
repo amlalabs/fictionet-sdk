@@ -177,10 +177,11 @@ theorem endpointTrace_abandoned_wire_report {Secret : Type}
         cc ≠ .finished ∧ cc ≠ .timeWaitDone ∧ cc ≠ .timeout) ∧
       (∀ ti ie, before[i]? ≠ some (.icmp ti ie)) ∧
       (∀ te, before[i]? ≠ some (.timerExpired te)))
-    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened offer handed)
     (noPending : NoPendingEndpointObligations cfg a before reopened) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (before ++ [.report t (.abandoned octets)]) reopened := by
+      (before ++ [.report t (.abandoned octets)]) reopened offer handed := by
   apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
     (Or.inr (Or.inr ⟨t, .abandoned octets, rfl⟩)) validBefore
   · exact time
