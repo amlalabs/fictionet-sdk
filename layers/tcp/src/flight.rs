@@ -797,9 +797,6 @@ mod tests {
                         (group.end - pending) % group.packet_len == 0,
                         "pending mark inside a packet"
                     );
-                    if group.end != pending {
-                        eprintln!("PENDING_MID_GROUP");
-                    }
                 }
                 let mut position = max64(group.start, una);
                 while position < group.end {
