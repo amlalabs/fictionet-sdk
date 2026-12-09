@@ -236,7 +236,79 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
   have hother := endNext_other_id_ne H
   have hslot_cs : ∀ i r0, i ≠ at_ → cs2 (slotRecordId i r0) = cs (slotRecordId i r0) :=
     fun i r0 hi => endCs_ne cs (hother i r0 hi)
-  refine hRows.keep (gen := H.host_generation) (fun _ _ hnm => (endNext_names H _).mp hnm)
+  let suffix : List (HostEv Msg) := [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]
+  have logAppend : toHostLog l' = toHostLog l ++ suffix := endNext_toHostLog nm inc.pair
+  have ordinary : ∀ n tag time, HostEv.conn n tag ∈ suffix →
+      tag.ev ≠ .entry (.wire (.closed time .handOff)) := by
+    intro n tag time member closes
+    simp only [suffix, List.mem_singleton, HostEv.conn.injEq] at member
+    rw [member.2] at closes
+    cases closes
+  have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l') :=
+    logAppend.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hRows.handOffs_complete ordinary
+  have oldLength := TcpLayerTopRecoverable.subLog_length_last hR H.match0.in_names H.cs_nm
+  have currentFrame i n :
+      (current (cs2 n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+      (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
+    by_cases selected : n = nm
+    · subst n
+      change (current (endCs cs nm init inc x m d nm) _).map _ = _
+      rw [endCs_nm, H.cs_nm]
+      exact TcpLayerTopTimersTickReturnReads.current_key_endIncWith_old init inc d [] (.received x m)
+        (subLog nm ((toHostLog l).take i)).length (by
+          rw [← oldLength]
+          exact TcpLayerTopRecoverable.subLog_take_length_le _ _ _)
+    · change (current (endCs cs nm init inc x m d n) _).map _ = _
+      rw [endCs_ne cs selected]
+  have recipient : ∀ i r c, ActiveRowInc mem laws s' cs2 l' i r c →
+      r.reopen.from_tw = true → hostHandedOff (toHostLog l') cs2 (slotRecordId i r) c = true := by
+    intro i r c active fromTw
+    rcases endNext_active H hRows i r c active with ⟨sameSlot, sameRow, sameInc⟩ | ⟨other, old⟩
+    · subst i; subst r; subst c
+      rw [H.from_tw] at fromTw
+      cases fromTw
+    · have same := hslot_cs i r other
+      have last : (cs (slotRecordId i r)).getLast? = some c := by
+        obtain ⟨_, _, read, _⟩ := old
+        exact read
+      rw [logAppend, hostHandedOff_append_same same
+        (fun j donor close time _ atTag closes _ =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix hRows.handOffs_complete ordinary
+            j donor close time atTag closes)
+        (fun j n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame j n))
+        (fun j _ n _ => congrArg (·.listening) (TcpLayerTopRecoverable.stateOf_congr _ (currentFrame j n)))
+        c (same.symm ▸ List.mem_of_getLast? last)]
+      exact hRows.handoff_recipient i r c old fromTw
+  have floor : HandoffIsnFloor mem laws s' cs2 l' := by
+    refine TcpLayerTopRecoverable.handoffIsnFloor_append hRows.handoff_isn_floor hRows.handOffs_complete
+      logAppend ordinary currentFrame ?_
+    intro i r c active k bound chosen
+    rcases endNext_active H hRows i r c active with ⟨sameSlot, sameRow, sameInc⟩ | ⟨other, old⟩
+    · subst i; subst r; subst c
+      rw [hrec', oldLength] at bound
+      change k < TcpLayerTopHandshakeHostLog.totalOwn init + inc.own.length at bound
+      have prefixBound : k < TcpLayerTopHandshakeHostLog.totalOwn (init ++ [endInc inc x m]) := by
+        rw [TcpLayerTopHandshakeHostLog.totalOwn_append, TcpLayerTopHandshakeHostLog.totalOwn_cons,
+          TcpLayerTopHandshakeHostLog.totalOwn_nil]
+        simp only [endInc, List.length_append, List.length_singleton]
+        omega
+      rw [hrec'] at chosen
+      change incAt (endCs cs nm init inc x m d nm) k = some d at chosen
+      rw [endCs_nm, show init ++ [endInc inc x m, d] = (init ++ [endInc inc x m]) ++ [d] by
+        simp, TcpLayerTopHandshakeHostLog.incAt_append_left _ _ prefixBound] at chosen
+      have present := incAt_mem _ _ _ chosen
+      have ended : ended d.proto = true := by
+        rcases List.mem_append.mp present with earlier | last
+        · have linked := (hR.1 nm H.match0.in_names).2.1
+          rw [H.cs_nm] at linked
+          exact Uniq.ended_of_mem_init_linked init inc linked d earlier
+        · rw [List.mem_singleton.mp last]
+          exact hend1
+      exact (Bool.false_ne_true (H.d_not_ended.symm.trans ended)).elim
+    · rw [hslot_cs i r other] at chosen
+      exact ⟨i, r, c, old, rfl, rfl, id, chosen⟩
+  refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient)
+    (floor := floor) (fun _ _ hnm => (endNext_names H _).mp hnm)
     { count_ok := ?_, rows := ?_,
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
       all_syns_ws := ?_, slot_wf := ?_,
@@ -300,8 +372,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     intro nm0 hnm0 inc0 hinc0 hno
     have hnm_l := (endNext_names H nm0).mp hnm0
     rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, hinit⟩
-    · obtain ⟨net, hnet, htr, hnp⟩ := H.inc1_closed
-      refine ⟨hend1, ⟨net, hnet, htr, ?_, ?_, fun _ => hend1, hnp, fun _ => Or.inr hend1,
+    · obtain ⟨net, hnet, _, _⟩ := H.inc1_ok
+      refine ⟨hend1, ⟨net, hnet, ?_, ?_, fun _ => hend1, H.inc1_pending, fun _ => Or.inr hend1,
         fun _ => hend1, fun _ _ _ _ _ => Or.inr (Or.inr hend1), fun _ _ _ _ _ _ _ => Or.inr hend1⟩,
         htimed _ hnm0 _ hinc0 hend1⟩
       · rw [endInc_proto]; exact owedReplies_snoc_toListen inc.agreed inc.proto x H.act
@@ -334,10 +406,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
     intro i r0 inc0 hact_i hftw
     rcases endNext_active H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨hne_i, hact0⟩
     · rw [H.from_tw] at hftw; cases hftw
-    · obtain ⟨hstate, hstart, saved, pre, prev, savedRead, records, body, bodySeat⟩ :=
-        hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-      exact ⟨hstate, hstart, saved, pre, prev, savedRead,
-        by rw [hslot_cs i r0 hne_i]; exact records, body, bodySeat⟩
+    · exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
 
 /-! ## `NotBeforeInv` -/
 

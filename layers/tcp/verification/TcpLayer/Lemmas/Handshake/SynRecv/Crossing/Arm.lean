@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Host.ArriveProcessStepRel
+import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
@@ -363,6 +364,11 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
   have hrepEq : c'.reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT⟩ :=
     TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none) (hs'_gen := F.generation)
+      (handoffIssued := fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft (by
+        obtain ⟨ack, -, past, within⟩ := crossing.covers
+        have past' : row.send.iss.val < ack.val := past
+        have within' : ack.val ≤ row.send.max.val := within
+        omega))
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'

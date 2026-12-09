@@ -130,7 +130,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     -- the run as the classifier read it, the segment, and the throttle's reading
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
@@ -199,6 +199,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
     eff ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm)
+    (Replies.nonretry_of_unsent_replyAck hrecvN uenv.phase uenv.time_wait uenv.syns)
     (crossingSynAck_unsent _ _ uenv.syns)
     (fun rs' hrs' => by rw [uenv.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
@@ -220,6 +221,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     hrow.challenge_le
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
+    (fun different => (different uenv.max_iss).elim)
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
     (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) ?hece hextra hrow.limited
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
@@ -279,7 +281,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, refusedRow { row with now := eff } m rs'))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx (offRow { row with now := eff }) eff.val segIn.bytes
@@ -369,7 +371,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, refusedRow { row with now := eff } m rs'))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -463,7 +465,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     -- The classifier's `replyRst` outcome on the row after its clock step:
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset sg.ack, { row with now := eff, owes := row.ack_owed || row.owes }))
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

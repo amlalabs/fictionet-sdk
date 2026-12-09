@@ -67,7 +67,6 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
@@ -238,8 +237,7 @@ theorem rowRecords_synRecv_rto_backoff
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) :
     let es := rtoEntries inc row row1.congestion clk
-    RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) ∧
-      ReopenKept row row1 := by
+    RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
@@ -553,7 +551,7 @@ theorem rowRecords_synRecv_rto_backoff
         · exact TcpLayerTopRowSack.FirstOwed.of_not_first (by rw [hno]; intro h; cases h)
         · refine TcpLayerTopRowSack.FirstOwed.of_go_back (by rw [hnone]; intro h; cases h) (Nat.le_of_eq ?_)
           rw [hnext_rto, huna]; simp_all)
-  exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, ReopenKept.of_same hstate hreopen (now := hnow_le)⟩
+  exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
 #print axioms rowRecords_synRecv_rto_backoff
 

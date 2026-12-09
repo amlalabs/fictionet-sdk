@@ -24,6 +24,6 @@ namespace fictionet_layer_tcp
     Source: 'layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.ReopenState.NONE : conn.ReopenState :=
-  { saved := none, from_tw := false, prev_max := seq.CYCLE }
+  { from_tw := false, prev_max := seq.CYCLE }
 
 end fictionet_layer_tcp

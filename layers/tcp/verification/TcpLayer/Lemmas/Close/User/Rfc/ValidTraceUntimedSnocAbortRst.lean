@@ -446,7 +446,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     · intro _; exact ⟨hfin, hurg, hpsh⟩
     · cases owedReplies a p with
       | nil => intro _; exact ⟨habMay, htxf.2.2.1, hack, hsyn⟩
-      | cons _ _ => exact Or.inr (Or.inr ⟨hrst, habMay, htxf.2.2.1, hack, hsyn⟩)
+      | cons _ _ => exact Or.inr (Or.inr (Or.inl ⟨hrst, habMay, htxf.2.2.1, hack, hsyn⟩))
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h
     · intro h; simp [hsyn] at h

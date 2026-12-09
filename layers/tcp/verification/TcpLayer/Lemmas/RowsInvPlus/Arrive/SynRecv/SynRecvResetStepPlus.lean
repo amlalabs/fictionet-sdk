@@ -206,7 +206,7 @@ theorem synRecv_connRst_step_plus
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
     hchallenge hrecv hact (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hfits
-    hretRoute hdispatch hhold hmore_loc hipf
+    hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete
   rw [← htx_eq] at hR'0 hno' hproto2
   have hrn : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro rs hrs
@@ -271,7 +271,8 @@ theorem synRecv_connRst_step_plus
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hRel'.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes H hRows (by rw [hsr]; nofun) hn hmatch'' hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl) (by rw [hsr]; nofun) (fun _ => rfl)
+    TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn (by rw [hsr]; nofun))
   have hDue' := TcpLayerTopFrameHostDue.due_after H hRows hDue
@@ -287,7 +288,6 @@ theorem synRecv_connRst_step_plus
         rw [show cs' nm = init ++ [inc2] from ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := { row with now := n', owes := ow }) (inc' := inc2)
-          (ReopenKept.of_same rfl rfl hn)
           (fun holdRec => rowRecords_synRecv_rstInc (tsval := tsval) n' ow holdRec hmatch0 hsr hn hact hack hnc)
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,

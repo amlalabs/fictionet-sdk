@@ -14,6 +14,18 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveReopenRfc
 
+/-- The latest OPEN cannot be both active and passive. -/
+theorem openedPassively_of_active {M : Type} {tr : List (Entry M)} :
+    openedActively tr = true → openedPassively tr = false := by
+  induction tr using List.reverseRecOn with
+  | nil => exact fun h => nomatch h
+  | append_singleton tr e ih =>
+    unfold openedActively openedPassively at ih ⊢
+    rw [lastCall_append, lastCall_append]
+    cases e with
+    | user _ c => cases c <;> first | exact ih | exact fun _ => rfl | exact fun h => nomatch h
+    | _ => exact ih
+
 theorem openedActively_of_settings {M : Type} (tr : List (Entry M))
     (hsettings : ∀ e ∈ tr, e.setting = true) : openedActively tr = false := by
   induction tr with

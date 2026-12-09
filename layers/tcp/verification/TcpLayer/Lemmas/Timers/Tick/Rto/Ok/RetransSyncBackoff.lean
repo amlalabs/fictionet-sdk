@@ -643,15 +643,21 @@ theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (before : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ clk.val)
     (live : ended inc.proto = false)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (valid : let es := rtoEntries inc r row.congestion clk
-      (Inc.appendOwn inc (es.map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig) :
+      (Inc.appendOwn inc (es.map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig
+        (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)) :
     let es := rtoEntries inc r row.congestion clk
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ es.map (closeEv nm inc.pair)))
       (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) := by
   dsimp only
   rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
+  have appended : extendMany inc ((rtoEntries inc r row.congestion clk).map Ev.entry) =
+    Inc.appendOwn inc ((rtoEntries inc r row.congestion clk).map Ev.entry) := by cases inc; rfl
   refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl
-    (rtoEntries inc r row.congestion clk) before ?_ ?_ ?_ ?_ valid
+    (rtoEntries inc r row.congestion clk) before ?_ ?_ ?_ ?_ complete TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff (by
+      rw [appended]
+      exact valid)
   · intro e member
     rcases mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
   · intro e member

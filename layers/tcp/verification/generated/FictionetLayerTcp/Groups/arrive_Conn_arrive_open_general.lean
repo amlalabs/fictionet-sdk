@@ -10,7 +10,6 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Idle
 public import FictionetLayerTcp.Groups.conn_Resend
 public import FictionetLayerTcp.Groups.conn_KeepAlive
-public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
@@ -28,15 +27,13 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.seq_LIMIT
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
@@ -558,109 +555,6 @@ def arrive.Conn.arrive_open
             }
       } seg bytes
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_with_mtu]:
-    Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.arrive_open_with_mtu
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E)
-  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64)
-  (mtu : Std.U32) :
-  Result (arrive.Reply × (conn.Conn B E))
-  := do
-  let o ←
-    arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self seg
-  match o with
-  | none =>
-    let crossing ←
-      arrive.Conn.crossing_awaited coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
-    let has_ack ← arrive.has seg.flags arrive.ACK
-    let (e, b) ←
-      match self.incarnation.agreed.ecn with
-      | conn.Ecn.Off => ok (conn.Ecn.Off, false)
-      | conn.Ecn.On => ok (conn.Ecn.On, true)
-    let (s, b1) ←
-      match self.incarnation.agreed.sack with
-      | conn.Sack.Off => ok (conn.Sack.Off, false)
-      | conn.Sack.On => ok (conn.Sack.On, true)
-    let (self1, reply) ←
-      if ((b1 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b)
-      then
-        do
-        let (reply1, self2) ←
-          arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      agreed :=
-                        { self.incarnation.agreed with sack := s, ecn := e }
-                  }
-            } seg bytes decoded.options.sack decoded.options.sack_len ce
-        ok (self2, reply1)
-      else
-        do
-        let (reply1, self2) ←
-          arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      agreed :=
-                        { self.incarnation.agreed with sack := s, ecn := e }
-                  }
-            } seg bytes
-        ok (self2, reply1)
-    if crossing
-    then
-      let self2 ←
-        arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1 seg
-      ok (reply, self2)
-    else ok (reply, self1)
-  | some fresh =>
-    if fresh
-    then
-      let self1 ←
-        if mtu = 0#u32
-        then
-          arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self decoded seg ends now
-        else
-          arrive.Conn.reopen_from_time_wait_with_mtu
-            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
-            decoded seg ends now mtu
-      if self1.incarnation.agreed.send_mss = 0#u64
-      then
-        let self2 ←
-          arrive.Conn.reset coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1
-        let reply ← arrive.reset_for seg
-        ok (reply, self2)
-      else ok (arrive.Reply.None, self1)
-    else ok (arrive.Reply.None, self)
-
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_with]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.arrive_open_with
@@ -670,11 +564,103 @@ def arrive.Conn.arrive_open_with
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64) :
+  (bytes : Slice Std.U8) (ce : Bool) (tw_offers : Bool) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
-  arrive.Conn.arrive_open_with_mtu coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self decoded seg bytes ends ce now 0#u32
+  let o ←
+    arrive.Conn.time_wait_syn_freshness coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self seg tw_offers
+  let (self1, seg1, discard) ←
+    match o with
+    | none => ok (self, seg, false)
+    | some fresh =>
+      if fresh
+      then
+        do
+        let (s, b) ←
+          match self.incarnation.agreed.stamps with
+          | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+          | conn.Stamps.On => ok (conn.Stamps.On, true)
+        let (s1, b1) ←
+          if b
+          then
+            let discard1 := core.option.Option.is_none seg.stamps
+            ok (seg, discard1)
+          else ok (seg, false)
+        ok
+          ({
+             self
+               with
+               incarnation :=
+                 {
+                   self.incarnation
+                     with
+                     agreed := { self.incarnation.agreed with stamps := s }
+                 }
+           }, s1, b1)
+      else ok (self, seg, true)
+  if discard
+  then ok (arrive.Reply.None, self1)
+  else
+    let crossing ←
+      arrive.Conn.crossing_awaited coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1
+    let has_ack ← arrive.has seg1.flags arrive.ACK
+    let (e, b) ←
+      match self1.incarnation.agreed.ecn with
+      | conn.Ecn.Off => ok (conn.Ecn.Off, false)
+      | conn.Ecn.On => ok (conn.Ecn.On, true)
+    let (s, b1) ←
+      match self1.incarnation.agreed.sack with
+      | conn.Sack.Off => ok (conn.Sack.Off, false)
+      | conn.Sack.On => ok (conn.Sack.On, true)
+    let (self2, reply) ←
+      if ((b1 && (decoded.options.sack_len > 0#u8)) && has_ack) || (ce && b)
+      then
+        do
+        let (reply1, self3) ←
+          arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed :=
+                        { self1.incarnation.agreed with sack := s, ecn := e }
+                  }
+            } seg1 bytes decoded.options.sack decoded.options.sack_len ce
+        ok (self3, reply1)
+      else
+        do
+        let (reply1, self3) ←
+          arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      agreed :=
+                        { self1.incarnation.agreed with sack := s, ecn := e }
+                  }
+            } seg1 bytes
+        ok (self3, reply1)
+    if crossing
+    then
+      let self3 ←
+        arrive.Conn.crossing_syn_ack coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self2 seg1
+      ok (reply, self3)
+    else ok (reply, self2)
 
 end fictionet_layer_tcp

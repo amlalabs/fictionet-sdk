@@ -57,6 +57,10 @@ theorem after_fin_sent_fields {B E : Type}
   · cases hst : c.incarnation.state <;> simp [hst]
   · cases hst : c.incarnation.state <;> simp [hst]
     cases htw : c.reopen.from_tw <;> simp [htw]
+    cases reopen : c.reopen
+    simp only [reopen] at htw ⊢
+    cases htw
+    rfl
 
 theorem sent_karn_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

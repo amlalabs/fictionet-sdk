@@ -85,7 +85,7 @@ theorem quietRowWf_mono {Bf Rn : Type}
     (hwf : QuietRowWf lwE c1 row) (hle : c1.val ≤ c2.val) :
     QuietRowWf lwE c2 row :=
   ⟨⟨hwf.burst.ka_ms_ok, hwf.burst.ut_ms_ok, hwf.burst.idle_off_iff, hwf.burst.idle_off_ka,
-    hwf.burst.closed_wake, hwf.burst.listen_wake, hwf.burst.reopen_tw, hwf.burst.idle_exact, fun hft => by
+    hwf.burst.closed_wake, hwf.burst.listen_wake, hwf.burst.idle_exact, fun hft => by
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.burst.ft hft
       exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
     le_trans hwf.burst.now_le hle, hwf.burst.rto_cap⟩,

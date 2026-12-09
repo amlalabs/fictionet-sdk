@@ -396,43 +396,33 @@ theorem B_ROW_pos : 0 < B_ROW := by
   unfold B_ROW
   exact Nat.mul_pos (by decide) (Nat.mul_pos (Nat.succ_pos _) (Nat.mul_pos (by decide) (Nat.succ_pos _)))
 
-/-- The retry budget counts each outbound MSS that preparation can use.
-A tentative reopen includes its saved TIME-WAIT row so restoring it
-cannot increase the budget. -/
+/-- The retry budget counts each active row's outbound MSS. -/
 def rowMssBudget {B E : Type} (row : conn.Conn B E) : Nat :=
-  (match row.incarnation.state with
-    | .Closed | .Listen => 0
-    | _ => row.incarnation.agreed.send_mss.val) +
-  ((row.reopen.saved.map fun saved => saved.agreed.send_mss.val).getD 0)
+  match row.incarnation.state with
+  | .Closed | .Listen => 0
+  | _ => row.incarnation.agreed.send_mss.val
 
 theorem rowMssBudget_le {B E : Type} (row : conn.Conn B E) :
     rowMssBudget row ≤ 2 * U64.max := by
   have live : row.incarnation.agreed.send_mss.val ≤ U64.max := by scalar_tac
-  unfold rowMssBudget
-  cases saved : row.reopen.saved with
-  | none => cases row.incarnation.state <;> simp_all <;> omega
-  | some old =>
-    have savedBound : old.agreed.send_mss.val ≤ U64.max := by scalar_tac
-    cases row.incarnation.state <;> simp_all <;> omega
+  cases state : row.incarnation.state <;> simp only [rowMssBudget, state] <;> omega
 
 theorem rowMssBudget_eq {B E : Type} {before after : conn.Conn B E}
     (state : after.incarnation.state = before.incarnation.state)
-    (mss : after.incarnation.agreed.send_mss = before.incarnation.agreed.send_mss)
-    (saved : after.reopen.saved = before.reopen.saved) :
+    (mss : after.incarnation.agreed.send_mss = before.incarnation.agreed.send_mss) :
     rowMssBudget after = rowMssBudget before := by
   unfold rowMssBudget
-  rw [state, mss, saved]
+  rw [state, mss]
 
 theorem rowMssBudget_live_lt {B E : Type} {before after : conn.Conn B E}
     (tuple : HasFourTuple before.incarnation.state)
     (state : after.incarnation.state = before.incarnation.state)
-    (mss : after.incarnation.agreed.send_mss.val < before.incarnation.agreed.send_mss.val)
-    (saved : after.reopen.saved = before.reopen.saved) :
+    (mss : after.incarnation.agreed.send_mss.val < before.incarnation.agreed.send_mss.val) :
     rowMssBudget after < rowMssBudget before := by
   unfold rowMssBudget
-  rw [state, saved]
+  rw [state]
   cases live : before.incarnation.state <;>
-    first | exact Nat.add_lt_add_right mss _ | simp [HasFourTuple, live] at tuple
+    first | exact mss | simp [HasFourTuple, live] at tuple
 
 section BurstDef
 

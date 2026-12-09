@@ -244,8 +244,8 @@ theorem rmi_same_host_local {Bf' Rn' : Type}
     listen_sync := fun hlis => by
       have ⟨h1, h2, h3⟩ := hm.listen_sync hlis
       exact ⟨h1, h2, by rw [hsame]; exact h3⟩
-    syn_recv_listen_carried := fun h1 h2 h3 => by
-      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2 h3
+    syn_recv_listen_carried := fun h1 h2 => by
+      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
       exact ⟨c1, c2, c3, c4, by rw [hsame]; exact c5, c6⟩ }
 
 /-- Generic `RecordsStep` builder for any step that preserves `rows` and `toHostLog`
@@ -379,7 +379,7 @@ theorem walkRow_lastRecords {Bf' Rn' : Type}
   have hiw := TcpLayerTopTimersDeferred.walkRow_iw b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
   rw [heq] at hlim hiw ⊢
-  exact h.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr => rowRecords_of_owes_cold o c hr
+  exact h.of_kept (fun _ _ hr => rowRecords_of_owes_cold o c hr
     (fun h0 => by rw [← hlim] at h0; exact h0) hiw)
 
 /-- `Tcp.clear_deferred` preserves `RecordsInv` unconditionally at the same witness `cs`. -/
@@ -422,8 +422,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   have hRec' : RecordsInv laws (cleared s t') cs := recordsInv_clear_deferred hiff hrows.2
   obtain ⟨n0, hn0, hcfg⟩ := hrows.1.count_ok
   have hRows' : RowsInv mem laws config key (cleared s t') cs l :=
-    (hrows.1.keep (fun i g hg => by
-        exact hg)
+    (hrows.1.keep_same_history
     { count_ok := ⟨n0, by
           show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
           rw [hcnt', hn0], hcfg⟩
@@ -464,9 +463,12 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       reopen_saved_sync := fun i row' inc ha hftw => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
-        rw [walkRow_id]
         rw [heq] at hftw ⊢
-        exact hrows.1.reopen_saved_sync i row inc hrow hftw })
+        exact hrows.1.reopen_saved_sync i row inc hrow hftw }
+    (fun i row' inc ha => by
+      obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
+      obtain ⟨o, c, heq⟩ := walkRow_eq b row
+      exact ⟨row, hrow, walkRow_id b row i, by rw [heq]⟩))
   have hnb' : NotBeforeInv mem laws (cleared s t') cs l :=
     { rto_floor := fun i row' inc ha hne => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha

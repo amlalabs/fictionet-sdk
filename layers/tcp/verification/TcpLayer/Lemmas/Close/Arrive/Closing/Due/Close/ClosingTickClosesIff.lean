@@ -627,7 +627,7 @@ theorem closing_tick_closes_iff
           (by rw [hIeq]; exact p8) (by rw [hIeq]; exact p9)
         obtain rfl := ok_inj (hrow2_spec.symm.trans hok2)
         dsimp only [R2Hit] at hr2
-        obtain ⟨_, _, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
+        obtain ⟨_, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
         obtain ⟨_, _, hrow2⟩ := habort (by
           rw [hIeq]
           rintro ⟨hsr, _⟩
@@ -646,7 +646,7 @@ theorem closing_tick_closes_iff
           (by rw [hIeq]; exact p8) (by rw [hIeq]; exact p9)
         obtain rfl := ok_inj (hrow2_spec.symm.trans hok2)
         dsimp only [R2Hit] at hr2
-        obtain ⟨_, _, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
+        obtain ⟨_, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
         obtain ⟨_, _, hrow2⟩ := habort (by
           rw [hIeq]
           rintro ⟨hsr, _⟩
@@ -694,7 +694,7 @@ theorem closing_tick_closes_iff
           change R2Hit rowI eff
           rw [hIeq]
           exact hr2
-        obtain ⟨_, _, habort⟩ := hR2 hr2Ready
+        obtain ⟨_, habort⟩ := hR2 hr2Ready
         obtain ⟨_, _, hrow2⟩ := habort (by
           dsimp only [ready]
           rw [hIeq]

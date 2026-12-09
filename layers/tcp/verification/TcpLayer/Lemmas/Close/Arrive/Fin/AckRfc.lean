@@ -103,7 +103,8 @@ theorem fin_unacked_position_of_log {Bf Rn : Type}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (h4t : HasFourTuple c.state) (hofa : ourFinAcked inc.agreed inc.proto = false)
     (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened offer handedOff)
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
@@ -217,7 +218,8 @@ theorem fin_unacked_position {Bf Rn : Type}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .Closing ∨ c.state = .LastAck ∨ c.state = .FinWait1)
     (at' : U64) (hsent : c.send.fin = conn.Fin.Sent at')
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened offer handedOff)
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
@@ -241,10 +243,11 @@ theorem lastAck_fin_position {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .LastAck)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened offer handedOff)
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hfin_wf : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' →
@@ -380,10 +383,11 @@ theorem lastAck_rfc_after {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .LastAck)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened offer handedOff)
     (hiss_le_una : c.send.iss.val ≤ c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)

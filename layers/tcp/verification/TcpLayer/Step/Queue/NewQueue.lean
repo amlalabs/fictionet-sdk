@@ -119,14 +119,15 @@ theorem at_row_queue {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}
   cases run with
   | refused => exact hq
   | refusedSyn => exact hq
-  | taken _ _ arrive =>
+  | @taken _ _ _ h1 _ _ _ _ _ hand arrive =>
+    have kept : HostOk lw h1 := by cases hand <;> exact hq
     cases arrive with
-    | vacant => exact hq
-    | @live row row' back _ _ _ _ _ _ _ _ owe =>
+    | vacant => exact kept
+    | @live _ _ row' back _ _ _ _ _ _ _ _ _ owe =>
       have hp : HostOk lw (if row'.reports.pending
-          then { h with rows := back (some row'), reports_owed := true }
-          else { h with rows := back (some row') }) := by
-        split <;> exact hq
+          then { h1 with rows := back (some row'), reports_owed := true }
+          else { h1 with rows := back (some row') }) := by
+        split <;> exact kept
       cases owe with
       | none => exact hp
       | reset _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hp

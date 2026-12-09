@@ -70,7 +70,6 @@ open TcpLayerTopHandshakeSynRecvDue
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken hiding netSwap
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
@@ -114,7 +113,7 @@ theorem rowRecords_synRecv_ecn_release
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1) :
     RowRecords (runsLaw laws) row1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) ∧
-      ReopenKept row row1 ∧ row1.state = .SynReceived := by
+      row1.state = .SynReceived := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hag : inc'.agreed = inc.agreed := rfl
   have hent : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] := by
@@ -448,7 +447,7 @@ theorem rowRecords_synRecv_ecn_release
       (fun _ => by
         rw [hag, hent]
         exact TcpLayerTopRowSack.sackedBlocks_timeout _ _ _)
-  exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, ReopenKept.of_same hstate hreopen (now := hnow_le), hstSr⟩
+  exact ⟨⟨hRec1, hReads1, hPath1, hSack1⟩, hstSr⟩
 
 #print axioms rowRecords_synRecv_ecn_release
 

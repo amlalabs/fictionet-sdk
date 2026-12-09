@@ -44,6 +44,33 @@ Kinds:
   `retrans_timer_ge_lastSend`).
 - **Goes away:** no.
 
+## Early SYN,ACK resend after a duplicate passive SYN
+
+- **Does:** in passive SYN-RECEIVED, a SYN with no payload at IRS can resend
+  the original SYN,ACK. Attempts share the 500 ms invalid-ACK spacing.
+- **RFC 9293 3.10.7.4:** the segment is outside the receive window and normally
+  gets an empty ACK.
+- **Kind:** Adds a reply.
+- **Why:** a lost SYN,ACK otherwise costs a full RTO.
+- **Timer:** the earlier description said the timer keeps running. On the
+  early resend the deadline becomes `max(current deadline, send time + RTO)`
+  with the current RTO. The resend neither backs off nor takes an RTT sample.
+- **Fair runs.** Previously, a reply at the head of the queue had to be
+  sent or the connection had to end. A valid peer ACK that establishes the
+  connection can now discharge a queued SYN,ACK at the head when the wire
+  history already contains our SYN,ACK. Other replies keep their FIFO order.
+  The first crossing still requires its physical reply or connection
+  termination. The initial window is capped at one SMSS when the repeated
+  SYN,ACK is sent, as specified by RFC 5681 section 3.1.
+- **ECN reduction history.** The earlier scan recorded timer and loss
+  events but omitted the congestion response on an early resend. The scan
+  now records the sent-data offset when a SYN,ACK actually repeats our
+  still-unacknowledged SYN at its original sequence number. A timer-driven
+  repeat records the same offset. A first SYN,ACK, standalone ACK, or
+  blocked send contributes no reduction through this rule. A later ECE in
+  the same window does not cut the window again (RFC 3168 section 6.1.2).
+- **Goes away:** no.
+
 ## Reno fast-recovery inflation capped
 
 - **Does:** Reno's window inflation during fast recovery stops at
@@ -179,9 +206,22 @@ Kinds:
 
 - **Does:** if the peer's MSS leaves no room for any data, the connection is
   reset instead of using a floor (no 48-octet send MSS floor, no 552-octet path
-  MTU floor).
+  MTU floor). A TIME-WAIT connection keeps its tuple when the selected
+  listener has no send room. The SYN retains the freshness decision made
+  with the listener's Timestamp offer. The donor applies its own receive
+  checks and sends its ordinary TIME-WAIT ACK when those checks allow it.
 - **RFC 9293 MUST-16 / RFC 1191:** set the limits on MSS and path MTU; neither
   says what to do when nothing fits.
+- **Kind:** Chooses.
+- **Goes away:** no.
+
+## A TIME-WAIT donor checks for negotiated Timestamps before answering a SYN
+
+- **Does:** on the TIME-WAIT receive path for a bare SYN eligible for
+  handoff, a donor that negotiated Timestamps discards a SYN missing that
+  option. This applies whenever the donor keeps the connection.
+- **RFC 7323 section 3.2:** a connection that negotiated Timestamps should
+  silently discard segments missing the option, aside from RST.
 - **Kind:** Chooses.
 - **Goes away:** no.
 
@@ -385,4 +425,22 @@ Kinds:
   (`TooManyHolesError`); Linux drops an out-of-order segment it cannot charge
   to the socket (`tcp_data_queue_ofo`, `TCPOFODrop`) before it records any
   SACK block for it.
+- **Goes away:** no.
+
+## A fresh SYN in TIME-WAIT is handed to a listener without restoration
+
+- **Does:** a SYN that may reopen a connection in TIME-WAIT ends the
+  TIME-WAIT record (`CloseCause.handOff`) and is handed to a record in
+  LISTEN on the port as a new connection, whose ISS exceeds the prior
+  incarnation's largest sequence number (`ReopenIsnOk`). If that handshake
+  later receives a reset or times out at R2, the new connection returns to
+  LISTEN and the ended TIME-WAIT record is not restored.
+- **RFC 9293 3.6.1 MAY-2 condition (2) and RFC 1122 4.2.2.13:** require
+  returning to TIME-WAIT if the reopening SYN turns out to be an old
+  duplicate.
+- **Kind:** Departs (drops MAY-2 condition (2); documented on `CloseOk` and
+  `HostForm.HandOffsOk`).
+- **Why:** the closed socket the user released does not reopen; the listener
+  takes the incoming connection cleanly as a distinct incarnation, as Linux
+  `tcp_timewait_state_process` (`TCP_TW_SYN`) does.
 - **Goes away:** no.

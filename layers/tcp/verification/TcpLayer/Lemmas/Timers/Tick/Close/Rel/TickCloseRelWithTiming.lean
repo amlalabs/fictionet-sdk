@@ -71,32 +71,6 @@ lemmas), `TcpTopRel` holds of the new host and the log grown by the tick's event
 all at the host clock and all the host's own.
 -/
 
-/-- The entries a closing tick logs at `t`: the R1 negative advice (`adv`), the R1
-report (`fresh`), the expiry (`expired`), the deletion and the close report `r`. -/
-def closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report) :
-    List (Entry Msg) :=
-  (if adv then [.negativeAdvice t] else []) ++
-  (if fresh then [.report t .excessiveRetransmission] else []) ++
-  (if expired then [.timerExpired t] else []) ++
-  [.wire (.closed t cause), .report t r]
-
-theorem closeEntries_close (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
-    (r : Report) : ∀ e ∈ closeEntries t adv fresh expired cause r, CloseEntry t e := by
-  intro e he
-  unfold closeEntries at he
-  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-  rcases he with ((h | h) | h) | (rfl | rfl)
-  · cases adv <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-  · cases fresh <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
-  · cases expired <;> simp at h; subst h; exact Or.inl rfl
-  · exact Or.inr (Or.inl ⟨_, rfl⟩)
-  · exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
-
-theorem proj_closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
-    (r : Report) : proj (closeEntries t adv fresh expired cause r) = [.closed t cause] := by
-  unfold closeEntries
-  cases adv <;> cases fresh <;> cases expired <;> rfl
-
 theorem pendingReportsFrom_closeEntries (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address)
     (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report)
     (prs : List (Nat × Report)) :
@@ -182,6 +156,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hpend' : row1.reports.pending = true ↔ rowPendingReports row1 ≠ [])
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
+    (notHandOff : cause ≠ .handOff)
     (hslot1 : ∀ cs0, SlotInv laws config key cs0 l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -192,11 +167,15 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log) inc.start.isReopened →
+        inc.agreed (entries inc.log) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) →
       (∀ x ∈ entries inc.log, x.time ≤ now.val) →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ events)
-        inc.start.isReopened ∧
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ events)
         inc.start.isReopened ∧
@@ -241,7 +220,10 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     exact ⟨hRel', TcpLayerTopTimersTickShared.at_of_time_list _ htime,
       (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       cs', hR', hRows', hnb', hdue', hne, hfit hRel'.clock_inv hRel'.host_queue hRows'⟩)
-    (rel_of_slot_update_log (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
+    (rel_of_slot_update_log
+      (stillReopen := fun live => (live hst).elim)
+      (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection hproj notHandOff))
+      (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
       ClockInv mem laws config.receive_bytes key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
@@ -272,13 +254,9 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   obtain ⟨hR', hok', hcar', hls', hws'⟩ := close_record (config := config) hR hnm hcs
     (hrmi.pair_eq hft) (hRows.reopen_no_syn_data _ hnm) (hRows.listen_start_clean _ hnm)
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
-    hproj hcause notHard hnet htr' hno' hret' hact'
-  refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], fun c hc => ?_, hcar', hls', hws',
+    hproj hcause notHard hnet htr' hno' hret' hact' hRows.handOffs_complete notHandOff
+  refine ⟨_, extendMany inc (events.map Ev.entry), hR', fun n hn => by simp [csAppend, hn], ⟨pre, inc, hcs, by simp [csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws',
     by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hst h0, ?_⟩
-  · simp only [csAppend, ↓reduceIte, List.mem_append, List.mem_singleton] at hc
-    rcases hc with hc | rfl
-    · left; rw [hcs, List.dropLast_concat]; exact hc
-    · right; rfl
   · intro hclk' hq' hrows'
     have hact0 : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
     have hnames : ∀ n, n ∈ names (toHostLog (l ++ events.map
@@ -343,6 +321,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
+    (notHandOff : cause ≠ .handOff)
     (hslot1 : ∀ cs0, SlotInv laws config key cs0 l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -353,11 +332,15 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log) inc.start.isReopened →
+        inc.agreed (entries inc.log) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) →
       (∀ x ∈ entries inc.log, x.time ≤ now.val) →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
-        inc.start.isReopened ∧
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
         inc.start.isReopened ∧
@@ -402,7 +385,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
   exact tick_close_rel_of_entries hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
     hgen hends hbound hreset hst (closeEntries_close now.val adv fresh expired cause r)
-    (proj_closeEntries now.val adv fresh expired cause r) hprs hpend' hcause notHard hslot1 hrfc
+    (proj_closeEntries now.val adv fresh expired cause r) hprs hpend' hcause notHard notHandOff hslot1 hrfc
 
 #print axioms tick_close_rel_of_entries
 #print axioms tick_close_rel_of_cs

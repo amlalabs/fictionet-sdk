@@ -253,7 +253,7 @@ theorem take_general_synSent_process
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce clock rfl (reached_false hwake) hst sent
+    ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [show stepped.agreed.receive_shift = row.agreed.receive_shift from rfl, arrival] at rowWith
   have effectiveMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -350,7 +350,7 @@ theorem take_general_synSent_zeroMss_bare
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce clock rfl (reached_false hwake) hst sent
+    ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [arrive_syn_sent_zeroMss_bare_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift noAck noRst synSet zero, replyRun, bind_ok] at rowWith
@@ -512,7 +512,7 @@ theorem take_general_synSent_zeroMss_synAck
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    ce clock rfl (reached_false hwake) hst sent
+    ce (TcpEffect.rowSynOffer row sg) clock rfl (reached_false hwake) hst sent
   rw [arrive_syn_sent_zeroMss_synAck_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
     stepped.agreed.receive_shift ack ackSet lifted inRange echoOk accepts noRst synSet zero,

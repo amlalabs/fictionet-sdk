@@ -12,9 +12,10 @@ import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Close.Tw.Enter
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Assemble.RunsClear
@@ -23,7 +24,7 @@ import TcpLayer.Effect.Alive.FinWait2
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopCloseSpec
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopCloseSpec TcpLayerTimeWait
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
 set_option autoImplicit false
@@ -43,11 +44,9 @@ functions in `arrive.rs`, `conn.rs`, `alive.rs`, and `lib.rs`:
 
 * `arm_idle_general_spec`: `alive.Conn.arm_idle` in every state.
 * `enter_time_wait_spec`: `conn.Conn.enter_time_wait` (`timers.time_wait` + `tw_at_far` exact).
-* `can_reopen_time_wait_spec`: `arrive.Conn.can_reopen_time_wait` (RFC 6191 §2).
 * `time_wait_again_spec`: `arrive.Conn.time_wait_again` (`restartsTimeWait` dup FIN).
 * `after_ack_spec`: `arrive.Conn.after_ack` (`FinWait1 → FinWait2`, `Closing → TimeWait`, `LastAck → Closed + Normal`).
 * `arrive_fin_spec`: `arrive.Conn.arrive_fin` (`Established → CloseWait`, `FinWait1 → TimeWait/Closing/CloseWait`, `FinWait2 → TimeWait`, dup FIN).
-* `row_would_owe_reset_phase3_spec`: `Tcp.row_would_owe_reset` on Phase 3 states.
 -/
 
 private theorem idle_on_spec (x : conn.Conn B E) :

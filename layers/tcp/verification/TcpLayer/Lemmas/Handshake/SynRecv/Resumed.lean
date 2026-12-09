@@ -28,7 +28,6 @@ Pure `rfc-form` / `rfc/tcp` facts; the TIME-WAIT log's facts come from
 
 * `resumedNext`: the next log (own events none, the TIME-WAIT log's agreed
   values and events before the reopening SYN, plus later settings).
-* `follows_resumed`: it follows the ended reopened log (`Follows`).
 * `incOk_resumedNext`: it is correct for its pair (`Inc.Ok`).
 * `resumedNext_proto`, `resumedNext_not_ended`: its protocol log is the
   TIME-WAIT log's without the SYN, and has not ended.
@@ -71,34 +70,6 @@ theorem resumeCarried_append_nonSettings {M : Type} (old own tail : List (Ev M))
     rw [quiet x hm] at ht
     cases ht
   rw [empty, List.append_nil]
-
-/-- A `toListen` arrival on a reopened log: the next log resumes the
-TIME-WAIT log before it. -/
-theorem follows_resumed {M : Type} (prev c d : Conn M) (x : Rx) (m : RecvMore)
-    (hact : x.d.action = .toListen) (hstart : c.start = .reopened)
-    (hd_start : d.start = .resumed prev.start.isReopened)
-    (hd_car : d.carried = resumeCarried prev.log c.own) (hd_ag : d.agreed = prev.agreed) :
-    Follows (some prev) { c with own := c.own ++ [.entry (.received x m)] } d := by
-  have hp := proto_snoc_rx c x m
-  refine ⟨?_, ?_, ?_⟩
-  · rw [hp]
-    unfold ended
-    rw [Uniq.withPrefix_snoc, List.any_append]
-    simp [hact]
-  · rw [hd_start]
-    unfold nextStart
-    rw [hp]
-    simp [hact, hstart]
-  · simp only [hd_start]
-    exact ⟨prev, rfl, hd_car.trans (resumeCarried_append_nonSettings prev.log c.own
-      [.entry (.received x m)] (by intro e he; rw [List.mem_singleton] at he; subst e; rfl)).symm,
-      hd_ag, rfl⟩
-
-theorem follows_resumedNext {M : Type} (prev inc : Inc M) (x : Rx) (m : RecvMore)
-    (hact : x.d.action = .toListen) (hstart : inc.start = .reopened) :
-    Follows (some prev.toConn) ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc M).toConn
-      (resumedNext prev inc).toConn :=
-  follows_resumed prev.toConn inc.toConn (resumedNext prev inc).toConn x m hact hstart rfl rfl rfl
 
 /-- Dropping a log's last event, a received segment, drops the last event of
 its protocol log. -/

@@ -417,7 +417,8 @@ theorem lastReductionOffset_eqA : lastReductionOffset a tr = lastReductionOffset
   apply foldl_congr_mem
   intro acc pe hpe
   have hq := np_prefixes h hpe
-  simp only [sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq, congestionSignal_eqA a a' hq,
+  simp only [TcpLayerTopDataAgreedIndep.repeatsOutstandingSynAck_agreed_indep a a',
+    sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq, congestionSignal_eqA a a' hq,
     fun j => sentNew_eqA a a' (np_take hq j), fun j => ackedStreamOffset_eqA a a' (np_take hq j)]
 
 theorem reducedThisWindow_eqA : reducedThisWindow a tr = reducedThisWindow a' tr := by

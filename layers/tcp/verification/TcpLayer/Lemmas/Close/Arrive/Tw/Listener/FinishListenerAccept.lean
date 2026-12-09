@@ -200,10 +200,10 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Nat.ne_of_lt room) lengths
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
-    advance decode segment admitted stamps find tick next mutate readEnds true roomNe
+    advance decode segment admitted stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds true roomNe
   let ready : conn.Conn Bf Rn := { row with now := clock }
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.Reset seg.ack, ready) := by
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock = ok (.Reset seg.ack, ready) := by
     rw [listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar localTime]
     exact (listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
@@ -512,7 +512,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Nat.ne_of_lt room) lengths
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
-    advance decode segment admitted stampMarks find tick next mutate readEnds false roomNe
+    advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false roomNe
   obtain ⟨final, listener, answerAck, item, taken, finalRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     acceptedRow, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
@@ -843,7 +843,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [nonzeroMss, ↓reduceIte]
     rfl
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.None, stamped) :=
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock = ok (.None, stamped) :=
     (listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar localTime).trans listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
@@ -855,7 +855,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
-    advance decode segment admitted stampMarks find tick next mutate readEnds false false
+    advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false false
     (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
       conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
@@ -889,7 +889,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
       clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote
-      (by cases net <;> exact endsNet) offsetRun acceptRun nonzeroMss rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
+      (by cases net <;> exact endsNet) offsetRun acceptRun usable rfl rfl rfl rfl rfl rfl rfl rfl rfl clockAfter
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])
       reads rows notBefore due

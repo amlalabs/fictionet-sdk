@@ -447,7 +447,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
   { h with
     in_names := by rw [heq]; exact h.in_names
     listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs
-    syn_recv_listen_carried := fun h1 h2 h3 => by
-      rw [heq]; exact h.syn_recv_listen_carried h1 h2 h3 }
+    syn_recv_listen_carried := fun h1 h2 => by
+      rw [heq]; exact h.syn_recv_listen_carried h1 h2 }
 
 end TcpLayerTopHandshakeSpecs

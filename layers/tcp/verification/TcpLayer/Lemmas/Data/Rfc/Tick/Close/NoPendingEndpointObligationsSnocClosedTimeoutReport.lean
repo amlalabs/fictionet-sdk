@@ -43,7 +43,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .timeout)])))
     -- Non-timerExpired pending obligations on `tr`:
     (hnp1 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length)
-    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr.length)
+    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → i + 1 < tr.length)
     (hnp3 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr.take i)
       phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
@@ -198,7 +198,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e (ct_ne_sent t) hR1
   -- 12. R2Ok (at i + 1 = tr.length, k = tr.length discharges R2Ok.2 via inResponse_next!)
-  · refine ⟨?_, ?_⟩
+  · refine ⟨?_, ?_, ?_⟩
     · intro j z n hj hss y0 hocc hout hsa r2 hr2
       obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_sent t z n)
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
@@ -208,7 +208,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
       by_cases hi1 : i + 1 < tr.length
       · have hi1' := hnp6_lt i t0 hi1 hi' y0 hy r2 hr2 hreach hpa
-        obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t0 hi' hi1' y0 hy r2 hr2 hreach hpa
+        obtain ⟨k, t', hresp, hk⟩ := hR2.2.1 i t0 hi' hi1' y0 hy r2 hr2 hreach hpa
         have hltk : k < tr.length := by
           rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
         refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
@@ -219,6 +219,11 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
       · have heq : tr.length = i + 1 := by omega
         refine ⟨tr.length, t, ?_, Or.inl (by simp [e])⟩
         rw [heq]; exact inResponse_next (tr ++ [e]) i
+    · intro pe member
+      rw [prefixes_snoc, List.mem_append, List.mem_singleton] at member
+      rcases member with prior | rfl
+      · exact hR2.2.2 pe prior
+      · trivial
   -- 13. TimeoutCloseOk (at i = tr.length, hTimeoutClose_new!)
   · intro i t0 cause hcause hi
     by_cases hlti : i < tr.length
@@ -815,7 +820,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
       (∀ t0, tr[tr.length - 1]? = some (.timerExpired t0) →
         userTimeoutExpiredAt a (tr.take (tr.length - 1)) t0 = true → rep = .userTimeout))
     (hnp1 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length)
-    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr.length)
+    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → i + 1 < tr.length)
     (hnp3 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr.take i)
       phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →

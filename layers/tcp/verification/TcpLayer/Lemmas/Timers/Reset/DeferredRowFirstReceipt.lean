@@ -126,6 +126,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨kept, record, pending, _⟩ :=
     TcpLayerTopTimersTickReads.kept_append_firstDeferred retained'.kept reads' names last
       tick.val y syn calls host logged matched.not_ended matched.no_pending_obl empty fresh
+      (by obtain ⟨_, _, rows, _, _⟩ := retained'.witness; exact rows.handOffs_complete)
   have sameEvent : TcpLayerTopTimersChosen.firstDeferredEvent at_ row s.built.plan (effNow s now) =
       .host (.conn nm ⟨some inc.pair, none, .entry entry⟩) := by
     unfold TcpLayerTopTimersChosen.firstDeferredEvent

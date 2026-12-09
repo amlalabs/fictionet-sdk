@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinRowRead
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -45,13 +46,6 @@ open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
 open TcpLayerArrive (ok_inj)
 open TcpLayerAcceptable (ok_of_spec)
-/-- The FIN bit read the way `arrive.has` reads it. -/
-theorem fin_testBit (f : U8) : (TcpProtoSpec.Flags.ofNat f.val).fin = f.val.testBit 0 := by
-  have h1 := TcpLayerArrive.has_fin f
-  have h2 := TcpLayerHas.has_bit f arrive.FIN 0 (by simp [arrive.FIN_eq])
-  rw [h1] at h2
-  exact ok_inj h2
-
 /-! ## `Tcp.take_general` for a segment selecting an open row -/
 
 -- The names `take_row_proof` (TcpLayerTopHandshakeTakeRow) uses.

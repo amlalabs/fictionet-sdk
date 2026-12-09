@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.output_Conn_resend_waits
+import TcpLayer.Effect.Output.SentSynAck
 import Library
 
 /-! # `Conn::sent`, the one place proofs read it
@@ -26,8 +27,6 @@ section Helpers
 
 variable {B E : Type}
 
-/-- `SYN` and `FIN` flag bits present in `plan.flags`. -/
-def sentSynFin (plan : output.Plan) : U8 := plan.flags &&& (arrive.SYN ||| arrive.FIN)
 /-- `1#u64` when `plan.flags` has `SYN`, else `0#u64`. -/
 def sentHasSyn (plan : output.Plan) : U64 := core.convert.num.FromU64Bool.from ((sentSynFin plan &&& arrive.SYN) != 0#u8)
 /-- `1#u64` when `plan.flags` has `FIN`, else `0#u64`. -/
@@ -45,6 +44,10 @@ abbrev sentWithSend (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) 
 /-- Whether clearing the delayed-ACK timer changes the timer schedule. -/
 def sentAckTimerChanged (self4 : conn.Conn B E) (idle : Bool) : Bool :=
   if self4.incarnation.timers.ack != seq.FAR then true else idle
+theorem sentAckTimerChanged_eq_false (row : conn.Conn B E) (idle : Bool) :
+    sentAckTimerChanged row idle = false ↔ row.incarnation.timers.ack = seq.FAR ∧ idle = false := by
+  by_cases same : row.incarnation.timers.ack = seq.FAR <;> simp [sentAckTimerChanged, same]
+
 /-- Row passed to `offered` when `ACK` is set and `SYN` is clear. -/
 abbrev sentPreOffered (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) : conn.Conn B E :=
   { self4 with incarnation := { self4.incarnation with
@@ -52,14 +55,14 @@ abbrev sentPreOffered (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64
       timers := { self4.incarnation.timers with ack := seq.FAR },
       send := { self4.incarnation.send with next := sentNextSeq self4 plan endSeq, max := sentMaxSeq self4 endSeq },
       recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } }
-/-- Row passed to `offered_syn` when both `ACK` and `SYN` are set. -/
-abbrev sentPreOfferedSyn (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) : conn.Conn B E :=
-  { self4 with incarnation := { self4.incarnation with
-      ack_owed := false, last_ack_sent := self4.incarnation.recv.next,
-      timers := { self4.incarnation.timers with ack := seq.FAR },
-      send := { self4.incarnation.send with next := sentNextSeq self4 plan endSeq, max := sentMaxSeq self4 endSeq },
-      recv := { self4.incarnation.recv with unacknowledged := 0#u8 },
-      send_cold := { self4.incarnation.send_cold with first_syn_ack := .Gone } } }
+/-- Row passed to `offered_syn` after committing the SYN-ACK's congestion and ECN fields. -/
+abbrev sentPreOfferedSyn (self4 : conn.Conn B E) (plan : output.Plan) (endSeq prevMax : U64) : conn.Conn B E :=
+  let row := sentPreOffered self4 plan endSeq
+  let fields := sentSynAckFields row plan.seq prevMax
+  { row with incarnation := { row.incarnation with
+      congestion := { row.incarnation.congestion with cwnd := fields.1 },
+      ecn := { row.incarnation.ecn with reduced_until := fields.2 },
+      send_cold := { row.incarnation.send_cold with first_syn_ack := .Gone } } }
 /-- Whether `Conn::sent` enters the payload-cold and retransmission-timer stage. -/
 def sentNeedsRetrans (self self5 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) : Bool :=
   ((decide (plan.text > 0#u64) ||
@@ -419,18 +422,18 @@ inductive SentKarnRun (self3 : conn.Conn B E) (plan : output.Plan) (endSeq prevM
       SentKarnRun self3 plan endSeq prevMax now self4
   | skip (skip : endSeq = plan.seq) : SentKarnRun self3 plan endSeq prevMax now self3
 /-- Stage 5 of `Conn::sent`: advancing `send.next`/`send.max` and calling `offered_syn` or `offered` on `ACK`. -/
-inductive SentAckRun (self4 : conn.Conn B E) (plan : output.Plan) (window : U16) (endSeq : U64) (idle : Bool) :
+inductive SentAckRun (self4 : conn.Conn B E) (plan : output.Plan) (window : U16) (endSeq prevMax : U64) (idle : Bool) :
     conn.Conn B E → Bool → Prop
   | no_ack (no_ack : (plan.flags &&& arrive.ACK) = 0#u8) :
-      SentAckRun self4 plan window endSeq idle (sentWithSend self4 plan endSeq) idle
+      SentAckRun self4 plan window endSeq prevMax idle (sentWithSend self4 plan endSeq) idle
   | ack_syn {self5 : conn.Conn B E} (has_ack : (plan.flags &&& arrive.ACK) ≠ 0#u8)
       (has_syn : (sentSynFin plan &&& arrive.SYN) ≠ 0#u8)
-      (offered_ok : arrive.Conn.offered_syn iR iM eR eM (sentPreOfferedSyn self4 plan endSeq) window = ok self5) :
-      SentAckRun self4 plan window endSeq idle self5 (sentAckTimerChanged self4 idle)
+      (offered_ok : arrive.Conn.offered_syn iR iM eR eM (sentPreOfferedSyn self4 plan endSeq prevMax) window = ok self5) :
+      SentAckRun self4 plan window endSeq prevMax idle self5 (sentAckTimerChanged self4 idle)
   | ack {self5 : conn.Conn B E} (has_ack : (plan.flags &&& arrive.ACK) ≠ 0#u8)
       (no_syn : (sentSynFin plan &&& arrive.SYN) = 0#u8)
       (offered_ok : arrive.Conn.offered iR iM eR eM (sentPreOffered self4 plan endSeq) window = ok self5) :
-      SentAckRun self4 plan window endSeq idle self5 (sentAckTimerChanged self4 idle)
+      SentAckRun self4 plan window endSeq prevMax idle self5 (sentAckTimerChanged self4 idle)
 /-- Stage 6 of `Conn::sent`: updating cold-flight tracking, `last_send`, and the retransmission timer and limits. -/
 inductive SentRetransRun (self self5 : conn.Conn B E) (plan : output.Plan) (endSeq now : U64) (timerChanged : Bool) :
     conn.Conn B E → Bool → Prop
@@ -495,7 +498,7 @@ inductive SentRun (self : conn.Conn B E) (built : output.Built) (now : U64) : co
       (idle_run : SentIdleRun iR iM eR eM self1 built.plan now idle self2)
       (end_run : SentEndRun iR iM eR eM self2 built.plan self3 endSeq)
       (karn_run : SentKarnRun iR iM eR eM self3 built.plan endSeq self.incarnation.send.max now self4)
-      (ack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq idle self5 timerChanged1)
+      (ack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max idle self5 timerChanged1)
       (retrans_run : SentRetransRun iR iM eR eM self self5 built.plan endSeq now timerChanged1 self6 timerChanged2)
       (syn_fin_cold_run : SentSynFinColdRun iR iM eR eM self6 built.plan self.incarnation.send.max endSeq now self7)
       (tail_run : SentTailRun iR iM eR eM self7 now idle timerChanged2 out) :
@@ -566,7 +569,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   rw [next_seq_step_eq self4 built.plan endSeq, bind_ok, max_seq_step_eq self4 endSeq, bind_ok] at h
   obtain ⟨⟨self5, timerChanged1⟩, hack, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  have hack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq idle self5 timerChanged1 := by
+  have hack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max idle self5 timerChanged1 := by
     by_cases haf : (built.plan.flags &&& arrive.ACK) = 0#u8
     · simp only [bne_eq_false_iff_eq.mpr haf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hack
       obtain ⟨rfl, rfl⟩ := hack; exact .no_ack haf
@@ -578,7 +581,10 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       · have hne := bne_eq_false_iff_eq.mpr hsf; simp only [sentSynFin] at hne
         simp only [hne, Bool.false_eq_true, ↓reduceIte] at hc; exact .ack haf hsf hc
       · have hne := bne_iff_ne.mpr hsf; simp only [sentSynFin] at hne
-        simp only [hne, ↓reduceIte] at hc; exact .ack_syn haf hsf hc
+        simp only [hne, ↓reduceIte] at hc
+        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq)
+          built.plan.seq self.incarnation.send.max, bind_ok] at hc
+        exact .ack_syn haf hsf hc
   obtain ⟨tuple, hretrans, h⟩ := Library.bind_ok_inv h
   have ⟨self6, timerChanged2, htuple, hretrans_run⟩ :
       ∃ self6 timerChanged2, tuple = sentPack self6 timerChanged2 ∧
@@ -829,7 +835,10 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       | .no_ack haf => simp only [bne_eq_false_iff_eq.mpr haf, Bool.false_eq_true, ↓reduceIte]
       | .ack_syn haf hsf hof =>
         have hne := bne_iff_ne.mpr hsf; simp only [sentSynFin] at hne
-        simp only [bne_iff_ne.mpr haf, ↓reduceIte, ack_timer_step_eq, bind_ok, uncurry_apply_pair, hne, hof]
+        simp only [bne_iff_ne.mpr haf, ↓reduceIte, ack_timer_step_eq, bind_ok, uncurry_apply_pair, hne]
+        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq)
+          built.plan.seq self.incarnation.send.max, bind_ok]
+        simp only [uncurry_apply_pair, hof, bind_ok]
       | .ack haf hsf hof =>
         have hne := bne_eq_false_iff_eq.mpr hsf; simp only [sentSynFin] at hne
         simp only [bne_iff_ne.mpr haf, ↓reduceIte, ack_timer_step_eq, bind_ok,

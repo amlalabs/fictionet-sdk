@@ -150,7 +150,7 @@ theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
     let tr1 := tr ++ head :: rs
     (∀ i, i + 1 = tr1.length →
       (∀ x m, tr1[i]? = some (.received x m) → x.d.action = .reset → False) ∧
-      (∀ t0 c, tr1[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → False)) ∧
+      (∀ t0 c, tr1[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → False)) ∧
     (∀ i t0 ic, i + 1 = tr1.length → tr1[i]? = some (.icmp t0 ic) →
       ic.soft = true → ic.seqInFlight a (proj (tr1.take i)) = true →
       reportsOn cfg (tr1.take i) = true → False) ∧

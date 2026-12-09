@@ -170,7 +170,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross hinv_at =>
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply hwithheld hcross hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -199,10 +199,10 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopHandshakeSynRecvArmOtherReset.synRecv_arm_reset F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv
       hcold hm0
-  | toListenPassive hnone hrecv hpassive hnotw hrow _ =>
+  | toListenPassive hnone hrecv hpassive _ hrow _ =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive F hRel hR hRows hNB hDue hslot hsr sendMax
-      hpassive hnotw hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
+      hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) (by exact hrow)
   | toListenRestore hnone hrecv hreopen hrow _ =>

@@ -181,7 +181,8 @@ theorem incReopens_walk {Secret M : Type}
 theorem ev_ends_of_mem_own {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {cs : List (Inc M)}
-    (hrec : RecReads cfgOf secret tolPpm cfg log cs) :
+    {staleOffer : Inc M → Nat → List (Option Bool)} {handedOff : Inc M → Bool}
+    (hrec : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff) :
     ∀ c ∈ cs, ∀ e ∈ c.own, ∀ lp rp la, e.ends = some (lp, rp, la) →
       lp = c.pair.localSocket.port ∧ rp = c.pair.remoteSocket.port ∧ la = c.pair.localSocket.address := by
   obtain ⟨-, -, -, -, -, hflat, -, htag, -⟩ := hrec
@@ -239,15 +240,6 @@ theorem ev_ends_of_mem_own {Secret M : Type}
         rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
       rw [hflat_i] at hxe
       exact ⟨x, by rwa [← Nat.add_assoc] at hx, hxe, c0, hinc1, htok⟩
-
-theorem mem_of_mem_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Ev M}
-    (h : e ∈ listenCarried a l) : e ∈ l := by
-  unfold listenCarried at h
-  rw [List.mem_append] at h
-  rcases h with h1 | h2
-  · unfold startPrefix at h1
-    exact mem_of_mem_take h1
-  · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
 
 theorem phase_start_of_peerSyn_none_ourSyns_nil (a : Agreed) (p : List Event)
     (hps : peerSyn p = none) (hos : ourSyns p = []) :

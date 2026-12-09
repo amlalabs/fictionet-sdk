@@ -228,7 +228,9 @@ theorem call_receive_records
         rw [hlast_eq] at hsplit_c
         have hlast_tr : ∀ net, network last.pair = some net →
             EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-              last.agreed (entries (last.carried ++ last.own)) last.start.isReopened := by
+              last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
+                (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+                (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
           intro net hnet
           have hok := (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hsplit_c]; simp)
           obtain ⟨net0, hnet0, _, htr0⟩ := hok

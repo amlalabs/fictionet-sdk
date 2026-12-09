@@ -298,7 +298,6 @@ theorem listen_zero_mss_readback {B E : Type}
     (acceptedRun : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok accepted)
     (state : accepted.incarnation.state = .SynReceived)
     (passive : accepted.incarnation.opened = .Passive)
-    (ordinary : accepted.reopen.from_tw = false)
     (zero : accepted.agreed.send_mss = 0#u64)
     (emptySend : accepted.send_buffer.len = 0#usize)
     (replyRun : arrive.reset_for seg = ok reply) :
@@ -309,7 +308,7 @@ theorem listen_zero_mss_readback {B E : Type}
       final.bound = accepted.bound ∧ final.reports = accepted.reports ∧
       final.incarnation.ends = accepted.incarnation.ends ∧ final.changed = true ∧
       final.incarnation.timers.wake = seq.FAR ∧ ColdMaskSound final ∧
-      final.reopen.from_tw = false ∧ final.reopen.saved = none ∧
+      final.reopen.from_tw = false ∧
       ∃ restored : conn.Conn B E, ∃ mask : U8,
         arrive.Conn.listen_again bR bM eR eM
           { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored ∧
@@ -319,8 +318,7 @@ theorem listen_zero_mss_readback {B E : Type}
     { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampedState : stamped.incarnation.state = .SynReceived := state
   have stampedPassive : stamped.incarnation.opened = .Passive := passive
-  have stampedOrdinary : stamped.reopen.from_tw = false := ordinary
-  obtain ⟨rs, listener, _, returned, shape, clearDeferred, wake, ordinaryAfter, noSaved⟩ :=
+  obtain ⟨rs, listener, _, returned, shape, clearDeferred, wake, ordinaryAfter, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM stamped
   obtain ⟨mask, refreshed, sameDeferred⟩ :=
     TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM listener
@@ -346,9 +344,8 @@ theorem listen_zero_mss_readback {B E : Type}
         (TcpLayerPassiveBackToListen.abandon listener
           (UScalar.cast .U64 stamped.send_buffer.len))).mpr (.mk returned)
       simpa only [kept] using run
-    refine (TcpLayerReset.reset_effect bR bM eR eM stamped final).mpr
-      (.listen (l := listener) (r := { listener with incarnation.cold_mask := mask }) stampedState (TcpLayerTier1.reopen_has_saved_eq _) ?_ back backToListen refreshed)
-    simp [stampedOrdinary]
+    exact (TcpLayerReset.reset_effect bR bM eR eM stamped final).mpr
+      (.listen stampedState back backToListen refreshed)
   have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
     rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 _ timestampOffset rst ack syn fin,
       acceptedRun, bind_ok]
@@ -360,10 +357,10 @@ theorem listen_zero_mss_readback {B E : Type}
   have sound := refresh_cold_mask_sound bR bM eR eM listener mask refreshed
   have noDeferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
     simpa only [UScalar.val_and, clearDeferred] using congrArg UScalar.val sameDeferred
-  refine ⟨final, native, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, wake, sound, ?_, ?_,
+  refine ⟨final, native, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, wake, sound, ?_,
     listener, mask, returned, rfl, noDeferred⟩ <;> dsimp only [final]
   all_goals rw [shape]
-  all_goals first | exact ordinaryAfter | exact noSaved
+  exact ordinaryAfter
 
 #print axioms accept_syn_zero_of_header
 #print axioms listen_zero_mss_readback

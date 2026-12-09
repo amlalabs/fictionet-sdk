@@ -66,7 +66,9 @@ theorem host_send_live_refused
     (hsplit_c : cs (tcpNameId nm) = init ++ [last])
     (hlast_tr : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own)) last.start.isReopened)
+        last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
@@ -141,7 +143,9 @@ theorem host_send_live_refused
     last.start.isReopened hent_du
   have htr_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
+        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
     intro net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
       hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_
@@ -263,7 +267,7 @@ theorem host_send_live_refused
           · rfl
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .syn_recv_listen_carried
-      exact fun hsr hop hftw => by
+      exact fun hsr hop => by
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
           show phase last.agreed last.proto ≠ .start
@@ -274,7 +278,7 @@ theorem host_send_live_refused
         rw [show last'.agreed = last.agreed from rfl, hlc, hto_snoc,
           awaitsAt_snoc_nonOpen (tcpNameId nm) (tcpNameId nm) (toHostLog l)
             ⟨none, none, .entry ent⟩ rfl]
-        exact hmatch0.syn_recv_listen_carried hsr hop hftw
+        exact hmatch0.syn_recv_listen_carried hsr hop
     case rx_urgent_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .rx_urgent_sync
       exact fun hft hne hnf => by
@@ -385,9 +389,9 @@ theorem host_send_live_refused
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0' L := by
       intro L hL
       subst hL
-      exact old.of_snoc (row' := row0') (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
-        (by rw [hrow'_eq]; exact hnow_mono))
-        (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0') (inc' := last') (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
+      exact old.of_snoc (row' := row0') (inc' := last')
+        (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0') (inc' := last')
+          (ackSource := fun _ h => by rwa [hrow'_eq] at h) (rxtEq := by rw [hrow'_eq]) (opened := by rw [hrow'_eq]) (persist := by rw [hrow'_eq]) (resendEq := by rw [hrow'_eq]) (creditEq := by rw [hrow'_eq]) (limitedEq := fun h => by rw [hrow'_eq]; exact h) (budgetEq := by rw [hrow'_eq]) (sentEq := by rw [hrow'_eq]) (partialEq := by rw [hrow'_eq]) (cursor := fun o => TcpLayerTopRowReads.timeoutResendCursor_of_same o (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])) rr hent_du (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq (by rw [hrow'_eq])) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq])
           (fun oldF => TcpLayerTopRowReads.synSent_of_same oldF (fun h0 => by rw [hrow'_eq]; exact h0) (fun h0 => by rw [hrow'_eq]; exact h0) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])

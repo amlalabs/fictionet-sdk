@@ -44,7 +44,7 @@ open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendO
 open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -59,7 +59,7 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
   emit_locAddr_of_consistent emit_isn_non_first_syn emit_isn_seated_at_clock
   reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs sentCore_four_not_tw
-  reopenKept_of_emit rowPathCong_after_emit rowSackCong_after_emit)
+  rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -89,30 +89,6 @@ theorem lastSend_snoc_sent {M : Type} (p : RtoProfile) (a : Agreed)
       else lastSend p a tr y := by
   unfold lastSend
   rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-
-/-- **100% unconditional `ReopenKept`** across `output.Conn.sent`. -/
-theorem reopenKept_after_emit {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {lwB : PoolProofs.Lawful bR bM}
-    {row row' : conn.Conn B E} {b : output.Built} {now end1 : U64}
-    (hcore : SentCorePreserved row row')
-    (hpost : SentPost lwB row row' b now end1) :
-    ReopenKept row row' := by
-  apply reopenKept_of_emit hcore
-  intro hsr' hftw'
-  have hre := hpost.reopen_eq
-  have hst := hpost.state_eq
-  change row'.incarnation.state = .SynReceived at hsr'
-  by_cases hfb : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
-  · rw [hfb] at hst
-    simp only [↓reduceIte] at hst
-    rw [hsr'] at hst
-    cases h0 : row.incarnation.state <;> simp [h0] at hst
-  · have hff : (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
-      Bool.eq_false_iff.mpr hfb
-    rw [hff] at hre
-    simp only [Bool.false_eq_true, ↓reduceIte] at hre
-    exact ⟨by rw [← hre]; exact hftw', congrArg conn.ReopenState.saved hre⟩
 
 /-- **100% unconditional `rto_sync` discharge** across `Layer.emit`. -/
 theorem rto_sync_after_emit {Bf Rn : Type}
@@ -384,7 +360,6 @@ end TouchedFields
 
 #print axioms ackedStreamOffset_snoc_sent
 
-#print axioms reopenKept_after_emit
 
 #print axioms rto_sync_after_emit
 

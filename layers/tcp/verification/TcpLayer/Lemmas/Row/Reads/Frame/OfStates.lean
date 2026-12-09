@@ -257,8 +257,8 @@ def Clause.rowReads : Clause → List Part
   | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin, .sendIss,
       .sendMax]
   | .rto_armed => [.state, .sendUna, .sendMax, .timersRetransmit, .rtt, .now]
-  | .syn_recv_lost => [.state, .congestion, .sendNext, .sendIss, .sendMax]
-  | .fw1_syn_cong => [.state, .sendUna, .sendIss, .congestion, .agreed, .sendColdLoss, .sendNext]
+  | .syn_recv_lost => [.state, .congestion, .sendIss, .sendMax]
+  | .fw1_syn_cong => [.state, .sendUna, .sendIss, .congestion, .agreed, .sendColdLoss]
   | .recv_fin_state => [.state, .recvFin]
   | .fin_past_iss => [.state, .sendFin, .sendIss, .sendMax]
   | .fast_una_le => [.state, .congestion, .sendUna]
@@ -291,7 +291,7 @@ def Clause.xReads : Clause → List XPart
   | .fast_recover_lt_ru => [.reducedUntil]
   | .timer_resend_cursor => [.resend, .timerResentEnd]
   | .cwnd_floor => [.probeAt]
-  | .first_syn_ack => [.firstSynAck]
+  | .first_syn_ack | .synack_ack => [.firstSynAck]
   | _ => []
 
 /-- The groups clause `c` reads. -/
@@ -309,8 +309,9 @@ def Clause.logReads : Clause → List RObs
   | .synack_head => [.synHead]
   | .synack_ack => [.owed]
   | .seat_reads => [.reduction]
-  | .syn_recv_lost | .fw1_syn_cong => [.syns, .lost]
-  | .first_syn_ack => [.owed, .syns]
+  | .syn_recv_lost => [.syns, .lost]
+  | .fw1_syn_cong => [.lost]
+  | .first_syn_ack => [.syns]
   | _ => []
 
 /-! ## Clauses that say nothing in a state -/

@@ -47,7 +47,7 @@ theorem listen_again_eq (self : conn.Conn B E) :
                   first_handoff := conn.FirstHandoff.None },
               challenge := { self.incarnation.challenge with count := 0#u32 } },
           recovery_exit := none,
-          reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE },
+          reopen := { from_tw := false, prev_max := seq.CYCLE },
           send_buffer := { self.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { self.recv_buffer with start := 0#usize, len := 0#usize },
           early := { self.early with len := 0#usize, dropped := 0#u64 } } := by

@@ -165,7 +165,9 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     exact ⟨fun i _ _ _ hi => by simp at hi, fun i _ hi => by simp at hi⟩
   · have hc₂_mem : c₂ ∈ cs_fin nm := by rw [hpfx₂]; exact List.mem_append_right _ List.mem_cons_self
     have hdead₂ : AckDeadlinesOkCalls (l ++ ext) nm c₂.agreed c₂.proto := hack_fin nm hnm_fin c₂ hc₂_mem
-    have hfin₂ : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂ := by
+    have hfin₂ : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂
+        (hostStaleOffer (toHostLog (l ++ ext)) cs_fin nm c₂)
+        (hostHandedOff (toHostLog (l ++ ext)) cs_fin nm c₂) := by
       have hl := hlive_fin nm hnm_fin; rw [hpfx₂] at hl
       exact incLive_of_split hl hns
     obtain ⟨_, _, _, _, _, _, hfinAck₂, -⟩ := hfin₂

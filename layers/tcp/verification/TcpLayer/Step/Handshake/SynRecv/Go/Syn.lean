@@ -52,7 +52,7 @@ theorem synRecvGoStepSyn : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn :=
   unfold TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn
   -- the implicit binders up to `config key`, then up to `inc`, then the rest
   intro _ _ _ _ _ _ _ config key _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ inc
-    _ _ _ _ _ _
+    _ _ _ _ _ _ _
     -- the premises: 16 before `wr`, `wr`, two, `env`, five, `hflags`, `hact`, two, `hsyn`
     _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ env _ _ _ _ _ hflags hact _ _ hsyn
   exact (TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process

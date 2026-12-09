@@ -277,7 +277,8 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
       (hnotFar : ¬ (eff = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
       SynRecvDueTickOutcome row eff false current
 
-/-- When an open tick leaves slot `slot` in `LISTEN` and the reset ring is full
+/-- When an open tick leaves slot `slot` in `LISTEN` (any state but `TIME-WAIT`,
+so `time_wait_handoff` selects no listener) and the reset ring is full
 and the listener would owe a reset (`ACK` or zero-MSS `SYN`), `Tcp.take_general`
 answers `(.Untaken, after)`. -/
 theorem take_general_open_listen_untaken
@@ -285,7 +286,7 @@ theorem take_general_open_listen_untaken
     {s0 after : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {eff : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {slot : Usize} {wr ow : Bool}
+    {slot : Usize} {wr ow : Bool} {current : conn.Conn Bf Rn}
     (hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -293,18 +294,24 @@ theorem take_general_open_listen_untaken
     (hfind : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (htick : Tcp.tick_row_for_take mem s0 slot eff = ok (false, after))
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows slot =
+      ok (some current))
+    (hnotTw : current.incarnation.state ≠ .TimeWait)
     (hfull : after.owed_len = Slice.len ((owedLaw laws).view after.owed))
     (hwr : Tcp.row_would_owe_reset mem after slot sg = ok wr)
     (how : Tcp.listen_syn_would_owe_reset mem after slot sg decoded.options.mss = ok ow)
     (hor : (wr || ow) = true) :
     Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) := by
   have view := (owedLaw laws).as_ref after.owed
+  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem after slot net
+    decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+    current hrow hnotTw
   refine TcpLayerTakeGeneral.of_run mem (.kept hs0_clk hdec hseg hign (.row hfind htick ?_))
   cases wr with
-  | true => exact .refused view hfull hwr
+  | true => exact .refused handoff view hfull hwr
   | false =>
     simp only [Bool.false_or] at hor
     subst hor
-    exact .refusedSyn view hfull hwr how
+    exact .refusedSyn handoff view hfull hwr how
 
 end TcpLayerTopHandshakeSynRecvDue

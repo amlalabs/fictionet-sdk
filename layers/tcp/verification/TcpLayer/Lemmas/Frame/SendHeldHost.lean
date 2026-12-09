@@ -88,8 +88,7 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
       DueInv mem laws { s with rows := rows₁ } cs l := by
   refine ⟨?_, ?_, ?_⟩
   · exact
-      (hrows.keep (fun i g hn => by
-          exact hn)
+      hrows.keep_same_history
       { count_ok := by
           obtain ⟨n, h1, h2⟩ := hrows.count_ok
           exact ⟨n, H.count.trans h1, h2⟩
@@ -113,7 +112,10 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
           exact hrows.unique_tcb i j r r' hne hs0 hs0'
         reopen_saved_sync := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha
-          exact hrows.reopen_saved_sync i r inc ha0 })
+          exact hrows.reopen_saved_sync i r inc ha0 }
+      (fun _ _ _ active => by
+        obtain ⟨old, before, _, rfl, _, _⟩ := H.active_back active
+        exact ⟨old, before, rfl, rfl⟩)
   · exact
       { rto_floor := fun i r₁ inc ha => by
           obtain ⟨r, ha0, t, rfl, -, -⟩ := H.active_back ha

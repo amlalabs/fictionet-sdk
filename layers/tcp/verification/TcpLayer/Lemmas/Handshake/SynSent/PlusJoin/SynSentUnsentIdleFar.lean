@@ -369,7 +369,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (harrEq : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
-      net decoded.fields.source_port decoded.fields.destination_port ce clock =
+      net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock =
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := clock } decoded.options.mss
@@ -651,7 +651,7 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
     unfold reducedThisWindow
     rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
         (fun _ hh => by cases hh) (fun _ hh => by cases hh) (fun _ _ hh => by cases hh)
-        (fun _ _ hh => by cases hh),
+        (fun _ _ hh => by cases hh) (fun _ _ hh => by cases hh),
       ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp',
       TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, hp, hoff,
       TcpLayerTopHandshakePreEstRxTrace.sentNew_snoc_rx,
@@ -703,7 +703,7 @@ theorem crossing_ecn_sync_unsent {Bf Rn : Type}
       (fun _ => Or.inr hst) (by rw [hiss])
     · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
           (fun _ hh => by cases hh) (fun _ hh => by cases hh) (fun _ _ hh => by cases hh)
-          (fun _ _ hh => by cases hh),
+          (fun _ _ hh => by cases hh) (fun _ _ hh => by cases hh),
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp']
     · rw [TcpLayerTopHandshakePreEstRxTrace.sentNew_snoc_rx,
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']

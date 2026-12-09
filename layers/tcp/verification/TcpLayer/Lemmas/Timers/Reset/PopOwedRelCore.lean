@@ -60,8 +60,8 @@ theorem rmi_same_host {Bf Rn : Type}
     listen_sync := fun hlis => by
       have ⟨h1, h2, h3⟩ := hm.listen_sync hlis
       exact ⟨h1, h2, by rw [hsame]; exact h3⟩
-    syn_recv_listen_carried := fun h1 h2 h3 => by
-      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2 h3
+    syn_recv_listen_carried := fun h1 h2 => by
+      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
       exact ⟨c1, c2, c3, c4, by rw [hsame]; exact c5, c6⟩ }
 
 theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8 32#usize}
@@ -127,9 +127,16 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       exact (hack nm hnm c hc i j r hij hri hna hge).imp id (fun h => (hdef_iff nm r).2 h)
     · intro nm hnm
       rw [hhost_eq] at hnm
+      rw [hhost_eq]
       have hmap : ∀ xs : List (Inc Msg),
-          IncLive (IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig ((l ++ [ev]) ++ ext) nm) xs →
-          IncLive (IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (l ++ ev' :: ext) nm) xs := by
+          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+            ((l ++ [ev]) ++ ext) nm c
+            (hostStaleOffer (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)
+            (hostHandedOff (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)) xs →
+          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+            (l ++ ev' :: ext) nm c
+            (hostStaleOffer (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)
+            (hostHandedOff (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)) xs := by
         intro xs
         induction xs with
         | nil => intro _; trivial

@@ -10,7 +10,7 @@ cold-path and congestion-control updates for an advancing ACK:
 
 1. Clears Limited Transmit credit (`conn.Conn.clear_limited_transmit`), clears
    `urgent_active` when `ack` reaches `urgent`, prunes `sacked` below `ack`
-   (`assemble.Runs.prune_below`), clears `reopen.saved` and `reopen.from_tw`
+   (`assemble.Runs.prune_below`), clears `reopen.from_tw`
    when `from_tw` was set, clears `retransmissions` and `r1_advised`, and takes
    an RTT sample (`arrive.Conn.sample_from_ack`) to produce `self2`.
 2. When `self2` was in `Fast` recovery, runs `arrive.Conn.ep_round_ack`.
@@ -56,11 +56,6 @@ reaches `urgent`. -/
 def advanceUnaColdUrgentActive (sc : conn.SendCold) (ack : U64) : Bool :=
   if sc.urgent_active && (ack >= sc.urgent) then false else sc.urgent_active
 
-/-- Updated `reopen` state after an advancing ACK: clears `saved` and `from_tw`
-when the connection reopened from `TIME-WAIT`. -/
-def advanceUnaColdReopen (reopen : conn.ReopenState) : conn.ReopenState :=
-  if reopen.from_tw then { reopen with saved := none, from_tw := false } else reopen
-
 /-- Row passed to `sample_from_ack` after clearing Limited Transmit, updating
 `urgent_active` and `reopen`, clearing `retransmissions` and `r1_advised`, and
 installing the pruned SACK runs. -/
@@ -76,7 +71,7 @@ def advanceUnaColdPreSample (self1 : conn.Conn B E) (ack : U64)
         send_cold :=
           { self1.incarnation.send_cold with
             urgent_active := advanceUnaColdUrgentActive self1.incarnation.send_cold ack } },
-    reopen := advanceUnaColdReopen self1.reopen,
+    reopen := { self1.reopen with from_tw := false },
     sacked := sacked }
 
 /-- Updated row on an ECE-blocked ACK exiting `Fast` recovery (`recover < ack`):
@@ -293,24 +288,6 @@ private theorem recoveryFastFlag_false_iff (r : congestion.Recovery) :
     recoveryFastFlag r = false ↔ r ≠ congestion.Recovery.Fast := by
   cases r <;> simp [recoveryFastFlag]
 
-private theorem reopen_if_eq (r : conn.ReopenState) :
-    (if r.from_tw then ok (none, false) else ok (r.saved, r.from_tw)) =
-      ok ((advanceUnaColdReopen r).saved, (advanceUnaColdReopen r).from_tw) := by
-  unfold advanceUnaColdReopen
-  cases r with
-  | mk saved from_tw prev_max =>
-    cases from_tw <;> rfl
-
-private theorem reopen_update_eq (r : conn.ReopenState) :
-    ({ r with
-      saved := (advanceUnaColdReopen r).saved,
-      from_tw := (advanceUnaColdReopen r).from_tw } : conn.ReopenState) =
-      advanceUnaColdReopen r := by
-  unfold advanceUnaColdReopen
-  cases r with
-  | mk saved from_tw prev_max =>
-    cases from_tw <;> rfl
-
 private theorem prev_loss_eta (self : conn.Conn B E) :
     ({ self with
       incarnation :=
@@ -393,8 +370,6 @@ private theorem advance_una_cold_body (self : conn.Conn B E) (una ack acked : U6
   rw [hurg, bind_ok]
   refine congrArg (fun k => Std.bind (assemble.Runs.prune_below eR eM self1.sacked ack) k)
     (funext fun sacked1 => ?_)
-  rw [reopen_if_eq self1.reopen, bind_ok]
-  simp only [uncurry_apply_pair, reopen_update_eq]
   refine congrArg
     (fun k => Std.bind (arrive.Conn.sample_from_ack iR iM eR eM
       (advanceUnaColdPreSample self1 ack sacked1) stamps ack) k)

@@ -70,6 +70,19 @@ theorem HostCalls.Uniq.entries_append {Message : Type} (a b : List (Ev Message))
   | nil => rfl
   | cons e rest ih => cases e <;> simp [entries, ih]
 
+theorem HostCalls.Uniq.entries_subset {before after : List (Ev Message)}
+    (included : before ⊆ after) : entries before ⊆ entries after := by
+  induction before with
+  | nil => exact fun _ member => nomatch member
+  | cons e rest ih =>
+    intro x hx
+    rw [show e :: rest = [e] ++ rest from rfl, entries_append] at hx
+    rcases List.mem_append.mp hx with here | later
+    · obtain ⟨pre, post, split⟩ := List.mem_iff_append.mp (included List.mem_cons_self)
+      rw [split, show e :: post = [e] ++ post from rfl, entries_append, entries_append]
+      exact List.mem_append_right _ (List.mem_append_left _ here)
+    · exact ih (fun _ h => included (List.mem_cons_of_mem e h)) later
+
 theorem HostCalls.Uniq.proj_append {Message : Type} (a b : List (Entry Message)) :
     proj (a ++ b) = proj a ++ proj b := by
   simp [proj, List.filterMap_append]
@@ -266,6 +279,10 @@ def Conn.log (c : Conn Message) : List (Ev Message) := c.carried ++ c.own
 /-- Its protocol log. -/
 def Conn.proto (c : Conn Message) : List Event := proj (entries c.log)
 
+theorem Conn.log_eq (c : Conn Message) : c.log = c.carried ++ c.own := rfl
+
+theorem Conn.proto_eq (c : Conn Message) : c.proto = proj (entries c.log) := rfl
+
 /-- The longest prefix of a connection log before this side sent or
 processed anything (`Phase.start`): the connection in LISTEN. -/
 def startPrefix (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
@@ -350,27 +367,31 @@ def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
     | .entry (.user _ c) => isListenerSetting c
     | _ => false
 
+theorem startPrefix_prefix (a : Agreed) (l : List (Ev Message)) : startPrefix a l <+: l :=
+  List.take_prefix _ _
+
+theorem listenCarried_eq (a : Agreed) (l : List (Ev Message)) :
+    listenCarried a l = startPrefix a l ++ settingsCarried (l.drop (startPrefix a l).length) := by
+  unfold listenCarried settingsCarried
+  dsimp only
+  apply congrArg (List.append _)
+  apply List.filter_congr
+  intro e _
+  cases e with
+  | entry en => cases en <;> rfl
+  | _ => rfl
+
+theorem HostCalls.Uniq.proj_listenCarried (a : Agreed) (l : List (Ev Message)) :
+    proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
+  rw [listenCarried_eq, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
+    settingsCarried_proj, List.append_nil]
+
 theorem listenCarried_read (defaults : Settings) (a : Agreed) (l : List (Ev Message)) :
     Settings.read defaults (entries (listenCarried a l)) = Settings.read defaults (entries l) := by
-  let pre := startPrefix a l
-  have hp : pre <+: l := by
-    unfold pre startPrefix
-    exact List.take_prefix _ _
-  have hsplit := List.take_append_drop pre.length l
-  rw [← List.prefix_iff_eq_take.mp hp] at hsplit
-  have hfilter : (l.drop pre.length).filter (fun
-      | .entry (.user _ c) => isListenerSetting c
-      | _ => false) = settingsCarried (l.drop pre.length) := by
-    unfold settingsCarried
-    apply List.filter_congr
-    intro e _
-    cases e with
-    | entry en => cases en <;> rfl
-    | _ => rfl
-  unfold listenCarried
-  change Settings.read defaults (entries (pre ++ _)) = _
-  rw [hfilter, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read,
-    ← Settings.read_append, ← HostCalls.Uniq.entries_append, hsplit]
+  have split := List.take_append_drop (startPrefix a l).length l
+  rw [← List.prefix_iff_eq_take.mp (startPrefix_prefix a l)] at split
+  rw [listenCarried_eq, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read,
+    ← Settings.read_append, ← HostCalls.Uniq.entries_append, split]
 
 /-- A fresh incarnation starts from the incoming SYN and keeps the settings
 requested on the connection before it. -/
@@ -428,21 +449,30 @@ theorem resumeCarried_read_latest (defaults : Settings) (old opened : List (Ev M
     rfl
   rw [resumeCarried_read, hread, HostCalls.Uniq.entries_append, Settings.read_append, reopenCarried_read]
 
-/-- Where the log after `c` starts, read off how `c` ended: its last
-protocol event (carrying `before`'s `isReopened` flag when resuming TIME-WAIT). -/
-def nextStart (c : Conn Message) (before : Option (Conn Message) := none) : Start :=
-  let resumedStart : Start :=
-    .resumed (match before with | some b => b.start.isReopened | none => false)
+/-- The next log follows the way the current incarnation ended. A failed
+handshake after a TIME-WAIT handoff returns to LISTEN. -/
+def nextStart (c : Conn Message) (_before : Option (Conn Message) := none) : Start :=
   match c.proto.getLast? with
   | some (.received x) =>
-    if x.d.action = .toListen then (if c.start = .reopened then resumedStart else .listen)
+    if x.d.action = .toListen then .listen
     else if x.d.action = .reopen then .reopened
     else .fresh
-  | some (.closed _ .toListenTimeout) =>
-    if c.start = .reopened then resumedStart else .listen
+  | some (.closed _ .toListenTimeout) => .listen
   | some (.closed _ (.hardIcmp passive)) =>
     if passive then .listen else .fresh
   | _ => .fresh
+
+/-- A listener timeout starts the next log in LISTEN. -/
+theorem nextStart_of_listen_timeout {c : Conn Message} {before : Option (Conn Message)}
+    {t : Nat} (last : c.proto.getLast? = some (.closed t .toListenTimeout)) :
+    nextStart c before = .listen := by
+  simp only [nextStart, last]
+
+/-- A TIME-WAIT donor leaves a fresh slot after handing the tuple to LISTEN. -/
+theorem nextStart_of_handoff {c : Conn Message} {before : Option (Conn Message)}
+    {t : Nat} (last : c.proto.getLast? = some (.closed t .handOff)) :
+    nextStart c before = .fresh := by
+  simp only [nextStart, last]
 
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
 starts where `c` ended, or afresh where `c` ended toward LISTEN (a host
@@ -455,8 +485,7 @@ def Follows (before : Option (Conn Message)) (c d : Conn Message) : Prop :=
   | .listen => d.carried = listenCarried c.agreed c.log
   | .reopened => ∃ x y m, c.log.getLast? = some (.entry (.received x m)) ∧
       y.d.action = .process ∧ d.carried = reopenCarried c.log y m
-  | .resumed r => ∃ b, before = some b ∧ d.carried = resumeCarried b.log c.own ∧
-      d.agreed = b.agreed ∧ r = b.start.isReopened
+  | .resumed _ => False
 
 /-- Each log after the first follows the one before. -/
 def Linked (before : Option (Conn Message)) : List (Conn Message) → Prop
@@ -527,6 +556,24 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   AckCountOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
 
+/-- TIME-WAIT has already consumed the peer's FIN. -/
+theorem timeWait_peer_fin_present {a : Agreed} {p : List Event}
+    (live : timeWait a p = true) : (peerFinSeq a p).isSome = true := by
+  unfold timeWait at live
+  exact (Bool.and_eq_true_iff.mp live).2
+
+/-- An active timestamp agreement was negotiated in the connection history. -/
+theorem tsOkNow_agreed {a : Agreed} {p : List Event}
+    (enabled : tsOkNow a p = true) : a.tsOk = true := by
+  unfold tsOkNow at enabled
+  simp only [Bool.and_eq_true] at enabled
+  exact enabled.1.1.2
+
+/-- Read the most recent peer timestamp from the connection's state. -/
+theorem lastTsVal_of_state {a : Agreed} {p : List Event} {state : TsConn}
+    (found : tsState a p = some state) : lastTsVal a p = some state.st.tsRecent := by
+  simp [lastTsVal, found]
+
 theorem ValidTraceUntimed.event_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {a : Agreed} {tr : List Event}
@@ -588,7 +635,9 @@ theorem validTrace_iff_untimed_and_ackDeadlines {Secret : Type}
 with `ValidTraceUntimed` in place of `ValidTrace`. -/
 def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
-    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
+    (staleOffer : Nat → List (Option Bool) := fun _ => [])
+    (handedOff : Bool := false) : Prop :=
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) ∧
@@ -605,14 +654,15 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   AbortCloseOk net a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
     RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
-  TimestampOfferOk a tr reopened ∧
-  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened ∧
+  TimestampOfferOkWith staleOffer a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened ∧
   OrphanCloseOk cfg a tr
 
 theorem EndpointTraceUntimed.valid_trace {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
   obtain ⟨_, _, _, _, valid, _⟩ := trace
   exact valid
@@ -620,14 +670,16 @@ theorem EndpointTraceUntimed.valid_trace {Secret : Type}
 theorem EndpointTraceUntimed.events_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
   fun _ member => trace.valid_trace.event_ok member
 
 theorem EndpointTraceUntimed.ece_timer {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     EceTimerOk cfg.rto a tr := by
   unfold EndpointTraceUntimed at trace
   iterate 17 (replace trace := trace.2)
@@ -636,7 +688,8 @@ theorem EndpointTraceUntimed.ece_timer {Secret : Type}
 theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     CongestionRecordsOk (cfgOf secret) cfg.rto net a tr := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, records, _⟩ := trace
   exact records
@@ -644,7 +697,8 @@ theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
 theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     UserCallsStateOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -652,7 +706,8 @@ theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
 theorem EndpointTraceUntimed.open_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     OpenOk net tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -660,7 +715,8 @@ theorem EndpointTraceUntimed.open_ok {Secret : Type}
 theorem EndpointTraceUntimed.icmp_path_mtu {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     IcmpPathMtuOk (cfgOf secret) a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1.2 | replace trace := trace.2)
@@ -668,7 +724,8 @@ theorem EndpointTraceUntimed.icmp_path_mtu {Secret : Type}
 theorem EndpointTraceUntimed.send_data {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     SendDataOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -676,7 +733,8 @@ theorem EndpointTraceUntimed.send_data {Secret : Type}
 theorem EndpointTraceUntimed.send_after_close {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     SendAfterCloseOk tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -684,7 +742,8 @@ theorem EndpointTraceUntimed.send_after_close {Secret : Type}
 theorem EndpointTraceUntimed.fin_after_close {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     FinAfterCloseOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -692,7 +751,8 @@ theorem EndpointTraceUntimed.fin_after_close {Secret : Type}
 theorem EndpointTraceUntimed.receive_data {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     ReceiveDataOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -700,7 +760,8 @@ theorem EndpointTraceUntimed.receive_data {Secret : Type}
 theorem EndpointTraceUntimed.refused {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     RefusedOk net a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -708,7 +769,8 @@ theorem EndpointTraceUntimed.refused {Secret : Type}
 theorem EndpointTraceUntimed.close_call {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     CloseCallOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -716,7 +778,8 @@ theorem EndpointTraceUntimed.close_call {Secret : Type}
 theorem EndpointTraceUntimed.loss_detected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     LossDetectedOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -724,7 +787,8 @@ theorem EndpointTraceUntimed.loss_detected {Secret : Type}
 theorem EndpointTraceUntimed.syn_requires_open {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
     SynRequiresOpenOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -770,14 +834,98 @@ theorem keepAliveAbortCause_append_right {a : Agreed}
       hr, ha, hs, hf, by rw [htake_k]; exact hseq⟩
     rw [inResponse_append tr sfx j k (by omega)]; exact hres_k
 
+theorem EndpointTraceUntimed.congr_staleOffer {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {s₁ s₂ : Nat → List (Option Bool)} {handedOff : Bool}
+    (hagree : ∀ i x m, tr[i]? = some (.received x m) →
+      isTwSynDrop a (proj (tr.take i)) x = true → s₁ i = s₂ i)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₁ handedOff) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₂ handedOff := by
+  rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, hts, h45⟩
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, (timestampOfferOkWith_congr hagree).mp hts, h45⟩
+
+theorem EndpointTraceUntimed.timestampOfferOk {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {s : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff) :
+    TimestampOfferOkWith s a tr reopened := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hts, _⟩ := trace
+  exact hts
+
+theorem EndpointTraceUntimed.replace_timestampOfferOk {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {s₁ s₂ : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₁ handedOff)
+    (hts : TimestampOfferOkWith s₂ a tr reopened) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₂ handedOff := by
+  rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, _, h45⟩
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, hts, h45⟩
+
+theorem EndpointTraceUntimed.isnClockDrivenOk {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {s : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff) :
+    IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hisn, _⟩ := trace
+  exact hisn
+
+theorem EndpointTraceUntimed.replace_isnClockDrivenOk {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {s : Nat → List (Option Bool)} {h₁ h₂ : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s h₁)
+    (hisn : IsnClockDrivenOkWith h₂ net (cfgOf secret) a tr reopened) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s h₂ := by
+  rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, hts, h45, _, orphan⟩
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, hts, h45, hisn, orphan⟩
+
+theorem EndpointTraceUntimed.iff_of_all_none {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {s : Nat → List (Option Bool)} {handedOff : Bool}
+    (hnone : ∀ i x m, tr[i]? = some (.received x m) →
+      isTwSynDrop a (proj (tr.take i)) x = true → ∀ o ∈ s i, o = none) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff ↔
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (handedOff := handedOff) := by
+  constructor <;> intro trace <;>
+    rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+      h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+      h38, h39, h40, h41, h42, h43, h44, hts, h45⟩
+  · exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+      h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+      h38, h39, h40, h41, h42, h43, h44, (timestampOfferOkWith_iff_of_all_none hnone).mp hts, h45⟩
+  · exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+      h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+      h38, h39, h40, h41, h42, h43, h44, (timestampOfferOkWith_iff_of_all_none hnone).mpr hts, h45⟩
+
 /-- Exact bridge lemma: `EndpointTrace` is `EndpointTraceUntimed` together with
 `AckDeadlinesOk` (MUST-40). -/
 theorem endpointTrace_iff_untimed_and_ackDeadlines {Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry Message)) (reopened : Bool := false) :
-    EndpointTrace cfgOf secret net tolPpm cfg a tr reopened ↔
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened ∧
+    (tr : List (Entry Message)) (reopened : Bool := false)
+    (staleOffer : Nat → List (Option Bool) := fun _ => [])
+    (handedOff : Bool := false) :
+    EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff ↔
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff ∧
         AckDeadlinesOk a (proj tr) := by
   unfold EndpointTrace EndpointTraceUntimed
   rw [validTrace_iff_untimed_and_ackDeadlines]

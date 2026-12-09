@@ -77,7 +77,9 @@ theorem receive_closing
     last.start.isReopened hent_du
   have htr_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
+        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
     intro net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
       hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_
@@ -152,7 +154,7 @@ theorem receive_closing
           · rfl
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .syn_recv_listen_carried
-      exact fun hsr hop hftw => by
+      exact fun hsr hop => by
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
           show phase last.agreed last.proto ≠ .start
@@ -163,7 +165,7 @@ theorem receive_closing
         rw [show last'.agreed = last.agreed from rfl, hlc, hto_snoc,
           awaitsAt_snoc_nonOpen (tcpNameId nm) (tcpNameId nm) (toHostLog l)
             ⟨none, none, .entry ent⟩ rfl]
-        exact hmatch0.syn_recv_listen_carried hsr hop hftw
+        exact hmatch0.syn_recv_listen_carried hsr hop
     case rx_urgent_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .rx_urgent_sync
       exact fun hft hne hnf => by
@@ -260,7 +262,7 @@ theorem receive_closing
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0 L := by
       intro L hL
       subst hL
-      exact old.of_snoc (row' := row0) (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl hnow_mono) (fun rr =>
+      exact old.of_snoc (row' := row0) (inc' := last') (fun rr =>
         TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0) (inc' := last') rr hent_du rfl rfl rfl rfl
           (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hnow_mono rfl (fun _ st => absurd st hnot_ss) rfl rfl rfl rfl rfl rfl
           hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl)

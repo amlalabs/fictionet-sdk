@@ -26,7 +26,8 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsDataUserEntry e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (huserState : match e with
@@ -78,7 +79,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         | .invalidRemote, .openActive _ b _ => b = true ∨ net.remoteInvalid = true
         | _, _ => False
       | _ => True) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isDataUserEntry_event?_none he)
   have hnr : e.isReaction = false := isDataUserEntry_isReaction_false he
   rcases htr with
@@ -176,26 +177,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e (isDataUserEntry_not_sent he) hR1
   -- 12. R2Ok
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout hsa r2 hr2
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_sent he z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj' hss y hocc hout hsa r2 hr2
-    · intro i t hi _ y hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_timer he t)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      have hi1 := hnp6 i t hi' y hy r2 hr2 hreach hpa
-      obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
-      rcases hk with hk | ⟨hph, hk⟩
-      · have hltk : k < tr.length := by
-          by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
-        exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-          Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)⟩
-      · have hltk : k < tr.length := by
-          by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hk; cases hk
-        exact ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp,
-          Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hph,
-                  by rw [getElem?_snoc_lt hltk]; exact hk⟩⟩
+  · exact hR2.snoc_nonSend (isDataUserEntry_not_sent he) hnp6
   -- 13. TimeoutCloseOk
   · intro i t c hc hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (isDataUserEntry_not_wire he _)
@@ -784,7 +766,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   · refine ⟨?_, hTsOffer.2.1.snoc_nonReceive (isDataUserEntry_not_received he),
       hTsOffer.2.2.1.snoc_nonSend (isDataUserEntry_not_sent he),
       hTsOffer.2.2.2.snoc (fun t => isDataUserEntry_not_wire he (.closed t .orphanExpired))⟩
-    exact timestampOfferOk_snoc (fun x m sent => (isDataUserEntry_not_sent he x m sent).elim)
+    exact timestampOfferOkWith_snoc (fun x m sent => (isDataUserEntry_not_sent he x m sent).elim)
       (fun x m received => (isDataUserEntry_not_received he x m received).elim) hTsOffer.1
 
 #print axioms endpointTraceUntimed_snoc_dataUser

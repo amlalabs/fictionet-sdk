@@ -949,7 +949,7 @@ theorem claude_m11_pos : ReportSoundOk ecfg agreed m11PosTr := by
   have hlti : i < 5 := (List.getElem?_eq_some_iff.1 hi).1
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with
     rfl | rfl | rfl | rfl | rfl <;> (dsimp only [m11PosTr] at hi; try cases hi)
-  exact ⟨3, 50, .timeWaitDone, by decide +kernel, rfl, Or.inr rfl⟩
+  exact ⟨3, 50, .timeWaitDone, by decide +kernel, rfl, Or.inr (Or.inl rfl)⟩
 
 /-- **Negative:** Spurious `.aborted` after a normal close, spurious `.urgent 4`
 with no urgent segment, and spurious `.excessiveRetransmission` before R1 is

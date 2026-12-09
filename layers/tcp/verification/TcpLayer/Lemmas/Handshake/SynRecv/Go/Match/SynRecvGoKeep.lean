@@ -480,7 +480,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     unfold TcpProtoSpec.owedStep demandedReply
     rcases hacc with h0 | h0
     · left; simp [hact, hph, h0]
-    · right; simp [hact, hph, h0]
+    · right; simp [hact, hph, h0, queueDemand]
   obtain ⟨g_settings, g_abort, g_closecall, g_mss, -, -, -⟩ :=
     go_log (row' := c') (es := Entry.received x m :: es) hm
       (fun e he => by

@@ -241,8 +241,9 @@ theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
 theorem unsent_sent_endpoint {Message Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (inc : Inc Message) (tx : Tx) (more : SendMore)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (endpoint : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened)
     (entryTime : ∀ entry ∈ entries inc.log, entry.time ≤ tx.t)
@@ -261,7 +262,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
               !syn.tsValues.isEmpty))
     (opened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true) :
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.sent tx more]) inc.start.isReopened ∧
+      (entries inc.log ++ [.sent tx more]) inc.start.isReopened staleOffer handedOff ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.sent tx more]) inc.start.isReopened := by
   exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent

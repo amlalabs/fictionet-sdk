@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 
@@ -67,29 +69,28 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
   send_lim : c.send.max.val < seq.LIMIT.val
   recv_cycle : seq.CYCLE.val ≤ c.recv.irs.val
   recv_irs_nxt : c.recv.irs.val ≤ c.recv.next.val
+  irs_near : c.recv.next.val - c.recv.irs.val ≤ 2147483648
   recv_nxt_lim : c.recv.next.val < seq.LIMIT.val
   recv_win : c.recv.edge.val - c.recv.next.val ≤ 1073741824
   /-- `RowsInv.cold_mask_sound`. -/
   cold : ColdMaskSound c
   /-- `RowsInv.slot_wf`. -/
   challenge_le : c.challenge.count.val ≤ c.settings.challenge_limit.val
-  /-- A row reopened from TIME-WAIT keeps the saved incarnation. -/
-  reopen_saved : c.reopen.from_tw = true → c.reopen.saved.isSome = true
   /-- `RowMatchesInc.phase_eq`. -/
   phase : phase a p = .synReceived
   /-- `RowMatchesInc.state_sync`. -/
   time_wait : timeWait a p = false
   /-- `RowMatchesInc.syn_recv_passive`. -/
-  passive : passiveOpen p = true ↔ (c.opened = .Passive ∨ c.reopen.from_tw = true)
-  /-- `relistens_of_row`: the log goes back (`relistens`) exactly when the row
-  does: reopened from TIME-WAIT, or `returns_to_listen` (opened passively, no
-  FIN queued or sent). -/
-  relistens_row : TcpProtoSpec.relistens a p =
-    (c.reopen.from_tw || TcpLayerReturnsToListen.returnsToListen c)
+  passive : passiveOpen p = true ↔ c.opened = .Passive
+  /-- The native passive return predicate reads the same history as `relistens`. -/
+  relistens_row : TcpProtoSpec.relistens a p = TcpLayerReturnsToListen.returnsToListen c
   /-- `RowMatchesInc.agreed_sync`. -/
   paws : a.pawsEnabled = true
   /-- `RowMatchesInc.unsent_syn_no_syns`. -/
   syns : ourSyns p = []
+  peer_irs : ∃ peer, peerSyn p = some peer ∧ peer.seg.header.seq = UInt32.ofNat c.recv.irs.val
+  retry_listener : TcpLayerReturnsToListen.returnsToListen c = true ↔
+    relistens a p = true ∧ reopenedLog p = false
   /-- The log's endpoint trace. -/
   lr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs
   /-- `RowMatchesInc.rcv_sync`. -/
@@ -175,10 +176,13 @@ theorem unsentEnv_of_slot
   have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   have huna : row.send.una = row.send.iss := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
-  have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h; cases h
   have back := relistens_of_row hm hsr
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
       (List.mem_of_getLast? hlast))
+  obtain ⟨syns, _, unset⟩ := hm.unsent_syn_no_syns hft (by rw [hmax])
+  obtain ⟨peer, recorded⟩ := Option.isSome_iff_exists.mp
+    (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr inc.agreed inc.proto hph)
+  obtain ⟨_, _, irs⟩ := unset peer recorded rfl
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
@@ -187,21 +191,19 @@ theorem unsentEnv_of_slot
       send_lim := hmax_lim
       recv_cycle := hirs_lo
       recv_irs_nxt := hirs_nxt
+      irs_near := TcpLayerTopHandshakeSynRecv.recv_cursor_near_irs hph (hm.recv_buf_bytes hft hnss).2.1
       recv_nxt_lim := hnxt_edge.trans_lt (Nat.lt_of_lt_of_le hedge_lim (Nat.sub_le _ _))
       recv_win := hW_le
       cold := hRows.cold_mask_sound i row hslot
       challenge_le := hchal
-      reopen_saved := fun hftw => by
-        obtain ⟨_, _, sv, _, _, saved, _, _⟩ :=
-          hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw
-        rw [show row.reopen.saved = some sv from saved]
-        rfl
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr
       relistens_row := back
       paws := hpaws
-      syns := (hm.unsent_syn_no_syns hft (by rw [hmax])).1
+      syns := syns
+      peer_irs := ⟨peer, recorded, irs⟩
+      retry_listener := retry_listener_of_row (row := row) back (hm.syn_recv_reopen_log hsr)
       lr_le := fun tc htc =>
         (TcpLayerTopDataProcRecvOk.tsState_lastRecord_le_lastSegment _ _ hvu.2.2.2.2.2.2.1 tc htc).1
       rcv := hrs

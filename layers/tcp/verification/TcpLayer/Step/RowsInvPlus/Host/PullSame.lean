@@ -153,7 +153,7 @@ theorem pull_of_same_hostLog
         rcases hslotBack j r' hsl with ⟨hji, hr'⟩ | ⟨hji, hsl0⟩
         · subst hji; subst hr'
           exact Or.inl ⟨rfl, rfl, hslotI, hst, hlast, hrmi_rep_back _ _ hm⟩
-        · exact Or.inr ⟨hji, hsl0, hst, hlast, rmi_same_host_eq hsame.symm hm⟩
+        · exact Or.inr ⟨hji, hsl0, hst, hlast, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm hm⟩
       have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ es) :=
         fun _ _ hx => List.mem_append_left _ hx
       have hRec' : RecordsInv laws s1' cs := by
@@ -167,7 +167,7 @@ theorem pull_of_same_hostLog
         hRel''.no_wire_close, hRel''.no_rtt_cleared, hRel''.open_first⟩
       · rw [hsame]; exact hR
       · refine
-          (hRows.keep (fun j g hnm => by
+          (hRows.keep_of_host_append (suffix := []) (fun j hnm => by
               rw [hsame] at hnm
               exact hnm)
           { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcountEq.trans hn, hle⟩
@@ -197,7 +197,7 @@ theorem pull_of_same_hostLog
                   have hsl' := hslotFwd j r0 hs0; simp only [↓reduceIte] at hsl'
                   exact hno ⟨j, { r0 with reports := rs }, hsl', hst, hid, hrmi_rep _ _ hm⟩
                 · have hsl' := hslotFwd j r1 hs0; simp only [hji, ↓reduceIte] at hsl'
-                  exact hno ⟨j, r1, hsl', hst, hid, rmi_same_host_eq hsame hm⟩)
+                  exact hno ⟨j, r1, hsl', hst, hid, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm⟩)
               exact ⟨he1, he2, fun hrec' =>
                 let ⟨ha, hf⟩ := he3 (hrecBack hrec')
                 ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩⟩
@@ -211,7 +211,12 @@ theorem pull_of_same_hostLog
             reopen_saved_sync := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · exact hRows.reopen_saved_sync j r0 inc ha0
-              · exact hRows.reopen_saved_sync j r' inc ha0 })
+              · exact hRows.reopen_saved_sync j r' inc ha0 }
+          (fun j r' inc ha => by
+            rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
+            · exact ⟨r0, ha0, rfl, rfl⟩
+            · exact ⟨r', ha0, rfl, rfl⟩)
+          (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
       · exact
           { rto_floor := fun j r' inc ha => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩

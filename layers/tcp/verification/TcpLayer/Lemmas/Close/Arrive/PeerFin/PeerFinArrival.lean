@@ -538,7 +538,8 @@ theorem peerFin_arrival_quiet
         advice_owed := row.retrans.negative_advice_owed || s1.advice_owed })
       (now := now1) (b := b)
       rel1b hR hRows hNb hDue hslot1b h4t0 (open_data_state_ne openRow).2.1
-      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)
+      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm
+      (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.phase) (hnc xN rfl)
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
       hnow0 hb ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xN, arv, dgArrival, TcpLayerTopDataGeneralRx.openRxWithThrottle,

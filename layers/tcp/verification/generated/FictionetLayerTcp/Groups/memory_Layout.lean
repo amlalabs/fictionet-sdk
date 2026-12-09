@@ -5,8 +5,8 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
-public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.assemble_Runs_capacity
+public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

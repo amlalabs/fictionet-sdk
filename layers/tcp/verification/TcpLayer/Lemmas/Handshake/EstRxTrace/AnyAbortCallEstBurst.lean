@@ -547,7 +547,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, r1Report_of_take_eq (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_,
+        fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
         rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss hout hsa hr2 ⊢
@@ -556,7 +557,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [getElem?_append_lt hilt] at hi
         rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
         rcases hk with hk | ⟨hph, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], Or.inl (by rwa [getElem?_append_lt hklt])⟩
@@ -564,6 +565,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)],
             Or.inr ⟨by rwa [take_append_le tr suf (by omega)],
               by rwa [getElem?_append_lt hklt]⟩⟩
+      · exact htriv_suf hR2.2.2 (fun _ => trivial) (fun _ _ _ => trivial)
+          (fun _ => trivial) (fun _ _ _ => trivial)
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.2.2.2 ti c)
@@ -1186,7 +1189,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       rw [estBurst_eq_cons, show tr ++ Entry.received x m :: estTail M x.t rtt cg urg =
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
       exact property_append_of_snoc (P := fun q => TimestampOfferOk a q reopened ∧
-          ChallengeThrottleOk (cfgOf secret) cfg a q ∧ IsnClockDrivenOk net (cfgOf secret) a q reopened ∧
+          ChallengeThrottleOk (cfgOf secret) cfg a q ∧
+          IsnClockDrivenOkWith false net (cfgOf secret) a q reopened ∧
           OrphanCloseOk cfg a q)
         ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member

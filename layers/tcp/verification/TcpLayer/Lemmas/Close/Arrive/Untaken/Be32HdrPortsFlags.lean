@@ -183,6 +183,12 @@ def NetMatches (rn net : fictionet_proto_tcp.segment.Network) : Prop :=
   | .V6 l r, .V6 peer us => l = us ∧ r = peer
   | _, _ => False
 
+/-- The receive network and the row's endpoint order describe opposite directions. -/
+theorem NetMatches.symm {left right : fictionet_proto_tcp.segment.Network}
+    (matched : NetMatches left right) : NetMatches right left := by
+  cases left <;> cases right <;> simp only [NetMatches] at matched ⊢ <;>
+    exact ⟨matched.2.symm, matched.1.symm⟩
+
 private def matchFourTuple (ends : conn.Ends) (net : fictionet_proto_tcp.segment.Network)
     (sp dp : U16) : Result Match :=
   if (ends.local_port != dp) || (ends.remote_port != sp) then ok Match.No

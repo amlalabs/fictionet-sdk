@@ -1,5 +1,4 @@
 import FictionetLayerTcp
-import TcpLayer.Effect.Arrive.ReopenedOfferingTimestamps
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -13,8 +12,9 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Inv.TopInv.RowsInv
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
@@ -28,8 +28,8 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec
+open TcpLayerTopInv
+open TcpLayerTopCloseSpec
 open TcpLayerTopCloseArriveUntaken
 
 set_option autoImplicit false
@@ -412,12 +412,13 @@ private theorem written_eq_of_no_send {M : Type} (tr : List (Entry M)) (k : Nat)
 theorem written_le_sentNew_of_endpoint {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
     {fs : UInt32} (hof : ourFinSeq (proj tr) = some fs) :
     written tr ≤ sentNew a tr := by
-  have hShape := het.1
   have hSendAfter := het.send_after_close
   have hFinAfter := het.fin_after_close
+  obtain ⟨shape, _⟩ := het
   unfold ourFinSeq at hof
   obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
   have hmem_tx := List.mem_of_find?_eq_some hfind
@@ -464,7 +465,7 @@ theorem written_le_sentNew_of_endpoint {Secret M : Type}
       omega
     | wire w =>
       simp [Entry.event?] at hpr_en; subst hpr_en
-      exact False.elim (hShape _ hen)
+      exact False.elim (shape _ hen)
     | user _ uc => cases uc <;> simp [Entry.event?] at hpr_en
     | _ => simp [Entry.event?] at hpr_en
   | _ => simp [Event.tx?] at heq
@@ -582,9 +583,9 @@ variable (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsM
 
 /-! ## `output.Conn.tick`, `alive.Conn.heard`, and `Tcp.tick_row_for_take` on live `TimeWait` -/
 
-/-- Preservation predicate across `tick` and `heard` on a live `TimeWait` row:
-every field read by `can_reopen_time_wait`, `reopen_from_time_wait`, or
-non-reopen `TIME-WAIT` processing (except `now`, `owes`, `ack_owed`, `changed`,
+/-- Preservation across `tick` and `heard` on a live `TimeWait` row:
+the fields read by TIME-WAIT handoff eligibility and by arrival on
+the matched TIME-WAIT row (except `now`, `owes`, `ack_owed`, `changed`,
 `cold_mask`, `timers`, `ecn.timer_hold`, `keep_alive_*`, `probes_unanswered`,
 `last_heard`, `user_timeout_at`) stays identical. -/
 structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
@@ -655,51 +656,21 @@ theorem TwPreserved.with_clock {B E : Type} {row : conn.Conn B E}
     TwPreserved row { row with now := now, owes := owes } now := by
   constructor <;> first | exact state | exact Iff.rfl | rfl | exact id
 
-theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
-    (seg : arrive.Seg) (can : canReopenTw row seg = true) :
-    row.ack_owed = false ∧ row.timers.ack = seq.FAR := by
-  have scope := (Bool.and_eq_true_iff.mp can).1
-  simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
-    Bool.not_eq_true', decide_eq_true_eq] at scope
-  exact scope.1.1.1.1.1.1.2
-
 theorem TwPreserved.reopen_scope_eq {r0 r1 : conn.Conn B E} {now1 : U64}
     (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg) :
-    reopenTwScope r1 seg = reopenTwScope r0 seg := by
+    TcpLayerTier1.timeWaitSynScope r1 seg = TcpLayerTier1.timeWaitSynScope r0 seg := by
   have quiet :
       (!r1.incarnation.ack_owed && decide (r1.incarnation.timers.ack = seq.FAR)) =
         (!r0.incarnation.ack_owed && decide (r0.incarnation.timers.ack = seq.FAR)) := by
     apply Bool.eq_iff_iff.mpr
     simpa only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] using pres.ack_inactive
-  have state : r1.incarnation.state = r0.incarnation.state := pres.state.trans tw.symm
-  have send : r1.incarnation.send = r0.incarnation.send := pres.send
-  unfold reopenTwScope TcpLayerTier1.timeWaitSynScope
-  rw [state, pres.orphaned, quiet, pres.recv_buffer, pres.send_buffer, pres.early, pres.sacked, send]
+  exact TcpLayerTier1.timeWaitSynScope_congr seg (pres.state.trans tw.symm)
+    pres.orphaned quiet pres.recv_buffer pres.send_buffer pres.early pres.sacked pres.send
 
 theorem TwPreserved.reopen_freshness_eq {r0 r1 : conn.Conn B E} {now1 : U64}
-    (pres : TwPreserved r0 r1 now1) (seg : arrive.Seg) :
-    TcpLayerTier1.timeWaitSynFresh r1 seg = TcpLayerTier1.timeWaitSynFresh r0 seg := by
-  have recv : r1.incarnation.recv = r0.incarnation.recv := pres.recv
-  have agreed : r1.incarnation.agreed = r0.incarnation.agreed := pres.agreed
-  have recent : r1.incarnation.ts_recent = r0.incarnation.ts_recent := pres.ts_recent
-  unfold TcpLayerTier1.timeWaitSynFresh TcpLayerTier1.rowTsForNew
-  rw [pres.settings, recv, agreed, recent]
-
-theorem TwPreserved.reopen_eq {r0 r1 : conn.Conn B E} {now1 : U64}
-    (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg) :
-    canReopenTw r1 seg = canReopenTw r0 seg := by
-  unfold canReopenTw
-  rw [pres.reopen_scope_eq tw seg, pres.reopen_freshness_eq seg]
-
-theorem TwPreserved.can_reopen {r0 r1 : conn.Conn B E} {now1 : U64}
-    (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg)
-    (can : canReopenTw r0 seg = true) : canReopenTw r1 seg = true :=
-  (pres.reopen_eq tw seg).trans can
-
-theorem TwPreserved.cannot_reopen {r0 r1 : conn.Conn B E} {now1 : U64}
-    (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg)
-    (cannot : canReopenTw r0 seg = false) : canReopenTw r1 seg = false :=
-  (pres.reopen_eq tw seg).trans cannot
+    (pres : TwPreserved r0 r1 now1) (seg : arrive.Seg) (offers : Bool) :
+    TcpLayerTier1.timeWaitSynFresh r1 seg offers = TcpLayerTier1.timeWaitSynFresh r0 seg offers :=
+  TcpLayerTier1.timeWaitSynFresh_congr seg offers pres.recv pres.agreed pres.ts_recent
 
 theorem tickAck_inactive (owed : Bool) (timer now : U64) :
     let due := decide (timer.val < seq.FAR.val ∧ timer.val ≤ now.val)
@@ -724,29 +695,67 @@ theorem timeWaitFarGuard_false {B E : Type} {row : conn.Conn B E} {now : U64}
 theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
-    (ends : conn.Ends) (ce : Bool) (now : U64)
+    (ce twOffers : Bool) (now : U64)
     (time : row.now = now) (state : live.incarnation.state = .TimeWait)
     (notDue : isTimeWaitDue live now = false)
-    (findEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (tick : (if decide (row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now.val)
       then output.Conn.tick iR iM eR eM { row with now := now } now
       else ok { row with now := now }) = ok live) :
     arrive_row_with iR iM eR eM row key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now =
-    (do let (reply, row2) ← arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ends ce now
-        let row3 ← TcpLayerReopenedOffering.reopenStamp key row2
-        ok (reply, row3)) := by
+      decoded.fields.source_port decoded.fields.destination_port ce twOffers now =
+      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers := by
   simp only [TcpEffect.arrive_row_with_eq]
   have clock : (if now > row.now then ok now else ok row.now) = ok now := by
     rw [time]; simp
   rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
-  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte, findEnds, bind_ok]
-  congr 1
-  funext p
-  obtain ⟨reply, row2⟩ := p
-  simp only [bind_ok, TcpLayerReopenedOffering.reopened_offering_timestamps_eq,
-    TcpLayerReopenedOffering.reopenStamp]
-  cases offering : TcpLayerReopenedOffering.reopenedOffering row2 <;> simp [offering]
+  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte]
 
 end liveTw
+/-- An eligible donor has no protocol reply left in its queue. -/
+theorem timeWaitScope_no_owed {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (tw : row.state = .TimeWait)
+    (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true)
+    (sent : row.send.iss.val < row.send.next.val) :
+    owedReplies inc.agreed inc.proto = [] := by
+  have four : HasFourTuple row.state := by rw [tw]; trivial
+  have quiet := (TcpLayerTier1.timeWaitSynScope_ack_inactive eligible).1
+  cases read : owedReplies inc.agreed inc.proto with
+  | nil => rfl
+  | cons head tail =>
+    have member : head ∈ owedReplies inc.agreed inc.proto := by rw [read]; exact List.mem_cons_self ..
+    rcases matched.owed_sync four head member with ⟨_, _, owed, _⟩ | ⟨_, owed, -⟩ | ⟨_, equal⟩
+    · rw [quiet] at owed; cases owed
+    · rw [quiet] at owed; cases owed
+    · rw [equal] at sent; omega
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The inactive ACK timer of an eligible donor means every required ACK
+was already sent. -/
+theorem timeWaitScope_ack_history
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (dueInv : DueInv mem laws s cs l) (active : ActiveRowInc mem laws s cs l i row inc)
+    (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true) :
+    ∀ idx rx, inc.proto[idx]? = some (.received rx) →
+    needsAck inc.agreed (inc.proto.take idx) rx = true →
+    ∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
+      acksRx inc.agreed (inc.proto.take idx) rx tx = true := by
+  intro idx rx read needs
+  by_contra missing
+  have noAck : ∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+      acksRx inc.agreed (inc.proto.take idx) rx tx = false := by
+    intro k tx after sent
+    cases accepted : acksRx inc.agreed (inc.proto.take idx) rx tx
+    · rfl
+    · exact False.elim (missing ⟨k, tx, after, sent, accepted⟩)
+  obtain ⟨quiet, unarmed⟩ := TcpLayerTier1.timeWaitSynScope_ack_inactive eligible
+  obtain ⟨_, _, _, due⟩ := dueInv.ack_deadline_armed i row inc idx rx active read needs noAck
+  simp [quiet, unarmed] at due
+
 end TcpLayerTopCloseArriveCommon

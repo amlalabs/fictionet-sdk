@@ -33,4 +33,20 @@ theorem conn.Sending.data_end_eq
 
 end fictionet_layer_tcp
 
+namespace TcpLayerTier1
+open fictionet_layer_tcp
+
+/-- The end of transmitted data excludes a sent FIN's sequence number. -/
+def eceDataEnd (send : conn.Sending) : U64 :=
+  match send.fin with
+  | .Sent _ => core.num.U64.saturating_sub send.max 1#u64
+  | _ => send.max
+
+theorem eceDataEnd_read (send : conn.Sending) :
+    conn.Sending.data_end send = ok (eceDataEnd send) := by
+  rewrite [conn.Sending.data_end_eq]; unfold eceDataEnd
+  cases send.fin <;> simp [bind_ok]
+
+end TcpLayerTier1
+
 end

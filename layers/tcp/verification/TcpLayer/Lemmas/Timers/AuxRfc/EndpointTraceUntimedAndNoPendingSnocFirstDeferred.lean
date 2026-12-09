@@ -22,15 +22,16 @@ namespace TcpLayerTopTimersAuxRfc
 obligations. The marker only introduces the retry clock for the next expiry. -/
 theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (position : UInt32) (syn : Bool)
-    (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (done : NoPendingEndpointObligations cfg a tr reopened)
     (times : ∀ entry ∈ tr, entry.time ≤ t)
     (noFlight : earliestOutstanding a (proj tr) = none)
     (noDeferred : deferredRtoOrigin a tr = none) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.lowerDeferred t position syn]) reopened ∧
+      (tr ++ [.lowerDeferred t position syn]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a (tr ++ [.lowerDeferred t position syn]) reopened := by
   have kept : ValidTraceUntimed cfgOf secret net tolPpm a
       (proj (tr ++ [.lowerDeferred t position syn])) := by

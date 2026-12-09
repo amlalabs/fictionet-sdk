@@ -19,6 +19,22 @@ open fictionet_layer_tcp
 
 set_option autoImplicit false
 
+namespace TcpLayerRetransAllowed
+
+instance : DecidableEq conn.FirstSynAck := fun a b => by
+  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
+
+theorem first_syn_ack_owed_eq {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    arrive.Conn.first_syn_ack_owed bR bM eR eM row =
+      ok (decide (row.incarnation.send_cold.first_syn_ack = conn.FirstSynAck.Owed)) := by
+  unfold arrive.Conn.first_syn_ack_owed
+  cases row.incarnation.send_cold.first_syn_ack <;> rfl
+
+end TcpLayerRetransAllowed
+
 namespace TcpEffect
 
 variable {B E : Type}

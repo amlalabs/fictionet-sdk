@@ -41,7 +41,7 @@ open TcpLayerTopFrame (Part Fld Obs rowMatchesInc_row_step Inc.appendOwn appendO
 open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot_after slot_before
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
-open TcpLayerTopRowsInvPlus (ReopenKept RowRecords RecordsInv TcpTopInvPlus recordsInv_after)
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv TcpTopInvPlus recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)

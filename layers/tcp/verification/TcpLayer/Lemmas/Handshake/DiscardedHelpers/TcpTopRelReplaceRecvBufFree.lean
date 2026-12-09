@@ -277,8 +277,7 @@ theorem tcpTopRel_replace_recv_buf_free
               · exact ⟨j, r, hsb, hid, hmem⟩ }
       witness := ⟨cs, hreads, ?_, ?_, ?_⟩ }
   · exact
-      (hrows.keep (gen := hs'_gen) (fun j g hmem => by
-          exact hmem)
+      (hrows.keep_same_history (gen := hs'_gen)
       { count_ok := by rw [hcnt_ab]; exact hrows.count_ok
         rows := fun j r hs => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
@@ -330,8 +329,13 @@ theorem tcpTopRel_replace_recv_buf_free
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r
             have h := hrows.reopen_saved_sync at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
-            dsimp only [row2]; rw [hbuf_len]; exact h
-          · exact hrows.reopen_saved_sync j r inc ⟨hsb, hne, hlast, hrm⟩ })
+            exact h
+          · exact hrows.reopen_saved_sync j r inc ⟨hsb, hne, hlast, hrm⟩ }
+      (fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+        rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
+        · subst j; subst r
+          exact ⟨row, ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩, rfl, rfl⟩
+        · exact ⟨r, ⟨hsb, hne, hlast, hrm⟩, rfl, rfl⟩))
   · exact
       { rto_floor := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩

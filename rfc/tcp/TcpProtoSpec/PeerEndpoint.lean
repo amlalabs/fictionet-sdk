@@ -197,7 +197,7 @@ theorem peerWit_r1 : R1Ok ecfg peerAgreed peerWit := by
     exact absurd ⟨y, hox, hoz⟩ (no_occupied _ (fun y => occupies _ y = true) (by decide +kernel))
 
 theorem peerWit_r2 : R2Ok ecfg peerAgreed peerWit := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro j z n hz _ y _ hout
     peer_at j hz
     all_goals obtain ⟨rfl, rfl⟩ := hz
@@ -208,6 +208,16 @@ theorem peerWit_r2 : R2Ok ecfg peerAgreed peerWit := by
     all_goals cases hout
   · intro i t h
     peer_at i h
+  · have noRetry : ∀ pe ∈ prefixes peerWit, match pe.2 with
+        | .sent tx _ => retryAckForm peerAgreed (proj pe.1) tx.seg (owedReplies peerAgreed (proj pe.1)) = false
+        | _ => True := by peer_rule
+    intro pe member
+    have silent := noRetry pe member
+    cases entry : pe.2 with
+    | sent tx more =>
+      rw [entry] at silent
+      simp [RetryAckThresholdOk, silent]
+    | _ => trivial
 
 theorem peerWit_timeoutClose : TimeoutCloseOk ecfg peerAgreed peerWit := by
   intro i t c hc h
@@ -453,7 +463,7 @@ theorem peerWit_valid :
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
    peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound,
    peerWit_timestampOffer,
-   peerWit_challengeThrottle, peerWit_isnClockDriven, fun i _ close => by peer_at i close⟩
+   peerWit_challengeThrottle, (fun _ => peerWit_isnClockDriven), fun i _ close => by peer_at i close⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,

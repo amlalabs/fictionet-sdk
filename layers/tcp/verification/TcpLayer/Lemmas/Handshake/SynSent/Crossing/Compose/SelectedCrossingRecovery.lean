@@ -967,7 +967,7 @@ theorem selected_crossing_row_reads {B E : Type}
       show row.incarnation.send.iss.val < row.incarnation.send.max.val
       have h3 : after.incarnation.send.iss.val < after.incarnation.send.max.val := hlt
       omega
-    rw [fsa, ite_eq_left hlt']
+    simp [fsa, hlt', noSynAck]
   case fin_past_iss =>
     exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
   case mss_pos =>

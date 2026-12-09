@@ -329,16 +329,17 @@ theorem tw_reduce_ce {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (ce twOffers : Bool)
     (hno : reopenTwScope c seg = false)
     (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
     (hns : c.state ≠ conn.State.SynReceived) :
     ∃ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8) (ce' : Bool),
-      arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+      arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce twOffers =
         arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sk skl ce' ∧
       (ce = true → c.agreed.ecn = conn.Ecn.On → ce' = true) ∧ (ce' = true → ce = true) := by
   have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec iR iM eR eM
-    c decoded seg bytes ends ce now hno hp3 hns
+    c decoded seg bytes ce twOffers
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false twOffers hno) hp3 hns
   dsimp only at hred
   refine ⟨_, _, _, hred, fun hce hecn => ?_, fun hce' => ?_⟩
   · simp [hce, hecn]

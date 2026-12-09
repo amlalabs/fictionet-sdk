@@ -54,8 +54,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # Kits for the row records of a changed row
 
-Producers of `RowRecords` and `LastRecords` for a row a step rewrites: the
-saved TIME-WAIT estimator at the reopen, a step that keeps every field the
+Producers of `RowRecords` and `LastRecords` for a row a step rewrites: a
+step that keeps every field the
 records read and grows the log by quiet entries (`rowRecords_of_append`), a
 SEND or RECEIVE call (`rowRecords_of_snoc_dataUser`), and a step that moves
 only the rows' clocks (`recordsInv_of_closeStep`).
@@ -74,27 +74,6 @@ namespace TcpLayerTopRowsInvPlusSteps
 
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-
-/-! ## The saved estimator at the reopen
-
-A TIME-WAIT row that a new SYN reopens (RFC 9293 section 3.6.1, RFC 6191) saves
-its incarnation; its record gains the new log after the TIME-WAIT log
-`prev`. The saved estimator is the TIME-WAIT row's, and `prev` without its
-last entry reads as the TIME-WAIT row's last log, so its `RtoEst` is the
-saved clause. -/
-
-/-- **The saved estimator and pre-reopen `TIME-WAIT` records at the reopen.** -/
-theorem savedEst_of_reopen {row tw : conn.Conn Bf Rn} {L : List (Inc Msg)} {twInc : Inc Msg}
-    (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
-    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
-    (hprev : ∀ pre prev inc, L = pre ++ [prev, inc] →
-      prev.agreed = twInc.agreed ∧ entries prev.log.dropLast = entries twInc.log)
-    (htwRec : ∀ pre prev inc, L = pre ++ [prev, inc] → ∀ sv, row.reopen.saved = some sv →
-      SavedTwRecords sv prev row.now.val) :
-    SavedEst row L := by
-  intro _ _ sv pre prev inc hs hL
-  obtain ⟨ha, he⟩ := hprev pre prev inc hL
-  exact ⟨by rw [hsv sv hs, ha, he]; exact hrto four, htwRec pre prev inc hL sv hs⟩
 
 /-- The TIME-WAIT log with one more event, without it, is the TIME-WAIT log. -/
 theorem extendLast_log_dropLast (c : Inc Msg) (e : Ev Msg) :
@@ -176,23 +155,6 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
         (old.1.fast_gate four).2.1 (by rw [htw]; exact conn.State.noConfusion),
         (old.1.fast_gate four).2.2.1⟩ }
 
-/-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
-TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
-theorem savedEst_of_reopen_extendLast {row tw : conn.Conn Bf Rn} {pre : List (Inc Msg)}
-    {twInc inc' : Inc Msg} {e : Ev Msg}
-    (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
-    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
-    (htwRec : ∀ sv, row.reopen.saved = some sv →
-      SavedTwRecords sv (TcpLayerTopRecoverable.extendLast twInc e) row.now.val) :
-    SavedEst row (pre ++ [TcpLayerTopRecoverable.extendLast twInc e, inc']) := by
-  refine savedEst_of_reopen hrto four hsv (fun pre0 prev inc0 hL => ?_) (fun pre0 prev inc0 hL sv hs => ?_)
-  · obtain ⟨-, h2⟩ := List.append_inj' hL rfl
-    obtain rfl := (List.cons.inj h2).1
-    exact ⟨rfl, by rw [extendLast_log_dropLast]⟩
-  · obtain ⟨-, h2⟩ := List.append_inj' hL rfl
-    obtain rfl := (List.cons.inj h2).1
-    exact htwRec sv hs
-
 /-! ## The row records over a step that keeps the fields they read
 
 A kit for `hnew`: a row that keeps its state and every field the four records
@@ -234,35 +196,28 @@ theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopR
 
 /-- Quiet entries keep the owed <SYN,ACK> read of the log: their events are
 none or `cwndReduced`, which no reply reads. -/
+private theorem quiet_projected_cwnd (es : List (Entry Msg))
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e) :
+    ∀ e ∈ proj es, ∃ t, e = .cwndReduced t := by
+  intro ev hev
+  obtain ⟨e, he, hee⟩ := List.mem_filterMap.mp hev
+  rcases (quiet e he).1 with hn | ⟨t, rfl⟩
+  · rw [hn] at hee; cases hee
+  · exact ⟨t, (Option.some.inj hee).symm⟩
+
 theorem synAckHead_append_quiet (a : Agreed) (tr es : List (Entry Msg))
     (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e)
     (h : TcpLayerTopRowSynUnacked.SynAckHeadLog a (proj tr)) :
     TcpLayerTopRowSynUnacked.SynAckHeadLog a (proj (tr ++ es)) := by
-  have hp : proj (tr ++ es) = proj tr ++ proj es := by
-    unfold proj; rw [List.filterMap_append]
-  rw [hp]
-  refine TcpLayerTopRowSynUnacked.head_append_noRx _ _ ?_ h
-  intro ev hev
-  unfold proj at hev
-  obtain ⟨e, he, hee⟩ := List.mem_filterMap.1 hev
-  rcases (quiet e he).1 with hn | ⟨t, rfl⟩
-  · rw [hn] at hee; cases hee
-  · cases hee; rfl
+  rw [HostCalls.Uniq.proj_append]
+  exact TcpLayerTopRowSynUnacked.head_append_cwnd (quiet_projected_cwnd es quiet) h
 
-/-- Quiet entries owe no <SYN,ACK> that was not owed before them. -/
-theorem synAck_mem_append_quiet (a : Agreed) (tr es : List (Entry Msg))
-    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e)
-    (h : Reply.synAck ∈ owedReplies a (proj (tr ++ es))) : Reply.synAck ∈ owedReplies a (proj tr) := by
-  have hp : proj (tr ++ es) = proj tr ++ proj es := by
-    unfold proj; rw [List.filterMap_append]
-  rw [hp] at h
-  refine TcpLayerTopRowSynUnacked.mem_append_noRx _ _ ?_ h
-  intro ev hev
-  unfold proj at hev
-  obtain ⟨e, he, hee⟩ := List.mem_filterMap.1 hev
-  rcases (quiet e he).1 with hn | ⟨t, rfl⟩
-  · rw [hn] at hee; cases hee
-  · cases hee; rfl
+/-- A quiet suffix keeps the entire reply queue. -/
+theorem owedReplies_append_quiet (a : Agreed) (tr es : List (Entry Msg))
+    (quiet : ∀ e ∈ es, TcpLayerTopRowRecovery.Quiet e) :
+    owedReplies a (proj (tr ++ es)) = owedReplies a (proj tr) := by
+  rw [HostCalls.Uniq.proj_append]
+  exact TcpLayerTopRowSynUnacked.owedReplies_cwnd _ _ _ (quiet_projected_cwnd es quiet)
 
 /-- A quiet entry keeps the timestamp state of the log. -/
 theorem tsState_snoc_quiet_entry (a : Agreed) (tr : List (Entry Msg)) (e : Entry Msg)
@@ -450,11 +405,6 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     case first_syn_ack =>
       exact TcpLayerTopRowReads.firstSynAck_of_step reads.first_syn_ack state (by rw [send])
         (by rw [send]) (by rw [send]) fsaEq
-        (fun hm => by
-          rw [agreed] at hm
-          change Reply.synAck ∈ owedReplies inc.agreed (proj (entries inc'.log)) at hm
-          rw [log] at hm
-          exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
         (by unfold ourSyns; rw [htx])
     case seat_reads =>
       exact seat reads.seat_reads
@@ -479,12 +429,12 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
     case syn_recv_lost =>
       have old := reads.syn_recv_lost
       exact TcpLayerTopRowReads.synRecvLost_of_log old state (by rw [congestion])
-          (by rw [congestion]) (by rw [send]) (by rw [send]) (by rw [send])
+          (by rw [congestion]) (by rw [send]) (by rw [send])
           (by unfold ourSyns; rw [htx]) hrx
     case fw1_syn_cong =>
       have old := reads.fw1_syn_cong
       exact TcpLayerTopRowReads.fw1SynCong_of_kept old state congestion (by rw [agreedRow])
-          sendCold.prev_loss (by rw [send]) (by rw [send]) (by rw [send])
+          sendCold.prev_loss (by rw [send]) (by rw [send])
           (by unfold ourSyns; rw [htx]) hrx
   · exact path.of_append (TcpLayerTopRowPath.RowPathCong.same_state state) (by rw [ends])
       sendCold.path (by rw [congestion]) (by rw [agreedRow]) log noPath
@@ -556,7 +506,9 @@ theorem rowRecords_of_append {Bf Rn : Type}
       row'.retrans.r1_advised = true → row'.settings.reports = .On →
       row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
-    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
+    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
+    (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
+      by intro _ flag; exact flag) :
     RowRecords lwE row' inc' :=
   rowRecords_of_append_finAckOwed (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq)
     (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq)
@@ -572,12 +524,15 @@ theorem rowRecords_of_append {Bf Rn : Type}
     (fun old => old.of_same (fun four => state ▸ four) (by rw [send]) (by rw [send])
       (by rw [retrans]) (by rw [retrans]) retransmit)
     (fun old => TcpLayerTopRowReads.synAckAck_of_step old state
-      (fun hm => by
-        rw [agreed] at hm
-        change Reply.synAck ∈ owedReplies inc.agreed (proj (entries inc'.log)) at hm
-        rw [log] at hm
-        exact synAck_mem_append_quiet inc.agreed _ es quiet hm)
-      (by rw [send]) (by rw [send]) ackOwed (by rw [send]))
+      (fun member => by
+        rw [agreed, show inc'.proto = proj (entries inc.log ++ es) from congrArg proj log,
+          owedReplies_append_quiet _ _ _ quiet] at member
+        exact member)
+      (by rw [send]) (by rw [send]) ackOwed (by rw [send]) fsaEq
+      (fun received _ flag => .inr ⟨ackSource received flag, fun _ member => by
+        rw [agreed, show inc'.proto = proj (entries inc.log ++ es) from congrArg proj log,
+          owedReplies_append_quiet _ _ _ quiet]
+        exact member⟩))
     (fun old => TcpLayerTopRowReads.seatReads_of_append old state (by rw [send]) (by rw [send])
       reduced isn (by rw [retrans]) (by rw [congestion]; exact id) hold agreed es log noRed)
     (fun old => TcpLayerTopRowReads.rtoArmed_of_same old state hold (by rw [send]) (by rw [send])
@@ -669,7 +624,9 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
       row'.retrans.r1_advised = true → row'.settings.reports = .On →
       row.retrans.r1_advised = true ∧ row.settings.reports = .On := by rr_adv)
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
-    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row) :
+    (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
+    (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
+      by intro _ flag; exact flag) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -680,7 +637,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     rw [List.mem_singleton] at hx
     subst hx
     exact quiet_of_dataUser he
-  refine rowRecords_of_append (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (cursor := cursor) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
+  refine rowRecords_of_append (ackSource := ackSource) (iwRow := iwRow) (ltRow := ltRow) (advisedKept := advisedKept) (cursor := cursor) (rxtEq := rxtEq) (fsaEq := fsaEq) (earlyEq := earlyEq) (resendEq := resendEq) (creditEq := creditEq) (budgetEq := budgetEq) (sentEq := sentEq) (partialEq := partialEq) (limitedEq := limitedEq) h state send congestion retrans sendCold agreedRow ends ka probes
     (by rw [ecn]) clock challenge (synSent h.2.1.syn_sent) (by rw [retrans]) answered
     (by unfold TcpLayerTopRowReads.effProbeAny; rw [hproto, agreed])
     (fun old => TcpLayerTopRowReads.crossingTaken_of_same old state
@@ -786,8 +743,7 @@ theorem lastRecords_of_bump {Bf Rn : Type}
     (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
     (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
     LastRecords lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) L :=
-  h.of_kept (ReopenKept.of_same rfl rfl hx)
-    (fun _ _ r => rowRecords_of_bump x hx r interval probes idle wake keepAlive userTimeout)
+  h.of_kept (fun _ _ r => rowRecords_of_bump x hx r interval probes idle wake keepAlive userTimeout)
 
 /-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
 every row of the new host is a row of the old one with a later clock, under the same logs. -/
@@ -805,8 +761,6 @@ end
 #print axioms rowRecords_of_append_finAckOwed
 #print axioms rowRecords_of_append
 #print axioms rowRecords_of_snoc_dataUser
-#print axioms savedEst_of_reopen
-#print axioms savedEst_of_reopen_extendLast
 #print axioms rowRecords_of_bump
 #print axioms recordsInv_of_closeStep
 

@@ -168,14 +168,15 @@ theorem proj_reactions {rs : List (Entry Msg)} {t : Nat}
 pending endpoint obligations carry from `tr` to `tr ++ rs`. -/
 def ReactionStep (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a : Agreed)
     (reopened : Bool) (tr rs : List (Entry Msg)) : Prop :=
-  EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a tr reopened →
+  ∀ {offer : Nat → List (Option Bool)} {handed : Bool},
+  EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a tr reopened offer handed →
   NoPendingEndpointObligations tcpEndpointConfig a tr reopened →
-  EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a (tr ++ rs) reopened ∧
+  EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a (tr ++ rs) reopened offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig a (tr ++ rs) reopened
 
 theorem reactionStep_nil (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a : Agreed)
     (reopened : Bool) (tr : List (Entry Msg)) : ReactionStep rb key net a reopened tr [] := by
-  intro h1 h2
+  intro offer handed h1 h2
   simpa using And.intro h1 h2
 
 /-- An optional urgent report projects to no protocol event. -/

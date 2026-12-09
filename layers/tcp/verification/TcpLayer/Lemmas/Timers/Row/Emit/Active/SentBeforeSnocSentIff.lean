@@ -541,6 +541,16 @@ theorem synMask_testBit (f : U8) :
   | true => rw [hb] at h1; simp only [↓reduceIte] at h1; apply bne_iff_ne.mpr; intro hc; rw [hc] at h1; cases h1
   | false => rw [hb] at h1; simp only [Bool.false_eq_true, ↓reduceIte] at h1; apply bne_eq_false_iff_eq.mpr; exact UScalar.eq_of_val_eq h1
 
+/-- The transmitted SYN,ACK and the two native flags that commit its send. -/
+theorem wireSynAck_iff {seg : Segment} {flags : U8}
+    (syn : seg.header.flags.syn = flags.val.testBit 1)
+    (ack : seg.header.flags.ack = flags.val.testBit 4) :
+    ((flags &&& arrive.ACK) ≠ 0#u8 ∧ ((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) ≠ 0#u8) ↔
+      seg.isSynAck = true := by
+  rw [arrive.ack_mask_iff, ← bne_iff_ne, synMask_testBit, ← syn, ← ack]
+  simp [Segment.isSynAck, and_comm]
+
+
 end CoreActiveFields
 
 section SeqStreamAndTsActiveFields

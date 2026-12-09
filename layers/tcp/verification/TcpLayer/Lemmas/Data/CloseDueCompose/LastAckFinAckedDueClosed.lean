@@ -781,7 +781,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
   obtain ⟨hreads, -⟩ := TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open_compatible
     config.receive_bytes key net (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs)
-    hR hcs_nm env hmatch0 hcompat hla hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new
+    hR hRows.handOffs_complete hcs_nm env hmatch0 hcompat hla hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new
     (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH
     (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩
     hdispatch hreact hrs hstep

@@ -105,61 +105,10 @@ theorem incReopens_snoc_last_nonProcess {Secret : Type}
             by_cases hres : last.start.isResumed = true
             · obtain ⟨r_flag, hr_eq⟩ : ∃ r, last.start = .resumed r := by
                 cases hs0 : last.start <;> simp [Start.isResumed, hs0] at hres ⊢
-              have hpair_ab : b.pair = a.pair := by
-                rcases hp.1 with h1 | ⟨h1 | h1, _⟩
-                · exact h1
-                · rw [hs] at h1; cases h1
-                · rw [hs] at h1; cases h1
-              have hpair_bl : last.pair = b.pair := by
-                rcases hp.2.1 with h1 | ⟨h1 | h1, _⟩
-                · exact h1
-                · rw [hr_eq] at h1; cases h1
-                · rw [hr_eq] at h1; cases h1
-              have hfol_l : Follows (some a.toConn) b.toConn last.toConn := hl.2.1
-              have hcar_l : last.carried = resumeCarried a.log b.own ∧ last.agreed = a.agreed := by
-                obtain ⟨_, _, hmatch⟩ := hfol_l
-                rw [show last.toConn.start = .resumed r_flag from hr_eq] at hmatch
-                obtain ⟨b0, hb0, hcar, hag, -⟩ := hmatch
-                obtain rfl := Option.some.inj hb0
-                exact ⟨hcar, hag⟩
-              have hfol_b : Follows before a.toConn b.toConn := hl.1
-              have ha_drop : proj (entries a.log.dropLast) = a.proto.dropLast := by
-                obtain ⟨_, _, hmb⟩ := hfol_b
-                rw [show b.toConn.start = .reopened from hs] at hmb
-                obtain ⟨xr, _, mr, hgl_a, _⟩ := hmb
-                have hne_a : a.log ≠ [] := by intro h0; rw [h0] at hgl_a; simp at hgl_a
-                have hsp : a.log = a.log.dropLast ++ [.entry (.received xr mr)] := by
-                  have h1 := List.dropLast_append_getLast hne_a
-                  have h2 := List.getLast?_eq_some_getLast hne_a
-                  rw [hgl_a] at h2
-                  have hlast_eq := Option.some.inj h2
-                  rw [hlast_eq]; exact h1.symm
-                have hp_sp : a.proto = proj (entries a.log.dropLast) ++ [.received xr] := by
-                  show proj (entries a.log) = _
-                  conv_lhs => rw [hsp, entries_snoc_entry, proj_snoc_received]
-                rw [hp_sp, List.dropLast_append_of_ne_nil (List.cons_ne_nil _ _)]; simp
-              have hres_eq : proj (entries (resumedOwn [last'.toConn])) = proj (entries last.own) ++ [.received x] := by
-                simp only [resumedOwn, show last'.toConn.start.isResumed = true from hres, ↓reduceIte]
-                exact hown_eq
-              simp only [List.map_cons, List.map_nil]
-              rw [hres_eq]
-              refine ⟨hv1, hv2, hhead, hisn, fun hzb => ⟨?_, ?_⟩, hTie⟩
-              · have htot : a.proto.dropLast ++ (proj (entries last.own) ++ [.received x]) = last.proto ++ [.received x] := by
-                  have carriedProjection : proj (entries last.carried) = a.proto.dropLast := by
-                    rw [hcar_l.1, resumeCarried_proj, ha_drop]
-                  rw [← List.append_assoc, ← carriedProjection]
-                  show proj (entries last.carried) ++ proj (entries last.own) ++ [.received x] =
-                    proj (entries (last.carried ++ last.own)) ++ [.received x]
-                  rw [entries_append, proj_append]
-                rw [htot, ← hcar_l.2]
-                exact hvalid' net (by rw [hpair_bl, hpair_ab]; exact hnet)
-              · intro last_b hglb e he
-                rcases List.mem_append.mp he with he | he
-                · have hres0 : proj (entries (resumedOwn [last.toConn])) = proj (entries last.own) := by
-                    simp only [resumedOwn, show last.toConn.start.isResumed = true from hres, ↓reduceIte]
-                  exact (htl hzb).2 last_b hglb e (by simp only [List.map_cons, List.map_nil, hres0]; exact he)
-                · simp only [List.mem_singleton] at he; subst he
-                  exact ht b (by simp) last_b hglb
+              have follows : Follows (some a.toConn) b.toConn last.toConn := hl.2.1
+              have impossible := follows.2.2
+              rw [show last.toConn.start = .resumed r_flag from hr_eq] at impossible
+              exact impossible.elim
             · have hres_eq : resumedOwn [last'.toConn] = resumedOwn [last.toConn] := by
                 simp [resumedOwn, show last'.toConn.start.isResumed = false from Bool.eq_false_iff.mpr hres,
                   show last.toConn.start.isResumed = false from Bool.eq_false_iff.mpr hres]

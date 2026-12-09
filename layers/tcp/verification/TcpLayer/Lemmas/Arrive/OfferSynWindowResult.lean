@@ -544,6 +544,15 @@ end resets
 theorem ofNat32_eq (a b : Nat) : UInt32.ofNat a = UInt32.ofNat b ↔ a % 4294967296 = b % 4294967296 := by
   rw [← UInt32.toNat_inj, ofNat32, ofNat32]
 
+theorem ofNat_mod (n : Nat) : UInt32.ofNat (n % 4294967296) = UInt32.ofNat n := by
+  rw [ofNat32_eq, Nat.mod_mod]
+
+theorem ofNat_sub_one {s : Nat} (hs : 1 ≤ s) : UInt32.ofNat s - 1 = UInt32.ofNat (s - 1) := by
+  apply UInt32.toNat_inj.mp
+  have h1 : (1 : UInt32).toNat = 1 := rfl
+  simp only [UInt32.toNat_sub, ofNat32, h1, Nat.reducePow]
+  omega
+
 /-- The FIN of a segment at SEG.SEQ with SEG.LEN - 1 octets of text lies
 just before RCV.NXT: in the row's positions and in sequence numbers alike. -/
 theorem fin_again_iff (N q L : Nat) (hN : 4294967296 ≤ N) (hq : q < 4294967296) (hL : L < 65536) :

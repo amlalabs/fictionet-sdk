@@ -105,11 +105,10 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)
   -- The ended log.
   inc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-  inc1_closed : ∃ net, network inc.pair = some net ∧
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries (endInc inc x m).log) inc.start.isReopened ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened
+    (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+    (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc)
+  inc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+    (entries (endInc inc x m).log) inc.start.isReopened
   inc1_syns_ws : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
       ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,

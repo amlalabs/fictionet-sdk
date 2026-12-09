@@ -1428,9 +1428,8 @@ private theorem finish_tw_reset
             exact ⟨hold.1, hold.2.1, hack_of_end hold.1⟩
           · have hinc2_proj : proj (entries inc.log ++ [.received x m, .report x.t .aborted]) = inc2.proto := by
               rw [← hinc2_ent]; rfl
-            refine ⟨hend2_p, ⟨net', hnet_pair, ?_, ?_, ?_, fun _ => hend2_p, ?_, fun _ => Or.inr hend2_p,
+            refine ⟨hend2_p, ⟨net', hnet_pair, ?_, ?_, fun _ => hend2_p, ?_, fun _ => Or.inr hend2_p,
               fun _ => hend2_p, ?_, ?_⟩, hack_of_end hend2_p⟩
-            · rw [hinc2_ent]; exact het2
             · rw [← hinc2_proj]; exact howed2
             · rw [← hinc2_proj]; exact hpab2
             · rw [hinc2_ent]; exact hno2

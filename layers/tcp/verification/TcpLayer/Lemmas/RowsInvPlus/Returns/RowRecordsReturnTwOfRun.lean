@@ -216,7 +216,6 @@ theorem tick_row_out_return_tw_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow}
   exact ⟨out, es, rel, atNow, own, suffix, cs', reads,
     ⟨rows, recordsInv_out_tw hrec hslot out off last hnew⟩, notBefore, due, off, last, timing⟩
 
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)

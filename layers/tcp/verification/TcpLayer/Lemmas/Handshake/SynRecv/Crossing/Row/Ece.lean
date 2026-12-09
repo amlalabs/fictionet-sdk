@@ -99,7 +99,12 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     have : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
     omega
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hnot⟩ :=
-    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent
+    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent (fun _ _ retry => by
+      have passive := (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).listener
+      rw [TcpLayerReturnsToListen.returns_to_listen_eq] at passive
+      have opened := (TcpLayerReturnsToListen.returnsToListen_iff c).mp (ok_inj passive)
+      rw [hop] at opened
+      exact conn.Opened.noConfusion opened.1)
   cases hp : pawsRejects c sg
   case true =>
     obtain ⟨-, rfl⟩ := hpaws hp
@@ -156,7 +161,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     obtain ⟨-, hos⟩ := aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst
       hunsent hpass hsyn
     obtain ⟨c2, hc2, hor⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.arrive_open_syn_active_run
-      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst (by rw [hft]; intro h; cases h.1)
+      (iR := iR) (iM := iM) (eR := eR) (eM := eM) c sg hst
       (by unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive; rw [hop]; rfl)
       hiss
     obtain ⟨c2', hc2', sent, ch, he2, -⟩ := TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec

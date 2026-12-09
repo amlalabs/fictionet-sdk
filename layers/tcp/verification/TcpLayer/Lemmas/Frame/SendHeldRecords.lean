@@ -38,7 +38,7 @@ theorem lastRecords_of_sendStorage {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} (t : Bf)
     (h : LastRecords lwE row L) :
     LastRecords lwE { row with send_buffer := { row.send_buffer with storage := t } } L :=
-  h.of_kept (ReopenKept.of_same rfl rfl (Nat.le_refl _)) (fun _ _ r => rowRecords_of_sendStorage t r)
+  h.of_kept (fun _ _ r => rowRecords_of_sendStorage t r)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s : Tcp M Bf Rn Rw Ow} {rows₁ : Rw}

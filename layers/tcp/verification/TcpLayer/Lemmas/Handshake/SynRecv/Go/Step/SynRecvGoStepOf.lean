@@ -435,7 +435,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     have hreads := go_reads_synRecv config.receive_bytes key (netSwap (netOf net))
       (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-      hR hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
+      hR hRows.handOffs_complete hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
       (by constructor <;> intro impossible <;> cases impossible)
       hurg_ok hurg_new hports htimeH
       (hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnetI).symm) hretx hfits

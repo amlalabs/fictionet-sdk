@@ -82,16 +82,33 @@ theorem ourFinAcked_agreed (a a' : Agreed) {p : List Event} (_h : Same a a' p) :
   TcpLayerTopDataAgreedIndep.ourFinAcked_agreed_indep a a' p
 
 theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (_h : Same a a' p) (x : Rx) :
-    demandedReply a p x = demandedReply a' p x := by
-  unfold demandedReply; simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a' p]
+    demandedReply a p x = demandedReply a' p x :=
+  TcpLayerTopDataAgreedIndep.demandedReply_agreed_indep a a' p x
 
-theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (_h : Same a a' p) :
+theorem retryAckForm_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p)
+    (s : Segment) (owed : List Reply) : retryAckForm a p s owed = retryAckForm a' p s owed := by
+  cases owed with
+  | nil => rfl
+  | cons head rest =>
+    cases head <;> simp only [retryAckForm, bareAck, sndState_agreed_same a a' p h,
+      receiveState_agreed_same a a' p h]
+
+theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     owedReplies a p = owedReplies a' p := by
   unfold owedReplies
-  refine foldl_congr_mem _ (fun o pe _ => ?_) []
-  unfold owedStep demandedReply settleOwed entersEstablished
-  simp only [TcpLayerTopDataAgreedIndep.phase_agreed_indep a a' pe.1,
-    TcpLayerTopDataAgreedIndep.established_agreed_indep a a']
+  apply foldl_withPrefix_congr_base h (init := [])
+  intro owed pe throughEvent
+  obtain ⟨q, event⟩ := pe
+  have prior := same_append_left throughEvent
+  cases event with
+  | received x =>
+    simp only [owedStep, TcpLayerTopDataAgreedIndep.demandedReply_agreed_indep a a',
+      settleOwed, entersEstablished, TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
+      TcpLayerTopDataAgreedIndep.established_agreed_indep a a']
+    cases demandedReply a' q x <;> rfl
+  | sent tx =>
+    cases owed <;> simp only [owedStep, retryAckForm_agreed a a' prior]
+  | _ => rfl
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     pendingAbort a p = pendingAbort a' p := by

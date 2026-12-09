@@ -172,7 +172,7 @@ theorem release_same_state_match
       exact fun listening => (notListen listening).elim
     case syn_recv_listen_carried =>
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      intro received passive restored
+      intro received passive
       have phaseRead : phase inc.agreed inc.proto ≠ .start := by
         rw [matched.phase_eq, rowPhase, (show row.state = .SynReceived from received)]
         simp
@@ -191,7 +191,7 @@ theorem release_same_state_match
         exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
           ⟨none, none, .entry (.user t .release)⟩ (toHostLog l) rfl
       rw [carried, awaits]
-      exact matched.syn_recv_listen_carried received passive restored
+      exact matched.syn_recv_listen_carried received passive
 
 /-- When CLOSE leaves the live row in place, RELEASE only stamps it and transfers ownership. -/
 private theorem release_same_state_native
@@ -368,7 +368,7 @@ private theorem release_prefix_step
     rw [oldList] at previous
     rw [sameName, newList]
     change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) next (init ++ [extended])
-    refine previous.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl earlier) (fun record => ?_) ?_
+    refine previous.of_snoc (fun record => ?_) ?_
     · have stampStep := TcpLayerTopHandshakeStatusSet.rowStepOk_of_clock (t := t) rows nb slot earlier
       have recorded := TcpLayerTopRowsInvPlusHost.rowRecords_of_rowStepOk (inc' := extended) record stampStep
         (show TcpLayerTopRowsInvPlusHost.SettingRecordsKept row stamped from
@@ -1169,7 +1169,16 @@ private theorem early_release_frame
     simp [records, other]
   have keepName : records n = init ++ [record] := by simp [records]
   have result := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-    (xs := tags) (recordsFit := fun result => result = records) rel0 slot0 update
+    (xs := tags) (recordsFit := fun result => result = records)
+    (stillReopen := fun nonclosed => (nonclosed rfl).elim)
+    (ordinary := by
+      intro i tag t present impossible
+      rw [hostLog] at present
+      obtain ⟨x, member, same⟩ := List.mem_map.mp present
+      obtain rfl := (HostEv.conn.inj same).2
+      rcases tagCases x member with equal | equal | equal | equal <;>
+        rw [equal] at impossible <;> cases impossible)
+    rel0 slot0 update
     (by intro owed; rw [afterEq]; simp [owed]) (by rw [afterEq]; exact id)
     rfl rfl rfl (Or.inl rfl) notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
     hostLog
@@ -1227,10 +1236,7 @@ private theorem early_release_frame
       intro _
       refine ⟨records, record, reads1, keepOther, ?_, ?_, ?_, ?_, ?_, ?_,
         fun nonclosed => (nonclosed rfl).elim, rfl⟩
-      · intro c hc
-        rw [keepName, List.mem_append, List.mem_singleton] at hc
-        rw [initEq]
-        simpa using hc
+      · exact ⟨init, inc, initEq, keepName, rfl, rfl, rfl, rfl⟩
       · exact rows0.reopen_no_syn_data n matched.in_names inc member
       · intro listens
         unfold nextStart at listens

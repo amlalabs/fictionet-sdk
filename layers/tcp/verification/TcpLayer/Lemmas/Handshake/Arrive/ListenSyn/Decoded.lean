@@ -81,19 +81,8 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
       RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l) :
     ListenSynAcceptResult mem laws config key s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
-  obtain ⟨src', dst', net', bytes', syns', ce, input,
-    actualAddresses, actualNetwork, actualDatagram, actualSyns, -, inputBytes, inputLocal,
-    broadcast, sourceValid, -, read, _, finish⟩ := arrive_transport_setup mem proto dg h
-  have pair : (src', dst') = (src, dst) := ok_inj (actualAddresses.symm.trans addresses)
-  obtain ⟨sourceEq, destEq⟩ := Prod.mk.inj pair
-  subst src'
-  subst dst'
-  have netEq : net' = net := Option.some.inj (ok_inj (actualNetwork.symm.trans network))
-  have bytesEq : bytes' = bytes := ok_inj (actualDatagram.symm.trans datagram)
-  have synsEq : syns' = syns := ok_inj (actualSyns.symm.trans readSyns)
-  subst net'
-  subst bytes'
-  subst syns'
+  obtain ⟨ce, input, _, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
+    broadcast, sourceValid, read, finish⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
   obtain ⟨seg, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -114,41 +103,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     change OptionChoice seg.tsValues (decoded.options.timestamps.map TcpSegmentRfc.tsPair)
     rw [options.ts]
     exact choice seg.tsValues
-  let metadata : CallsBelow Msg → Prop
-    | .host (.segment source _ item) => item.ip.ipOptions = [] ∧ item.facts.returnRoute = none ∧
-        item.facts.sourceUnspecified = unspecifiedSource source
-    | _ => True
-  have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
-    rw [← read]
-    exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨ipOptions, returnRoute, sourceMatch⟩ := inputMetadata
-  obtain ⟨syns'', actualSyns, validate⟩ :=
-    TcpLayerHost.syn_ignored_rfc dg net decoded.fields.flags seg flags
-  have sameSyns : syns'' = syns := ok_inj (actualSyns.symm.trans readSyns)
-  subst syns''
-  rw [admitSyn] at validate
-  have admitted : discardsSyn
-      ({ segment := seg
-         broadcastDestination :=
-           dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
-             (netSwap (netOf net)).localGroup
-         sourceValid := !dg.source_directed_broadcast && !dg.source_anycast &&
-           !(netSwap (netOf net)).remoteGroup
-         sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
-    cases net <;> exact (ok_inj validate).symm
-  have inputAdmitted : discardsSyn
-      ({ segment := seg
-         broadcastDestination := input.facts.broadcastDestination
-         sourceValid := input.facts.sourceValid
-         more := input.facts.more
-         ce := input.facts.ce
-         returnRoute := input.facts.returnRoute,
-         sourceUnspecified := unspecifiedSource (tcpToAddr src) } : Arrival) = false := by
-    change (seg.header.flags.syn &&
-      (input.facts.broadcastDestination || !input.facts.sourceValid ||
-        unspecifiedSource (tcpToAddr src))) = false
-    rw [broadcast, sourceValid, ← netOf_source_of_network network]
-    exact admitted
+  have inputAdmitted := arrive_transport_syn_admitted dg network readSyns admitSyn flags broadcast sourceValid
   have localUnicast : (netSwap (netOf net)).localGroup = false :=
     (Bool.or_eq_false_iff.mp unicast).2
   exact arrive_transport_listen_syn_with_records now proto dg src dst net bytes syns ce input decoded seg at_ row

@@ -1249,6 +1249,9 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       (by rw [htw_at_far]; intro h0; cases h0.2)
       (by change row.state ≠ .Closed; rw [hlis]; intro h0; cases h0)]
     rw [hnow_b, hrep_b, hadv_b]
+  have notTimeWait : row1.incarnation.state ≠ .TimeWait := by
+    change row.state ≠ .TimeWait
+    rw [hlis]; nofun
   have harr_row_listen1 : ∀ rep row',
       listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1256,7 +1259,8 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         sg ends eff = ok (rep, row') →
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff =
+        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
+        ce (TcpEffect.rowSynOffer row1 sg) eff =
         ok (rep, row') := by
     intro rep row' hl_ok
     simp only [TcpEffect.arrive_row_with_eq]
@@ -1338,7 +1342,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       rw [htk_eq]
       have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
         eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-        hsg hign_sg hmarks hfind0' htick_take' hmut2 hends (fun _ => hrwor_false) (fun _ => opening)).2
+        hsg hign_sg hmarks hfind0' htick_take' hmut2 notTimeWait hends (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
       rw [hgo.1 rfl, hrep_row1]
@@ -1423,7 +1427,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         rw [htk_eq]
         have hgo := (TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes syns ce
           eff eff decoded sg at_ s0_ticked row1 back2 ends false seg_ts_present seg_ts_ecr hclk0' hdec
-          hsg hign_sg hmarks hfind0' htick_take' hmut2 hends
+          hsg hign_sg hmarks hfind0' htick_take' hmut2 notTimeWait hends
           (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
           (fun h0 => howed_len_ne h0.1) (.Reset sg.ack) row1 0#u8 none
           (harr_row_listen1 (.Reset sg.ack) row1 hl_ok)

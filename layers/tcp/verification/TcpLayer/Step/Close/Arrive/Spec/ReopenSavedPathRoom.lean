@@ -49,28 +49,6 @@ theorem enter_time_wait_timers_of_ok (c next : conn.Conn B E) (now : U64)
   obtain rfl := Result.ok_injective result
   exact ⟨rfl, deadline, rfl, retransmit⟩
 
-theorem restore_time_wait_timers_of_ok (c next : conn.Conn B E) (saved : conn.Incarnation)
-    (present : c.reopen.saved = some saved)
-    (run : arrive.Conn.restore_time_wait iR iM eR eM c = ok next) :
-    next.incarnation.state = .TimeWait ∧
-    next.incarnation.timers.time_wait = saved.timers.time_wait ∧
-    next.incarnation.tw_at_far = saved.tw_at_far ∧
-    next.incarnation.timers.retransmit = seq.FAR ∧
-    next.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val =
-      c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val := by
-  obtain ⟨mask, result, deferred⟩ :=
-    TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c saved present
-  rw [run] at result
-  obtain rfl := Result.ok_injective result
-  exact ⟨rfl, rfl, rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-    deferred⟩
-
-theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok (canReopenTw c seg) := by
-  unfold canReopenTw
-  rw [reopenTwScope_eq]
-  exact TcpLayerTier1.can_reopen_time_wait_rfc iR iM eR eM c seg
-
 /-- Restarting TIME-WAIT on a duplicate FIN preserves the probe state. -/
 theorem time_wait_again_probe {c next : conn.Conn B E} {flags : U8} {sequence : U32} {text : Usize}
     (bounded : c.incarnation.recv.next.val < seq.LIMIT.val) (textFits : text.val ≤ 65535)
@@ -167,55 +145,6 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
 #print axioms arrive_syn_sent_without_ack_early_fin
 #print axioms accept_syn_no_early_fin
 
-/-- Reopening saves the previous incarnation and retains its actual RTT estimator. -/
-theorem reopen_saved_rtt
-    {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
-    c'.reopen.saved.map conn.Incarnation.rtt = some c.rtt := by
-  rw [(reopen_from_time_wait_settings_saved iR iM eR eM c c' decoded seg ends now run).2.1]
-  rfl
-
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls in
-/-- The saved estimator keeps the previous owner's prefix up to the new SYN. -/
-theorem reopen_saved_estimate_containment
-    {c c' : conn.Conn B E} {inc prev : Inc Msg}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (ownerPrefix : entries prev.log.dropLast = entries inc.log)
-    (prior : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
-      (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    (agreed : prev.agreed = inc.agreed)
-    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
-    ∃ saved, c'.reopen.saved = some saved ∧
-      RttSpec.Precision.ContainsEstimate (RttProofs.tcp saved.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate := by
-  refine ⟨c.incarnation,
-    (reopen_from_time_wait_settings_saved iR iM eR eM c c' decoded seg ends now run).2.1, ?_⟩
-  rwa [ownerPrefix, agreed]
-
-#print axioms reopen_saved_rtt
-#print axioms reopen_saved_estimate_containment
-
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls in
-theorem reopen_saved_path_room
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
-    {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E}
-    {inc prev : Inc Msg} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (matched : RowMatchesInc lwB lwE l nm c inc)
-    (protoPrefix : prev.proto.dropLast = inc.proto)
-    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok c') :
-    c'.reopen.from_tw = true ∧ c'.reopen.saved = some c.incarnation ∧
-      ∀ e ∈ prev.proto.dropLast, ∀ t n,
-        (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
-          fixedHeaderLen + 12 ≤ n := by
-  obtain ⟨_, saved, reopened, _⟩ :=
-    reopen_from_time_wait_settings_saved iR iM eR eM c c' decoded seg ends now run
-  refine ⟨reopened, saved, ?_⟩
-  rw [protoPrefix]
-  exact matched.path_room
-
 end conn
 
-#print axioms TcpLayerTopCloseArriveSpec.reopen_saved_path_room
 end TcpLayerTopCloseArriveSpec

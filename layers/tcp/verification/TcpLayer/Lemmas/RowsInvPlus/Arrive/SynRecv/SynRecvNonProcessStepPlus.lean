@@ -90,6 +90,7 @@ theorem synRecv_nonProcess_step_plus
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : TcpLayerTopDataArriveRfcCore.IsNonProcessReply x.d.action)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -123,6 +124,8 @@ theorem synRecv_nonProcess_step_plus
     (hcold' : ColdMaskSound (owing { row with now := eff } ak ow ch ece cm invAt))
     (howes_mono : row.owes = true → ow = true)
     (hack_mono : row.ack_owed = true → ak = true)
+    (flagSource : row.send.max ≠ row.send.iss → x.d.action = .replyAck ∨
+      ((x.d.action = .dropSilent ∨ x.d.action = .replyRst) ∧ (ak = true → row.ack_owed = true)))
     (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing { row with now := eff } ak ow ch ece cm invAt))
     (hreply_ack : x.d.action = .replyAck → ak = true)
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
@@ -163,7 +166,7 @@ theorem synRecv_nonProcess_step_plus
   have hne : x.d.action ≠ .process := TcpLayerTopDataArriveRfcCore.isNonProcessReply_ne_process hact
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
     (x := x) (m := m) (s' := s') (row' := row') (now := now) (b := b)
-    hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact hnc hq hxt hb hfits
+    hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact ordinary hnc hq hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -204,9 +207,11 @@ theorem synRecv_nonProcess_step_plus
       rw [hnone] at hiss_some; cases hiss_some
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
   have hrec_nm := hR.1 nm hmatch0.in_names
-  have hinc_ok0 : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+  have hinc_ok0 : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
     hrec_nm.2.2.2.2.2.2.2.2 inc hinc_mem
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     obtain ⟨net0, hnet0, hown_ok, htr0⟩ := hinc_ok0
     refine ⟨net0, hnet0, fun e0 he0 => ?_, ?_⟩
     · simp only [inc', List.mem_append, List.mem_singleton] at he0
@@ -252,14 +257,18 @@ theorem synRecv_nonProcess_step_plus
         exact Nat.le_trans (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le hR
           hclk.host_time_le hmatch0.in_names prev (by rw [hcs_nm]; exact List.mem_append_left _ hprev)
           e0 (List.mem_of_getLast? he0)) hnow_le_t)
+  have notTw : timeWait inc.agreed inc.proto = false := by
+    rw [(hmatch0.state_sync hft).1, hsr]
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
     rw [toHostLog_append]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm
       hmatch0.not_ended hph_ne
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
-      hinc'_ok hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
-      hreop_nm' hdispatch
+      hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
+      hreop_nm' hdispatch hRows.handOffs_complete
+      (TcpLayerTopDataRfcHostRx.incOk_snoc_received_non_stale hR hmatch0.in_names hcs_nm
+        hRows.handOffs_complete (by simp [isTwSynDrop, notTw]) hinc'_ok)
   have hwf0 := hRows.slot_wf at_ row hslot
   have hfw0 := hwf0.connected hft
   have hflt_row : row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.max.val ∧
@@ -277,7 +286,7 @@ theorem synRecv_nonProcess_step_plus
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
       hft hmatch0 hact hnc hq hflt_at hflt_row
       hfw0.window_limit (hrn (by rw [hsr]; nofun)) hack_mono
-      (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
+      (.inl ⟨rfl, fun hrep => ⟨ordinary hrep, hreply_ack hrep, by rw [hsr]; nofun⟩⟩)
       (fun p hp => by
         cases p <;> first
           | exact absurd (by decide) hp
@@ -345,23 +354,12 @@ theorem synRecv_nonProcess_step_plus
               probe_since := f29.imp_right (fun hp => le_trans hp hle)
               matched := ⟨inc', TcpLayerTopFrameHost.getLast_at H, hmatch', hg⟩ } }
     · intro _ hftw
-      obtain ⟨state, start, saved, pre, prev, found, hcs_pre, oldBody, oldBodySeat⟩ :=
+      obtain ⟨state, passive, seat⟩ :=
         hRows.reopen_saved_sync at_ row inc (TcpLayerTopFrameHost.active_before H hne_cl) hftw
-      have hinit : init = pre ++ [prev] :=
-        List.append_cancel_right (by rw [← hcs_nm, hcs_pre]; simp)
-      have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono oldBody hle
-      refine ⟨state, start, saved, pre, prev, found,
-        by rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm, hinit]; simp, ?_, by reopen_seat oldBodySeat⟩
-      obtain ⟨nag, cub, r2, user, alive, interval, reports, tos, ttl, _⟩ := hmatch'.settings_sync
-      obtain ⟨nag0, cub0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ := hmatch0.settings_sync
-      unfold TcpLayerTopTimersTickSlot.ReopenBody at retimed ⊢
-      dsimp only at retimed ⊢
-      rw [nag.trans nag0.symm, cub.trans cub0.symm, r2.trans r20.symm, user.trans user0.symm,
-        alive.trans alive0.symm, Iff.intro (fun _ => interval0) (fun _ => interval),
-        reports.trans reports0.symm, tos.trans tos0.symm, ttl.trans ttl0.symm]
-      exact retimed
+      exact ⟨state, passive, by reopen_seat seat⟩
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hRel'.clock_inv hC
-    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same H hRows rfl rfl) hne_cl (fun _ => rfl)
+    (by intro n tag u member; simp [ev, toHostLog] at member; obtain ⟨_, rfl⟩ := member; nofun)
   have hact0 : ActiveRowInc mem laws s cs l at_ row inc := TcpLayerTopFrameHost.active_before H hne_cl
   have hsnd_eq : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
     rw [show inc'.agreed = inc.agreed from rfl, hproto_inc']
@@ -458,9 +456,9 @@ theorem synRecv_nonProcess_step_plus
         change LastRecords (runsLaw laws) row' (cs' nm)
         rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl]
         rw [hcs_nm] at old
-        exact old.of_snoc (row' := row') (inc' := inc') (ReopenKept.of_same rfl rfl hle) (fun hold =>
-          rowRecords_synRecv_nonProc eff ak ow ch ece cm invAt hold hsr hle hne hnc
-            rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'
+        exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>
+          rowRecords_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff ak ow ch ece cm invAt hold hsr hle hne hnc
+            rfl hent_inc' hextra.1 hpeer ordinary hack_mono flagSource hextra.2 hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))

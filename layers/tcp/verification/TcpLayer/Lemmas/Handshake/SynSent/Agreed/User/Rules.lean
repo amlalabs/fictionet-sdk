@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import RfcFormTcpCalls
 import TcpProtoSpec.SendStream
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
@@ -189,7 +190,7 @@ theorem icmpOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry M
       e.seqInFlight a (proj (tr.take j)) = e.seqInFlight a' (proj (tr.take j)) :=
     fun j e => seqInFlight_noProc a a' (noProc_take h j) e
   have ho : ∀ j, owedReplies a (proj (tr.take j)) = owedReplies a' (proj (tr.take j)) :=
-    fun j => owedReplies_noProc a a' (noProc_take h j)
+    fun j => TcpLayerTopHandshakeSynSentAgreedEventCommon.owedReplies_agreed a a' (noProc_take h j)
   simpa only [hs, ho] using hR
 
 theorem closeReportOk_noProc (a a' : Agreed) {tr : List (Entry Message)}

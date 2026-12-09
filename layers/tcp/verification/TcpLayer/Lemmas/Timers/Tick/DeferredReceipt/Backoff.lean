@@ -109,8 +109,7 @@ open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCoun
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
-  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
@@ -126,7 +125,7 @@ open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -908,7 +907,7 @@ theorem deferred_backoff_branch
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
-        (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle)) (by
+        (by
           have logEq : entries inc'.log = entries inc.log ++
               rtoBackoffEntries now.val none false na rep := by
             change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
@@ -916,6 +915,10 @@ theorem deferred_backoff_branch
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
             hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (stillReopen := fun _ => hwf.reopen)
+      (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
+        rw [hentriesB]
+        exact TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff))
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
         hwf.tw_at_far)
       (recordsFit := fun records =>
@@ -936,7 +939,8 @@ theorem deferred_backoff_branch
         intro _
         refine ⟨cs', inc', hR',
           (fun n hn => by simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn),
-          (fun c hc => ?_),
+          ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc'],
+            rfl, rfl, rfl, rfl⟩,
           hRows.reopen_no_syn_data nm hnm inc hmem,
           (fun hns => by
             have he := ended_of_nextStart_listen inc'.toConn hns
@@ -951,12 +955,7 @@ theorem deferred_backoff_branch
               (by simpa only [hnow] using hatNow) hownEs (fun e he t0 fb => by
                 obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
                 rcases hE e0 he0 with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> intro h0 <;> cases h0)
-            simpa only [hnow] using htimed.2.2, rfl⟩⟩
-        · simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm, ↓reduceIte, List.mem_append,
-            List.mem_singleton] at hc
-          rcases hc with hc | rfl
-          · left; rw [hcs, List.dropLast_concat]; exact hc
-          · right; rfl)
+            simpa only [hnow] using htimed.2.2, rfl⟩⟩)
     obtain ⟨hRelPost, csPost, hRPost, hRowsPost, hnbPost, hduePost, hotherPost, hfit⟩ := framed
     have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

@@ -16,7 +16,7 @@ that, none. An empty slot answers `No`.
 
 `find_for_effect` states this as `Picks` over what each slot answers
 (`Answers`). It is the only proof that unfolds `Tcp.find_for` and
-`Tcp.find_for_loop` for what the walk picks; the congruences (two hosts
+`Tcp.find_for_with_loop false` for what the walk picks; the congruences (two hosts
 whose slots answer alike pick alike) are corollaries here. A change to how
 the Rust body is written changes this file; a change to which row it picks
 changes `Picks` and the proofs that read it.
@@ -41,7 +41,7 @@ theorem Tcp.find_for_eq
       let count ←
         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
           self.rows
-      Tcp.find_for_loop memoryMemoryInst self.rows network source_port
+      Tcp.find_for_with_loop false memoryMemoryInst self.rows network source_port
         destination_port count count 0#usize
       ) : Result (Option Std.Usize)) := rfl
 
@@ -93,6 +93,68 @@ theorem answers_row {t : Rw} {net : fictionet_proto_tcp.segment.Network} {sp dp 
   · rw [slot] at slot'
     obtain rfl := Option.some.inj (Result.ok_injective slot')
     exact matched
+
+/-- The listener-only scan stops at its first matching listener. Every earlier
+slot answered as a connection or had no match. -/
+theorem find_for_listener_effect (host : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (out : Option Usize) :
+    Tcp.find_for_with true mem host net sp dp = ok out ↔
+      ∃ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count ∧
+        Loop.LoopFirst count
+          (fun i => Answers mem host.rows net sp dp i .Connection ∨ Answers mem host.rows net sp dp i .No)
+          (fun i result => Answers mem host.rows net sp dp i .Listener ∧ result = some i)
+          none 0#usize out := by
+  let scan := fun count i => Tcp.find_for_with_loop true mem host.rows net sp dp count count i
+  let skips := fun i => Answers mem host.rows net sp dp i .Connection ∨ Answers mem host.rows net sp dp i .No
+  let hits := fun i result => Answers mem host.rows net sp dp i .Listener ∧ result = some i
+  have reads (count start : Usize) (result : Option Usize) :
+      scan count start = ok result ↔ Loop.LoopFirst count skips hits none start result := by
+    refine Loop.loopSearch_iff (scan count) count skips hits none ?_ ?_ start result
+    · intro i res past
+      dsimp only [scan]
+      rw [TcpEffect.Tcp.find_for_listener_loop_eq]
+      simp only [show ¬ (i < count) from past, ↓reduceIte, Result.ok.injEq, eq_comm]
+    · intro i next res below advance
+      dsimp only [scan]
+      rw [TcpEffect.Tcp.find_for_listener_loop_eq, ite_eq_left (show i < count from below)]
+      constructor
+      · intro run
+        obtain ⟨row, read, step⟩ := Library.bind_ok_inv run
+        cases row with
+        | none =>
+          simp only [bind_ok, advance] at step
+          exact Or.inr ⟨Or.inr (Or.inl ⟨read, rfl⟩), step⟩
+        | some row =>
+          obtain ⟨kind, matched, rest⟩ := Library.bind_ok_inv step
+          cases kind with
+          | Listener => exact Or.inl ⟨Or.inr ⟨row, read, matched⟩, (Result.ok_injective rest).symm⟩
+          | Connection =>
+            simp only [advance, bind_ok] at rest
+            exact Or.inr ⟨Or.inl (Or.inr ⟨row, read, matched⟩), rest⟩
+          | No =>
+            simp only [advance, bind_ok] at rest
+            exact Or.inr ⟨Or.inr (Or.inr ⟨row, read, matched⟩), rest⟩
+      · rintro (⟨listener, rfl⟩ | ⟨pass, rest⟩)
+        · rcases listener with ⟨_, impossible⟩ | ⟨row, read, matched⟩
+          · cases impossible
+          · simp only [read, bind_ok, matched]
+        · rcases pass with connection | unmatched
+          · rcases connection with ⟨_, impossible⟩ | ⟨row, read, matched⟩
+            · cases impossible
+            · simpa only [read, bind_ok, matched, advance] using rest
+          · rcases unmatched with ⟨read, _⟩ | ⟨row, read, matched⟩
+            · simpa only [read, bind_ok, advance] using rest
+            · simpa only [read, bind_ok, matched, advance] using rest
+  change (do
+    let count ← mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows
+    scan count 0#usize) = ok out ↔ _
+  constructor
+  · intro run
+    obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
+    exact ⟨count, counted, (reads _ _ _).mp run⟩
+  · rintro ⟨count, counted, run⟩
+    rw [counted, bind_ok]
+    exact (reads _ _ _).mpr run
 
 /-- What the walk over `count` slots picks, given what each slot answers
 (`A j m`): the first `Connection`; else the first `Listener`, with no
@@ -166,7 +228,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
       ((listener = count ∧ ∀ j : Usize, j.val < at_.val → Answers mem t net sp dp j .No) ∨
         (listener.val < at_.val ∧ Answers mem t net sp dp listener .Listener ∧
           ∀ j : Usize, j.val < listener.val → Answers mem t net sp dp j .No)) →
-      (Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ↔
+      (Tcp.find_for_with_loop false mem t net sp dp count listener at_ = ok res ↔
         Picks (Answers mem t net sp dp) count res) := by
   intro fuel
   induction fuel with
@@ -185,7 +247,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
           ∀ listener1 : Usize,
             (m = .Listener → listener1 = if listener = count then at_ else listener) →
             (m = .No → listener1 = listener) →
-            (Tcp.find_for_loop mem t net sp dp count listener1 at1 = ok res ↔
+            (Tcp.find_for_with_loop false mem t net sp dp count listener1 at1 = ok res ↔
               Picks (Answers mem t net sp dp) count res) := by
         intro m here notConn listener1 isL isN
         apply ih listener1 at1 res (by omega) (by omega)
@@ -281,7 +343,7 @@ where
       (lis : (listener = count ∧ ∀ j : Usize, j.val < at_.val → Answers mem t net sp dp j .No) ∨
         (listener.val < at_.val ∧ Answers mem t net sp dp listener .Listener ∧
           ∀ j : Usize, j.val < listener.val → Answers mem t net sp dp j .No)) :
-      Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ↔
+      Tcp.find_for_with_loop false mem t net sp dp count listener at_ = ok res ↔
         Picks (Answers mem t net sp dp) count res := by
     rw [TcpEffect.Tcp.find_for_loop_eq]
     have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
@@ -388,7 +450,7 @@ theorem find_for_ok_of_answers
     ∃ res, Tcp.find_for mem s net sp dp = ok res := by
   -- The walk picks the first connection, else the first listener, else none.
   have walk : ∀ (fuel : Nat) (listener at_ : Usize), count.val - at_.val ≤ fuel →
-      ∃ res, Tcp.find_for_loop mem s.rows net sp dp count listener at_ = ok res := by
+      ∃ res, Tcp.find_for_with_loop false mem s.rows net sp dp count listener at_ = ok res := by
     intro fuel
     induction fuel with
     | zero =>
@@ -423,6 +485,39 @@ theorem find_for_ok_of_answers
   rw [hc, bind_ok]
   exact walk count.val count 0#usize (by omega)
 
+private theorem row_answer_exists
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (rows : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (i : Usize) :
+    ∃ kind, Answers mem rows net sp dp i kind := by
+  obtain ⟨row, _, read, _⟩ := laws.1 rows i
+  cases row with
+  | none => exact ⟨.No, .inl ⟨read, rfl⟩⟩
+  | some row =>
+    obtain ⟨kind, matched⟩ := matches_peer_ok row net sp dp
+    exact ⟨kind, .inr ⟨row, read, matched⟩⟩
+
+/-- Listener-only lookup answers using the same lawful row reads as full lookup. -/
+theorem find_for_listener_ok
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (host : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    {count : Usize}
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count) :
+    ∃ result, Tcp.find_for_with true mem host net sp dp = ok result := by
+  have scan :
+      ∃ result, Loop.LoopFirst count
+        (fun i => Answers mem host.rows net sp dp i .Connection ∨ Answers mem host.rows net sp dp i .No)
+        (fun i result => Answers mem host.rows net sp dp i .Listener ∧ result = some i)
+        none 0#usize result := by
+    apply Loop.LoopFirst.exists_of_step
+    intro i _ _
+    obtain ⟨kind, answer⟩ := row_answer_exists (mem := mem) laws host.rows net sp dp i
+    cases kind with
+    | Connection => exact .inl (.inl answer)
+    | Listener => exact .inr ⟨some i, answer, rfl⟩
+    | No => exact .inl (.inr answer)
+  obtain ⟨result, found⟩ := scan
+  exact ⟨result, (find_for_listener_effect host net sp dp result).mpr ⟨count, counted, found⟩⟩
+
 /-- Over lawful rows `find_for` always answers. -/
 theorem find_for_ok
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -430,12 +525,6 @@ theorem find_for_ok
     {count : Usize}
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) :
     ∃ res, Tcp.find_for mem s net sp dp = ok res := by
-  refine find_for_ok_of_answers s net sp dp hc (fun j _ => ?_)
-  obtain ⟨o, -, ho, -⟩ := hRows.1 s.rows j
-  cases o with
-  | none => exact ⟨_, Or.inl ⟨ho, rfl⟩⟩
-  | some r =>
-    obtain ⟨m, hm⟩ := matches_peer_ok r net sp dp
-    exact ⟨m, Or.inr ⟨r, ho, hm⟩⟩
+  exact find_for_ok_of_answers s net sp dp hc (fun i _ => row_answer_exists (mem := mem) hRows s.rows net sp dp i)
 
 end TcpLayerFindFor

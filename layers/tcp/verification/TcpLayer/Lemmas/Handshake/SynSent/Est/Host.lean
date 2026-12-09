@@ -187,6 +187,7 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened) :
@@ -207,10 +208,29 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (es := estTail Msg x.t rtt cg urg) hsw hnm hcsn hend hph' htime hact
     (estTail_react x.t rtt cg urg) hrest hfits
     (by rw [TcpLayerTopHandshakeHostReadsSwap.held_swap a' hcs hnp]; exact hdispatch)
+    complete
     (fun net hnet => by
       have h := htr net hnet
       rw [TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at h
-      exact h)
+      have quiet : NoProc (proj (entries inc.log)) := hnp
+      have offered := h.congr_staleOffer (s₂ := hostStaleOffer (toHostLog l) (TcpLayerTopHandshakeHostReadsSwap.swapCs cs nm init inc a') nm { inc with agreed := a' }) (fun i y more got dropped => by
+        exfalso
+        by_cases before : i < (entries inc.log).length
+        · rw [List.take_append_of_le_length (Nat.le_of_lt before)] at dropped
+          have q := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take quiet i
+          simp [isTwSynDrop, timeWait_false a' q] at dropped
+        · rw [List.getElem?_append_right (Nat.le_of_not_lt before)] at got
+          cases offset : i - (entries inc.log).length with
+          | zero =>
+            simp only [offset, List.getElem?_cons_zero, Option.some.injEq] at got
+            obtain ⟨rfl, rfl⟩ := Entry.received.inj got
+            simp [isTwSynDrop, hact] at dropped
+          | succ k =>
+            simp only [offset, List.getElem?_cons_succ] at got
+            have member := List.mem_of_getElem? got
+            have reaction := (estTail_react x.t rtt cg urg _ member).1
+            simp [TcpLayerTopDataGeneralGoReads.ReactEntry] at reaction)
+      exact offered.replace_isnClockDrivenOk (fun _ => h.isnClockDrivenOk rfl))
   have hinc : TcpLayerTopDataGeneralGoLog.procInc { inc with agreed := a' }
       (Entry.received x m :: estTail Msg x.t rtt cg urg) = synAckInc inc a' x m rtt cg urg := by
     unfold TcpLayerTopDataGeneralGoLog.procInc synAckInc

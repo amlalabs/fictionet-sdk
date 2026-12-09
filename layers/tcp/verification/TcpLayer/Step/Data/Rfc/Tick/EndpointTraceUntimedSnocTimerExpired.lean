@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Rfc.Tick.RecReadsSnocLastTimerOrAdvice
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerUser (prefixes_snoc forall_snoc)
@@ -71,10 +72,12 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ e.time)
-    (hnot_tl : ended last.proto = true → nextStart last.toConn ≠ .listen)
+    (hnext : ended last.proto = true → nextStart last.toConn = .fresh)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
     let tagPair : Option (Lookup.Pair Address) :=
       if (Ev.entry e).addressed then some last.pair else none
     let ev : HostEv Message := .conn nm ⟨tagPair, none, .entry e⟩
@@ -83,223 +86,49 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
       else cs n
     HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   intro tagPair ev cs'
-  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htoListen, hpw⟩ := hhr
-  have hrec_nm := hrecs nm hmem
-  rw [hcs_nm] at hrec_nm
-  have hsub_len : (subLog nm log).length = (init.map fun c => c.own).flatten.length + last.own.length := by
-    have hm := congrArg List.length hrec_nm.2.2.2.2.2.1
-    simp only [List.length_map, List.map_append, List.map_singleton, List.flatten_append,
-      List.flatten_singleton, List.length_append] at hm
-    exact hm
-  have hsub_le : ∀ i, i ≤ log.length → (subLog nm (log.take i)).length ≤ (subLog nm log).length := by
-    intro i hi
-    have hsplit : log = log.take i ++ log.drop i := (List.take_append_drop i log).symm
-    conv_rhs => rw [hsplit, subLog_append, List.length_append]
-    omega
-  have hrecAt_le : ∀ i n, i ≤ log.length →
-      recordAt cs' ((log ++ [ev]).take i) n = recordAt cs (log.take i) n := by
-    intro i n hi
-    rw [take_snoc_of_le hi]
-    unfold recordAt
-    by_cases hn : n = nm
-    · subst hn
-      simp only [cs', ↓reduceIte]
-      rw [hcs_nm]
-      exact stateOf_append_last_snoc_le init last (.entry e)
-        (subLog n (log.take i)).length (awaitsAt n (log.take i)) (by have := hsub_le i hi; omega)
-    · simp only [cs', hn, ↓reduceIte]
-  have hisOpen_false : Ev.isOpen (.entry e) = false := by
-    rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
-  have hrecAt_end : ∀ n, recordAt cs' (log ++ [ev]) n = recordAt cs log n := by
-    intro n
-    unfold recordAt
-    rw [awaitsAt_snoc_nonOpen n nm log ⟨tagPair, none, .entry e⟩ hisOpen_false]
-    by_cases hn : n = nm
-    · subst hn
-      simp only [cs', ↓reduceIte]
-      rw [hcs_nm, subLog_append]
-      simp only [ev, subLog, ↓reduceIte, List.length_append, List.length_singleton, hsub_len]
-      exact stateOf_append_last_snoc_ta_end init last e he (awaitsAt n log)
-    · simp only [cs', hn, ↓reduceIte]
-      rw [subLog_append]
-      have hne : nm ≠ n := Ne.symm hn
-      simp only [ev, subLog, hne, ↓reduceIte, List.append_nil]
-  have hheld_le : ∀ i, i ≤ log.length → held cs' ((log ++ [ev]).take i) = held cs (log.take i) := by
-    intro i hi
-    unfold held
-    have htk : (log ++ [ev]).take i = log.take i := take_snoc_of_le hi
-    have hrec_eq : ∀ n, recordAt cs' (log.take i) n = recordAt cs (log.take i) n := fun n => by
-      have h := hrecAt_le i n hi
-      rwa [htk] at h
-    rw [htk]
-    congr 1
-    · apply List.flatMap_congr; intro n _; rw [hrec_eq n]
-    · apply List.flatMap_congr; intro n _; rw [hrec_eq n]
-  refine ⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
-  · intro n hn
-    rw [names_append] at hn
-    simp only [ev, names, List.mem_append, List.mem_singleton] at hn
-    by_cases heq : n = nm
-    · subst heq
-      simp only [cs', ↓reduceIte]
-      rw [subLog_append]
-      simp only [ev, subLog, ↓reduceIte]
-      refine recReads_snoc_last_timerOrAdvice he hrec_nm ?_ hlast_ok
-      intro x hx tx htx
-      exact htime (.conn n x) (mem_of_mem_subLog_tk hx) tx htx
-    · have hn' : n ∈ names log := by rcases hn with h | h; exact h; exact absurd h heq
-      simp only [cs', heq, ↓reduceIte]
-      rw [subLog_append]
-      have hne : nm ≠ n := Ne.symm heq
-      simp only [ev, subLog, hne, ↓reduceIte, List.append_nil]
-      exact hrecs n hn'
-  · intro i e0 hi
-    by_cases hlt : i < log.length
-    · rw [getElem?_snoc_lt hlt] at hi
-      have samePrefix := take_snoc_of_le (x := ev) (Nat.le_of_lt hlt)
-      rw [samePrefix]
-      have hrec n : recordAt cs' (log.take i) n = recordAt cs (log.take i) n := by
-        simpa only [samePrefix] using hrecAt_le i n (Nat.le_of_lt hlt)
-      have hkey n : (current (cs' n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key =
-          (current (cs n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key := by
-        by_cases hn : n = nm
-        · subst hn
-          simp only [cs', ↓reduceIte]
-          rw [hcs_nm]
-          apply TcpLayerTopRecoverable.current_key_extend
-          have bound := hsub_le i (Nat.le_of_lt hlt)
-          simpa [TcpLayerTopRecoverable.total, hsub_len] using bound
-        · simp only [cs', hn, ↓reduceIte]
-      have hts n : tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n := by
-        have reading (rows : Nat → List (Inc Message)) :
-            tsForNewAt rows (log.take i) n =
-              (((current (rows n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key).map
-                (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
-          unfold tsForNewAt
-          generalize current (rows n) (subLog n (log.take i)).length = cur
-          cases cur <;> rfl
-        rw [reading cs', reading cs, hkey n]
-      exact (TcpLayerTopRecoverable.evOk_congr hrec hts hkey e0).mpr (hevok i e0 hi)
-    · by_cases heq : i = log.length
-      · subst heq; simp at hi; subst hi
-        dsimp only [ev, EvOk]
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
-      · have : (log ++ [ev]).length ≤ i := by simp; omega
-        rw [List.getElem?_eq_none this] at hi; cases hi
-  · intro i n x hi hpass j hji x' hj
-    by_cases hlt : i < log.length
-    · rw [getElem?_snoc_lt hlt] at hi
-      rw [getElem?_snoc_lt (by omega)] at hj
-      exact hopen1 i n x hi hpass j hji x' hj
-    · by_cases heq : i = log.length
-      · subst heq; simp at hi; dsimp only [ev] at hi; cases hi
-        obtain ⟨t0, la, h0⟩ := hpass
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases h0
-      · have : (log ++ [ev]).length ≤ i := by simp; omega
-        rw [List.getElem?_eq_none this] at hi; cases hi
-  · intro i t0 l la hi
-    have hlt : i < log.length := by
-      by_contra hge
-      by_cases heq : i = log.length
-      · subst heq; simp at hi
-      · have : (log ++ [ev]).length ≤ i := by simp; omega
-        rw [List.getElem?_eq_none this] at hi; cases hi
-    rw [getElem?_snoc_lt hlt] at hi
-    rw [take_snoc_of_le (Nat.le_of_lt hlt)]
-    obtain ⟨n, hn, c, evs, hcur, hend, hp1, hp2, hdisj⟩ := hopen2 i t0 l la hi
-    by_cases heqn : n = nm
-    · subst heqn
-      have hcur_eq := current_append_last_snoc_le init last (.entry e)
-        (subLog n (log.take i)).length (by have := hsub_le i (Nat.le_of_lt hlt); omega)
-      dsimp only at hcur_eq
-      rw [hcs_nm] at hcur; rw [hcur] at hcur_eq
-      cases hcur' : current (init ++ [{ last with own := last.own ++ [.entry e] }])
-          (subLog n (log.take i)).length with
-      | none => rw [hcur'] at hcur_eq; simp at hcur_eq
-      | some p =>
-        rw [hcur'] at hcur_eq
-        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hcur_eq
-        rcases hcur_eq with ⟨hp_eq, ha_eq, hevs_eq⟩
-        refine ⟨n, hn, p.1, p.2, ?_, ?_, ?_, ?_, ?_⟩
-        · simp only [cs', ↓reduceIte]; exact hcur'
-        · rw [hevs_eq]; exact hend
-        · rw [ha_eq, hevs_eq]; exact hp1
-        · rw [ha_eq, hevs_eq]; exact hp2
-        · rw [ha_eq, hevs_eq, hp_eq]; exact hdisj
-    · exact ⟨n, hn, c, evs, by simp only [cs', heqn, ↓reduceIte]; exact hcur, hend, hp1, hp2, hdisj⟩
-  · intro i n1 n2 p hne h1 h2
-    by_cases hi : i ≤ log.length
-    · rw [hrecAt_le i n1 hi] at h1; rw [hrecAt_le i n2 hi] at h2
-      exact huniq i n1 n2 p hne h1 h2
-    · have hge : (log ++ [ev]).length ≤ i := by simp; omega
-      rw [List.take_of_length_le hge, hrecAt_end n1] at h1
-      rw [List.take_of_length_le hge, hrecAt_end n2] at h2
-      have h1' : p ∈ (recordAt cs (log.take log.length) n1).tcbs := by simpa [List.take_length] using h1
-      have h2' : p ∈ (recordAt cs (log.take log.length) n2).tcbs := by simpa [List.take_length] using h2
-      exact huniq log.length n1 n2 p hne h1' h2'
-  · intro i n x t0 l b r p hi hx hp n' hne
-    by_cases hlt : i < log.length
-    · rw [getElem?_snoc_lt hlt] at hi
-      rw [hrecAt_le i n' (Nat.le_of_lt hlt)]
-      apply hact i n x t0 l b r p hi hx _ n' hne
-      rcases hp with hp | ⟨c, hinc, hcp⟩
-      · exact Or.inl hp
-      · rw [take_snoc_of_le (Nat.le_of_lt hlt)] at hinc
-        by_cases heqn : n = nm
-        · subst heqn
-          simp only [cs', ↓reduceIte] at hinc
-          have hsub_lt : (subLog n (log.take i)).length < (subLog n log).length := by
-            have hsplit : log = log.take i ++ log[i]'(hlt) :: log.drop (i + 1) := by
-              conv_lhs => rw [← List.take_append_drop i log]
-              congr 1; exact (List.getElem_cons_drop hlt).symm
-            have hhi : log[i]'(hlt) = HostEv.conn n x := by
-              have := List.getElem?_eq_getElem hlt; rw [hi] at this; exact (Option.some.inj this).symm
-            conv_rhs => rw [hsplit, hhi, subLog_append]
-            simp [subLog]
-          have hinc_eq := incAt_append_last_snoc init last (.entry e)
-            (subLog n (log.take i)).length (by omega)
-          rw [hinc] at hinc_eq
-          cases hinc0 : incAt (init ++ [last]) (subLog n (log.take i)).length with
-          | none => rw [hinc0] at hinc_eq; simp at hinc_eq
-          | some c0 =>
-            rw [hinc0] at hinc_eq
-            simp only [Option.map_some, Option.some.injEq] at hinc_eq
-            refine Or.inr ⟨c0, by rw [hcs_nm]; exact hinc0, ?_⟩
-            by_cases hlt_i : (subLog n (log.take i)).length < (init.map fun d => d.own).flatten.length
-            · simp only [hlt_i, ↓reduceIte] at hinc_eq; rw [← hinc_eq]; exact hcp
-            · simp only [hlt_i, ↓reduceIte] at hinc_eq
-              have hc0_eq : c0 = last := by
-                have := incAt_append_last_tail_tk init last (subLog n (log.take i)).length hlt_i (by omega)
-                rw [this] at hinc0; exact (Option.some.inj hinc0).symm
-              rw [hc0_eq]; rw [hinc_eq] at hcp; exact hcp
-        · simp only [cs', heqn, ↓reduceIte] at hinc
-          exact Or.inr ⟨c, hinc, hcp⟩
-    · by_cases heq : i = log.length
-      · subst heq; simp at hi; dsimp only [ev] at hi; cases hi
-        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases hx
-      · have : (log ++ [ev]).length ≤ i := by simp; omega
-        rw [List.getElem?_eq_none this] at hi; cases hi
-  -- `ToListenOk`: the extended log has the protocol events of `last`; every other record keeps
-  -- its logs.
-  · refine TcpLayerTopFrameToListen.toListenOk_snoc_conn (nm := nm) htoListen _
-      (fun n hn => by simp [cs', hn]) ?_
-    simp only [cs', ↓reduceIte]
-    have hproto : ({ last with own := last.own ++ [Ev.entry e] } : Inc Message).proto =
-        last.proto := by
-      show proj (entries (last.carried ++ (last.own ++ [.entry e]))) =
-        proj (entries (last.carried ++ last.own))
+  let tag : Tagged Message := ⟨tagPair, none, .entry e⟩
+  have member : last ∈ cs nm := by rw [hcs_nm]; simp
+  obtain ⟨net, hn, events, _⟩ := (hhr.1 nm hmem).incOk last member
+  have ok : (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) := by
+    refine ⟨net, hn, ?_, ?_⟩
+    · intro x hx
+      simp only [TcpLayerTopTimersTickReads.extendMany, List.mem_append, List.mem_singleton] at hx
+      rcases hx with old | rfl
+      · exact events x old
+      · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
+    · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
+        (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
       rw [← List.append_assoc, entries_snoc_entry]
-      exact proj_snoc_none _ _ (isTimerOrAdvice_event?_none he)
-    exact TcpLayerTopFrameToListen.listenNext_snoc
-      (TcpLayerTopFrameToListen.listenNext_of_last htoListen hmem hcs_nm) rfl
-      (TcpLayerTopFrameToListen.not_toListen_congr hproto rfl hnot_tl)
-  · rw [List.pairwise_append]
-    refine ⟨hpw, List.pairwise_singleton _ _, ?_⟩
-    intro a ha b hb ta tb hta htb
-    simp only [List.mem_singleton] at hb; subst hb
-    dsimp only [ev] at htb
-    simp only [HostEv.time, Ev.time, Option.some.injEq] at htb; subst htb
-    exact htime a ha ta hta
+      exact hlast_ok net hn
+  have proto : (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).proto = last.proto := by
+    show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = _
+    rw [← List.append_assoc, entries_snoc_entry]
+    exact proj_snoc_none _ _ (isTimerOrAdvice_event?_none he)
+  have result := TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hhr hmem hcs_nm
+    (t := e.time) [tag] [e] rfl htime
+    (by intro d hd; obtain rfl := List.mem_singleton.mp hd; rfl)
+    (by intro d hd; obtain rfl := List.mem_singleton.mp hd
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial)
+    (by intro u h; have := List.mem_singleton.mp h
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases this)
+    (by intro x hx; obtain rfl := List.mem_singleton.mp hx
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
+          simp [tag, tagPair, TagOk, Fits, Ev.addressed, Ev.ends, OpensOk, Ev.openCall])
+    (by intro x hx records prior; obtain rfl := List.mem_singleton.mp hx
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial)
+    (by intro ended'
+        change ended (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).proto = true at ended'
+        rw [proto] at ended'
+        have same : (TcpLayerTopTimersTickReads.extendMany last ([e].map Ev.entry)).toConn.proto =
+            last.toConn.proto := proto
+        simpa only [nextStart, same] using hnext ended')
+    complete
+    (by intro u h; have := List.mem_singleton.mp h
+        rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases this)
+    ok
+  exact result
 
 theorem hostReads_snoc_conn_timerExpired {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -309,16 +138,18 @@ theorem hostReads_snoc_conn_timerExpired {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
-    (hnot_tl : ended last.proto = true → nextStart last.toConn ≠ .listen)
+    (hnext : ended last.proto = true → nextStart last.toConn = .fresh)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.timerExpired t]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [.timerExpired t]) last.start.isReopened
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.timerExpired t)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.timerExpired t)] }]
       else cs n
     HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' :=
-  hostReads_snoc_conn_timerOrAdvice (Or.inl ⟨t, rfl⟩) hhr hmem hcs_nm htime hnot_tl hlast_ok
+  hostReads_snoc_conn_timerOrAdvice (Or.inl ⟨t, rfl⟩) hhr hmem hcs_nm htime hnext complete hlast_ok
 
 theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -328,16 +159,18 @@ theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
-    (hnot_tl : ended last.proto = true → nextStart last.toConn ≠ .listen)
+    (hnext : ended last.proto = true → nextStart last.toConn = .fresh)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.negativeAdvice t]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [.negativeAdvice t]) last.start.isReopened
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.negativeAdvice t)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.negativeAdvice t)] }]
       else cs n
     HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' :=
-  hostReads_snoc_conn_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) hhr hmem hcs_nm htime hnot_tl hlast_ok
+  hostReads_snoc_conn_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) hhr hmem hcs_nm htime hnext complete hlast_ok
 
 #print axioms endpointTraceUntimed_snoc_timerExpired
 #print axioms endpointTraceUntimed_snoc_negativeAdvice

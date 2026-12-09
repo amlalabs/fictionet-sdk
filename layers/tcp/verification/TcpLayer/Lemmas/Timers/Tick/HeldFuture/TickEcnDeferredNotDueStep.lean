@@ -74,7 +74,7 @@ open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickEcnShape
 open TcpLayerTopTimersTickCloseLog (closeEv)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus ReopenKept
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus
   recordsInv_step)
 open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append_finAckOwed)
 open TcpLayerTopRecoverable (extendLast csSnoc)
@@ -317,7 +317,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     change row.state = .Listen at listens
     simp [listens, HasFourTuple] at four
   case syn_recv_listen_carried =>
-    intro sr hs hr
+    intro sr hs
     change row.state = .SynReceived at sr
     have started : phase inc.agreed inc.proto ≠ .start := by
       rw [hrm.phase_eq]
@@ -333,7 +333,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
         ⟨some inc.pair, none, .entry release⟩ (toHostLog l) rfl
     rw [carried, awaits]
-    exact hrm.syn_recv_listen_carried sr hs hr
+    exact hrm.syn_recv_listen_carried sr hs
   case cubic_sync =>
     intro _ _ active
     have old := hrm.cubic_sync four notTimeWait active
@@ -463,8 +463,7 @@ theorem rowRecords_of_held_future
     (hheld : row.ecn.timer_hold = true)
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) ∧
-      ReopenKept row row1 := by
+    RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) := by
   let release : Entry Msg := .ecnHoldReleased now.val
   let inc' := Inc.appendOwn inc [Ev.entry release]
   have logEq : entries inc'.log = entries inc.log ++ [release] := by
@@ -723,7 +722,10 @@ theorem rowRecords_of_held_future
         u.of_armed (hstate ▸ f) (Or.inr hdef) hret (by rw [hretrans]) f hcase hs)
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o hstate
         (fun h => by rw [protoEq] at h; exact h) (by rw [hsend]) (by rw [hsend])
-        hackm (by rw [hsend]))
+        hackm (by rw [hsend]) (congrArg conn.SendCold.first_syn_ack hsendCold)
+        (fun received _ _ => by
+          have clear := hold.2.1.syn_recv_unheld received
+          rw [hheld] at clear; cases clear))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
         hred hisn (by rw [hretrans]) (by rw [hcong]; exact id) (fun _ _ _ _ h => ⟨by rw [hrow1, hready], by
           have h' := TcpLayerTopRowReads.lastReductionOffset_append_noRed inc.agreed _ [release] h
@@ -734,7 +736,7 @@ theorem rowRecords_of_held_future
       (fun o => TcpLayerTopRowReads.issGuard_of_clear o hstate (by rw [hsend]) (by rw [hsend])
         hhold_false hcong (by rw [hsend]) (by rw [hsend]) hred)
       (congrArg (·.early_fin) hrecvCold) (congrArg (·.fin) hrecv)
-  exact ⟨hrec', ReopenKept.of_same hstate hreopen hclk⟩
+  exact hrec'
 
 end HeldFutureSlotAndRecords
 

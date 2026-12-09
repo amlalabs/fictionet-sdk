@@ -33,7 +33,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htsTw : (timeWait a (proj tr) = true ∨
       (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
@@ -76,8 +77,11 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       (((List.range tr.length).filter (fun k => decide (i' < k))).map fun k =>
         match tr[k]?, congestionNow (tr.take k) with
         | some (.congestion _ c), some pc => if cubicOn (tr.take k) = false then c.cwnd - pc.cwnd else 0
-        | _, _ => 0).sum ≤ maxSmssInRange tr i' (tr.length - 1)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
+        | _, _ => 0).sum ≤ maxSmssInRange tr i' (tr.length - 1))
+    (originalOffer : isTwSynDrop a (proj tr) x = false ∨ staleOffer tr.length = [] :=
+      by exact Or.inr rfl) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened
+      staleOffer handedOff := by
   let e : Entry Message := .received x m
   have hnr : e.isReaction = false := rfl
   rcases htr with
@@ -177,24 +181,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
         rw [List.getElem?_eq_none this] at hj; cases hj
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr (.received x m) (rx_ne_sent x m) hR1
-  -- 12. R2Ok
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout hsa r2 hr2
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rx_ne_sent x m z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj' hss y hocc hout hsa r2 hr2
-    · intro i t hi _ y hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rx_ne_timer x m t)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      have hi1 := hnp6 i t hi' y hy r2 hr2 hreach hpa
-      obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
-      have hltk : k < tr.length := by
-        rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
-      refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-      rcases hk with hk | ⟨hp, hk⟩
-      · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
-      · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-          by rw [getElem?_snoc_lt hltk]; exact hk⟩
+  · exact hR2.snoc_nonSend (rx_ne_sent x m) hnp6
   -- 13. TimeoutCloseOk
   · intro i t cause hcause hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rx_ne_wire x m _)
@@ -888,10 +875,13 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
           by rw [take_snoc_of_le (by omega)]; exact hposq,
           by rw [take_snoc_of_le (by omega)]; exact hleq⟩
   -- 45. TimestampOfferOk
-  · exact timestampOfferOk_snoc (fun s n isSent => (rx_ne_sent x m s n isSent).elim)
-      (fun _ _ observed htw => by
-        cases observed
-        exact htsTw htw) hTsOffer
+  · refine timestampOfferOkWith_snoc (fun s n isSent => (rx_ne_sent x m s n isSent).elim)
+      (fun _ _ observed waiting => ?_) hTsOffer
+    cases observed
+    rcases originalOffer with notStale | noObservedOffer
+    · simpa only [notStale, Bool.false_eq_true, ↓reduceIte] using htsTw waiting
+    · rw [noObservedOffer]
+      split <;> exact htsTw waiting
   · apply hChallenge.snoc
     intro received more same
     cases same

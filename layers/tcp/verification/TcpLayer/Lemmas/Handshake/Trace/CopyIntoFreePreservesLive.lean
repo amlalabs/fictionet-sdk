@@ -58,6 +58,12 @@ fast-path bad-checksum `Dropped`):
   speculative fast-path RX copy followed by bad checksum)
 -/
 
+private theorem r2Ok_open_call {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (t : Nat) (call : UserCall) : R2Ok cfg a ([.user t call] : List (Entry M)) := by
+  have empty : R2Ok cfg a ([] : List (Entry M)) := by simp [R2Ok, prefixes, prefixesAux]
+  exact empty.snoc_nonSend (e := .user t call) (fun _ _ impossible => nomatch impossible)
+    (fun _ _ impossible => nomatch impossible)
+
 /-! ## `tcpEndpointConfig.Valid` and `open_active_refusal` facts -/
 
 theorem tcpEndpointConfig_valid : tcpEndpointConfig.Valid := by
@@ -158,6 +164,18 @@ theorem validFinishedTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usi
 
 /-! ## `EndpointTraceUntimed` and `EndpointFinished` for fresh OPEN logs -/
 
+private theorem r2Ok_user_singleton {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (t : Nat) (call : UserCall) : R2Ok cfg a ([Entry.user t call] : List (Entry M)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro j x m atSend
+    cases j <;> simp at atSend
+  · intro i t' atTimer
+    cases i <;> simp at atTimer
+  · intro pair member
+    simp only [prefixes, prefixesAux, List.mem_singleton] at member
+    subst pair
+    trivial
+
 /-- Fresh passive OPEN `[.user t (.openPassive la)]` is immediately
 `EndpointFinished` (and hence `EndpointTraceUntimed` and `AckDeadlinesOk`). -/
 theorem endpointFinished_openPassive_singleton {M : Type}
@@ -186,7 +204,7 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro k t' r hk; cases k <;> simp at hk
     · intro i j s n x m _ _ hi; cases i <;> simp at hi
     · intro i j x m z n y _ hi; cases i <;> simp at hi
-    · refine ⟨fun j z n hj => by cases j <;> simp at hj, fun i t' hi => by cases i <;> simp at hi⟩
+    · exact r2Ok_open_call _ _ _ _
     · intro i t' c _ hi; cases i <;> simp at hi
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
@@ -257,8 +275,8 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · exact ⟨fun i t' r hi => by cases i <;> simp at hi,
         ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩,
         fun i x m hi => by cases i <;> simp at hi,
-        fun _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
-        fun i _ close => by cases i <;> simp at close⟩
+        fun _ _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
+        fun i _ close => by cases i <;> cases close⟩
   refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨fun i x m hi => by cases i <;> simp at hi,
       fun i t' c hi => by cases i <;> simp at hi,
@@ -312,7 +330,7 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · intro k t' r hk; cases k <;> simp at hk
   · intro i j s n x m _ _ hi; cases i <;> simp at hi
   · intro i j x m z n y _ hi; cases i <;> simp at hi
-  · refine ⟨fun j z n hj => by cases j <;> simp at hj, fun i t' hi => by cases i <;> simp at hi⟩
+  · exact r2Ok_open_call _ _ _ _
   · intro i t' c _ hi; cases i <;> simp at hi
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
@@ -375,8 +393,8 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · exact ⟨fun i t' r hi => by cases i <;> simp at hi,
       ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩,
       fun i x m hi => by cases i <;> simp at hi,
-      fun _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
-      fun i _ close => by cases i <;> simp at close⟩
+      fun _ _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
+      fun i _ close => by cases i <;> cases close⟩
 
 /-! ## `ring.Ring.copy_into_free` preserves `RingWf` and buffer length -/
 

@@ -18,7 +18,8 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M) (closeRole : Option Bool) (e2 : Entry M)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (he2_kind : e2 = .report t (.icmp ie.ipv6 ie.type ie.code) ∨
@@ -39,7 +40,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       smss' ≤ smssCap (cfgOf secret) net a (tr ++ [.icmp t ie]) ∧
       (smss' ≤ pc.smss ∨ pathConfirmedSinceRecord (tr ++ [.icmp t ie]) = true))
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, e2])) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.icmp t ie, e2]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.icmp t ie, e2]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie, e2]) reopened := by
   let e1 : Entry M := .icmp t ie
   let tr' : List (Entry M) := tr ++ [e1, e2]
@@ -60,12 +61,12 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_cwnd : ∀ ti, e1 ≠ .wire (.cwndReduced ti) ∧ e2 ≠ .wire (.cwndReduced ti) := fun ti =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
-  have hne_cl_fin : ∀ ti cl, (cl = .finished ∨ cl = .timeWaitDone) →
+  have hne_cl_fin : ∀ ti cl, (cl = .finished ∨ cl = .timeWaitDone ∨ cl = .handOff) →
       e1 ≠ .wire (.closed ti cl) ∧ e2 ≠ .wire (.closed ti cl) := fun ti cl hcl =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by
       rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · intro h; cases h
-      · rcases hcl with rfl | rfl <;> cases closeRole <;> (intro h; cases h)
+      · rcases hcl with rfl | rfl | rfl <;> cases closeRole <;> (intro h; cases h)
       · intro h; cases h
       · intro h; cases h)⟩
   have hne_cl_to : ∀ ti c, (c = .timeout ∨ c = .toListenTimeout) →
@@ -188,24 +189,23 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append2_lt (by omega)]⟩, r1Report_of_take_eq (take_append2_le tr e1 e2 (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · have hjlt := lt_of_getElem?_append2_ne hj (hne_sent z n).1.symm (hne_sent z n).2.symm
-        rw [getElem?_append2_lt hjlt] at hj
-        rw [take_append2_le tr e1 e2 (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt := lt_of_getElem?_append2_ne hi (hne_timer ti).1.symm (hne_timer ti).2.symm
-        rw [getElem?_append2_lt hilt] at hi
-        rw [take_append2_le tr e1 e2 (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
-            Or.inl (by rwa [getElem?_append2_lt hklt])⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_append2_le tr e1 e2 (by omega)],
-            Or.inr ⟨by rwa [take_append2_le tr e1 e2 (by omega)],
-              by rwa [getElem?_append2_lt hklt]⟩⟩
+    · have responded : NoPendingR2Timeout cfg a (tr ++ [e1]) := by
+        intro i ti seen y oldest r2 threshold reached unanswered
+        have before : i < tr.length := by
+          by_contra outside
+          have bound := (List.getElem?_eq_some_iff.mp seen).1
+          simp only [List.length_append, List.length_singleton] at bound
+          obtain rfl : i = tr.length := by omega
+          rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, List.getElem?_cons_zero] at seen
+          exact (hne_timer ti).1 (Option.some.inj seen)
+        rw [List.getElem?_append_left before] at seen
+        rw [List.take_append_of_le_length before.le] at oldest threshold reached unanswered
+        have response := hNoR2 i ti seen y oldest r2 threshold reached unanswered
+        simp only [List.length_append, List.length_singleton]
+        omega
+      have first := hR2.snoc_nonSend (e := e1) (fun x m => (hne_sent x m).1) hNoR2
+      simpa only [List.append_assoc, List.singleton_append] using
+        first.snoc_nonSend (e := e2) (fun x m => (hne_sent x m).2) responded
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_append2_ne hi (hne_cl_to ti c hc).1.symm (hne_cl_to ti c hc).2.symm
@@ -877,7 +877,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
           · cases hi
           · cases hi
     -- ListenSynAckTsOk
-    · refine timestampOfferOk_append (fun e he => ?_) hTsOffer
+    · refine timestampOfferOkWith_append (fun e he => ?_) hTsOffer
       simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl
       · exact ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h)⟩

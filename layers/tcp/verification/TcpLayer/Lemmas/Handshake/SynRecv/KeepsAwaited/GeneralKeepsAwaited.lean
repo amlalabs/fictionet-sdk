@@ -451,6 +451,13 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   | .reset (readRst := readRst) .. =>
     rw [TcpLayerArrive.has_rst, hrst] at readRst
     cases ok_inj readRst
+  | .passiveRetry (r := r) (retry := retry) .. =>
+    cases unsent : r.unsent with
+    | true => rw [unsent] at retry; rw [TcpEffect.retry_passive_syn_unsent iR iM eR eM retry]
+    | false =>
+      rw [unsent] at retry
+      rw [TcpEffect.retry_passive_syn_sent iR iM eR eM retry]
+      split <;> rfl
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1)
       (pacing := pacing) (answer := answer) (after := after) .. =>
     rw [TcpEffect.invalid_ack_paced_eq] at pacing

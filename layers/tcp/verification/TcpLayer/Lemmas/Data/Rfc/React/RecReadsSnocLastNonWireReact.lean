@@ -4,6 +4,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Recoverable.ConnLogs
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc
@@ -201,52 +202,7 @@ theorem stateOf_append_last_snoc_nonWireReact_end (init : List (Inc Message)) (l
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp
   simp only [hproj, hlis, hact]
 
-private theorem linked_snoc_last_react {before : Option (Conn Message)} {init : List (Conn Message)}
-    {last last' : Conn Message}
-    (hlk : Linked before (init ++ [last]))
-    (hst : last'.start = last.start)
-    (hcar : last'.carried = last.carried)
-    (hag : last'.agreed = last.agreed) :
-    Linked before (init ++ [last']) := by
-  induction init generalizing before with
-  | nil => trivial
-  | cons a t ih =>
-    cases t with
-    | nil =>
-      simp only [List.cons_append, List.nil_append] at hlk ⊢
-      rcases hlk with ⟨⟨hend, hns, hmat⟩, -⟩
-      refine ⟨⟨hend, ?_, ?_⟩, trivial⟩
-      · rcases hns with hns | ⟨hl, hf⟩
-        · exact Or.inl (hst.trans hns)
-        · exact Or.inr ⟨hl, hst.trans hf⟩
-      · rw [hst]
-        cases h : last.start
-        · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar, hag]; exact hmat
-    | cons b t' =>
-      simp only [List.cons_append] at hlk ⊢
-      exact ⟨hlk.1, ih hlk.2⟩
-
-private theorem pairsLinked_snoc_last_react {init : List (Inc Message)} {last : Inc Message}
-    {ev : Ev Message} (hpl : PairsLinked (init ++ [last])) :
-    PairsLinked (init ++ [{ last with own := last.own ++ [ev] }]) := by
-  induction init with
-  | nil => trivial
-  | cons a t ih =>
-    cases t with
-    | nil =>
-      simp only [List.cons_append, List.nil_append] at hpl ⊢
-      refine ⟨?_, trivial⟩
-      rcases hpl.1 with hp | ⟨hs, -⟩
-      · exact Or.inl hp
-      · exact Or.inr ⟨hs, by simp⟩
-    | cons b t' =>
-      simp only [List.cons_append] at hpl ⊢
-      exact ⟨hpl.1, ih hpl.2⟩
-
-private theorem incReopens_snoc_last_react {Secret : Type}
+theorem incReopens_snoc_last_react {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsNonWireReactEntry e)
@@ -321,6 +277,7 @@ theorem recReads_snoc_last_nonWireReact {Secret : Type}
     simp only [List.length_map, List.map_append, List.map_singleton, List.flatten_append,
       List.flatten_singleton, List.length_append] at this
     exact this
+  let extended : Inc Message := { last with own := last.own ++ [.entry e] }
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · obtain ⟨c0, rest, hcs, hf, hc⟩ := hfirst
     cases init with
@@ -333,8 +290,8 @@ theorem recReads_snoc_last_nonWireReact {Secret : Type}
       obtain ⟨rfl, rfl⟩ := hcs
       exact ⟨a, t ++ [{ last with own := last.own ++ [.entry e] }], rfl, hf, hc⟩
   · rw [List.map_append, List.map_singleton] at hlink ⊢
-    exact linked_snoc_last_react hlink rfl rfl rfl
-  · exact pairsLinked_snoc_last_react hpl
+    exact TcpLayerTopRecoverable.linked_congr_last last.toConn extended.toConn rfl rfl _ _ hlink
+  · exact TcpLayerTopRecoverable.pairsLinked_congr_last last extended rfl rfl (by simp [extended]) _ hpl
   · exact incReopens_snoc_last_react he hre
   · intro c hc hend
     rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)] at hc

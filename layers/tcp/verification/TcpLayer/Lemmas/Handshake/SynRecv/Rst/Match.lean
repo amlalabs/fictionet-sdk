@@ -68,7 +68,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataKept
+open TcpLayerTopInv TcpLayerTopDataKept
 open TcpLayerTopDataUserHelpers TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 open TcpLayerTopDataArriveRfcCore
 open TcpLayerTopFrame (Fld Obs Part RxQuiet TxQuiet appendOwn_agreed appendOwn_start)
@@ -210,7 +210,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     cases h
   case syn_recv_listen_carried =>
     dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start]
-    intro hsr hop hftw
+    intro hsr hop
     have hph1 : phase inc.agreed (proj (entries (inc.log ++ [.entry (.received x m)]))) ≠ .start := by
       rw [entries_snoc_entry, proj_snoc_received, phase_snoc_nonProcess _ _ _ hne]
       show phase inc.agreed inc.proto ≠ .start
@@ -230,7 +230,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     have hawait := hk .awaits (by simp)
     simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf] at hawait
     rw [hlc, hawait]
-    exact hm.syn_recv_listen_carried hsr hop hftw
+    exact hm.syn_recv_listen_carried hsr hop
   case cubic_sync =>
     intro _ _ active
     have established := (hm.cubic_sync hft hntw active).1
@@ -262,7 +262,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
       TcpLayerTopTimersSendRfc.peerSyn_snoc_sent, TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     refine ⟨he1, he2, he3, hece_sync', he5, he6, he7, ?_,
       TcpLayerTopInv.reductionWindow_keep he10
-        ((TcpLayerTopInv.lro_snoc_sent _ _ _ _).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_quiet _ _ _ _ hqr).trans (TcpLayerTopInv.lro_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans
           (TcpLayerTopInv.sentNew_snoc_rx_kept _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObs.ackedStreamOffset_snoc_quiet _ _ tx hqr).trans

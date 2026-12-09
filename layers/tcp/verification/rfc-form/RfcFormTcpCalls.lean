@@ -329,6 +329,10 @@ theorem owedFrom_append (st : OwedState) (l₁ l₂ : List (CallsEv Message)) :
     | none => rfl
     | some st' => exact ih st'
 
+theorem owedState_append (l suffix : List (CallsEv Message)) :
+    owedState (l ++ suffix) = (owedState l).bind (fun st => owedFrom st suffix) :=
+  owedFrom_append OwedState.empty l suffix
+
 /-! ## Pending asynchronous upward reports per record `nm` -/
 
 /-- Whether two reports occupy the same coalescing per-row slot in `Conn::reports`
@@ -392,6 +396,11 @@ theorem pendingReportsFrom_append (prs : List (Nat × Report)) (l₁ l₂ : List
     | none => rfl
     | some prs' => exact ih prs'
 
+theorem pendingReports_append (l suffix : List (CallsEv Message)) :
+    pendingReports (l ++ suffix) =
+      (pendingReports l).bind (fun prs => pendingReportsFrom prs suffix) :=
+  pendingReportsFrom_append [] l suffix
+
 /-! ## Lower-layer deferral vs 500 ms delayed-ACK deadline (`AckDeferredBelow`) -/
 
 /- RFC 1122 section 2.3.2.2, verbatim:
@@ -449,9 +458,11 @@ of raw `AckDeadlinesOk` / `< r.t + ackDelayMs`. Identical to `Inc.Finished`
 whenever `log` contains no `CallsEv.deferred _ nm` event. -/
 def IncFinishedCalls {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) (nm : Nat)
-    (c : Inc Message) : Prop :=
+    (c : Inc Message) (staleOffer : Nat → List (Option Bool) := fun _ => [])
+    (handedOff : Bool := false) : Prop :=
   ∃ net, network c.pair = some net ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
+      staleOffer handedOff ∧
     AckDeadlinesOkCalls log nm c.agreed c.proto ∧
     owedReplies c.agreed c.proto = [] ∧
     pendingAbort c.agreed c.proto = false ∧
@@ -794,7 +805,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
         AckDeadlinesOkCalls log nm c.agreed c.proto) ∧
       ∀ nm ∈ names (toHostLog log),
-        IncLive (IncFinishedCalls cfgOf secret tolPpm cfg log nm) (cs nm)) ∧
+        IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg log nm c
+          (hostStaleOffer (toHostLog log) cs nm c) (hostHandedOff (toHostLog log) cs nm c)) (cs nm)) ∧
     owedState log = some OwedState.empty ∧
     pendingReports log = some [] ∧
     NonDecreasing log ∧
@@ -870,10 +882,10 @@ theorem calls_allowed_projects_to_hostForm {log : List (CallsEv Message)}
   h.1
 
 private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm : Nat}
-    {c : Inc Message}
+    {c : Inc Message} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hnodef : ∀ t, CallsEv.deferred t nm ∉ log)
-    (hfin : IncFinishedCalls cfgOf secret tolPpm cfg log nm c) :
-    Inc.Finished cfgOf secret tolPpm cfg c := by
+    (hfin : IncFinishedCalls cfgOf secret tolPpm cfg log nm c staleOffer handedOff) :
+    Inc.Finished cfgOf secret tolPpm cfg c staleOffer handedOff := by
   obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hact⟩ := hfin
   have hack' : AckDeadlinesOk c.agreed c.proto := by
     intro i j r hij hri hneeds hge
@@ -881,9 +893,9 @@ private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm 
     · exact h
     · exact absurd hmem (hnodef t_def)
   have htrace : EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-      c.start.isReopened :=
+      c.start.isReopened staleOffer handedOff :=
     (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg c.agreed
-      (entries c.log) c.start.isReopened).mpr ⟨hunt, hack'⟩
+      (entries c.log) c.start.isReopened staleOffer handedOff).mpr ⟨hunt, hack'⟩
   have hvalid : ValidTrace cfgOf secret net tolPpm c.agreed c.proto := htrace.2.2.2.2.1
   have hfinAck' : ∀ i r, c.proto[i]? = some (.received r) →
       needsAck c.agreed (c.proto.take i) r = true →
@@ -902,13 +914,13 @@ private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm 
   exact ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck', htw⟩, hnop, hcl, hab, hret, hact⟩
 
 private theorem incFinished_to_calls {log : List (CallsEv Message)} {nm : Nat}
-    {c : Inc Message}
-    (hfin : Inc.Finished cfgOf secret tolPpm cfg c) :
-    IncFinishedCalls cfgOf secret tolPpm cfg log nm c := by
+    {c : Inc Message} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (hfin : Inc.Finished cfgOf secret tolPpm cfg c staleOffer handedOff) :
+    IncFinishedCalls cfgOf secret tolPpm cfg log nm c staleOffer handedOff := by
   obtain ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck, htw⟩, hnop, hcl, hab, hret, hact⟩ := hfin
   obtain ⟨hunt, hack⟩ :=
     (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg c.agreed
-      (entries c.log) c.start.isReopened).mp htrace
+      (entries c.log) c.start.isReopened staleOffer handedOff).mp htrace
   refine ⟨net, hnet, hunt, fun i j r hij hri hneeds hge => Or.inl (hack i j r hij hri hneeds hge),
     howed, hpab, ?_, htw, hnop, hcl, hab, hret, hact⟩
   intro i r hri hneeds
@@ -933,8 +945,10 @@ theorem calls_finished_no_defer_projects_to_hostForm {log : List (CallsEv Messag
     · exact absurd hmem (hnodef t_def nm)
   · intro nm hnm
     have hmap : ∀ l : List (Inc Message),
-        IncLive (IncFinishedCalls cfgOf secret tolPpm cfg log nm) l →
-        IncLive (Inc.Finished cfgOf secret tolPpm cfg) l := by
+        IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg log nm c
+          (hostStaleOffer (toHostLog log) cs nm c) (hostHandedOff (toHostLog log) cs nm c)) l →
+        IncLive (fun c => Inc.Finished cfgOf secret tolPpm cfg c
+          (hostStaleOffer (toHostLog log) cs nm c) (hostHandedOff (toHostLog log) cs nm c)) l := by
       intro l
       induction l with
       | nil => intro _; trivial
@@ -1186,8 +1200,10 @@ theorem recoverable_of_hostFinished {l : List (CallsEv Message)} {st : OwedState
         exact Or.inl (hack nm hnm c hc i j r hij hri hneeds hge)
       · intro nm hnm
         have hmap : ∀ xs : List (Inc Message),
-            IncLive (Inc.Finished cfgOf secret tolPpm cfg) xs →
-            IncLive (IncFinishedCalls cfgOf secret tolPpm cfg (l ++ dr) nm) xs := by
+            IncLive (fun c => Inc.Finished cfgOf secret tolPpm cfg c
+              (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)) xs →
+            IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg (l ++ dr) nm c
+              (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)) xs := by
           intro xs
           induction xs with
           | nil => intro _; trivial

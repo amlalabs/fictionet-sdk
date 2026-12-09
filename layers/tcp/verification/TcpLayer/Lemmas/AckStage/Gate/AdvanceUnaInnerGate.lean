@@ -116,7 +116,6 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨c1, c2, c3, c4, c5, c6, cb1, clearTiming, clearClock⟩ := clear_limited_gate iR iM eR eM y cleared clearRun
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 := sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1
   have x1send : x1.send = y.send := k1.send.trans c1

@@ -90,6 +90,7 @@ theorem synAck_procOut
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened)
@@ -128,7 +129,7 @@ theorem synAck_procOut
     simp [reactCall] at hr
   rest_urgent := fun n hn => by cases hn
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-    htime hact (toHostLog_reactCalls _ _) hfits hdispatch htr
+    htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete htr
   carried := rfl
   agreed := fun hs => absurd hs
     (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)

@@ -298,8 +298,8 @@ theorem r2RetryMatches_of_same_host
       listen_sync := fun hlis => by
         obtain ⟨h1, h2, h3⟩ := hm.listen_sync hlis
         exact ⟨h1, h2, by rw [← same]; exact h3⟩
-      syn_recv_listen_carried := fun h1 h2 h3 => by
-        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2 h3
+      syn_recv_listen_carried := fun h1 h2 => by
+        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
         exact ⟨c1, c2, c3, c4, by rw [← same]; exact c5, c6⟩ }
 
 /-- Second-lookup classification after a closing `tick_row_for_take` on a

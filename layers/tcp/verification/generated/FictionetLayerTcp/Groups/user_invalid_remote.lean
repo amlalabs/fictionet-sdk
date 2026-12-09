@@ -21,13 +21,13 @@ public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
-public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
-public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
+public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.seq_clock_at
+public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
@@ -196,8 +196,7 @@ def user.Conn.open_active_with_mtu
                   abandoned := 0#u64,
                   pending := false
               },
-            reopen :=
-              { saved := none, from_tw := false, prev_max := seq.CYCLE }
+            reopen := { from_tw := false, prev_max := seq.CYCLE }
         }
     ok (core.result.Result.Ok (), { self3 with changed := true })
   | some e => ok (core.result.Result.Err e, self)

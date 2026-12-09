@@ -456,6 +456,8 @@ theorem open_data_due_tick_plus
                 (∀ n, n ≠ nm → cs' n = cs n) ∧ cs' = records := by
             refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
               (recordsFit := fun cs' => cs' = records)
+              (stillReopen := fun _ => fields.reopen_eq)
+              (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
               (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
                 rw [hst1]; intro htw
                 obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -482,13 +484,8 @@ theorem open_data_due_tick_plus
             intro _
             refine ⟨records, afterInc, hhostRead, step.cs'_other, ?_, ?_, ?_, ?_, hgoodSlot,
               (fun impossible _ => (hlive (hst1.symm.trans impossible)).elim), (fun _ => hmatchAfter), rfl⟩
-            · intro c found
-              have hinstLast : records nm = init ++ [afterInc] := step.cs'_nm
-              rw [hinstLast] at found
-              rw [hcs_eq, List.dropLast_concat]
-              rcases List.mem_append.1 found with present | final
-              · exact Or.inl present
-              · exact Or.inr (List.mem_singleton.1 final)
+            · exact ⟨_, _, step.cs_nm, step.cs'_nm, step.start_eq, step.pair_eq,
+                  step.carried_eq, step.agreed_eq⟩
             · exact steppedRows.reopen_no_syn_data nm hnamed inc hmember
             · intro listening
               have hended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen afterInc.toConn listening

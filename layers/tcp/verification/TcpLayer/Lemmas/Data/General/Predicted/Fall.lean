@@ -183,18 +183,18 @@ SACK blocks and CE or the empty SACK list with CE off. -/
 theorem arrive_open_options_with_backed_fin
     (c final : conn.Conn B E) (reply : arrive.Reply)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (ends : conn.Ends) (ce : Bool) (now : U64) (lwE : PoolProofs.Lawful eR eM)
+    (ce twOffers : Bool) (lwE : PoolProofs.Lawful eR eM)
     (notWaiting : c.state ≠ .TimeWait)
     (inactive : c.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited)
     (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val)
-    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce twOffers =
       ok (reply, final)) :
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
       decoded.options.sack decoded.options.sack_len ce = ok (reply, final) ∨
     arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false = ok (reply, final) := by
-  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded seg bytes ends ce now
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded seg bytes ce twOffers
     notWaiting inactive] at run
   split_ifs at run
   · exact Or.inl run

@@ -26,31 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
-  appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
-  active_before active_after recordId_eq)
-open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
-  recordsInv_after)
-open TcpLayerTopRowRecovery (RowRecovery)
-open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowPath (RowPathCong)
-open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
-open TcpLayerTopTimersBurstSent (SentTup tupToConn sentTupChanged)
-open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
-  sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
-open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
-open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore emitCallsEvs
-  AuxTraceChainOk prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec)
-open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
-  emit_locAddr_of_consistent emit_isn_non_first_syn emit_isn_seated_at_clock
-  reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs sentCore_four_not_tw
-  reopenKept_of_emit rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

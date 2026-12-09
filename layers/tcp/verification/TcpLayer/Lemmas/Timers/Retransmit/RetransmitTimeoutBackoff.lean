@@ -169,13 +169,8 @@ theorem retransmit_timeout_backoff {B E : Type}
     obtain rfl := Library.ok_inj (elapsed.symm.trans hr)
     exact h2 ((r2Due_clear row now _ hrv).mp due)
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now row').mp hrun with
-  | timeWait clear elapsed r2 _ _ _ _ =>
-    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    exact (notR2 elapsed r2).elim
-  | listen clear elapsed r2 _ _ _ _ _ =>
-    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    exact (notR2 elapsed r2).elim
-  | close clear elapsed r2 _ _ _ _ _ _ _ _ _ =>
+  | listen clear elapsed r2 _ _ _
+  | close clear elapsed r2 _ _ _ _ _ _ _ =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     exact (notR2 elapsed r2).elim
   | waitingFirst clear _ _ waiting backoff =>

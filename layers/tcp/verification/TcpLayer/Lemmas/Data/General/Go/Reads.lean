@@ -156,9 +156,12 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-        (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened) :
+        (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs nm inc)
+        (hostHandedOff (toHostLog l) cs nm inc)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) := by
@@ -195,7 +198,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
   obtain ⟨net, hnet, hown, -⟩ := hR9 inc (List.mem_append_right _ (List.mem_singleton_self _))
   rw [hlog, hinc']
   refine hostReads_append_live hR hnm hcs (t := x.t) (List.cons_ne_nil _ _) htime ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ complete ?_ ?_ ?_
   · -- times
     intro y hy
     rcases List.mem_cons.mp hy with rfl | hy
@@ -254,17 +257,74 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
         e = .received x ∨ ∃ t, e = .cwndReduced t :=
       fun e he => (mem_proj_burst (fun e' he' => hburst e' (List.mem_of_mem_take he')) e he).1
     exact ⟨ended_append_burst hact hend hq, phase_append_ne_start hph⟩
-  · -- the extended log meets the connection's rules
+  · apply TcpLayerTopRecoverable.HandoffIssChange.of_eq
     rw [← hinc']
-    refine ⟨net, hnet, fun e he => ?_, ?_⟩
-    · rcases List.mem_append.mp he with he | he
-      · exact hown e he
-      · obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
-        rcases (hburst en hen).1 with rfl | hre
-        · trivial
-        · rcases hre with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
-    · rw [procInc_entries]
-      exact htr net hnet
+    show (sndState inc.agreed (proj (entries (procInc inc (Entry.received x m :: es)).log))).iss = _
+    rw [procInc_entries, Uniq.proj_append]
+    exact sndState_iss_append_burst inc.agreed inc.proto (fun e he => (hPev e he).1)
+  · -- the extended log meets the connection's rules
+    let tail := (y0 :: es.map reactTag).map Tagged.ev
+    let after := extendOwn inc tail
+    let suffix := (y0 :: es.map reactTag).map (HostEv.conn nm)
+    let cs' := Function.update cs nm (init ++ [after])
+    have updated : cs' nm = init ++ [after] := by simp [cs']
+    have currentFrame (i n : Nat) :
+        (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+          (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
+      by_cases same : n = nm
+      · subst n
+        rw [updated, hcs]
+        apply TcpLayerTopDataGeneralGoReadsAppend.current_key_extendOwn
+        rw [← hlen]
+        exact TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) i
+      · simp [cs', same]
+    have listeningFrame (i n : Nat) :
+        (recordAt cs' ((toHostLog l).take i) n).listening =
+          (recordAt cs ((toHostLog l).take i) n).listening :=
+      congrArg (·.listening) (TcpLayerTopRecoverable.stateOf_congr _ (currentFrame i n))
+    have before : after.Ok (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+        (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
+      rw [show after = procInc inc (Entry.received x m :: es) from hinc'.symm]
+      refine ⟨net, hnet, fun e he => ?_, ?_⟩
+      · rcases List.mem_append.mp he with he | he
+        · exact hown e he
+        · obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
+          rcases (hburst en hen).1 with rfl | hre
+          · trivial
+          · rcases hre with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
+      · rw [procInc_entries]
+        exact htr net hnet
+    have reads := hR.1 nm hnm
+    have handed := incOk_replace_handedOff_extendLast (suf := suffix) (tail' := [])
+      hcs updated (by simp) reads.ownEvents rfl rfl rfl rfl reads.incOk before complete
+      (by
+        intro j donor tag time y outside found closes _
+        rw [List.getElem?_append_right outside] at found
+        obtain ⟨tag', member, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
+        obtain rfl := (HostEv.conn.inj same).2
+        rcases List.mem_cons.mp member with rfl | member
+        · cases closes
+        · obtain ⟨e, he, rfl⟩ := List.mem_map.mp member
+          rcases (hes e he).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> cases closes)
+      (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
+      (fun i _ n _ => listeningFrame i n)
+    obtain ⟨net', hn, events, trace⟩ := handed
+    have timestamp := timestampOfferOkWith_extendLast (suf := suffix) hcs updated reads.ownEvents
+      rfl rfl rfl rfl rfl
+      (fun d member => by obtain ⟨_, _, _, tr⟩ := reads.incOk d member; exact tr.timestampOfferOk)
+      (fun i _ n _ => ⟨listeningFrame i n, TcpLayerTopRecoverable.tsForNewAt_eq_of_current_key (currentFrame i n)⟩)
+      trace.timestampOfferOk (by
+        intro i r extra beyond found cond
+        have entriesEq : entries after.log = entries inc.log ++ Entry.received x m :: es := by
+          rw [show after = procInc inc (Entry.received x m :: es) from hinc'.symm, procInc_entries]
+        rw [entriesEq, List.getElem?_append_right beyond] at found
+        rcases List.mem_cons.mp (List.mem_of_getElem? found) with same | reaction
+        · obtain ⟨rfl, rfl⟩ := Entry.received.inj same
+          have noDrop : isTwSynDrop after.agreed (proj ((entries after.log).take i)) r = false := by
+            simp [isTwSynDrop, hact]
+          simpa [noDrop] using trace.timestampOfferOk.2 i r extra (by rw [entriesEq, List.getElem?_append_right beyond]; exact found) cond
+        · rcases (hes _ reaction).1 with ⟨_, _, eq⟩ | ⟨_, _, eq⟩ | ⟨_, _, eq⟩ | ⟨_, eq⟩ | ⟨_, _, eq⟩ <;> cases eq)
+    exact ⟨net', hn, events, trace.replace_timestampOfferOk timestamp⟩
   · -- `IncReopens` of the extended logs
     have hq : ∀ e ∈ proj (entries ((y0 :: es.map reactTag).map Tagged.ev)),
         e = .received x ∨ ∃ t, e = .cwndReduced t := by

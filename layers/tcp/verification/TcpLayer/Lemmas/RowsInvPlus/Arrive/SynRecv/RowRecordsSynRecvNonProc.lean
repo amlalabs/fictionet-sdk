@@ -97,8 +97,6 @@ for matched `SYN-RECEIVED` transport arrivals:
    outcomes (both sent and unsent), unconditionally.
 3. Carried (`TcpTopInvPlus` / `TakenArriveOblPlus` / `ArriveOblPlus`) step lemmas for
    `SYN-RECEIVED` arrival sub-arms:
-   * passive return to `LISTEN` (`endNext_step_plus`),
-   * reopened return to saved `TIME-WAIT` (`endNext_step_plus`),
    * active `<RST>` refusal (`synRecv_reset_step_plus`),
    * quiet drop / ACK / challenge-ACK (`synRecv_nonProcess_step_plus`),
    * `<RST>` reply to an unacceptable `<ACK>` (`synRecv_connRst_step_plus`),
@@ -376,7 +374,10 @@ theorem rowReads_synRecv_nonProc
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hece : ece = row.ecn.ece_owed)
     (hpeer : (peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hak_mono : row.ack_owed = true → ak = true)
+    (flagSource : row.send.max ≠ row.send.iss → x.d.action = .replyAck ∨
+      ((x.d.action = .dropSilent ∨ x.d.action = .replyRst) ∧ (ak = true → row.ack_owed = true)))
     (hchal : ch = row.challenge ∨
       (ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
@@ -425,9 +426,6 @@ theorem rowReads_synRecv_nonProc
   case first_syn_ack =>
     -- the arrival is past the peer's SYN: it owes no <SYN,ACK> the log did not, and sends none
     exact firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
-      (fun h => by
-        rw [hag, hproto] at h
-        exact TcpLayerTopRowSynUnacked.mem_append_synced _ _ hpeer h)
       (by rw [hours])
   case crossing_awaited =>
     exact crossingAwaited_of_same old.crossing_awaited rfl rfl hpassive
@@ -459,14 +457,14 @@ theorem rowReads_synRecv_nonProc
     exact awaitedQuiet_of_same old.awaited_quiet rfl rfl hpassive hece
       (by rw [hproto, TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received])
   case synack_head =>
-    exact synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
+    exact synackHead_of_synced old.synack_head rfl hag x hproto hpeer ordinary
   case synack_ack =>
-    exact synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer
-      rfl rfl hak_mono rfl
+    exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary
+      rfl rfl hak_mono rfl rfl (fun _ => flagSource)
   case seat_reads =>
     exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
   case syn_recv_lost =>
-    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
+    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
       (by rw [hours])
 
@@ -483,7 +481,10 @@ theorem rowRecords_synRecv_nonProc
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hece : ece = row.ecn.ece_owed)
     (hpeer : (peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hak_mono : row.ack_owed = true → ak = true)
+    (flagSource : row.send.max ≠ row.send.iss → x.d.action = .replyAck ∨
+      ((x.d.action = .dropSilent ∨ x.d.action = .replyRst) ∧ (ak = true → row.ack_owed = true)))
     (hchal : ch = row.challenge ∨
       (ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
@@ -493,7 +494,7 @@ theorem rowRecords_synRecv_nonProc
     (hnest : established inc.agreed inc.proto = false) :
     RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
   ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm invAt old.1 hne hag hlog hlim hnest,
-   rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer hak_mono hchal,
+   rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer ordinary hak_mono flagSource hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    old.2.2.2.of_same_hist id rfl (fun _ => by

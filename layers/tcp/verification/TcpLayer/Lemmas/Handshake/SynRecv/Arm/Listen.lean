@@ -91,23 +91,23 @@ reports of the passive return to LISTEN. -/
 theorem passive_row_form_with_reports {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {rst : Bool}
     (hcold : ColdMaskSound c)
     (hrow : ∃ rs' : conn.ReopenState,
-      rs'.from_tw = false ∧ rs'.saved = none ∧
+      rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE ∧
       (rst = false → c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow c rs') ∧
       (rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     ∃ (rs' : conn.ReopenState) (cm : U8) (ch : Bool) (reports : conn.Reports),
       c' = { listenRow c rs' with incarnation.cold_mask := cm, changed := ch, reports := reports } ∧
-      rs'.from_tw = false ∧ rs'.saved = none ∧
+      rs'.from_tw = false ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c' ∧
       reports = (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c cm rs').reports := by
-  obtain ⟨rs', hfrom, hsaved, hsyn, hreset⟩ := hrow
+  obtain ⟨rs', hfrom, _, hsyn, hreset⟩ := hrow
   cases hrst : rst with
   | false =>
     obtain rfl := hsyn hrst
     refine ⟨rs', (listenRow c rs').cold_mask, (listenRow c rs').changed,
       (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow c rs').reports,
-      rfl, hfrom, hsaved,
+      rfl, hfrom,
       TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred c rs',
       ?_, ?_⟩
     · have sound := TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_cold c rs' hfrom hcold
@@ -120,7 +120,7 @@ theorem passive_row_form_with_reports {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {r
   | true =>
     obtain ⟨cm, rfl, hmask, hsound⟩ := hreset hrst
     refine ⟨rs', cm, true, (TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c cm rs').reports,
-      ?_, hfrom, hsaved, hmask, hsound, rfl⟩
+      ?_, hfrom, hmask, hsound, rfl⟩
     unfold TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
     dsimp only
     split <;> rfl
@@ -150,7 +150,6 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -170,7 +169,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     {c' : conn.Conn Bf Rn}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
     (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
@@ -179,7 +178,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hrow : ∃ rs' : conn.ReopenState,
-      rs'.from_tw = false ∧ rs'.saved = none ∧
+      rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE ∧
       (seg.header.flags.rst = false →
         c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow { row with now := eff } rs') ∧
       (seg.header.flags.rst = true →
@@ -194,10 +193,10 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
-  obtain ⟨rs', cm, ch, reports, rfl, hrs1, hrs2, hcm, hcold, hreport⟩ :=
+  obtain ⟨rs', cm, ch, reports, rfl, clean, hcm, hcold, hreport⟩ :=
     passive_row_form_with_reports (c := { row with now := eff })
       (hRows.cold_mask_sound at_ row hslot) hrow
-  let restored : conn.Conn Bf Rn :=
+  let listeningRow : conn.Conn Bf Rn :=
     { listenRow { row with now := eff } rs' with
       incarnation.cold_mask := cm, changed := ch, reports := reports }
   rw [passive_reset_reports_eq] at hreport
@@ -206,7 +205,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   have hrm : TcpLayerTopHandshakeSynRecvTake.ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      restored 0#u8 none :=
+      listeningRow 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => (h0.2 rfl).elim⟩
   have hn : row.now.val ≤ eff.val :=
     Nat.le_trans (hrel.clock_inv.row_now_le at_ row hslot) (by rw [F.eff_eq]; exact Nat.le_max_right _ _)
@@ -219,19 +218,19 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   by_cases reportsNew : 0 < row.send_buffer.len.val
   · have reportsEq : reports = newReports := by
       simpa only [reportsNew, ↓reduceIte] using hreport
-    have listenerEq : restored = { listenRow { row with now := eff, reports := newReports } rs' with
+    have listenerEq : listeningRow = { listenRow { row with now := eff, reports := newReports } rs' with
         incarnation.cold_mask := cm, changed := ch } := by
-      simp only [restored, reportsEq]
+      simp only [listeningRow, reportsEq]
       rfl
-    obtain ⟨endOk, ⟨_, _, _, endPending⟩, endSyns⟩ :=
+    obtain ⟨endOk, endPending, endSyns⟩ :=
       TcpLayerTopHandshakeSynRecvEndNextArrive.endNext_inc1 hR hRows hrel.clock_inv
-        hslot hsr (Or.inl hop) hcs_nm hm hx_act hxt hfits hret hchallenge hrecv
+        hslot hsr hcs_nm hm hx_act hxt hfits hret hchallenge hrecv
     have finish (final : Tcp M Bf Rn Rw Ow) (after : conn.Conn Bf Rn)
         (clock : final.clock = eff)
         (reportFlag : final.reports_owed = (after.reports.pending || s.reports_owed))
         (adviceFlag : final.advice_owed = s.advice_owed)
         (update : SlotUpdate mem { s with clock := final.clock } final at_ after)
-        (disposition : after = restored) :
+        (disposition : after = listeningRow) :
         let form := tcpHostForm config.receive_bytes key
         let es := [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip,
           .queueReport (slotRecordId at_ row) x.t (.abandoned abandoned.val)]
@@ -239,16 +238,16 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
           form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) ∧
           TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) := by
       apply TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
-        hslot hcs_nm hm hsr hop htw hx_act sendMax reportsNew
+        hslot hcs_nm hm hsr hop hx_act sendMax reportsNew
         (by rw [clock, F.eff_eq]) hxt reportFlag adviceFlag update hb hfits hdisp
-        endOk endPending endSyns rs' cm ch ⟨hrs1, hrs2⟩ hcm
+        endOk endPending endSyns rs' cm ch clean hcm
       · rw [clock, ← listenerEq]
         exact hcold
       · rw [clock, ← listenerEq]
         exact disposition
     have take := (hspec .None _ 0#u8 none hopen hrm).1 rfl
-    refine ⟨_, _, htake_arr _ _ take, finish _ restored F.clock2
-      (by change (restored.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
+    refine ⟨_, _, htake_arr _ _ take, finish _ listeningRow F.clock2
+      (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
       F.advice_owed ?_ rfl⟩
     exact { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
             key_eq := F.key_eq, generation := F.generation, turn := F.turn,
@@ -262,10 +261,10 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
     htake_arr _ _ htk, ?_⟩
   exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) rs' hrel hR hRows hNB
-    hDue hslot hsr hop htw hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
+    hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
-    ⟨hrs1, hrs2⟩
+    clean
 
 /-- `arm_toListen_passive_records` without the records step. -/
 theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -289,7 +288,6 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -309,7 +307,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     {c' : conn.Conn Bf Rn}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
     (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
@@ -318,7 +316,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hrow : ∃ rs' : conn.ReopenState,
-      rs'.from_tw = false ∧ rs'.saved = none ∧
+      rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE ∧
       (seg.header.flags.rst = false →
         c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow { row with now := eff } rs') ∧
       (seg.header.flags.rst = true →
@@ -331,7 +329,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
-    arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop htw hcs_nm hm
+    arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
   exact ⟨final, es, run, rel, atClock, onTime⟩
 
@@ -357,7 +355,6 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     (hsr : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     {init : List (Inc Msg)} {inc : Inc Msg}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -377,7 +374,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     {c' : conn.Conn Bf Rn}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     {x : Rx} (hx_arr : x.arrival = (arrOf srcA dstA segIn seg).arrival)
     (hx_bytes : x.bytes = segIn.bytes) (hx_t : x.t = eff.val) (hx_act : x.d.action = .toListen)
@@ -386,7 +383,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hrow : ∃ rs' : conn.ReopenState,
-      rs'.from_tw = false ∧ rs'.saved = none ∧
+      rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE ∧
       (seg.header.flags.rst = false →
         c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow { row with now := eff } rs') ∧
       (seg.header.flags.rst = true →
@@ -395,7 +392,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     ArriveObl mem laws config key s l h now b := by
   obtain ⟨final, es, run, rel, atClock, onTime⟩ :=
-    arm_toListen_passive_taken F hrel hR hRows hNB hDue hslot hsr sendMax hop htw hcs_nm hm
+    arm_toListen_passive_taken F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
   exact ⟨.Done, final, run, trivial,
     Or.inl ⟨es, rel, atClock, onTime, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩

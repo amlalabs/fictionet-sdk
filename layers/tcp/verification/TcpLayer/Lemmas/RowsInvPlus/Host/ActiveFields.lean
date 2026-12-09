@@ -180,7 +180,7 @@ theorem open_active_records_fields {B E : Type}
     exact ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
       hmss_ss, f13⟩
 
-/-- Every freshly active-opened `SynSent` row satisfies `RowRecords` and `SavedEst`
+/-- Every freshly active-opened `SynSent` row satisfies `RowRecords`
 against any singleton `[inc]` with `inc.carried = []` and
 `inc.own = [.entry (.user t (.openActive la b r))]` (for any `inc.agreed`). -/
 theorem rowRecords_of_open_active {Bf Rn : Type}
@@ -399,7 +399,6 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         rw [hproto]
         rfl))
   exact LastRecords.snoc (init := []) ⟨hrec, hreads, hpath, hsack⟩
-    (SavedEst.of_not_synReceived (by rw [hrts_st]; simp))
     (fun _ waiting => by rw [hrts_st] at waiting; cases waiting)
 
 end OpenCalls

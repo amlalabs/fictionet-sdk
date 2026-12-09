@@ -20,6 +20,16 @@ open Machines Machines.Calls
 set_option autoImplicit false
 
 namespace TcpProtoSpec
+theorem ourFinAcked_eq (a : Agreed) (tr : List Event) :
+    ourFinAcked a tr = ((ourFinSeq tr).any fun fin => lt32 fin (sndState a tr).una) := by
+  cases sent : ourFinSeq tr <;> simp [ourFinAcked, sent]
+
+theorem timeWait_eq (a : Agreed) (tr : List Event) :
+    timeWait a tr = (activeClose a tr && ourFinAcked a tr && (peerFinSeq a tr).isSome) := rfl
+
+theorem lastAck_eq (a : Agreed) (tr : List Event) :
+    lastAck a tr = (!activeClose a tr && (ourFinSeq tr).isSome && (peerFinSeq a tr).isSome) := rfl
+
 namespace HostCalls
 
 open HostForm
@@ -108,32 +118,40 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     quoted := quoted
     message := msg }
 
-/-- Injective encoding of a `(row, generation)` local connection name as a
-`HostForm` record identifier `nm : Nat`. Since `n.row.val < 2 ^ UScalarTy.Usize.numBits`,
-distinct `(row, generation)` pairs map to distinct `Nat` record IDs. -/
+/-- Row-ordered injective encoding of a `(row, generation)` local connection
+name as a `HostForm` record identifier `nm : Nat`. Since `n.generation.val < 2 ^ 64`,
+distinct `(row, generation)` pairs map to distinct `Nat` record IDs AND
+`a.row.val < b.row.val` implies `tcpNameId a < tcpNameId b`, preserving slot
+row order (`listener_for`) under raw numeric minimum on `Nat`. -/
 def tcpNameId (n : fictionet_interface_streams.tcp.TcpName) : Nat :=
-  n.generation.val * 2 ^ UScalarTy.Usize.numBits + n.row.val
+  n.row.val * 2 ^ 64 + n.generation.val
 
 theorem tcpNameId_inj {a b : fictionet_interface_streams.tcp.TcpName}
     (h : tcpNameId a = tcpNameId b) : a = b := by
   unfold tcpNameId at h
-  let base : Nat := 2 ^ UScalarTy.Usize.numBits
+  let base : Nat := 2 ^ 64
   have hbase : 0 < base := Nat.two_pow_pos _
-  have ha : a.row.val < base := a.row.hBounds
-  have hb : b.row.val < base := b.row.hBounds
-  have hq : a.generation.val = b.generation.val := by
-    have h1 : (base * a.generation.val + a.row.val) / base =
-        (base * b.generation.val + b.row.val) / base := by
-      rw [Nat.mul_comm base a.generation.val, Nat.mul_comm base b.generation.val]
+  have ha : a.generation.val < base := a.generation.hBounds
+  have hb : b.generation.val < base := b.generation.hBounds
+  have hr : a.row.val = b.row.val := by
+    have h1 : (base * a.row.val + a.generation.val) / base =
+        (base * b.row.val + b.generation.val) / base := by
+      rw [Nat.mul_comm base a.row.val, Nat.mul_comm base b.row.val]
       exact congrArg (· / base) h
     rw [Nat.mul_add_div hbase, Nat.mul_add_div hbase,
         Nat.div_eq_of_lt ha, Nat.div_eq_of_lt hb] at h1
     omega
-  have hr : a.row.val = b.row.val := by
-    rw [hq] at h; omega
+  have hg : a.generation.val = b.generation.val := by
+    rw [hr] at h; omega
   cases a; cases b
   simp only [fictionet_interface_streams.tcp.TcpName.mk.injEq]
-  exact ⟨UScalar.eq_of_val_eq hr, UScalar.eq_of_val_eq hq⟩
+  exact ⟨UScalar.eq_of_val_eq hr, UScalar.eq_of_val_eq hg⟩
+
+theorem tcpNameId_lt_of_row_lt {a b : fictionet_interface_streams.tcp.TcpName}
+    (hlt : a.row.val < b.row.val) : tcpNameId a < tcpNameId b := by
+  unfold tcpNameId
+  have ha : a.generation.val < 2 ^ 64 := a.generation.hBounds
+  nlinarith [show a.row.val + 1 ≤ b.row.val from hlt]
 
 /-- Translated passive listener binding read as `Option AddressesRoutes.Address`. -/
 def tcpBoundAddr : fictionet_interface_streams.tcp.TcpBound → Option AddressesRoutes.Address

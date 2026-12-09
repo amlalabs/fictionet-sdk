@@ -52,14 +52,15 @@ theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hne : ended c.proto = false)
-    (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened) :
+    (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (reclaimTag t)])
       (csSnoc cs nm pre c (.entry (.reclaimed t))) ∧
     NoPendingEndpointObligations cfg c.agreed
       (entries (extendLast c (.entry (.reclaimed t))).log) c.start.isReopened := by
   have hRec := hR.1 nm hnm
   rw [hcs] at hRec
-  obtain ⟨net, hnet, hown_ok, htr⟩ := hRec.2.2.2.2.2.2.2.2 c (by simp)
+  obtain ⟨net, hnet, hown_ok, htr⟩ := hRec.incOk c (by simp)
   have ht_tr : ∀ x ∈ entries c.log, x.time ≤ t :=
     entries_time_le_of_hostReads hR ht hnm c (by rw [hcs]; simp)
   have hstep := endpointTraceUntimed_and_noPending_snoc_reclaimed cfgOf secret net tolPpm cfg
@@ -69,7 +70,8 @@ theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig
     unfold Conn.log extendLast; simp [← List.append_assoc, entries_append, entries]
   have hproto_eq : (extendLast c (.entry (.reclaimed t))).proto = c.proto := by
     unfold Conn.proto; rw [hent_eq, proj_snoc_reclaimed]
-  have hok' : (extendLast c (.entry (.reclaimed t))).Ok cfgOf secret tolPpm cfg := by
+  have oldRead : (extendLast c (.entry (.reclaimed t))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) := by
     refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
     · simp only [extendLast, List.mem_append, List.mem_singleton] at hev
       rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
@@ -99,8 +101,14 @@ theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig
         rw [hsp, Uniq.ended_snoc]; simp
       rw [hne] at hend; cases hend
     · intro _ _ _ _ ev hev; simp [proj_entries_reclaimed] at hev
+  have ordinary : ∀ u, (reclaimTag t).ev ≠ .entry (.wire (.closed u .handOff)) :=
+    fun _ same => nomatch same
+  have hok' := incOk_snoc_no_receive hR hnm hcs (reclaimTag t)
+    (by simp [reclaimTag, entries]) complete oldRead
+  have issChange : HandoffIssChange L cs nm c (extendLast c (.entry (.reclaimed t))) :=
+    HandoffIssChange.of_eq (congrArg (fun p => (sndState c.agreed p).iss) hproto_eq)
   refine ⟨hostReads_snoc hR hnm hcs (reclaimTag t) ht rfl (tagOk_reclaim _ t) rfl rfl
-    (fun _ _ => by simp [EvOk, reclaimTag]) ?_ ?_ hok' hre', ?_⟩
+    (fun _ _ => by simp [EvOk, reclaimTag]) ?_ ?_ complete ordinary issChange hok' hre', ?_⟩
   · intro hend
     dsimp only [reclaimTag] at hend
     rw [show (extendLast c _).toConn.proto = c.proto from hproto_eq, hne] at hend; cases hend
@@ -150,7 +158,8 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
     (j_recl : Nat) (hrecl_lt : j_recl < (entries c.log).length)
     (hrecl_at : (entries c.log)[j_recl]? = some (.reclaimed t))
-    (hno_icmp_after : ∀ i t0 ie, j_recl < i → (entries c.log)[i]? ≠ some (.icmp t0 ie)) :
+    (hno_icmp_after : ∀ i t0 ie, j_recl < i → (entries c.log)[i]? ≠ some (.icmp t0 ie))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let tx := abortTx net c.pair (sndState c.agreed c.proto).nxt t
     let m := abortMore cfg (entries c.log) c.pair
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (sentTag c.pair tx m)])
@@ -161,7 +170,7 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
   set m := abortMore cfg (entries c.log) c.pair
   have hRec := hR.1 nm hnm
   rw [hcs] at hRec
-  obtain ⟨net0, hnet0, hown_ok, htr⟩ := hRec.2.2.2.2.2.2.2.2 c (by simp)
+  obtain ⟨net0, hnet0, hown_ok, htr⟩ := hRec.incOk c (by simp)
   have hnet_eq : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
   subst net0
   have ht_tr : ∀ x ∈ entries c.log, x.time ≤ t :=
@@ -204,7 +213,8 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
     (entries c.log) c.start.isReopened t j_recl htr hno ht_tr hrecl_lt hrecl_at hno_icmp_after
     (by simp [proj, List.filterMap_append, Entry.event?]; exact hval')
     ⟨fun y n hm => (hpl.1 y n hm).2.2, fun y n hm => (hpl.2 y n hm).2.2⟩
-  have hok' : (extendLast c (.entry (.sent tx m))).Ok cfgOf secret tolPpm cfg := by
+  have oldRead : (extendLast c (.entry (.sent tx m))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) := by
     refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
     · simp only [extendLast, List.mem_append, List.mem_singleton] at hev
       rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
@@ -222,9 +232,17 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
   have hne' : ended (extendLast c (.entry (.sent tx m))).toConn.proto = false := by
     rw [show (extendLast c _).toConn.proto = c.proto ++ [.sent tx] from hproto_eq]
     exact abortTx_ended net c.pair c.proto _ t hnrst hne
+  have ordinary : ∀ u, (sentTag c.pair tx m).ev ≠ .entry (.wire (.closed u .handOff)) :=
+    fun _ same => nomatch same
+  have hok' := incOk_snoc_no_receive hR hnm hcs (sentTag c.pair tx m)
+    (by simp [sentTag, entries]) complete oldRead
+  have issChange : HandoffIssChange L cs nm c (extendLast c (.entry (.sent tx m))) :=
+    HandoffIssChange.of_eq (by
+      change (sndState c.agreed (extendLast c (.entry (.sent tx m))).proto).iss = _
+      rw [hproto_eq, abortTx_sndState])
   refine ⟨hostReads_snoc hR hnm hcs (sentTag c.pair tx m) ht rfl
     (tagOk_abortRst net cfg (entries c.log) c.pair _ t) rfl rfl
-    (fun _ _ => by simp [EvOk, sentTag]) ?_ ?_ hok' hre', ?_⟩
+    (fun _ _ => by simp [EvOk, sentTag]) ?_ ?_ complete ordinary issChange hok' hre', ?_⟩
   · intro hend; dsimp only [sentTag] at hend; rw [hne'] at hend; cases hend
   · intro p hp
     dsimp only [sentTag] at hp
@@ -268,11 +286,12 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c0 : Inc Msg} {t : Nat} {cause : CloseCause}
-    (hc : cause = .finished ∨ cause = .timeWaitDone)
+    (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
     (hcs : cs nm = pre ++ [extendLast c0 (closeEv t cause)])
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hno0 : NoPendingEndpointObligations cfg c0.agreed (entries c0.log) c0.start.isReopened)
-    (ht0 : ∀ x ∈ entries c0.log, x.time ≤ t) :
+    (ht0 : ∀ x ∈ entries c0.log, x.time ≤ t)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let c1 := extendLast c0 (closeEv t cause)
     let c2 := extendLast c1 (.entry (.report t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (reportTag t .closedNormally)])
@@ -282,7 +301,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
   set c2 := extendLast c1 (.entry (.report t .closedNormally))
   have hRec := hR.1 nm hnm
   rw [hcs] at hRec
-  obtain ⟨net, hnet, hown_ok, htr1⟩ := hRec.2.2.2.2.2.2.2.2 c1 (by simp)
+  obtain ⟨net, hnet, hown_ok, htr1⟩ := hRec.incOk c1 (by simp)
   have hent1 : entries c1.log = entries c0.log ++ [.wire (.closed t cause)] := by
     unfold Conn.log c1 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
   have hent2 : entries c2.log = entries c0.log ++ [.wire (.closed t cause)] ++ [.report t .closedNormally] := by
@@ -293,12 +312,14 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
   have hproto2 : c2.proto = c1.proto := by
     unfold Conn.proto; rw [hent2, hent1]; simp [proj, List.filterMap_append, Entry.event?]
   have htr1' : EndpointTraceUntimed cfgOf secret net tolPpm cfg c0.agreed
-      (entries c0.log ++ [.wire (.closed t cause)]) c0.start.isReopened := by
+      (entries c0.log ++ [.wire (.closed t cause)]) c0.start.isReopened
+      (hostStaleOffer L cs nm c1) (hostHandedOff L cs nm c1) := by
     rw [← hent1]; exact htr1
   have hstep := endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
     net c0.agreed (entries c0.log) c0.start.isReopened t cause hc htr1' hno0 ht0
-  have hok2 : c2.Ok cfgOf secret tolPpm cfg := by
+  have oldRead : c2.Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c1) (hostHandedOff L cs nm c1) := by
     refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
     · simp only [c2, extendLast, List.mem_append, List.mem_singleton] at hev
       rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
@@ -312,14 +333,20 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
       simp at hz
     · intro t0 ht0
       rw [hproto2, show c1.proto = c0.proto ++ [.closed t cause] from proto_extend c0 t cause] at ht0
-      rcases hc with rfl | rfl <;> simp at ht0
+      rcases hc with rfl | rfl | rfl <;> simp at ht0
     · intro _ _ _ _ ev hev; simp [proj_entries_report] at hev
   have hnext2 : nextStart c2.toConn = .fresh := by
     unfold nextStart
     rw [show c2.toConn.proto = c0.proto ++ [.closed t cause] from hproto2.trans (proto_extend c0 t cause)]
-    rcases hc with rfl | rfl <;> simp
+    rcases hc with rfl | rfl | rfl <;> simp
+  have ordinary : ∀ u, (reportTag t .closedNormally).ev ≠
+      .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
+  have hok2 := incOk_snoc_no_receive hR hnm hcs (reportTag t .closedNormally)
+    (by simp [reportTag, entries]) complete oldRead
+  have issChange : HandoffIssChange L cs nm c1 c2 :=
+    HandoffIssChange.of_eq (congrArg (fun p => (sndState c1.agreed p).iss) hproto2)
   refine ⟨hostReads_snoc hR hnm hcs (reportTag t .closedNormally) ht rfl (tagOk_report _ t _) rfl rfl
-    (fun _ _ => by simp [EvOk, reportTag]) (fun _ => hnext2) ?_ hok2 hre2, ?_⟩
+    (fun _ _ => by simp [EvOk, reportTag]) (fun _ => hnext2) ?_ complete ordinary issChange hok2 hre2, ?_⟩
   · intro p hp
     dsimp only [reportTag] at hp
     have hk : total pre + c1.own.length + 1 = total pre + c2.own.length := by

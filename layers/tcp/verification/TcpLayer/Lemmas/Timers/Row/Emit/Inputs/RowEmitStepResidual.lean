@@ -38,7 +38,7 @@ open TcpLayerTopFrame (Part Fld Obs rowBounds_of_rowsInv rowMatchesInc_frame
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv recordsInv_after)
+open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)

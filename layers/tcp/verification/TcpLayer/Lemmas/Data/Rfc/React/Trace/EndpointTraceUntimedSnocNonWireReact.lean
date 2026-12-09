@@ -53,13 +53,14 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsNonWireReactEntry e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (htime : ∀ y ∈ tr, y.time ≤ e.time)
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
         ∃ t, e = .report t (resetReport a (proj (tr.take i)))) ∧
-      (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
+      (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) →
         ∃ t', e = .report t' .closedNormally))
     (hicmp_tail : ∀ i t ic, i + 1 = tr.length → tr[i]? = some (.icmp t ic) →
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
@@ -135,7 +136,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       match r with
       | .closedNormally =>
         ∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
-          (c = .finished ∨ c = .timeWaitDone)
+          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
       | .aborted =>
         (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
@@ -180,7 +181,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
           (c = .hardIcmp true ∨ c = .toListenTimeout) ∧
           0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened staleOffer handedOff := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isNonWireReact_event?_none he)
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
   rcases htr with
@@ -295,24 +296,10 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1
   -- 12. R2Ok
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout hsa r2 hr2
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj' hss y hocc hout hsa r2 hr2
-    · intro i t hi _ y hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_timer he t)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      by_cases hi1 : i + 1 < tr.length
-      · obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
-        have hltk : k < tr.length := by
-          rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
-        refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-        rcases hk with hk | ⟨hp, hk⟩
-        · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
-        · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-            by rw [getElem?_snoc_lt hltk]; exact hk⟩
-      · exact False.elim (hr2_tail i t (by omega) hi' y hy r2 hr2 hreach hpa)
+  · apply hR2.snoc_nonSend (nwr_ne_sent he)
+    intro i date event y oldest threshold chosen hit unanswered
+    have before := (List.getElem?_eq_some_iff.mp event).1
+    exact Nat.lt_of_le_of_ne before (fun last => hr2_tail i date last event y oldest threshold chosen hit unanswered)
   -- 13. TimeoutCloseOk
   · intro i t cause hcause hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_wire he _)
@@ -1144,7 +1131,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       · have : (tr ++ [e]).length ≤ i := by simp; omega
         rw [List.getElem?_eq_none this] at hi; cases hi
 
-  · exact timestampOfferOk_snoc (fun x m h => (nwr_ne_sent he x m h).elim)
+  · exact timestampOfferOkWith_snoc (fun x m h => (nwr_ne_sent he x m h).elim)
       (fun x m h => (nwr_ne_received he x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (nwr_ne_received he)
   · exact ⟨hIsn.1.snoc_nonSend (nwr_ne_sent he),

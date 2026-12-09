@@ -32,12 +32,13 @@ variable {Message : Type}
 theorem inc_ok_snoc_entry {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {last : Inc Message} {e : Entry Message}
-    (hok : last.Ok cfgOf secret tolPpm cfg)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : last.Ok cfgOf secret tolPpm cfg offer handed)
     (hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net)
     (htr' : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
-    ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg := by
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened offer handed) :
+    ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg offer handed := by
   rcases hok with ⟨net, hnet, hown, _⟩
   refine ⟨net, hnet, ?_, ?_⟩
   · intro ev hev
@@ -91,6 +92,30 @@ theorem internalConnEvs_no_wire_close {nm t : Nat} {es : List (CallsEv Msg)}
     rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append]
     exact (internalConnEv_no_wire_close (events event List.mem_cons_self)).append
       (ih (fun e member => events e (List.mem_cons_of_mem _ member)))
+
+/-- Internal burst events may close with a timeout, but do not emit a handoff close. -/
+theorem internalConnEvs_no_handoff {nm t : Nat} {es : List (CallsEv Msg)}
+    (events : ∀ e ∈ es, IsInternalConnEv nm t e) :
+    ∀ n tag time, HostEv.conn n tag ∈ toHostLog es →
+      tag.ev ≠ .entry (.wire (.closed time .handOff)) := by
+  induction es with
+  | nil => intro _ _ _ member; cases member
+  | cons event rest ih =>
+    intro n tag time member closes
+    rw [show event :: rest = [event] ++ rest from rfl, toHostLog_append] at member
+    rcases List.mem_append.mp member with here | later
+    · rcases events event List.mem_cons_self with ⟨en, rfl, _, kind⟩ | ⟨report, rfl⟩ | ⟨advice, rfl⟩
+      · simp only [toHostLog, List.mem_singleton, HostEv.conn.injEq] at here
+        rw [here.2] at closes
+        rcases kind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ |
+          ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases closes
+      · simp only [toHostLog, List.mem_singleton, HostEv.conn.injEq] at here
+        rw [here.2] at closes
+        cases closes
+      · simp only [toHostLog, List.mem_singleton, HostEv.conn.injEq] at here
+        rw [here.2] at closes
+        cases closes
+    · exact ih (fun e mem => events e (List.mem_cons_of_mem _ mem)) n tag time later closes
 
 theorem internalConnEvs_no_rtt_cleared {nm t : Nat} {es : List (CallsEv Msg)}
     (events : ∀ e ∈ es, IsInternalConnEv nm t e) : NoRttClearLog (toHostLog es) := by

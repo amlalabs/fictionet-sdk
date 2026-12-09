@@ -63,7 +63,7 @@ def resetOwes : conn.Reset → Bool
 
 /-- Pure `conn.ReopenState` value of `conn.ReopenState.NONE`. -/
 def reopenStateNoneVal : conn.ReopenState :=
-  { saved := none, from_tw := false, prev_max := seq.CYCLE }
+  { from_tw := false, prev_max := seq.CYCLE }
 
 /-- The closed row retains the application's settings and backing storage. -/
 abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=

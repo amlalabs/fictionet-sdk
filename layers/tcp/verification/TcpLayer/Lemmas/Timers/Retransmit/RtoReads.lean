@@ -1,7 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 /-! # What the retransmission timeout reads, stated on the row before it
 
@@ -21,6 +21,24 @@ set_option autoImplicit false
 namespace TcpLayerTopTimersTickRto
 
 variable {B E : Type}
+
+/-- The Limited Transmit state reset at the start of a retransmission timeout. -/
+abbrev clearLimitedTransmit {B E : Type} (row : conn.Conn B E) : conn.Conn B E :=
+  let limited := (row.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8
+  { row with
+    incarnation.cold_mask := if limited then row.incarnation.cold_mask &&& ~~~ conn.COLD_LIMITED else row.incarnation.cold_mask
+    incarnation.send_cold := { row.send_cold with
+      limited_sent := if limited then 0#u64 else row.send_cold.limited_sent
+      limited_credit := if limited then 0#u8 else row.send_cold.limited_credit } }
+
+theorem clearLimitedTransmit_run {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    conn.Conn.clear_limited_transmit bR bM eR eM row = ok (clearLimitedTransmit row) := by
+  rewrite [conn.Conn.clear_limited_transmit_eq]; unfold clearLimitedTransmit
+  simp only [lift, bind_ok]
+  split <;> simp_all
 
 /-- The count immediately after this RTO, before either retry threshold is checked. -/
 def rtoExpiryCount (row : conn.Conn B E) : U8 :=

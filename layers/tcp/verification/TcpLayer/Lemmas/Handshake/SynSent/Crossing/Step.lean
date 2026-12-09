@@ -246,7 +246,15 @@ theorem synSent_crossing_step_rel
     | false =>
       have := hrel.host_queue.advice_owed_sound hro at_ row hslot
       rw [this]; rfl
+  have notInherited : row.reopen.from_tw ≠ true := by
+    intro inherited
+    have active : ActiveRowInc mem laws s cs l at_ row inc :=
+      ⟨hslot, by rw [hst]; nofun, by rw [hcs_nm]; simp, hmatch0⟩
+    obtain ⟨synReceived, _, _⟩ := hRows.reopen_saved_sync at_ row inc active inherited
+    rw [hst] at synReceived
+    cases synReceived
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none)
+    (handoffIssued := fun inherited => (notInherited inherited).elim)
     (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))
     (inc' := crossingInc inc a' x m)

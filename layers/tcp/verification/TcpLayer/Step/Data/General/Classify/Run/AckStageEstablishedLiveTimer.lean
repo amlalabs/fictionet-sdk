@@ -239,8 +239,7 @@ theorem ack_stage_established_timer
     (advanced : arrive.Conn.arrive_ack_with bR bM rR rM c sg sack sack_len = ok (.Go, afterAck))
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
-    (fits : sg.at.val + sg.text.val ≤ bytes.length)
-    (noReopen : afterAck.reopen.from_tw = false) :
+    (fits : sg.at.val + sg.text.val ≤ bytes.length) :
     AckRtoArmed c final ∨
     (final.state = .TimeWait ∧ final.timers.retransmit = seq.FAR) ∨
     (final.state = .Closed ∧ final.timers.retransmit = seq.FAR) := by
@@ -289,7 +288,7 @@ theorem ack_stage_established_timer
     obtain rfl := TcpLayerArrive.ok_inj chosenLift
     exact armedAfter
   obtain ⟨textInput, textOutput, textRun, armed, timer, clock, rtt, inputRecv, inputState,
-    finalState, inputRing, inputEarly, _, inputSound, inputReopen, finalHold⟩ := ack_stage_text_retransmit_with_frame retained run notReset
+    finalState, inputRing, inputEarly, _, inputSound, _, finalHold⟩ := ack_stage_text_retransmit_with_frame retained run notReset
       passed notSyn hasAck advanced lifted increased notFull
       (by rw [afterState]; intro impossible; cases impossible) (by rw [afterState]; intro impossible; cases impossible) bound
   obtain ⟨afterRing, afterEarly⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage
@@ -307,8 +306,7 @@ theorem ack_stage_established_timer
   rcases effect with same | cleared
   · left
     have textHold := congrArg conn.EcnState.timer_hold
-      (TcpLayerSackEcn.arrive_text_ecn_eq bR bM rR rM textInput textOutput sg bytes
-        (inputReopen.trans noReopen) textRun)
+      (TcpLayerSackEcn.arrive_text_ecn_eq bR bM rR rM textInput textOutput sg bytes textRun)
     unfold AckRtoArmed
     rw [timer, clock, rtt, same, textClock, textRtt, finalHold, textHold]
     exact armed
@@ -331,11 +329,10 @@ theorem ack_stage_established_live_timer
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
     (fits : sg.at.val + sg.text.val ≤ bytes.length)
-    (noReopen : afterAck.reopen.from_tw = false)
     (live : final.state ≠ .Closed) (notTimeWait : final.state ≠ .TimeWait) :
     AckRtoArmed c final := by
   rcases ack_stage_established_timer rows slot env established fresh run notReset passed
-      notSyn hasAck advanced lifted increased notFull fits noReopen with armed | ⟨waiting, _⟩ | ⟨closed, _⟩
+      notSyn hasAck advanced lifted increased notFull fits with armed | ⟨waiting, _⟩ | ⟨closed, _⟩
   · exact armed
   · exact False.elim (notTimeWait waiting)
   · exact False.elim (live closed)

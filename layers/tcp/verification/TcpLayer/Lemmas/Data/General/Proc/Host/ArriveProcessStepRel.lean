@@ -20,6 +20,9 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Close.Reopen.EvEndsOfMemOwn
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Host.ActiveRowIncOld
 import TcpLayer.Lemmas.Data.General.Proc.Row
@@ -38,6 +41,11 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopDataHostBurst TcpLayerTopDataRelOnTime
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
+open TcpLayerTopHandshakeHostLog (totalOwn current_append_left current_append_right incAt_append_left)
+open TcpLayerTopRecoverable (subLog_length_last subLog_getElem_of_conn subLog_take_length_lt_of_conn
+  handoffIsnFloor_append_cases handoffRead_eq_of_current_key)
+open TcpLayerTopCloseReopen (phase_start_of_peerSyn_none_ourSyns_nil peerSyn_none_of_phase_start
+  mem_entries_of_entry)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -129,6 +137,7 @@ theorem arrive_process_step_rel_with
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
+    (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -355,8 +364,8 @@ theorem arrive_process_step_rel_with
         · rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append,
             subLog_of_quiet_ne hquiet hne_n, List.append_nil]
           exact h6
-      syn_recv_listen_carried := fun received passive restored => by
-        have carried := hm0.syn_recv_listen_carried received passive restored
+      syn_recv_listen_carried := fun received passive => by
+        have carried := hm0.syn_recv_listen_carried received passive
         rw [toHostLog_append, awaitsAt_append_quiet hquiet]
         exact carried }
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
@@ -433,8 +442,174 @@ theorem arrive_process_step_rel_with
       · exact False.elim (currentNoListen next)
     · rw [hcs'_other nm0 same] at member
       exact hRows.listen_start_clean nm0 oldNamed inc0 member next
+  -- An active row of the new state is the processed one or an old one.
+  have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ es) i r0 inc0 →
+      (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
+    intro i r0 inc0 hact_i
+    rcases hslot_rel i r0 hact_i.1 with ⟨hi_eq, hr_eq⟩ | ⟨hne_i, hs⟩
+    · subst i; subst r0; left
+      have hgl := hact_i.2.2.1; rw [hgl_at] at hgl
+      exact ⟨rfl, rfl, (Option.some.inj hgl).symm⟩
+    · right
+      have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
+        hcs'_other _ (hother_id_ne i r0 hne_i)
+      have hgl : (cs (slotRecordId i r0)).getLast? = some inc0 := by
+        rw [← hcs_eq]; exact hact_i.2.2.1
+      exact ⟨hne_i, hs, hact_i.2.1, hgl, activeRowInc_old hRows hs hact_i.2.1 hgl⟩
+  have noWireReceive : NoWireClose (toHostLog [procEv nm inc.pair x m]) :=
+    NoWireClose.conn (by intro _ equal; cases equal)
+  have noWireClose : NoWireClose (toHostLog es) :=
+    noWireReceive.appendCalls (internalConnEvs_no_wire_close hrest)
+  have ordinary : ∀ n tag time, HostEv.conn n tag ∈ toHostLog es →
+      tag.ev ≠ .entry (.wire (.closed time .handOff)) := by
+    intro n tag time member closes
+    rw [show es = [procEv nm inc.pair x m] ++ rest from rfl, toHostLog_append] at member
+    rcases List.mem_append.mp member with receive | internal
+    · simp only [procEv, toHostLog, List.mem_singleton, HostEv.conn.injEq] at receive
+      rw [receive.2] at closes
+      cases closes
+    · exact internalConnEvs_no_handoff hrest n tag time internal closes
+  have complete := TcpLayerTopFrameToListen.handOffsComplete_append_safe
+    hRows.handOffs_complete ordinary
+  have grown := hR'.1 nm ((hnames_eq nm).mpr hmatch0.in_names)
+  have ownAppend : inc'.own = inc.own ++ (subLog nm (toHostLog es)).map Tagged.ev := by
+    have reading := grown.ownEvents
+    rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append, List.map_append, hrec_nm.ownEvents,
+      hcs_nm, hcs'_nm] at reading
+    simp only [List.map_append, List.map_cons, List.map_nil, List.flatten_append,
+      List.flatten_cons, List.flatten_nil, List.append_nil, List.append_assoc] at reading
+    exact List.append_cancel_left reading.symm
+  have protoAppend : inc'.proto = inc.proto ++ proj (entries ((subLog nm (toHostLog es)).map Tagged.ev)) := by
+    change proj (entries (inc'.carried ++ inc'.own)) = _
+    rw [hcarried', ownAppend, ← List.append_assoc, Uniq.entries_append, Uniq.proj_append]
+    rfl
+  have previousLength : (subLog nm (toHostLog l)).length = totalOwn init + inc.own.length :=
+    subLog_length_last hR hmatch0.in_names hcs_nm
+  have samePair : inc'.pair = inc.pair := by
+    rw [← hmatch'.pair_eq hst'_ft, ← hmatch0.pair_eq hft, hends]
+  have startOnly (a a' : Agreed) (p : List Event) : (phase a p == .start) = (phase a' p == .start) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq]
+    constructor
+    · intro start
+      obtain ⟨peer, ours⟩ := peerSyn_none_of_phase_start start
+      exact phase_start_of_peerSyn_none_ourSyns_nil _ _ peer ours
+    · intro start
+      obtain ⟨peer, ours⟩ := peerSyn_none_of_phase_start start
+      exact phase_start_of_peerSyn_none_ourSyns_nil _ _ peer ours
+  have recordsBefore (i n : Nat) :
+      recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n := by
+    rw [recordAt_eq, recordAt_eq]
+    by_cases selected : n = nm
+    · subst n
+      rw [hcs'_nm, hcs_nm]
+      generalize indexEq : (subLog nm ((toHostLog l).take i)).length = k
+      have limit : k ≤ totalOwn init + inc.own.length := by
+        rw [← indexEq, ← previousLength]
+        exact TcpLayerTopHandshakeHostLog.subLog_length_take_le _ _ _
+      by_cases earlier : k < totalOwn init
+      · apply TcpLayerTopRecoverable.stateOf_congr
+        rw [current_append_left init [inc'] earlier, current_append_left init [inc] earlier]
+      · let evs := inc.carried ++ inc.own.take (k - totalOwn init)
+        have before : current (init ++ [inc]) k = some (inc, evs) := by
+          rw [current_append_right init [inc] (by simp) (by omega)]
+          rfl
+        have after : current (init ++ [inc']) k = some (inc', evs) := by
+          rw [current_append_right init [inc'] (by simp) (by omega)]
+          have taken : inc'.own.take (k - totalOwn init) = inc.own.take (k - totalOwn init) := by
+            rw [ownAppend, List.take_append_of_le_length (by omega)]
+          simp only [current, taken, hcarried', evs]
+        exact TcpLayerTopRecoverable.stateOf_of_same_current _ after before samePair (startOnly _ _ _)
+    · rw [hcs'_other n selected]
+  have donorFrame i n tag time (atTag : (toHostLog l)[i]? = some (.conn n tag))
+      (closes : tag.ev = .entry (.wire (.closed time .handOff))) :
+      (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+        (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
+    by_cases selected : n = nm
+    · subst n
+      generalize count : (subLog nm ((toHostLog l).take i)).length = k
+      have closeRead := subLog_getElem_of_conn atTag
+      rw [count] at closeRead
+      have ownRead : ((subLog nm (toHostLog l)).map Tagged.ev)[k]? = some tag.ev := by
+        rw [List.getElem?_map, closeRead]
+        rfl
+      rw [hrec_nm.ownEvents, hcs_nm, List.map_append, List.flatten_append,
+        List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil] at ownRead
+      have earlier : k < totalOwn init := by
+        by_contra outside
+        rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at ownRead
+        have wireEntry : Entry.wire (.closed time .handOff) ∈ entries inc.log := by
+          apply mem_entries_of_entry
+          exact List.mem_append_right _ (closes ▸ List.mem_of_getElem? ownRead)
+        have wireEvent : Event.closed time .handOff ∈ inc.proto :=
+          List.mem_filterMap.mpr ⟨_, wireEntry, rfl⟩
+        obtain ⟨before, after, events⟩ := List.append_of_mem wireEvent
+        have ended : TcpProtoSpec.ended inc.proto = true := by
+          rw [events, show before ++ Event.closed time .handOff :: after =
+            (before ++ [.closed time .handOff]) ++ after by simp]
+          exact TcpLayerTopTimersTickReads.ended_append_of_ended _
+            (TcpLayerTopHandshakeReclaim.ended_snoc_closed before time .handOff) after
+        exact Bool.false_ne_true (hmatch0.not_ended.symm.trans ended)
+      rw [hcs'_nm, hcs_nm, current_append_left init [inc'] earlier, current_append_left init [inc] earlier]
+    · rw [hcs'_other n selected]
+  have handoffRecipient : ∀ i r0 c, ActiveRowInc mem laws s' cs' (l ++ es) i r0 c →
+      r0.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId i r0) c = true := by
+    intro i r0 c active fromTw
+    rcases hact_to_old i r0 c active with ⟨rfl, rfl, rfl⟩ | ⟨other, old⟩
+    · rw [hok.from_tw_clear] at fromTw
+      cases fromTw
+    · have records := hcs'_other _ (hother_id_ne i r0 other)
+      have last := old.2.2.1
+      rw [toHostLog_append, hostHandedOff_append_same records
+        (fun j donor close time _ atTag closes _ =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix hRows.handOffs_complete ordinary j donor close
+            time atTag closes)
+        (fun j n tag time _ atTag closes => handoffRead_eq_of_current_key (donorFrame j n tag time atTag closes))
+        (fun j _ n _ => congrArg (·.listening) (recordsBefore j n))
+        c (records.symm ▸ List.mem_of_getLast? last)]
+      exact hRows.handoff_recipient i r0 c old fromTw
+  have floor : HandoffIsnFloor mem laws s' cs' (l ++ es) := by
+    refine handoffIsnFloor_append_cases hRows.handoff_isn_floor hRows.handOffs_complete
+      (toHostLog_append l es) donorFrame ?_ ?_
+    · intro i r0 c active j donor close time y atTag closes paired chosen unsent
+      rcases hact_to_old i r0 c active with ⟨sameSlot, sameRow, sameInc⟩ | ⟨other, old⟩
+      · subst i; subst r0; subst c
+        exfalso
+        rw [hrec_id'] at paired chosen
+        have count : (subLog nm ((toHostLog l).take (j + 1))).length < totalOwn init + inc.own.length := by
+          rw [← previousLength]
+          exact subLog_take_length_lt_of_conn paired
+        have earlier : ¬ (subLog nm ((toHostLog l).take (j + 1))).length < totalOwn init := by
+          intro early
+          rw [hcs'_nm, incAt_append_left init [inc'] early] at chosen
+          have linked := hrec_nm.2.1
+          rw [hcs_nm] at linked
+          have ended := Uniq.ended_of_mem_init_linked init inc linked inc' (incAt_mem _ _ _ chosen)
+          exact Bool.false_ne_true (hmatch'.not_ended.symm.trans ended)
+        have previousRead : incAt (cs nm) (subLog nm ((toHostLog l).take (j + 1))).length = some inc := by
+          rw [hcs_nm, TcpLayerTopHandshakeHostLog.incAt_append_right init [inc] (Nat.le_of_not_lt earlier)]
+          simp only [incAt, show (subLog nm ((toHostLog l).take (j + 1))).length - totalOwn init <
+            inc.own.length by omega, ↓reduceIte]
+        have previousUnsent : (sndState inc.agreed inc.proto).iss = none := by
+          obtain ⟨_, _, _, trace⟩ := grown.incOk inc' (by rw [hcs'_nm]; simp)
+          have syns := (SendStream.noIss_inv inc'.proto trace.events_ok unsent).syns
+          rw [protoAppend, show ourSyns (inc.proto ++ proj (entries ((subLog nm (toHostLog es)).map Tagged.ev))) =
+            ourSyns inc.proto ++ ourSyns (proj (entries ((subLog nm (toHostLog es)).map Tagged.ev))) by
+              simp only [ourSyns, txs, List.filterMap_append, List.map_append, List.filter_append]] at syns
+          exact SendStream.iss_none_of_ourSyns_nil inc.proto (List.append_eq_nil_iff.mp syns).1
+        have old : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hne_cl, by rw [hcs_nm]; simp, hmatch0⟩
+        obtain ⟨_, _, _, fromTw, _⟩ :=
+          hRows.handoff_isn_floor j donor close time at_ row inc y old atTag closes
+            (hRows.handOffs_complete j donor close time atTag closes) paired previousRead previousUnsent
+        exact handoffIssued fromTw previousUnsent
+      · rw [hcs'_other _ (hother_id_ne i r0 other)] at chosen
+        exact ⟨i, r0, c, old, rfl, rfl, id, chosen⟩
+    · intro j outside _ tag time _ _ _ _ active atTag closes
+      rw [toHostLog_append, List.getElem?_append_right outside] at atTag
+      exact (ordinary _ tag time (List.mem_of_getElem? atTag) closes).elim
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) := by
-    refine hRows.keep (gen := hs'_gen) (fun i g hnm => by
+    refine hRows.keep (gen := hs'_gen) (complete := (toHostLog_append l es).symm ▸ complete)
+      (recipient := handoffRecipient) (floor := floor) (fun i g hnm => by
       exact ((hnames_eq _).mp hnm))
       ⟨?_, ?_, hreop_clean', listenClean, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
@@ -534,23 +709,7 @@ theorem arrive_process_step_rel_with
           rw [← hcs_eq]; exact hact_i.2.2.1
         have hm0 := activeRowInc_old hRows hs hact_i.2.1 hgl
         have hact0 : ActiveRowInc mem laws s cs l i r0 inc0 := ⟨hs, hact_i.2.1, hgl, hm0⟩
-        obtain ⟨h1, h2, sv, pre, prev, saved, hcs_pre, hrest0, hrest0Seat⟩ :=
-          hRows.reopen_saved_sync i r0 inc0 hact0 hftw
-        exact ⟨h1, h2, sv, pre, prev, saved, by rw [hcs_eq]; exact hcs_pre, hrest0, hrest0Seat⟩
-  -- An active row of the new state is the processed one or an old one.
-  have hact_to_old : ∀ i r0 inc0, ActiveRowInc mem laws s' cs' (l ++ es) i r0 inc0 →
-      (i = at_ ∧ r0 = row' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
-    intro i r0 inc0 hact_i
-    rcases hslot_rel i r0 hact_i.1 with ⟨hi_eq, hr_eq⟩ | ⟨hne_i, hs⟩
-    · subst i; subst r0; left
-      have hgl := hact_i.2.2.1; rw [hgl_at] at hgl
-      exact ⟨rfl, rfl, (Option.some.inj hgl).symm⟩
-    · right
-      have hcs_eq : cs' (slotRecordId i r0) = cs (slotRecordId i r0) :=
-        hcs'_other _ (hother_id_ne i r0 hne_i)
-      have hgl : (cs (slotRecordId i r0)).getLast? = some inc0 := by
-        rw [← hcs_eq]; exact hact_i.2.2.1
-      exact ⟨hne_i, hs, hact_i.2.1, hgl, activeRowInc_old hRows hs hact_i.2.1 hgl⟩
+        exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
   -- 5. `NotBeforeInv`.
   have hNB' : NotBeforeInv mem laws s' cs' (l ++ es) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -718,14 +877,10 @@ theorem arrive_process_step_rel_with
         have hend_t := (hRows'.closed_inc_ended nm0 hnm0 inc0 hinc0 hno).1
         rw [hm0.not_ended] at hend_t; cases hend_t
       exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
-  have noWireReceive : NoWireClose (toHostLog [procEv nm inc.pair x m]) :=
-    NoWireClose.conn (by intro _ equal; cases equal)
   have noWireReceive_nrc : NoRttClearLog (toHostLog [procEv nm inc.pair x m]) :=
     NoRttClearLog.conn (by intro _ equal; cases equal)
   have noOpenReceive : NoActiveOpen (toHostLog [procEv nm inc.pair x m]) :=
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
-  have noWireClose : NoWireClose (toHostLog es) :=
-    noWireReceive.appendCalls (internalConnEvs_no_wire_close hrest)
   have noWireClose_nrc : NoRttClearLog (toHostLog es) :=
     noWireReceive_nrc.appendCalls (internalConnEvs_no_rtt_cleared hrest)
   have noActiveOpen : NoActiveOpen (toHostLog es) :=
@@ -813,6 +968,7 @@ theorem arrive_process_step_rel
       TcpLayerTopInv.DeferredTwLive s.deferred_at row')
     (hok : ProcRowOk mem laws config key s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
+    (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -825,7 +981,7 @@ theorem arrive_process_step_rel
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
     hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow' hdef'
-    hrep_row hurgent_row hadv_row hdtw hok
+    hrep_row hurgent_row hadv_row hdtw hok handoffIssued
   exact ⟨hrel', hat, hot⟩
 
 #print axioms arrive_process_step_rel_with

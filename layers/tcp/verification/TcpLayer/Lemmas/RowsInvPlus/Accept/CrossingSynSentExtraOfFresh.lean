@@ -38,12 +38,10 @@ namespace TcpLayerTopRowsInvPlusAccept
 `RowReads.unsent_wnd` and `unsent_crossing` read a SYN-RECEIVED row that has not
 sent its SYN,ACK (`SND.MAX = ISS`). The rows that start so:
 
-* `accept_syn` (LISTEN and the TIME-WAIT reopen both run it, arrive.rs):
+* `accept_syn` runs on the listener for both ordinary arrival and TIME-WAIT handoff:
   `start_sending` clears the cold send fields (`SendCold::EMPTY`, no awaited crossing), and
   `offer_syn_window` offers `RCV.NXT + min(room, 65535)` (RFC 7323 section 2.2:
-  the window of a SYN is never scaled) — `accept_syn_unsent`;
-* the TIME-WAIT reopen (`reopen_from_time_wait`: `accept_syn` on an empty
-  incarnation, then the saved timestamp offset) — `reopen_unsent`.
+  the window of a SYN is never scaled) — `accept_syn_unsent`.
 
 It also gives the producers of `SynSentFresh.our_syn` (`OurSynIss`: our first
 initial SYN carries the ISS, its copies span at most SND.MAX - ISS): before any

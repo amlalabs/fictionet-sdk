@@ -237,64 +237,72 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
-theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (C : ChangedNotBefore mem laws s' cs' (l ++ evs) at_ row' inc2) :
-    NotBeforeInv mem laws s' cs' (l ++ evs) := by
+/-- Assemble the host invariant from the clauses of changed slots and the
+original reads for unchanged slots. -/
+theorem notBefore_after_slots {l' : List (CallsEv Msg)}
+    (clock : s.clock.val ≤ s'.clock.val)
+    (before : NotBeforeInv mem laws s cs l)
+    (active : ∀ i row inc, ActiveRowInc mem laws s' cs' l' i row inc →
+      ChangedNotBefore mem laws s' cs' l' i row inc ∨ ActiveRowInc mem laws s cs l i row inc)
+    (slot : ∀ i row, SlotSome mem s' i row →
+      (∃ inc, ChangedNotBefore mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
+    NotBeforeInv mem laws s' cs' l' := by
   refine
     { rto_floor := ?_, persist_floor := ?_, persist_at_una := ?_, time_wait_exact := ?_,
       time_wait_only := ?_, user_timeout_valid := ?_, idle_positive_and_eligible := ?_,
       idle_deadlines_exact := ?_, rtt_min_floor := ?_, timers_wake_eq := ?_ }
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.rto_floor hact_i
-    · exact hNB.rto_floor i r0 inc0 hact1
+    · exact before.rto_floor i r0 inc0 hact1
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.persist_floor hact_i
-    · exact hNB.persist_floor i r0 inc0 hact1
+    · exact before.persist_floor i r0 inc0 hact1
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.persist_at_una hact_i
-    · exact (hNB.persist_at_una i r0 inc0 hact1).clock_mono H.clk_le
+    · exact (before.persist_at_una i r0 inc0 hact1).clock_mono clock
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.time_wait_exact hact_i
-    · exact hNB.time_wait_exact i r0 inc0 hact1
+    · exact before.time_wait_exact i r0 inc0 hact1
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.time_wait_only
-    · exact hNB.time_wait_only i r0 hs
+    · exact before.time_wait_only i r0 hs
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.user_timeout_valid
-    · exact hNB.user_timeout_valid i r0 hs
+    · exact before.user_timeout_valid i r0 hs
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.idle_positive_and_eligible
-    · exact hNB.idle_positive_and_eligible i r0 hs
+    · exact before.idle_positive_and_eligible i r0 hs
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.idle_deadlines_exact
-    · exact hNB.idle_deadlines_exact i r0 hs
+    · exact before.idle_deadlines_exact i r0 hs
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.rtt_min_floor
-    · exact hNB.rtt_min_floor i r0 hs
+    · exact before.rtt_min_floor i r0 hs
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.timers_wake_eq
-    · exact hNB.timers_wake_eq i r0 hs
+    · exact before.timers_wake_eq i r0 hs
 
-theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (C : ChangedDue mem laws s' cs' (l ++ evs) at_ row' inc2) :
-    DueInv mem laws s' cs' (l ++ evs) := by
-  have hclk := H.clk_le
+/-- Assemble the host invariant from the clauses of changed slots and the
+original reads for unchanged slots. -/
+theorem due_after_slots {l' : List (CallsEv Msg)}
+    (clock : s.clock.val ≤ s'.clock.val)
+    (logSubset : ∀ e, e ∈ l → e ∈ l')
+    (before : DueInv mem laws s cs l)
+    (active : ∀ i row inc, ActiveRowInc mem laws s' cs' l' i row inc →
+      ChangedDue mem laws s' cs' l' i row inc ∨ ActiveRowInc mem laws s cs l i row inc)
+    (slot : ∀ i row, SlotSome mem s' i row →
+      (∃ inc, ChangedDue mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
+    DueInv mem laws s' cs' l' := by
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
       unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
@@ -302,74 +310,107 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
       fin_queued_ready := ?_, unsent_progress := ?_, pending_reset_tracked := ?_,
       pending_report_pullable := ?_ }
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.owed_conn_replies hact_i
-    · exact hDue.owed_conn_replies i r0 inc0 hact1
+    · exact before.owed_conn_replies i r0 inc0 hact1
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.active_open_syn_due hact_i
-    · exact fun hss hnx => (hDue.active_open_syn_due i r0 inc0 hact1 hss hnx).imp id
-        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hclk _))⟩)
+    · exact fun hss hnx => (before.active_open_syn_due i r0 inc0 hact1 hss hnx).imp id
+        (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right clock _))⟩)
   · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.ack_deadline_armed idx rx hact_i hidx hneeds hno_ack
-    · obtain ⟨h1, h2, h3, hdisj⟩ := hDue.ack_deadline_armed i r0 inc0 idx rx hact1 hidx hneeds hno_ack
+    · obtain ⟨h1, h2, h3, hdisj⟩ := before.ack_deadline_armed i r0 inc0 idx rx hact1 hidx hneeds hno_ack
       refine ⟨h1, h2, h3, ?_⟩
       rcases hdisj with h1' | ⟨ha, hdef, hsub⟩ | h3'
       · exact Or.inl h1'
       · refine Or.inr (Or.inl ⟨ha, hdef, ?_⟩)
         rcases hsub with hdb | hle_c
-        · exact Or.inl (ackDeferredBelow_mono (fun _ h0 => List.mem_append_left _ h0) hdb)
-        · exact Or.inr (Nat.le_trans hle_c hclk)
+        · exact Or.inl (ackDeferredBelow_mono logSubset hdb)
+        · exact Or.inr (Nat.le_trans hle_c clock)
       · exact Or.inr (Or.inr h3')
   · intro i r0 inc0 t0 hact_i heo
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.unacked_rto_armed t0 hact_i heo
-    · obtain ⟨hlt, hdisj⟩ := hDue.unacked_rto_armed i r0 inc0 t0 hact1 heo
+    · obtain ⟨hlt, hdisj⟩ := before.unacked_rto_armed i r0 inc0 t0 hact1 heo
       refine ⟨hlt, ?_⟩
       rcases hdisj with hrd | hrt | hsat
       · exact Or.inl hrd
       · exact Or.inr (Or.inl hrt)
-      · exact Or.inr (Or.inr (hsat.clock_mono hclk))
+      · exact Or.inr (Or.inr (hsat.clock_mono clock))
   · intro i r0 inc0 hact_i hlt
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.unacked_retransmit_armed hact_i hlt
-    · exact (hDue.unacked_retransmit_armed i r0 inc0 hact1 hlt).imp_right
-        (fun h => h.imp_left (fun hsat => hsat.clock_mono hclk))
+    · exact (before.unacked_retransmit_armed i r0 inc0 hact1 hlt).imp_right
+        (fun h => h.imp_left (fun hsat => hsat.clock_mono clock))
   · intro i r0 inc0 b0 hact_i hpw hbuf
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.zwp_armed b0 hact_i hpw hbuf
-    · obtain ⟨hz1, hz2⟩ := hDue.zwp_armed i r0 inc0 b0 hact1 hpw hbuf
+    · obtain ⟨hz1, hz2⟩ := before.zwp_armed i r0 inc0 b0 hact1 hpw hbuf
       refine ⟨fun heq => ?_, fun hlt => ?_⟩
       · rcases hz1 heq with hrd | hp | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hp)
         · exact Or.inr (Or.inr (Or.inl hrt))
-        · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono hclk)))
+        · exact Or.inr (Or.inr (Or.inr (hsat.clock_mono clock)))
       · rcases hz2 hlt with hrd | hrt | hsat
         · exact Or.inl hrd
         · exact Or.inr (Or.inl hrt)
-        · exact Or.inr (Or.inr (hsat.clock_mono hclk))
+        · exact Or.inr (Or.inr (hsat.clock_mono clock))
   · intro i r0 inc0 hact_i hfin
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.fin_queued_progress hact_i hfin
-    · exact (hDue.fin_queued_progress i r0 inc0 hact1 hfin).imp_right (fun rest =>
-        rest.imp_right (fun progress => progress.clock_mono hclk))
+    · exact (before.fin_queued_progress i r0 inc0 hact1 hfin).imp_right (fun rest =>
+        rest.imp_right (fun progress => progress.clock_mono clock))
   · intro i r0 inc0 hact_i
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.fin_queued_ready hact_i
-    · exact hDue.fin_queued_ready i r0 inc0 hact1
+    · exact before.fin_queued_ready i r0 inc0 hact1
   · intro i r0 inc0 hact_i hft0 hnss hbuf heq
-    rcases active_after H hRows i r0 inc0 hact_i with ⟨rfl, rfl, rfl⟩ | ⟨_, hact1⟩
+    rcases active i r0 inc0 hact_i with C | hact1
     · exact C.unsent_progress hact_i hft0 hnss hbuf heq
-    · exact (hDue.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq).imp_right
-        (fun progress => progress.clock_mono hclk)
+    · exact (before.unsent_progress i r0 inc0 hact1 hft0 hnss hbuf heq).imp_right
+        (fun progress => progress.clock_mono clock)
   · intro i r0 hs0
-    rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
+    rcases slot i r0 hs0 with ⟨_, C⟩ | hs
     · exact C.pending_reset_tracked
-    · exact hDue.pending_reset_tracked i r0 hs
+    · exact before.pending_reset_tracked i r0 hs
   · intro i r0 inc0 hact_i hnot_np
-    exact absurd hact_i.2.2.2.no_pending_obl hnot_np
+    obtain ⟨_, _, _, matched⟩ := hact_i
+    exact absurd matched.no_pending_obl hnot_np
+
+theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
+    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNB : NotBeforeInv mem laws s cs l)
+    (C : ChangedNotBefore mem laws s' cs' (l ++ evs) at_ row' inc2) :
+    NotBeforeInv mem laws s' cs' (l ++ evs) := by
+  refine notBefore_after_slots H.clk_le hNB ?_ ?_
+  · intro i r0 inc0 hit
+    rcases active_after H hRows i r0 inc0 hit with ⟨rfl, rfl, rfl⟩ | ⟨_, same⟩
+    · exact Or.inl C
+    · exact Or.inr same
+  · intro i r0 hit
+    rcases slot_after H i r0 hit with ⟨rfl, rfl⟩ | ⟨_, same⟩
+    · exact Or.inl ⟨_, C⟩
+    · exact Or.inr same
+
+theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
+    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hDue : DueInv mem laws s cs l)
+    (C : ChangedDue mem laws s' cs' (l ++ evs) at_ row' inc2) :
+    DueInv mem laws s' cs' (l ++ evs) := by
+  refine due_after_slots H.clk_le (fun _ h => List.mem_append_left _ h) hDue ?_ ?_
+  · intro i r0 inc0 hit
+    rcases active_after H hRows i r0 inc0 hit with ⟨rfl, rfl, rfl⟩ | ⟨_, same⟩
+    · exact Or.inl C
+    · exact Or.inr same
+  · intro i r0 hit
+    rcases slot_after H i r0 hit with ⟨rfl, rfl⟩ | ⟨_, same⟩
+    · exact Or.inl ⟨_, C⟩
+    · exact Or.inr same
 
 /-- `ChangedNotBefore` for a row that changes only its clock `now` (forward) and
 `owes`, when a TIME-WAIT row's record keeps its TIME-WAIT anchor. -/

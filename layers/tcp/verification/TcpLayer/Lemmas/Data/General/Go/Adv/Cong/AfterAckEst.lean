@@ -268,7 +268,6 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨clearCong, clearSend, clearSettings, clearCold, clearEcn⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   obtain ⟨⟨sampled, sampledCong⟩, sampledCold, sampledEcn, -, sampledSettings, sampledSend⟩ :=
     sample_from_ack_cc hx1

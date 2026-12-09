@@ -99,12 +99,12 @@ theorem arrive_row_with_synSent_without_seating {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (hnow : row.now = now)
     (hwake : seq.reached row.timers.wake now = ok false)
     (hst : row.state = .SynSent)
     (noSeating : row.send.iss.val < row.send.max.val ∨ ((seg.flags &&& arrive.ACK) != 0#u8) = true) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
+    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
       arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
         row.agreed.receive_shift := by
@@ -141,15 +141,15 @@ theorem arrive_row_with_synSent_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (hnow : row.now = now)
     (hwake : seq.reached row.timers.wake now = ok false)
     (hst : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
+    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
       arrive.Conn.arrive_syn_sent bR bM eR eM row decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted seg bytes
         row.agreed.receive_shift :=
-  arrive_row_with_synSent_without_seating bR bM eR eM row key decoded seg bytes net sp dp ce now
+  arrive_row_with_synSent_without_seating bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now
     hnow hwake hst (Or.inl sent)
 
 /-! ## `arrive.Conn.arrive_syn_sent`: the branches that keep the row (RFC 9293 section 3.10.7.3) -/

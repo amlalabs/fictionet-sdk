@@ -666,7 +666,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
       (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)
       (fun _ h => (h rfl).elim)
-    notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+    notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip rows.handOffs_complete
   have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
     (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl bounds noPending

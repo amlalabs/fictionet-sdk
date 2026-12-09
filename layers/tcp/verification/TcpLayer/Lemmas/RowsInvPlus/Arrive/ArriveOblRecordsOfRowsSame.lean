@@ -231,7 +231,7 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
     {L : List (Inc Msg)} (h : LastRecords (runsLaw laws) row L) :
     LastRecords (runsLaw laws) { row with recv_buffer := r_buf } L :=
-  h.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ r => rowRecords_replace_recv_buf r)
+  h.of_kept (fun _ _ r => rowRecords_replace_recv_buf r)
 
 /-- `RecordsInv` is preserved when slot `at_` has `row.recv_buffer` replaced by `r_buf`. -/
 theorem recordsInv_replace_recv_buf {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -663,7 +663,6 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
   case first_syn_ack =>
     exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
-      (fun h => by rw [howed] at h; exact h)
       (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
 
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
@@ -701,7 +700,7 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
     LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
-  h.of_snoc (ReopenKept.of_same rfl rfl hle)
+  h.of_snoc
     (fun hr => rowRecords_synSent_drop eff ow hr hss hle hact hag hlog)
     (fun _ _ waiting => by
       change row.state = .FinWait2 at waiting

@@ -87,8 +87,8 @@ theorem listenCarried_sublist {M : Type} (a : Agreed) (l : List (Ev M)) :
 /-- `EndpointTraceUntimed` contains `OpenOk`. -/
 theorem openOk_of_trace {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)}
-    {reopened : Bool}
-    (h : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) : OpenOk net tr :=
+    {reopened : Bool} {offer : Nat → List (Option Bool)} {handed : Bool}
+    (h : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed) : OpenOk net tr :=
   h.open_ok
 
 /-- A passive SYN-RECEIVED row's log meets `OpenOk` under `net` only if `net`'s
@@ -100,12 +100,12 @@ theorem bound_local {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (net : Network) (tr : List (Entry Msg)) (hsub : (entries inc.log).Sublist tr)
     (hopen : OpenOk net tr) :
     ∀ a, boundToAddr row.bound = some a → net.localAddress = a := by
   intro a ha
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨-, hlis, -, -, -, hall, -⟩ := hf
   have hls := hlis

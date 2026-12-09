@@ -99,72 +99,6 @@ The SYN stall clock and first transmission agree by the actual send-state fold.
 A handshake retransmission is outside zero-window probe accounting.
 -/
 
-/-- The R2 abort's entries split into the R1 prefix and `timerCloseEntries t .r2Timeout`. -/
-theorem closeEntries_r2 (t : Nat) (fresh : Bool) :
-    closeEntries t true fresh true .timeout .aborted =
-      ((Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])) ++
-        timerCloseEntries t .r2Timeout : List (Entry Msg)) := by
-  cases fresh <;> rfl
-
-/-- **The endpoint log of the R2 abort.** The record's log grown by the negative advice,
-the R1 report when fresh, and the R2 close entries is still a valid endpoint trace with no
-pending obligations, retransmitted on every expiry, and with its active open sent. -/
-theorem r2_close_entries_rfc {Secret : Type}
-    (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
-    (tr : List (Entry Msg)) (reopened : Bool) (t : Nat) (fresh : Bool)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
-    (ht : ∀ y ∈ tr, y.time ≤ t)
-    (hno_abort : tr.any Entry.abortCall = false)
-    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.closed t .timeout]))
-    (hcond : TimerCloseCond cfg a tr t .r2Timeout)
-    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
-      earliestOutstanding a (proj tr) = some y)
-    (hr1 : fresh = true →
-      ∃ y, outstanding (sndState a (proj tr)) y = true ∧
-        reached a tr y t (thresholds cfg a tr y).1 = true ∧
-        probesAnswered a (proj tr) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ closeEntries t true fresh true .timeout .aborted) reopened ∧
-    NoPendingEndpointObligations cfg a
-      (tr ++ closeEntries t true fresh true .timeout .aborted) reopened ∧
-    RetransmittedOnExpiry a (tr ++ closeEntries t true fresh true .timeout .aborted) ∧
-    ActiveOpenSentOk net a (tr ++ closeEntries t true fresh true .timeout .aborted) := by
-  let pre : List (Entry Msg) :=
-    Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])
-  have hsplit : tr ++ closeEntries t true fresh true .timeout .aborted =
-      (tr ++ pre) ++ timerCloseEntries t .r2Timeout := by
-    rw [closeEntries_r2, List.append_assoc]
-  have hpre : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre) reopened ∧
-      NoPendingEndpointObligations cfg a (tr ++ pre) reopened ∧
-      proj (tr ++ pre) = proj tr ∧
-      (∀ y ∈ tr ++ pre, y.time ≤ t) ∧
-      TimerCloseCond cfg a (tr ++ pre) t .r2Timeout := by
-    cases fresh with
-    | false =>
-      obtain ⟨h1, h2, h3, h4, _, h6⟩ :=
-        TcpLayerTopTimersTickCloseR2Rfc.r2_negAdv_rfc cfgOf secret net tolPpm cfg a tr reopened t
-          htr hno ht wirePosition
-      exact ⟨h1, h2, h3, h4, h6 _ (Or.inl rfl) hcond⟩
-    | true =>
-      obtain ⟨h1, h2, h3, h4, _, h6⟩ :=
-        TcpLayerTopTimersTickBridges.r2_r1_prefix_rfc cfgOf secret net tolPpm cfg a tr reopened t
-          htr hno ht (hr1 rfl) wirePosition
-      exact ⟨h1, h2, h3, h4, h6 _ (Or.inl rfl) hcond⟩
-  obtain ⟨htr1, hno1, hproj1, ht1, hcond1⟩ := hpre
-  have hno_abort1 : (tr ++ pre).any Entry.abortCall = false := by
-    rw [List.any_append, hno_abort, Bool.false_or]
-    cases fresh <;> rfl
-  have hvalid1 : ValidTraceUntimed cfgOf secret net tolPpm a
-      (proj ((tr ++ pre) ++ timerCloseEntries t .r2Timeout)) := by
-    rw [proj_timerCloseEntries, hproj1]; exact hvalid
-  obtain ⟨a1, a2, _, _, _, a6, a7⟩ :=
-    endpointTraceUntimed_and_noPending_append_timer_close cfgOf secret net tolPpm cfg a
-      (tr ++ pre) reopened t .r2Timeout htr1 hno1 ht1 hno_abort1 hvalid1 hcond1
-  rw [hsplit]
-  exact ⟨a1, a2, a6, a7⟩
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The selected record carries the native retry clock and prospective count. -/
@@ -223,8 +157,7 @@ theorem tick_row_r2_rel_with_timing_cs
     (hr2 : R2Hit row now)
     (retry : R2RetryMatchesCs cs at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -327,7 +260,7 @@ theorem tick_row_r2_rel_with_timing_cs
     (by rw [hIeq]; exact p8) (by rw [hIeq]; exact p9)
   have h22 : row2 = row2' := ok_inj (hrow2_spec.symm.trans hok2)
   subst h22
-  obtain ⟨_, _, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
+  obtain ⟨_, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
   obtain ⟨rs, hrs, hrow2⟩ := habort (by rw [hIeq]; exact hnsr)
   obtain ⟨rs0, hrs0, _, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
   have hrs_eq : rs = rs0 := hrs.symm.trans hrs0
@@ -364,7 +297,7 @@ theorem tick_row_r2_rel_with_timing_cs
       (by rw [hrowF]; exact hftw0)
       (by rw [hrowF]; exact ha.symm) (by rw [hrowF]) (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]))
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (row := row) (row1 := row1)
+  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row) (row1 := row1)
     (adv := true)
     (fresh := match row.retrans.r1_advised, row.settings.reports with
       | false, conn.ReportSwitch.On => true
@@ -548,8 +481,7 @@ theorem tick_row_r2_rel_with_timing
     (hr2 : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -607,8 +539,7 @@ theorem tick_row_r2_rel_with_reads
     (hr2 : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -649,8 +580,7 @@ theorem tick_row_r2_rel
     (hr2 : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -684,8 +614,7 @@ theorem tick_row_out_r2_with_timing_cs
     (reached : R2Hit row now)
     (retry : R2RetryMatchesCs cs at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)))
+      TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -745,8 +674,7 @@ theorem tick_row_out_r2_with_timing
     (reached : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)))
+      TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧

@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
-import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
+import TcpLayer.Lemmas.Row.Reads.FirstSynAck
 import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.Log
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -99,7 +99,7 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
       (hs .recvEdge (by decide)) (hs .recvColdFin (by decide))
       (fun h0 => by rw [kowed]; exact h0)
       (hs .sendColdTs (by decide)).1 (hs .sendColdTs (by decide)).2 (hs .now (by decide))
-      (hs .sendColdLoss (by decide)).2.2.2.2.2.2
+      (Part.prevLossEnd (hs .sendColdLoss (by decide)))
       (hx .eceOwed (by decide)) (hx .ecnHold (by decide))
       (fun h0 t => by rw [kbytes t]; exact h0 t)
       (by rw [eag]) (hs .retransState (by decide)).2.1
@@ -206,11 +206,10 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have eow : row'.ack_owed = row.ack_owed := hs .ackOwed (by decide)
     have kowed : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto :=
       hk .owed (by decide)
-    intro sus hu howed
-    rw [euna, eiss] at hu
-    rw [kowed] at howed
-    rw [emax, eiss, eow]
-    exact h (by rw [← st]; exact sus) hu howed
+    have marker : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := hx .firstSynAck (by decide)
+    exact synAckAck_of_step h st (fun member => kowed ▸ member) emax eiss
+      (fun flag => eow.trans flag) euna marker
+      (fun _ _ flag => .inr ⟨eow ▸ flag, fun _ member => kowed.symm ▸ member⟩)
   case seat_reads =>
     have st : row'.state = row.state := hs .state (by decide)
     have eiss : row'.send.iss = row.send.iss := hs .sendIss (by decide)
@@ -236,7 +235,7 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
     have eisn : row'.isn = row.isn := hx .isn (by decide)
     exact synRecvFresh_of_same h (hs .state (by decide)) (by rw [econg]) (by rw [eag])
-      (by rw [econg]) (hs .sendColdLoss (by decide)).2.2.2.2.2.2 (by rw [econg])
+      (by rw [econg]) (Part.prevLossEnd (hs .sendColdLoss (by decide))) (by rw [econg])
       (hs .recvColdFin (by decide)) (fun old hm hd => by
         rw [eiss, emax] at hm; rw [eisn] at hd; rw [econg, eiss]; exact old hm hd)
   case rto_armed =>
@@ -249,17 +248,14 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have ks : ourSyns inc'.proto = ourSyns inc.proto ∧ peerSyns inc'.proto = peerSyns inc.proto ∧
         passiveOpen inc'.proto = passiveOpen inc.proto := hk .syns (by decide)
     exact synRecvLost_of_same h (hs .state (by decide)) (by rw [econg]) (by rw [econg])
-      (hs .sendNext (by decide)) (hs .sendIss (by decide)) (hs .sendMax (by decide))
+      (hs .sendIss (by decide)) (hs .sendMax (by decide))
       (hk .lost (by decide)) (by rw [ks.1])
   case fw1_syn_cong =>
     have eag : row'.agreed = row.agreed := hs .agreed (by decide)
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)
-    have ks : ourSyns inc'.proto = ourSyns inc.proto ∧ peerSyns inc'.proto = peerSyns inc.proto ∧
-        passiveOpen inc'.proto = passiveOpen inc.proto := hk .syns (by decide)
     exact fw1SynCong_of_same h (hs .state (by decide)) (hs .sendUna (by decide))
       (hs .sendIss (by decide)) (by rw [econg]) (by rw [eag]) (by rw [econg])
-      (hs .sendColdLoss (by decide)).2.2.2.2.2.2 (by rw [econg]) (hs .sendNext (by decide))
-      (hk .lost (by decide)) (by rw [ks.1])
+      (Part.prevLossEnd (hs .sendColdLoss (by decide))) (by rw [econg]) (hk .lost (by decide))
   case recv_fin_state =>
     exact recvFinState_of_same h (hs .state (by decide)) (hs .recvFin (by decide))
   case fin_past_iss =>
@@ -307,25 +303,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have emax : row'.send.max = row.send.max := hs .sendMax (by decide)
     have efsa : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack :=
       hx .firstSynAck (by decide)
-    have kowed : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto :=
-      hk .owed (by decide)
     have ks : ourSyns inc'.proto = ourSyns inc.proto ∧ peerSyns inc'.proto = peerSyns inc.proto ∧
         passiveOpen inc'.proto = passiveOpen inc.proto := hk .syns (by decide)
-    intro four
-    obtain ⟨hA, hB⟩ := h (by rw [← st]; exact four)
-    refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
-    · rw [efsa]
-      rw [st] at sus
-      rw [euna, eiss] at hu
-      rw [emax, eiss] at hlt
-      rw [kowed] at hm
-      exact hA sus hu hlt hm
-    · rw [efsa] at ho
-      obtain ⟨h1, h2⟩ := hB ho
-      refine ⟨by rw [st]; exact h1, fun sus hu => ?_⟩
-      rw [ks.1]
-      rw [euna, eiss] at hu
-      exact h2 (by rw [← st]; exact sus) hu
+    exact firstSynAck_of_step h st euna eiss emax efsa (by rw [ks.1])
   case closing_tw_early =>
     have st : row'.state = row.state := hs .state (by decide)
     have ee : row'.early = row.early := hs .recvEarly (by decide)

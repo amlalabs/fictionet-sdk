@@ -437,7 +437,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     intro i x m hi hact
     have hlt := hlt1_of_ne hi (by intro h; cases h)
     rw [getElem?_snoc_lt hlt] at hi; have := h1 i x m hi hact; simp [tr1]; omega
-  have hnp1_2 : ∀ i t0 c, tr1[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr1.length := by
+  have hnp1_2 : ∀ i t0 c, tr1[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → i + 1 < tr1.length := by
     intro i t0 c hi hc
     have hlt := hlt1_of_ne hi (by intro h; cases h)
     rw [getElem?_snoc_lt hlt] at hi; have := h2 i t0 c hi hc; simp [tr1]; omega
@@ -591,7 +591,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
           subst this; simp [tr2] at h,
         fun t0 c h hc => by
           have : i = tr1.length := by simp [tr2] at hi; omega
-          subst this; simp [tr2] at h; rcases hc with rfl | rfl <;> cases h.2⟩)
+          subst this; simp [tr2] at h; rcases hc with rfl | rfl | rfl <;> cases h.2⟩)
       (fun i t0 ic hi h _ _ _ => by
         have : i = tr1.length := by simp [tr2] at hi; omega
         subst this; simp [tr2] at h)
@@ -714,7 +714,7 @@ theorem tick_idle_close_burst_ok {Secret : Type}
           subst this; simp [tr1] at h,
         fun t0 c h hc => by
           have : i = tr.length := by simp [tr1] at hi; omega
-          subst this; simp [tr1] at h; rcases hc with rfl | rfl <;> cases h.2⟩)
+          subst this; simp [tr1] at h; rcases hc with rfl | rfl | rfl <;> cases h.2⟩)
       (fun i t0 ic hi h _ _ _ => by
         have : i = tr.length := by simp [tr1] at hi; omega
         subst this; simp [tr1] at h)

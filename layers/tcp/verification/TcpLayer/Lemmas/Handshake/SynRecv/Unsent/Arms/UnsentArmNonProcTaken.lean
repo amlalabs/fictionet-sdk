@@ -60,6 +60,27 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-! ## A segment the unsent row drops -/
 
+private theorem ordinary_unsent_reply {rb : Usize} {key : Std.Array U8 32#usize}
+    {a : Agreed} {p : List Event} {x : Rx} {net : Network}
+    (phaseRead : phase a p = .synReceived) (notTimeWait : timeWait a p = false)
+    (noSyns : ourSyns p = []) (recv : RecvOk net (tcpLocalConfigOf rb key) a p x)
+    (reply : x.d.action = .replyAck) : passiveSynRetry a p x = false := by
+  cases retry : passiveSynRetry a p x with
+  | false => rfl
+  | true =>
+    have facts := retry
+    simp only [passiveSynRetry, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at facts
+    have listens : relistens a p = true := by tauto
+    have outside : x.d.verdict = .outsideWindow := by tauto
+    have syn : x.seg.header.flags.syn = true := by tauto
+    have noRst : x.seg.header.flags.rst = false := by tauto
+    have action := recv.action
+    split at action
+    · rw [reply] at action; cases action
+    · rw [TcpLayerTopDataGeneralRxAction.actionOk_sync_iff _ _ _ _ _ (Or.inr phaseRead) notTimeWait] at action
+      rw [TcpLayerTopDataGeneralRxAction.oowReplyActionOf_passive_retry _ _ _ _ _ retry] at action
+      simp [outside, noRst, syn, listens, noSyns, reply, SyncedActionOk] at action
+
 theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -100,7 +121,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     (act : RxAction) (throttled : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
@@ -149,6 +170,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
         reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
     (by rw [uenv.phase]; intro h0; cases h0) hcs_nm hm (hact.symm)
+    (ordinary_unsent_reply uenv.phase uenv.time_wait uenv.syns hrecvN)
     (crossingSynAck_unsent _ _ uenv.syns)
     (fun rs' hrs' => by rw [uenv.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
@@ -232,7 +254,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, refusedRow { row with now := eff } m rs'))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx (offRow { row with now := eff }) eff.val segIn.bytes

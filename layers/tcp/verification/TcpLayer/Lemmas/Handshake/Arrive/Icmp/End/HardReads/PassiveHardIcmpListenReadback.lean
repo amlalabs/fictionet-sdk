@@ -275,11 +275,10 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm))
         (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) := by
   intro nm reported es cE
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   have ⟨_, _, last, matched⟩ := active
   obtain ⟨init, oldRecords⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨noReopen, listens, _, projListen, awaits, _, _⟩ :=
-    matched.syn_recv_listen_carried state opened noRestore
+    matched.syn_recv_listen_carried state opened
   have phaseOpen : phase inc.agreed inc.proto = .synReceived := by
     rw [matched.phase_eq]
     unfold rowPhase
@@ -345,11 +344,11 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (Or.inr phaseOpen) tcp quote hard notTooBig flight role
   have newValid := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _
     endpoint.2.2.2.2.1
-  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened noRestore
+  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened
     net (entries inc.log) (List.Sublist.refl _)
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace endpoint)
   have dOk := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes) key net matched state opened noRestore network rfl
+    (tcpLocalConfigOf config.receive_bytes) key net matched state opened network rfl
     newValid localAddress
   have dProj : d.proto = [] := by
     change proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
@@ -454,16 +453,14 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
   have tailTrace := opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie passive
     matched opening endpoint entryTime hard flight mtu
-  have closedTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened := by
+  have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
+      (entries cE.log) cE.start.isReopened := by
     rw [ent]
-    change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened
-    obtain ⟨trace, noPending, _, _, _⟩ := tailTrace
+    change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log ++ es) inc.start.isReopened
+    obtain ⟨_, noPending, _, _, _⟩ := tailTrace
     cases setting : row.settings.reports <;>
-      simpa [es, reported, setting, openingHardIcmpEntries] using And.intro trace noPending
+      simpa [es, reported, setting, openingHardIcmpEntries] using noPending
   have clean : Uniq.AllReopenClean (cs nm) := rows.reopen_no_syn_data nm matched.in_names
   have consistent : Uniq.SynsWsConsistent inc.proto := rows.all_syns_ws nm matched.in_names inc oldMember
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by
@@ -474,7 +471,7 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
-    refine ⟨terminal, ⟨net, network, closedTrace.1, ?_, ?_, fun _ => terminal, closedTrace.2,
+    refine ⟨terminal, ⟨net, network, ?_, ?_, fun _ => terminal, closedPending,
       fun _ => Or.inr terminal, fun _ => terminal, ?_, ?_⟩, ?_⟩
     · rw [proto]
       exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
@@ -485,8 +482,9 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     · intro recoverable
       have ack := Uniq.ackDeadlinesOkCalls_of_recoverable post postTime recoverable named clean'
         listenClean present closedConsistent
+      obtain ⟨_, _, _, trace⟩ := (post.1 nm named).incOk cE present
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
-        closedTrace.1.2.2.2.2.1 terminal ack⟩
+        trace.events_ok terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun returnListen => ?_, fun h => ?_⟩
     · have passiveClose : passive = true := by
         have matchClose : cE.toConn.proto = inc.proto ++ [.closed t (.hardIcmp passive)] := proto
@@ -561,13 +559,12 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     cases reported <;> cases passiveHardIcmpAbandon row <;> rfl
   have terminal : ended cE.proto = true := by
     rw [proto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  obtain ⟨trOk, noPend, _, _, _⟩ := passive_hard_icmp_trace_with_abandoned
+  obtain ⟨_, noPend, _, _, _⟩ := passive_hard_icmp_trace_with_abandoned
     (tcpLocalConfigOf config.receive_bytes) key net t ie matched state sendMax endpoint
     entryTime hard flight mtu
-  have closedTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig cE.agreed (entries cE.log) cE.start.isReopened := by
-    rw [ent]; exact ⟨trOk, noPend⟩
+  have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
+      (entries cE.log) cE.start.isReopened := by
+    rw [ent]; exact noPend
   have clean : Uniq.AllReopenClean (cs nm) := rows.reopen_no_syn_data nm matched.in_names
   have consistent : Uniq.SynsWsConsistent inc.proto := rows.all_syns_ws nm matched.in_names inc oldMember
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by
@@ -578,7 +575,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     exact consistent h
   refine ⟨?_, ?_⟩
   · intro cs' post named present clean' listenClean postTime
-    refine ⟨terminal, ⟨net, network, closedTrace.1, ?_, ?_, fun _ => terminal, closedTrace.2,
+    refine ⟨terminal, ⟨net, network, ?_, ?_, fun _ => terminal, closedPending,
       fun _ => Or.inr terminal, fun _ => terminal, ?_, ?_⟩, ?_⟩
     · rw [proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
     · rw [proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
@@ -587,11 +584,11 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     · intro recoverable
       have ack := Uniq.ackDeadlinesOkCalls_of_recoverable post postTime recoverable named clean'
         listenClean present closedConsistent
+      obtain ⟨_, _, _, trace⟩ := (post.1 nm named).incOk cE present
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
-        closedTrace.1.2.2.2.2.1 terminal ack⟩
+        trace.events_ok terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun _ => ?_, fun h => closedConsistent h⟩
-    have previous := (matched.syn_recv_listen_carried state opened
-      (passive_hard_icmp_not_reopened reads rows active opened)).2.2.2.1
+    have previous := (matched.syn_recv_listen_carried state opened).2.2.2.1
     have preserved : listenCarried cE.agreed cE.log = listenCarried inc.agreed inc.log := by
       rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _]
       apply TcpLayerTopTimersTickReturnListenLog.listenCarried_append_entries _ _ _ phaseOpen
@@ -665,7 +662,6 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
   let es := passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)
   let cE := extendMany inc (es.map Ev.entry)
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
   have matched := active.2.2.2
   have notClosed : closeRequestedIn inc.proto = false := by
     rw [TcpLayerTopInv.closeRequestedIn_of_row matched (by rw [state]; trivial)
@@ -703,7 +699,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       exact Nat.le_of_eq (Option.some.inj ht).symm
   obtain ⟨closeRecord, closeFacts⟩ := passive_hard_icmp_closed_record
     reads rows active state opened sendMax ie hard flight entryTime mtu
-  have newFacts := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter matched state opened noRestore
+  have newFacts := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter matched state opened
   have finalRecord : final nm = init ++ cE :: [d] := by simp [final, csEnd]
   have handles : ∀ c ∈ final nm, c ∈ init ∨ c = cE ∨ c = d := by
     intro c hc
@@ -804,7 +800,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       TcpLayerTopDataRfc.proj_append]
     change inc.proto ++ proj (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)) = _
     cases reported <;> cases passiveHardIcmpAbandon row <;> rfl
-  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
+  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened
   have emptyProto : d.proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]
@@ -894,8 +890,7 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
       (TcpLayerTopTimersTickReturnListenLog.listenAfter inc) := by
   intro nm reported logs noted listener
   have matched := active.2.2.2
-  have noRestore := passive_hard_icmp_not_reopened reads rows active opened
-  obtain ⟨_, _, _, _, oldAwait, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
+  obtain ⟨_, _, _, _, oldAwait, _, _⟩ := matched.syn_recv_listen_carried state opened
   obtain ⟨host, _, _, noOpen, _, _, _, _⟩ :=
     passive_hard_icmp_call_frame nm s.clock.val inc.pair ie reported (passiveHardIcmpAbandon row)
   have named : nm ∈ names (toHostLog (l ++ logs)) := by
@@ -909,11 +904,11 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
     inc (List.mem_of_getLast? active.2.2.1)
   have valid := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _
     endpoint.2.2.2.2.1
-  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened noRestore
+  have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state opened
     net (entries inc.log) (List.Sublist.refl _)
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace endpoint)
   exact (passive_hard_icmp_listener_matches (tcpLocalConfigOf config.receive_bytes) key net
-    matched (rows.slot_wf slot row active.1) state opened noRestore msg v6 rs mask named awaits rfl
+    matched (rows.slot_wf slot row active.1) state opened msg v6 rs mask named awaits rfl
     valid localAddress).1
 
 end PassiveHardError

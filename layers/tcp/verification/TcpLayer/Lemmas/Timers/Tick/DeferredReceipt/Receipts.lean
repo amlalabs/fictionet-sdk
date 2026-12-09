@@ -74,8 +74,7 @@ open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCoun
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
-  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
@@ -96,9 +95,8 @@ open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
 open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 

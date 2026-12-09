@@ -335,7 +335,8 @@ theorem arrive_nonProcess_step_records
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hft_wf0.window_limit (hrn hne_st.2.2.2.2) hack_mono
-      (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
+      (.inl ⟨rfl, fun hrep => ⟨TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase,
+        hreply_ack hrep, hne_st.2.2.2.2⟩⟩)
       (fun p hp => by
         cases p <;> first
           | exact absurd (by decide) hp
@@ -565,12 +566,12 @@ theorem arrive_nonProcess_step_records
     hs'_cnt hs'_other hs'_at rfl rfl hne_st.1 hne_st.2.2.1 hnow' hdef'
     (fun _ => ⟨rfl, rfl⟩) (fun _ h0 => by cases h0) rfl hok
     (fun oldRec => ⟨rowRecords_nonProcess_open (mem := mem)
-      oldRec hopen hpeer hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw', by
+      oldRec hopen hpeer (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase)
+      hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw', by
         intro deadline released waiting
         exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
           (deadline released waiting) hent_inc' rfl rfl (fun _ member => by cases member)
           (TcpLayerTopDataGeneralGoTakesText.finWait2_record hmatch' waiting).1 hmatch'.not_ended rfl rfl⟩)
-    (ReopenKept.of_not_synReceived hne_st.2.2.2.1)
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopDataArriveRst.arrive_reset_step_with` + `arrive_reset_recordsStep`. -/

@@ -4,15 +4,15 @@ import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
 import TcpLayer.Lemmas.Timers.Retransmit.RtoOutcomes
-import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.PassiveBackToListen
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 /-! # The R1 and R2 thresholds of the retransmission timeout
 
 `r1_r2_thresholds_rfc` reads `Conn::retransmit_timeout` through its effect
-(`RetransmitTimeoutRun`): at R2 a SYN-RECEIVED row reopened from TIME-WAIT
-goes back to it, a SYN-RECEIVED row that `returns_to_listen` goes back to
-LISTEN, and any other row is closed `Aborted` with its buffers empty; an
+(`RetransmitTimeoutRun`): at R2 a SYN-RECEIVED row that `returns_to_listen`
+goes back to LISTEN, and any other row is closed `Aborted` with its buffers empty; an
 answered zero-window probe keeps the state; at R1 the row owes negative
 advice and reports R1 once.
 -/
@@ -66,9 +66,7 @@ private theorem advised_r1 (c : conn.Conn B E)
 expiry (`output.Conn.retransmit_timeout`):
 - When the due timeout passes the R1 count and the elapsed R2 limit (using
   `r2_syn_ms` while the local SYN is unacknowledged) in an unanswered stall:
-  a SYN-RECEIVED row reopened from TIME-WAIT with the old incarnation saved
-  goes back to TIME-WAIT (or closes normally when TIME-WAIT has run out); a
-  SYN-RECEIVED row that `returns_to_listen` (opened passively, the user has
+  a SYN-RECEIVED row that `returns_to_listen` (opened passively, the user has
   not called CLOSE) goes back to LISTEN; any other row closes (`Closed`),
   queues `CloseReport.Aborted` with `reports.pending = true`, and flushes the
   send, receive, early, and SACK buffers.
@@ -93,15 +91,11 @@ theorem r1_r2_thresholds_rfc
       c.incarnation.send.window = 0#u64 ∧ c.incarnation.probe_answered = .Yes ∧ syn = false
     ((since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < counted.val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) →
-      (c.incarnation.state = .SynReceived ∧ c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true →
-        c'.incarnation.state = .TimeWait ∨
-          (c'.incarnation.state = .Closed ∧ c'.reports.close = .Normal ∧ c'.reports.pending = true)) ∧
-      (c.incarnation.state = .SynReceived ∧ ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
+      (c.incarnation.state = .SynReceived ∧
         (c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None) →
         c'.incarnation.state = .Listen) ∧
       (¬ (c.incarnation.state = .SynReceived ∧
-          ((c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∨
-            (c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None))) →
+          (c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None)) →
         c'.incarnation.state = .Closed ∧
         c'.reports.close = .Aborted ∧
         c'.reports.pending = true ∧
@@ -159,65 +153,40 @@ theorem r1_r2_thresholds_rfc
       TcpLayerReturnsToListen.returnsToListen c := rfl
   have run := (retransmit_timeout_effect iR iM eR eM c now c').mp h
   cases run with
-  | timeWait clear elapsedRun r2Run synRcvd fromTw hasSaved restore =>
+  | listen clear elapsedRun r2Run synRcvd back listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
-    have saved : c.reopen.saved.isSome = true := by
-      have := hasSaved.symm.trans (reopen_has_saved_eq _)
-      exact (Library.ok_inj this).symm
-    have marks := TcpLayerRtoOutcomes.restore_at_marks iR iM eR eM
-      (advised (clearLimitedTransmit c)) c' now saved restore
-    refine ⟨fun _ => ⟨fun _ => marks.ends, fun h2 => absurd ⟨fromTw, saved⟩ h2.2.1,
-        fun h3 => absurd ⟨synRcvd, Or.inl ⟨fromTw, saved⟩⟩ h3⟩,
-      fun z => absurd r2Run (by rw [notR2Of _ (elapsedOf elapsedRun) z]; exact Bool.false_ne_true),
-      fun cond => ?_, defaults⟩
-    obtain ⟨a1, a2, a3⟩ := advised_r1 c (r1Of cond)
-    exact ⟨marks.r1_advised.trans a1, marks.advice_owed.trans a2, fun f o =>
-      ⟨marks.r1_report.trans (a3 f o).1, marks.pending_kept (a3 f o).2⟩⟩
-  | listen clear elapsedRun r2Run synRcvd hasSaved notRestored back listen =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
-    have savedEq := Library.ok_inj (hasSaved.symm.trans (reopen_has_saved_eq _))
-    subst savedEq
-    obtain ⟨_, listened, -, run, shape, -⟩ :=
-      passive_back_to_listen_spec iR iM eR eM (advised (clearLimitedTransmit c))
-    obtain rfl := Library.ok_inj (listen.symm.trans run)
-    subst shape
+    obtain ⟨listened⟩ :=
+      (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp listen
+    rw [TcpEffect.listen_again_eq] at listened
+    obtain rfl := (Library.ok_inj listened).symm
+    rw [TcpLayerPassiveBackToListen.abandon_eq_with_reports]
     have backs : TcpLayerReturnsToListen.returnsToListen c = true := by
       rw [← backSame]
       exact Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM _).symm.trans back)
-    refine ⟨fun _ => ⟨fun h1 => ?_, fun _ => rfl,
-        fun h3 => absurd ⟨synRcvd, Or.inr ((TcpLayerReturnsToListen.returnsToListen_iff c).mp backs)⟩ h3⟩,
+    refine ⟨fun _ => ⟨fun _ => rfl,
+        fun notListening => absurd ⟨synRcvd, (TcpLayerReturnsToListen.returnsToListen_iff c).mp backs⟩
+          notListening⟩,
       fun z => absurd r2Run (by rw [notR2Of _ (elapsedOf elapsedRun) z]; exact Bool.false_ne_true),
       fun cond => ?_, defaults⟩
-    · exfalso
-      have : (c.reopen.from_tw && c.reopen.saved.isSome) = true := by
-        rw [h1.2.1, h1.2.2]; rfl
-      exact absurd (notRestored.symm.trans this) Bool.false_ne_true
     · obtain ⟨a1, a2, a3⟩ := advised_r1 c (r1Of cond)
       exact ⟨a1, a2, fun f o =>
         ⟨(TcpLayerPassiveBackToListen.abandonedReports_kept _ _).2.2.2.2.trans (a3 f o).1,
           TcpLayerPassiveBackToListen.abandonedReports_pending_kept (a3 f o).2⟩⟩
-  | close clear elapsedRun r2Run hasSaved notRestored stays notBack sendClear recvClear
+  | close clear elapsedRun r2Run stays notBack sendClear recvClear
       earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
-    have savedEq := Library.ok_inj (hasSaved.symm.trans (reopen_has_saved_eq _))
-    subst savedEq
     have backEq := Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM _).symm.trans stays)
     have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM (advised (clearLimitedTransmit c)) c'
       sendClear recvClear earlyClear sackedClear closeRow
-    refine ⟨fun _ => ⟨fun h1 => ?_, fun h2 => ?_,
+    refine ⟨fun _ => ⟨fun listening => ?_,
         fun _ => ⟨marks.closed, marks.aborted, marks.pending, marks.send_empty, marks.recv_empty,
           marks.early_empty, marks.sacked_empty⟩⟩,
       fun z => absurd r2Run (by rw [notR2Of _ (elapsedOf elapsedRun) z]; exact Bool.false_ne_true),
       fun cond => ?_, defaults⟩
     · exfalso
-      have : ((TcpLayerStateRead.synReceived c.incarnation.state && c.reopen.from_tw) &&
-          c.reopen.saved.isSome) = true := by
-        rw [h1.1, h1.2.1, h1.2.2]; rfl
-      exact absurd (notRestored.symm.trans this) Bool.false_ne_true
-    · exfalso
       have : (TcpLayerStateRead.synReceived c.incarnation.state &&
           TcpLayerReturnsToListen.returnsToListen (advised (clearLimitedTransmit c))) = true := by
-        rw [h2.1, backSame, (TcpLayerReturnsToListen.returnsToListen_iff c).mpr h2.2.2]; rfl
+        rw [listening.1, backSame, (TcpLayerReturnsToListen.returnsToListen_iff c).mpr listening.2]; rfl
       rw [backEq] at this
       exact absurd (notBack.symm.trans this) Bool.false_ne_true
     · obtain ⟨a1, a2, a3⟩ := advised_r1 c (r1Of cond)

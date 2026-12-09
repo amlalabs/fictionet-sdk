@@ -276,7 +276,8 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
         subLog nm (toHostLog l) ++ subLog nm (toHostLog es) := by
       rw [toHostLog_append, TcpProtoSpec.HostCalls.Uniq.subLog_append]
     have hrec2 : RecReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (subLog nm (toHostLog l) ++ subLog nm (toHostLog es)) (cs' nm) := by
+        (subLog nm (toHostLog l) ++ subLog nm (toHostLog es)) (cs' nm)
+        (hostStaleOffer (toHostLog (l ++ es)) cs' nm) (hostHandedOff (toHostLog (l ++ es)) cs' nm) := by
       rw [← hlogEq]; exact hrec2_raw
     have hnoRxExt : ∀ e ∈ proj (entries ((subLog nm (toHostLog es)).map Tagged.ev)),
         match e with | .received _ => False | _ => True := by
@@ -308,7 +309,8 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
         htr0.events_ok hnoPeer
     have hincStart : inc.start ≠ .reopened := by
       have hrec1Split : RecReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (subLog nm (toHostLog l)) (init ++ [inc]) := hsplit ▸ hrec1
+          (subLog nm (toHostLog l)) (init ++ [inc])
+          (hostStaleOffer (toHostLog l) cs nm) (hostHandedOff (toHostLog l) cs nm) := hsplit ▸ hrec1
       rcases TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc
           hrec1Split hnoProc with h1 | h1 <;> rw [h1] <;> decide
     have hc2Start : c₂.start ≠ .reopened := by

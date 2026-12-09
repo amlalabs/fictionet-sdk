@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Output.BackoffWaitingFirst
 import Pool
 import RttProofs
 import TcpProtoSpec
@@ -21,7 +22,6 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 import TcpLayer.Effect.Conn.IncarnationFlightBeyondProbe
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.SendingDataEnd
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimeWaitDue
@@ -57,8 +57,8 @@ Formally proves Tier-1 Gaps 1–6 of `layers/tcp` directly against `TcpProtoSpec
    collision checks.
 6. `challenge_ack_and_tw_reopen_rfc` (RFC 5961 §7, RFC 6191 §2, RFC 9293
    §3.6.1 MAY-2, `ChallengeOk`, `ReopenOk`, `ReopenIsnOk`): per-second
-   challenge-ACK throttling, TIME-WAIT SYN reuse predicate, `SynReceived` RST
-   rollback to saved TIME-WAIT state, and `plan_row` monotonic reopen ISN guard. -/
+   challenge-ACK throttling, TIME-WAIT SYN reuse predicate, and the monotonic
+   initial sequence number for a listener receiving a TIME-WAIT handoff. -/
 
 /-- The octets at SND.UNA first sent as a persist probe: one when the
 recorded probe position is SND.UNA, else none. -/
@@ -83,20 +83,9 @@ theorem flight_beyond_probe_ok (inc : conn.Incarnation) :
   by_cases hp : inc.retrans.probe_at = inc.send.una <;> simp only [hp, ↓reduceIte, bind_ok] <;>
     congr 1 <;> apply decide_eq_decide.mpr <;> rw [gt_iff_lt, UScalar.lt_equiv, hs] <;> rfl
 
-/-- The end of transmitted data excludes a sent FIN's sequence number. -/
-def eceDataEnd (send : conn.Sending) : U64 :=
-  match send.fin with
-  | .Sent _ => core.num.U64.saturating_sub send.max 1#u64
-  | _ => send.max
-
 /-- The retransmission deadline ends ECN pacing and records the current data end. -/
 def releasedEcn {B E : Type} (row : conn.Conn B E) : conn.EcnState :=
   { row.ecn with timer_hold := false, reduced_until := eceDataEnd row.send }
-
-theorem eceDataEnd_read (send : conn.Sending) :
-    conn.Sending.data_end send = ok (eceDataEnd send) := by
-  rewrite [conn.Sending.data_end_eq]; unfold eceDataEnd
-  cases send.fin <;> simp [bind_ok]
 
 theorem eceDataEnd_congr {a b : conn.Sending} (hf : a.fin = b.fin) (hm : a.max = b.max) :
     eceDataEnd a = eceDataEnd b := by
@@ -136,18 +125,7 @@ theorem eceDataEnd_val_of_sent {send : conn.Sending} {x : U64} (h : send.fin = c
   rw [RttProofs.saturating_sub_u64_val]
   all_goals rfl
 
-/-- A waiting retry covers the transmitted end or the pending SYN. -/
-def waitingFirstReducedUntil (send : conn.Sending) (syn : Bool) : U64 :=
-  if syn then
-    if send.max = send.iss then core.num.U64.saturating_add send.iss 1#u64 else send.max
-  else send.max
-
-theorem waiting_first_ecn_read (send : conn.Sending) (syn : Bool) :
-    (if syn then
-      if send.max = send.iss then ok (core.num.U64.saturating_add send.iss 1#u64)
-      else ok send.max
-    else ok send.max) = ok (waitingFirstReducedUntil send syn) := by
-  cases syn <;> by_cases unsent : send.max = send.iss <;> simp [waitingFirstReducedUntil, unsent]
+export TcpEffect (waitingFirstReducedUntil waiting_first_ecn_read)
 
 /-- The reduction marker can cover a pending SYN before it occupies sequence space. -/
 def ecnReductionCeiling (send : conn.Sending) : Nat :=
@@ -326,11 +304,6 @@ expiry (`output.Conn.retransmit_timeout`):
 - Default SYN R2 is at least 3 minutes (180,000 ms, MUST-23), R1 is at least 3
   due retransmission timeouts (SHLD-10), and R2 additionally requires its
   elapsed limit. -/
-theorem reopen_has_saved_eq (reopen : conn.ReopenState) :
-    conn.ReopenState.has_saved reopen = ok reopen.saved.isSome := by
-  rewrite [conn.ReopenState.has_saved_eq]
-  cases reopen.saved <;> rfl
-
 theorem time_wait_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -409,15 +382,19 @@ theorem take_general_reset_queue_full
     (admitted : syn_ignored sg.flags sy net = ok false)
     (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
+    (offers : Bool) (listener : Option Usize)
+    (handoff : Tcp.time_wait_handoff mem stepped slot net d.fields.source_port
+      d.fields.destination_port sg d.options.mss 0#u32 = ok (offers, listener))
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring)
-    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
-    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped slot sg d.options.mss = ok true) :
+    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped (TcpLayerTakeGeneral.handoffSlot listener slot) sg = ok legacy)
+    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped
+      (TcpLayerTakeGeneral.handoffSlot listener slot) sg d.options.mss = ok true) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
   refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment admitted (.row find tick ?_))
   cases legacy with
-  | true => exact .refused readRing full readLegacy
-  | false => exact .refusedSyn readRing full readLegacy (cold rfl)
+  | true => exact .refused handoff readRing full readLegacy
+  | false => exact .refusedSyn handoff readRing full readLegacy (cold rfl)
 
 #print axioms syn_sent_syn_would_owe_reset_spec
 #print axioms take_general_reset_queue_full

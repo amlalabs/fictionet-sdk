@@ -29,6 +29,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime, restarted by the peer's retransmitted FIN | `CloseOk`, `timeWait`, `twAnchor`, `restartsTimeWait` |
 | 9293 §3.6 | Reopen from TIME-WAIT only with a larger ISN, returning to TIME-WAIT on an old duplicate SYN (MAY-2) | `ReopenOk`, `ReopenIsnOk` |
+| 9293 §3.6; 6191 §2; 1122 §4.2.2.13 | End TIME-WAIT early only to hand a SYN that may reopen it to a record in LISTEN, whose ISS is larger | `CloseCause.handOff`, `CloseOk`, `twSynMayReopen`; the host rule `HostForm.HandOffsOk` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
 | 9293 §3.7.1 | Use the family-specific MSS when no offer exists | `defaultSendMss`, `sendMssNow` |
 | 9293 §3.7.1 | Bound payload by peer and local transport limits | `effSndMss`, `SegmentSizeOk`, `SendOk` |
@@ -2001,7 +2002,7 @@ says which actions are allowed, `demandedReply` which reply each one owes. -/
 inductive RxAction where
   /-- Dropped with no reply. -/
   | dropSilent
-  /-- Dropped; `Reply.ack` owed. -/
+  /-- Dropped; an ACK or a passive duplicate-SYN SYN,ACK is owed. -/
   | replyAck
   /-- Dropped; the reset of `RstFormOk` owed; the connection stays. -/
   | replyRst
@@ -2207,6 +2208,11 @@ inductive CloseCause where
   /-- A validated hard ICMP error ends an opening connection. A passive
   record is eligible to return to LISTEN. -/
   | hardIcmp (passive : Bool)
+  /-- TIME-WAIT ends to hand a <SYN> that may reopen the connection (RFC 9293
+  §3.6.1 MAY-2, RFC 6191 §2, `twSynMayReopen`) to a record in LISTEN, which
+  takes it as a new connection with a larger ISS. The host rule that ties
+  the deletion to that SYN is `HostForm.HandOffsOk`. -/
+  | handOff
 deriving DecidableEq, Repr
 
 /-- One entry of the log. -/
@@ -5795,15 +5801,39 @@ theorem synSentUnsentEcho_guard_false {cfg : LocalConfig} {p : List Event} {x : 
   rw [echo enabled] at unsent
   cases unsent
 
-/-- A <SYN> that may reopen a connection in TIME-WAIT (RFC 9293 §3.6.1
-MAY-2, RFC 6191 §2) reopens it (`RxAction.reopen`), or, by the named
-exception of `noSendRoom` (RFC 9293 §3.7.1), when the new incarnation's
-effective send MSS would be zero (Timestamps counted when this side's SYN,ACK
-would carry them at this arrival, and the SYN carries them), is answered
-with a reset (`RxAction.replyRst`), the connection left in TIME-WAIT. -/
+/- RFC 1122 §4.2.2.13, verbatim:
+
+            When a connection is closed actively, it MUST linger in
+            TIME-WAIT state for a time 2xMSL (Maximum Segment
+            Lifetime).  However, it MAY accept a new SYN from the
+            remote TCP to reopen the connection directly from TIME-WAIT
+            state, if it:
+
+            (1)  assigns its initial sequence number for the new
+                 connection to be larger than the largest sequence
+                 number it used on the previous connection incarnation,
+                 and
+
+            (2)  returns to TIME-WAIT state if the SYN turns out to be
+                 an old duplicate.
+-/
+
+/-- A <SYN> `s` that may reopen the connection in TIME-WAIT after `p`, for a
+new incarnation whose <SYN,ACK> carries Timestamps when `tsForNew` and `s`
+does (RFC 9293 §3.6.1 MAY-2, RFC 6191 §2): an initial <SYN> without RST
+whose sequence number is above the peer's FIN, or one RFC 6191 §2 honors
+(`rfc6191Honor`). Where it is handed to a record in LISTEN (`CloseCause.handOff`,
+`HostForm.HandOffsOk`), the new incarnation is that record's, so `tsForNew` is
+its offer. -/
+def twSynMayReopen (tsForNew : Bool) (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  timeWait a p && s.isInitialSyn && !s.header.flags.rst &&
+    ((peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) || rfc6191Honor tsForNew a p s)
+
+/-- Reopening is permitted for an eligible TIME-WAIT SYN (RFC 9293 §3.6.1
+MAY-2, RFC 6191 §2). If no listener can accept it, the ordinary synchronized
+receive rules apply on the TIME-WAIT connection. -/
 def twReopenOk (x : Rx) : Prop :=
-  x.d.action = .reopen ∨
-    (noSendRoom (tsUsedWith x.d.timestampOffer x.seg) x.seg = true ∧ x.d.action = .replyRst)
+  x.d.action = .reopen
 
 /- RFC 9293 §3.10.7.3 (SYN-SENT STATE), verbatim:
 
@@ -5838,6 +5868,14 @@ def zeroWindowAllowed (x : Rx) : Bool :=
     ((s.header.seq == x.d.rcvNxt && (f.ack || f.urg)) ||
       (s.header.seq == x.d.rcvNxt + 1 && f.ack))
 
+/-- A duplicate of the passive opening SYN can request another SYN,ACK.
+The sequence equals IRS and the segment failed only the window test. -/
+def passiveSynRetry (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  let f := x.seg.header.flags
+  relistens a p && !reopenedLog p && x.d.verdict == .outsideWindow &&
+    f.syn && !f.ack && !f.fin && !f.rst && !f.psh && !f.urg && x.seg.data.isEmpty &&
+    (peerSyn p).any (fun syn => syn.seg.header.seq == x.seg.header.seq)
+
 /-- Whether an arrival `x` after the connection log `p` enters a pacing-eligible
 invalid-ACK or challenge-ACK check under `LocalConfig.invalidAckPaceMs` (Linux
 `tcp_invalid_ratelimit`):
@@ -5866,6 +5904,7 @@ def invalidAckPaceEligible (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
     else cfg.rfc5961Rst && s.header.seq != x.d.rcvNxt &&
       rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
   else if x.d.verdict == .dropMissingTs then false
+  else if passiveSynRetry a p x then !(ourSyns p).isEmpty
   else if timeWait a p && s.isInitialSyn && cfg.rfc6191 &&
       !rfc6191Honor x.d.timestampOffer a p s &&
       x.d.action == .dropSilent && !x.d.throttled then false
@@ -6033,8 +6072,11 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
       let oowPaceable : Bool :=
         (f.syn && phase a p == .synchronized && !timeWait a p) ||
           (s.data.isEmpty && !f.syn && !f.fin)
+      let retry := passiveSynRetry a p x
       let oowReplyAction : RxAction :=
-        if oowPaceable && invalidAckPaced cfg a p x.t then .dropSilent else .replyAck
+        if (retry && (ourSyns p).isEmpty) ||
+            ((retry || oowPaceable) && invalidAckPaced cfg a p x.t)
+        then .dropSilent else .replyAck
       (timeWait a p = true ∧ s.isInitialSyn = true ∧ f.rst = false ∧
         ((x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧
             (x.d.inWindow = true ∨ (peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) = true) ∧
@@ -6104,7 +6146,7 @@ with neither data nor FIN; and on processing an outside-window zero-window
 segment in a synchronized state, the mandatory ACK of §3.8.6.1. -/
 def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
   match x.d.action with
-  | .replyAck => some (.ack x.d.rcvNxt)
+  | .replyAck => if passiveSynRetry a p x then some .synAck else some (.ack x.d.rcvNxt)
   | .replyRst | .rstClose => some (.rst x.seg)
   | .process =>
     match phase a p with
@@ -6116,6 +6158,16 @@ def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
     | .synReceived | .synchronized =>
       if x.d.verdict == .outsideWindow then some (.ack x.d.rcvNxt) else none
   | _ => none
+
+theorem demandedReply_ordinary {a p x} (action : x.d.action = .replyAck)
+    (ordinary : passiveSynRetry a p x = false) :
+    demandedReply a p x = some (.ack x.d.rcvNxt) := by
+  simp [demandedReply, action, ordinary]
+
+theorem demandedReply_retry {a p x} (action : x.d.action = .replyAck)
+    (retry : passiveSynRetry a p x = true) :
+    demandedReply a p x = some .synAck := by
+  simp [demandedReply, action, retry]
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
@@ -6171,13 +6223,12 @@ def Reply.settled (n : UInt32) : Reply → Reply
   | .synAck => .ack n
   | r => r
 
-/-- The owed replies after the arrival `x` enters ESTABLISHED from
-SYN-RECEIVED (`entersEstablished`): the peer has acknowledged our SYN, so a
-<SYN,ACK> still owed (the reply to a crossing SYN not yet sent) is owed as
-the ACK of the peer's SYN (`Reply.settled`, RCV.NXT as `x` found it); the
-other owed replies, and their order, are kept. Otherwise `o` as it is. -/
+/-- Settle handshake replies on establishment, preserving the order of all other replies. -/
 def settleOwed (a : Agreed) (p : List Event) (x : Rx) (o : List Reply) : List Reply :=
-  if entersEstablished a p x then o.map (Reply.settled x.d.rcvNxt) else o
+  if entersEstablished a p x then
+    if (ourSyns p).any (·.isSynAck) then o.filter (· != .synAck)
+    else o.map (Reply.settled x.d.rcvNxt)
+  else o
 
 theorem map_settled_of_no_synAck (n : UInt32) :
     ∀ o : List Reply, Reply.synAck ∉ o → o.map (Reply.settled n) = o
@@ -6267,7 +6318,11 @@ theorem settleOwed_of_no_synAck (a : Agreed) (p : List Event) (x : Rx) {o : List
     (h : Reply.synAck ∉ o) : settleOwed a p x o = o := by
   unfold settleOwed
   split
-  · exact map_settled_of_no_synAck _ o h
+  · split
+    · exact List.filter_eq_self.mpr (fun q member => by
+        apply bne_iff_ne.mpr
+        exact fun same => h (same ▸ member))
+    · exact map_settled_of_no_synAck _ o h
   · rfl
 
 /-- What settling leaves owed: each reply was owed before, or is the ACK an
@@ -6276,10 +6331,12 @@ theorem mem_settleOwed {a : Agreed} {p : List Event} {x : Rx} {l : List Reply} {
     (h : q ∈ settleOwed a p x l) : q ∈ l ∨ (q = .ack x.d.rcvNxt ∧ Reply.synAck ∈ l) := by
   unfold settleOwed at h
   split at h
-  · obtain ⟨q0, hq0, rfl⟩ := List.mem_map.1 h
-    cases q0 with
-    | synAck => exact .inr ⟨rfl, hq0⟩
-    | ack _ | ackData | rst _ => exact .inl hq0
+  · split at h
+    · exact .inl (List.mem_filter.mp h).1
+    · obtain ⟨q0, hq0, rfl⟩ := List.mem_map.1 h
+      cases q0 with
+      | synAck => exact .inr ⟨rfl, hq0⟩
+      | ack _ | ackData | rst _ => exact .inl hq0
   · exact .inl h
 
 theorem mem_settleOwed_rst {a : Agreed} {p : List Event} {x : Rx} {l : List Reply} {o : Segment}
@@ -6297,7 +6354,9 @@ an owed SYN-ACK also covers ordinary ACKs through its acknowledgment
 number. The ACK completing an active open keeps its own sequence rule. -/
 def Reply.coalesces (head : Reply) (s : Segment) (queued : Reply) : Bool :=
   match head with
-  | .ack _ | .ackData => queued.isAck
+  | .ack _ =>
+    queued.isAck || (queued == .synAck && s.isSynAck && !s.header.flags.rst && !s.header.flags.fin)
+  | .ackData => queued.isAck
   | .synAck =>
     match queued with
     | .ack n =>
@@ -6306,12 +6365,60 @@ def Reply.coalesces (head : Reply) (s : Segment) (queued : Reply) : Bool :=
     | _ => false
   | .rst _ => false
 
+/-- Repeated requests share the outstanding SYN,ACK, keeping older replies first. -/
+def queueDemand (pending : List Reply) (r : Reply) (isRepeat : Bool) : List Reply :=
+  if isRepeat && r == .synAck && pending.contains r then pending else pending ++ [r]
+
+theorem queueDemand_repeated {pending : List Reply} {r : Reply} {isRepeat : Bool}
+    (shared : isRepeat = true ∧ r = .synAck ∧ r ∈ pending) :
+    queueDemand pending r isRepeat = pending := by
+  obtain ⟨rfl, rfl, member⟩ := shared
+  simp [queueDemand, member]
+
+theorem queueDemand_ordinary {pending : List Reply} {r : Reply} {isRepeat : Bool}
+    (fresh : ¬ (isRepeat = true ∧ r = .synAck ∧ r ∈ pending)) :
+    queueDemand pending r isRepeat = pending ++ [r] := by
+  simp only [queueDemand, Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem,
+    and_assoc, ite_eq_right fresh]
+
+@[simp] theorem mem_queueDemand {pending : List Reply} {r q : Reply} {isRepeat : Bool} :
+    q ∈ queueDemand pending r isRepeat ↔ q ∈ pending ∨ q = r := by
+  by_cases shared : isRepeat = true ∧ r = .synAck ∧ r ∈ pending
+  · rw [queueDemand_repeated shared]
+    obtain ⟨_, _, member⟩ := shared
+    exact ⟨Or.inl, fun h => h.elim id (fun same => same.symm ▸ member)⟩
+  · simp [queueDemand_ordinary shared]
+
+theorem queueDemand_append (pending : List Reply) (r : Reply) (isRepeat : Bool) :
+    ∃ extra, queueDemand pending r isRepeat = pending ++ extra := by
+  by_cases shared : isRepeat = true ∧ r = .synAck ∧ r ∈ pending
+  · exact ⟨[], by rw [queueDemand_repeated shared, List.append_nil]⟩
+  · exact ⟨[r], queueDemand_ordinary shared⟩
+
+/-- A segment that only acknowledges: ACK set, no SYN, FIN or RST and no
+data. A keep-alive is a probe at SND.NXT-1 (§3.8.4), not an acknowledgment
+of an arrival. -/
+def bareAck (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  s.header.flags.ack && !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst &&
+  s.data.isEmpty && !keepAliveForm (sndState a p) s
+
+/-- A standalone acknowledgment at SND.MAX and RCV.NXT can answer its own
+request while the retransmission of a previously sent SYN,ACK is held. The
+endpoint checks the configured threshold against its timer history. -/
+def retryAckForm (a : Agreed) (p : List Event) (s : Segment) : List Reply → Bool
+  | .synAck :: rest =>
+    bareAck a p s && (ourSyns p).any (·.isSynAck) && s.header.seq == (sndState a p).nxt &&
+      (receiveState a p).any (fun q => s.header.ack == q.next) && rest.contains (.ack s.header.ack)
+  | _ => false
+
 /-- One entry's effect on the owed replies. A sent RST matching any owed
 `.rst orig` via `RstFormOk` answers and removes that `.rst orig` while keeping
 the order of remaining owed replies; otherwise a sent segment discharges the
 first one, and an ACK also discharges every other owed ACK, since one ACK
 answers them all (MUST-58, MUST-59: "it MUST process them all before sending
-any ACK segments"). The reset of `rstClose` flushes the replies owed before
+any ACK segments"). The bare ACK sent while a <SYN,ACK> retransmission is held
+(`retryAckForm`) is at RCV.NXT, so it too discharges every owed ACK and
+leaves the <SYN,ACK> owed. The reset of `rstClose` flushes the replies owed before
 it: §3.10.7.4 "send a reset, ... all segment queues should be flushed, ...
 enter the CLOSED state", so that reset is the one reply still owed. Likewise,
 a received segment that ends the incarnation (`.reset`, `.toListen`, `.reopen`)
@@ -6326,7 +6433,9 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
     if x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen then []
     else
       match demandedReply a pe.1 x with
-      | some r => if x.d.action == .rstClose then [r] else settleOwed a pe.1 x o ++ [r]
+      | some r =>
+        if x.d.action == .rstClose then [r]
+        else queueDemand (settleOwed a pe.1 x o) r (x.d.action == .replyAck)
       | none => settleOwed a pe.1 x o
   | .sent x =>
     if x.seg.header.flags.rst then
@@ -6339,10 +6448,31 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
     else
       match o with
       | [] => []
-      | r :: rest => rest.filter (fun q => !(r.coalesces x.seg q))
+      | r :: rest =>
+        if retryAckForm a pe.1 x.seg (r :: rest) then
+          (r :: rest).filter (fun q => !q.isAck)
+        else rest.filter (fun q => !(r.coalesces x.seg q))
   | .closed _ _ => []
   | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _
   | .closeRequested _ => o
+
+theorem Replies.owedStep_received_mem {a pre rx} {old : List Reply} {q : Reply}
+    (member : q ∈ owedStep a old (pre, .received rx)) :
+    q ∈ settleOwed a pre rx old ∨ demandedReply a pre rx = some q := by
+  unfold owedStep at member
+  dsimp only at member
+  split at member
+  · cases member
+  · cases demand : demandedReply a pre rx with
+    | none => rw [demand] at member; exact .inl member
+    | some reply =>
+      rw [demand] at member
+      change q ∈ (if rx.d.action == .rstClose then [reply] else queueDemand _ reply _) at member
+      split at member
+      · exact .inr (congrArg some (List.mem_singleton.mp member).symm)
+      · rcases mem_queueDemand.mp member with kept | rfl
+        · exact .inl kept
+        · exact .inr rfl
 
 /-- The replies owed after the log, oldest first. -/
 def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
@@ -6634,6 +6764,16 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
     x.d.rcvWnd < 65536 * 2 ^ rcvShiftNow a p ∧
     (x.ce = true → x.d.verdict = .accept → x.d.action = .process → x.seg.data ≠ [] →
       ecnRequired p = true → x.d.ceHonored = true))
+
+theorem RecvOk.action {net cfg a p x} (recv : RecvOk net cfg a p x) :
+    if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
+      x.d.action = .dropSilent else ActionOk cfg a p x := by
+  repeat first | exact recv.1 | replace recv := recv.2
+
+theorem RecvOk.rcvNxt {net cfg a p x} (recv : RecvOk net cfg a p x) (sync : synced a p = true) :
+    RcvNxtOk a p x.d.rcvNxt := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, window⟩ := recv
+  exact (window sync).2.1
 
 /-! ## Sending rules -/
 
@@ -7169,7 +7309,8 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
        (r :: rest).any (fun q => match q with
          | .rst orig => decide (RstFormOk orig s)
          | _ => false) = true) ∨
-     (f.rst = true ∧ abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false)
+     (f.rst = true ∧ abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false) ∨
+     retryAckForm a p s (r :: rest) = true
    | [] =>
      f.rst = true →
        abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false) ∧
@@ -7453,7 +7594,16 @@ def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   timer.
 * The user's CLOSE: in LISTEN or SYN-SENT (§3.10.4), the phases before
   this side processed any segment (`phase` `.start` or `.synSent`); the
-  endpoint log ties it to the CLOSE call (`CloseCallOk`). -/
+  endpoint log ties it to the CLOSE call (`CloseCallOk`).
+* The hand-off: in TIME-WAIT, before the 2 MSL of MUST-13 run out, to hand
+  a <SYN> that may reopen the connection to a record in LISTEN (RFC 9293
+  §3.6.1 MAY-2, RFC 6191 §2, RFC 1122 §4.2.2.13). Of MAY-2's two
+  conditions, (1), the larger ISS, holds of the listener's new connection;
+  (2), returning to TIME-WAIT if the SYN turns out to be an old duplicate,
+  is given up: the TIME-WAIT record has ended, and the new connection
+  returns to LISTEN (§3.10.7.4), as Linux does (`tcp_timewait_state_process`,
+  `TCP_TW_SYN`). The host rule `HostForm.HandOffsOk` ties the deletion to
+  that SYN, the listener and the ISS. -/
 def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .abort => abortMayRst a p = true → pendingAbort a p = true
   | .timeout => timeWait a p = false
@@ -7463,6 +7613,7 @@ def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .userClose => phase a p = .start ∨ phase a p = .synSent
   | .toListenTimeout => relistens a p = true
   | .hardIcmp _ => phase a p = .synSent ∨ phase a p = .synReceived
+  | .handOff => timeWait a p = true
 
 /- RFC 9293 §3.10.7.4, verbatim:
 
@@ -7516,6 +7667,10 @@ def EventOk (net : Network) (cfg : LocalConfig) (a : Agreed) (pe : List Event ×
       seq = (sndState a pe.1).nxt ∧ pathLimit pathCfg pe.1 < n ∧
       n ≤ pathCfg.initialPathLimit ∧ n ≤ maxSegmentLen net
   | .closed t c => CloseOk a pe.1 t c
+
+theorem EventOk.recv_ok {net cfg a p x} (event : EventOk net cfg a (p, .received x)) :
+    RecvOk net cfg a p x := by
+  repeat first | exact event | replace event := event.2
 
 theorem EventOk.sent_ok {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x)) : SendOk net cfg a p x := by
@@ -7623,13 +7778,6 @@ def AckDeadlinesOk (a : Agreed) (tr : List Event) : Prop :=
 /-- The window, in octets, a sent segment announces (RFC 7323 §2.2, §2.3). -/
 def announcedWindow (a : Agreed) (p : List Event) (s : Segment) : Nat :=
   if s.isSyn then s.header.window.toNat else s.header.window.toNat * 2 ^ rcvShiftNow a p
-
-/-- A segment that only acknowledges: ACK set, no SYN, FIN or RST and no
-data. A keep-alive is a probe at SND.NXT-1 (§3.8.4), not an acknowledgment
-of an arrival. -/
-def bareAck (a : Agreed) (p : List Event) (s : Segment) : Bool :=
-  s.header.flags.ack && !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst &&
-  s.data.isEmpty && !keepAliveForm (sndState a p) s
 
 /- RFC 5681 §4.2, verbatim:
 
@@ -7808,10 +7956,14 @@ def ValidFinishedTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
             <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>
 -/
 
+/-- The peer completes the handshake after a SYN-ACK of ours was sent. -/
+def acknowledgesRetry (a : Agreed) (p : List Event) (x : Rx) : Prop :=
+  entersEstablished a p x = true ∧ (ourSyns p).any (·.isSynAck) = true
+
 /-- The replies of §3.10.7 (`owedReplies`) over an endless run `r` of this
 side (`r n` its n-th entry): the segment processing above forms each one
-"and send[s] it", so whenever a reply is owed, a segment is sent later, or
-the connection ends. `EventOk` makes that segment the oldest reply owed
+"and send[s] it". An owed reply requires a later send or the end of the
+connection. An already-sent handshake can also complete while its repeat is due. `EventOk` makes that segment the oldest reply owed
 (`SendRules`), or this side's own reset of §3.10.5, which the deletion of
 the connection must follow (`pendingAbort`). A complete log meets the same
 obligation by owing nothing at its end (`ValidFinishedTrace`). A run whose
@@ -7825,7 +7977,9 @@ def RepliesSent (a : Agreed) (r : Nat → Event) : Prop :=
       match owedReplies a (pre k) with
       | q :: _ => ReplyOk a (pre k) x.seg q
       | [] => False) ∨
-    (∃ k, n ≤ k ∧ ended (pre k) = true)
+    (∃ k, n ≤ k ∧ ended (pre k) = true) ∨
+    (∃ k x, n ≤ k ∧ r k = .received x ∧ (owedReplies a (pre k)).head? = some .synAck ∧
+      acknowledgesRetry a (pre k) x)
 
 /- RFC 9293 §3.6.1, verbatim:
 
@@ -8577,6 +8731,24 @@ private def exCrossSynRepeated : List Event :=
     [.ack 2002, .rst (exSegment 2000 0 2), .ackData]
 #guard owedStep exAgreed [.synAck, .ack 2001]
   ([], .sent (exTx (exSegment 1000 2001 2))) == [.ack 2001]
+
+-- A retransmitted passive SYN shares the outstanding SYN,ACK. Its send
+-- also covers an ordinary ACK, whichever request arrived first.
+#guard
+  let syn := exRx (exSegment 2000 0 2) 2001
+  let again := { syn with d := { syn.d with verdict := .outsideWindow, inWindow := false, action := .replyAck } }
+  let ack := exRx (exSegment 1999 0 16) 2001
+  let ack := { ack with d := { ack.d with verdict := .outsideWindow, inWindow := false, action := .replyAck } }
+  let send := Event.sent (exTx (exSegment 1000 2001 18))
+  let base := [Event.received syn, send]
+  let ackFirst := base ++ [.received ack, .received again, .received again]
+  let synFirst := base ++ [.received again, .received again, .received ack]
+  let quiet := { again with d := { again.d with action := .dropSilent } }
+  owedReplies exAgreed ackFirst == [.ack 2001, .synAck] &&
+    owedReplies exAgreed synFirst == [.synAck, .ack 2001] &&
+    (owedReplies exAgreed (ackFirst ++ [send])).isEmpty &&
+    (owedReplies exAgreed (synFirst ++ [send])).isEmpty &&
+    (owedReplies exAgreed (base ++ [.received quiet])).isEmpty
 
 private def exFlight : List Event := exOpen ++ [.sent (exTx (exSegment 1001 2001 16 [1, 2, 3, 4]))]
 private def exPartialAck : List Event :=

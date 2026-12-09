@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -110,89 +111,17 @@ private theorem snoc_status_or_setting_observers (a : Agreed) (tr : List (Entry 
     TcpLayerTopHandshakeStatusSet.openedPassively_snoc_status_or_setting tr t uc huc,
     TcpLayerTopHandshakeStatusSet.listening_snoc_status_or_setting tr t uc huc⟩
 
-private theorem startPrefix_snoc_user_of_ne_start_local {M : Type} (a : Agreed) (xs : List (Ev M))
-    (t : Nat) (c : UserCall)
-    (hph_snoc : phase a (proj (entries (xs ++ [Ev.entry (Entry.user t c)]))) ≠ .start) :
-    startPrefix a (xs ++ [Ev.entry (Entry.user t c)]) = startPrefix a xs := by
-  unfold startPrefix
-  have hlen : (xs ++ [Ev.entry (Entry.user t c)]).length + 1 = (xs.length + 1) + 1 := by simp
-  rw [hlen, List.range_succ, List.filter_append]
-  have hlast_f : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.user t c)]).take (xs.length + 1)))) == .start) = false := by
-    rw [List.take_of_length_le (by simp)]
-    exact beq_eq_false_iff_ne.mpr hph_snoc
-  have hfc : (List.range (xs.length + 1)).filter
-      (fun n => phase a (proj (entries ((xs ++ [Ev.entry (Entry.user t c)]).take n))) == .start) =
-      (List.range (xs.length + 1)).filter
-      (fun n => phase a (proj (entries (xs.take n))) == .start) := by
-    apply List.filter_congr; intro n hn
-    rw [List.take_append_of_le_length (Nat.lt_succ_iff.mp (List.mem_range.mp hn))]
-  rw [hfc]
-  simp only [List.filter_cons, hlast_f, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-  set flt := (List.range (xs.length + 1)).filter (fun n => phase a (proj (entries (xs.take n))) == .start)
-  have hk_le : flt.getLast?.getD 0 ≤ xs.length := by
-    cases hgl : flt.getLast? with
-    | none => simp
-    | some k => exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1)
-  rw [List.take_append_of_le_length hk_le]
-
 theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (Ev M))
     (t : Nat) (c : UserCall)
     (hph_snoc : phase a (proj (entries (xs ++ [Ev.entry (Entry.user t c)]))) ≠ .start) :
     listenCarried a (xs ++ [Ev.entry (Entry.user t c)]) =
       if isListenerSetting c then listenCarried a xs ++ [Ev.entry (Entry.user t c)] else listenCarried a xs := by
   unfold listenCarried; dsimp only
-  rw [startPrefix_snoc_user_of_ne_start_local a xs t c hph_snoc,
-      List.drop_append_of_le_length (by unfold startPrefix; simp), List.filter_append]
+  rw [Uniq.startPrefix_snoc a xs _ hph_snoc,
+      List.drop_append_of_le_length (Uniq.startPrefix_length_le a xs), List.filter_append]
   cases his : isListenerSetting c with
   | true => simp [his, List.append_assoc]
   | false => simp [his]
-
-private theorem mem_entries_listenCarried_local {M : Type} (a : Agreed) (xs : List (Ev M)) (e : Entry M)
-    (he : e ∈ entries (listenCarried a xs)) : e ∈ entries xs := by
-  have hmem_ev : ∀ x ∈ listenCarried a xs, x ∈ xs := fun x hx => by
-    unfold listenCarried at hx
-    rcases List.mem_append.mp hx with h1 | h2
-    · unfold startPrefix at h1; exact List.mem_of_mem_take h1
-    · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
-  have hfwd : ∀ (ys : List (Ev M)), e ∈ entries ys →
-      Ev.entry e ∈ ys ∨ ∃ t0 s0 er0, e = Entry.optionReset t0 s0.bytes er0 ∧ Ev.reset t0 s0 er0 ∈ ys := by
-    intro ys h; induction ys with
-    | nil => cases h
-    | cons y rest ih =>
-      cases y with
-      | entry e0 =>
-        simp only [entries, List.mem_cons] at h
-        rcases h with rfl | h'
-        · exact Or.inl List.mem_cons_self
-        · rcases ih h' with h1 | ⟨t0, s0, er0, h1, h2⟩
-          · exact Or.inl (List.mem_cons_of_mem _ h1)
-          · exact Or.inr ⟨t0, s0, er0, h1, List.mem_cons_of_mem _ h2⟩
-      | dropped _ _ _ =>
-        simp only [entries] at h
-        rcases ih h with h1 | ⟨t0, s0, er0, h1, h2⟩
-        · exact Or.inl (List.mem_cons_of_mem _ h1)
-        · exact Or.inr ⟨t0, s0, er0, h1, List.mem_cons_of_mem _ h2⟩
-      | reset t0 s0 er0 =>
-        simp only [entries, List.mem_cons] at h
-        rcases h with rfl | h'
-        · exact Or.inr ⟨t0, s0, er0, rfl, List.mem_cons_self⟩
-        · rcases ih h' with h1 | ⟨t1, s1, er1, h1, h2⟩
-          · exact Or.inl (List.mem_cons_of_mem _ h1)
-          · exact Or.inr ⟨t1, s1, er1, h1, List.mem_cons_of_mem _ h2⟩
-  have hback : ∀ (ys : List (Ev M)),
-      (Ev.entry e ∈ ys ∨ ∃ t0 s0 er0, e = Entry.optionReset t0 s0.bytes er0 ∧ Ev.reset t0 s0 er0 ∈ ys) →
-      e ∈ entries ys := by
-    intro ys h; induction ys with
-    | nil => rcases h with h1 | ⟨_, _, _, _, h2⟩ <;> cases ‹_ ∈ []›
-    | cons y rest ih =>
-      rcases h with h1 | ⟨t0, s0, er0, rfl, h2⟩
-      · rcases List.mem_cons.mp h1 with rfl | h1'
-        · exact List.mem_cons_self
-        · cases y <;> simp only [entries] <;> first | exact List.mem_cons_of_mem _ (ih (Or.inl h1')) | exact ih (Or.inl h1')
-      · rcases List.mem_cons.mp h2 with rfl | h2'
-        · exact List.mem_cons_self
-        · cases y <;> simp only [entries] <;> first | exact List.mem_cons_of_mem _ (ih (Or.inr ⟨t0, s0, er0, rfl, h2'⟩)) | exact ih (Or.inr ⟨t0, s0, er0, rfl, h2'⟩)
-  exact hback xs ((hfwd _ he).imp (hmem_ev _) (fun ⟨t0, s0, er0, h1, h2⟩ => ⟨t0, s0, er0, h1, hmem_ev _ h2⟩))
 
 theorem rmi_snoc_status_or_setting
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -323,9 +252,9 @@ theorem rmi_snoc_status_or_setting
         exact hrm.syn_sent_syns (hst ▸ hss) s0 hs0
   case syn_recv_listen_carried =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_listen_carried
-    exact fun hsr hop' hftw => by
+    exact fun hsr hop' => by
         have hsr0 : row.state = .SynReceived := hst ▸ hsr
-        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hrm.syn_recv_listen_carried hsr0 (hpres.opened ▸ hop') (hpres.reopen ▸ hftw)
+        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hrm.syn_recv_listen_carried hsr0 (hpres.opened ▸ hop')
         have haw' : awaitsAt nm (toHostLog (l ++ [ev])) =
             some ⟨boundToAddr row'.bound, UInt16.ofNat row'.ends.local_port.val, none⟩ := by
           rw [haw, hpres.bound, hpres.ends]; exact b5
@@ -369,7 +298,7 @@ theorem rmi_snoc_status_or_setting
               rw [TcpLayerTopHandshakeStatusSet.entries_snoc_entry]
               exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
                 cfgOf secret net0 0 tcpEndpointConfig a0 (entries (listenCarried inc.agreed inc.log)) false t uc
-                het0 hno0 (fun e he => hinc_time_le e (mem_entries_listenCarried_local inc.agreed inc.log e he)) (Or.inl huc) (fun h => absurd h hne_stat)⟩
+                het0 hno0 (fun e he => hinc_time_le e (Uniq.mem_entries_listenCarried he)) (Or.inl huc) (fun h => absurd h hne_stat)⟩
   case live_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .live_sync
     exact fun hft => by
@@ -501,31 +430,6 @@ theorem rmi_snoc_status_or_setting
       have hka_val : row'.keep_alive_ms.val = row.keep_alive_ms.val :=
         congrArg UScalar.val (hstep.ka_owed_eq ho)
       omega
-
-/-- `TcpTopInvPlus` twin of `TcpLayerTopHandshakeStatusSet.step_status_or_setting_conn`. -/
-theorem reopenBody_latest_settings_local {Bf Rn : Type}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {inc inc' prev : Inc Msg} {saved : conn.Incarnation} {settings : conn.Settings}
-    {prevMax : U64} {ends : conn.Ends} {stored now : Nat} {row' : conn.Conn Bf Rn}
-    (body : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev
-      saved settings prevMax ends stored now)
-    (pair : inc'.pair = inc.pair)
-    (matched : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc'.log) row')
-    (keepAlive : row'.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4))
-    (userTimeout : row'.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)) :
-    TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev
-      saved row'.settings prevMax ends stored now := by
-  unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
-  dsimp only at body ⊢
-  rw [pair]
-  repeat (refine ⟨body.1, ?_⟩; replace body := body.2)
-  obtain ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl⟩ := matched
-  refine ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl, ?_⟩
-  replace body := body.2.2.2.2.2.2.2.2.2
-  repeat (refine ⟨body.1, ?_⟩; replace body := body.2)
-  exact ⟨keepAlive, userTimeout, body.2.2⟩
 
 end StatusSet
 

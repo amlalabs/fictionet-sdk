@@ -1,3 +1,4 @@
+import TcpProtoSpec.Replies
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -204,7 +205,7 @@ private theorem removeAnsweredRst_isSome (s : Segment) : ∀ o : List Reply,
 are owed whose first non-reset one, if any, is the <SYN,ACK>. -/
 private theorem nonRst_send_absurd {net : Network} {cfg : LocalConfig} {a : Agreed}
     {q : List Event} {tx : Tx}
-    (hrules : SendRules net cfg a q tx) (hrst : tx.seg.header.flags.rst = false)
+    (noSyn : ourSyns q = []) (hrules : SendRules net cfg a q tx) (hrst : tx.seg.header.flags.rst = false)
     (hsyn : tx.seg.header.flags.syn = false)
     (hh : headNonRst (owedReplies a q) = some .synAck ∨ headNonRst (owedReplies a q) = none)
     (hne : owedReplies a q ≠ []) : False := by
@@ -213,7 +214,7 @@ private theorem nonRst_send_absurd {net : Network} {cfg : LocalConfig} {a : Agre
   | nil => exact hne ho
   | cons r0 rest =>
     rw [ho] at howed hh
-    rcases howed with hrep | ⟨hr, -⟩ | ⟨hr, -⟩
+    rcases howed with hrep | ⟨hr, -⟩ | ⟨hr, -⟩ | retry
     · cases r0 with
       | rst o =>
         unfold ReplyOk RstFormOk at hrep
@@ -225,6 +226,8 @@ private theorem nonRst_send_absurd {net : Network} {cfg : LocalConfig} {a : Agre
       | ackData => simp [headNonRst] at hh
     · simp [hrst] at hr
     · simp [hrst] at hr
+    · have prior := (Replies.retryAckForm_cons.mp retry).2.2.1
+      simp [noSyn] at prior
 
 /-- In a valid log without a SYN of ours that has not ended, every reply
 owed before the peer's SYN is a reset, and after it the first one that is
@@ -325,7 +328,7 @@ private theorem owed_inv {Secret : Type}
         have hph : phase a (p.take n) = .start := by
           unfold phase established
           simp [hps0, ourSyns_take_nil hnil n]
-        have hA := (hevOk.2.2.2.2.2.2).2.2.2.2.2.2.2.1
+        have hA := hevOk.recv_ok.action
         have hact3 : r.d.action = .dropSilent ∨ r.d.action = .replyRst ∨
             (r.d.action = .process ∧ r.seg.header.flags.syn = true) := by
           by_cases hdis : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
@@ -354,14 +357,14 @@ private theorem owed_inv {Secret : Type}
             unfold peerSyn; rw [hrx, List.find?_append, hps0]; simp [h]
           rw [hdr, hq]
           simp only [hnot_rc_b, Bool.false_eq_true, ↓reduceIte, Option.isSome_none]
-          rw [headNonRst_append_none _ hih]; rfl
+          rw [queueDemand_ordinary (by simp [h]), headNonRst_append_none _ hih]; rfl
         · have hdr : demandedReply a (p.take n) r = some .synAck := by
             unfold demandedReply; rw [h, hph]
           have hq : peerSyn (p.take n ++ [.received r]) = some r := by
             unfold peerSyn; rw [hrx, List.find?_append, hps0]; simp [h, hsyn, Segment.isSyn]
           rw [hdr, hq]
           simp only [hnot_rc_b, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
-          rw [headNonRst_append_none _ hih]; rfl
+          rw [queueDemand_ordinary (by simp [h]), headNonRst_append_none _ hih]; rfl
       · -- After the peer's SYN, new owed replies go to the back.
         rw [hps] at hih
         simp only [↓reduceIte] at hih
@@ -375,7 +378,9 @@ private theorem owed_inv {Secret : Type}
         | none => exact hih
         | some dr =>
           simp only [hnot_rc_b, Bool.false_eq_true, ↓reduceIte]
-          exact headNonRst_append_some _ hih
+          obtain ⟨suffix, queue⟩ := queueDemand_append _ dr (r.d.action == .replyAck)
+          rw [queue]
+          exact headNonRst_append_some suffix hih
     | sent tx =>
       have hsyn : tx.seg.header.flags.syn = false := hnosyn tx (List.mem_of_getElem? hen)
       rw [peerSyn_snoc_nonRx _ _ (by intro r h; cases h)]
@@ -388,7 +393,7 @@ private theorem owed_inv {Secret : Type}
         | nil => rw [ho] at hih; exact hih
         | cons r0 rest =>
           exfalso
-          refine nonRst_send_absurd hrules hr hsyn ?_ (by rw [ho]; simp)
+          refine nonRst_send_absurd (ourSyns_take_nil hnil n) hrules hr hsyn ?_ (by rw [ho]; simp)
           rw [hih]; split <;> simp
       · simp only [eq_self_iff_true, ↓reduceIte]
         cases hrm : removeAnsweredRst tx.seg (owedReplies a (p.take n)) with
@@ -465,7 +470,7 @@ theorem ourSyns_ne_nil_of_synchronized {Secret : Type}
     by_cases hps0 : (peerSyn (p.take k)).isSome = true
     · -- The owed <SYN,ACK> comes first.
       simp only [hps0, ↓reduceIte] at hinv
-      refine nonRst_send_absurd hrules hrst hsyn (Or.inl hinv) ?_
+      refine nonRst_send_absurd (ourSyns_take_nil hnil k) hrules hrst hsyn (Or.inl hinv) ?_
       intro ho; rw [ho] at hinv; simp [headNonRst] at hinv
     · -- Before the peer's SYN, a segment without SYN needs a synchronized state.
       obtain ⟨-, -, -, -, -, -, hnsyn, -⟩ := hrules

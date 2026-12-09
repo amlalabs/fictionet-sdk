@@ -85,7 +85,7 @@ open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue NoNewAck)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -104,7 +104,7 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
   emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
   emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
-  emit_obs_kept_base sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit
+  emit_obs_kept_base sentCore_four_not_tw rowPathCong_after_emit
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
@@ -1092,7 +1092,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     intro hsr'
     obtain ⟨hsr, hre⟩ := hsr_imp hsr'
     dsimp only [conn.Conn.opened]
-    rw [hproto', hcore.opened_eq, hre]
+    rw [hproto', hcore.opened_eq]
     have hpo : passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
       unfold passiveOpen
       rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
@@ -1107,16 +1107,15 @@ theorem rowMatchesInc_after_emit_of_minimal
     have hro : reopenedLog (inc.proto ++ [.sent tx]) = reopenedLog inc.proto := by
       unfold reopenedLog
       rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
-    rw [hproto', hre, hro]; exact hrm0.syn_recv_reopen_log hsr
+    rw [hproto', hro]; exact hrm0.syn_recv_reopen_log hsr
   case syn_recv_not_resumed =>
     intro hsr'
     exact hrm0.syn_recv_not_resumed (hsr_imp hsr').1
   case syn_recv_listen_carried =>
-    intro hsr' hop' hftw'
-    obtain ⟨hsr, hre⟩ := hsr_imp hsr'
+    intro hsr' hop'
+    obtain ⟨hsr, _⟩ := hsr_imp hsr'
     dsimp only [conn.Conn.opened] at hop'
     rw [hcore.opened_eq] at hop'
-    rw [hre] at hftw'
     have hns : phase inc.agreed inc.proto ≠ .start := by
       have hp := hrm0.phase_eq
       rw [hp]; unfold rowPhase; rw [hsr]; intro h; cases h
@@ -1131,7 +1130,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf] at hawaits
     dsimp only [Fld.holds, conn.Conn.ends, TcpLayerTopFrame.appendOwn_start]
     rw [hlc_eq, hawaits, hcore.bound_eq, hcore.ends_eq]
-    exact hrm0.syn_recv_listen_carried hsr hop' hftw'
+    exact hrm0.syn_recv_listen_carried hsr hop'
   case agreed_scaling_sync =>
     intro _ hnss'
     dsimp only [conn.Conn.agreed]

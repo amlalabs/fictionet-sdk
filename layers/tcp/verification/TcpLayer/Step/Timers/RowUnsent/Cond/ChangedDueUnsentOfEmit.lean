@@ -59,7 +59,7 @@ open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
-open TcpLayerTopRowsInvPlus (ReopenKept RowRecords RecordsInv TcpTopInvPlus recordsInv_after)
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv TcpTopInvPlus recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -95,8 +95,8 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
   { hm with
     in_names := by rw [hlog]; exact hm.in_names
     listen_sync := fun hlis => by rw [hlog]; exact hm.listen_sync hlis
-    syn_recv_listen_carried := fun a b c => by
-      rw [hlog]; exact hm.syn_recv_listen_carried a b c }
+    syn_recv_listen_carried := fun a b => by
+      rw [hlog]; exact hm.syn_recv_listen_carried a b }
 
 /-- Transfer `RowMatchesInc` from `Layer.emit`'s `(after, emitCallsEvs .. emitAuxNil)`
 to `Layer.unsent`'s `(row', [CallsEv.unsentSeg ..])`. -/
@@ -550,7 +550,6 @@ theorem recordsInv_after_unsent {occ : Bool}
       RowRecovery after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hkept : ReopenKept row after)
     (hmax : row.send.max.val ≤ after.send.max.val)
     (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hfirst : after.resend = .First →
@@ -572,7 +571,6 @@ theorem recordsInv_after_unsent {occ : Bool}
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
   exact recordsInv_after H hold
     (rowRecords_unsentAfterSent after _ hrec_after nextBounds hto)
-    hkept
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)

@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
-import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
+import TcpLayer.Lemmas.Handshake.Host.Specs.StepHostNonConnEventWith
 import TcpLayer.Lemmas.Handshake.Recovery
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
@@ -253,73 +253,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs := by
     rw [hthl]
-    obtain ⟨hrec_r, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩ := hreads
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · rw [names_snoc_non_conn _ he hnc] at hnm
-      rw [subLog_snoc_non_conn nm _ he hnc]
-      exact hrec_r nm hnm
-    · intro i e hi
-      by_cases hlt : i < (toHostLog l).length
-      · rw [List.getElem?_append_left hlt] at hi
-        rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-        exact hev_all i e hi
-      · have heq : i = (toHostLog l).length := by
-          have hle : i < (toHostLog l ++ [he]).length := by
-            by_contra hge; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at hi; cases hi
-          simp at hle; omega
-        subst heq; rw [List.getElem?_append_right (Nat.le_refl _)] at hi
-        simp at hi; subst hi; rw [List.take_left]; exact hevok
-    · constructor
-      · intro i nm x hi hop j hj x'
-        have hlt : i < (toHostLog l).length := by
-          by_contra hge
-          have hle : i < (toHostLog l ++ [he]).length := by
-            by_contra hge2; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge2)] at hi; cases hi
-          simp at hle; have heq : i = (toHostLog l).length := by omega
-          subst heq; rw [List.getElem?_append_right (Nat.le_refl _)] at hi
-          simp at hi; exact hnc nm x hi
-        rw [List.getElem?_append_left hlt] at hi
-        rw [List.getElem?_append_left (Nat.lt_trans hj hlt)]
-        exact hopen_ok.1 i nm x hi hop j hj x'
-      · intro i t0 aw la hi
-        have hlt : i < (toHostLog l).length := by
-          by_contra hge
-          have hle : i < (toHostLog l ++ [he]).length := by
-            by_contra hge2; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge2)] at hi; cases hi
-          simp at hle; have heq : i = (toHostLog l).length := by omega
-          subst heq; rw [List.getElem?_append_right (Nat.le_refl _)] at hi
-          simp at hi; exact hnot_ref t0 aw la hi
-        rw [List.getElem?_append_left hlt] at hi
-        rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-        exact hopen_ok.2 i t0 aw la hi
-    · intro i nm₁ nm₂ p hne
-      by_cases hle : i ≤ (toHostLog l).length
-      · rw [List.take_append_of_le_length hle]; exact huniq_tcb i nm₁ nm₂ p hne
-      · have htake : (toHostLog l ++ [he]).take i = toHostLog l ++ [he] :=
-          List.take_of_length_le (by simp; omega)
-        have hr1 : HostForm.recordAt cs (toHostLog l ++ [he]) nm₁ = HostForm.recordAt cs (toHostLog l) nm₁ := by
-          simpa using recordAt_insert_non_conn cs (toHostLog l) [] he hnc nm₁
-        have hr2 : HostForm.recordAt cs (toHostLog l ++ [he]) nm₂ = HostForm.recordAt cs (toHostLog l) nm₂ := by
-          simpa using recordAt_insert_non_conn cs (toHostLog l) [] he hnc nm₂
-        rw [htake, hr1, hr2]
-        have h1 := huniq_tcb (toHostLog l).length nm₁ nm₂ p hne; rwa [List.take_length] at h1
-    · intro i nm x t0 la b0 r0 p hi hx hp nm' hne
-      have hlt : i < (toHostLog l).length := by
-        by_contra hge
-        have hle : i < (toHostLog l ++ [he]).length := by
-          by_contra hge2; rw [List.getElem?_eq_none (Nat.le_of_not_lt hge2)] at hi; cases hi
-        simp at hle; have heq : i = (toHostLog l).length := by omega
-        subst heq; rw [List.getElem?_append_right (Nat.le_refl _)] at hi
-        simp at hi; exact hnc nm x hi
-      rw [List.getElem?_append_left hlt] at hi
-      rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hp ⊢
-      exact hact_open i nm x t0 la b0 r0 p hi hx hp nm' hne
-    · exact TcpLayerTopFrameToListen.toListenOk_same htoL
-        (fun n hn => by rwa [names_snoc_non_conn _ he hnc] at hn) (fun _ _ => rfl)
-    · rw [List.pairwise_append]
-      refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩
-      rw [List.mem_singleton] at hb; subst hb; rw [htime_he] at htb; cases htb
-      exact hhost_le a ha ta hta
+    exact hostReads_snoc_non_conn hreads hrows.handOffs_complete hnc htime_he hhost_le hevok hnot_ref
   have hrm_mp : ∀ nm row inc,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row inc := fun _ _ _ hrm =>
@@ -340,6 +274,8 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         (fun nm h => by rwa [hnames] at h) hrm_mp hact_mp hown_mpr
         (fun nm hnm inc hinc hend _ => TcpLayerTopHandshakeRecovery.closed_inc_timed_of_old hRel.clock_inv
           hreads hrows hreads' (by rwa [← hnames]) hnm rfl hinc hend (by rw [hlat_eq]; exact hle_lat))
+        (suffix := [he]) (appended := hthl)
+        (noHandoff := fun nm x _ present => (hnc nm x (List.mem_singleton.mp present).symm).elim)
   · exact
       { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
         persist_at_una := fun i row inc ha =>
@@ -558,58 +494,6 @@ theorem selected_listener_dispatch_arrive
   · rw [pair]
     exact ((matchesPeerListen_iff_takes row src dst net _ _ network).mp listenerMatch).2
 
-/-- `RowSackCong` for the accepted `SYN-RECEIVED` row (`sacked.len = 0`). -/
-theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32} {inc' : Inc Msg} {rx : Rx}
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
-    (hproto' : inc'.proto = [.received rx]) :
-    RowSackCong (runsLaw laws)
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
-  rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hmax0, huna0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
-    (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
-      change sackAgreed inc'.proto = false
-      rw [hproto']
-      exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
-
-/-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
-theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
-    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
-    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
-    {rx : Rx} {inc' : Inc Msg}
-    (hacc : user.Conn.accept_syn
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack_perm sg ends eff = ok row')
-    (hproto' : inc'.proto = [.received rx]) :
-    RowPathCong
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row mss ws sack_perm sg ends eff
-  rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } :
-      conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
-    change row'.send_cold.path_mss = seq.FAR
-    rw [hcold]; simp [conn.SendCold.EMPTY_eq]
-  exact TcpLayerTopRowPath.RowPathCong.fresh hfar (fun cfg => by
-    rw [hproto']
-    simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
-      (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
-
 /-- `RecordsInv` preserved across a `SYN-SENT` `dropSilent` arrival. -/
 theorem recordsInv_synSent_drop {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -649,7 +533,5 @@ end
 #print axioms witness_of_non_conn_ev
 #print axioms replace_listen_row_now_with
 #print axioms selected_listener_dispatch_arrive
-#print axioms rowSackCong_accept_syn
-#print axioms rowPathCong_accept_syn
 #print axioms recordsInv_synSent_drop
 end TcpLayerTopRowsInvPlusArrive

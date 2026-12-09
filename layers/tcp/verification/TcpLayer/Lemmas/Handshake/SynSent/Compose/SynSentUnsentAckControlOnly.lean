@@ -98,8 +98,15 @@ theorem take_general_syn_sent_unsent_ack_full
     · exact Or.inr (decide_eq_true (show row.send.max.val < ack.val by omega))
   have owesReset : Tcp.row_would_owe_reset mem stepped slot sg = ok true := by
     simpa only [noRst, ackSet, Bool.false_eq_true, ↓reduceIte, outside, Bool.true_or] using reset
+  have notTimeWait : row.incarnation.state ≠ .TimeWait := by
+    change row.state ≠ .TimeWait
+    rw [state]
+    exact conn.State.noConfusion
+  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem stepped slot net d.fields.source_port
+    d.fields.destination_port sg d.options.mss 0#u32 row selected notTimeWait
   exact TcpLayerTier1.take_general_reset_queue_full mem tcp start stepped net bytes sy ce
-    now effective slot d sg ring clock decode segment admitted find tick readRing full true owesReset
+    now effective slot d sg ring clock decode segment admitted find tick
+    (TcpEffect.rowSynOffer row sg) none handoff readRing full true owesReset
     (fun impossible => by cases impossible)
 
 /-- Any non-`<RST>` `<ACK>` segment targeting an unsent `SYN-SENT` row
@@ -348,7 +355,7 @@ theorem proj_entries_flatten_pevs {Message : Type} (xs : List (Inc Message)) :
 
 theorem nextStart_eq_none_of_ne_reopened {Message : Type}
     {prev : Conn Message} {bef : Option (Conn Message)}
-    (hSt : prev.start ≠ .reopened) :
+    (_hSt : prev.start ≠ .reopened) :
     nextStart prev bef = nextStart prev none := by
   unfold nextStart
   cases hgl : prev.proto.getLast? with
@@ -356,17 +363,17 @@ theorem nextStart_eq_none_of_ne_reopened {Message : Type}
   | some ev =>
     cases ev with
     | received x =>
-      simp only [hSt, ↓reduceIte]
+      rfl
     | closed _ k =>
       cases k with
-      | toListenTimeout => simp only [hSt, ↓reduceIte]
+      | toListenTimeout => rfl
       | hardIcmp _ => rfl
       | _ => rfl
     | _ => rfl
 
 theorem nextStart_ne_reopened_and_resumed {Message : Type}
     {prev : Conn Message} {bef : Option (Conn Message)}
-    (hSt : prev.start ≠ .reopened)
+    (_hSt : prev.start ≠ .reopened)
     (hEnd : ∀ x, prev.proto.getLast? = some (.received x) → x.d.action ≠ .reopen) :
     nextStart prev bef ≠ .reopened ∧ ∀ r, nextStart prev bef ≠ .resumed r := by
   unfold nextStart
@@ -378,7 +385,7 @@ theorem nextStart_ne_reopened_and_resumed {Message : Type}
     | received x =>
       dsimp only
       by_cases htl : x.d.action = .toListen
-      · simp only [htl, ↓reduceIte, hSt]
+      · simp only [htl, ↓reduceIte]
         exact ⟨(fun h => by cases h), (fun _ h => by cases h)⟩
       · by_cases hre : x.d.action = .reopen
         · exact False.elim (hEnd x hgl hre)
@@ -387,7 +394,6 @@ theorem nextStart_ne_reopened_and_resumed {Message : Type}
     | closed _ k =>
       cases k with
       | toListenTimeout =>
-        simp only [hSt, ↓reduceIte]
         exact ⟨(fun h => by cases h), (fun _ h => by cases h)⟩
       | hardIcmp passive =>
         cases passive <;> exact ⟨(fun h => by cases h), (fun _ h => by cases h)⟩

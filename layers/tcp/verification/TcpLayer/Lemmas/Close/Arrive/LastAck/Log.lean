@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendingSnocAbortRst
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 
 /-! # Phase 3 (close): the log of a LAST-ACK arrival that acknowledges our FIN
 
@@ -40,7 +41,8 @@ the host-reading and endpoint-log steps of that burst; the relational
 finisher is `TcpLayerTopCloseArriveLastAckFinish`.
 
 * `reactExtend`: a connection log with reaction entries appended;
-* `hostReads_reacts`: `HostReads` across the reaction entries;
+* `hostReads_reacts`: `HostReads` across the reaction entries, from the
+  final log's rules under the host readings before them;
 * `lastAck_close_endpoint`: the two closing entries keep
   `EndpointTraceUntimed` and leave no obligation pending;
 * `lastAck_ack_and_fin`: `AckDeadlinesOkCalls` and `FinishedAckOkCalls` of
@@ -125,15 +127,16 @@ theorem nextStart_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M))
     nextStart (reactExtend c rs).toConn = nextStart c.toConn := by
   unfold nextStart
   rw [show (reactExtend c rs).toConn.proto = c.toConn.proto from proto_reactExtend c rs hrs]
-  rfl
 
 theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {c : Inc M} {rs : List (Entry M)}
-    (hc : c.Ok cfgOf secret tolPpm cfg)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hc : c.Ok cfgOf secret tolPpm cfg offer handed)
     (htr : ∀ net, network c.pair = some net →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened)
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened
+        offer handed)
     (hrs : ∀ e ∈ rs, IsAckReact e) :
-    (reactExtend c rs).Ok cfgOf secret tolPpm cfg := by
+    (reactExtend c rs).Ok cfgOf secret tolPpm cfg offer handed := by
   obtain ⟨net, hnet, hown, -⟩ := hc
   refine ⟨net, hnet, ?_, ?_⟩
   · intro ev hev
@@ -147,8 +150,8 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
 /-! ## `HostReads` across the reaction entries -/
 
 /-- Appending the reaction entries `rs` of record `nm`, each at time `t`, to
-its last connection log keeps the host reading, given that every prefix of
-the extended log is a correct endpoint log. -/
+its last connection log keeps the host reading, given that the extended log is
+a correct endpoint log under the host readings before the entries. -/
 theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {nm : Nat} {pre : List (Inc M)} {t : Nat} :
     ∀ (rs : List (Entry M)) {L : List (HostEv M)} {cs : Nat → List (Inc M)} {c : Inc M},
@@ -156,61 +159,38 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
     nextStart c.toConn ≠ .listen →
     (∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t) →
     (∀ e ∈ rs, IsAckReact e ∧ e.time = t) →
-    (∀ k, k ≤ rs.length → (reactExtend c (rs.take k)).Ok cfgOf secret tolPpm cfg) →
+    TcpLayerTopFrameToListen.HandOffsComplete L →
+    (reactExtend c rs).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) →
     HostReads cfgOf secret tolPpm cfg (L ++ rs.map (fun e => HostEv.conn nm (reactTag e)))
       (fun n => if n = nm then pre ++ [reactExtend c rs] else cs n) := by
-  intro rs
-  induction rs using List.reverseRecOn with
-  | nil =>
-    intro L cs c hR _ hcs _ _ _ _
-    have hfun : (fun n => if n = nm then pre ++ [reactExtend c ([] : List (Entry M))] else cs n) = cs := by
-      funext n
-      by_cases hn : n = nm
-      · subst hn; simp only [↓reduceIte, reactExtend_nil, hcs]
-      · simp only [hn, ↓reduceIte]
-    rw [hfun]; simpa using hR
-  | append_singleton rest e ih =>
-    intro L cs c hR hnm hcs hnl hL hrs hok
-    have hrs' : ∀ e' ∈ rest, IsAckReact e' ∧ e'.time = t := fun e' he' => hrs e' (List.mem_append_left _ he')
-    have hok' : ∀ k, k ≤ rest.length → (reactExtend c (rest.take k)).Ok cfgOf secret tolPpm cfg := by
-      intro k hk
-      have := hok k (by simp; omega)
-      rwa [List.take_append_of_le_length hk] at this
-    have hR1 := ih hR hnm hcs hnl hL hrs' hok'
-    have he := hrs e (by simp)
-    have hnm1 : nm ∈ names (L ++ rest.map (fun e => HostEv.conn nm (reactTag e))) := by
-      rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hnm
-    have hcs1 : (fun n => if n = nm then pre ++ [reactExtend c rest] else cs n) nm =
-        pre ++ [reactExtend c rest] := by simp
-    have htime1 : ∀ ev ∈ L ++ rest.map (fun e => HostEv.conn nm (reactTag e)), ∀ te,
-        ev.time = some te → te ≤ e.time := by
-      intro ev hev te hte
-      rw [he.2]
-      rcases List.mem_append.mp hev with h0 | h0
-      · exact hL ev h0 te hte
-      · obtain ⟨e', he', rfl⟩ := List.mem_map.mp h0
-        simp [reactTag, HostEv.time, Ev.time] at hte
-        rw [← hte, (hrs' e' he').2]
-    have hlast : ({ reactExtend c rest with own := (reactExtend c rest).own ++ [.entry e] } : Inc M).Ok
-        cfgOf secret tolPpm cfg := by
-      rw [← reactExtend_snoc]
-      have := hok (rest.length + 1) (by simp)
-      rwa [List.take_of_length_le (by simp)] at this
-    have hstep := hostReads_snoc_conn_nonWireReact (isAckReact_nonWire he.1) hR1 hnm1 hcs1 htime1 hlast
-      (by rw [nextStart_reactExtend c rest (fun e' he' => (hrs' e' he').1)]; exact hnl)
-    have hfun : (fun n => if n = nm then pre ++ [{ reactExtend c rest with
-          own := (reactExtend c rest).own ++ [.entry e] }] else
-          (fun n => if n = nm then pre ++ [reactExtend c rest] else cs n) n) =
-        (fun n => if n = nm then pre ++ [reactExtend c (rest ++ [e])] else cs n) := by
-      funext n
-      by_cases hn : n = nm
-      · simp only [hn, ↓reduceIte, reactExtend_snoc]
-      · simp only [hn, ↓reduceIte]
-    have hL' : L ++ (rest ++ [e]).map (fun e => HostEv.conn nm (reactTag e)) =
-        (L ++ rest.map (fun e => HostEv.conn nm (reactTag e))) ++ [HostEv.conn nm ⟨none, none, .entry e⟩] := by
-      simp [reactTag]
-    rw [hL', ← hfun]
-    exact hstep
+  intro rs L cs c hR hnm hcs hnl hL hrs complete hok
+  have react : ∀ e ∈ rs, IsAckReact e := fun e he => (hrs e he).1
+  have appended := TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hR hnm hcs
+    (rs.map reactTag) rs (by rw [List.map_map]; rfl) hL
+    (fun e he => (hrs e he).2)
+    (fun e he => by rcases react e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial)
+    (fun t0 member => by rcases react _ member with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
+    (fun x hx => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+      rcases react e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+        simp [reactTag, TagOk, Fits, Ev.ends, Ev.addressed, Ev.openCall, OpensOk])
+    (fun x hx _ _ => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
+      rcases react e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial)
+    (fun endedAfter => by
+      have sameProto : (reactExtend c rs).toConn.proto = c.toConn.proto := proto_reactExtend c rs react
+      have start := (hR.1 nm hnm).2.2.2.2.1 c (by rw [hcs, List.getLast?_concat])
+        (by rw [← sameProto]; exact endedAfter)
+      have sameNext : nextStart (TcpLayerTopTimersTickReads.extendMany c (rs.map Ev.entry)).toConn =
+          nextStart c.toConn := nextStart_reactExtend c rs react
+      rw [sameNext]
+      exact start.resolve_right hnl)
+    complete
+    (fun u member => by rcases react _ member with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
+    hok
+  rw [List.map_map] at appended
+  exact appended
 
 /-! ## The two closing entries -/
 
@@ -230,7 +210,8 @@ endpoint log correct and leave no obligation pending. -/
 theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry M)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
@@ -240,9 +221,9 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     (hla : lastAck a (proj tr) = true)
     (hfa : ourFinAcked a (proj tr) = true)
     (htw : timeWait a (proj tr) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened offer handed ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened ∧
+      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened := by
   have hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .finished)])) := by

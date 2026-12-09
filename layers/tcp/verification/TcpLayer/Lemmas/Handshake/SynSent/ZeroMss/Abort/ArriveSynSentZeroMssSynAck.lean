@@ -480,7 +480,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
       (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)
       (fun _ h => (h rfl).elim)
-    notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+    notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip rows.handOffs_complete
   have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
     (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl bounds noPending
@@ -566,7 +566,8 @@ theorem arrive_synSent_zeroMss_synAck_taken
     TcpLayerTopFrameHost.rowMatchesInc_owes true matchedAfter
   have rowsA := TcpLayerTopFrameHostRows.rowsInv_after H reads rows readsA relA.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes H rows hlive oldClock matchedReply hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same H rows rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same H rows rfl rfl) hlive (fun _ => rfl)
+    TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
   have notBeforeA := TcpLayerTopFrameHostDue.notBefore_after H rows notBefore
     (TcpLayerTopFrameHostDue.changedNotBefore_now H notBefore oldClock
       (fun htw => by rw [state] at htw; cases htw))
@@ -592,7 +593,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent txA more] = _
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
     simp; rfl
-  obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := close_rel_of_records
+  obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := close_rel_of_records (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
     relA readsA rowsA notBeforeA dueA midClock midSlot mutMid replyTuple rfl rfl rfl rfl rfl

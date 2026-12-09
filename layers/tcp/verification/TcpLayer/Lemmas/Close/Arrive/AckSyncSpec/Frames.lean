@@ -14,6 +14,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -357,3 +358,41 @@ theorem after_ack_resend_frame (c : conn.Conn B E)
 end SyncAck
 
 end TcpLayerTopCloseArriveAckSyncSpec
+
+namespace TcpLayerTopDataGeneralGoTakesText
+
+open Machines Machines.Calls TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+
+/-- An acknowledged active close with no peer FIN is FIN-WAIT-2 in both the row and the record. -/
+theorem finWait2_record {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (state : c.state = .FinWait2) :
+    finWait2 inc.agreed inc.proto = true ∧ c.recv.fin = false := by
+  have live : HasFourTuple c.state := by rw [state]; trivial
+  have notSynSent : c.state ≠ .SynSent := by rw [state]; exact conn.State.noConfusion
+  obtain ⟨tw, _, lastAckState, acked⟩ := matched.state_sync live
+  rw [state] at tw lastAckState acked
+  have ⟨fin, sent⟩ : ∃ fin, ourFinSeq inc.proto = some fin := by
+    cases sent : ourFinSeq inc.proto with
+    | none => rw [ourFinAcked_eq, sent] at acked; cases acked
+    | some fin => exact ⟨fin, rfl⟩
+  obtain ⟨_, _, _, _, _, peer, _⟩ := matched.rcv_sync live notSynSent
+  have noRecv : c.recv.fin = false := by
+    cases took : c.recv.fin with
+    | false => rfl
+    | true =>
+      rw [took] at peer
+      rw [timeWait_eq, acked, peer] at tw
+      rw [lastAck_eq, sent, peer] at lastAckState
+      cases active : activeClose inc.agreed inc.proto <;> simp [active] at tw lastAckState
+  have noPeer : peerFinSeq inc.agreed inc.proto = none := by
+    rw [noRecv] at peer
+    cases value : peerFinSeq inc.agreed inc.proto <;> simp [value] at peer ⊢
+  have active := TcpLayerTopCloseArriveRfc.activeClose_of_ourFinSeq_some_peerFinSeq_none
+    inc.agreed inc.proto sent noPeer
+  exact ⟨by simp [finWait2, active, acked, noPeer], noRecv⟩
+
+end TcpLayerTopDataGeneralGoTakesText

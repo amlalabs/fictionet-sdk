@@ -11,9 +11,10 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.conn_MSS_V4
+public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Match
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -83,48 +84,37 @@ def Tcp.listen_syn_would_owe_reset
           match mss with
           | none => ok false
           | some mss1 =>
-            let (s1, no_room) ←
+            let no_room ←
               if mss1 = 0#u16
-              then ok (row.settings, true)
+              then ok true
               else
                 do
                 let i ← lift (core.convert.num.FromU64U16.from mss1)
                 if i <= arrive.TIMESTAMPS_LEN
                 then
-                  let b3 ←
-                    if row.settings.offer_timestamps
-                    then ok (core.option.Option.is_some seg.stamps)
-                    else ok false
-                  ok (row.settings, b3)
-                else ok (row.settings, false)
+                  if row.settings.offer_timestamps
+                  then ok (core.option.Option.is_some seg.stamps)
+                  else ok false
+                else ok false
             if no_room
             then
-              match s with
-              | conn.State.Closed => ok false
-              | conn.State.Listen =>
-                let b3 ← arrive.has seg.flags arrive.FIN
-                ok (¬ b3)
-              | conn.State.SynSent => ok false
-              | conn.State.SynReceived => ok false
-              | conn.State.Established => ok false
-              | conn.State.FinWait1 => ok false
-              | conn.State.FinWait2 => ok false
-              | conn.State.CloseWait => ok false
-              | conn.State.Closing => ok false
-              | conn.State.LastAck => ok false
-              | conn.State.TimeWait =>
-                arrive.Conn.can_reopen_time_wait
-                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                  {
-                    row
-                      with
-                      incarnation :=
-                        { row.incarnation with state := conn.State.TimeWait },
-                      settings := s1
-                  } seg
+              let b3 ←
+                match s with
+                | conn.State.Closed => ok false
+                | conn.State.Listen => ok true
+                | conn.State.SynSent => ok false
+                | conn.State.SynReceived => ok false
+                | conn.State.Established => ok false
+                | conn.State.FinWait1 => ok false
+                | conn.State.FinWait2 => ok false
+                | conn.State.CloseWait => ok false
+                | conn.State.Closing => ok false
+                | conn.State.LastAck => ok false
+                | conn.State.TimeWait => ok false
+              if b3
+              then let b4 ← arrive.has seg.flags arrive.FIN
+                   ok (¬ b4)
+              else ok false
             else ok false
   else ok false
 
@@ -171,26 +161,94 @@ def Tcp.listen_syn_would_owe_reset_with_mtu
             if i > overhead
             then ok false
             else
-              match row.incarnation.state with
-              | conn.State.Closed => ok false
-              | conn.State.Listen =>
-                let b3 ← arrive.has seg.flags arrive.FIN
-                ok (¬ b3)
-              | conn.State.SynSent => ok false
-              | conn.State.SynReceived => ok false
-              | conn.State.Established => ok false
-              | conn.State.FinWait1 => ok false
-              | conn.State.FinWait2 => ok false
-              | conn.State.CloseWait => ok false
-              | conn.State.Closing => ok false
-              | conn.State.LastAck => ok false
-              | conn.State.TimeWait =>
-                arrive.Conn.can_reopen_time_wait
-                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-                  seg
+              let b3 ←
+                match row.incarnation.state with
+                | conn.State.Closed => ok false
+                | conn.State.Listen => ok true
+                | conn.State.SynSent => ok false
+                | conn.State.SynReceived => ok false
+                | conn.State.Established => ok false
+                | conn.State.FinWait1 => ok false
+                | conn.State.FinWait2 => ok false
+                | conn.State.CloseWait => ok false
+                | conn.State.Closing => ok false
+                | conn.State.LastAck => ok false
+                | conn.State.TimeWait => ok false
+              if b3
+              then let b4 ← arrive.has seg.flags arrive.FIN
+                   ok (¬ b4)
+              else ok false
       else ok false
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::time_wait_handoff]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.time_wait_handoff
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  («at» : Std.Usize) (network : fictionet_proto_tcp.segment.Network)
+  (source_port : Std.U16) (destination_port : Std.U16) (seg : arrive.Seg)
+  (mss : Option Std.U16) (mtu : Std.U32) :
+  Result (Bool × (Option Std.Usize))
+  := do
+  let b ← arrive.has seg.flags arrive.SYN
+  if b
+  then
+    let o ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        self.rows «at»
+    match o with
+    | none => ok (false, none)
+    | some previous =>
+      let (s, b1) ←
+        match previous.incarnation.state with
+        | conn.State.Closed => ok (conn.State.Closed, false)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, true)
+      if b1
+      then
+        let o1 ←
+          Tcp.find_for_with true memoryMemoryInst self network source_port
+            destination_port
+        match o1 with
+        | none => ok (previous.settings.offer_timestamps, none)
+        | some listener =>
+          let o2 ←
+            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+              self.rows listener
+          match o2 with
+          | none => ok (previous.settings.offer_timestamps, none)
+          | some next =>
+            let b2 ←
+              arrive.Conn.may_hand_off_time_wait
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                {
+                  previous
+                    with
+                    incarnation := { previous.incarnation with state := s }
+                } seg next.settings.offer_timestamps
+            if b2
+            then
+              let b3 ←
+                Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst self
+                  listener seg mss network mtu
+              if b3
+              then ok (next.settings.offer_timestamps, none)
+              else ok (next.settings.offer_timestamps, o1)
+            else ok (next.settings.offer_timestamps, none)
+      else ok (previous.settings.offer_timestamps, none)
+  else ok (false, none)
 
 end fictionet_layer_tcp

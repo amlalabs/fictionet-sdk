@@ -36,7 +36,7 @@ open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendO
 open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -51,7 +51,7 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
   emit_locAddr_of_consistent emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock
   reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs emit_obs_kept_base
-  sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit rowSackCong_after_emit
+  sentCore_four_not_tw rowPathCong_after_emit rowSackCong_after_emit
   recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
@@ -64,8 +64,7 @@ section ValidSentAndMinimalResidual
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **`RecordsInv` (`RowsInvPlus`) preservation across `Layer.emit`**, automatically discharging
-`path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`, and
-`ReopenKept` (`reopenKept_after_emit`). -/
+`path_mss_eq`, `congestion.mss` preservation (`SentPost`), `RowPathCong`, `RowSackCong`. -/
 theorem recordsInv_after_emit_of_sent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -94,7 +93,7 @@ theorem recordsInv_after_emit_of_sent
   recordsInv_after_emit H matched hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
     hrec_new hrd_new
-    (reopenKept_after_emit hcore hpost) hfirst
+    hfirst
 
 end ValidSentAndMinimalResidual
 

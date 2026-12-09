@@ -378,7 +378,7 @@ theorem arrive_synSent_crossing
     hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
     matched.no_abort_call matched.no_pending_obl flightBound rfl rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
-    rfl ports dispatch challenge agreedOk receive
+    rfl ports dispatch challenge agreedOk receive rows.handOffs_complete
   have rowClauses := rowOk (x := x) (m := m) baseRel reads rows notBefore due records slot state sent list matched
     (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock nativeAt.symm quietAtClock decode
     segment received header optionsRep rfl rfl ports arrival

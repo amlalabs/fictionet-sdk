@@ -513,8 +513,10 @@ theorem finishedAckOkCalls_mono {M : Type} {l₁ l₂ : List (CallsEv M)} {nm : 
 
 theorem incFinishedCalls_mono {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l₁ l₂ : List (CallsEv M)} {nm : Nat} {c : Inc M}
-    (hsub : ∀ e, e ∈ l₁ → e ∈ l₂) (h : IncFinishedCalls cfgOf secret tolPpm cfg l₁ nm c) :
-    IncFinishedCalls cfgOf secret tolPpm cfg l₂ nm c := by
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (hsub : ∀ e, e ∈ l₁ → e ∈ l₂)
+    (h : IncFinishedCalls cfgOf secret tolPpm cfg l₁ nm c staleOffer handedOff) :
+    IncFinishedCalls cfgOf secret tolPpm cfg l₂ nm c staleOffer handedOff := by
   obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hact⟩ := h
   exact ⟨net, hnet, hunt, ackDeadlinesOkCalls_mono hsub hack, howed, hpab,
     finishedAckOkCalls_mono hsub hfinAck, htw, hnop, hcl, hab, hret, hact⟩

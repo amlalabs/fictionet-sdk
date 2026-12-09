@@ -58,7 +58,6 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
-    (htw : row.reopen.from_tw = false)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
@@ -67,12 +66,11 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
-    (hinc1_closed : ∃ net, network inc.pair = some net ∧
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries (endInc inc x m).log) inc.start.isReopened ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries (endInc inc x m).log) inc.start.isReopened)
+    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
+    (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (endInc inc x m).log) inc.start.isReopened)
     (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
@@ -91,14 +89,14 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
-    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
       (listenNext inc x m) :=
-  endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits hdispatch
-    hinc1_ok hinc1_closed hinc1_syns hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
+  endNextStep_listen_cm rs hR hRows hslot hst hop hcs_nm hm hact hxt hfits hdispatch
+    hinc1_ok hinc1_pending hinc1_syns hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)
-    (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs
+    (listenRow_cold { row with now := n' } rs hrs (hRows.cold_mask_sound at_ row hslot)) hat hrs
 
 end TcpLayerTopHandshakeSynRecvEndNextListenSlot

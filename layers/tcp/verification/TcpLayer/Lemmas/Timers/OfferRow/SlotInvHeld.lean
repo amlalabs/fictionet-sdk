@@ -77,7 +77,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     (hNoRed : lastReductionOffset inc.agreed (entries inc.log) = none)
     (hBuf : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val)
     (hPassive : row.state = .SynReceived →
-      row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true)
+      row.opened = conn.Opened.Passive)
     (hEq : seated = { row with
       now := eff,
       incarnation.send := { row.incarnation.send with

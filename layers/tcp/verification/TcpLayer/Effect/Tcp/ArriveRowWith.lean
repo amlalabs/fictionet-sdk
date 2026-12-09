@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.seat_syn_iss
+import FictionetLayerTcp.Groups.user_Conn_seat_iss
 
 /-! # `arrive_row_with`, the one place proofs read it
 
@@ -15,8 +15,8 @@ namespace TcpEffect
 
 /-- `arrive_row_with` as the translation writes it. -/
 theorem arrive_row_with_eq
-    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool) (now : Std.U64) :
-    fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce now =
+    {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16) (destination_port : Std.U16) (ce tw_offers : Bool) (now : Std.U64) :
+    fictionet_layer_tcp.arrive_row_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now =
       ((do
       let i ← if now > row.now
                 then ok now
@@ -59,40 +59,33 @@ theorem arrive_row_with_eq
           decoded.options.window_scale decoded.options.sack_permitted seg bytes
           row2.incarnation.agreed.receive_shift
       | conn.State.SynReceived =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.Established =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.FinWait1 =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.FinWait2 =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.CloseWait =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.Closing =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.LastAck =>
-        let ends ← ends_of network source_port destination_port
         arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       | conn.State.TimeWait =>
         if (now = seq.FAR) && row1.incarnation.tw_at_far
         then
@@ -103,31 +96,9 @@ theorem arrive_row_with_eq
           let r ← arrive.reset_for seg
           ok (r, row2)
         else
-          let ends ← ends_of network source_port destination_port
-          let (reply, row2) ←
-            arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
-          let b1 ←
-            arrive.Conn.reopened_offering_timestamps coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst row2
-          if b1
-          then
-            let i1 ← ts_offset key row2.incarnation.ends
-            ok (reply,
-              {
-                row2
-                  with
-                  incarnation :=
-                    {
-                      row2.incarnation
-                        with
-                        send_cold :=
-                          { row2.incarnation.send_cold with ts_offset := i1 }
-                    }
-              })
-          else ok (reply, row2)
+          arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst row1 decoded seg bytes ce tw_offers
       ) : Result (arrive.Reply × (conn.Conn B E))) := rfl
 
 end TcpEffect

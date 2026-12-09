@@ -105,7 +105,7 @@ def SynRecvProcArmTakenPlus : Prop :=
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c') →
     (ce' = true → ce = true) →
     (row.incarnation.agreed.ecn = .On → ce' = ce) →
@@ -146,7 +146,7 @@ def SynRecvProcArmTakenPlus : Prop :=
 for any non-RST segment with `SYN = true` in `.SynReceived`. -/
 theorem synRecvGoStepSyn_discharge : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
-    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
+    decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce' twOffers
     _ _ _ _ _ _ _ hsr _ hm _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hflags hact _ _ hsyn
   have h4t : HasFourTuple row.state := by simp [HasFourTuple, hsr]
   have hph : phase inc.agreed inc.proto = .synReceived := by

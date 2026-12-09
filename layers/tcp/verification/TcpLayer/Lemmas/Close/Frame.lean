@@ -314,7 +314,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
         exact ⟨i, r, hsl0, hid, hin⟩
   · -- RowsInv
-    refine hrows.keep (gen := hs.generation) (fun _ _ hnm => by rwa [hl.host] at hnm)
+    refine hrows.keep_of_host_append (suffix := []) (fun _ hnm => by rwa [hl.host] at hnm)
       { count_ok := ?_
         rows := ?_
         reopen_no_syn_data := by rw [hl.host]; exact hrows.reopen_no_syn_data
@@ -324,6 +324,8 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         closed_inc_ended := ?_
         unique_tcb := ?_
         reopen_saved_sync := ?_ }
+      ?_ (by simpa only [List.append_nil] using hl.host)
+      (fun _ _ _ absent => nomatch absent) hs.generation
     · obtain ⟨n, hn, hle⟩ := hrows.count_ok
       exact ⟨n, by rw [hs.count]; exact hn, hle⟩
     · intro i r' hsl
@@ -337,13 +339,13 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
       have before : nm ∈ names (toHostLog l) := hl.host ▸ hnm
-      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, _⟩ :=
+      obtain ⟨hend, terminal, _⟩ :=
         hrows.closed_inc_ended nm before inc hinc (by
           rintro ⟨i, r, hsl, hst, hid, hm⟩
           obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
           obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
           exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x hx⟩)
-      refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, ?_⟩
+      refine ⟨hend, terminal, ?_⟩
       exact TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv postClock postReads
         (by rw [hl.host]; exact hrows.reopen_no_syn_data)
         (fun n member inc memberInc => hrows.listen_start_clean n (hl.host ▸ member) inc memberInc)
@@ -354,12 +356,12 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       obtain ⟨r2, hs20, hb2⟩ := slot_back hs hs2
       obtain ⟨x2, rfl, -, -⟩ := bumped_cases hb2
       exact hrows.unique_tcb i j r1 r2 hij hs10 hs20 hf1 hf2
-    · intro i r' inc ha hftw
-      obtain ⟨r, x, rfl, hx, ha0⟩ := activeRowInc_back laws config hrows hs ha
-      obtain ⟨hst, hstart, saved, pre, prev, hsaved, hcs, hbody, hbodySeat⟩ :=
-        hrows.reopen_saved_sync i r inc ha0 hftw
-      exact ⟨hst, hstart, saved, pre, prev, hsaved, hcs,
-        TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hx, by reopen_seat hbodySeat⟩
+    · intro i r' inc ha inherited
+      obtain ⟨r, _, rfl, _, before⟩ := activeRowInc_back laws config hrows hs ha
+      exact hrows.reopen_saved_sync i r inc before inherited
+    · intro i r' inc active
+      obtain ⟨r, _, rfl, _, before⟩ := activeRowInc_back laws config hrows hs active
+      exact ⟨r, before, rfl, rfl⟩
   · -- NotBeforeInv
     refine
       { rto_floor := ?_

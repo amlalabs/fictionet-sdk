@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -45,7 +46,7 @@ open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_
 open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -64,7 +65,7 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
   emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
   emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
-  emit_obs_kept_base sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit
+  emit_obs_kept_base sentCore_four_not_tw rowPathCong_after_emit
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
@@ -215,48 +216,15 @@ theorem recvOctets_snoc_sent_of_eq (a : Agreed) (p : List Event) (tx : Tx)
       recvOctets a p
     rw [hfilt]
 
-private theorem startPrefix_snoc_sent_ne_start (a : Agreed) (l : List (Ev Msg)) (tx : Tx) (more : SendMore)
-    (hns : phase a (proj (entries (l ++ [.entry (.sent tx more)]))) ≠ .start) :
-    startPrefix a (l ++ [.entry (.sent tx more)]) = startPrefix a l := by
-  unfold startPrefix
-  have hlen : (l ++ [Ev.entry (Entry.sent tx more)]).length = l.length + 1 := by simp
-  rw [hlen, List.range_succ, List.filter_append, List.filter_cons, List.filter_nil]
-  have hlast_f : (phase a (proj (entries ((l ++ [Ev.entry (Entry.sent tx more)]).take (l.length + 1)))) ==
-      Phase.start) = false := by
-    rw [List.take_of_length_le (by simp)]
-    exact beq_false_of_ne hns
-  rw [hlast_f]
-  simp only [Bool.false_eq_true, ↓reduceIte, List.append_nil]
-  have hcongr : (List.range (l.length + 1)).filter (fun n =>
-      phase a (proj (entries ((l ++ [Ev.entry (Entry.sent tx more)]).take n))) == Phase.start) =
-      (List.range (l.length + 1)).filter (fun n =>
-      phase a (proj (entries (l.take n))) == Phase.start) := by
-    apply List.filter_congr
-    intro n hn
-    have hle : n ≤ l.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-    rw [List.take_append_of_le_length hle]
-  rw [hcongr]
-  have hle_last : (((List.range (l.length + 1)).filter (fun n =>
-      phase a (proj (entries (l.take n))) == Phase.start)).getLast?.getD 0) ≤ l.length := by
-    cases hgl : ((List.range (l.length + 1)).filter (fun n =>
-        phase a (proj (entries (l.take n))) == Phase.start)).getLast? with
-    | none => simp
-    | some k =>
-      have hmem : k ∈ (List.range (l.length + 1)).filter (fun n =>
-          phase a (proj (entries (l.take n))) == Phase.start) := List.mem_of_getLast? hgl
-      have hk := List.mem_range.mp (List.mem_filter.mp hmem).1
-      simp; omega
-  exact List.take_append_of_le_length hle_last
-
 theorem listenCarried_snoc_sent_ne_start (a : Agreed) (l : List (Ev Msg))
     (tx : Tx) (more : SendMore)
     (hns : phase a (proj (entries (l ++ [.entry (.sent tx more)]))) ≠ .start) :
     listenCarried a (l ++ [.entry (.sent tx more)]) = listenCarried a l := by
   unfold listenCarried
-  rw [startPrefix_snoc_sent_ne_start a l tx more hns]
+  rw [Uniq.startPrefix_snoc a l _ hns]
   dsimp only
-  have hlen : (startPrefix a l).length ≤ l.length := by
-    unfold startPrefix; simp
+  have hlen : (startPrefix a l).length ≤ l.length :=
+    Uniq.startPrefix_length_le a l
   rw [List.drop_append_of_le_length hlen, List.filter_append]
   simp
 

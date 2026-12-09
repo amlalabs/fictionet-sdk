@@ -1,3 +1,4 @@
+import TcpProtoSpec.HandshakeDebt
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -46,7 +47,7 @@ open TcpLayerTopFrame (Part Fld Obs rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv recordsInv_after)
+open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -121,7 +122,7 @@ and `TcpLayerTopTimersSendEndpoint.SentEndpointObl` across all emitted row segme
    * `emitBaseKeptObs` & `emit_obs_kept_base`: proves `Obs.Kept` unconditionally for
      `[.names, .awaits, .rxProc, .pfx, .pathRoom]` across `[.entry (.sent tx more)]`,
      feeding `TcpLayerTopFrame.rowMatchesInc_frame` directly (zero 61-field constructors).
-   * `rowPathCong_after_emit`, `rowSackCong_after_emit`, `reopenKept_of_emit`: preserve
+   * `rowPathCong_after_emit`, `rowSackCong_after_emit`: preserve
      `RowPathCong`, `RowSackCong`, and `ReopenKept` across `Layer.emit`.
 
 4. **Minimal `RowEmitResidual` & End-to-End Producers (`Section 4`):**
@@ -653,6 +654,7 @@ theorem emit_sentObl_nonStream {M : Type} {reopened : Bool}
       timResend_new := fun _ _ _ _ _ _ _ _ _ hr => by rw [hret_false _] at hr; cases hr
       r1_ok := TcpLayerTopHandshakeSynRecvRstEndpoint.r1Ok_snoc_nonStream cfg a tr x m hns hR1
       r2_new := fun hs => by rw [hns] at hs; cases hs
+      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream hns
       keepAlive_new := hka
       congRec_new_tim := fun _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
       congRec_new_ack := fun _ _ _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs

@@ -85,6 +85,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {optUrg : Option Nat} {rs : List (Entry Msg)}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
@@ -173,7 +174,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
   have h := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst
     (rest := ur ++ rs.map (reactCall nm)) (es := uEs ++ rs) hR
     hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
-    hes hrest hfits hdispatch
+    hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
   refine ⟨?_, hN⟩
   cases optUrg <;> simpa only [ur, uEs] using h
@@ -323,7 +324,7 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest hrfin hk
       hx.2.2.2.2.2.2.1 hseg hurgp rfl (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest env.peer_syn x) rfl (fun _ => hframe)
   obtain ⟨hreads, hnp⟩ := go_slice_reads_react config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hest (hcompat _)
+    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hRows.handOffs_complete hcs_nm env hmatch0 hest (hcompat _)
     hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)
     (hports _) htimeH hlocal hret hfits hdispatch hrs (hstep _ optUrg)

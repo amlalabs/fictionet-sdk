@@ -428,22 +428,6 @@ theorem ttlNow_snoc_close {M : Type} (cfg : EndpointConfig) (tr : List (Entry M)
     ttlNow cfg (tr ++ [Entry.user t .close]) = ttlNow cfg tr := by
   unfold ttlNow; rw [settingsNow_snoc_close]
 
-/-- A CLOSE call changes no setting the saved TIME-WAIT body reads from the live trace. -/
-theorem reopenBody_snoc_close {config : memory.Config} {key : Std.Array U8 32#usize}
-    {inc inc' prev : Inc Msg} {sv : conn.Incarnation} {settings : conn.Settings}
-    {prevMax : U64} {ends : conn.Ends} {stored now t : Nat}
-    (body : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv settings prevMax ends
-      stored now)
-    (pair : inc'.pair = inc.pair) (ent : entries inc'.log = entries inc.log ++ [.user t .close]) :
-    TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev sv settings prevMax ends
-      stored now := by
-  unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
-  dsimp only at body ⊢
-  rw [pair, ent, nagleOn_snoc_close, cubicOn_snoc_close, r2Now_snoc_close,
-    userTimeoutNow_snoc_close, keepAliveNow_snoc_close, reportsOn_snoc_close,
-    diffservNow_snoc_close, ttlNow_snoc_close]
-  exact body
-
 theorem openedPassively_snoc_close {M : Type} (tr : List (Entry M)) (t : Nat) :
     openedPassively (tr ++ [Entry.user t .close]) = openedPassively tr := by
   unfold openedPassively; rw [lastCall_snoc_close _ _ _ rfl]
@@ -471,7 +455,8 @@ theorem userCallsStateOk_of_endpoint {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry M)} {reopened : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened) :
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed) :
     UserCallsStateOk a tr reopened :=
   htr.user_calls_state
 

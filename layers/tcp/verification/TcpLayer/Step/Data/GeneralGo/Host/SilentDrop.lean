@@ -75,9 +75,9 @@ theorem take_general_silent_drop_row
     (hnlo : 4294967296 ≤ c.recv.next.val) (hnhi : c.recv.next.val < 2 ^ 62)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (hroute : ∀ ends, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hroute : ∀ offers, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ends ce c.now =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded sg bytes ce offers =
         arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce')
@@ -220,7 +220,7 @@ theorem take_general_silent_drop_step_rel
       rw [TcpLayerTopHandshakeSynSentDropSpec.eceOn_snoc_rx hce hne]
       exact (hm.ecn_sync hft).2.2.2.1)
     (hinv_sync' := hinv_sync')
-  all_goals rfl
+  all_goals first | rfl | (intro impossible; rw [hdrop] at impossible; cases impossible)
 
 #print axioms take_general_silent_drop_step_rel
 

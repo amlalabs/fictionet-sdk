@@ -234,7 +234,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     have h := (hmatch0.state_sync hft).2.2.1
     rcases hest.1 with he | he <;> rw [he] at h <;> exact h
   obtain ⟨hreads, hnp⟩ := go_slice_reads_open_compatible config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hcs_nm env hmatch0 hcompat
+    (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hRows.handOffs_complete hcs_nm env hmatch0 hcompat
     (fun h => by rw [hnla] at h; cases h)
     hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new (hports _) htimeH hlocal hret hfits hdispatch
     (hreact _ optUrg) hrs (hstep _ optUrg)

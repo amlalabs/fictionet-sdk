@@ -245,7 +245,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [getElem?_append_lt (by omega)]⟩, r1Report_of_take_eq (take_append_le tr suf (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi hi1' y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi hi1' y heo r2 hr2 hreach hpa => ?_, ?_⟩
       · have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
         rw [getElem?_append_lt hjlt] at hj
         rw [take_append_le tr suf (by omega)] at hss hout hsa hr2 ⊢
@@ -254,7 +254,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         · rw [getElem?_append_lt hilt] at hi
           rw [take_append_le tr suf (by omega)] at heo hr2 hreach hpa
           have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-          obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+          obtain ⟨k, tk, hir, hk⟩ := hR2.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
           rcases hk with hk | ⟨hph, hk⟩
           · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
             exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], Or.inl (by rwa [getElem?_append_lt hklt])⟩
@@ -296,6 +296,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
             rw [take_append_le tr suf (Nat.le_refl _), List.take_length] at heo hr2 hreach hpa
             have hpa_t := (hrto_live (by simp)).2 y heo r2 hr2 hreach
             rw [hpa_t] at hpa; cases hpa
+      · exact htriv_suf hR2.2.2 (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
+          (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
     -- TimeoutCloseOk
     · intro i ti c hc hi
       by_cases hilt : i < tr.length
@@ -502,7 +504,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
         obtain ⟨k, tk, hir, hk⟩ := (hCloseRep i hi1).1 x m hi hact
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, tk, by rwa [inResponse_append_le tr suf (by omega)], by rw [getElem?_append_lt hklt, take_append_le tr suf (by omega)]; exact hk⟩
-      · have hne_to : cl ≠ .timeout := by rcases hfin with rfl | rfl <;> intro h <;> cases h
+      · have hne_to : cl ≠ .timeout := by rcases hfin with rfl | rfl | rfl <;> intro h <;> cases h
         have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.2.2.2.2.2 ti cl hne_to)
         rw [getElem?_append_lt hilt] at hi
         have hi1 : i + 1 < tr.length := hNoClosed i ti cl hi hfin
@@ -1083,8 +1085,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
           fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
     · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
-    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn.1
-        (fun _ e member prior => IsnClockDrivenOk.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member)))), hIsn.2.append ?_⟩
+    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false net (cfgOf secret) a q reopened) hIsn.1
+        (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member)))), hIsn.2.append ?_⟩
       cases kind <;> simp [suf, TickKind.suffix]
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1096,7 +1098,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       simp only [tr', List.length_append]; omega
     -- 2. closed finished/timeWaitDone
     · intro i ti cl hi hfin
-      have hne_to : cl ≠ .timeout := by rcases hfin with rfl | rfl <;> intro h <;> cases h
+      have hne_to : cl ≠ .timeout := by rcases hfin with rfl | rfl | rfl <;> intro h <;> cases h
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.2.2.2.2.2.2 ti cl hne_to)
       rw [getElem?_append_lt hilt] at hi
       have := hNoClosed i ti cl hi hfin

@@ -154,51 +154,9 @@ theorem incReopens_extendLast {pre : List (Inc Message)} {c : Inc Message} {e : 
               rw [show c.toConn.start = c.start from rfl] at hfol_car
               cases hcst : c.start with
               | fresh | listen | reopened => rw [hcst] at hres; cases hres
-              | resumed r =>
+              | resumed _ =>
                 rw [hcst] at hfol_car
-                obtain ⟨b, hb, hcar, hag, -⟩ := hfol_car
-                cases hb
-                have hproto_eq : a.proto.dropLast ++ proj (entries c'.own) = c'.proto := by
-                  have ha_last : ∃ x0 m0, a.log.getLast? = some (.entry (.received x0 m0)) := by
-                    have hfol_d : Follows (b?.map Inc.toConn) a.toConn d.toConn := by
-                      simp only [List.cons_append, List.nil_append, List.map_cons, List.map_nil,
-                        Linked] at hLx
-                      exact hLx.1
-                    have hfd := hfol_d.2.2
-                    rw [show d.toConn.start = d.start from rfl, hreop] at hfd
-                    obtain ⟨x0, _, m0, hx0, -⟩ := hfd
-                    exact ⟨x0, m0, hx0⟩
-                  obtain ⟨x0, m0, ha_gl⟩ := ha_last
-                  have hcar_proj : proj (entries c.carried) = a.proto.dropLast := by
-                    rw [hcar, resumeCarried_proj]
-                    have hne : a.log ≠ [] := by intro h0; rw [h0] at ha_gl; cases ha_gl
-                    have hsp : a.log = a.log.dropLast ++ [.entry (.received x0 m0)] := by
-                      have h1 := List.dropLast_append_getLast hne
-                      have h2 : a.log.getLast? = some (a.log.getLast hne) := List.getLast?_eq_getLast_of_ne_nil hne
-                      have h3 : a.log.getLast hne = .entry (.received x0 m0) :=
-                        Option.some.inj (h2.symm.trans ha_gl)
-                      rw [← h3]; exact h1.symm
-                    have hap : a.proto = proj (entries a.log.dropLast) ++ [.received x0] := by
-                      unfold Conn.proto
-                      conv_lhs => rw [hsp]
-                      simp [entries_append, entries, proj, List.filterMap_append, Entry.event?]
-                    rw [hap, List.dropLast_append_of_ne_nil (by simp), List.dropLast_singleton,
-                      List.append_nil]
-                  show a.proto.dropLast ++ proj (entries c'.own) = proj (entries (c'.carried ++ c'.own))
-                  rw [entries_append, show proj (entries c'.carried ++ entries c'.own) =
-                    proj (entries c'.carried) ++ proj (entries c'.own) from by
-                      simp [proj, List.filterMap_append]]
-                  rw [show c'.carried = c.carried from rfl, hcar_proj]
-                constructor
-                · rw [hproto_eq, ← hag]
-                  exact hvalid'
-                · intro last hlast ev hev
-                  rw [show c'.own = c.own ++ [e] from rfl, entries_append] at hev
-                  have hev' : ev ∈ proj (entries c.own) ∨ ev ∈ proj (entries [e]) := by
-                    simpa [proj, List.filterMap_append] using hev
-                  rcases hev' with h_old | h_new
-                  · exact h5t last hlast ev h_old
-                  · exact htx d (List.mem_cons_of_mem _ List.mem_cons_self) last hlast ev h_new
+                exact hfol_car.elim
             · have hres' : c'.toConn.start.isResumed ≠ true := hres
               have hres_c : c.toConn.start.isResumed ≠ true := hres
               simp only [hres', ↓reduceIte]

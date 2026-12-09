@@ -104,7 +104,7 @@ theorem step_flush_row_reset_owed_plus
     intro j rj c0 ⟨hsj, hne, hlast, hrm⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj0⟩
     · exact absurd rfl hne
-    · exact ⟨hji, hsj0, hne, hlast, rmi_same_host_eq hsame.symm hrm⟩
+    · exact ⟨hji, hsj0, hne, hlast, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm hrm⟩
   have hRec' : RecordsInv laws s_fl cs :=
     recordsInv_gone (row' := row_fl) hRec hcnt_fl (fun j hj => by rw [hrow_fl j]; simp [hj]) hslot
       (by simpa [row_fl] using hrow_fl at_) (by simp [row_fl, HasFourTuple]) (fun _ _ => rfl)
@@ -123,7 +123,7 @@ theorem step_flush_row_reset_owed_plus
     hRel_fl.no_wire_close, hRel_fl.no_rtt_cleared, hRel_fl.open_first⟩
   · rw [hsame]; exact hR
   · refine
-      (hRows.keep (fun j g hnm => by
+      (hRows.keep_of_host_append (suffix := []) (fun j hnm => by
           rw [hsame] at hnm
           exact hnm)
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩
@@ -177,7 +177,7 @@ theorem step_flush_row_reset_owed_plus
             · subst hji
               have hr_eq : r0 = row := Option.some.inj (ok_inj ((slotSome_row hs0).symm.trans (slotSome_row hslot)))
               subst hr_eq; exact absurd hcl hst
-            · exact hno ⟨j, r0, (hslot_cases j r0).mpr (Or.inr ⟨hji, hs0⟩), hst, hid, rmi_same_host_eq hsame hm⟩)
+            · exact hno ⟨j, r0, (hslot_cases j r0).mpr (Or.inr ⟨hji, hs0⟩), hst, hid, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame hm⟩)
           exact ⟨he1, he2, fun hrec' =>
             let ⟨ha, hf⟩ := he3 (hrecBack hrec')
             ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩⟩
@@ -188,7 +188,9 @@ theorem step_flush_row_reset_owed_plus
             · exact False.elim hf2
             · exact hRows.unique_tcb j1 j2 r1 r2 hij h1 h2 hf1 hf2
         reopen_saved_sync := fun j rj c0 ha =>
-          hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 })
+          hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 }
+      (fun j rj c0 ha => ⟨rj, (hact_back j rj c0 ha).2, rfl, rfl⟩)
+      (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
   · exact
       { rto_floor := fun j rj c0 ha => hNB.rto_floor j rj c0 (hact_back j rj c0 ha).2
         persist_floor := fun j rj c0 ha => hNB.persist_floor j rj c0 (hact_back j rj c0 ha).2

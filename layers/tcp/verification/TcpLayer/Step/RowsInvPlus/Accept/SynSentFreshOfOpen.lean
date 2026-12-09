@@ -1,4 +1,3 @@
-import TcpLayer.Effect.Arrive.ReopenFromTimeWait
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -35,39 +34,6 @@ open TcpLayerTopRowReads
 set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusAccept
-
-/-- **The TIME-WAIT reopen.** The row `reopen_from_time_wait` makes has the two
-unsent reads: `accept_syn`'s row with the saved timestamp offset, the active open
-marker, the saved incarnation and a refreshed cold mask. -/
-theorem reopen_unsent {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM)
-    (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
-    (run : arrive.Conn.reopen_from_time_wait bR bM eR eM c decoded seg ends now = ok c') :
-    UnsentWnd c' ∧ UnsentCrossing c' := by
-  rw [TcpEffect.reopen_from_time_wait_eq, TcpEffect.reopen_from_time_wait_with_mtu_eq] at run
-  obtain ⟨fresh, -, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨row1, accepted, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-  obtain ⟨actual, ⟨selected, -⟩, edge, cold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lw { c with incarnation := fresh, recovery_exit := none }
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
-  have selected' : user.Conn.accept_syn_with_mtu bR bM eR eM
-      { c with incarnation := fresh, recovery_exit := none }
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
-      0#u32 = ok actual := selected
-  rw [accepted] at selected'
-  have same : row1 = actual := Result.ok_injective selected'
-  rw [← same] at edge cold
-  change row1.incarnation.send_cold = conn.SendCold.EMPTY at cold
-  obtain ⟨mask, refreshed, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
-  rw [refreshed] at run
-  have final := Result.ok_injective run
-  rw [← final]
-  exact unsent_of_empty edge (by
-    show row1.incarnation.send_cold.crossing = _
-    rw [cold])
 
 section ourSyn
 variable {Bf Rn : Type}
@@ -144,7 +110,6 @@ end ourSyn
 
 end TcpLayerTopRowsInvPlusAccept
 
-#print axioms TcpLayerTopRowsInvPlusAccept.reopen_unsent
 #print axioms TcpLayerTopRowsInvPlusAccept.ourSynIss_of_noInitialSyn
 #print axioms TcpLayerTopRowsInvPlusAccept.awaitedSyns_of_crossing_fresh
 #print axioms TcpLayerTopRowsInvPlusAccept.synSentFresh_of_open

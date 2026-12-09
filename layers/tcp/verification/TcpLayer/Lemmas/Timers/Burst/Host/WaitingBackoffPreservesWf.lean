@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
@@ -88,7 +88,7 @@ theorem burstRowWf_mono {Bf Rn : Type}
     (hwf : BurstRowWf lwE c1 row) (hle : c1.val ≤ c2.val) :
     BurstRowWf lwE c2 row :=
   ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-   hwf.reopen_tw, hwf.idle_exact, fun hft => by
+   hwf.idle_exact, fun hft => by
      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
    le_trans hwf.now_le hle, hwf.rto_cap⟩
@@ -99,6 +99,25 @@ plans (`seat_syn_iss`, lib.rs). -/
 def SynSeated {Bf Rn : Type} (c : conn.Conn Bf Rn) : Prop :=
   ¬ (c.incarnation.isn = conn.Isn.Due ∧ (c.state = .SynSent ∨ c.state = .SynReceived) ∧
     c.send.max = c.send.iss)
+
+/-- The occupying plan and the failed gate read that selected a standalone
+acknowledgment. Only congestion state can change between planning and the
+check. The subsequent writeback updates timers and the row clock. -/
+def DeniedRetransmission {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (prepared : conn.Conn B E) : Prop :=
+  ∃ (source gate checked : conn.Conn B E) (plan : output.Plan) (at_ : U64),
+    output.Conn.plan iR iM eR eM source = ok (.Segment plan) ∧
+    { source with
+      incarnation.congestion.cwnd := gate.incarnation.congestion.cwnd
+      incarnation.cc := gate.incarnation.cc } = gate ∧
+    plan.seq < gate.send.max ∧
+    ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true ∧
+    arrive.Conn.retransmission_allowed iR iM eR eM gate plan.flags at_ = ok (false, checked) ∧
+    ({ checked with incarnation.timers := prepared.incarnation.timers, now := prepared.now } :
+      conn.Conn B E) = prepared ∧
+    prepared.now = if at_ > checked.now then at_ else checked.now
 
 /-- Post-`plan_row` readiness predicate for a prepared row `c` and `built`. -/
 structure PreparedRowReady {Bf Rn : Type}
@@ -142,7 +161,8 @@ structure PreparedRowReady {Bf Rn : Type}
     source.incarnation.congestion.cwnd.val = c.incarnation.congestion.cwnd.val ∧
     output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)) ∨
     (built.plan.text = 0#u64 ∧ built.plan.flags = arrive.ACK ∧
-      built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true)
+      built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true ∧
+      DeniedRetransmission iR iM eR eM c)
   /-- A row that owes the first SYN,ACK after a crossing SYN, at SND.NXT = ISS, sends it: the
   planner plans the SYN,ACK there (`plan_unsent_syn`) and `retransmission_allowed` lets it go
   whatever R2 says. -/
@@ -165,6 +185,26 @@ theorem PreparedRowReady.plan_source {Bf Rn : Type}
   · exact source
   · rw [text, ack, ack_bits_syn_fin] at occupies
     exact (occupies.elim (Nat.lt_irrefl 0) (fun h => h rfl)).elim
+
+/-- At the SYN cursor a prepared segment with SYN clear comes only from
+retransmission denial. The ordinary planner would have selected the SYN. -/
+theorem PreparedRowReady.denied_of_syn_cursor {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row : conn.Conn B E} {built : output.Built} {len : Usize}
+    (ready : PreparedRowReady iR iM eR eM row built len)
+    (cursor : row.incarnation.send.next = row.incarnation.send.iss)
+    (live : row.incarnation.state ≠ .TimeWait) (noSyn : built.plan.flags.val.testBit 1 = false) :
+    DeniedRetransmission iR iM eR eM row := by
+  rcases ready.planner_source with ⟨source, frame, _, run⟩ | ⟨_, _, _, _, denied⟩
+  · have send := congrArg (fun r : conn.Conn B E => r.incarnation.send) frame
+    have state := congrArg (fun r : conn.Conn B E => r.incarnation.state) frame
+    change source.incarnation.send = row.incarnation.send at send
+    change source.incarnation.state = row.incarnation.state at state
+    obtain ⟨syn, _⟩ := plan_unsent_syn iR iM eR eM source built.plan run
+      (by rwa [send]) (by rwa [state])
+    exact Bool.noConfusion (noSyn.symm.trans syn)
+  · exact denied
 
 theorem refresh_cold_mask_coldTx {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -233,7 +273,6 @@ theorem idle_due_preserves_wf {B E : Type}
     have htw_r : r'.incarnation.tw_at_far = false := by rw [hr'_eq]
     have hnow_r : r'.now = row.now := by rw [hr'_eq]
     have hrto_r : r'.rtt = row.rtt := by rw [hr'_eq]
-    have hreo_r : r'.reopen = rs := by rw [hr'_eq]
     refine ⟨⟨fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
       fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
       by rw [show r'.idle = row.idle from hidle_r,
@@ -242,7 +281,6 @@ theorem idle_due_preserves_wf {B E : Type}
       fun _ => by change r'.incarnation.keep_alive_at = _; rw [hka_at_r],
       fun _ => by change r'.incarnation.timers.wake = _; rw [htim_r, conn.Timers.NONE_eq],
       fun hc => (by change r'.incarnation.state = _ at hc; rw [hst] at hc; cases hc),
-      fun hsr _ _ => (by change r'.incarnation.state = _ at hsr; rw [hst] at hsr; cases hsr),
       ⟨by change r'.incarnation.timers.idle.val = min r'.incarnation.keep_alive_at.val r'.incarnation.user_timeout_at.val
           rw [htim_r, hka_at_r, hut_at_r, conn.Timers.NONE_eq]; simp,
        fun _ => ⟨by change r'.incarnation.keep_alive_at = _; exact hka_at_r,
@@ -253,8 +291,7 @@ theorem idle_due_preserves_wf {B E : Type}
       by rw [hnow_r]; exact hwf.now_le,
       fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc)⟩,
       fun hc => (by cases hc), ?_⟩
-    have absent : rs.saved = none := by rw [← rsNone]; rewrite [conn.ReopenState.NONE_eq]; rfl
-    simp [rowMssBudget, hst, hreo_r, absent]
+    simp [rowMssBudget, hst]
   | false =>
     obtain ⟨_, hbranch⟩ := hcl_f rfl
     rcases hbranch with ⟨_, rfl⟩ | ⟨row1, ⟨ka, ut, idle_t, wake_t⟩, hr'_eq, rearmed⟩
@@ -286,7 +323,7 @@ theorem idle_due_preserves_wf {B E : Type}
             rfl, rfl, rfl, rfl, le_refl _⟩
       obtain ⟨stateSame, sendSame, rttSame, cfgSame, settingsSame, idleSame, sackedSame, resendSame,
         endsSame, sumSame, lengthSame, ecnSame, agreedSame, coldSame, earlySame, maskSame,
-        congestionSame, reopenSame, clockSame, kaClock⟩ := frames
+        congestionSame, _, clockSame, kaClock⟩ := frames
       have idleOn : updated.idle = .On := idleSame.trans rearmed.idle_on
       have kaSetting : updated.keep_alive_ms = row.keep_alive_ms :=
         congrArg conn.Settings.keep_alive_ms settingsSame
@@ -318,7 +355,6 @@ theorem idle_due_preserves_wf {B E : Type}
         idle_off_ka := ?_
         closed_wake := ?_
         listen_wake := ?_
-        reopen_tw := ?_
         idle_exact := ?_
         ft := ?_
         now_le := ?_
@@ -338,8 +374,6 @@ theorem idle_due_preserves_wf {B E : Type}
       · intro listen
         rw [stateSame] at listen
         simp [HasFourTuple, listen] at hft
-      · rw [stateSame, reopenSame]
-        exact hwf.reopen_tw
       · exact ⟨rearmed.idle_val, (fun off => by rw [idleOn] at off; cases off), fun _ => ⟨rearmed.keep_alive_val, rearmed.user_timeout_val⟩⟩
       · intro _
         refine ⟨cold, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, kaClock, ?_, checksum, ?_⟩
@@ -364,7 +398,6 @@ theorem idle_due_preserves_wf {B E : Type}
         exact hft
       · apply le_of_eq
         exact rowMssBudget_eq stateSame (congrArg conn.Agreed.send_mss agreedSame)
-          (congrArg conn.ReopenState.saved reopenSame)
 
 theorem retransmit_timeout_idle_ok {B E : Type}
     (row c_res : conn.Conn B E)
@@ -412,14 +445,18 @@ theorem stopped_burst_wf {B E : Type}
     (clock : row.now.val ≤ now.val) : BurstRowWf lwE now row := by
   have noTuple : ¬ HasFourTuple row.state := by
     rcases state with st | st <;> simp [HasFourTuple, st]
-  refine ⟨fun h _ => (noTuple h).elim, fun h _ => (noTuple h).elim, idle,
-    fun _ => ka, fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => (noTuple h).elim, clock, fun h => (noTuple h).elim⟩
-  · simp [timers, conn.Timers.NONE_eq]
-  · simp [timers, conn.Timers.NONE_eq]
-  · intro _ syn _ _
-    exact (noTuple (by simp [syn, HasFourTuple])).elim
-  · refine ⟨by simp [timers, ka, ut, conn.Timers.NONE_eq], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
-    rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
+  refine {
+    ka_ms_ok := fun h _ => (noTuple h).elim
+    ut_ms_ok := fun h _ => (noTuple h).elim
+    idle_off_iff := idle
+    idle_off_ka := fun _ => ka
+    closed_wake := fun _ => by simp [timers, conn.Timers.NONE_eq]
+    listen_wake := fun _ => by simp [timers, conn.Timers.NONE_eq]
+    idle_exact := ⟨by simp [timers, ka, ut, conn.Timers.NONE_eq], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
+    ft := fun h => (noTuple h).elim
+    now_le := clock
+    rto_cap := fun h => (noTuple h).elim }
+  rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
 
 /-- The deferred first retry keeps the sender and reinstalls exact idle deadlines. -/
 theorem waiting_backoff_preserves_wf {B E : Type}
@@ -433,19 +470,9 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
       rowMssBudget after = rowMssBudget row := by
   obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
-  have reducedEq : TcpEffect.backoffReducedUntil row syn =
-      TcpLayerTier1.waitingFirstReducedUntil row.send syn := by
-    cases syn <;> by_cases h : row.send.max = row.send.iss <;>
-      simp [TcpEffect.backoffReducedUntil, TcpLayerTier1.waitingFirstReducedUntil, h]
   have extractRun : ∃ (rtt : fictionet_core.rtt.Tcp) (rto : U64),
       fictionet_core.rtt.Tcp.expire row.incarnation.rtt_config row.incarnation.rtt syn = ok rtt ∧
-      let pending : conn.Conn B E :=
-        { row with
-          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-          incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-          incarnation.rtt := rtt
-          incarnation.congestion.recover := row.incarnation.send.una
-          incarnation.keep_alive_owed := conn.KeepAlive.No }
+      let pending := TcpEffect.backoffArmed row now syn rtt rto
       (do
         let active ← alive.Conn.idle_on iR iM eR eM pending
         if active then do
@@ -456,26 +483,14 @@ theorem waiting_backoff_preserves_wf {B E : Type}
             alive.Conn.arm_idle iR iM eR eM s2
           else ok s1
         else ok pending) = ok after := by
-    have armedEq (t : fictionet_core.rtt.Tcp) (rto : U64) :
-        TcpEffect.backoffArmed row now syn t rto =
-          { row with
-            incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-            incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-            incarnation.rtt := t
-            incarnation.congestion.recover := row.incarnation.send.una
-            incarnation.keep_alive_owed := conn.KeepAlive.No } := by
-      dsimp only [TcpEffect.backoffArmed]
-      rw [reducedEq]
     match (TcpEffect.backoff_waiting_first_effect iR iM eR eM row now syn after).mp run with
     | .idle_off (t := rtt) (rto := rto) (expire_ok := hexp) (idle_false := hio) .. =>
-      rw [armedEq] at hio
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte, armedEq]
+      simp only [Bool.false_eq_true, ↓reduceIte]
     | .idle_quiet (t := rtt) (rto := rto) (expire_ok := hexp) (idle_true := hio)
         (arm1_ok := ha1) (ka_not_due := hka) .. =>
-      rw [armedEq] at hio ha1
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
@@ -484,7 +499,6 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte]
     | .idle_keep_alive (t := rtt) (rto := rto) (expire_ok := hexp) (idle_true := hio)
         (arm1_ok := ha1) (ka_due := hka) (ka_ok := hkd) (arm2_ok := ha2) .. =>
-      rw [armedEq] at hio ha1
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
@@ -493,13 +507,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       simp only [↓reduceIte]
       rw [hkd, bind_ok, ha2]
   obtain ⟨rtt, rto, expiry, run⟩ := extractRun
-  let pending : conn.Conn B E :=
-    { row with
-      incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-      incarnation.congestion.recover := row.incarnation.send.una
-      incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-      incarnation.keep_alive_owed := conn.KeepAlive.No }
+  let pending := TcpEffect.backoffArmed row now syn rtt rto
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
   have rttRead : RttProofs.tcp rtt =
@@ -623,7 +631,6 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     idle_off_ka := fun h => (disabled h).1
     closed_wake := fun h => (active (Or.inl h)).elim
     listen_wake := fun h => (active (Or.inr h)).elim
-    reopen_tw := wf.reopen_tw
     idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, utRead⟩⟩
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
@@ -644,7 +651,7 @@ theorem retransmission_allowed_preserves_wf {B E : Type}
   cases allow
   · rw [(blocked rfl).2]
     refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake,
-      hwf.listen_wake, hwf.reopen_tw, hwf.idle_exact, ?_, hwf.now_le, hwf.rto_cap⟩
+      hwf.listen_wake, hwf.idle_exact, ?_, hwf.now_le, hwf.rto_cap⟩
     intro tuple
     obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, rtt, floor, minRto, clock, idle, tx, _⟩ := hwf.ft tuple
     exact ⟨cold, iss, start, una, next, sendMax, limit, cfg, rtt, floor, minRto, clock, idle, tx,

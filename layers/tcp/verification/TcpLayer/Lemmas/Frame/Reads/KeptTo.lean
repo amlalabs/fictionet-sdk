@@ -79,7 +79,7 @@ def Fld.rowReads : Fld → List Part
   | .syn_recv_crossing_offer => [.state, .offerTs, .crossing]
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened | .syn_recv_reopen_log => [.state, .reopenFromTw]
-  | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
+  | .syn_recv_listen_carried => [.state, .opened, .bound, .ends]
   | .agreed_scaling_sync | .agreed_sack_sync | .crossing_offers =>
     [.state, .agreed]
   | .repair_sack_sync => [.state, .agreed, .repair]

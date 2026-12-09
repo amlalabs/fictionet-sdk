@@ -16,6 +16,30 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp
 
+/-- Testing a single TCP flag mask reads its bit in the native flags byte. -/
+theorem arrive.flag_mask_testBit (f mask : U8) (k : Nat)
+    (hm : mask.val = 2 ^ k) :
+    ((f &&& mask) != 0#u8) = f.val.testBit k := by
+  have hval : (f &&& mask).val = if f.val.testBit k then 2 ^ k else 0 := by
+    rw [UScalar.val_and, hm, Nat.and_two_pow]
+    cases f.val.testBit k <;> simp
+  cases hb : f.val.testBit k with
+  | true =>
+    rw [hb] at hval
+    simp only [↓reduceIte] at hval
+    apply bne_iff_ne.mpr
+    intro heq
+    have hv := congrArg UScalar.val heq
+    rw [hval] at hv
+    have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+    change 2 ^ k = 0 at hv
+    omega
+  | false =>
+    rw [hb] at hval
+    simp only [Bool.false_eq_true, ↓reduceIte] at hval
+    apply bne_eq_false_iff_eq.mpr
+    exact UScalar.eq_of_val_eq hval
+
 theorem arrive.FIN_eq : arrive.FIN = 1#u8 := by unfold arrive.FIN; rfl
 
 theorem arrive.FIN_val : arrive.FIN.val = 1 := by rw [arrive.FIN_eq]; rfl
@@ -80,5 +104,8 @@ theorem arrive.TS_IDLE_LIMIT_MS_val (lim : U64) (h : arrive.TS_IDLE_LIMIT_MS = R
     lim.val = 2073600000 := by
   rw [arrive.TS_IDLE_LIMIT_MS_eq] at h
   rw [← Library.ok_inj h]; rfl
+
+theorem arrive.ack_mask_iff (f : U8) : (f &&& arrive.ACK) ≠ 0#u8 ↔ f.val.testBit 4 = true := by
+  rw [← bne_iff_ne, arrive.flag_mask_testBit f arrive.ACK 4 (by simp [arrive.ACK_eq])]
 
 end fictionet_layer_tcp

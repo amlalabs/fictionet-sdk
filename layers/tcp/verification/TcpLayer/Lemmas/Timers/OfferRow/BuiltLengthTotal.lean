@@ -250,7 +250,7 @@ theorem prepared_owed_ack_of_empty_with_flight (lwE : PoolProofs.Lawful eR eM)
     (noControl : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
     built.plan.flags = arrive.ACK ∧ built.plan.seq = row.incarnation.send.max ∧
       row.incarnation.ack_owed = true := by
-  rcases ready.planner_source with ⟨source, frame, -, run⟩ | ⟨_, flags, sequence, owed⟩
+  rcases ready.planner_source with ⟨source, frame, -, run⟩ | ⟨_, flags, sequence, owed, _⟩
   · have send : source.incarnation.send = row.incarnation.send := by
       have same := congrArg (fun r : conn.Conn B E => r.incarnation.send) frame
       exact same

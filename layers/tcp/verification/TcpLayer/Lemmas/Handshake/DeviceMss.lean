@@ -1,5 +1,6 @@
 import Library
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Icmp.PathMtu
@@ -11,7 +12,6 @@ import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
-import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 /-! # Device-MTU MSS readbacks and send/receive MSS separation
@@ -216,7 +216,6 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
     (hnoAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
     (hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
     (hnoFin : ((seg.flags &&& arrive.FIN) != 0#u8) = false)
-    (htext : seg.text.val < 4294967296)
     (hlisten : fictionet_layer_tcp.listen_with_mtu iR iM eR eM row key mss ws sack seg ends now mtu =
       ok (.None, c')) :
     c'.incarnation.state = .SynReceived ∧
@@ -242,10 +241,10 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
   · obtain ⟨row2, _, hlisten⟩ := bind_ok_inv hlisten
     obtain ⟨rep, hrep, hlisten⟩ := bind_ok_inv hlisten
     have hnone := (Prod.mk.inj (ok_inj hlisten)).1
-    subst hnone
-    obtain ⟨ackVal, hreset, _⟩ :=
-      TcpLayerTopHandshakeSynSentZeroMss.reset_for_noAck_spec seg hnoAck hnoRst htext
-    cases ok_inj (hrep.symm.trans hreset)
+    have reset := (TcpEffect.reset_for_effect seg rep).mp hrep
+    rw [hnone] at reset
+    cases reset with
+    | rst rstSet => exact False.elim (rstSet (by simpa using hnoRst))
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hlisten)
     obtain ⟨hst, hrm, _, _⟩ :=
       accept_syn_with_mtu_mss iR iM eR eM row row1 mss ws sack seg ends now mtu hacc

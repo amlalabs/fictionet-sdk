@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Extend
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 
 open Aeneas Aeneas.Std Result
@@ -38,126 +39,15 @@ set_option quotPrecheck false
 namespace TcpLayerTopTimersTickShared
 
 theorem linked_append_reincarnate (c c' c_new : Conn Msg) (hs : c'.start = c.start)
-    (hc : c'.carried = c.carried) (ha : c'.agreed = c.agreed) :
-    ∀ (b : Option (Conn Msg)) (l : List (Conn Msg)),
-      Linked b (l ++ [c]) →
-      Follows (match l.getLast? with | some x => some x | none => b) c' c_new →
-      Linked b (l ++ [c', c_new])
-  | b, [], _, hfol => by
-    simpa [Linked] using hfol
-  | b, [a], h, hfol => by
-    simp only [List.cons_append, List.nil_append, Linked, and_true] at h ⊢
-    refine ⟨?_, by simpa using hfol⟩
-    unfold Follows at h ⊢
-    rw [hs, hc, ha]
-    exact h
-  | b, a :: a2 :: l, h, hfol => by
-    simp only [List.cons_append, Linked] at h ⊢
-    refine ⟨h.1, ?_⟩
-    have hfol' : Follows (match (a2 :: l).getLast? with | some x => some x | none => some a) c' c_new := by
-      have hne : (a2 :: l).getLast?.isSome := by simp
-      cases hgl : (a2 :: l).getLast? with
-      | none => rw [hgl] at hne; cases hne
-      | some last =>
-        have hgl2 : (a :: a2 :: l).getLast? = some last := by
-          rw [List.getLast?_cons_cons]; exact hgl
-        rw [hgl2] at hfol; exact hfol
-    exact linked_append_reincarnate c c' c_new hs hc ha (some a) (a2 :: l) h.2 hfol'
-
-/-- Where the log after a `toListenTimeout` ending starts (`nextStart`). -/
-theorem nextStart_toListenTimeout (c : Inc Msg) (t : Nat) (before : Option (Conn Msg)) :
-    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn before =
-      if c.start = .reopened then
-        .resumed (match before with | some b => b.start.isReopened | none => false)
-      else .listen := by
-  have hp : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn.proto =
-      c.toConn.proto ++ [.closed t .toListenTimeout] :=
-    TcpLayerTopRecoverable.proto_extendLast_eq c _
-  unfold nextStart
-  rw [hp, List.getLast?_concat]
-  by_cases h0 : c.start = .reopened
-  · simp [h0, extendLast]
-    cases before <;> rfl
-  · simp [h0, extendLast]
-
-theorem nextStart_toListenTimeout_reopened {c : Inc Msg} {t : Nat} {before : Option (Conn Msg)}
-    (h : c.start = .reopened) :
-    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn before =
-      .resumed (match before with | some b => b.start.isReopened | none => false) := by
-  rw [nextStart_toListenTimeout]; simp [h]
-
-theorem nextStart_toListenTimeout_listen {c : Inc Msg} {t : Nat} {before : Option (Conn Msg)}
-    (h : c.start ≠ .reopened) :
-    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn before = .listen := by
-  rw [nextStart_toListenTimeout]; simp [h]
-
-/-- After a TIME-WAIT restore the record listens on nothing: the resumed log carries the
-TIME-WAIT log before the reopening SYN, which is past `Phase.start`. -/
-theorem listening_resumed_nil {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig}
-    {pre : List (Inc Msg)} {c c_new : Inc Msg} {t : Nat} {r : Bool}
-    (hlk : Linked none ((pre ++ [c]).map Inc.toConn))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
-    (hok : ∀ d ∈ pre ++ [c], d.Ok cfgOf secret tolPpm cfg)
-    (hfol : Follows (pre.getLast?.map Inc.toConn)
-      (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn c_new.toConn)
-    (hst : c_new.start = .resumed r) (aw : Option (Lookup.Awaits AddressesRoutes.Address)) :
-    (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
-      (total pre + c.own.length + 1) aw).listening = [] := by
-  have hreop : c.start = .reopened := by
-    by_contra h0
-    have h21 := hfol.2.1
-    rw [nextStart_toListenTimeout_listen h0] at h21
-    rw [show c_new.toConn.start = c_new.start from rfl, hst] at h21
-    rcases h21 with h | ⟨-, h⟩ <;> cases h
-  have hcar := hfol.2.2
-  rw [show c_new.toConn.start = c_new.start from rfl, hst] at hcar
-  obtain ⟨b, hb, hcb, hab, -⟩ := hcar
-  cases hgl : pre.getLast? with
-  | none => rw [hgl] at hb; cases hb
-  | some bI =>
-    rw [hgl] at hb
-    simp only [Option.map_some, Option.some.injEq] at hb
-    subst hb
-    obtain ⟨pre0, hpre⟩ := List.getLast?_eq_some_iff.mp hgl
-    subst hpre
-    have hlk' : Linked none (pre0.map Inc.toConn ++ [bI.toConn, c.toConn]) := by
-      simpa [List.map_append] using hlk
-    have hre' : IncReopens cfgOf secret tolPpm (pre0 ++ [bI, c]) := by
-      simpa [List.append_assoc] using hre
-    obtain ⟨bf, hfol_bc⟩ := linked_last_pair bI.toConn c.toConn none _ hlk'
-    have hbc := hfol_bc.2.2
-    rw [show c.toConn.start = c.start from rfl, hreop] at hbc
-    obtain ⟨x0, -, m0, hb_last, -⟩ := hbc
-    obtain ⟨net, hnet, -, -⟩ := hok bI (by simp)
-    have hrop := incReopens_last_pair bI c pre0 hre' hreop net hnet
-    obtain ⟨x', -, -, hx', hx'_reop, -⟩ := hrop.2.2.1
-    obtain ⟨init, hsplit⟩ := List.getLast?_eq_some_iff.mp hx'
-    have hev := hrop.1.2.2.2.2.2.2.2.2.2.2 (init, .received x')
-      (by rw [hsplit, withPrefix_snoc_local]; simp)
-    have hax := hev.received_action
-    have hno_d : (discardsSyn x'.arrival || (x'.seg.header.flags.syn && net.localGroup)) = false := by
-      cases hd : (discardsSyn x'.arrival || (x'.seg.header.flags.syn && net.localGroup)) with
-      | false => rfl
-      | true => simp only [hd, ↓reduceIte] at hax; rw [hx'_reop] at hax; cases hax
-    simp only [hno_d, Bool.false_eq_true, ↓reduceIte] at hax
-    have hph := phase_ne_start_of_reopen hax hx'_reop
-    have hpd : proj (entries bI.log.dropLast) = init := by
-      rw [proj_entries_dropLast_of_getLast_received hb_last]
-      show bI.proto.dropLast = init
-      rw [hsplit]; simp
-    have hph' : (phase bI.agreed init == .start) = false := by simp [hph]
-    unfold stateOf
-    rw [current_reincarnate_new]
-    dsimp only
-    rw [hcb, resumeCarried_proj, hab, hpd, hph']
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    split_ifs <;> rfl
+    (hc : c'.carried = c.carried) (_agreed : c'.agreed = c.agreed)
+    (b : Option (Conn Msg)) (l : List (Conn Msg)) (linked : Linked b (l ++ [c]))
+    (follows : Follows (match l.getLast? with | some x => some x | none => b) c' c_new) :
+    Linked b (l ++ [c', c_new]) :=
+  TcpLayerTopRecoverable.linked_append_last c' c_new b l (linked_congr_last c c' hs hc b l linked) follows
 
 /-- `HostReads` step for `.wire (.closed t .toListenTimeout)` followed by reincarnated `c_new`
-(`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`): `c_new` returns to
-LISTEN, whatever other records listen on, or restores TIME-WAIT (`.resumed`); it does
-not close (`hnew_fresh`). -/
+(`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`). The old and new
+incarnations retain the completed host handoff readings. -/
 theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -180,7 +70,10 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hok' : (extendLast c (.entry (.wire (.closed t cause)))).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : cause ≠ .handOff)
+    (hok' : (extendLast c (.entry (.wire (.closed t cause)))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
     (hre' : IncReopens cfgOf secret tolPpm
       (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])) :
@@ -203,13 +96,6 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
     have := congrArg List.length hR6
     simp only [List.length_map] at this
     rw [this]; simp [total]
-  have hrecAt : ∀ i n, recordAt cs' (L.take i) n = recordAt cs (L.take i) n := by
-    intro i n; unfold recordAt
-    by_cases hn : n = nm
-    · subst hn; rw [hcs'nm, hcs]
-      apply stateOf_congr; apply current_key_reincarnate
-      have := subLog_take_length_le n L i; omega
-    · rw [hcs'ne n hn]
   have hcurr : ∀ i n, (current (cs' n) (subLog n (L.take i)).length).map key =
       (current (cs n) (subLog n (L.take i)).length).map key := by
     intro i n
@@ -218,18 +104,39 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
       apply current_key_reincarnate
       have := subLog_take_length_le n L i; omega
     · rw [hcs'ne n hn]
-  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
-    intro i n
-    have read (cs₀ : Nat → List (Inc Msg)) :
-        tsForNewAt cs₀ (L.take i) n =
-          (((current (cs₀ n) (subLog n (L.take i)).length).map key).map
-            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
-      unfold tsForNewAt
-      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
-      cases cur <;> rfl
-    rw [read cs', read cs, hcurr i n]
-  have htakeL : ∀ i, i ≤ L.length → (L ++ [HostEv.conn nm x]).take i = L.take i :=
-    fun i hi => List.take_append_of_le_length hi
+  have hrecAt (i n : Nat) : recordAt cs' (L.take i) n = recordAt cs (L.take i) n :=
+    stateOf_congr (awaitsAt n (L.take i)) (hcurr i n)
+  have htsAt (i n : Nat) : tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
+    TcpLayerTopRecoverable.tsForNewAt_eq_of_current_key (hcurr i n)
+  have ordinarySuffix : ∀ n y u, HostEv.conn n y ∈ [HostEv.conn nm x] →
+      y.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n y u member
+    obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+    intro same
+    cases same
+    exact ordinary rfl
+  have donorFrame i n := TcpLayerTopRecoverable.handoffRead_eq_of_current_key (hcurr i n)
+  have priorRead i n := congrArg (·.listening) (hrecAt i n)
+  have issChange : TcpLayerTopRecoverable.HandoffIssChange L cs nm c c' :=
+    TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
+      change (sndState c.agreed c'.proto).iss = _
+      rw [hc', TcpLayerTopRecoverable.proto_extendLast_eq]
+      change (sndState c.agreed (c.proto ++ [.closed t cause])).iss = _
+      rw [TcpLayerTopHandshakeReclaim.sndState_snoc_closed])
+  have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
+    ordinarySuffix hcs hcs'nm hcs'ne hlen (by simp [c', extendLast]) hcurr hrecAt issChange
+  have nextOk := recReads_reincarnate_ok_sub (suf := [HostEv.conn nm x]) (tail := [x.ev])
+    hcs hcs'nm hown_new (by rwa [hcs]) rfl rfl rfl rfl rfl (by rwa [hcs]) hok' hok_new
+    complete ordinarySuffix (fun i n _ _ _ _ _ => donorFrame i n)
+    (fun i _ n _ => ⟨priorRead i n, htsAt i n⟩)
+    (fun i r more after read => by
+      have appended : entries c'.log = entries c.log ++ [.wire (.closed t cause)] := by
+        simp [c', extendLast, x, Conn.log_eq, ← List.append_assoc, Uniq.entries_append, entries]
+      rw [appended, List.getElem?_append_right after] at read
+      have member := List.mem_of_getElem? read
+      simp at member)
+  have htakeL i (hi : i ≤ L.length) : (L ++ [HostEv.conn nm x]).take i = L.take i :=
+    List.take_append_of_le_length hi
   have hgetL : ∀ i, i < L.length → (L ++ [HostEv.conn nm x])[i]? = L[i]? :=
     fun i hi => List.getElem?_append_left hi
   have hgetNew : ∀ i e, (L ++ [HostEv.conn nm x])[i]? = some e → ¬ i < L.length →
@@ -304,23 +211,19 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
           exact ⟨(fun q hq => Option.some.inj hq.symm), (fun h => by simp [x, Ev.addressed] at h),
             (fun _ _ _ h => by simp [x, Ev.ends] at h), (by simp [x, Ev.openCall, OpensOk])⟩
       · intro d hd
-        rw [List.mem_append] at hd
-        rcases hd with hd | hd
-        · exact hR9 d (List.mem_append_left _ hd)
-        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
-          rcases hd with rfl | rfl
-          · exact hok'
-          · exact hok_new
+        exact nextOk d (hcs'nm.symm ▸ hd)
     · have hnL : n ∈ names L := by
         rcases hn with hn | hn
         · exact hn
         · simp at hn; exact absurd hn hnn
-      rw [hsub, hcs'ne n hnn]
-      have hne : ¬ nm = n := fun h => hnn h.symm
-      simp only [hne, ↓reduceIte, List.append_nil]
-      exact hrec n hnL
-  · obtain ⟨hev, hopen, huniq, hact, htoListen, htime⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+      have sameLog : subLog n (L ++ [HostEv.conn nm x]) = subLog n L := by
+        rw [hsub]
+        simp [Ne.symm hnn]
+      exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) sameLog (hcs'ne n hnn)
+        (fun i m _ _ _ _ _ => donorFrame i m)
+        (fun i _ m _ => ⟨priorRead i m, htsAt i m⟩)
+  · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs⟩⟩
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
@@ -436,36 +339,24 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hok' : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (hok' : (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
     (hre' : IncReopens cfgOf secret tolPpm
       (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩])
       (csReincarnate cs nm pre c (.entry (.wire (.closed t .toListenTimeout))) c_new) := by
-  -- `c_new` returns to LISTEN, or restores TIME-WAIT after a reopened log
-  have hstart_new : c_new.start = .listen ∨ (c.start = .reopened ∧ ∃ r, c_new.start = .resumed r) := by
-    have h21 := hfol.2.1
-    by_cases h0 : c.start = .reopened
-    · rw [nextStart_toListenTimeout_reopened h0] at h21
-      rcases h21 with h | ⟨h, -⟩
-      · exact Or.inr ⟨h0, _, h⟩
-      · cases h
-    · rw [nextStart_toListenTimeout_listen h0] at h21
-      rcases h21 with h | ⟨-, h⟩
-      · exact Or.inl h
-      · exact absurd h hnew_fresh
-  -- the record starts in LISTEN after the step when `nextStart` says so
   refine hostReads_snoc_reincarnate_close hR hnm hcs .toListenTimeout ht hpair_new hown_new
-    hnot_end_new hfol ?_ trivial htcb hok' hok_new hre'
-  intro hns
-  have hnreop : c.start ≠ .reopened := by
-    intro h0
-    rw [nextStart_toListenTimeout_reopened h0] at hns
-    cases hns
-  rcases hstart_new with h | ⟨h, -⟩
-  · exact h
-  · exact absurd h hnreop
+    hnot_end_new hfol ?_ trivial htcb complete (by decide) hok' hok_new hre'
+  intro starts
+  have choice := hfol.2.1
+  change c_new.start = nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn ∨
+    nextStart (extendLast c (.entry (.wire (.closed t .toListenTimeout)))).toConn = .listen ∧
+      c_new.start = .fresh at choice
+  rw [starts] at choice
+  exact choice.resolve_right (fun wrong => hnew_fresh wrong.2)
 
 #print axioms hostReads_snoc_reincarnate
 

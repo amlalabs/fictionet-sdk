@@ -496,7 +496,8 @@ theorem dataStillDue_plus
     have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := effective) (b := b)
       relP hR hRows hNb hDue hslot h4t (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.1
-      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)
+      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm
+      (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.phase) (hnc xN rfl)
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
       ((congrArg UScalar.val hnow_eq).symm.trans hnow0) hb_read ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xN, arv, TcpLayerTopCloseArriveCommon.dgArrival,
@@ -575,7 +576,7 @@ theorem dataStillDue_plus
           ((TcpLayerTopDataGeneralRx.openRx row row.now.val (tcpOcts bytes.val) arv .process
             ceHon q samp).input m)) := by
       rw [hb_eq]; exact TcpLayerTopCloseArriveClosingGo.below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) relP hR
+    obtain ⟨relS', atS', onS'⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) (handoffIssued := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.1) relP hR
       hRows hNb hDue hslot h4t hcs_eq hmatch hb hout
       (by
         change effective.val = max (Machines.callTime effective) base.clock.val

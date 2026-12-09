@@ -436,7 +436,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     · exact absurd rfl hst
     · exact ⟨hs0, hst, hlast, rmi_same_host _ _ hsame.symm hm⟩
   have hRows' : RowsInv mem laws config key s' cs (l ++ [ev]) :=
-    (hRows.keep (gen := (TcpLayerGeneration.owe_with_ts_generation howe2).trans (by unfold s1r s1 stepped; split <;> rfl)) (fun j g hg => by
+    (hRows.keep_of_host_append (suffix := []) (gen := (TcpLayerGeneration.owe_with_ts_generation howe2).trans (by unfold s1r s1 stepped; split <;> rfl)) (fun j hg => by
         rw [hsame] at hg
         exact hg)
     { count_ok := ⟨n, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n; rw [h2_rows]; exact hc1, hcfg⟩
@@ -501,7 +501,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
           · exact False.elim hf2
           · exact hRows.unique_tcb i j r1 r2' hij hs10 hs20 hf1 hf2
       reopen_saved_sync := fun j r' inc ha htw =>
-        hRows.reopen_saved_sync j r' inc (hact_back j r' inc ha) htw })
+        hRows.reopen_saved_sync j r' inc (hact_back j r' inc ha) htw }
+    (fun j r' inc ha => ⟨r', hact_back j r' inc ha, rfl, rfl⟩)
+    (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
   have hnb' : NotBeforeInv mem laws s' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha => hnb.rto_floor j r' inc (hact_back j r' inc ha)
       persist_floor := fun j r' inc ha => hnb.persist_floor j r' inc (hact_back j r' inc ha)

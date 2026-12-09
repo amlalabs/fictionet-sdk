@@ -199,14 +199,14 @@ theorem take_general_open_run
   have hrw : ∀ key, arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 key d seg bytes net
-      d.fields.source_port d.fields.destination_port false now1 =
+      d.fields.source_port d.fields.destination_port false (TcpEffect.rowSynOffer c1 seg) now1 =
         arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c1 seg bytes := by
     intro key
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c1 c1 key d seg bytes
-      net _ _ false now1 ends hrt (Or.inr (Or.inl hc1st)) hends,
-      TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c1 d seg bytes ends false now1
+      net _ _ false (TcpEffect.rowSynOffer c1 seg) now1 hrt (Or.inr (Or.inl hc1st)),
+      TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c1 d seg bytes false (TcpEffect.rowSynOffer c1 seg)
         (by rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion)
         (Or.inl (by
           rw [show c1.incarnation.state = .Established from hc1st]
@@ -215,6 +215,9 @@ theorem take_general_open_run
   -- read the run of `take_general`
   have hmut2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
       ok (some c1, back2) := hmut_r
+  have selectedHandoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
+    d.fields.source_port d.fields.destination_port seg d.options.mss 0#u32 c1 hread2at
+    (by rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion)
   clear_value s2
   cases TcpLayerTakeGeneral.to_run mem htg with
   | dropped clock decode => cases ok_inj (hdec.symm.trans decode)
@@ -242,19 +245,26 @@ theorem take_general_open_run
       cases ok_inj (hfind.symm.trans find)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
       cases atRow with
-      | refused _ _ wouldReset => cases ok_inj (hwo.symm.trans wouldReset)
-      | refusedSyn _ _ _ wouldReset => cases ok_inj (hopening.symm.trans wouldReset)
-      | taken _ _ arrive =>
+      | refused handoff _ _ wouldReset =>
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (selectedHandoff.symm.trans handoff))
+        cases ok_inj (hwo.symm.trans wouldReset)
+      | refusedSyn handoff _ _ _ wouldReset =>
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (selectedHandoff.symm.trans handoff))
+        cases ok_inj (hopening.symm.trans wouldReset)
+      | taken handoff _ _ hand arrive =>
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (selectedHandoff.symm.trans handoff))
+        cases hand <;> try contradiction
         cases arrive with
         | vacant slot => cases (Prod.mk.inj (ok_inj (hmut2.symm.trans slot))).1
-        | @live r0 row1 back reply tos hop tsVal owed slot arrived fields owe =>
+        | @live r0 row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
+          cases finish <;> try contradiction
           rw [hrw] at arrived
           refine ⟨reply, row1, arrived, fun hnone => ?_⟩
           subst hnone
           cases owe with
-          | reset replied => exact absurd rfl replied
+          | reset replied _ _ => exact absurd rfl replied
           | none _ =>
             obtain ⟨hc3, hrd3⟩ := laws.rows.2.1 rows2 at_ c1 back2 hmut_r row1
             refine ⟨rfl, back2 (some row1), ?_, hc3.trans hcnt2, by rw [hrd3]; simp,

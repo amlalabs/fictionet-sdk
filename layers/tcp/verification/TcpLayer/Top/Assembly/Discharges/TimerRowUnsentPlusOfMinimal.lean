@@ -78,7 +78,7 @@ open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
-open TcpLayerTopRowsInvPlus (ReopenKept RowRecords RecordsInv RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus
   ArriveOblPlus)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -567,15 +567,10 @@ theorem timer_row_unsent_plus_of_minimal :
     notBefore_after hStep hRows hNB hC_nb
   have hDue'' : DueInv mem laws s'' cs' ((l ++ es) ++ [ev]) :=
     due_after hStep hRows hDue hC_due
-  obtain ⟨hpm_eq, hcm_eq, hreop_cases⟩ := sent_preserves_path_and_cmss
+  obtain ⟨hpm_eq, hcm_eq, _⟩ := sent_preserves_path_and_cmss
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row after s'.built s'.clock (hRows.cold_mask_sound at_ row hslot) hsent
-  have hReopKept : ReopenKept row after :=
-    TcpLayerTopTimersRowEmitInputs.reopenKept_of_emit hcore_after
-      (fun _ hftw' => hreop_cases.elim
-        (fun heq => ⟨by rw [← heq]; exact hftw', congrArg (·.saved) heq⟩)
-        (fun hfalse => by rw [hfalse] at hftw'; cases hftw'))
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
   have nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
     change after.incarnation.send.iss.val ≤ after.incarnation.send.next.val ∧
@@ -587,7 +582,7 @@ theorem timer_row_unsent_plus_of_minimal :
         Nat.max_le.mpr ⟨Nat.le_max_left _ _, ready0.next_max.trans (Nat.le_max_right _ _)⟩⟩
   have hRec'' : RecordsInv laws s'' cs' :=
     recordsInv_after_unsent rfl hStep hrm' hRowsP.2 hcore_after hpm_eq hcm_eq
-      hstepP.recovery_after hstepP.reads_after hReopKept
+      hstepP.recovery_after hstepP.reads_after
       (by
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
         rw [cursor.max_val]

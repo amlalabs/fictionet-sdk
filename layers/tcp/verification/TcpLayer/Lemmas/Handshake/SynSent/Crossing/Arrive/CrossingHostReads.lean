@@ -215,7 +215,8 @@ a resumed log carries the TIME-WAIT log's processed SYN (`resumed_shape`). -/
 theorem start_fresh_or_listen_of_noProc {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hrec : RecReads cfgOf secret tolPpm cfg log (init ++ [inc]))
+    {offer : Inc Msg → Nat → List (Option Bool)} {handed : Inc Msg → Bool}
+    (hrec : RecReads cfgOf secret tolPpm cfg log (init ++ [inc]) offer handed)
     (hnp : NoProc inc.proto) :
     inc.start = .fresh ∨ inc.start = .listen := by
   cases hs : inc.start with
@@ -295,7 +296,8 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hag : AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted
       (inc.proto ++ [.received x]) a')
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) a' inc.proto x)
-    (hzero : ∀ t, bytesSent inc.proto t = 0) :
+    (hzero : ∀ t, bytesSent inc.proto t = 0)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm
@@ -307,6 +309,15 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   have hnp : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
       htr0.events_ok hps
+  have quietEntries : NoProc (proj (entries inc.log)) := hnp
+  have offered := htr0.congr_staleOffer (s₂ := fun _ => []) (fun i x m _ dropped => by
+    exfalso
+    have quietPrefix := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take quietEntries i
+    simp [isTwSynDrop,
+      TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false inc.agreed quietPrefix] at dropped)
+  have htrDefault := offered.replace_isnClockDrivenOk (h₂ := false)
+    (fun _ => htr0.isnClockDrivenOk
+      (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc hnp))
   have hrecs := hR.1 nm hnm
   rw [hcs] at hrecs
   have hstart := start_fresh_or_listen_of_noProc hrecs hnp
@@ -324,7 +335,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   obtain ⟨htr', -⟩ := TcpLayerTopHandshakeSynSentSynTrace.endpointTraceUntimed_crossingSyn
     (hclk := TcpLayerTopHandshakeSynSentAgreedEventTrace.tsClockClause_of_bytes_zero (tcpLocalConfigOf rb) key a' _ rfl hzero)
     (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed a' (entries inc.log)
-    inc.start.isReopened x m htr0 hno hps (hph.imp id And.left) hend hawait hpab hnab hflt ht
+    inc.start.isReopened x m htrDefault hno hps (hph.imp id And.left) hend hawait hpab hnab hflt ht
     hact hact_open hreopen hchallenge hinit
     hloc hrr hports (fun cap hcap => by simp [tcpLocalConfigOf] at hcap) hag hrecv
   have hlast_ok : ({ inc with agreed := a', own := inc.own ++ [.entry (.received x m)] } : Inc Msg).Ok
@@ -340,7 +351,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       exact htr'
   have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_snoc_conn_received_swap_of_tcb a' hR hnm hcs
     hstart hnp hend (hph.imp (fun h => by rw [h]; decide) And.right) htime hlast_ok hfits
-    ⟨by rw [hact]; decide, by rw [hact]; decide⟩ hdispatch
+    ⟨by rw [hact]; decide, by rw [hact]; decide⟩ hdispatch complete
   rw [toHostLog_append]
   have hfun : (Function.update cs nm
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) =

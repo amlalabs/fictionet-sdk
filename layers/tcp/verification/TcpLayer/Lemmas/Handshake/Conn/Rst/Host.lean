@@ -56,6 +56,20 @@ theorem quietOf_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : Rec
   · exact ⟨⟨some p, none, .entry (.received x m)⟩, rfl, rfl, rfl⟩
   · exact ⟨⟨some p, none, .entry (.sent tx more)⟩, rfl, rfl, by simp [Ev.time, Entry.time, htx]⟩
 
+theorem noHandOff_connRst {t nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
+    {tx : Tx} {more : SendMore} :
+    ∀ n tag u, HostEv.conn n tag ∈ toHostLog [(CallsEv.connRstOwe t nm p x m tx more : CallsEv Msg)] →
+      tag.ev ≠ .entry (.wire (.closed u .handOff)) := by
+  intro n tag u member
+  rw [toHostLog_connRst, List.mem_cons, List.mem_singleton] at member
+  rcases member with received | sent
+  · obtain rfl := (HostEv.conn.inj received).2
+    intro impossible
+    cases impossible
+  · obtain rfl := (HostEv.conn.inj sent).2
+    intro impossible
+    cases impossible
+
 theorem owedState_snoc_connRst {L : List (CallsEv Msg)} {ost : OwedState}
     (h : owedState L = some ost) (t nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
     (tx : Tx) (more : SendMore) :

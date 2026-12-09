@@ -97,7 +97,8 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hfromtw : row.reopen.from_tw = false := by
     cases h : row.reopen.from_tw
     · rfl
-    · have hp := (hm.syn_recv_passive hst).mpr (Or.inr h)
+    · obtain ⟨_, passive, _⟩ := hRows.reopen_saved_sync at_ row inc hact h
+      have hp := (hm.syn_recv_passive hst).mpr passive
       rw [hpass] at hp
       cases hp
   -- The receive window shift.

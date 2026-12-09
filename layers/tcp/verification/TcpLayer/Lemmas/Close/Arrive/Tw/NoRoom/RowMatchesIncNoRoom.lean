@@ -300,7 +300,7 @@ theorem rowMatchesInc_noRoom
       TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
     exact ⟨he1, he2, he3, hece', he5, he6, he7, fun h => absurd cst h,
       TcpLayerTopInv.reductionWindow_keep he10
-        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_sent _ _ _ _).trans
+        ((TcpLayerTopHandshakeSynRecvRstObsEnd.lastReductionOffset_snoc_quiet _ _ _ _ hqr).trans
           (TcpLayerTopCloseArriveTwRfc.lastReductionOffset_snoc_received _ _ _ _))
         ((TcpLayerTopHandshakeSynRecvRstObsEnd.stream_calls_snoc_quiet inc.agreed _ tx more hqr).2.2.1.trans
           (TcpLayerTopCloseArriveTwRfc.sentNew_snoc_received _ _ _ _))
@@ -719,7 +719,6 @@ theorem lastRecords_tw_noRoom
     (htx_rst : tx.seg.header.flags.rst = true) (hkarn : c.karn = row.karn) :
     LastRecords lwE c (init ++ [rstInc inc x m tx more]) :=
   old.of_snoc
-    (ReopenKept.of_not_synReceived (by rw [R.state]; exact conn.State.noConfusion))
     (fun r => rowRecords_tw_noRoom r htw R hest hprobes0 hhandoff hprobe_seen hprobe_ans hece
       hlast_send hchal_win hchal_cnt huna_max hiss_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn)
     (.of_state (by rw [R.state]; exact conn.State.noConfusion))

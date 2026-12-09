@@ -17,10 +17,12 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,6 +30,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
@@ -50,6 +53,92 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- The timer clauses for the slot holding an accepted SYN. -/
+theorem changedNotBefore_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {fromTimeWait : Bool}
+    (state : row.state = .SynReceived) (timers : AcceptedSynTimers row fromTimeWait) :
+    ChangedNotBefore mem laws s cs l slot row inc := by
+  obtain ⟨retransmit, persist, timeWait, _, idle, keepAlive, userTimeout, keepAliveOwed,
+    twAtFar, _, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩ := timers
+  exact
+    { rto_floor := fun _ armed => absurd retransmit armed
+      persist_floor := fun _ armed => absurd persist armed
+      persist_at_una := fun _ armed => (armed persist).elim
+      time_wait_exact := fun _ tw => by rw [state] at tw; cases tw
+      time_wait_only := fun _ => ⟨timeWait, twAtFar⟩
+      user_timeout_valid := fun armed => absurd userTimeout armed
+      idle_positive_and_eligible := fun armed => absurd idle armed
+      idle_deadlines_exact :=
+        ⟨by rw [idle, keepAlive, userTimeout]; simp,
+          fun _ => keepAliveOwed,
+          fun _ => ⟨keepAlive, userTimeout, keepAliveOwed⟩,
+          fun _ => ⟨by rw [keepAlive]; exact keepAliveDeadline.symm,
+            by rw [userTimeout]; exact userTimeoutDeadline.symm⟩,
+          KaOwedDue.of_no keepAliveOwed⟩
+      rtt_min_floor := ⟨rttFloor, rttConfig⟩
+      timers_wake_eq := wake }
+
+/-- A fresh accepted SYN has no outstanding transmission or delayed ACK. -/
+theorem changedDue_accept_syn {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {rx : Rx}
+    (owes : row.owes = true) (reset : row.reset = .None)
+    (proto : inc.proto = [.received rx]) (noAck : needsAck inc.agreed [] rx = false)
+    (flight : row.send.una = row.send.max) :
+    ChangedDue mem laws s cs l slot row inc := by
+  have ready : RowReadyOrDeferred row := Or.inl owes
+  exact
+    { owed_conn_replies := fun _ _ => ready
+      active_open_syn_due := fun _ _ _ => Or.inl ready
+      ack_deadline_armed := fun idx received _ entry needs _ => by
+        rw [proto] at entry
+        cases idx with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at entry
+          subst entry
+          simp only [List.take_zero] at needs
+          rw [noAck] at needs
+          cases needs
+        | succ _ => simp at entry
+      unacked_rto_armed := fun _ _ outstanding => by
+        rw [proto] at outstanding
+        simp [earliestOutstanding, sndState, SndState.init, withPrefix, withPrefixAux, sndStep] at outstanding
+      unacked_retransmit_armed := fun _ outstanding => by
+        rw [flight] at outstanding
+        exact absurd outstanding (Nat.lt_irrefl _)
+      zwp_armed := fun _ _ _ _ => ⟨fun _ => Or.inl ready, fun _ => Or.inl ready⟩
+      fin_queued_progress := fun _ _ => Or.inl ready
+      fin_queued_ready := fun _ _ _ _ _ => ready
+      unsent_progress := fun _ _ _ _ _ => Or.inl ready
+      pending_reset_tracked := fun pending => absurd reset pending }
+
+/-- The listener's timer and due clauses after recording the donor floor and
+refreshing the native cold mask. -/
+theorem changedTiming_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {slot : Usize}
+    {accepted recipient : conn.Conn Bf Rn} {inc : Inc Msg} {rx : Rx} {previousMax : U64}
+    (state : accepted.state = .SynReceived) (timers : AcceptedSynTimers accepted)
+    (owes : accepted.owes = true) (reset : accepted.reset = .None)
+    (proto : inc.proto = [.received rx]) (noAck : needsAck inc.agreed [] rx = false)
+    (flight : accepted.send.una = accepted.send.max)
+    (refreshed : conn.Conn.refresh_cold_mask
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
+    ChangedNotBefore mem laws s cs l slot recipient inc ∧ ChangedDue mem laws s cs l slot recipient inc := by
+  obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
+  rw [shape]
+  obtain ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
+    twAtFar, _, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩ := timers
+  exact ⟨changedNotBefore_accept_syn (fromTimeWait := true) state
+      ⟨retransmit, persist, timeWait, ack, idle, keepAlive, userTimeout, keepAliveOwed,
+        twAtFar, rfl, keepAliveDeadline, userTimeoutDeadline, rttFloor, rttConfig, wake⟩,
+    changedDue_accept_syn owes reset proto noAck flight⟩
+
 theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s s2 : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {he : HostEv Msg}
@@ -61,55 +150,49 @@ theorem listen_syn_not_before {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔
       (at_ = j ∧ finalRow = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj))
     (hr'_st : finalRow.state = .SynReceived)
-    (hnb_row' : AcceptedSynTimers finalRow) : NotBeforeInv mem laws s2 cs' (l ++ [.host he]) :=
+    (hnb_row' : AcceptedSynTimers finalRow) : NotBeforeInv mem laws s2 cs' (l ++ [.host he]) := by
+  have selected : ChangedNotBefore mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
+    changedNotBefore_accept_syn hr'_st hnb_row'
+  exact
     { rto_floor := fun j rj c0 ha hrt => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact absurd hnb_row'.1 hrt
+        · exact selected.rto_floor ha hrt
         · exact hnb.rto_floor j rj c0 ha0 hrt
       persist_floor := fun j rj c0 ha hpt => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact absurd hnb_row'.2.1 hpt
+        · exact selected.persist_floor ha hpt
         · exact hnb.persist_floor j rj c0 ha0 hpt
       persist_at_una := fun j rj c0 ha hpt => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact (hpt hnb_row'.2.1).elim
+        · exact selected.persist_at_una ha hpt
         · exact (hnb.persist_at_una j rj c0 ha0).clock_mono clock hpt
       time_wait_exact := fun j rj c0 ha htw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hr'_st] at htw; cases htw
+        · exact selected.time_wait_exact ha htw
         · exact hnb.time_wait_exact j rj c0 ha0 htw
       time_wait_only := fun j rj hsj hne => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact ⟨hnb_row'.2.2.1, hnb_row'.2.2.2.2.2.2.2.2.1⟩
+        · exact selected.time_wait_only hne
         · exact hnb.time_wait_only j rj hs_old hne
       user_timeout_valid := fun j rj hsj hut => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact absurd hnb_row'.2.2.2.2.2.2.1 hut
+        · exact selected.user_timeout_valid hut
         · exact hnb.user_timeout_valid j rj hs_old hut
       idle_positive_and_eligible := fun j rj hsj hid => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact absurd hnb_row'.2.2.2.2.1 hid
+        · exact selected.idle_positive_and_eligible hid
         · exact hnb.idle_positive_and_eligible j rj hs_old hid
       idle_deadlines_exact := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · refine ⟨by rw [hnb_row'.2.2.2.2.1, hnb_row'.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.1]; simp,
-                  fun _ => hnb_row'.2.2.2.2.2.2.2.1,
-                  fun _ => ⟨hnb_row'.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.2.1⟩,
-                  fun _ => ⟨by
-                              rw [hnb_row'.2.2.2.2.2.1]
-                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.1.symm,
-                            by
-                              rw [hnb_row'.2.2.2.2.2.2.1]
-                              exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩,
-                  KaOwedDue.of_no hnb_row'.2.2.2.2.2.2.2.1⟩
+        · exact selected.idle_deadlines_exact
         · exact hnb.idle_deadlines_exact j rj hs_old
       rtt_min_floor := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact ⟨hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.1, hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
+        · exact selected.rtt_min_floor
         · exact hnb.rtt_min_floor j rj hs_old
       timers_wake_eq := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact hnb_row'.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+        · exact selected.timers_wake_eq
         · exact hnb.timers_wake_eq j rj hs_old }
 
 theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
@@ -133,26 +216,20 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (finalReports : s2.reports_owed = s.reports_owed)
     (finalFlight : finalRow.send.una = finalRow.send.max) :
     DueInv mem laws s2 cs' (l ++ [.host he]) := by
-  have rowReady : RowReadyOrDeferred finalRow := Or.inl hr'_owes
+  have selected : ChangedDue mem laws s2 cs' (l ++ [.host he]) at_ finalRow inc' :=
+    changedDue_accept_syn hr'_owes hr'_rst hproto' noAck finalFlight
   exact
     { owed_conn_replies := fun j rj c0 ha how => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl hr'_owes
+        · exact selected.owed_conn_replies ha how
         · exact hdue.owed_conn_replies j rj c0 ha0 how
       active_open_syn_due := fun j rj c0 ha hst hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl (Or.inl hr'_owes)
+        · exact selected.active_open_syn_due ha hst hne
         · exact (hdue.active_open_syn_due j rj c0 ha0 hst hne).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [finalClock]; omega)⟩)
       ack_deadline_armed := fun j rj c0 idx r0 ha hi hna hno => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hproto'] at hi
-          cases idx with
-          | zero =>
-            simp only [List.getElem?_cons_zero, Option.some.injEq, Event.received.injEq] at hi
-            subst hi
-            have hnf := noAck
-            simp only [List.take_zero] at hna; rw [hnf] at hna; cases hna
-          | succ _ => simp at hi
+        · exact selected.ack_deadline_armed idx r0 ha hi hna hno
         · rcases hdue.ack_deadline_armed j rj c0 idx r0 ha0 hi hna hno with ⟨h1, h2, h3, h4⟩
           refine ⟨h1, h2, h3, ?_⟩
           rcases h4 with h4a | ⟨h4b1, h4b2, h4b3⟩ | h4c
@@ -164,8 +241,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
           · exact Or.inr (Or.inr h4c)
       unacked_rto_armed := fun j rj c0 t0 ha heo => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hproto'] at heo
-          simp [earliestOutstanding, sndState, SndState.init, withPrefix, withPrefixAux, sndStep] at heo
+        · exact selected.unacked_rto_armed t0 ha heo
         · obtain ⟨h1, h2⟩ := hdue.unacked_rto_armed j rj c0 t0 ha0 heo
           refine ⟨h1, ?_⟩
           rcases h2 with h2a | h2b | h2c
@@ -174,12 +250,12 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
           · exact Or.inr (Or.inr (h2c.clock_mono (by rw [finalClock]; exact hclk_le)))
       unacked_retransmit_armed := fun j rj c0 ha hlt => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [finalFlight] at hlt; exact absurd hlt (Nat.lt_irrefl _)
+        · exact selected.unacked_retransmit_armed ha hlt
         · exact (hdue.unacked_retransmit_armed j rj c0 ha0 hlt).imp id
             (fun h => h.imp (fun hfar => hfar.clock_mono (by rw [finalClock]; exact hclk_le)) id)
       zwp_armed := fun j rj c0 b ha hpw hb => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact ⟨fun _ => Or.inl rowReady, fun _ => Or.inl rowReady⟩
+        · exact selected.zwp_armed b ha hpw hb
         · obtain ⟨h1, h2⟩ := hdue.zwp_armed j rj c0 b ha0 hpw hb
           refine ⟨fun h => ?_, fun h => ?_⟩
           · rcases h1 h with ha1 | hb1 | hrt_zwp | hc1
@@ -193,7 +269,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
             · exact Or.inr (Or.inr (hc1.clock_mono (by rw [finalClock]; exact hclk_le)))
       fin_queued_progress := fun j rj c0 ha hfq => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl rowReady
+        · exact selected.fin_queued_progress ha hfq
         · rcases hdue.fin_queued_progress j rj c0 ha0 hfq with h1 | h2 | h3 | h4
           · exact Or.inl h1
           · exact Or.inr (Or.inl h2)
@@ -201,18 +277,18 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
           · exact Or.inr (Or.inr (Or.inr (by rw [finalClock]; omega)))
       fin_queued_ready := fun j rj c0 ha queued acknowledged empty hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl hr'_owes
+        · exact selected.fin_queued_ready ha queued acknowledged empty hfree
         · exact hdue.fin_queued_ready j rj c0 ha0 queued acknowledged empty hfree
       unsent_progress := fun j rj c0 ha hft hns hb hu => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact Or.inl rowReady
+        · exact selected.unsent_progress ha hft hns hb hu
         · rcases hdue.unsent_progress j rj c0 ha0 hft hns hb hu with h1 | h2 | h3
           · exact Or.inl h1
           · exact Or.inr (Or.inl h2)
           · exact Or.inr (Or.inr (by rw [finalClock]; omega))
       pending_reset_tracked := fun j rj hsj hrstj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact absurd hr'_rst hrstj
+        · exact selected.pending_reset_tracked hrstj
         · exact hdue.pending_reset_tracked j rj hs_old hrstj
       pending_report_pullable := fun j rj c0 ha hnp => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

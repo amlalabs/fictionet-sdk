@@ -213,8 +213,9 @@ theorem ourFinSeq_none_of_listen {Secret : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm r inc)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr_inc : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hst : r.state = conn.State.Listen) :
     ourFinSeq inc.proto = none := by
   have hnoclose : (entries inc.log).any Entry.closeCall = false := by

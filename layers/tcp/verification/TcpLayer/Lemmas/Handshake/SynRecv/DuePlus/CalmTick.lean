@@ -81,72 +81,33 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     RowRecords lwE row1 inc := by
-  -- SYN-RECEIVED runs no persist timer (`RowReads.syn_timers_quiet`): the tail keeps it FAR
-  have hptR : pt' = row.timers.persist := by
-    have hper0 := (old.2.1.syn_timers_quiet (Or.inr hsr)).2.1
-    rcases hpt with h | h
-    · rw [h, hper0]
-    · rw [h]
-      rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-      · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have hstI : rowI.state = row.state := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
-  have hst1 : row1.state = .SynReceived := by
-    have : row1.state = rowI.state := by rw [hrow1]
-    exact this.trans (hstI.trans hsr)
-  have hnss : row1.state ≠ .SynSent := by rw [hst1]; exact conn.State.noConfusion
-  obtain ⟨hackI_owed, hackI_timer⟩ : rowI.ack_owed = row.ack_owed ∧ rowI.timers.ack = row.timers.ack :=
-    (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).delayed_ack.kept_of (fun h => by
+  have fields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
+  have quiet := old.2.1.syn_timers_quiet (Or.inr hsr)
+  have state : row1.state = row.state := by rw [hrow1]; exact fields.state
+  have send : row1.send = row.send := by rw [hrow1]; exact fields.send
+  have hnss : row1.state ≠ .SynSent := by rw [state, hsr]; exact conn.State.noConfusion
+  obtain ⟨ack, timer⟩ : rowI.ack_owed = row.ack_owed ∧ rowI.timers.ack = row.timers.ack :=
+    fields.delayed_ack.kept_of (fun h => by
       rcases h.1 with hs | hs | hs <;> (change row.state = _ at hs; rw [hsr] at hs; cases hs))
-  have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 := by
-    by_cases hdue_ack : rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val
-    · rw [ite_eq_left hdue_ack] at hack_s
-      exact fun _ => TcpLayerTopRowReads.finAckOwed_of_owed (by rw [hrow1, hack_s.1])
-    · rw [ite_eq_right hdue_ack] at hack_s
-      have hrecvFin : row1.recv.fin = row.recv.fin := by
-        rw [hrow1]
-        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-        · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-      exact fun hfo => TcpLayerTopRowReads.finAckOwed_of_same hfo (hst1.trans hsr.symm) hrecvFin
-        (by rw [hrow1, hack_s.2, hackI_timer])
-        (fun ho => by rw [hrow1, hack_s.1, hackI_owed]; exact ho)
-  have hackm : row.ack_owed = true → row1.ack_owed = true :=
-    TcpLayerTopRowReads.tickAck_mono hackI_owed hack_s (by rw [hrow1])
-  have hsynack : TcpLayerTopRowReads.SynAckAckOwed row inc →
-      TcpLayerTopRowReads.SynAckAckOwed row1 inc := fun o =>
-    TcpLayerTopRowReads.synAckAck_of_step o (hst1.trans hsr.symm) id
-      (by
-        rw [hrow1]
-        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-        · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
-      (by
-        rw [hrow1]
-        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-        · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
-      hackm
-      (by
-        rw [hrow1]
-        rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-        · rfl
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl)
-  -- SYN-RECEIVED runs no delayed ACK timer either, so the tick's ACK arm is not due
-  have hq := old.2.1.syn_timers_quiet (Or.inr hsr)
-  have hatR : at' = row.timers.ack := by
-    have hnot : ¬ (rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val) := by
-      rw [hackI_timer, hq.1]; exact fun h => Nat.lt_irrefl _ h.2
-    have h2 := hack_s
-    rw [ite_eq_right hnot] at h2
-    rw [h2.2, hackI_timer]
-  have hprobesI : rowI.probes_unanswered = row.probes_unanswered := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+  have notDue : ¬ (rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val) := by
+    rw [timer, quiet.1]
+    exact fun h => Nat.lt_irrefl _ h.2
+  rw [ite_eq_right notDue] at hack_s
+  have owed : row.ack_owed = true → row1.ack_owed = true := fun h => by
+    rw [hrow1, hack_s.1, ack, h]
+  have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 := fun oldFin =>
+    TcpLayerTopRowReads.finAckOwed_of_same oldFin state
+      (by rw [hrow1]; exact congrArg (·.fin) fields.recv)
+      (by rw [hrow1, hack_s.2, timer]) owed
+  have hsynack : TcpLayerTopRowReads.SynAckAckOwed row inc → TcpLayerTopRowReads.SynAckAckOwed row1 inc :=
+    fun first => TcpLayerTopRowReads.synAckAck_of_step first state id
+      (by rw [send]) (by rw [send]) owed (by rw [send])
+      (by rw [hrow1]; exact congrArg (·.first_syn_ack) fields.send_cold)
+      (fun _ _ flag => .inr ⟨by simpa only [hrow1, hack_s.1, ack] using flag, fun _ => id⟩)
   have hsynT : TcpLayerTopRowReads.SynTimersQuiet row1 := fun _ => by
     rw [hrow1]
-    exact ⟨hatR.trans hq.1, hptR.trans hq.2.1, hprobesI.trans hq.2.2⟩
+    refine ⟨hack_s.2.trans (timer.trans quiet.1), ?_, fields.probes_unanswered.trans quiet.2.2⟩
+    exact hpt.elim id (fun same => same.trans (fields.timers_persist.trans quiet.2.1))
   subst hrow1
   rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
   all_goals try rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩
@@ -164,8 +125,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     | exact id
     | simp
 
-/-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-RECEIVED` row
-(preserving `SavedEst` via `ReopenKept.of_same`). -/
+/-- `LastRecords` across the calm-tick branch of `Conn::tick` on a `SYN-RECEIVED` row. -/
 theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -188,17 +148,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     LastRecords lwE row1 L := by
   have hst : row1.state = row.state := by
     rw [hrow1]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
-  have hreop : row1.reopen = row.reopen := by
-    rw [hrow1]
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have nowLe : row.now.val ≤ row1.now.val := by
-    rw [hrow1]
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · exact hle_now
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact hle_now
-  exact old.of_kept (ReopenKept.of_same hst hreop (now := nowLe))
+  exact old.of_kept
     (fun _ _ r => rowRecords_synRecv_calm_tick r hsr hle_now hk hack_s hrow1 hpt)
     (fun _ => OrphanDeadlineRead.of_noClosingTimer (Or.inl (by rw [hst, hsr]; exact conn.State.noConfusion)))
 

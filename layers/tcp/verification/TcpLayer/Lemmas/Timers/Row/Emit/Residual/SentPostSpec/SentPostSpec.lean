@@ -21,6 +21,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Min5Perm
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
@@ -52,27 +53,9 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
-  appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
-  active_before active_after recordId_eq)
-open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
-  recordsInv_after)
-open TcpLayerTopRowRecovery (RowRecovery)
-open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowPath (RowPathCong)
-open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
 open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
   sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
-open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
-open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore emitCallsEvs
-  AuxTraceChainOk prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec)
-open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
-  emit_locAddr_of_consistent emit_isn_non_first_syn emit_isn_seated_at_clock
-  reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs sentCore_four_not_tw
-  reopenKept_of_emit rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -154,7 +137,7 @@ structure SentPost {B E : Type}
     c1.reopen =
       if (((b.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) then
         match c.incarnation.state with
-        | .SynReceived => if c.reopen.from_tw then { c.reopen with saved := none, from_tw := false } else c.reopen
+        | .SynReceived => { c.reopen with from_tw := false }
         | _ => c.reopen
       else c.reopen
   ack_set : (b.plan.flags &&& arrive.ACK) ≠ 0#u8 →
@@ -1501,7 +1484,7 @@ theorem sent_post_spec {B E : Type}
         self3.reopen =
           (if ((syn_fin &&& arrive.FIN) != 0#u8) then
             match c.incarnation.state with
-            | .SynReceived => if c.reopen.from_tw then { c.reopen with saved := none, from_tw := false } else c.reopen
+            | .SynReceived => { c.reopen with from_tw := false }
             | _ => c.reopen
           else c.reopen) ∧
         self3.incarnation.send.iss = c.incarnation.send.iss ∧
@@ -1641,61 +1624,9 @@ theorem sent_post_spec {B E : Type}
     -- Step 5: next1, max1, ACK/offered/offer_window
     let next1 : U64 := TcpEffect.sentNextSeq self4 b.plan end1
     let max1 : U64 := TcpEffect.sentMaxSeq self4 end1
-    have hs5 : (if (b.plan.flags &&& arrive.ACK) != 0#u8 then do
-          let (i4, tc1) ←
-            if self4.incarnation.timers.ack != seq.FAR then ok (seq.FAR, true)
-            else ok (self4.incarnation.timers.ack, idle)
-          let c0 ←
-            if (syn_fin &&& arrive.SYN) != 0#u8 then
-              arrive.Conn.offered_syn bR bM eR eM
-                { self4 with
-                  incarnation := { self4.incarnation with
-                    ack_owed := false,
-                    last_ack_sent := self4.incarnation.recv.next,
-                    timers := { self4.incarnation.timers with ack := i4 },
-                    send := { self4.incarnation.send with next := next1, max := max1 },
-                    recv := { self4.incarnation.recv with unacknowledged := 0#u8 },
-                    send_cold := { self4.incarnation.send_cold with
-                      first_syn_ack := conn.FirstSynAck.Gone } } } b.window
-            else
-              arrive.Conn.offered bR bM eR eM
-                { self4 with
-                  incarnation := { self4.incarnation with
-                    ack_owed := false,
-                    last_ack_sent := self4.incarnation.recv.next,
-                    timers := { self4.incarnation.timers with ack := i4 },
-                    send := { self4.incarnation.send with next := next1, max := max1 },
-                    recv := { self4.incarnation.recv with unacknowledged := 0#u8 } } } b.window
-          ok (c0, tc1)
-        else
-          ok ({ self4 with
-              incarnation := { self4.incarnation with
-                send := { self4.incarnation.send with next := next1, max := max1 } } }, idle)) =
-        ok (self5, tc0) := by
-      have hi4 : (if self4.incarnation.timers.ack != seq.FAR then ok (seq.FAR, true)
-          else ok (self4.incarnation.timers.ack, idle)) =
-          ok (seq.FAR, TcpEffect.sentAckTimerChanged self4 idle) := by
-        unfold TcpEffect.sentAckTimerChanged
-        by_cases ha : self4.incarnation.timers.ack = seq.FAR <;> simp [ha, bne_iff_ne]
-      cases hack_run with
-      | no_ack hno =>
-        have hkb : ((b.plan.flags &&& arrive.ACK) != 0#u8) = false := by rw [hno]; decide
-        simp only [hkb, Bool.false_eq_true, ↓reduceIte]
-        rfl
-      | ack_syn hack hsyn hoff =>
-        have hkb : ((b.plan.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr hack
-        have hsb : ((syn_fin &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr hsyn
-        simp only [hkb, ↓reduceIte, hi4, bind_ok, uncurry_apply_pair, hsb]
-        rw [hoff, bind_ok]
-      | ack hack hnosyn hoff =>
-        have hkb : ((b.plan.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr hack
-        have hsb : ((syn_fin &&& arrive.SYN) != 0#u8) = false := by
-          rw [show (syn_fin &&& arrive.SYN) = 0#u8 from hnosyn]; decide
-        simp only [hkb, ↓reduceIte, hi4, bind_ok, uncurry_apply_pair, hsb, Bool.false_eq_true]
-        rw [hoff, bind_ok]
-    have hs5_f := sent_ack_step lwB c self4 self5 b len syn_fin next1 max1 idle tc0 ready rfl hcms4
+    have hs5_f := sent_ack_step lwB c self4 self5 b end1 idle tc0 ready.built_ok hcms4
       (hs4_rcv.trans hs3_rcv) (hs4_ag.trans hs3_ag) (hs4_ao.trans hs3_ao) (hs4_las.trans hs3_las)
-      (hs4_tm.trans hs3_tm) hwf_rb hrx_sh hedge_room hedge_1g hedge_sh hnxt_le hedge_lt hs5
+      (hs4_tm.trans hs3_tm) hwf_rb hrx_sh hedge_room hedge_1g hedge_sh hnxt_le hedge_lt hack_run
     obtain ⟨hcms5, hs5_st, hs5_reop, hs5_fin, hs5_iss, hs5_una, hs5_nxt, hs5_max, hs5_win,
       hs5_ag, hs5_cg, hs5_cc, hs5_ecn, hs5_rtt, hs5_tm_r, hs5_tm_p, hs5_tm_tw, hs5_tm_i, hs5_tm_w,
       hs5_ret, hs5_idl, hs5_pa, hs5_kao, hs5_pu, hs5_kaf, hs5_os, hs5_kaa, hs5_uta, hs5_sc,

@@ -109,10 +109,13 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     (act : RxAction) (ceHon throttled : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
+    (ordinary : act = .replyAck → passiveSynRetry inc.agreed inc.proto
+      (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act ceHon rs.queued none throttled) = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log)
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -123,6 +126,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hrow : NonProcRow { row with now := eff } c')
     (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
     (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+    (silent : act = .dropSilent → c'.ack_owed = true → row.ack_owed = true)
     (hnc : crossingSynAck inc.proto
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         act ceHon rs.queued none throttled) = false)
@@ -204,7 +208,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm invAt)) } :
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
-    eff ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm)
+    eff ak ow ch ece cm invAt hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm (hact.symm) ordinary
     hnc
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
@@ -226,6 +230,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     hrow.challenge_le
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
+    (fun _ => hact.elim (fun drop => Or.inr ⟨Or.inl drop, silent drop⟩) Or.inl)
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) ?hts ?hece hextra hrow.limited
     (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       hm.invalid_ack_sync hft heff_far rfl hinv_at)

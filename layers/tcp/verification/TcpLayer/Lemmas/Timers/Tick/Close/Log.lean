@@ -69,6 +69,26 @@ theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) 
     have ih := toHostLog_closeEvs nm p rest
     cases e <;> simp only [List.map_cons, closeEv, toHostLog, ih] <;> rfl
 
+theorem no_handoff_of_close_projection {E : List (Entry Msg)} {t : Nat} {cause : CloseCause}
+    (projection : proj E = [.closed t cause]) (ordinary : cause ≠ .handOff) :
+    ∀ u, Entry.wire (.closed u .handOff) ∉ E := by
+  intro u member
+  have projected : Event.closed u .handOff ∈ proj E :=
+    List.mem_filterMap.mpr ⟨_, member, rfl⟩
+  rw [projection, List.mem_singleton] at projected
+  exact ordinary (Event.closed.inj projected).2.symm
+
+theorem closeEvs_no_handoff {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {E : List (Entry Msg)} (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E) :
+    ∀ n tag u, HostEv.conn n tag ∈ toHostLog (E.map (closeEv nm p)) →
+      tag.ev ≠ .entry (.wire (.closed u .handOff)) := by
+  intro n tag u member closes
+  rw [toHostLog_closeEvs] at member
+  obtain ⟨x, present, same⟩ := List.mem_map.mp member
+  obtain rfl := (HostEv.conn.inj same).2
+  obtain ⟨e, included, rfl⟩ := List.mem_map.mp present
+  exact ordinary u ((Ev.entry.inj closes) ▸ included)
+
 theorem closeEvs_no_wire_close {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
     {es : List (Entry Msg)}
     (safe : ∀ e ∈ es, ∀ t, e ≠ .wire (.closeRequested t)) :
@@ -271,3 +291,42 @@ theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms onTime_of_closeEvs
 
 end TcpLayerTopTimersTickCloseLog
+
+namespace TcpLayerTopTimersTickCloseRel
+
+open TcpLayerTopTimersTickCloseLog (CloseEntry)
+
+/-- The entries a closing tick logs at `t`: the R1 negative advice (`adv`), the R1
+report (`fresh`), the expiry (`expired`), the deletion and the close report `r`. -/
+def closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report) :
+    List (Entry Msg) :=
+  (if adv then [.negativeAdvice t] else []) ++
+  (if fresh then [.report t .excessiveRetransmission] else []) ++
+  (if expired then [.timerExpired t] else []) ++
+  [.wire (.closed t cause), .report t r]
+
+theorem closeEntries_eq (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report) :
+    closeEntries t adv fresh expired cause r =
+      (if adv then [.negativeAdvice t] else []) ++
+      (if fresh then [.report t .excessiveRetransmission] else []) ++
+      (if expired then [.timerExpired t] else []) ++
+      [.wire (.closed t cause), .report t r] := rfl
+
+theorem closeEntries_close (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
+    (r : Report) : ∀ e ∈ closeEntries t adv fresh expired cause r, CloseEntry t e := by
+  intro e he
+  rw [closeEntries_eq] at he
+  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with ((h | h) | h) | (rfl | rfl)
+  · cases adv <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+  · cases fresh <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
+  · cases expired <;> simp at h; subst h; exact Or.inl rfl
+  · exact Or.inr (Or.inl ⟨_, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
+
+theorem proj_closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
+    (r : Report) : proj (closeEntries t adv fresh expired cause r) = [.closed t cause] := by
+  rw [closeEntries_eq]
+  cases adv <;> cases fresh <;> cases expired <;> rfl
+
+end TcpLayerTopTimersTickCloseRel

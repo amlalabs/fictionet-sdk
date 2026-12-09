@@ -140,16 +140,16 @@ def matches_peer
           then ok Match.Connection
           else ok Match.No
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]: loop 0:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for_with]: loop 0:
     Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
-def Tcp.find_for_loop
+def Tcp.find_for_with_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
-  (destination_port : Std.U16) (count : Std.Usize) (listener : Std.Usize)
-  («at» : Std.Usize) :
+  : Type _} {Clause0_Owed : Type _} (LISTENER_ONLY : Bool) (memoryMemoryInst :
+  memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (t : Clause0_Rows) (network : fictionet_proto_tcp.segment.Network)
+  (source_port : Std.U16) (destination_port : Std.U16) (count : Std.Usize)
+  (listener : Std.Usize) («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   if «at» < count
@@ -160,27 +160,53 @@ def Tcp.find_for_loop
     match o with
     | none =>
       let at1 ← «at» + 1#usize
-      Tcp.find_for_loop memoryMemoryInst t network source_port destination_port
-        count listener at1
+      Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
+        source_port destination_port count listener at1
     | some row =>
       let m ← matches_peer row network source_port destination_port
       match m with
-      | Match.Connection => ok (some «at»)
+      | Match.Connection =>
+        if LISTENER_ONLY
+        then
+          let at1 ← «at» + 1#usize
+          Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
+            source_port destination_port count listener at1
+        else ok (some «at»)
       | Match.Listener =>
-        let listener1 ← if listener = count
-                          then ok «at»
-                          else ok listener
-        let at1 ← «at» + 1#usize
-        Tcp.find_for_loop memoryMemoryInst t network source_port
-          destination_port count listener1 at1
+        if LISTENER_ONLY
+        then ok (some «at»)
+        else
+          let listener1 ← if listener = count
+                            then ok «at»
+                            else ok listener
+          let at1 ← «at» + 1#usize
+          Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
+            source_port destination_port count listener1 at1
       | Match.No =>
         let at1 ← «at» + 1#usize
-        Tcp.find_for_loop memoryMemoryInst t network source_port
-          destination_port count listener at1
+        Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst t network
+          source_port destination_port count listener at1
   else if listener < count
        then ok (some listener)
        else ok none
 partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for_with]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.find_for_with
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (LISTENER_ONLY : Bool) (memoryMemoryInst :
+  memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) :
+  Result (Option Std.Usize)
+  := do
+  let count ←
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
+  Tcp.find_for_with_loop LISTENER_ONLY memoryMemoryInst self.rows network
+    source_port destination_port count count 0#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_for]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -193,10 +219,7 @@ def Tcp.find_for
   (destination_port : Std.U16) :
   Result (Option Std.Usize)
   := do
-  let count ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      self.rows
-  Tcp.find_for_loop memoryMemoryInst self.rows network source_port
-    destination_port count count 0#usize
+  Tcp.find_for_with false memoryMemoryInst self network source_port
+    destination_port
 
 end fictionet_layer_tcp

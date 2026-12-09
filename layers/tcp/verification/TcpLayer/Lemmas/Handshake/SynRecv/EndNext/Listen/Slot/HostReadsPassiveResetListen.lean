@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Close.Reports
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
@@ -118,14 +119,15 @@ theorem hostReads_passive_reset_listen {B E : Type}
     (oldRecord : cs nm = init ++ [inc])
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (state : row.state = .SynReceived) (passive : row.opened = .Passive)
-    (notReopened : row.reopen.from_tw = false)
     (action : x.d.action = .toListen)
     (fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧ m.localAddress = inc.pair.localSocket.address)
     (dispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (time : ∀ ev ∈ toHostLog l, ∀ t, ev.time = some t → t ≤ x.t)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
+    {offer : Nat → List (Option Bool)}
     (endOk : (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok
-      (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+      (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer (hostHandedOff (toHostLog l) cs nm inc))
     (nextOk : (listenNext inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
     (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
       (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m])) :
@@ -140,7 +142,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
   have before := reads.1 nm matched.in_names
   rw [oldRecord] at before
   have index : (subLog nm (toHostLog l)).length = total init + inc.own.length := by
-    have count := congrArg List.length before.2.2.2.2.2.1
+    have count := congrArg List.length before.ownEvents
     simpa [total] using count
   have records (n : Nat) : recordAt final (toHostLog l) n = recordAt cs (toHostLog l) n :=
     TcpLayerTopTimersTickReturnReads.recordAt_endIncWith_before
@@ -175,10 +177,9 @@ theorem hostReads_passive_reset_listen {B E : Type}
   have starts : nextStart after.toConn (init.getLast?.map Inc.toConn) =
       nextStart (endInc inc x m).toConn (init.getLast?.map Inc.toConn) := by
     unfold nextStart
-    rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto,
-      show after.toConn.start = (endInc inc x m).toConn.start from rfl]
+    rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto]
   have follows : Follows (init.getLast?.map Inc.toConn) after.toConn next.toConn := by
-    have old := follows_listenNext (init.getLast?.map Inc.toConn) matched state passive notReopened x m action
+    have old := follows_listenNext (inc := inc) (init.getLast?.map Inc.toConn) x m action
     refine ⟨by rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto]; exact old.1,
       by rw [starts]; exact old.2.1, ?_⟩
     change next.carried = listenCarried inc.agreed after.log
@@ -201,12 +202,12 @@ theorem hostReads_passive_reset_listen {B E : Type}
       simp [after, endIncWith, extendMany, extendLast, List.append_assoc]
     rw [extendMany_own_length, List.length_singleton, afterEq] at new
     simpa only [Nat.add_assoc] using new
-  obtain ⟨_, listens, _, _, waits, _, _⟩ := matched.syn_recv_listen_carried state passive notReopened
+  obtain ⟨_, listens, _, _, waits, _, _⟩ := matched.syn_recv_listen_carried state passive
   have nextListen : TcpProtoSpec.HostForm.listens next.carried = true := by
     rw [show next.carried = _ from listenNext_carried matched state x m]
     exact listens
   have nextProto : proj (entries next.carried) = [] := by
-    have same := listenNext_proto matched state passive notReopened x m
+    have same := listenNext_proto matched state passive x m
     change proj (entries (next.carried ++ [])) = [] at same
     simpa only [List.append_nil] using same
   have built := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate_entries_of_mid_tcbs
@@ -227,7 +228,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
     (by intro e he; simp only [List.singleton_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he;
         rcases he with rfl | rfl <;> rfl)
     (passive_reset_prefix_tcbs init inc (awaitsAt nm (toHostLog l)) x m action)
-    rfl rfl (listenNext_not_ended matched state passive notReopened x m) follows
+    rfl rfl (listenNext_not_ended matched state passive x m) follows
     (fun _ => rfl)
     (by
       intro j tag atTag
@@ -258,6 +259,35 @@ theorem hostReads_passive_reset_listen {B E : Type}
       rw [tailCurrent] at hm
       simp [nextProto, nextListen, waits, show ended ([] : List Event) = false from rfl,
         show phase next.agreed [] = .start from rfl] at hm)
+    complete
+    (by
+      intro t member
+      simp only [List.singleton_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at member
+      rcases member with impossible | impossible
+      · cases impossible
+      · dsimp only [report] at impossible
+        cases impossible)
+    (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
+      have nonprocess : x.d.action ≠ .process := by rw [action]; nofun
+      change (sndState inc.agreed after.proto).iss = _
+      rw [sameProto, oldProto, TcpLayerTopDataArriveRfcCore.sndState_snoc_nonProcess _ _ _ nonprocess]))
+    (by
+      intro i r more suffix read
+      have appended : entries after.log = entries inc.log ++ [.received x m, report] := by
+        rw [endedLog, TcpLayerTopDataRfc.entries_snoc_entry]
+        change entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [report] = _
+        rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry, List.append_assoc]
+        rfl
+      rw [appended, List.getElem?_append_right suffix] at read
+      have member := List.mem_of_getElem? read
+      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at member
+      rcases member with received | impossible
+      · obtain ⟨sameRx, sameMore⟩ := Entry.received.inj received
+        subst r; subst more
+        have notSilent : x.d.action ≠ .dropSilent := by rw [action]; nofun
+        simp only [isTwSynDrop, notSilent, decide_false, Bool.and_false]
+      · dsimp only [report] at impossible
+        cases impossible)
     endOk nextOk reopens
   rw [toHostLog_append]
   exact built

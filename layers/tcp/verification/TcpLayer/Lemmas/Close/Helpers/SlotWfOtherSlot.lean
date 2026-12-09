@@ -68,31 +68,39 @@ section other_slots
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A row observes its own host events and its record name. Host events for
+other slots can move without changing this observation. -/
+theorem rmi_of_subLog {l l' : List (CallsEv Msg)} {n : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (named : n ∈ names (toHostLog l'))
+    (same : subLog n (toHostLog l') = subLog n (toHostLog l))
+    (before : RowMatchesInc (bufLaw laws) (runsLaw laws) l n row inc) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' n row inc :=
+  { before with
+    in_names := named
+    listen_sync := fun state => by
+      rw [awaitsAt_eq_of_subLog same, same]
+      exact before.listen_sync state
+    syn_recv_listen_carried := by
+      rw [awaitsAt_eq_of_subLog same]
+      exact before.syn_recv_listen_carried }
+
 theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc :=
-  { h with
-    in_names := by
-      rw [hhost, TcpLayerTopRecoverable.names_append]
-      exact List.mem_append_left _ h.in_names
-    listen_sync := fun hst => by
-      obtain ⟨h1, h2, h3⟩ := h.listen_sync hst
-      refine ⟨h1, h2, ?_⟩
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne,
-        subLog_append_ne n nm (toHostLog l) xs hne]
-      exact h3
-    syn_recv_listen_carried := by
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne]; exact h.syn_recv_listen_carried }
+  rmi_of_subLog (by
+    rw [hhost, TcpLayerTopRecoverable.names_append]
+    exact List.mem_append_left _ h.in_names)
+    (by rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne]) h
 
 theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc :=
-  { h with
-    in_names := by
+  rmi_of_subLog (by
       have h0 := h.in_names
       rw [hhost, TcpLayerTopRecoverable.names_append] at h0
       rcases List.mem_append.mp h0 with h1 | h1
@@ -108,15 +116,8 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
             rcases hm with rfl | hr
             · rfl
             · exact ih hr
-        exact hne (hmem xs h1)
-    listen_sync := fun hst => by
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.listen_sync hst
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h4
-      rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne] at h6
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    syn_recv_listen_carried := by
-      have h0 := h.syn_recv_listen_carried
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h0; exact h0 }
+        exact hne (hmem xs h1))
+    (by rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne]) h
 
 theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {i j : Usize} {r : conn.Conn Bf Rn}
@@ -216,18 +217,12 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
         | succ m =>
           have hm_lt : m < (cs nm).length := by have := (List.getElem?_eq_some_iff.mp hbi).1; omega
           obtain ⟨p, hpm⟩ : ∃ p, (cs nm)[m]? = some p := ⟨(cs nm)[m]'hm_lt, List.getElem?_eq_getElem hm_lt⟩
-          obtain ⟨bf, ⟨_, _, hcm⟩, hz, hs⟩ := hwalk none (cs nm) m p b hlink hpm hbi
+          obtain ⟨_, ⟨_, _, hcm⟩, _, _⟩ := hwalk none (cs nm) m p b hlink hpm hbi
           cases hst : b.start with
           | fresh => simp only [hst] at hcm; rw [hcm] at hcar; cases hcar
           | listen =>
             simp only [hst] at hcm; rw [hcm] at hcar
-            have hsub : ev ∈ p.log := by
-              unfold listenCarried at hcar
-              rw [List.mem_append] at hcar
-              rcases hcar with h1 | h2
-              · unfold startPrefix at h1; exact List.mem_of_mem_take h1
-              · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
-            exact ih m (by omega) p hpm ev hsub ta hta
+            exact ih m (by omega) p hpm ev (Uniq.mem_of_mem_listenCarried hcar) ta hta
           | reopened =>
             simp only [hst] at hcm
             obtain ⟨x, y, m0, hplast, _, hby⟩ := hcm
@@ -258,27 +253,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
               have hta_eq : ta = y.t := by simpa [Ev.time, Entry.time] using hta.symm
               rw [hta_eq, hy_eq, hyt, ← hx_eq]
               exact ih m (by omega) p hpm (.entry (.received x m0)) (List.mem_of_getLast? hplast) x.t rfl
-          | resumed _ =>
-            simp only [hst] at hcm
-            obtain ⟨bf0, hbf_eq, hcar_eq, -⟩ := hcm
-            rw [hcar_eq, resumeCarried, List.mem_append] at hcar
-            rcases hcar with prior | setting
-            swap
-            · have member : ev ∈ p.log := List.mem_append_right _ (List.mem_filter.mp setting).1
-              exact ih m (by omega) p hpm ev member ta hta
-            cases m with
-            | zero => rw [hz rfl] at hbf_eq; cases hbf_eq
-            | succ k =>
-              obtain ⟨z, hz_at, hzb⟩ := hs k rfl
-              rw [hzb] at hbf_eq; cases hbf_eq
-              have hdl_sub : ev ∈ z.log := by
-                cases hl : z.log with
-                | nil => rw [hl] at prior; cases prior
-                | cons a0 xs0 =>
-                  rw [hl] at prior
-                  have hne : (a0 :: xs0) ≠ [] := List.cons_ne_nil a0 xs0
-                  rw [← List.dropLast_append_getLast hne]; exact List.mem_append_left _ prior
-              exact ih k (by omega) z hz_at ev hdl_sub ta hta
+          | resumed _ => simp only [hst] at hcm
       · exact hall_own b hb_mem ev hown ta hta
   obtain ⟨idx, hci⟩ := List.mem_iff_getElem?.mp hc
   intro x hx

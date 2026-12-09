@@ -54,7 +54,7 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
   induction incs generalizing previous with
   | nil => intro _ _ _ _ _ member; cases member
   | cons first rest ih =>
-    intro linked previousClean own carried c member
+    intro linked _ own carried c member
     have firstClean : Ev.entry (.wire (.closeRequested t)) ∉ first.log := by
       intro bad
       rcases List.mem_append.mp bad with inherited | local_
@@ -71,8 +71,7 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
           | .listen => next.carried = listenCarried first.agreed first.log
           | .reopened => ∃ x y m, first.log.getLast? = some (.entry (.received x m)) ∧
               y.d.action = .process ∧ next.carried = reopenCarried first.log y m
-          | .resumed r => ∃ b, previous = some b ∧ next.carried = resumeCarried b.log first.own ∧
-              next.agreed = b.agreed ∧ r = b.start.isReopened) at follows
+          | .resumed _ => False) at follows
         apply ih (some first.toConn) linked.2
           (fun p equal => by cases equal; exact firstClean)
           (fun c member => own c (List.mem_cons_of_mem _ member)) _ c later
@@ -94,20 +93,17 @@ private theorem linked_no_wire_close {M : Type} {t : Nat} :
           · exact firstClean (List.mem_of_mem_filter hsettings)
           · rw [List.mem_singleton] at hsyn
             cases hsyn
-        | resumed r =>
+        | resumed _ =>
           rw [start] at follows
-          obtain ⟨p, equal, shape, _, _⟩ := follows
-          rw [shape, resumeCarried] at bad
-          rcases List.mem_append.mp bad with hold | hsettings
-          · exact previousClean p equal (List.mem_of_mem_dropLast hold)
-          · exact own first List.mem_cons_self (List.mem_of_mem_filter hsettings)
+          exact follows.elim
 
 /-- A CLOSE in the wire-entry form must come from an actual event of the
 record. Reopen only synthesizes a received segment. -/
 theorem wire_close_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {incs : List (Inc M)} {inc : Inc M} {t : Nat}
-    (reads : RecReads cfgOf secret tolerance cfg log incs) (present : inc ∈ incs)
+    {staleOffer : Inc M → Nat → List (Option Bool)} {handedOff : Inc M → Bool}
+    (reads : RecReads cfgOf secret tolerance cfg log incs staleOffer handedOff) (present : inc ∈ incs)
     (wireClose : Entry.wire (.closeRequested t) ∈ entries inc.log) :
     ∃ event ∈ log, event.ev = .entry (.wire (.closeRequested t)) := by
   by_contra absent
@@ -155,7 +151,7 @@ theorem linked_no_rtt_cleared {M : Type} {t : Nat} :
   induction incs generalizing previous with
   | nil => intro _ _ _ _ _ member; cases member
   | cons first rest ih =>
-    intro linked previousClean own carried c member
+    intro linked _ own carried c member
     have firstClean : Ev.entry (.rttCleared t) ∉ first.log := by
       intro bad
       rcases List.mem_append.mp bad with inherited | local_
@@ -172,8 +168,7 @@ theorem linked_no_rtt_cleared {M : Type} {t : Nat} :
           | .listen => next.carried = listenCarried first.agreed first.log
           | .reopened => ∃ x y m, first.log.getLast? = some (.entry (.received x m)) ∧
               y.d.action = .process ∧ next.carried = reopenCarried first.log y m
-          | .resumed r => ∃ b, previous = some b ∧ next.carried = resumeCarried b.log first.own ∧
-              next.agreed = b.agreed ∧ r = b.start.isReopened) at follows
+          | .resumed _ => False) at follows
         apply ih (some first.toConn) linked.2
           (fun p equal => by cases equal; exact firstClean)
           (fun c member => own c (List.mem_cons_of_mem _ member)) _ c later
@@ -195,13 +190,9 @@ theorem linked_no_rtt_cleared {M : Type} {t : Nat} :
           · exact firstClean (List.mem_of_mem_filter hsettings)
           · rw [List.mem_singleton] at hsyn
             cases hsyn
-        | resumed r =>
+        | resumed _ =>
           rw [start] at follows
-          obtain ⟨p, equal, shape, _, _⟩ := follows
-          rw [shape, resumeCarried] at bad
-          rcases List.mem_append.mp bad with hold | hsettings
-          · exact previousClean p equal (List.mem_of_mem_dropLast hold)
-          · exact own first List.mem_cons_self (List.mem_of_mem_filter hsettings)
+          exact follows.elim
 
 /-! ## `names`, `subLog`, `awaitsAt` basic list lemmas -/
 
@@ -247,15 +238,6 @@ theorem mem_names_of_subLog_ne_nil {M : Type} {nm : Nat} {l : List (HostEv M)}
     (h : subLog nm l ≠ []) : nm ∈ names l := by
   by_contra hnm
   exact h (subLog_eq_nil_of_not_mem_names hnm)
-
-theorem mem_names_of_conn_mem {M : Type} {nm : Nat} {x : Tagged M} {l : List (HostEv M)}
-    (h : HostEv.conn nm x ∈ l) : nm ∈ names l := by
-  induction l with
-  | nil => cases h
-  | cons e rest ih =>
-    rcases List.mem_cons.mp h with rfl | hr
-    · simp [names]
-    · cases e <;> simp [names, ih hr]
 
 theorem mem_names_of_getElem?_conn {M : Type} {nm : Nat} {x : Tagged M}
     {l : List (HostEv M)} {i : Nat} (h : l[i]? = some (.conn nm x)) : nm ∈ names l :=

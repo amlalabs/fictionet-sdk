@@ -137,7 +137,7 @@ theorem sackBlocks_of_ctx
         have hbe : TcpSegmentRfc.blk blk' =
             { left := UInt32.ofNat r.start.val, right := UInt32.ofNat r.«end».val } := by
           unfold TcpSegmentRfc.blk
-          rw [hl, hr, TcpLayerTopEmitSendSackBoard.ofNat_mod, TcpLayerTopEmitSendSackBoard.ofNat_mod]
+          rw [hl, hr, TcpLayerArrive.ofNat_mod, TcpLayerArrive.ofNat_mod]
         rw [hbe]
         exact R.blockOk_of_run (TcpLayerTopEmitSendSackBoard.mem_board hj hrj) hlen
       · cases hk
@@ -156,7 +156,7 @@ theorem sackBlocks_of_ctx
           some r := hr
       unfold TcpSegmentRfc.blk
       rw [hl0, hr0]
-      simp only [hlt', ↓reduceIte, hr', Option.getD_some, TcpLayerTopEmitSendSackBoard.ofNat_mod]
+      simp only [hlt', ↓reduceIte, hr', Option.getD_some, TcpLayerArrive.ofNat_mod]
     generalize (s.sack.val.take s.sack_len.val).map TcpSegmentRfc.blk = L at hall hL0 ⊢
     cases L with
     | nil => cases hL0

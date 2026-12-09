@@ -379,7 +379,7 @@ theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a 
       · intro _; exact ⟨rfl, rfl, rfl⟩
       · cases owedReplies a p with
         | nil => intro _; exact ⟨hab, rfl, rfl, rfl⟩
-        | cons _ _ => exact Or.inr (Or.inr ⟨rfl, hab, rfl, rfl, rfl⟩)
+        | cons _ _ => exact Or.inr (Or.inr (Or.inl ⟨rfl, hab, rfl, rfl, rfl⟩))
       · intro h; cases h
       · intro h; cases h
       · intro h; cases h

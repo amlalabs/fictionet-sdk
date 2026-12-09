@@ -175,8 +175,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
           all_goals dsimp only
           case SynReceived =>
             cases self2.reopen.from_tw
-            · exact hs2_p.2.2.1
-            · exact Or.inr rfl
+            all_goals exact Or.inr rfl
           all_goals exact hs2_p.2.2.1
         · constructor
           · intro hct; apply hs2_p.2.2.2.1

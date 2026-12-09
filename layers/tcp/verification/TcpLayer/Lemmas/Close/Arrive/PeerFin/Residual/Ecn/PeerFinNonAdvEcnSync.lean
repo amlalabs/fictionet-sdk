@@ -84,7 +84,6 @@ open TcpLayerTopDataGeneralGoAdvReact
   (AdvReactionOk CrossingAckCompatible burstEs advRest go_slice_trace_open_compatible)
 open TcpLayerTopDataGeneralGoReactInputs (no_further_reactions)
 open TcpLayerTopCloseArriveCommon TcpLayerTopCloseArriveUntaken
-open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopRowReads (RowReads)
@@ -121,7 +120,7 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
     (hnext2 : c2.recv.next.val < seq.LIMIT.val)
-    (hfromtw2 : c2.reopen.from_tw = false) :
+    (_hfromtw2 : c2.reopen.from_tw = false) :
     c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce := by
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
@@ -198,12 +197,8 @@ theorem peerFin_tail_ecn {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : Rece
       unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe
       simp only [hb, Bool.false_eq_true, ↓reduceIte, htail4]
   -- The text, URG and `<FIN>` steps keep the ECN state.
-  have h5re : c5.reopen = c2.reopen := by
-    obtain ⟨hc5shape, -⟩ :=
-      pre_text_shape_any hnext2 hc3 hc4a hc4b hc5a (fun h => hc5b (fun hc => h hA hc))
-    rw [hc5shape]
   have h6 : c6.ecn = c5.ecn :=
-    TcpLayerSackEcn.arrive_text_ecn_eq _ _ _ _ c5 c6 sg bytes (by rw [h5re]; exact hfromtw2) hc6
+    TcpLayerSackEcn.arrive_text_ecn_eq _ _ _ _ c5 c6 sg bytes hc6
   obtain ⟨-, hcl, hncl⟩ := htail hA
   have h6' : c'.ecn = c6.ecn := by
     by_cases h6c : c6.state = .Closed

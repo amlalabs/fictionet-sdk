@@ -76,6 +76,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
+    (notHandOff : cause ≠ .handOff)
     (hslot1 : ∀ cs, SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -86,11 +87,15 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log) inc.start.isReopened →
+        inc.agreed (entries inc.log) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) →
       (∀ x ∈ entries inc.log, x.time ≤ now.val) →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
-        inc.start.isReopened ∧
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
         inc.start.isReopened ∧
@@ -120,7 +125,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne, _⟩ :=
     tick_close_rel_of_cs hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
-      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp habandoned hr1 hcause notHard hslot1 (hrfc cs)
+      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp habandoned hr1 hcause notHard notHandOff hslot1 (hrfc cs)
   exact ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne⟩
 
 #print axioms tick_close_rel

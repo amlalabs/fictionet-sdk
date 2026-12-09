@@ -51,7 +51,8 @@ connection log is for the pair `p`: each entry `e` becomes the record's event
 
 open Aeneas.Std Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopRecoverable (total current_last mem_subLog)
+open TcpLayerTopRecoverable (total current_last mem_subLog subLog_take_length_le key
+  HandoffIssChange incOk_extendOwn_no_receive)
 open TcpLayerTopTimersTickShared (sndState_snoc_nonTxRx proj_entries_dropLast_of_getLast_received
   ev_time_le_of_recReads proto_time_le_of_ev_time_le entry_event?_time)
 
@@ -175,7 +176,8 @@ theorem mem_proj_entries_map {E : List (Entry Message)} {ev : Event}
 /-- The quiet entries of a log that meets the endpoint rules send and
 receive no segment: `ShapeOk` keeps `.wire` free of them. -/
 theorem nonTxRx_of_quiet {c : Inc Message} {E : List (Entry Message)}
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg offer handed)
     (hEq : ∀ e ∈ E, QuietEntry e) :
     ∀ e ∈ E, ∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r) := by
   have hshape : ShapeOk (entries (extendMany c (E.map Ev.entry)).log) := by
@@ -198,6 +200,70 @@ theorem nonTxRx_of_quiet {c : Inc Message} {E : List (Entry Message)}
   | user _ _ => exact (hq : False).elim
   | _ => simp [Entry.event?] at hev
 
+theorem sndState_append_nonTxRx (a : Agreed) (p : List Event) :
+    ∀ (q : List Event), (∀ ev ∈ q, (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) →
+      sndState a (p ++ q) = sndState a p := by
+  intro q
+  induction q using List.reverseRecOn with
+  | nil => intro _; simp
+  | append_singleton l e ih =>
+    intro h
+    rw [← List.append_assoc, sndState_snoc_nonTxRx _ _ e (h e (by simp)),
+      ih (fun ev hev => h ev (by simp [hev]))]
+
+theorem proto_extendMany (c : Inc Message) (es : List (Ev Message)) :
+    (extendMany c es).proto = c.proto ++ proj (entries es) := by
+  simp only [Conn.proto_eq]
+  rw [show (extendMany c es).toConn.log = c.log ++ es from extendMany_log c es,
+    TcpLayerTopRecoverable.entries_append]
+  exact List.filterMap_append
+
+theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
+    (extendMany c es).own = c.own ++ es := rfl
+
+/-- An entry batch without a receive or donor close retains its host trace readings. -/
+theorem incOk_extendMany_tickTags_no_receive
+    {L : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
+    {pre : List (Inc Message)} {c : Inc Message} {E : List (Entry Message)}
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm L) (cs nm)
+      (hostStaleOffer L cs nm) (hostHandedOff L cs nm))
+    (records : cs nm = pre ++ [c])
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
+    (noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry))
+    (ok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
+    let after := extendMany c (E.map Ev.entry)
+    let cs' := csAppend cs nm pre c (E.map Ev.entry)
+    let log := L ++ (E.map (tickTag c.pair)).map (HostEv.conn nm)
+    after.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs' nm after)
+      (hostHandedOff log cs' nm after) := by
+  intro after cs' log
+  have count : (subLog nm L).length = total pre + c.own.length := by
+    have length := congrArg List.length reads.ownEvents
+    rw [records] at length
+    simpa [total] using length
+  have updated : cs' nm = pre ++ [after] := by simp [cs', csAppend, after]
+  have currentFrame (i n : Nat) :
+      (current (cs' n) (subLog n (L.take i)).length).map key =
+      (current (cs n) (subLog n (L.take i)).length).map key := by
+    by_cases named : n = nm
+    · subst n
+      rw [updated, records]
+      apply current_key_extendMany
+      rw [← count]
+      exact subLog_take_length_le nm L i
+    · rw [show cs' n = cs n by simp [cs', csAppend, named]]
+  refine incOk_extendOwn_no_receive records updated reads rfl rfl rfl rfl
+    rfl noReceive complete ?_ currentFrame ok
+  intro j donor x time _ outside found closes _
+  change (L ++ (E.map (tickTag c.pair)).map (HostEv.conn nm))[j]? = _ at found
+  rw [List.getElem?_append_right outside] at found
+  obtain ⟨tag, present, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
+  obtain rfl := (HostEv.conn.inj same).2
+  obtain ⟨e, member, rfl⟩ := List.mem_map.mp present
+  exact (ordinary time ((Ev.entry.inj closes) ▸ member)).elim
+
 /-- **The entries of a timer tick.** Record `nm`'s connection logs are
 `pre ++ [c]`, `c` for the pair `p`. Appending the record's events for the
 quiet entries `E`, all at a time `t` no earlier than any event of `L`,
@@ -213,13 +279,38 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
     (hEq : ∀ e ∈ E, QuietEntry e)
     (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
       nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
       (csAppend cs nm pre c (E.map Ev.entry)) := by
   subst hp
   -- the protocol events of `E` send and receive no segment
   have hEnt := nonTxRx_of_quiet hok hEq
+  let after := extendMany c (E.map Ev.entry)
+  have ordinaryTag (x : Tagged Message) (mem : x ∈ E.map (tickTag c.pair)) (u : Nat) :
+      x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp mem
+    intro same
+    exact ordinary u (by rwa [← Ev.entry.inj same])
+  have noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry) := by
+    intro r m mem
+    rcases mem_entries mem with before | ⟨_, _, _, impossible⟩
+    · obtain ⟨e, member, same⟩ := List.mem_map.mp before
+      have eq := Ev.entry.inj same
+      subst e
+      exact (hEq (.received r m) member : False)
+    · cases impossible
+  have okAfter := incOk_extendMany_tickTags_no_receive
+    (hR.1 nm hnm) hcs complete ordinary noReceive hok
+  have sameIss : (sndState after.agreed after.proto).iss = (sndState c.agreed c.proto).iss := by
+    change (sndState c.agreed (extendMany c (E.map Ev.entry)).proto).iss = _
+    rw [proto_extendMany, sndState_append_nonTxRx]
+    intro ev member
+    obtain ⟨e, he, event⟩ := mem_proj_entries_map member
+    exact hEnt e he ev event
   have hevs := hostReads_append_entries hR hnm hcs (E.map (tickTag c.pair)) ht
     (fun x hx => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
@@ -251,7 +342,9 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
           subst hya
           exact hEnt e' he' ev hav
         · simp [Entry.event?] at hav)
-    (by rw [tickTag_ev]; exact hok)
+    complete ordinaryTag
+    (by rw [tickTag_ev]; exact HandoffIssChange.of_eq sameIss)
+    (by rw [tickTag_ev]; exact okAfter)
     (by rw [tickTag_ev]; exact hre)
   rw [tickTag_ev] at hevs
   exact hevs
@@ -260,27 +353,6 @@ end Step
 
 /-! ## The reopen rules of the extended logs -/
 
-theorem sndState_append_nonTxRx (a : Agreed) (p : List Event) :
-    ∀ (q : List Event), (∀ ev ∈ q, (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) →
-      sndState a (p ++ q) = sndState a p := by
-  intro q
-  induction q using List.reverseRecOn with
-  | nil => intro _; simp
-  | append_singleton l e ih =>
-    intro h
-    rw [← List.append_assoc, sndState_snoc_nonTxRx _ _ e (h e (by simp)),
-      ih (fun ev hev => h ev (by simp [hev]))]
-
-theorem proto_extendMany (c : Inc Message) (es : List (Ev Message)) :
-    (extendMany c es).proto = c.proto ++ proj (entries es) := by
-  unfold Conn.proto
-  rw [show (extendMany c es).toConn.log = c.log ++ es from extendMany_log c es,
-    TcpLayerTopRecoverable.entries_append]
-  exact List.filterMap_append
-
-theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
-    (extendMany c es).own = c.own ++ es := rfl
-
 section Step
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -288,12 +360,9 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 
 /-- **The reopen rules of the extended logs.** -/
 theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es : List (Ev Message)}
-    {t : Nat}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
     (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
     (hpairs : PairsLinked (pre ++ [c]))
-    (hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t)
-    (hqt : ∀ ev ∈ proj (entries es), ev.time = t)
     (noReceive : ∀ ev ∈ proj (entries es), ∀ r, ev ≠ .received r)
     (hntl : ∀ t0, Event.closed t0 .toListenTimeout ∉ proj (entries es))
     (sameIss : (sndState c.agreed (extendMany c es).proto).iss = (sndState c.agreed c.proto).iss)
@@ -304,13 +373,12 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
       IncReopens cfgOf secret tolPpm (xs ++ [c]) →
       Linked prev ((xs ++ [c]).map Inc.toConn) →
       PairsLinked (xs ++ [c]) →
-      (∀ d ∈ xs, ∀ ev ∈ d.proto, ev.time ≤ t) →
       IncReopens cfgOf secret tolPpm (xs ++ [extendMany c es]) := by
     intro prev xs
     induction xs generalizing prev with
-    | nil => intro _ _ _ _; trivial
+    | nil => intro _ _ _; trivial
     | cons a rest ih =>
-      intro hre_x hlk_x hpl_x hpt_x
+      intro hre_x hlk_x hpl_x
       cases rest with
       | nil =>
         simp only [List.cons_append, List.nil_append, IncReopens] at hre_x ⊢
@@ -359,58 +427,16 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
               cases hcs : c.start with
               | fresh | listen | reopened => rw [hcs] at hres; cases hres
               | resumed r =>
-                have hpair_ba : b.pair = a.pair := by
-                  rcases hpl_x.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hst_b] at h1; cases h1
-                  · rw [hst_b] at h2; cases h2
-                have hpair_cb : c.pair = b.pair := by
-                  rcases hpl_x.2.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hcs] at h1; cases h1
-                  · rw [hcs] at h2; cases h2
-                have hfol_ab := hlk_x.1
-                have hfol_bc := hlk_x.2.1
-                have hbc_car := hfol_bc.2.2
-                rw [hcs] at hbc_car
-                obtain ⟨a', ha'_eq, hc_car, hc_ag, _⟩ := hbc_car
-                obtain rfl : a' = a.toConn := Option.some.inj ha'_eq.symm
-                have hab_car := hfol_ab.2.2
-                rw [hst_b] at hab_car
-                obtain ⟨x0, y0, m0, ha_last, _⟩ := hab_car
-                have hvalid_c' : ValidTraceUntimed cfgOf secret net tolPpm a.agreed
-                    (a.proto.dropLast ++ proj (entries (extendMany c es).own)) := by
-                  have h1 := hvalid' net (by rw [hpair_cb, hpair_ba]; exact hnet)
-                  rw [hc_ag] at h1
-                  have hpeq : (extendMany c es).proto =
-                      a.proto.dropLast ++ proj (entries (extendMany c es).own) := by
-                    unfold Conn.proto Conn.log
-                    rw [show (extendMany c es).toConn.carried = c.carried from rfl, hc_car,
-                      TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                      resumeCarried_proj, proj_entries_dropLast_of_getLast_received ha_last]
-                    rfl
-                  rwa [hpeq] at h1
-                obtain ⟨hva, hvb, hopen, hisn, hret⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, ⟨fun hlast => ?_, hret.2⟩⟩
-                refine ⟨by simpa [resumedOwn, extendMany, hcs, Start.isResumed] using hvalid_c', ?_⟩
-                intro last hgl ev hev
-                simp only [List.map_cons, List.map_nil, resumedOwn, extendMany, hcs, Start.isResumed,
-                  ↓reduceIte] at hev
-                rw [TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                  List.mem_append] at hev
-                rcases hev with h1 | h2
-                · exact (hret.1 hlast).2 last hgl ev (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
-                · rw [hqt ev h2]
-                  exact hpt_x b (List.mem_cons_of_mem a List.mem_cons_self) last (List.mem_of_getLast? hgl)
+                have impossible := hlk_x.2.1.2.2
+                rw [hcs] at impossible
+                exact False.elim impossible
           · exact ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
-              (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))
         | cons d rest'' =>
           simp only [List.cons_append, IncReopens] at hre_x ⊢
           simp only [List.cons_append, List.map_cons, Linked] at hlk_x
           simp only [List.cons_append, PairsLinked] at hpl_x
-          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
-            (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))⟩
-  exact haux none pre hre hlinked hpairs hpt
+          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2⟩
+  exact haux none pre hre hlinked hpairs
 
 /-- **The entries of a timer tick, reopen rules proved.** As
 `hostReads_append_tick`, with the reopen rules of the final logs read off
@@ -427,15 +453,13 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     (hEl : ∀ t0, Entry.wire (.closed t0 .toListenTimeout) ∉ E)
     (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
       nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg) :
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
       (csAppend cs nm pre c (E.map Ev.entry)) := by
   have hrec_nm := hR.1 nm hnm
-  have hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t := by
-    intro d hd
-    have hmem : d ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hd
-    exact proto_time_le_of_ev_time_le
-      (ev_time_le_of_recReads hrec_nm (fun x hx ta hta => ht _ (mem_subLog hx) ta hta) d hmem)
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
   have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
@@ -448,10 +472,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     intro ev hev
     obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
     exact hEnt e he ev hee
-  have hre := incReopens_extendMany hre_orig hlk_orig hpl_orig hpt
-    (fun ev hev => by
-      obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
-      rw [entry_event?_time hee, hEt e he])
+  have hre := incReopens_extendMany hre_orig hlk_orig hpl_orig
     (fun ev member => (noSegment ev member).2)
     (fun t0 hmem => by
       obtain ⟨e, he, hee⟩ := mem_proj_entries_map hmem
@@ -468,7 +489,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
       have : net' = net := Option.some.inj (hnet'.symm.trans hnet)
       subst this
       exact htr'.2.2.2.2.1)
-  exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq hnext hok hre
+  exact hostReads_append_tick hR hnm hcs hp E ht hEt hEq hnext complete ordinary hok hre
 
 /-- A successful first handoff records its retry origin in the actual selected
 host incarnation. The endpoint projection stays unchanged. -/
@@ -482,7 +503,8 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     (live : ended c.proto = false)
     (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
     (empty : earliestOutstanding c.agreed c.proto = none)
-    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none) :
+    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
     HostReads cfgOf secret tolPpm cfg
@@ -492,7 +514,7 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     after.proto = c.proto := by
   dsimp only
   have member : c ∈ cs nm := by rw [last]; exact List.mem_append_right _ (by simp)
-  obtain ⟨net, network, own, valid⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 c member
+  obtain ⟨net, network, own, valid⟩ := (reads.1 nm named).incOk c member
   obtain ⟨trace, pending⟩ :=
     TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
       cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
@@ -504,7 +526,8 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     change proj (entries (extendMany c [.entry entry]).log) = proj (entries c.log)
     rw [history]
     exact proj_snoc_lowerDeferred _ _ _ _
-  have validAfter : (extendMany c [.entry entry]).Ok cfgOf secret tolPpm cfg := by
+  have validAfter : (extendMany c [.entry entry]).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) := by
     refine ⟨net, network, ?_, ?_⟩
     · intro e h
       change e ∈ c.own ++ [.entry entry] at h
@@ -515,6 +538,7 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
         trivial
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
         (entries (extendMany c [.entry entry]).log) c.start.isReopened
+        (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)
       rwa [history]
   refine ⟨?_, ?_, projected⟩
   · have neverEnded : ended (extendMany c ([entry].map Ev.entry)).toConn.proto = true →
@@ -531,7 +555,12 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
         rw [List.mem_singleton] at h
         change Entry.wire (.closed old .toListenTimeout) = Entry.lowerDeferred t position syn at h
         cases h)
-      neverEnded validAfter
+      neverEnded complete
+      (by
+        intro u h
+        have same := List.mem_singleton.mp h
+        change Entry.wire (.closed u .handOff) = Entry.lowerDeferred t position syn at same
+        cases same) validAfter
   · change NoPendingEndpointObligations cfg c.agreed
       (entries (extendMany c [.entry entry]).log) c.start.isReopened
     rwa [history]
@@ -553,7 +582,8 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     (live : ended c.proto = false)
     (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened)
     (empty : earliestOutstanding c.agreed c.proto = none)
-    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none) :
+    (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
     let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
@@ -566,7 +596,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
   obtain ⟨records, pending, projected⟩ :=
-    hostReads_append_firstDeferred reads named last t position syn before logged live done empty fresh
+    hostReads_append_firstDeferred reads named last t position syn before logged live done empty fresh complete
   have host : toHostLog (l ++ [event]) =
       toHostLog l ++ [.conn nm ⟨some c.pair, none, .entry entry⟩] := by
     rw [toHostLog_append]

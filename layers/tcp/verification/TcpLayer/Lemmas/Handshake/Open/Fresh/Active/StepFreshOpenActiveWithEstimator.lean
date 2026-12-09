@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -306,6 +307,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         rcases hp with hx | rfl
         · cases hx
         · exact hno_tcb_ends nm' hne)
+      hrows0.handOffs_complete (by intro t h; cases h)
   -- `Kept`, `ClockInv`, `HostQueueInv`, `RowsInv`, `NotBeforeInv`, `DueInv`
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
   have hnd' : NonDecreasing (l ++ [ev]) :=
@@ -596,8 +598,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         exact ⟨a1, a2, a3, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)]; exact a4, a5,
           by rw [hthl, subLog_snoc_ne (Ne.symm hne)]; exact a6⟩
-      syn_recv_listen_carried := fun hsr hop hftw => by
-        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop hftw
+      syn_recv_listen_carried := fun hsr hop => by
+        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)]; exact b5, b6, b7⟩ }
   have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
@@ -609,8 +611,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         exact ⟨a1, a2, a3, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at a4; exact a4, a5,
           by rw [hthl, subLog_snoc_ne (Ne.symm hne)] at a6; exact a6⟩
-      syn_recv_listen_carried := fun hsr hop hftw => by
-        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop hftw
+      syn_recv_listen_carried := fun hsr hop => by
+        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at b5; exact b5, b6, b7⟩ }
   have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
       (at_ = j ∧ row' = rj ∧ inc = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs0 l j rj c0) := by
@@ -636,11 +638,26 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     have hrow_nil : rowPendingReports row = [] := by
       by_contra hne; have ht := (h2 at_ row hslot).mpr hne; rw [hrep0] at ht; cases ht
     exact hr'_rep.trans hrow_nil.symm
+  obtain ⟨complete, recipient, floor⟩ := hrows0.fresh_name_handoff_frame
+    (s' := s') (cs' := cs') hfresh hthl
+    (by intro t same; cases same)
+    (by
+      intro n member
+      have ne : n ≠ nm := fun eq => hfresh (eq ▸ member)
+      simp [cs', ne, cs, member])
+    (by
+      intro j rj c0 active
+      rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
+      · exact Or.inl ⟨rfl, hr'_ftw⟩
+      · exact Or.inr oldActive)
   have assembled : RowsInv mem laws config key s' cs' (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧ DueInv mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · refine
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows0.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
+          handOffs_complete := complete
+          handoff_recipient := recipient
+          handoff_isn_floor := floor
           gen_mono := fun j g' hmem => by
             rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
             rcases hmem with hold | heq

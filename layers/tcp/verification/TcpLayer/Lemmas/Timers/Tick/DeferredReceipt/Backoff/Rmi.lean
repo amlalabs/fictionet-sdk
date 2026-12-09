@@ -68,8 +68,7 @@ open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCoun
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
-  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
@@ -134,9 +133,9 @@ theorem deferred_backoff_rmi
   frame_rest
   case listen_sync => exact listen_sync_backoff hft hwf.state
   case syn_recv_listen_carried =>
-    simp only [Fld.holds, hwf.state, hwf.opened, hwf.reopen, hwf.bound, hwf.ends,
+    simp only [Fld.holds, hwf.state, hwf.opened, hwf.bound, hwf.ends,
       appendOwn_agreed, appendOwn_start, appendOwn_log]
-    intro hsr hop hnr
+    intro hsr hop
     have hph : phase inc.agreed inc.proto ≠ .start := by
       rw [hm.phase_eq]; simp [rowPhase, hsr]
     have hlc : listenCarried inc.agreed (inc.log ++ (waitingBackoffEntries row now).map Ev.entry) =
@@ -152,7 +151,7 @@ theorem deferred_backoff_rmi
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 member
       rw [hwb] at he
       rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
-    obtain ⟨s1, s2, s3, s4, s5, s6, s7⟩ := hm.syn_recv_listen_carried hsr hop hnr
+    obtain ⟨s1, s2, s3, s4, s5, s6, s7⟩ := hm.syn_recv_listen_carried hsr hop
     refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rwa [hlc]
     · rwa [hlc]

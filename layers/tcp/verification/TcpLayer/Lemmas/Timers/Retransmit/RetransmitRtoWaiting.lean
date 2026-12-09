@@ -22,7 +22,7 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
-import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
 import TcpLayer.Effect.Output.BackoffWaitingFirst
 
 open Aeneas Aeneas.Std Result
@@ -36,24 +36,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRto
-
-/-- The Limited Transmit state reset at the start of a retransmission timeout. -/
-abbrev clearLimitedTransmit {B E : Type} (row : conn.Conn B E) : conn.Conn B E :=
-  let limited := (row.incarnation.cold_mask &&& conn.COLD_LIMITED) != 0#u8
-  { row with
-    incarnation.cold_mask := if limited then row.incarnation.cold_mask &&& ~~~ conn.COLD_LIMITED else row.incarnation.cold_mask
-    incarnation.send_cold := { row.send_cold with
-      limited_sent := if limited then 0#u64 else row.send_cold.limited_sent
-      limited_credit := if limited then 0#u8 else row.send_cold.limited_credit } }
-
-theorem clearLimitedTransmit_run {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    conn.Conn.clear_limited_transmit bR bM eR eM row = ok (clearLimitedTransmit row) := by
-  rewrite [conn.Conn.clear_limited_transmit_eq]; unfold clearLimitedTransmit
-  simp only [lift, bind_ok]
-  split <;> rename_i h <;> simp [h]
 
 theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
     ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -299,20 +281,14 @@ theorem retransmit_rto_waiting {B E : Type}
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
-  have reducedEq : TcpEffect.backoffReducedUntil marked syn =
-      TcpLayerTier1.waitingFirstReducedUntil marked.send syn := by
-    cases syn <;> by_cases h : marked.send.max = marked.send.iss <;>
-      simp [TcpEffect.backoffReducedUntil, TcpLayerTier1.waitingFirstReducedUntil, h]
   have preRtoEq : TcpEffect.backoffPreRto marked syn rtt =
       { marked with
         incarnation.rtt := rtt
         incarnation.congestion.recover := marked.incarnation.send.una
         incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) } := by
-    dsimp only [TcpEffect.backoffPreRto]
-    rw [reducedEq]
+    rfl
   have armedEq : TcpEffect.backoffArmed marked now syn rtt rto = backed := by
-    dsimp only [TcpEffect.backoffArmed, backed]
-    rw [reducedEq]
+    rfl
   have rtoRead' : conn.Conn.rto_ms bR bM eR eM (TcpEffect.backoffPreRto marked syn rtt) = ok rto := by
     rw [preRtoEq]; exact rtoRead
   by_cases off : marked.incarnation.idle = .Off

@@ -1,6 +1,8 @@
 import RfcFormTcpReading
+import TcpProtoSpec.HandshakeDebt.RetryAck
 import TcpProtoSpec.ResetProgress
 import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the log's derived state before a segment is processed
@@ -320,9 +322,9 @@ theorem effectiveRcvWnd_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (
     effectiveRcvWnd a p x = effectiveRcvWnd a' p x := by
   unfold effectiveRcvWnd; simp only [sentAcks_agreed a a' h]
 
-theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
-    demandedReply a p x = demandedReply a' p x := by
-  unfold demandedReply; simp only [phase_agreed a a' h]
+theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (_h : NoProc p) (x : Rx) :
+    demandedReply a p x = demandedReply a' p x :=
+  TcpLayerTopDataAgreedIndep.demandedReply_agreed_indep a a' p x
 
 theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     owedReplies a p = owedReplies a' p := by
@@ -335,6 +337,12 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
       hpe x (by simp [rxs, List.filterMap_append, Event.rx?])
     unfold owedStep
     simp only [demandedReply_agreed a a' (noProc_append_left hpe), settleOwed_of_not_process _ hx]
+  | sent tx =>
+    have prior := noProc_append_left hpe
+    cases o with
+    | nil => rfl
+    | cons head rest =>
+      simp only [owedStep, Replies.retryAckForm_of_no_received (receiveState_none_of_noProc _ q prior)]
   | _ => rfl
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :

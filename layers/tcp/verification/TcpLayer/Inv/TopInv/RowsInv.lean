@@ -1,8 +1,8 @@
 import TcpLayer.Inv.TopInv.RowDefs.ActiveRow
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
-import TcpLayer.Inv.TopInv.RowDefs.ReopenBody
 import TcpLayer.Inv.TopInv.RowDefs.SlotWf
 import TcpLayer.Inv.TopInv.RowDefs.TsOffset
+import TcpLayer.Lemmas.Frame.ToListen
 
 /-! # Group 1 of the invariant: the rows (`RowsInv`)
 
@@ -23,6 +23,34 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+namespace TcpLayerTopTimersTickLogParts
+
+open TcpLayerTopInv
+
+/-- The terminal obligations of a record that no live row owns. The full
+endpoint trace is read from `RecReads.incOk` using the actual host context. -/
+def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize)
+    (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
+  ended inc.proto = true ∧
+  (∃ net, network inc.pair = some net ∧
+    owedReplies inc.agreed inc.proto = [] ∧
+    pendingAbort inc.agreed inc.proto = false ∧
+    (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
+      timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened ∧
+    ((entries inc.log).any Entry.closeCall = true →
+      (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
+    ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
+    RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
+    ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
+  ((tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).latest l) →
+    AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
+    FinishedAckOkCalls l nm inc.agreed inc.proto)
+
+end TcpLayerTopTimersTickLogParts
 
 namespace TcpLayerTopInv
 
@@ -107,39 +135,15 @@ structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
     RowSlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ¬ ActiveRowOwns mem laws s l nm inc →
-      ended inc.proto = true ∧
-      (∃ net, network inc.pair = some net ∧
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-          inc.agreed (entries inc.log) inc.start.isReopened ∧
-        owedReplies inc.agreed inc.proto = [] ∧
-        pendingAbort inc.agreed inc.proto = false ∧
-        (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
-          timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
-        NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (entries inc.log) inc.start.isReopened ∧
-        ((entries inc.log).any Entry.closeCall = true →
-          (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
-        ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
-        RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
-        ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
-      ((tcpHostForm config.receive_bytes key).Recoverable l
-          ((tcpHostForm config.receive_bytes key).latest l) →
-        AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
-        FinishedAckOkCalls l nm inc.agreed inc.proto)
+      TcpLayerTopTimersTickLogParts.ClosedIncOk config key l nm inc
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
-  /-- The saved incarnation retains the state needed to return to TIME-WAIT.
-  Configuration is read from the current row and its latest call history. -/
+  /-- The listener that took the SYN uses the old row's sequence floor
+  when seating its first ISS. -/
   reopen_saved_sync : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.reopen.from_tw = true →
-    row.state = .SynReceived ∧
-    inc.start = .reopened ∧
-    ∃ sv pre prev, row.reopen.saved = some sv ∧
-      cs (slotRecordId i row) = pre ++ [prev, inc] ∧
-      TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
-      ReopenSeatIss row
+    row.state = .SynReceived ∧ row.opened = conn.Opened.Passive ∧ ReopenSeatIss row
 
 /-! The row clauses of a slot, read one at a time. -/
 
@@ -217,6 +221,32 @@ theorem RowsBody.send_max_le_buf (h : RowsBody mem laws config key s cs l) :
 
 end RowClauseReads
 
+/-- Before the recipient sends its SYN, the sequence floor on its row
+is the last sequence position sent by the TIME-WAIT donor at this host index. -/
+def HandoffIsnFloorAt (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Nat) : Prop :=
+  ∀ twNm x t at_ row inc y,
+    ActiveRowInc mem laws s cs l at_ row inc →
+    (toHostLog l)[i]? = some (.conn twNm x) →
+    x.ev = .entry (.wire (.closed t .handOff)) →
+    i + 1 < (toHostLog l).length →
+    (toHostLog l)[i + 1]? = some (.conn (slotRecordId at_ row) y) →
+    incAt (cs (slotRecordId at_ row))
+      (subLog (slotRecordId at_ row) ((toHostLog l).take (i + 1))).length = some inc →
+    (sndState inc.agreed inc.proto).iss = none →
+    ∃ twC twEvs,
+      current (cs twNm) (subLog twNm ((toHostLog l).take i)).length = some (twC, twEvs) ∧
+      row.reopen.from_tw = true ∧
+      UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296) =
+        (sndState twC.agreed (proj (entries twEvs))).nxt - 1
+
+/-- The inherited ISS floor matches the donor at every completed handoff. -/
+def HandoffIsnFloor (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
+  ∀ i, HandoffIsnFloorAt mem laws s cs l i
+
 /-- Group 1 (`rows`): the rows' clauses (`RowsBody`) and the host's: names
 below the host's generation. -/
 structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
@@ -229,5 +259,13 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
   whatever row is seated in its place. -/
   gen_mono : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
     g.val ≤ s.generation.val
+  /-- A handoff close is followed immediately by its recipient event. -/
+  handOffs_complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)
+  /-- The native floor is used only by the recipient incarnation selected
+  by the completed pair in the host log. -/
+  handoff_recipient : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.reopen.from_tw = true →
+    hostHandedOff (toHostLog l) cs (slotRecordId i row) inc = true
+  handoff_isn_floor : HandoffIsnFloor mem laws s cs l
 
 end TcpLayerTopInv

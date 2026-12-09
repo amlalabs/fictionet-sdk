@@ -415,7 +415,6 @@ theorem syn_acked_spec {B E : Type}
 
 abbrev close_row_spec := @TcpLayerTopTimersTickRow.close_row_spec
 abbrev listen_again_spec := @TcpLayerTopTimersTickRto.listen_again_spec
-abbrev restore_time_wait_spec := @TcpLayerTopTimersTickRto.restore_time_wait_spec
 abbrev time_wait_due_spec := @TcpLayerTopTimersTickRow.time_wait_due_spec
 
 

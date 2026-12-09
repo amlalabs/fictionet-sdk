@@ -66,11 +66,17 @@ theorem incLive_mono {P Q : Inc Msg → Prop} (himp : ∀ c, P c → Q c) {xs : 
 theorem incFinishedCalls_append_right {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l ext : List (CallsEv Msg)} {nm : Nat} {c : Inc Msg}
-    (h : IncFinishedCalls cfgOf secret tolPpm cfg l nm c) :
-    IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c := by
-  obtain ⟨net, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  exact ⟨net, h1, h2, ackDeadlinesOkCalls_append_right h3, h4, h5,
-    finishedAckOkCalls_append_right h6, h7, h8, h9, h10, h11, h12⟩
+    {oldOffer newOffer : Nat → List (Option Bool)} {oldHandedOff newHandedOff : Bool}
+    (h : IncFinishedCalls cfgOf secret tolPpm cfg l nm c oldOffer oldHandedOff)
+    (ok : c.Ok cfgOf secret tolPpm cfg newOffer newHandedOff) :
+    IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c newOffer newHandedOff := by
+  obtain ⟨net, networkRead, _, ack, owed, pending, finishedAck, ended, obligations,
+    close, abort, retransmit, active⟩ := h
+  obtain ⟨net', networkRead', _, trace⟩ := ok
+  have same := Option.some.inj (networkRead'.symm.trans networkRead)
+  subst net'
+  exact ⟨net, networkRead, trace, ackDeadlinesOkCalls_append_right ack, owed, pending,
+    finishedAckOkCalls_append_right finishedAck, ended, obligations, close, abort, retransmit, active⟩
 
 theorem hostChallengeThrottleOk_without_host_limit
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -260,22 +266,28 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hieq]; exact hrow
         exact Option.some.inj (TcpLayerScoreboard.ok_inj (h1.symm.trans h2))
       rw [hrow_eq, hieq]
-  -- Helper: any closed incarnation `c ∈ cs nm` (not owned by any active row) already satisfies `IncFinishedCalls`!
-  have hclosed_fin : ∀ (l' : List (CallsEv Msg)) (nm : Nat), nm ∈ names (toHostLog l) →
-      ∀ c ∈ cs nm, ¬ ActiveRowOwns mem laws s l nm c →
+  let finishedOn (l' : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)) (nm : Nat) (c : Inc Msg) :=
+    IncFinishedCalls (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' nm c
+      (hostStaleOffer (toHostLog l') cs' nm c) (hostHandedOff (toHostLog l') cs' nm c)
+  have hclosed_fin : ∀ (l' : List (CallsEv Msg)) (cs' : Nat → List (Inc Msg)) (nm : Nat),
+      nm ∈ names (toHostLog l) → ∀ c ∈ cs nm, ¬ ActiveRowOwns mem laws s l nm c →
       (∀ c' ∈ cs nm, AckDeadlinesOkCalls l' nm c'.agreed c'.proto) →
       (∀ r, AckDeferredBelow l nm r → AckDeferredBelow l' nm r) →
-      IncFinishedCalls (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' nm c := by
-    intro l' nm hnm c hc hna hack' hdef_mono
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' →
+      nm ∈ names (toHostLog l') → c ∈ cs' nm → finishedOn l' cs' nm c := by
+    intro l' cs' nm hnm c hc hna hack' hdef_mono reads named member
     have hcl := hRows.closed_inc_ended nm hnm c hc hna
-    obtain ⟨net, hnet, htr_c, how_c, hpab_c, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩ := hcl.2.1
+    obtain ⟨net, hnet, how_c, hpab_c, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩ := hcl.2.1
+    obtain ⟨net', hnet', _, trace⟩ := (reads.1 nm named).incOk c member
+    have same := Option.some.inj (hnet'.symm.trans hnet)
+    subst net'
     have hfinAck : FinishedAckOkCalls l' nm c.agreed c.proto := by
       have h0 := hfin_closed nm hnm c hc hna
       intro i r hi hneeds
       rcases h0 i r hi hneeds with ⟨k, tx, hik, hk, htime, hacks⟩ | ⟨k, e, hik, hk, htime, hend⟩
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef_mono r), hacks⟩
       · exact Or.inr ⟨k, e, hik, hk, htime.imp id (hdef_mono r), hend⟩
-    exact ⟨net, hnet, htr_c, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩
+    exact ⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩
   -- Step 3: Induct over `todo ⊆ liveNms` (with `todo.Nodup`), finishing each active record in turn!
   have hstep_all : ∀ (todo done : List Nat), todo.Nodup →
       (∀ nm ∈ todo, nm ∈ liveNms) →
@@ -284,6 +296,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ (l_cur : List (CallsEv Msg)) (cs_cur : Nat → List (Inc Msg)),
         (∀ nm r, AckDeferredBelow l nm r → AckDeferredBelow l_cur nm r) →
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l_cur) cs_cur →
+        TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l_cur) →
         owedState l_cur = some OwedState.empty →
         pendingReports l_cur = some [] →
         NonDecreasing l_cur →
@@ -292,7 +305,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ n, n ∈ names (toHostLog l_cur) ↔ n ∈ names (toHostLog l)) →
         (∀ n, n ∉ done → cs_cur n = cs n) →
         (∀ n ∈ done, (∀ c ∈ cs_cur n, AckDeadlinesOkCalls l_cur n c.agreed c.proto) ∧
-          IncLive (IncFinishedCalls (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l_cur n) (cs_cur n)) →
+          ∀ c ∈ cs_cur n, finishedOn l_cur cs_cur n c) →
         ∃ (ext : List (CallsEv Msg)) (cs_fin : Nat → List (Inc Msg)),
           (∀ e ∈ ext, (tcpHostForm config.receive_bytes key).Own e ∧ e.time = some t) ∧
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l_cur ++ ext)) cs_fin ∧
@@ -303,17 +316,17 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           (∀ n, n ∉ (todo ++ done) → cs_fin n = cs n) ∧
           (∀ n ∈ (todo ++ done),
             (∀ c ∈ cs_fin n, AckDeadlinesOkCalls (l_cur ++ ext) n c.agreed c.proto) ∧
-            IncLive (IncFinishedCalls (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l_cur ++ ext) n) (cs_fin n)) ∧
+            ∀ c ∈ cs_fin n, finishedOn (l_cur ++ ext) cs_fin n c) ∧
           (∀ nm r, AckDeferredBelow l nm r → AckDeferredBelow (l_cur ++ ext) nm r) := by
     intro todo
     induction todo with
     | nil =>
-      intro done _ _ _ _ l_cur cs_cur hdef hR_c how_c hpr_c hnd_c hth_c hlat_c hnames_c hsame_c hdone_c
+      intro done _ _ _ _ l_cur cs_cur hdef hR_c complete how_c hpr_c hnd_c hth_c hlat_c hnames_c hsame_c hdone_c
       exact ⟨[], cs_cur, fun _ h => (by cases h), by simpa using hR_c, by simpa using how_c,
         by simpa using hpr_c, by simpa using hnd_c, by simpa using hnames_c, hsame_c,
         by simpa using hdone_c, fun nm r hr => by simpa using hdef nm r hr⟩
     | cons nm rest ih =>
-      intro done hnd_td hsub_td hsub_dn hdisj l_cur cs_cur hdef hR_c how_c hpr_c hnd_c hth_c hlat_c
+      intro done hnd_td hsub_td hsub_dn hdisj l_cur cs_cur hdef hR_c complete how_c hpr_c hnd_c hth_c hlat_c
         hnames_c hsame_c hdone_c
       have hnm_live : nm ∈ liveNms := hsub_td nm List.mem_cons_self
       obtain ⟨i, row, inc, hact_i, hnm_eq⟩ := (hlive_iff nm).mp hnm_live
@@ -350,8 +363,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef nm r), hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (hdef nm r hdb))
-      obtain ⟨ext1, c', hext1_own, hR1, how1', hpr1', hnd1', hth1', hlat1', hnames1', hack_c', hfin_c'⟩ :=
-        finish_one_live_record hR_c how_c hpr_c hnd_c hlat_c hth_c hnm_in_cur hcs_cur_split
+      obtain ⟨ext1, c', hext1_own, hR1, how1', hpr1', hnd1', hth1', hlat1', hnames1', hack_c', hfin_c', complete1⟩ :=
+        finish_one_live_record hR_c complete how_c hpr_c hnd_c hlat_c hth_c hnm_in_cur hcs_cur_split
           hm_i.not_ended hm_i.not_awaiting_rst hm_i.not_pending_abort hm_i.no_owed_rst
           hm_i.no_pending_obl hm_i.no_abort_call hack_nm hno_missed_nm
       let cs_next : Nat → List (Inc Msg) := fun n => if n = nm then pre ++ [c'] else cs_cur n
@@ -383,8 +396,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hm'.not_ended] at hd_ended; cases hd_ended
       have hdone_next : ∀ n ∈ (nm :: done),
           (∀ c0 ∈ cs_next n, AckDeadlinesOkCalls (l_cur ++ ext1) n c0.agreed c0.proto) ∧
-          IncLive (IncFinishedCalls (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l_cur ++ ext1) n)
-            (cs_next n) := by
+          ∀ c ∈ cs_next n, finishedOn (l_cur ++ ext1) cs_next n c := by
         intro n hn
         rcases List.mem_cons.mp hn with hne_eq | hndn
         · subst n
@@ -396,25 +408,34 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
             rcases h0 idx j r hij hi hna hge with h1 | h2
             · exact Or.inl h1
             · exact Or.inr (hdef1 nm r h2)
-          refine ⟨fun c0 hc0 => ?_, incLive_append_singleton ?_ hfin_c'⟩
+          refine ⟨fun c0 hc0 => ?_, fun d hd => ?_⟩
           · rcases List.mem_append.mp hc0 with h1 | h2
             · exact hpre_ack c0 h1
             · simp only [List.mem_singleton] at h2; subst h2; exact hack_c'
-          · intro d hd
-            have hd_in : d ∈ cs nm := by rw [hsplit]; exact List.mem_append_left _ hd
-            exact hclosed_fin (l_cur ++ ext1) nm hm_i.in_names d hd_in (hpre_closed d hd)
-              (fun c0 hc0 => by
-                have h0 := hack_all nm hm_i.in_names c0 hc0
-                intro idx j r hij hi hna hge
-                rcases h0 idx j r hij hi hna hge with h1 | h2
-                · exact Or.inl h1
-                · exact Or.inr (hdef1 nm r h2))
-              (hdef1 nm)
+          · rcases List.mem_append.mp hd with prior | current
+            · have hd_in : d ∈ cs nm := by rw [hsplit]; exact List.mem_append_left _ prior
+              exact hclosed_fin (l_cur ++ ext1) cs_next nm hm_i.in_names d hd_in (hpre_closed d prior)
+                (fun c0 hc0 => by
+                  have h0 := hack_all nm hm_i.in_names c0 hc0
+                  intro idx j r hij hi hna hge
+                  rcases h0 idx j r hij hi hna hge with h1 | h2
+                  · exact Or.inl h1
+                  · exact Or.inr (hdef1 nm r h2))
+                (hdef1 nm) hR1 ((hnames1' nm).mpr hnm_in_cur)
+                (by simpa only [cs_next, ↓reduceIte] using hd)
+            · obtain rfl := List.mem_singleton.mp current
+              exact hfin_c'
         · have hne_nm : n ≠ nm := fun heq => by subst heq; exact hnm_not_done hndn
           simp only [cs_next, hne_nm, ↓reduceIte]
           obtain ⟨h1, h2⟩ := hdone_c n hndn
-          exact ⟨fun c0 hc0 => ackDeadlinesOkCalls_append_right (h1 c0 hc0),
-            incLive_mono (fun c0 => incFinishedCalls_append_right) h2⟩
+          refine ⟨fun c0 hc0 => ackDeadlinesOkCalls_append_right (h1 c0 hc0), ?_⟩
+          intro c0 hc0
+          obtain ⟨_, _, _, active, recordId⟩ := (hlive_iff n).mp (hsub_dn n hndn)
+          have namedOriginal : n ∈ names (toHostLog l) := by
+            simpa only [recordId] using active.in_names
+          have named := (hnames1' n).mpr ((hnames_c n).mpr namedOriginal)
+          exact incFinishedCalls_append_right (h2 c0 hc0)
+            ((hR1.1 n named).incOk c0 (by simp only [cs_next, hne_nm, ↓reduceIte]; exact hc0))
       have hnd_rest : rest.Nodup := (List.nodup_cons.mp hnd_td).2
       have hnm_not_rest : nm ∉ rest := (List.nodup_cons.mp hnd_td).1
       obtain ⟨ext2, cs_fin, hext2_own, hR2, how2, hpr2, hnd2, hnames2, hsame2, hdone2, hdef2⟩ :=
@@ -425,7 +446,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
             rcases List.mem_cons.mp hmem with rfl | h
             · exact hnm_not_rest hx
             · exact hdisj x (List.mem_cons_of_mem _ hx) h)
-          (l_cur ++ ext1) cs_next hdef1 hR1 how1' hpr1' hnd1' hth1' hlat1'
+          (l_cur ++ ext1) cs_next hdef1 hR1 complete1 how1' hpr1' hnd1' hth1' hlat1'
           (fun n => (hnames1' n).trans (hnames_c n))
           (fun n hn => by
             have hne1 : n ≠ nm := fun h => hn (by subst h; exact List.mem_cons_self)
@@ -458,7 +479,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ext_live, cs_fin, hext_own, hR_fin, how_fin, hpr_fin, hnd_fin, hnames_fin, hsame_fin, hdone_fin, hdef_fin⟩ :=
     hstep_all liveNms [] hlive_nodup (fun _ h => h) (fun _ h => by cases h) (fun _ _ h => by cases h)
       l1 cs (fun nm r hr => ackDeferredBelow_append_right hr) (by rw [hhost1]; exact hR)
-      how1 hpr1 hnd1 hth1 hlat1 (fun n => by rw [hhost1]) (fun _ _ => rfl) (fun _ h => by cases h)
+      (by rw [hhost1]; exact hRows.handOffs_complete) how1 hpr1 hnd1 hth1 hlat1 (fun n => by rw [hhost1]) (fun _ _ => rfl) (fun _ h => by cases h)
   -- Combine `dr ++ ext_live`!
   refine ⟨dr ++ ext_live, ?_, ?_, ?_⟩
   · intro e he
@@ -496,11 +517,11 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inr (hdef_fin nm r h2)
     · intro nm hnm
       by_cases hlv : nm ∈ liveNms
-      · exact (hdone_fin nm (by simp [hlv])).2
+      · exact incLive_of_forall (hdone_fin nm (by simp [hlv])).2
       · have hsame : cs_fin nm = cs nm := hsame_fin nm (by simp [hlv])
-        rw [hsame]
         apply incLive_of_forall
-        intro c hc
+        intro c member
+        have hc : c ∈ cs nm := by rwa [← hsame]
         have hna : ¬ ActiveRowOwns mem laws s l nm c := by
           rintro ⟨i, row, hslot, hne, hnm_eq, hm⟩
           apply hlv
@@ -519,14 +540,14 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
               exact ⟨inc, hgl, hm'⟩
           obtain ⟨inc, hgl, hm'⟩ := hex_inc
           exact ⟨i, row, inc, ⟨hslot, hne, hgl, hm'⟩, hnm_eq⟩
-        exact hclosed_fin (l1 ++ ext_live) nm ((hnames_fin nm).mp hnm) c hc hna
+        exact hclosed_fin (l1 ++ ext_live) cs_fin nm ((hnames_fin nm).mp hnm) c hc hna
           (fun c0 hc0 => by
             have h0 := hack_all nm ((hnames_fin nm).mp hnm) c0 hc0
             intro idx j r hij hi hna0 hge
             rcases h0 idx j r hij hi hna0 hge with h1 | h2
             · exact Or.inl h1
             · exact Or.inr (hdef_fin nm r h2))
-          (hdef_fin nm)
+          (hdef_fin nm) hR_fin hnm member
 
 end FinishRecords
 

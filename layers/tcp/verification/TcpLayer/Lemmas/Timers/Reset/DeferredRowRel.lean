@@ -402,7 +402,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           exact read
       exact ⟨r0, ⟨hs0, live, last, oldMatch⟩, Or.inr ⟨rfl, rfl, rfl⟩⟩
   have hRows' : RowsInv mem laws config key s'' cs (l ++ [ev]) :=
-    (hRows.keep (gen := TcpLayerStepClock.stepped_generation s now) (fun j g hg => by
+    (hRows.keep_of_host_append (suffix := []) (gen := TcpLayerStepClock.stepped_generation s now) (fun j hg => by
         rw [hsame] at hg
         exact hg)
     { count_ok := by obtain ⟨n0, hn0, hcfg⟩ := hRows.count_ok; rw [hn] at hn0; obtain rfl := ok_inj hn0; exact ⟨n, hcnt', hcfg⟩
@@ -520,7 +520,13 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hRows.reopen_saved_sync j r0 inc ha0 htw
         · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at htw ⊢
-          exact hRows.reopen_saved_sync j r0 inc ha0 htw })
+          exact hRows.reopen_saved_sync j r0 inc ha0 htw }
+    (fun j r' inc ha => by
+      obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
+      rcases hr0 with rfl | ⟨_, rfl, rfl⟩
+      · exact ⟨r0, ha0, rfl, rfl⟩
+      · exact ⟨r0, ha0, by rw [frame]; rfl, by rw [frame]; rfl⟩)
+    (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
   have hnb' : NotBeforeInv mem laws s'' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha

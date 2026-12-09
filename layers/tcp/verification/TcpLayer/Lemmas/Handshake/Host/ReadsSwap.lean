@@ -6,6 +6,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.HostRx.HostReadsSnocConnReceivedOfTcb
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Frame.Host.NoProcAgreed
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
@@ -355,7 +356,8 @@ theorem hostReads_agreed_swap {Secret : Type}
     HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
-  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw⟩ := hreads
+  have hwhole := hreads
+  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw, -⟩ := hreads
   have hrec := recordAt_swap a' hcs_nm hnp
   have hheld := held_swap a' hcs_nm hnp
   have hts := tsForNewAt_swap (L := last) a' hcs_nm
@@ -363,7 +365,12 @@ theorem hostReads_agreed_swap {Secret : Type}
     unfold swapCs; simp
   have hcso : ∀ n, n ≠ nm → swapCs cs nm init last a' n = cs n := by
     intro n hn; unfold swapCs; simp [hn]
-  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw⟩
+  have hlastOk := TcpLayerTopFrameHostNoProcAgreed.incOk_swapped hwhole hmem hcs_nm hcsn hcso hnp
+    hclk hrec hts
+  have hotherReads := fun n (hne : n ≠ nm) (hn : n ∈ names log) =>
+    TcpLayerTopFrameHostNoProcAgreed.recReads_other hwhole hmem hcs_nm hcsn hcso hnp hrec hts hne hn
+  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw,
+    TcpLayerTopFrameHostNoProcAgreed.handOffsOk_swapped hwhole hmem hcs_nm hcsn hcso hnp hrec⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm
@@ -406,16 +413,8 @@ theorem hostReads_agreed_swap {Secret : Type}
           simp only [Option.map_some, Option.some.injEq] at hp
           exact ⟨c, rfl, by rw [hp]; exact htag0⟩
       · intro c hc
-        rcases List.mem_append.mp hc with hc | hc
-        · exact hok c (List.mem_append_left _ hc)
-        · simp only [List.mem_singleton] at hc
-          subst hc
-          obtain ⟨net, hnet, hev, htr⟩ := hok last (List.mem_append_right _ (List.mem_singleton_self _))
-          exact ⟨net, hnet, hev,
-            TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_noProc cfgOf secret net
-              tolPpm cfg last.agreed a' _ hnp htr (hclk net hnet)⟩
-    · rw [hcso n heq]
-      exact hrecs n hn
+        exact hlastOk c (by rw [hcsn]; exact hc)
+    · exact hotherReads n heq hn
   -- EvOk
   · intro i e hi
     exact evOk_of_readings (hheld _).symm (fun n => (hrec _ n).symm) (fun n => (hts _ n).symm)
@@ -529,7 +528,8 @@ theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
       x.seg.header.srcPort = last.pair.remoteSocket.port ∧
       m.localAddress = last.pair.localSocket.address)
     (hno_reopen_act : x.d.action ≠ .toListen ∧ x.d.action ≠ .reopen)
-    (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair)) :
+    (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
       (fun n => if n = nm then
@@ -557,8 +557,10 @@ theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
     · exact Or.inr ⟨hlis, hact⟩
   have step := TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb
     (last := { last with agreed := a' }) (x := x) (m := m) hsw hmem hcsn hend hopen' htime
-    hlast_ok hfits hno_reopen_act hreop
-    (by rw [held_swap a' hcs_nm hnp]; exact hdispatch)
+    hfits hno_reopen_act hreop
+    (by rw [held_swap a' hcs_nm hnp]; exact hdispatch) complete
+    (TcpLayerTopFrameHostNoProcAgreed.incOk_snoc_received_of_noProc
+      (c := { last with agreed := a' }) hnp hlast_ok)
   have hfun : (fun n => if n = nm then
         init ++ [{ ({ last with agreed := a' } : Inc Message) with
           own := ({ last with agreed := a' } : Inc Message).own ++ [.entry (.received x m)] }]
@@ -595,13 +597,14 @@ theorem hostReads_snoc_conn_received_swap {Secret : Type}
       x.seg.header.srcPort = last.pair.remoteSocket.port ∧
       m.localAddress = last.pair.localSocket.address)
     (hno_reopen_act : x.d.action ≠ .toListen ∧ x.d.action ≠ .reopen)
-    (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair)) :
+    (hdispatch : Lookup.Dispatch (held cs log) last.pair x.arrival (.tcb last.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
       (fun n => if n = nm then
         init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) :=
   hostReads_snoc_conn_received_swap_of_tcb a' hreads hmem hcs_nm hstart hnp hend (.inl hph)
-    htime hlast_ok hfits hno_reopen_act hdispatch
+    htime hlast_ok hfits hno_reopen_act hdispatch complete
 
 #print axioms hostReads_snoc_conn_received_swap
 

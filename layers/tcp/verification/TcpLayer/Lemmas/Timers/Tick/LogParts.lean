@@ -42,30 +42,41 @@ open TcpLayerTopTimersTickNow
 
 set_option autoImplicit false
 
+namespace TcpLayerTopTimersTickFrameRe
+
+/-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
+`listen_start_clean`, `all_syns_ws`). -/
+def IncFacts (inc : Inc Msg) : Prop :=
+  (∀ y m, (inc.start = .reopened ∧
+    inc.carried.getLast? = some (.entry (.received y m))) →
+    y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
+  (TcpProtoSpec.nextStart inc.toConn = .listen →
+    TcpProtoSpec.proj (TcpProtoSpec.entries
+      (TcpProtoSpec.startPrefix inc.agreed inc.log)) = []) ∧
+  (TcpProtoSpec.crossingSyns inc.proto = false →
+    (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+    (∀ s1 ∈ TcpProtoSpec.peerSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+
+end TcpLayerTopTimersTickFrameRe
+
 namespace TcpLayerTopTimersTickLogParts
 
-/-- What `RowsInv.closed_inc_ended` asks of a log no live row owns. -/
-def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize)
-    (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
-  ended inc.proto = true ∧
-  (∃ net, network inc.pair = some net ∧
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened ∧
-    owedReplies inc.agreed inc.proto = [] ∧
-    pendingAbort inc.agreed inc.proto = false ∧
-    (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
-      timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened ∧
-    ((entries inc.log).any Entry.closeCall = true →
-      (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
-    ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
-    RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
-    ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
-  ((tcpHostForm config.receive_bytes key).Recoverable l
+theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
+    (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
+    (replies : owedReplies inc.agreed inc.proto = [])
+    (aborts : pendingAbort inc.agreed inc.proto = false)
+    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+    (resends : RetransmittedOnExpiry inc.agreed (entries inc.log))
+    (opened : ActiveOpenSentOk net inc.agreed (entries inc.log))
+    (timed : (tcpHostForm config.receive_bytes key).Recoverable l
       ((tcpHostForm config.receive_bytes key).latest l) →
-    AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
-    FinishedAckOkCalls l nm inc.agreed inc.proto)
+      AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧ FinishedAckOkCalls l nm inc.agreed inc.proto) :
+    ClosedIncOk config key l nm inc :=
+  ⟨endedNow, ⟨net, route, replies, aborts, fun _ => endedNow, done,
+    fun _ => Or.inr endedNow, fun _ => endedNow, resends, opened⟩, timed⟩
 
 theorem awaitsAt_append_conns (n nm : Nat) (L : List (HostEv Msg)) :
     ∀ (xs : List (Tagged Msg)), (∀ x ∈ xs, x.ev.isOpen = false) →
@@ -126,8 +137,8 @@ theorem rmi_append_conns
         have hsub : subLog n (toHostLog (l ++ es)) = subLog n (toHostLog l) := by
           rw [hL]; exact subLog_append_conns_ne (hlisten hlis) _ _
         exact ⟨h1, h2, h3, by rw [haw]; exact h4, h5, by rw [hsub]; exact h6⟩
-      syn_recv_listen_carried := fun h1 h2 h3 => by
-        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2 h3
+      syn_recv_listen_carried := fun h1 h2 => by
+        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
         exact ⟨c1, c2, c3, c4, by rw [haw]; exact c5, c6⟩ }
 
 /-- Back from the grown log: own events at a time no earlier than the log's latest
@@ -187,10 +198,7 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
   refine
     { h0 with
       slot_wf := ?_
-      reopen_saved_sync := fun inc ha htw => by
-        obtain ⟨hst, hstart, saved, pre, prev, hs, hc, hb, hbSeat⟩ :=
-          h0.reopen_saved_sync inc (hback inc ha) htw
-        exact ⟨hst, hstart, saved, pre, prev, hs, hcs.trans hc, hb, hbSeat⟩
+      reopen_saved_sync := fun inc ha htw => h0.reopen_saved_sync inc (hback inc ha) htw
       rto_floor := fun inc ha => h0.rto_floor inc (hback inc ha)
       persist_floor := fun inc ha => h0.persist_floor inc (hback inc ha)
       persist_at_una := fun inc ha => h0.persist_at_una inc (hback inc ha)

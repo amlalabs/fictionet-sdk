@@ -749,8 +749,6 @@ theorem arrive_synSent_synAck_finIn
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
         hisnK hrtxK (fun _ => finTaken),
         .of_state (by rw [closeWait]; exact conn.State.noConfusion)⟩)
-      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
-        rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

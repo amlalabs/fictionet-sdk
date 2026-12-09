@@ -16,15 +16,12 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
-import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRecoverable (extendLast total total_cons names_append subLog_append
   subLog_take_length_le mem_subLog subLog_of_mem incAt_append key current_cons_ne current_last
   stateOf_congr evOk_congr)
-open TcpLayerTopTimersTickShared (nextStart_toListenTimeout_reopened
-  nextStart_toListenTimeout_listen)
 open TcpLayerTopTimersTickReads
 
 set_option autoImplicit false
@@ -46,7 +43,7 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
     (entryTime : ∀ e ∈ E ++ [last], e.time = t)
     (entryTag : ∀ e ∈ E ++ [last], TagOk p (tickTag p e))
     (entryNoOpen : ∀ e ∈ E ++ [last], (tickTag p e).ev.openCall = none)
-    (entryNoPacket : ∀ e ∈ E, ∀ ev, e.event? = some ev →
+    (entryNoPacket : ∀ e ∈ E ++ [last], ∀ ev, e.event? = some ev →
       (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
     (hpair_new : c_new.pair = c.pair)
     (hown_new : c_new.own = [])
@@ -60,7 +57,10 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E ++ [last])
+    {offer : Nat → List (Option Bool)}
+    (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg offer (hostHandedOff L cs nm c))
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
     HostReads cfgOf secret tolPpm cfg
@@ -68,17 +68,32 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
       (csEnd cs nm pre (endIncWith c E last) [c_new]) := by
   refine hostReads_append_reincarnate_entries_of_mid_tcbs hR hnm hcs hp E last ht entryTime
     entryTag entryNoOpen ?_ hpair_new hown_new hnot_end_new hfol hchoice entryOk htcb
-    hokEnd hok_new hre
-  intro j hj q hq
-  refine tcbs_extendMany_sub pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
-    (by rwa [List.length_map, List.length_take, Nat.min_eq_left hj])
-  · intro e he
-    obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
-    exact isOpen_eq_false_of_openCall
-      (entryNoOpen e' (List.mem_append_left _ (List.mem_of_mem_take he')))
-  · intro ev hev
-    obtain ⟨e, member, projected⟩ := mem_proj_entries_map hev
-    exact entryNoPacket e (List.mem_of_mem_take member) ev projected
+    complete ordinary ?_ ?_ hokEnd hok_new hre
+  · intro j hj q hq
+    refine tcbs_extendMany_sub pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
+      (by rwa [List.length_map, List.length_take, Nat.min_eq_left hj])
+    · intro e he
+      obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
+      exact isOpen_eq_false_of_openCall
+        (entryNoOpen e' (List.mem_append_left _ (List.mem_of_mem_take he')))
+    · intro ev hev
+      obtain ⟨e, member, projected⟩ := mem_proj_entries_map hev
+      exact entryNoPacket e (List.mem_append_left _ (List.mem_of_mem_take member)) ev projected
+  · apply TcpLayerTopRecoverable.HandoffIssChange.of_eq
+    change (sndState c.agreed (extendMany c ((E ++ [last]).map Ev.entry)).proto).iss = _
+    rw [proto_extendMany, sndState_append_nonTxRx]
+    intro ev member
+    obtain ⟨e, he, event⟩ := mem_proj_entries_map member
+    exact entryNoPacket e he ev event
+  · intro i r m after read
+    have appended : entries (endIncWith c E last).log = entries c.log ++ entries ((E ++ [last]).map Ev.entry) := by
+      rw [endIncWith, extendMany_log, Uniq.entries_append]
+    rw [appended, List.getElem?_append_right after] at read
+    rcases mem_entries (List.mem_of_getElem? read) with member | ⟨_, _, _, wrong⟩
+    · obtain ⟨e, he, same⟩ := List.mem_map.mp member
+      obtain rfl := Ev.entry.inj same
+      exact False.elim ((entryNoPacket (.received r m) he (.received r) rfl).2 r rfl)
+    · cases wrong
 
 theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
@@ -95,7 +110,10 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endInc c E t, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hokEnd : (endInc c E t).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
+    {offer : Nat → List (Option Bool)}
+    (hokEnd : (endInc c E t).Ok cfgOf secret tolPpm cfg offer (hostHandedOff L cs nm c))
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [endInc c E t, c_new])) :
     HostReads cfgOf secret tolPpm cfg
@@ -117,24 +135,23 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
   refine hostReads_append_reincarnate_entries hR hnm hcs rfl E (closedTL t) ht
     entryTime (fun e he => tagOk_tickTag (quiet e he))
     (fun e he => openCall_tickTag (quiet e he)) ?_ hpair_new hown_new hnot_end_new
-    hfol ?_ ?_ htcb hokEnd hok_new hre
-  · intro e he
-    exact nonTxRx_of_quiet hokEnd quiet e (List.mem_append_left _ he)
-  · intro hns
-    rw [endIncWith_eq] at hns
-    have hnreop : c.start ≠ .reopened := by
-      intro h
-      rw [nextStart_toListenTimeout_reopened (c := extendMany c (E.map Ev.entry)) h] at hns
-      cases hns
-    have next := hfol.2.1
-    rw [endInc_eq, nextStart_toListenTimeout_listen
-      (c := extendMany c (E.map Ev.entry)) hnreop] at next
-    rcases next with h | ⟨_, h⟩
-    · exact h
-    · exact absurd h hnew_fresh
+    hfol ?_ ?_ htcb complete ?_ hokEnd hok_new hre
+  · exact nonTxRx_of_quiet hokEnd quiet
+  · intro _
+    have choose : nextStart (endInc c E t).toConn (pre.getLast?.map Inc.toConn) = .listen := by
+      apply nextStart_of_listen_timeout
+      rw [endInc_eq, TcpLayerTopRecoverable.proto_extendLast_eq]
+      change (_ ++ [Event.closed t .toListenTimeout]).getLast? = _
+      exact List.getLast?_concat
+    have next := hfol.2.1.resolve_right (fun ready => hnew_fresh ready.2)
+    exact next.trans choose
   · intro j x atTag
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? atTag)
     exact evOk_tickTag (quiet e he) nm _ _
+  · intro u mem
+    rcases List.mem_append.mp mem with earlier | last
+    · exact ordinary u earlier
+    · cases List.mem_singleton.mp last
 
 theorem hostReads_append_reincarnate_quiet {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
@@ -152,7 +169,10 @@ theorem hostReads_append_reincarnate_quiet {L : List (HostEv Msg)} {cs : Nat →
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E ++ [last])
+    {offer : Nat → List (Option Bool)}
+    (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg offer (hostHandedOff L cs nm c))
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
     HostReads cfgOf secret tolPpm cfg
@@ -162,9 +182,8 @@ theorem hostReads_append_reincarnate_quiet {L : List (HostEv Msg)} {cs : Nat →
   refine hostReads_append_reincarnate_entries hR hnm hcs rfl E last ht
     hEt (fun e he => tagOk_tickTag (hEq e he))
     (fun e he => openCall_tickTag (hEq e he)) ?_ hpair_new hown_new hnot_end_new
-    hfol hchoice ?_ htcb hokEnd hok_new hre
-  · intro e he
-    exact nonTxRx_of_quiet hokEnd hEq e (List.mem_append_left _ he)
+    hfol hchoice ?_ htcb complete ordinary hokEnd hok_new hre
+  · exact nonTxRx_of_quiet hokEnd hEq
   · intro j x atTag
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? atTag)
     exact evOk_tickTag (hEq e he) nm _ _

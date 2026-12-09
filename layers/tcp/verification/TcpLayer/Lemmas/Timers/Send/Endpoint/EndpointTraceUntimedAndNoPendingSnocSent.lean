@@ -28,7 +28,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Tx) (m : SendMore)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ x.t)
     (hrst_owed : x.seg.header.flags.rst = true → owedReplies a (proj tr) ≠ [])
@@ -43,7 +44,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           | some first => !first.seg.tsValues.isEmpty
           | none => passiveSynOffer a tr reopened && !syn.tsValues.isEmpty))
     (hopened : x.seg.isInitialSyn = true → openedActively tr = true) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened
+      staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
   let e : Entry M := Entry.sent x m
   let tr' : List (Entry M) := tr ++ [e]
@@ -148,7 +150,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     -- R1Ok
     · exact hobl.r1_ok
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_,
+        forall_prefixes_snoc hR2.2.2 hobl.retry_ack_threshold⟩
       · have hj_le : j < tr.length + 1 := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
         by_cases hjeq : j = tr.length
@@ -166,7 +169,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
         rcases hk with hk | ⟨hp, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt],
@@ -838,7 +841,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.take_append_of_le_length (Nat.le_of_lt before)] at waiting ⊢
         exact hTsOffer.2 i received more entry waiting
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact ⟨fun fresh => forall_prefixes_snoc (hIsn.1 fresh) (hobl.isn_new fresh),
+    · exact ⟨fun handed fresh => forall_prefixes_snoc (hIsn.1 handed fresh) (hobl.isn_new fresh),
         hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

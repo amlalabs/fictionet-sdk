@@ -93,10 +93,7 @@ theorem actionOk_sr_iff (rb : Usize) (key : Std.Array U8 32#usize)
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
-  have hecho := rstEchoAccepted_local rb key a p x
-  unfold ActionOk oowReplyActionOf oowPaceableOf
-  simp only [hph, hecho, htw, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-    false_and, false_or]
+  exact actionOk_sync_iff rb key a p x (Or.inr hph) htw
 
 theorem actionOk_sr_reject (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)

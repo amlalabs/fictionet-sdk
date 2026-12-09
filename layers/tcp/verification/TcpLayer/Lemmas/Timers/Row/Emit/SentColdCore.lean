@@ -16,7 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Host
-import TcpLayer.Lemmas.Handshake.SynSent.Specs
+import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanFinSpan
@@ -447,7 +447,7 @@ theorem write_total_of_ready {B E : Type}
         (.written hi1 hol_eq hhdr_run (tail_of_finish s2 back sum out' hfin))
       exact ⟨out', hwrite, hout'_len.trans hout⟩
     | On =>
-      obtain ⟨tv, htv_ok⟩ := TcpLayerTopHandshakeSynSentSpecs.tx_tsval_spec bR bM eR eM c
+      obtain ⟨tv, htv_ok, _⟩ := TcpLayerTopCloseSpec.tx_tsval_spec bR bM eR eM c
       have hhdr_ts : s1.length = if (some (tv, c.incarnation.ts_recent)).isSome then 32 else 20 := by
         rw [hs1l, hhdr_v, hs_ag]; rfl
       obtain ⟨sum, s2, hbeg, hs2l⟩ := TcpLayerSegmentOut.begin_established_total
@@ -634,15 +634,16 @@ def AuxTraceChainOk {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret :
 
 theorem endpointTrace_snoc_aux_list {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (cfg : EndpointConfig)
-    (a : Agreed) (reopened : Bool) (t : Nat) :
+    (a : Agreed) (reopened : Bool) (t : Nat)
+    {offer : Nat → List (Option Bool)} {handed : Bool} :
     ∀ (tr : List (Entry M)) (aux : List TimerAuxEntry),
-      EndpointTraceUntimed cfgOf secret net 0 cfg a tr reopened →
+      EndpointTraceUntimed cfgOf secret net 0 cfg a tr reopened offer handed →
       NoPendingEndpointObligations cfg a tr reopened →
       NotInRxOrLossReaction tr →
       (∀ y ∈ tr, y.time ≤ t) →
       AuxTraceChainOk cfgOf secret net cfg a tr t aux →
       EndpointTraceUntimed cfgOf secret net 0 cfg a
-        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened ∧
+        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened offer handed ∧
       NoPendingEndpointObligations cfg a
         (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened
   | tr, [], htr, hno, _, _, _ => by simpa using ⟨htr, hno⟩
@@ -668,7 +669,8 @@ theorem openedActively_of_initial_send {Bf Rn : Type}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {log : List (Tagged Msg)} {zs : List (Inc Msg)} {k : Nat} {net : Network} {tx : Tx} {more : SendMore}
     (matched : RowMatchesInc lwB lwE l nm row inc) (live : HasFourTuple row.state)
-    (reads : RecReads cfgOf secret tolPpm tcpEndpointConfig log zs) (atInc : zs[k]? = some inc)
+    {offers : Inc Msg → Nat → List (Option Bool)} {handoffs : Inc Msg → Bool}
+    (reads : RecReads cfgOf secret tolPpm tcpEndpointConfig log zs offers handoffs) (atInc : zs[k]? = some inc)
     (valid : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (proj (entries inc.log ++ [.sent tx more])))
     (initial : tx.seg.isInitialSyn = true) :
     openedActively (entries inc.log) = true := by

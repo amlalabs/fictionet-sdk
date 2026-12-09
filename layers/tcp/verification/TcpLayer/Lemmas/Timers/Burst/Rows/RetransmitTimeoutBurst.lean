@@ -30,7 +30,6 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Output.BackoffWaitingFirst
@@ -136,29 +135,7 @@ theorem retransmit_timeout_burst {B E : Type}
     · exact (or_cold_rx_deferred before.incarnation.cold_mask).trans deferred
     · exact deferred
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now row').mp h with
-  | timeWait clear _ _ _ fromTw hasSaved restore =>
-    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    have hftw : row.reopen.from_tw = true := fromTw
-    have savedSome : row.reopen.saved.isSome = true :=
-      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
-    obtain ⟨saved, present⟩ := Option.isSome_iff_exists.mp savedSome
-    obtain ⟨mask, hspec, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM
-      (TcpLayerRetransmitTimeout.advised before) saved present
-    unfold arrive.Conn.restore_time_wait_at at restore
-    rw [hspec, bind_ok] at restore
-    obtain ⟨b4, _, restore⟩ := bind_ok_inv restore
-    have hpa_lt : probeAnsBit { TcpLayerTopTimersTickRto.timeWaitRestoreRow
-        (TcpLayerRetransmitTimeout.advised before) saved with
-          incarnation.cold_mask := mask, changed := true } < probeAnsBit row := by
-      unfold probeAnsBit TcpLayerTopTimersTickRto.timeWaitRestoreRow
-      simp only [conn.ReopenState.NONE, hftw, Bool.false_eq_true, ↓reduceIte]
-      cases saved.probe_answered <;> cases row.incarnation.probe_answered <;> decide
-    split at restore
-    · obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' restore
-      exact Or.inl (Nat.lt_of_le_of_lt c1 hpa_lt)
-    · obtain rfl := ok_inj restore
-      exact Or.inl hpa_lt
-  | listen clear _ _ synRcvd _ _ _ listen =>
+  | listen clear _ _ synRcvd _ listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨rs, row1, _, hspec, hrow1, hcm0, _, hftw, _⟩ :=
       TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM
@@ -171,7 +148,7 @@ theorem retransmit_timeout_burst {B E : Type}
         row.incarnation.probe_answered := rfl
     rw [sameProbe]
     cases row.reopen.from_tw <;> simp
-  | close clear _ _ _ _ _ _ _ _ _ _ closeRow =>
+  | close clear _ _ _ _ _ _ _ _ closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
     exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)

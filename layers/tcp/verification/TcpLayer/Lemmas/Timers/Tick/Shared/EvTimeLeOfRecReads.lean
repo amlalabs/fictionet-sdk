@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -264,46 +265,12 @@ theorem listenCarried_snoc_nonUser_nonStart {M : Type} (a : Agreed) (lg : List (
     cases he : e.event? with
     | none => simp
     | some ev => exact phase_snoc_nonTxRx a (proj (entries lg)) ev (hnt ev he)
-  have hsp : startPrefix a (lg ++ [Ev.entry e]) = startPrefix a lg := by
-    unfold startPrefix
-    have hlen : (lg ++ [Ev.entry e]).length = lg.length + 1 := by simp
-    rw [hlen, List.range_succ, List.filter_append]
-    have hlast_f :
-        ([lg.length + 1].filter fun n =>
-          phase a (proj (entries ((lg ++ [Ev.entry e]).take n))) == .start) = [] := by
-      have htk : (lg ++ [Ev.entry e]).take (lg.length + 1) = lg ++ [Ev.entry e] :=
-        List.take_of_length_le (by simp)
-      simp only [List.filter_cons, List.filter_nil, htk, hph_last]
-      have : (phase a (proj (entries lg)) == .start) = false := by
-        cases hp : phase a (proj (entries lg)) <;> simp [hp] at hns ⊢
-      simp [this]
-    have hpref :
-        ((List.range (lg.length + 1)).filter fun n =>
-          phase a (proj (entries ((lg ++ [Ev.entry e]).take n))) == .start) =
-        ((List.range (lg.length + 1)).filter fun n =>
-          phase a (proj (entries (lg.take n))) == .start) := by
-      apply List.filter_congr
-      intro n hn
-      rw [List.mem_range] at hn
-      rw [List.take_append_of_le_length (by omega)]
-    rw [hlast_f, List.append_nil, hpref]
-    set k := ((List.range (lg.length + 1)).filter fun n =>
-      phase a (proj (entries (lg.take n))) == .start).getLast?.getD 0
-    have hkle : k ≤ lg.length := by
-      dsimp only [k]
-      cases hgl : ((List.range (lg.length + 1)).filter fun n =>
-          phase a (proj (entries (lg.take n))) == .start).getLast? with
-      | none => simp
-      | some m =>
-        have hm := List.mem_of_getLast? hgl
-        rw [List.mem_filter, List.mem_range] at hm
-        simp; omega
-    exact List.take_append_of_le_length hkle
+  have hsp := Uniq.startPrefix_snoc a lg (.entry e) (by rwa [hph_last])
   unfold listenCarried
   dsimp only
   rw [hsp]
-  have hpre_le : (startPrefix a lg).length ≤ lg.length := by
-    unfold startPrefix; simp
+  have hpre_le : (startPrefix a lg).length ≤ lg.length :=
+    Uniq.startPrefix_length_le a lg
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   cases e with
   | user t c => exact absurd rfl (hnu t c)
@@ -320,112 +287,7 @@ theorem entry_event?_time {M : Type} {e : Entry M} {ev : Event} (h : e.event? = 
   | user t c => cases c <;> (first | (cases h; rfl) | (change none = some ev at h; cases h))
   | _ => change none = some ev at h; cases h
 
-theorem ev_time_le_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Msg)} {cs : List (Inc Msg)} {t : Nat}
-    (hrec : RecReads cfgOf secret tolPpm cfg log cs)
-    (ht : ∀ x ∈ log, ∀ ta, x.ev.time = some ta → ta ≤ t) :
-    ∀ d ∈ cs, ∀ ev ∈ d.log, ∀ ta, ev.time = some ta → ta ≤ t := by
-  obtain ⟨⟨c0, rest0, hcs0, _, hcar0⟩, hlk, _, hre, _, hflat, _, _, hok⟩ := hrec
-  have hown_le : ∀ d ∈ cs, ∀ ev ∈ d.own, ∀ ta, ev.time = some ta → ta ≤ t := by
-    intro d hd ev hev ta hta
-    have hmem_flat : ev ∈ (cs.map fun c => c.own).flatten :=
-      List.mem_flatten.mpr ⟨d.own, List.mem_map.mpr ⟨d, hd, rfl⟩, hev⟩
-    rw [← hflat] at hmem_flat
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hmem_flat
-    exact ht x hx ta hta
-  have hstep : ∀ (prev : Option (Inc Msg)) (xs : List (Inc Msg)),
-      Linked (prev.map Inc.toConn) (xs.map Inc.toConn) →
-      IncReopens cfgOf secret tolPpm xs →
-      (∀ d ∈ xs, d.Ok cfgOf secret tolPpm cfg) →
-      (∀ p, prev = some p → ∀ ev ∈ p.log, ∀ ta, ev.time = some ta → ta ≤ t) →
-      (∀ d ∈ xs, ∀ ev ∈ d.own, ∀ ta, ev.time = some ta → ta ≤ t) →
-      (∀ c1 rest1, xs = c1 :: rest1 → ∀ ev ∈ c1.carried, ∀ ta, ev.time = some ta → ta ≤ t) →
-      ∀ d ∈ xs, ∀ ev ∈ d.log, ∀ ta, ev.time = some ta → ta ≤ t := by
-    intro prev xs
-    induction xs generalizing prev with
-    | nil => intro _ _ _ _ _ _ d hd; cases hd
-    | cons a rest ih =>
-      intro hlk_x hre_x hok_x hprev_le hown_x hcar_a
-      have ha_log : ∀ ev ∈ a.log, ∀ ta, ev.time = some ta → ta ≤ t := by
-        intro ev hev ta hta
-        rw [Conn.log, List.mem_append] at hev
-        rcases hev with hc | ho
-        · exact hcar_a a rest rfl ev hc ta hta
-        · exact hown_x a List.mem_cons_self ev ho ta hta
-      intro d hd
-      rcases List.mem_cons.mp hd with rfl | hrest
-      · exact ha_log
-      · cases rest with
-        | nil => cases hrest
-        | cons b rest' =>
-          simp only [List.map_cons, Linked] at hlk_x
-          simp only [IncReopens] at hre_x
-          have hcar_b : ∀ ev ∈ b.carried, ∀ ta, ev.time = some ta → ta ≤ t := by
-            intro ev hev ta hta
-            have hfol := hlk_x.1
-            cases hst : b.start with
-            | fresh =>
-              have hc := hfol.2.2; rw [hst] at hc; rw [hc] at hev; cases hev
-            | listen =>
-              have hc := hfol.2.2; rw [hst] at hc; rw [hc] at hev
-              unfold listenCarried at hev
-              rw [List.mem_append] at hev
-              rcases hev with h1 | h2
-              · exact ha_log ev (List.mem_of_mem_take h1) ta hta
-              · exact ha_log ev (List.mem_of_mem_drop (List.mem_of_mem_filter h2)) ta hta
-            | reopened =>
-              have hc := hfol.2.2; rw [hst] at hc
-              obtain ⟨x, y, m, hlast, ⟨_, hcb⟩⟩ := hc
-              rw [hcb, reopenCarried, List.mem_append] at hev
-              rcases hev with hsetting | hreceived
-              · exact ha_log ev (List.mem_of_mem_filter hsetting) ta hta
-              rw [List.mem_singleton] at hreceived
-              subst ev
-              obtain ⟨net, hnet, _, _⟩ := hok_x a List.mem_cons_self
-              have hro := hre_x.1 hst net hnet
-              obtain ⟨_, _, ⟨x', y', _, hx', _, hopen', hyt, _, _⟩, _, _⟩ := hro
-              have ha_mem : Ev.entry (Entry.received x m) ∈ a.log := List.mem_of_getLast? hlast
-              obtain ⟨init, hsplit⟩ := List.getLast?_eq_some_iff.mp hlast
-              have hx_eq : x' = x := by
-                have hp_last : a.proto.getLast? = some (.received x) := by
-                  unfold Conn.proto
-                  rw [hsplit, entries_snoc_entry, TcpLayerTopDataRfc.proj_append]
-                  simp [proj, Entry.event?]
-                rw [hp_last] at hx'
-                exact Event.received.inj (Option.some.inj hx').symm
-              have hy_eq : y' = y := by
-                have hp_b : b.proto = .received y :: proj (entries b.own) := by
-                  unfold Conn.proto Conn.log
-                  rw [hcb, TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                    reopenCarried_proj]
-                  rfl
-                rw [hp_b] at hopen'
-                exact Event.received.inj (List.cons.inj hopen').1.symm
-              have hta_eq : ta = y.t := by
-                simp [Ev.time, Entry.time] at hta; exact hta.symm
-              rw [hta_eq, ← hy_eq, hyt, hx_eq]
-              exact ha_log (.entry (.received x m)) ha_mem x.t rfl
-            | resumed r =>
-              have hc := hfol.2.2; rw [hst] at hc
-              obtain ⟨b0, hprev_eq, hcb, _, _⟩ := hc
-              cases prev with
-              | none => cases hprev_eq
-              | some p0 =>
-                simp only [Option.map_some, Option.some.injEq] at hprev_eq
-                have hlog_eq : b0.log = p0.log := by rw [← hprev_eq]
-                rw [hcb, hlog_eq, resumeCarried, List.mem_append] at hev
-                rcases hev with hold | hsetting
-                · exact hprev_le p0 rfl ev (List.mem_of_mem_dropLast hold) ta hta
-                · exact ha_log ev (List.mem_append_right _ (List.mem_of_mem_filter hsetting)) ta hta
-          exact ih (some a) (by simpa using hlk_x.2) hre_x.2
-            (fun u hu => hok_x u (List.mem_cons_of_mem a hu))
-            (fun p hp => by cases hp; exact ha_log)
-            (fun u hu => hown_x u (List.mem_cons_of_mem a hu))
-            (fun c1 rest1 h => by cases h; exact hcar_b)
-            d hrest
-  exact hstep none cs hlk hre hok (fun _ h => by cases h) hown_le
-    (fun c1 rest1 h => by
-      rw [hcs0] at h; cases h; intro ev hev; rw [hcar0] at hev; cases hev)
+export TcpLayerTopRecoverable (ev_time_le_of_recReads)
 
 theorem proto_time_le_of_ev_time_le {d : Inc Msg} {t : Nat}
     (h : ∀ ev ∈ d.log, ∀ ta, ev.time = some ta → ta ≤ t) :

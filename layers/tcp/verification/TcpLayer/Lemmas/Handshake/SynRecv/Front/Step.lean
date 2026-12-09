@@ -290,12 +290,12 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce eff =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) eff =
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 decoded sg bytes ends ce eff := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row1 decoded sg bytes ce (TcpEffect.rowSynOffer row sg) := by
     rw [TcpLayerTopHandshakeSynRecvTake.arrive_row_with_synReceived_quiet_spec _ _ _ _ row1 s2.key
-      decoded sg bytes net _ _ ce eff ends hends hsr hwake',
+      decoded sg bytes net _ _ ce (TcpEffect.rowSynOffer row sg) eff hsr hwake',
       TcpLayerTopHandshakeSynRecvTake.now_step_idem row1 eff (Nat.le_refl _)]
   -- The host form's side.
   let arr := arrOf srcA dstA segIn seg

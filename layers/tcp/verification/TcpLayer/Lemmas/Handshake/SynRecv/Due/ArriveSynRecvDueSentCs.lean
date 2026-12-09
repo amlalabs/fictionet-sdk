@@ -356,7 +356,6 @@ theorem listenerTakes_after_return_listen
     (frame : TickFrame mem s after slot)
     (oldSlot : SlotSome mem s slot row)
     (oldSr : row.state = .SynReceived) (oldPassive : row.opened = conn.Opened.Passive)
-    (oldNotTw : row.reopen.from_tw = false)
     (newSlot : SlotSome mem after slot current) (newListen : current.state = .Listen)
     (samePort : current.ends.local_port = row.ends.local_port)
     (sameBound : current.bound = row.bound)
@@ -381,7 +380,7 @@ theorem listenerTakes_after_return_listen
   obtain ⟨netI, hnetI, _, htrace⟩ :=
     (readsBefore.1 (slotRecordId slot row) hrm.in_names).2.2.2.2.2.2.2.2 inc hmem
   have hopen := TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htrace
-  have hbl := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hrm oldSr oldPassive oldNotTw
+  have hbl := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hrm oldSr oldPassive
     netI (entries inc.log) (List.Sublist.refl _) hopen
   have hpairEq := hrm.pair_eq oldFour
   have hloc : netI.localAddress =
@@ -1714,7 +1713,7 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := by
     intro hfull; cases wr with | false => exact hrw hfull | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld _ hinv_at =>
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply hwithheld _ hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -1839,12 +1838,12 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
-  | toListenPassive hnone hrecv hpassive hnotw hrow =>
+  | toListenPassive hnone hrecv hpassive _ hrow =>
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_taken
-      (x := x) F hRel hR hRows hNB hDue hslot hsr sendMax hpassive hnotw hcs_nm hm
+      (x := x) F hRel hR hRows hNB hDue hslot hsr sendMax hpassive hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
       (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
   | toListenRestore hnone hrecv hreopen hrow =>
@@ -2332,9 +2331,9 @@ theorem arrive_synRecv_due_sent_cs
       hsy ceRead hign hign_sg hunicast hfind hslot hsr hsent (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hRel_after hAt hOT hpublic
-  | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
+  | listen _ hlis _ _ hport hbound hpassive _ =>
     have htakes_after := listenerTakes_after_return_listen steppedReads s0Rows hframe hslot_s0
-      hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0
+      hsr hpassive hslot_after hlis hport hbound hfind_s0
     exact finish_synRecv_due_listen_case rel prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hfind hslot hsr hsent hs0_clk_eq hs0_owed_len hfind_s0
       htick hframe htakes_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic

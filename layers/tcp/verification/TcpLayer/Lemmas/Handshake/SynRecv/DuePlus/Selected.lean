@@ -102,7 +102,6 @@ open TcpLayerTopHandshakeSynSentDuePlus (recordsInv_of_rowsEquiv rowsInvPlus_of_
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveUntaken hiding netSwap
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
@@ -282,9 +281,9 @@ theorem arrive_synRecv_due_selected_plus
       (by rw [heff_val]; exact Nat.le_max_left _ _)
       hs0_clk_eq hs0_owed hs0_owed_len s0Rows
       hfind_s0 hslot_s0 htick hframe hslot_after hcl hafter_clk heff_clk hRel_after hAt hOT hpublic
-  | listen _ hlis _ _ hport hbound hpassive hnotTwRow =>
+  | listen _ hlis _ _ hport hbound hpassive _ =>
     have htakes_after := listenerTakes_after_return_listen steppedReads s0Rows hframe hslot_s0
-      hsr hpassive hnotTwRow hslot_after hlis hport hbound hfind_s0
+      hsr hpassive hslot_after hlis hport hbound hfind_s0
     exact finish_synRecv_due_listen_case_of_control prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq hs0_owed_len hfind_s0
       htick hframe htakes_after hslot_after hlis hafter_clk heff_clk hRel_after hAt hOT hpublic

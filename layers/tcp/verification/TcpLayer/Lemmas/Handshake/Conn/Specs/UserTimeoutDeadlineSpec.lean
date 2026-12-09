@@ -60,7 +60,7 @@ Reusable thin per-function `*_spec` lemmas (named projections only) for:
 /-! ## `seq.min64` and `conn.Timers.settle` -/
 
 theorem reopenState_none_full_spec :
-    conn.ReopenState.NONE.from_tw = false ∧ conn.ReopenState.NONE.saved = none := by
+    conn.ReopenState.NONE.from_tw = false ∧ conn.ReopenState.NONE.prev_max = seq.CYCLE := by
   simp [conn.ReopenState.NONE_eq]
 
 theorem reopenState_none_spec :

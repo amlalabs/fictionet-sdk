@@ -2023,8 +2023,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopRowsInvPlus.recordsInv_after step
           (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
           (tailRecords current establishedTail.mpr ((hold at_ row hslot).last incPath lastPath))
-          (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [rowShape])
-            (by rw [rowShape]) (by rw [rowShape])) retainedDeadline⟩
+          retainedDeadline⟩
     refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
       ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
         (fun impossible => by cases impossible),

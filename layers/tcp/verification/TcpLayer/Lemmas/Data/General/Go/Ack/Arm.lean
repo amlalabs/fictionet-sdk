@@ -396,8 +396,8 @@ theorem reset_closed_of_ne {c d : conn.Conn B E} (hst : c.state ≠ .SynReceived
   rw [e]
   unfold TcpLayerArrive.resetStateAfter
   split
-  · exfalso; apply hst'; assumption
-  · exfalso; apply hst'; assumption
+  · rename_i hl
+    cases h : c.incarnation.state <;> simp [h] at hl hst'
   · rfl
 
 /-- `reset` on an ESTABLISHED row closes it (`reset_closed_of_ne`). -/
@@ -405,44 +405,15 @@ theorem reset_closed {c d : conn.Conn B E} (hst : c.state = .Established)
     (h : arrive.Conn.reset iR iM eR eM c = ok d) : d.state = .Closed :=
   reset_closed_of_ne iR iM eR eM (by rw [hst]; intro h; cases h) h
 
-/-- `reset` leaves no row ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2: CLOSED, LISTEN or a restored
-TIME-WAIT (`TcpLayerArrive.resetStateAfter`). -/
+/-- Reset leaves the row CLOSED or LISTEN, outside the open data states. -/
 theorem reset_not_open {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM c = ok d) :
     ¬ (d.state = .Established ∨ d.state = .FinWait1 ∨ d.state = .FinWait2) := by
   have e := TcpLayerArrive.reset_state iR iM eR eM c d h
-  have notOpen : ∀ st : conn.State, (st = .Closed ∨ st = .Listen ∨ st = .TimeWait) →
-      ¬ (st = .Established ∨ st = .FinWait1 ∨ st = .FinWait2) := by
-    rintro st (rfl | rfl | rfl) (h0 | h0 | h0) <;> cases h0
-  have restored : ∀ o : Option conn.Incarnation,
-      (o.map (fun saved => TcpLayerTier1.restoredTimeWaitState saved c.now)).getD .Closed = .Closed ∨
-      (o.map (fun saved => TcpLayerTier1.restoredTimeWaitState saved c.now)).getD .Closed =
-        .Listen ∨
-      (o.map (fun saved => TcpLayerTier1.restoredTimeWaitState saved c.now)).getD .Closed =
-        .TimeWait := by
-    intro o
-    cases o with
-    | none => exact Or.inl rfl
-    | some sv =>
-      simp only [Option.map_some, Option.getD_some]
-      unfold TcpLayerTier1.restoredTimeWaitState
-      split
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inr rfl)
   change ¬ (d.incarnation.state = _ ∨ d.incarnation.state = _ ∨ d.incarnation.state = _)
   rw [e]
-  apply notOpen
   unfold TcpLayerArrive.resetStateAfter
-  dsimp only
-  split
-  · split
-    · exact restored _
-    · split
-      · exact Or.inr (Or.inl rfl)
-      · exact Or.inl rfl
-  · split
-    · exact restored _
-    · exact Or.inl rfl
-  · exact Or.inl rfl
+  cases c.incarnation.state <;> cases c.incarnation.opened <;>
+    cases c.incarnation.send.fin <;> intro hh <;> rcases hh with h0 | h0 | h0 <;> cases h0
 
 /-- `arrive_text` and the delayed ACK on a row in a state that takes text
 (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2: `arrive_text`'s state match) and a

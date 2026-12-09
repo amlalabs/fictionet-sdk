@@ -42,13 +42,13 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
     (state : c.incarnation.state = .SynReceived)
     (wf : SlotWf laws config last l nm c)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ reply next, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now = ok (reply, next) := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ce twOffers = ok (reply, next) := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   unfold SlotWf at wf
   have ring := wf.recv_ring
@@ -72,7 +72,7 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) (runsLaw laws)
-    c decoded seg bytes ends ce now state lower recvLimit issLimit unaLimit shift window edge
+    c decoded seg bytes ce twOffers state lower recvLimit issLimit unaLimit shift window edge
     nxtEdge ring earlyBuf fit text
   intro sack sackLen w mw wl1 ack cm _ _ advancing ackMax mask
   let opened := synAckedRow c w mw wl1 ack cm

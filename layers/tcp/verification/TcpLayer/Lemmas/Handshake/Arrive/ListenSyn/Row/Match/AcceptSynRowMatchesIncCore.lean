@@ -30,7 +30,6 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynProbeAt
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -94,7 +93,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff = ok row')
-    (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig staleOffer handedOff)
     (hnot_reop : inc.start ≠ .reopened)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (ht_le : ∀ e ∈ entries inc.log, e.time ≤ t)
@@ -127,33 +127,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hsyn : seg.header.flags.syn = true)
     (ht_eff : t = eff.val)
     (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
-    (hftw : row.reopen.from_tw = false) :
-    let rx : Rx :=
-      { t := t
-        arrival := arr.arrival
-        bytes := tcpOcts bytes.val
-        d :=
-          { action := .process
-            verdict := .accept
-            inWindow := true
-            invalidate := false
-            queued := []
-            rttSampleTicks := none
-            tsVal := decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val)
-            rstEcho := none
-            ceHonored := false
-            rcvNxt := 0
-            rcvWnd := 0 } }
+    (timestampOffer : Bool := false) :
+    let rx := listenSynRx t arr.arrival bytes decoded timestampOffer
     let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
     let net' : TcpProtoSpec.Network := netSwap (netOf net)
-    let agreed' : Agreed :=
-      { sendMss := match decoded.options.mss with
-          | none => defaultSendMss net'.version
-          | some m => m.val
-        rcvShift := row'.agreed.receive_shift.val
-        sndShift := row'.agreed.send_shift.val
-        tsOk := match row'.agreed.stamps with | .On => true | .Off => false
-        pawsEnabled := true }
+    let agreed' := listenSynAgreed row' net' decoded
     let inc' : Inc Msg :=
       { inc with
         pair := arr.pair
@@ -173,7 +151,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.options.sack_permitted sg ends eff
   rw [hacc] at hacc1; obtain rfl := ok_inj hacc1
   obtain ⟨-, -, -, -, -, -, -, -, h2_edge, -, h2_kaf, -, -, h2_lh, -, -, -, -, h2_prb,
-      h2_op, h2_reopen, h2_nag, -, -, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, -, h2_alg,
+      h2_op, -, h2_nag, -, -, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, -, h2_alg,
       h2_ece, h2_cwr, h2_th, h2_red, h2_karn, h2_urg, h2_las, h2_smss, h2_stamps, -,
       -, -, -, -, h2_pa, h2_hraw, h2_unack, -, h2_rto, h2_sst, h2_tsb, h2_tsba, h2_urga,
       h2_rurg, h2_scaling, h2_r1, h2_rmss, h2_ecn_flags, -, -, h2_sack⟩ :=
@@ -229,6 +207,12 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   have hrec_sw : Received net' (tcpOcts bytes.val) (.accept seg) :=
     received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have hseg_syn : seg.isSyn = true := by simp [Segment.isSyn, hsyn, hrst]
+  have firstPeer : peerSyn inc'.proto = some rx := by
+    rw [hproto']
+    have synFlag : rx.seg.isSyn = true := by
+      simpa only [rx, Rx.seg, harr_arr.1] using hseg_syn
+    change [rx].find? (fun x => x.seg.isSyn && x.d.action == .process) = some rx
+    simp [List.find?_cons, synFlag, show rx.d.action = .process from rfl]
   have hmss : SendMss net'.version seg agreed'.sendMss := by
     have h0 := sendMss_of_decode net'.version seg decoded.options.mss hseg_syn hmss_oc
     dsimp only [agreed']
@@ -237,9 +221,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   have hts_opt : OptionChoice (seg.tsValues.map Prod.fst) rx.d.tsVal :=
     optionChoice_tsVal_of_decode seg decoded.options.timestamps hts_oc
   obtain ⟨net_old, -, hok_old, htr_old⟩ := hinc_ok
-  have notReopened : inc.start.isReopened = false := by
-    rcases hstart with hs | hs <;> rw [hs] <;> rfl
-  rw [notReopened] at htr_old
+  rw [hreop_f] at htr_old
   have hlis_tr : listening (entries inc.log) = true := (hrm.listen_sync hlis).2.1
   obtain ⟨htr', hnop'⟩ := endpointTraceUntimed_and_noPending_snoc_listen_syn
     config.receive_bytes key net_old net' inc.agreed agreed' row.bound (entries inc.log) rx more
@@ -435,26 +417,15 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hp_eq]
         simp [peerSyn, rxs, Event.rx?, rx, Rx.taken, Rx.seg, Segment.isSyn, harr_arr.1, hsyn, hrst]
   case syn_recv_passive =>
-    exact fun _ => by
-        rw [hproto', h2_op, hr_opened]
-        have synFlag : rx.seg.isSyn = true := by
-          simpa only [rx, Rx.seg, harr_arr.1, Segment.isSyn] using hsyn
-        have firstPeer : peerSyn [Event.received rx] = some rx := by
-          change [rx].find? (fun x => x.seg.isSyn && x.d.action == .process) = some rx
-          simp [List.find?_cons, synFlag, show rx.d.action = .process from rfl]
-        rw [passiveOpen, firstPeer]
-        exact ⟨fun _ => Or.inl rfl, fun _ => rfl⟩
+    intro _
+    rw [passiveOpen, firstPeer, h2_op, hr_opened]
+    exact ⟨fun _ => rfl, fun _ => rfl⟩
   case syn_recv_reopened =>
     exact fun _ reopened => False.elim (hnot_reop reopened)
   case syn_recv_reopen_log =>
-    exact fun _ => by
-        have synFlag : rx.seg.isSyn = true := by
-          simpa only [rx, Rx.seg, harr_arr.1, Segment.isSyn] using hsyn
-        have firstPeer : peerSyn [Event.received rx] = some rx := by
-          change [rx].find? (fun x => x.seg.isSyn && x.d.action == .process) = some rx
-          simp [List.find?_cons, synFlag, show rx.d.action = .process from rfl]
-        rw [hproto', reopenedLog, firstPeer, h2_reopen]
-        exact hftw.symm
+    intro _
+    rw [reopenedLog, firstPeer]
+    rfl
   case syn_recv_crossing_offer =>
     exact fun _ _ hpo => by
         rw [hproto'] at hpo
@@ -469,7 +440,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           rw [listen]
           rfl
   case syn_recv_listen_carried =>
-    exact fun _ _ _ => by
+    exact fun _ _ => by
         have incarnationLog : inc'.log = inc.log ++ [.entry (.received rx more)] := by
           exact (List.append_assoc inc.carried inc.own [.entry (.received rx more)]).symm
         have incarnationAgreed : inc'.agreed = agreed' := rfl
@@ -956,5 +927,20 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
             phase_ne_synchronized_of_no_fin hest_f rfl]
         rw [hru]
         exact ⟨by rw [h2_rurg, h1_rnxt, h1_irs], fun _ _ h => by cases h⟩
+
+/-- Recording the donor's send maximum and refreshing the cold mask preserves
+the accepted listener's incarnation match. -/
+theorem rowMatchesInc_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
+    {accepted recipient : conn.Conn Bf Rn} {inc : Inc Msg} {previousMax : U64}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm accepted inc)
+    (refreshed : conn.Conn.refresh_cold_mask
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm recipient inc := by
+  obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
+  rw [shape]
+  exact { matched with syn_recv_reopened := fun _ _ => rfl }
 
 end TcpLayerTopHandshakeArriveListenSyn

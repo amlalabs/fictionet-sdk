@@ -417,7 +417,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       netSwap, TcpSegmentRfc.netOf]) rfl
     challenge receive rfl stampEcho
     (fun _ => Or.inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _ noPeer⟩)
-    (fun _ nonzero => (nonzero rfl).elim) notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+    (fun _ nonzero => (nonzero rfl).elim) notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip rows.handOffs_complete
   have matchedAfter := rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
     (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl bounds noPending
@@ -491,7 +491,8 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   have matchedReply := TcpLayerTopFrameHost.rowMatchesInc_owes true matchedAfter
   have rowsA := TcpLayerTopFrameHostRows.rowsInv_after HstepA reads rows readsA relA.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes HstepA rows hlive oldClock matchedReply hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same HstepA rows rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same HstepA rows rfl rfl) hlive (fun _ => rfl)
+    TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
   have notBeforeA := TcpLayerTopFrameHostDue.notBefore_after HstepA rows notBefore
     (TcpLayerTopFrameHostDue.changedNotBefore_now HstepA notBefore oldClock
       (fun htw => by rw [state] at htw; cases htw))
@@ -511,7 +512,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     rw [TcpLayerTopCloseHelpers.entries_extendLast_entry]
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent txA more] = _
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]; simp; rfl
-  obtain ⟨relB, atB, -, csB, readsB, rowsB, nbB, dueB, csB_other, onTimeB⟩ := close_rel_of_records
+  obtain ⟨relB, atB, -, csB, readsB, rowsB, nbB, dueB, csB_other, onTimeB⟩ := close_rel_of_records (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
     relA readsA rowsA notBeforeA dueA rfl midSlot mutMid fourTuple rfl rfl rfl rfl rfl

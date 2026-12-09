@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -15,7 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -200,13 +201,13 @@ theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) 
       simp only [bind_ok, uncurry_apply_pair, he, paws_rejects_fields_spec,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte])
 
-/-- Reduces `arrive.Conn.arrive_open_with` (when `canReopenTw = false` and Phase 3)
+/-- Reduces `arrive.Conn.arrive_open_with` on the ordinary receive path in Phase 3
 to a single `arrive.Conn.arrive_open_general_with` call with exact effective
 `(sack', sack_len', ce')`. -/
 theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (ordinary : reopenTwScope c seg = false)
+    (bytes : Slice U8) (ce twOffers : Bool)
+    (ordinary : TcpLayerTier1.timeWaitDonorDiscards c seg twOffers = false)
     (hp3 : c.incarnation.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
     (hns : c.incarnation.state ≠ conn.State.SynReceived) :
     let useWith : Bool :=
@@ -218,18 +219,14 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
       if useWith then decoded.options.sack else Array.repeat 4#usize { left := 0#u32, right := 0#u32 }
     let sack_len' : U8 := if useWith then decoded.options.sack_len else 0#u8
     let ce' : Bool := if useWith then ce else false
-    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce twOffers =
       arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack' sack_len' ce' := by
   dsimp only
-  have fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg = ok none := by
-    simp only [time_wait_syn_freshness_spec, ordinary, Bool.false_eq_true, ↓reduceIte]
+  have fresh := TcpLayerTier1.time_wait_syn_freshness_rfc iR iM eR eM c seg twOffers
   have notAwaited : arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
-    unfold arrive.Conn.crossing_awaited
-    cases state : c.incarnation.state
-    case SynReceived => exact (hns state).elim
-    all_goals
-      cases c.incarnation.send_cold.crossing <;> simp only [bind_ok, Bool.false_and]
-  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ends ce now fresh notAwaited]
+    rw [TcpEffect.crossing_awaited_read]
+    cases state : c.incarnation.state <;> first | rfl | exact (hns state).elim
+  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ce twOffers fresh ordinary notAwaited]
   simp only [Bool.false_eq_true, ↓reduceIte]
   have pairBind (run : Result (arrive.Reply × conn.Conn B E)) :
       (do let (reply, row) ← run; ok (reply, row)) = run := by
@@ -488,6 +485,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
       have pacing : conn.Conn.invalid_ack_paced iR iM eR eM c (r.pacedLength c.incarnation.state) =
           ok (TcpEffect.invalidAckPacedRow c pl) := by
         rw [hplEq]; exact TcpEffect.invalid_ack_paced_eq iR iM eR eM c pl
+      have retry := TcpEffect.retry_passive_syn_of_other_state iR iM eR eM c seg
+        r.lifted r.pawsHit r.unsent hns
       cases hp : paws
       · obtain ⟨c', htw, _⟩ := time_wait_again_spec iR iM eR eM
           challenge seg.flags seg.seq seg.text (by dsimp only [challenge]; rw [hchFrame]; exact hrx_lim) htext
@@ -503,15 +502,15 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           challenge seg (Or.inl (by dsimp only [challenge]; rw [hchFrame]; exact hns))
         by_cases synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-            (.unacceptable checks rejected pacing rfl (.crossing miss synAck crossed htw))
+            (.unacceptable checks rejected retry pacing rfl (.crossing miss synAck crossed htw))
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-            (.unacceptable checks rejected pacing rfl (.outside miss synAck htw))
+            (.unacceptable checks rejected retry pacing rfl (.outside miss synAck htw))
       · refine ⟨challenge, ?_,
           (fun h => absurd (hrst.symm.trans h) (by decide)),
           (fun _ _ => ⟨fun _ => rfl, (fun h => by cases h)⟩),
           (fun _ hpf _ => by cases hpf)⟩
         exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-          (.unacceptable checks (hrej_eq.trans hrej_b) pacing rfl (.paws (hpawsHit.trans hp)))
+          (.unacceptable checks (hrej_eq.trans hrej_b) retry pacing rfl (.paws (hpawsHit.trans hp)))
     · have hpf : paws = false := by
         cases hp : paws
         · rfl

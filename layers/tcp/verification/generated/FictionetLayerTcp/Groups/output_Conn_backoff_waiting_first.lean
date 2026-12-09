@@ -26,11 +26,8 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
-public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
-public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
-public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_flight
@@ -40,6 +37,8 @@ public import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 public import FictionetLayerTcp.Groups.congestion_timeout
 public import FictionetLayerTcp.Groups.congestion_cubic_timeout
 public import FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
+public import FictionetLayerTcp.Groups.conn_Conn_end_time_wait
+public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -260,10 +259,8 @@ def output.Conn.retransmit_timeout
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    let b4 ← conn.ReopenState.has_saved self1.reopen
-    if (b3 && self1.reopen.from_tw) && b4
-    then
-      arrive.Conn.restore_time_wait_at coreconvertAsRefBSliceU8Inst
+    let b4 ←
+      arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
         {
@@ -286,97 +283,58 @@ def output.Conn.retransmit_timeout
               },
             settings := s1,
             reports := r
-        } now
+        }
+    if b3 && b4
+    then
+      arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  state := s2,
+                  cold_mask := i1,
+                  retrans :=
+                    {
+                      self1.incarnation.retrans
+                        with
+                        retransmissions := i,
+                        r1_advised := b1,
+                        negative_advice_owed := b2
+                    }
+              },
+            settings := s1,
+            reports := r
+        }
     else
-      let b5 ←
-        match s2 with
-        | conn.State.Closed => ok false
-        | conn.State.Listen => ok false
-        | conn.State.SynSent => ok false
-        | conn.State.SynReceived => ok true
-        | conn.State.Established => ok false
-        | conn.State.FinWait1 => ok false
-        | conn.State.FinWait2 => ok false
-        | conn.State.CloseWait => ok false
-        | conn.State.Closing => ok false
-        | conn.State.LastAck => ok false
-        | conn.State.TimeWait => ok false
-      let b6 ←
-        arrive.Conn.returns_to_listen coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    state := s2,
-                    cold_mask := i1,
-                    retrans :=
-                      {
-                        self1.incarnation.retrans
-                          with
-                          retransmissions := i,
-                          r1_advised := b1,
-                          negative_advice_owed := b2
-                      }
-                },
-              settings := s1,
-              reports := r
-          }
-      if b5 && b6
-      then
-        arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    state := s2,
-                    cold_mask := i1,
-                    retrans :=
-                      {
-                        self1.incarnation.retrans
-                          with
-                          retransmissions := i,
-                          r1_advised := b1,
-                          negative_advice_owed := b2
-                      }
-                },
-              settings := s1,
-              reports := r
-          }
-      else
-        alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst
-          {
-            self1
-              with
-              incarnation :=
-                {
-                  self1.incarnation
-                    with
-                    state := s2,
-                    cold_mask := i1,
-                    retrans :=
-                      {
-                        self1.incarnation.retrans
-                          with
-                          retransmissions := i,
-                          r1_advised := b1,
-                          negative_advice_owed := b2
-                      }
-                },
-              settings := s1,
-              reports := r
-          } conn.CloseReport.Aborted
+      alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  state := s2,
+                  cold_mask := i1,
+                  retrans :=
+                    {
+                      self1.incarnation.retrans
+                        with
+                        retransmissions := i,
+                        r1_advised := b1,
+                        negative_advice_owed := b2
+                    }
+              },
+            settings := s1,
+            reports := r
+        } conn.CloseReport.Aborted
   else
     if self1.incarnation.send.max = self1.incarnation.send.una
     then
@@ -649,21 +607,9 @@ def output.Conn.tick
   then
     if tw_due
     then
-      arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+      conn.Conn.end_time_wait coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            owes := true,
-            now := i,
-            reports :=
-              {
-                self.reports
-                  with
-                  close := conn.CloseReport.Normal, pending := true
-              }
-        }
+        coreconvertAsMutESliceRunInst { self with owes := true, now := i }
     else
       let (s, b1) ←
         match self.incarnation.state with

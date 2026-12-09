@@ -53,12 +53,15 @@ variable {Message : Type}
 theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (h : NoProc (proj tr))
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff := by
+  have oldIss := H.isnClockDrivenOk
+  have oldOffers := H.timestampOfferOk
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
     h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
     h38, h39, h40, h41, h42, h43, h44⟩ := H
@@ -121,10 +124,17 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
       cases hs
     · intro i x m hi hdisj
       have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i
-      exact h44.2.1.2 i x m hi (by
+      have sameCase : timeWait a (proj (tr.take i)) = true ∨
+          (phase a (proj (tr.take i)) = .start ∧ x.seg.isInitialSyn = true ∧
+            x.d.action = .replyRst) := by
         rcases hdisj with htw | ⟨hph, hinit, hrst⟩
-        · rw [timeWait_false a' hn] at htw; cases htw
-        · exact Or.inr ⟨(phase_agreed a a' hn).trans hph, hinit, hrst⟩)
+        · rw [timeWait_false a' hn] at htw
+          cases htw
+        · exact Or.inr ⟨(phase_agreed a a' hn).trans hph, hinit, hrst⟩
+      have offer := oldOffers.2 i x m hi sameCase
+      simp only [isTwSynDrop, timeWait_false a hn, timeWait_false a' hn, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at offer ⊢
+      exact offer
   · have phases (i : Nat) : phase a (proj (tr.take i)) = phase a' (proj (tr.take i)) :=
       phase_agreed a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i)
     have paced (i : Nat) (t : Nat) :
@@ -133,10 +143,10 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
       invalidAckPaced_agreed (cfgOf secret) a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i) t
     simpa only [ChallengeThrottleOk, challengeAnswered, phases, paced,
       TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using h44.2.2.1
-  · intro fresh pe member
+  · intro formula fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_pe1 h member
-    have was := h44.2.2.2.1 fresh (pre, entry) member
+    have was := oldIss formula fresh (pre, entry) member
     cases entry <;> first | trivial |
       simpa only [IsnFormulaOk, sndState_agreed_noProc a a' _ hn] using was
   · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'
@@ -182,13 +192,14 @@ theorem noProc_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
 theorem endpointTraceUntimed_agreed_of_peerSyn_none {Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (HN : NoPendingEndpointObligations cfg a tr reopened)
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff ∧
       NoPendingEndpointObligations cfg a' tr reopened := by
   have h : NoProc (proj tr) := noProc_of_peerSyn_none H.events_ok hps
   exact ⟨endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm cfg a a' reopened h H hclk,

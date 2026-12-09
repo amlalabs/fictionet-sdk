@@ -10,6 +10,7 @@ import Sockets.Spec.Core
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
@@ -243,56 +244,94 @@ theorem recovery_ack_ack_storage (x d : conn.Conn B E) (acked ack : U64)
     rw [hd]; exact p1
   · rw [hnp hlt]; exact p1
 
+/-- The cold ACK path preserves the receive and send observations across each congestion outcome. -/
+theorem advance_una_cold_receive_frame (x d : conn.Conn B E) (una ack acked : U64)
+    (stamps : Option (U32 × U32)) (eceBlock : Bool)
+    (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps eceBlock = ok d) :
+    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧
+      d.incarnation.send = x.incarnation.send ∧ ackReceiveStorage full d = ackReceiveStorage full x := by
+  let view := fun row : conn.Conn B E =>
+    (row.incarnation.recv, row.incarnation.state, row.incarnation.send, ackReceiveStorage full row)
+  suffices kept : view d = view x by
+    simpa only [view, Prod.mk.injEq] using kept
+  have ofFields {a b : conn.Conn B E} (recv : a.incarnation.recv = b.incarnation.recv)
+      (state : a.incarnation.state = b.incarnation.state)
+      (send : a.incarnation.send = b.incarnation.send)
+      (storage : ackReceiveStorage full a = ackReceiveStorage full b) : view a = view b := by
+    dsimp only [view]
+    rw [recv, state, send, storage]
+  have sampleFrame {cleared sampled : conn.Conn B E} {sacked : assemble.Runs E}
+      (clear : conn.Conn.clear_limited_transmit iR iM eR eM x = ok cleared)
+      (sample : arrive.Conn.sample_from_ack iR iM eR eM
+        (TcpEffect.advanceUnaColdPreSample cleared ack sacked) stamps ack = ok sampled) :
+      view sampled = view x := by
+    obtain ⟨recv, state, send, storage⟩ := clear_limited_receive_frame iR iM eR eM full x cleared clear
+    obtain ⟨recv', state', send'⟩ := sample_from_ack_frame iR iM eR eM _ sampled stamps ack sample
+    exact (ofFields recv' state' send'
+      (sample_from_ack_ack_storage iR iM eR eM full _ sampled stamps ack sample)).trans
+        (ofFields recv state send storage)
+  have epFrame {a b : conn.Conn B E} (ep : arrive.Conn.ep_round_ack iR iM eR eM a ack = ok b) :
+      view b = view a := by
+    obtain ⟨_, rfl⟩ := ep_round_ack_result iR iM eR eM a b ack ep
+    rfl
+  have recoveryFrame {a b : conn.Conn B E} (run : arrive.Conn.recovery_acked iR iM eR eM a = ok b) :
+      view b = view a := by
+    obtain ⟨recv, state, send⟩ := recovery_acked_frame iR iM eR eM a b run
+    exact ofFields recv state send (recovery_acked_ack_storage iR iM eR eM full a b run)
+  have finishFrame {a b : conn.Conn B E}
+      (run : arrive.Conn.finish_fast_recovery iR iM eR eM a ack = ok b) : view b = view a := by
+    obtain ⟨_, rfl, _⟩ := finish_fast_recovery_result iR iM eR eM a b ack run
+    rfl
+  have refreshFrame {a b : conn.Conn B E}
+      (run : conn.Conn.refresh_cold_mask iR iM eR eM a = ok b) : view b = view a := by
+    obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask iR iM eR eM a b run
+    rfl
+  have ccFrame {a b : conn.Conn B E} (run : TcpEffect.AdvanceUnaColdPlainCc iR iM eR eM a una ack acked b) :
+      view b = view a := by
+    cases run with
+    | reno => rfl
+    | cubic _ cubic =>
+      obtain ⟨recv, state, send⟩ := advance_una_cubic_frame iR iM eR eM _ _ _ _ _ cubic
+      exact ofFields recv state send (advance_una_cubic_ack_storage iR iM eR eM full _ _ _ _ _ cubic)
+  have clearLossFrame (row : conn.Conn B E) : view (TcpEffect.advanceUnaColdClearPrevLoss row ack) = view row := by
+    unfold TcpEffect.advanceUnaColdClearPrevLoss
+    split <;> rfl
+  match (TcpEffect.advance_una_cold_effect iR iM eR eM x una ack acked stamps eceBlock d).mp h with
+  | .ece_fast_exit (self3 := epRow) (clear_ok := clear) (sample_ok := sample)
+      (ep_ok := ep) (finish_ok := finish) (refresh_ok := refresh) .. =>
+    have beforeFinish : view (TcpEffect.advanceUnaColdEceFastExit epRow) = view x :=
+      (epFrame ep).trans (sampleFrame clear sample)
+    exact (refreshFrame refresh).trans ((finishFrame finish).trans beforeFinish)
+  | .ece_fast_stay (self3 := epRow) (c := congestion) (clear_ok := clear) (sample_ok := sample)
+      (ep_ok := ep) (acked_ok := ackedRun) (refresh_ok := refresh) .. =>
+    have beforeRecovery : view (TcpEffect.advanceUnaColdEceFastStayRow epRow congestion) = view x :=
+      (epFrame ep).trans (sampleFrame clear sample)
+    exact (refreshFrame refresh).trans ((recoveryFrame ackedRun).trans beforeRecovery)
+  | .ece_not_fast (self2 := sampled) (clear_ok := clear) (sample_ok := sample)
+      (refresh_ok := refresh) .. =>
+    have beforeClear : view (TcpEffect.advanceUnaColdEceNotFast sampled) = view x :=
+      show view sampled = view x from sampleFrame clear sample
+    exact (refreshFrame refresh).trans
+      ((clearLossFrame (TcpEffect.advanceUnaColdEceNotFast sampled)).trans beforeClear)
+  | .plain_fast (self4 := recovered) (self5 := afterTail) (clear_ok := clear) (sample_ok := sample)
+      (ep_ok := ep) (cc_step := cc) (acked_ok := ackedRun) (tail := tail) (refresh_ok := refresh) .. =>
+    have tailFrame : view afterTail = view recovered := by
+      cases tail with
+      | finish _ finish => exact finishFrame finish
+      | stay => rfl
+    have recoveredFrame := (recoveryFrame ackedRun).trans
+      ((ccFrame cc).trans ((epFrame ep).trans (sampleFrame clear sample)))
+    exact (refreshFrame refresh).trans (tailFrame.trans recoveredFrame)
+  | .plain_not_fast (self4 := afterCc) (clear_ok := clear) (sample_ok := sample)
+      (cc_step := cc) (refresh_ok := refresh) .. =>
+    have afterCcFrame := (ccFrame cc).trans (sampleFrame clear sample)
+    exact (refreshFrame refresh).trans ((clearLossFrame afterCc).trans afterCcFrame)
+
 theorem advance_una_cold_ack_storage (x d : conn.Conn B E) (una ack acked : U64)
-    (stamps : Option (U32 × U32)) (ece_block : Bool)
-    (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece_block = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.advance_una_cold at h
-  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
-  have clearFin := (clear_limited_receive_frame iR iM eR eM full x cleared clearRun).2.2.2
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have sampleFin := sample_from_ack_ack_storage iR iM eR eM full _ _ _ _ hx1
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  dsimp only at h
-  obtain ⟨ep, epRun, h⟩ := bind_ok_inv h
-  have epFin : ackReceiveStorage full ep = ackReceiveStorage full x1 := by
-    split at epRun
-    · obtain ⟨_, rfl⟩ := ep_round_ack_result iR iM eR eM _ ep ack epRun
-      rfl
-    · rw [← ok_inj epRun]
-  have a1 := epFin.trans (sampleFin.trans clearFin)
-  obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-  have h2 : ackReceiveStorage full x2 = ackReceiveStorage full x := by
-    split at hx2
-    · split at hx2
-      · split at hx2
-        · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          rw [← ok_inj hx2]; exact a1
-        · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          exact (recovery_acked_ack_storage iR iM eR eM full _ _ hx2).trans a1
-      · rw [← ok_inj hx2]; exact a1
-    · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
-      have h3 : ackReceiveStorage full x3 = ackReceiveStorage full x := by
-        cases hca : ep.settings.algorithm <;> simp only [hca] at hx3
-        · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
-          rw [← ok_inj hx3]; exact a1
-        · exact (advance_una_cubic_ack_storage iR iM eR eM full _ _ _ _ _ hx3).trans a1
-      split at hx2
-      · exact (recovery_acked_ack_storage iR iM eR eM full _ _ hx2).trans h3
-      · rw [← ok_inj hx2]; exact h3
-  obtain ⟨finished, finishRun, h⟩ := bind_ok_inv h
-  have finishStorage : ackReceiveStorage full finished = ackReceiveStorage full x2 := by
-    split at finishRun
-    · obtain ⟨_, rfl, _⟩ := finish_fast_recovery_result iR iM eR eM _ _ ack finishRun
-      rfl
-    · obtain ⟨_, _, finishRun⟩ := bind_ok_inv finishRun
-      rw [← ok_inj finishRun]
-  exact (refresh_cold_mask_ack_storage iR iM eR eM full _ _ h).trans (finishStorage.trans h2)
+    (stamps : Option (U32 × U32)) (eceBlock : Bool)
+    (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps eceBlock = ok d) :
+    ackReceiveStorage full d = ackReceiveStorage full x :=
+  (advance_una_cold_receive_frame iR iM eR eM full x d una ack acked stamps eceBlock h).2.2.2
 
 theorem handle_ece_ack_storage (x d : conn.Conn B E) (h : arrive.Conn.handle_ece iR iM eR eM x = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by

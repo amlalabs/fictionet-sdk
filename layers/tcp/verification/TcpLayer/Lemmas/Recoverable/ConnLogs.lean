@@ -34,6 +34,30 @@ theorem entries_append (a b : List (Ev Message)) : entries (a ++ b) = entries a 
   | nil => rfl
   | cons e rest ih => cases e <;> simp [entries, ih]
 
+/-- A record's next own event is after its earlier incarnations and last log. -/
+theorem subLog_length_last {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)} {inc : Inc Message}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (last : cs nm = pre ++ [inc]) :
+    (subLog nm log).length = total pre + inc.own.length := by
+  have events := congrArg List.length (reads.1 nm named).ownEvents
+  rw [last] at events
+  simpa [total] using events
+
+/-- The final indexed record read returns the whole last incarnation. -/
+theorem current_of_recReads_last {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)}
+    {cs : List (Inc Message)} {inc : Inc Message}
+    {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff)
+    (last : cs.getLast? = some inc) :
+    current cs log.length = some (inc, inc.log) := by
+  have length : log.length = ((cs.map fun c => c.own).flatten).length := by
+    simpa only [List.length_map] using congrArg List.length reads.ownEvents
+  rw [length]
+  exact TcpProtoSpec.HostCalls.Uniq.current_last cs inc last
+
 theorem entries_mem_mono {left right : List (Ev Message)} {x : Entry Message}
     (subset : ∀ e ∈ left, e ∈ right) (hx : x ∈ entries left) : x ∈ entries right := by
   induction left with
@@ -97,17 +121,27 @@ theorem incAt_append :
         have h5 : k - a.own.length - total pre = k - (a.own.length + total pre) := by omega
         simp [h3, h4, h5]
 
+/-- An event in a connection log belongs to its incarnation at the last slot. -/
+theorem incAt_snoc_of_lt (pre : List (Inc Message)) (c : Inc Message) (k : Nat)
+    (bound : k < total pre + c.own.length) :
+    incAt (pre ++ [c]) k = if k < total pre then incAt pre k else some c := by
+  rw [incAt_append]
+  by_cases before : k < total pre
+  · simp only [before, ↓reduceIte]
+  · have within : k - total pre < c.own.length := by omega
+    simp only [before, ↓reduceIte, incAt, within]
+
+theorem incAt_pair_extend_own (pre : List (Inc Message)) (c : Inc Message) (es : List (Ev Message))
+    (k : Nat) (bound : k < total pre + c.own.length) :
+    (incAt (pre ++ [{ c with own := c.own ++ es }]) k).map Inc.pair =
+      (incAt (pre ++ [c]) k).map Inc.pair := by
+  rw [incAt_snoc_of_lt _ _ _ (by simp; omega), incAt_snoc_of_lt _ _ _ bound]
+  split <;> rfl
+
 theorem incAt_pair_extend (pre : List (Inc Message)) (c : Inc Message) (e : Ev Message)
     (k : Nat) (hk : k < total pre + c.own.length) :
-    (incAt (pre ++ [extendLast c e]) k).map Inc.pair = (incAt (pre ++ [c]) k).map Inc.pair := by
-  rw [incAt_append, incAt_append]
-  split
-  · rfl
-  · have h1 : k - total pre < c.own.length := by omega
-    have h2 : k - total pre < (extendLast c e).own.length := by
-      simp [extendLast]; omega
-    simp [incAt, h1, h2, extendLast]
-    try omega
+    (incAt (pre ++ [extendLast c e]) k).map Inc.pair = (incAt (pre ++ [c]) k).map Inc.pair :=
+  incAt_pair_extend_own pre c [e] k hk
 
 theorem incAt_new (pre : List (Inc Message)) (c : Inc Message) (e : Ev Message) :
     incAt (pre ++ [extendLast c e]) (total pre + c.own.length) = some (extendLast c e) := by
@@ -118,6 +152,44 @@ theorem incAt_new (pre : List (Inc Message)) (c : Inc Message) (e : Ev Message) 
 /-- What `stateOf` reads of the current connection log. -/
 def key (p : Inc Message × List (Ev Message)) : Agreed × Pair Address × List (Ev Message) :=
   (p.1.agreed, p.1.pair, p.2)
+
+theorem tsForNewAt_eq_of_current_key {cs cs' : Nat → List (Inc Message)}
+    {L : List (HostEv Message)} {n : Nat}
+    (h : (current (cs' n) (subLog n L).length).map key =
+      (current (cs n) (subLog n L).length).map key) :
+    tsForNewAt cs' L n = tsForNewAt cs L n := by
+  have read (cs₀ : Nat → List (Inc Message)) :
+      tsForNewAt cs₀ L n =
+        (((current (cs₀ n) (subLog n L).length).map key).map
+          (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+    rw [tsForNewAt_eq]
+    generalize current (cs₀ n) (subLog n L).length = cur
+    cases cur <;> rfl
+  rw [read cs', read cs, h]
+
+/-- The handoff donor is read through the same current log key as the record state. -/
+theorem handoffRead_eq_of_current_key {before after : Option (Inc Message × List (Ev Message))}
+    (same : after.map key = before.map key) :
+    after.map (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
+      before.map (fun p => (p.1.pair, p.1.agreed, entries p.2)) := by
+  have read := congrArg (Option.map
+    (fun v : Agreed × Pair Address × List (Ev Message) => (v.2.1, v.1, entries v.2.2))) same
+  simpa only [Option.map_map, Function.comp_def, key] using read
+
+theorem handoffCurrent_of_current_key {before after : Option (Inc Message × List (Ev Message))}
+    {old : Inc Message} {history : List (Ev Message)}
+    (same : after.map key = before.map key) (read : before = some (old, history)) :
+    ∃ c log, after = some (c, log) ∧
+      c.pair = old.pair ∧ c.agreed = old.agreed ∧ entries log = entries history := by
+  have mapped := handoffRead_eq_of_current_key same
+  rw [read] at mapped
+  cases new : after with
+  | none => rw [new] at mapped; cases mapped
+  | some value =>
+    obtain ⟨c, log⟩ := value
+    rw [new] at mapped
+    simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at mapped
+    exact ⟨c, log, rfl, mapped⟩
 
 theorem current_cons_ne {a : Inc Message} {l : List (Inc Message)} (hl : l ≠ []) (k : Nat) :
     current (a :: l) k =
@@ -151,6 +223,16 @@ theorem current_last (c : Inc Message) :
     simp only [h, ↓reduceIte, h2]
     exact current_last c pre
 
+/-- Matching record pairs and the same start-phase observation give the same held state. -/
+theorem stateOf_of_same_current {cs₁ cs₂ : List (Inc Message)} {k : Nat}
+    {c₁ c₂ : Inc Message} {evs : List (Ev Message)} (aw : Option (Awaits Address))
+    (left : current cs₁ k = some (c₁, evs)) (right : current cs₂ k = some (c₂, evs))
+    (pair : c₁.pair = c₂.pair)
+    (starts : (phase c₁.agreed (proj (entries evs)) == .start) =
+      (phase c₂.agreed (proj (entries evs)) == .start)) :
+    stateOf cs₁ k aw = stateOf cs₂ k aw := by
+  simp only [stateOf, left, right, pair, starts]
+
 theorem stateOf_congr {cs₁ cs₂ : List (Inc Message)} {k : Nat} (aw : Option (Awaits Address))
     (h : (current cs₁ k).map key = (current cs₂ k).map key) :
     stateOf cs₁ k aw = stateOf cs₂ k aw := by
@@ -161,22 +243,43 @@ theorem stateOf_congr {cs₁ cs₂ : List (Inc Message)} {k : Nat} (aw : Option 
   · rw [h1, h2] at h; cases h
   · rw [h1, h2] at h
     simp only [Option.map_some, key, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨ha, hp, hl⟩ := h
-    simp only [ha, hp, hl]
+    obtain ⟨agreement, pair, events⟩ := h
+    subst l₂
+    have same := stateOf_of_same_current aw h1 h2 pair (by rw [agreement])
+    simpa only [stateOf, h1, h2] using same
 
 theorem linked_congr_last (d d' : Conn Message) (hs : d'.start = d.start)
-    (hc : d'.carried = d.carried) (ha : d'.agreed = d.agreed) :
+    (hc : d'.carried = d.carried) :
     ∀ (b : Option (Conn Message)) (l : List (Conn Message)),
       Linked b (l ++ [d]) → Linked b (l ++ [d'])
   | _, [], _ => by simp [Linked]
   | b, [a], h => by
     simp only [List.cons_append, List.nil_append, Linked, and_true] at h ⊢
     unfold Follows at h ⊢
-    rw [hs, hc, ha]
+    rw [hs, hc]
     exact h
   | b, a :: a2 :: l, h => by
     simp only [List.cons_append, Linked] at h ⊢
-    exact ⟨h.1, by simpa using linked_congr_last d d' hs hc ha (some a) (a2 :: l) (by simpa using h.2)⟩
+    exact ⟨h.1, by simpa using linked_congr_last d d' hs hc (some a) (a2 :: l) (by simpa using h.2)⟩
+
+theorem linked_append_last (c next : Conn Message) :
+    ∀ (prior : Option (Conn Message)) (pre : List (Conn Message)),
+      Linked prior (pre ++ [c]) →
+      Follows (match pre.getLast? with | some last => some last | none => prior) c next →
+      Linked prior (pre ++ [c, next])
+  | prior, [], _, follows => by simpa [Linked] using follows
+  | prior, [first], linked, follows => by
+    simpa [Linked] using And.intro linked.1 follows
+  | prior, first :: second :: rest, linked, follows => by
+    simp only [List.cons_append, Linked] at linked ⊢
+    refine ⟨linked.1, linked_append_last c next (some first) (second :: rest) linked.2 ?_⟩
+    rw [List.getLast?_cons_cons] at follows
+    cases last : (second :: rest).getLast? with
+    | none =>
+      have nonempty : (second :: rest).getLast?.isSome := by simp
+      rw [last] at nonempty
+      cases nonempty
+    | some log => rwa [last] at follows
 
 theorem pairsLinked_congr_last (d d' : Inc Message) (hp : d'.pair = d.pair)
     (hs : d'.start = d.start) (ho : d'.own ≠ []) :

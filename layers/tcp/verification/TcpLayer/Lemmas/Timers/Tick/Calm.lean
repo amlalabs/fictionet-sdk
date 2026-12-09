@@ -188,7 +188,12 @@ theorem slotInv_tick_calm
     by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 
 
-/-- A calm tick keeps the 2 MSL deadline and `tw_at_far`. -/
+structure CalmTimeWaitFrame {B E : Type} (row row' : conn.Conn B E) : Prop where
+  deadline : row'.timers.time_wait = row.timers.time_wait
+  atFar : row'.tw_at_far = row.tw_at_far
+  reopen : row'.reopen = row.reopen
+
+/-- A calm tick preserves the TIME-WAIT deadline and the recorded handoff. -/
 theorem tick_calm_tw_keep
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
@@ -199,7 +204,7 @@ theorem tick_calm_tw_keep
     (hnow : now = clk)
     (hcalm : TickCalm row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
-    row1.timers.time_wait = row.timers.time_wait ∧ row1.tw_at_far = row.tw_at_far := by
+    CalmTimeWaitFrame row row1 := by
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
@@ -230,7 +235,7 @@ theorem tick_calm_tw_keep
   swap
   · have heq := hearly ⟨hw, hcalm.timeWait⟩
     subst heq
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   obtain ⟨hut, hfar, hka, hret⟩ := hcalm.timers hw
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
@@ -260,7 +265,7 @@ theorem tick_calm_tw_keep
     rw [ite_eq_right_of_eq_false _ _ (eq_false noRto)] at hstep
     exact hstep
   subst hstep'
-  exact ⟨keptIdleFields.timers_time_wait, hfarI⟩
+  exact ⟨keptIdleFields.timers_time_wait, hfarI, keptIdleFields.reopen⟩
 end
 
 #print axioms slotInv_tick_calm

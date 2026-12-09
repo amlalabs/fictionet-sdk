@@ -160,20 +160,19 @@ theorem recvOk_at (m : Nat) (y : Rx) (hy : r m = .received y) : RecvOk net (cfgO
   rw [hy] at h
   exact h
 
-/-- A reset this side sends has no SYN: an owed reply that is a reset has
-the form of `RstFormOk`, and this side's own reset is `<SEQ=SND.NXT><CTL=RST>`. -/
-theorem rst_no_syn (m : Nat) (x : Tx) (hx : r m = .sent x) (hrst : x.seg.header.flags.rst = true) :
+omit hv in
+theorem rst_no_syn_of_rules {p : List Event} {x : Tx} {cfg : LocalConfig}
+    (h : SendRules net cfg a p x) (hrst : x.seg.header.flags.rst = true) :
     x.seg.header.flags.syn = false := by
-  have h := (sendOk_at hv m x hx).2.1
   unfold SendRules at h
   have h3 := h.2.2.1
-  cases ho : owedReplies a (pre r m) with
+  cases ho : owedReplies a p with
   | nil =>
     rw [ho] at h3
     exact (h3 hrst).2.2.2
   | cons q rest =>
     rw [ho] at h3
-    rcases h3 with hq | ⟨_, hany⟩ | ⟨_, _, _, _, hs⟩
+    rcases h3 with hq | ⟨_, hany⟩ | ⟨_, _, _, _, hs⟩ | retry
     · cases q with
       | ack _ => simp [ReplyOk, hrst] at hq
       | ackData => simp [ReplyOk, hrst] at hq
@@ -186,6 +185,14 @@ theorem rst_no_syn (m : Nat) (x : Tx) (hx : r m = .sent x) (hrst : x.seg.header.
       | ackData => cases hq'
       | synAck => cases hq'
     · exact hs
+    · rw [retryAckForm_of_rst hrst] at retry
+      cases retry
+
+/-- A reset this side sends has no SYN: an owed reply that is a reset has
+the form of `RstFormOk`, and this side's own reset is `<SEQ=SND.NXT><CTL=RST>`. -/
+theorem rst_no_syn (m : Nat) (x : Tx) (hx : r m = .sent x) (hrst : x.seg.header.flags.rst = true) :
+    x.seg.header.flags.syn = false :=
+  rst_no_syn_of_rules (sendOk_at hv m x hx).2.1 hrst
 
 /-- SEG.LEN of a SYN this side sends: one for the SYN and at most 65535
 octets of data (the IP layer's bound, `maxSegmentLen`); no FIN. -/
@@ -704,7 +711,7 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
     hack, hrst, hsyn, hroom, false_and, or_false] at hact
   refine ⟨hact, ?_⟩
   rw [pre_succ, owedReplies_append, ho, hy0]
-  simp [owedStep, demandedReply, hact, hph]
+  simp [owedStep, demandedReply, queueDemand, hact, hph]
 
 /-- A SYN segment of the passive side is a <SYN,ACK> whose ACK field is
 RCV.NXT (§3.10.7.2 "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>"). RCV.NXT is the
@@ -832,8 +839,7 @@ theorem active_established
               have hmem_or : Reply.rst o ∈ owedReplies aA (pre ra n) ∨ q = .rst o := by
                 split at hm
                 · simp only [List.mem_singleton] at hm; exact .inr hm.symm
-                · simp only [List.mem_append, List.mem_singleton] at hm
-                  rcases hm with h1 | h2
+                · rcases mem_queueDemand.mp hm with h1 | h2
                   · exact .inl (mem_settleOwed_rst h1)
                   · exact .inr h2.symm
               rcases hmem_or with h1 | rfl
@@ -843,6 +849,8 @@ theorem active_established
                   cases ha : y.d.action with
                   | replyRst => rw [ha] at hd; simp at hd; exact ⟨.inl rfl, hd.symm⟩
                   | rstClose => rw [ha] at hd; simp at hd; exact ⟨.inr rfl, hd.symm⟩
+                  | replyAck =>
+                    cases retry : passiveSynRetry aA (pre ra n) y <;> simp [ha, retry] at hd
                   | process => exact absurd ha (hnp_all (n + 1) n (by omega) y hr)
                   | _ => rw [ha] at hd; simp at hd
                 obtain ⟨hact_rst, rfl⟩ := hact_rst
@@ -862,7 +870,7 @@ theorem active_established
                         Bool.false_eq_true, hack_y] at hact
                       split_ifs at hact <;> first
                         | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
-                           have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                           have hzs : z'.seg.header.flags.syn = true := by rwa [← hseg']
                            have hza := (hsynB m' z' hz' hzs).1
                            rw [← hseg', hack_y] at hza; cases hza)
                         | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
@@ -874,59 +882,13 @@ theorem active_established
                         -- A <SYN> without ACK never reaches `ra`: every SYN of `rb` carries an ACK.
                         split_ifs at hact <;> first
                           | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
-                             have hzs : z'.seg.header.flags.syn = true := by rw [← hseg']; assumption
+                             have hzs : z'.seg.header.flags.syn = true := by rwa [← hseg']
                              have hza := (hsynB m' z' hz' hzs).1
                              rw [← hseg', hack_y] at hza; cases hza)
                           | (rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact))
         | sent x =>
-          rw [hr] at hm; simp only [owedStep] at hm
-          have hsub : ∀ (l l' : List Reply), removeAnsweredRst x.seg l = some l' →
-              ∀ r', r' ∈ l' → r' ∈ l := by
-            intro l
-            induction l with
-            | nil => intro _ h; cases h
-            | cons u v ihv =>
-              intro l' h r' hr'
-              cases u with
-              | rst orig =>
-                simp only [removeAnsweredRst] at h
-                split at h
-                · cases h; exact List.mem_cons_of_mem _ hr'
-                · simp only [Option.map_eq_some_iff] at h
-                  obtain ⟨w, hw, rfl⟩ := h
-                  rcases List.mem_cons.mp hr' with rfl | h2
-                  · exact List.mem_cons_self
-                  · exact List.mem_cons_of_mem _ (ihv w hw r' h2)
-              | ack _ | ackData | synAck =>
-                simp only [removeAnsweredRst, Option.map_eq_some_iff] at h
-                obtain ⟨w, hw, rfl⟩ := h
-                rcases List.mem_cons.mp hr' with rfl | h2
-                · exact List.mem_cons_self
-                · exact List.mem_cons_of_mem _ (ihv w hw r' h2)
-          have hpop : ∀ (l : List Reply) (r' : Reply),
-              r' ∈ (match l with
-                | [] => []
-                | r :: rest => if r.isAck then rest.filter (fun (q : Reply) => !q.isAck) else rest) →
-              r' ∈ l := by
-            intro l r' hr'
-            cases l with
-            | nil => cases hr'
-            | cons u v =>
-              dsimp only at hr'
-              split at hr'
-              · exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hr')
-              · exact List.mem_cons_of_mem _ hr'
-          have hmem_pre : Reply.rst o ∈ owedReplies aA (pre ra n) := by
-            split at hm
-            · cases hrm : removeAnsweredRst x.seg (owedReplies aA (pre ra n)) with
-              | some o' => rw [hrm] at hm; exact hsub _ _ hrm _ hm
-              | none => rw [hrm] at hm; exact hpop _ _ hm
-            · cases hq : owedReplies aA (pre ra n) with
-              | nil => simp [hq] at hm
-              | cons hd rest =>
-                rw [hq] at hm
-                exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hm)
-          exact ih o hmem_pre
+          rw [hr] at hm
+          exact ih o ((owedStep_sent_sublist _).subset hm)
         | closed _ _ => rw [hr] at hm; simp [owedStep] at hm
         | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _
         | pathProbeRequested _ _ _ | closeRequested _ => rw [hr] at hm; exact ih o hm
@@ -957,7 +919,7 @@ theorem active_established
         | cons q rest =>
           rw [ho] at h3
           have horig : ∃ o, Reply.rst o ∈ owedReplies aA (pre ra i) ∧ RstFormOk o x.seg := by
-            rcases h3 with hq | ⟨_, hany⟩ | ⟨_, hab, _⟩
+            rcases h3 with hq | ⟨_, hany⟩ | ⟨_, hab, _⟩ | retry
             · cases q with
               | ack _ | ackData | synAck => simp [ReplyOk, hrst] at hq
               | rst o => exact ⟨o, by rw [ho]; exact List.mem_cons_self, hq⟩
@@ -966,6 +928,8 @@ theorem active_established
               | rst o => exact ⟨o, by rw [ho]; exact hq'm, of_decide_eq_true hq'⟩
               | ack _ | ackData | synAck => cases hq'
             · simp [abortMayRst, hsy] at hab
+            · rw [retryAckForm_of_rst hrst] at retry
+              cases retry
           obtain ⟨o, hom, hrf⟩ := horig
           have hoack := howed_rst_ack i o hom
           have hrf2 := hrf.2.2.2.2.2.2.2
@@ -998,16 +962,18 @@ theorem active_established
     -- The passive side sends the `<SYN,ACK>` it owes.
     obtain ⟨k, z, _, hz, hzr⟩ : ∃ k z, j0 + 1 ≤ k ∧ rb k = .sent z ∧ ReplyOk aB (pre rb k) z.seg .synAck := by
       rcases owed_answered hvb htimeB hrepB 0 (j0 + 1) [] .synAck [] (Nat.le_refl _) (by simpa using howed) with
-        h | ⟨q0, hs, k, z, q', hk, hz, hr, hcov⟩
+        h | ⟨q0, hs, k, z, q', hk, hz, hr, hcov⟩ | ⟨_, j, y, _, received, complete⟩
       · exact h
       · rcases hs with rfl | ⟨_, _, j, y, _, hj, hen⟩
         · rcases hcov with rfl | hc
           · exact ⟨k, z, hk, hz, hr⟩
-          · have h := coalesces_isAck hc
-            cases h
+          · exact ⟨k, z, hk, hz, coalesces_synAck hc⟩
         · have hack := entersEstablished_ack hen
           rw [hno_ack_b j y hj] at hack
           cases hack
+      · have ack := entersEstablished_ack complete.1
+        rw [hno_ack_b j y received] at ack
+        cases ack
     have hzsyn : z.seg.header.flags.syn = true := hzr.1
     -- The active side takes it strictly after its own `<SYN>`.
     obtain ⟨i1, y1, hi1, _, hy1seg, hlt_zy1⟩ := hba.fair k z hz

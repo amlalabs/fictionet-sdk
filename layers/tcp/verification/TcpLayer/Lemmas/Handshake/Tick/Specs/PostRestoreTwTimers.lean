@@ -228,7 +228,7 @@ theorem idle_due_syn_spec {B E : Type}
       (UtDueSyn c now →
         b = true ∧
         ∃ rs : conn.ReopenState,
-          rs.from_tw = false ∧ rs.saved = none ∧
+          rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
           c' = { c with
             incarnation.state := .Closed, owes := false, incarnation.ack_owed := false, changed := true,
             incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -285,7 +285,7 @@ theorem idle_due_syn_spec {B E : Type}
   by_cases hut : UtDueSyn c now
   · refine ⟨true, _, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
       (.close hel (TcpLayerTier1.reached_eq_ne_far _ _) (TcpLayerTier1.reached_eq_ne_far _ _) (dueIff.mpr hut) notAnswered rfl rfl rfl rfl ?_),
-      fun _ => ⟨rfl, { saved := none, from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, rfl⟩,
+      fun _ => ⟨rfl, { from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, rfl⟩,
       fun hn => absurd hut hn⟩
     have hrst' : c.reset = conn.Reset.None := hrst
     rw [TcpEffect.close_row_eq]
@@ -390,51 +390,6 @@ inductive TickSynOutcome {B E : Type} (c : conn.Conn B E) (now : U64) where
       (hret : c.timers.retransmit ≠ seq.FAR ∧ c.timers.retransmit.val ≤ now.val)
       (hhold : c.send.max = c.send.una ∧ c.ecn.timer_hold = true)
       (hpending : c.retrans.first_handoff = .Deferred)
-
-theorem post_restore_tw_timers {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (s1_r1 c_tw s2 : conn.Conn B E) (now : U64) (saved : conn.Incarnation)
-    (hsaved : s1_r1.reopen.saved = some saved)
-    (hrtw : arrive.Conn.restore_time_wait bR bM eR eM s1_r1 = ok c_tw)
-    (hpost : (do
-      let b4 ← conn.Conn.time_wait_due bR bM eR eM c_tw now
-      if b4 then
-        arrive.Conn.close_row bR bM eR eM
-          { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
-      else ok c_tw) = ok s2) :
-    s2.incarnation.timers.ack = seq.FAR ∧ s2.incarnation.timers.persist = seq.FAR ∧
-    s2.incarnation.timers.wake.val = min s2.incarnation.timers.retransmit.val
-      (min s2.incarnation.timers.persist.val
-        (min s2.incarnation.timers.time_wait.val
-          (min s2.incarnation.timers.ack.val s2.incarnation.timers.idle.val))) := by
-  have htimers_none : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
-      conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
-      conn.Timers.NONE.idle = seq.FAR ∧ conn.Timers.NONE.wake = seq.FAR := by
-    simp [conn.Timers.NONE_eq]
-  obtain ⟨mask, hrtw_spec, -⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM s1_r1 saved hsaved
-  have hctw_eq := ok_inj (hrtw.symm.trans hrtw_spec)
-  obtain ⟨b4, hb4, -⟩ := time_wait_due_spec bR bM eR eM c_tw now
-  rw [hb4, bind_ok] at hpost
-  cases b4 with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hpost
-    have hs2_eq := (ok_inj hpost).symm.trans hctw_eq
-    rw [hs2_eq]
-    have hfar := seq.FAR_val_max
-    have hle : saved.timers.time_wait.val ≤ U64.max := by scalar_tac
-    simp only [TcpLayerTopTimersTickRto.timeWaitRestoreRow, htimers_none.1, htimers_none.2.1,
-      htimers_none.2.2.1, htimers_none.2.2.2.2.1, hfar, true_and]
-    omega
-  | true =>
-    simp only [↓reduceIte] at hpost
-    obtain ⟨_, row', -, hcl, hrow', -, -, -, -⟩ := close_row_spec bR bM eR eM
-      { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
-    have hs2_eq := (ok_inj (hpost.symm.trans hcl)).trans hrow'
-    rw [hs2_eq]
-    refine ⟨htimers_none.1, htimers_none.2.1, ?_⟩
-    simp [htimers_none.1, htimers_none.2.1, htimers_none.2.2.1,
-      htimers_none.2.2.2.1, htimers_none.2.2.2.2.1, htimers_none.2.2.2.2.2]
 
 /-- The ACK and persist steps at the end of `tick`, on any row `s2` that kept the
 ACK timer, the owed ACK and the persist timer of `c`. -/

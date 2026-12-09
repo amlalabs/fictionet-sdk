@@ -346,13 +346,98 @@ theorem holds_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Ho
     HostForm.Holds cs (pre ++ [he] ++ post) nm w ↔ HostForm.Holds cs (pre ++ post) nm w := by
   cases w <;> simp only [HostForm.Holds, recordAt_insert_non_conn cs pre post he hnc nm]
 
+theorem tsForNewAt_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (nm : Nat) :
+    tsForNewAt cs (pre ++ [he] ++ post) nm = tsForNewAt cs (pre ++ post) nm := by
+  simp only [tsForNewAt_eq, subLog_insert_non_conn nm pre post he hnc]
+
+theorem firstMatchingListener_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (pair : Lookup.Pair Address) :
+    firstMatchingListener cs (pre ++ [he] ++ post) pair = firstMatchingListener cs (pre ++ post) pair := by
+  apply firstMatchingListener_congr_prefix (names_insert_non_conn pre post he hnc)
+  intro nm _
+  rw [recordAt_insert_non_conn cs pre post he hnc nm]
+
+private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (k : Nat) :
+    hostIdxOfSub nm (pre ++ [he] ++ post) k =
+      (hostIdxOfSub nm (pre ++ post) k).map (fun i => if i < pre.length then i else i + 1) := by
+  induction pre generalizing k with
+  | nil =>
+    match he with
+    | .conn n x => exact absurd rfl (hnc n x)
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
+      simp only [List.nil_append, List.singleton_append, List.length_nil, Nat.not_lt_zero,
+        ↓reduceIte, hostIdxOfSub]
+  | cons a rest ih =>
+    have next (j : Nat) :
+        (hostIdxOfSub nm (rest ++ [he] ++ post) j).map (· + 1) =
+          ((hostIdxOfSub nm (rest ++ post) j).map (· + 1)).map
+            (fun i => if i < rest.length + 1 then i else i + 1) := by
+      rw [ih]
+      cases hostIdxOfSub nm (rest ++ post) j with
+      | none => rfl
+      | some i =>
+        by_cases lt : i < rest.length
+        · simp [lt, Nat.succ_lt_succ lt]
+        · have shifted : ¬ i + 1 < rest.length + 1 := by omega
+          simp [lt, shifted]
+    match a with
+    | .conn n _ =>
+      cases k <;> by_cases same : n = nm <;>
+        simp only [List.cons_append, List.length_cons, hostIdxOfSub, same, ↓reduceIte,
+          Option.map_some, Nat.zero_lt_succ] <;> apply next
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
+      simpa only [List.cons_append, List.length_cons, hostIdxOfSub] using next k
+
+theorem take_before_host_insert (pre post : List (HostEv Msg)) (he : HostEv Msg)
+    {i : Nat} (before : i ≤ pre.length) :
+    (pre ++ [he] ++ post).take i = (pre ++ post).take i := by
+  rw [List.append_assoc, List.take_append_of_le_length before, List.take_append_of_le_length before]
+
+theorem take_after_host_insert (pre post : List (HostEv Msg)) (he : HostEv Msg)
+    {i : Nat} (after : pre.length ≤ i) :
+    (pre ++ [he] ++ post).take (i + 1) = pre ++ [he] ++ post.take (i - pre.length) ∧
+      (pre ++ post).take i = pre ++ post.take (i - pre.length) := by
+  have inserted : (pre ++ [he]).length ≤ i + 1 := by simp; omega
+  constructor
+  · rw [List.take_append, List.take_of_length_le inserted]
+    simp
+  · rw [List.take_append, List.take_of_length_le after]
+
+/-- A host-only event keeps the offer read at each original connection arrival. -/
+theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (nm : Nat) :
+    hostStaleOffer (pre ++ [he] ++ post) cs nm = hostStaleOffer (pre ++ post) cs nm := by
+  funext c entryIdx
+  unfold hostStaleOffer
+  congr 1
+  funext prior
+  unfold hostOfferAtOffset
+  dsimp only
+  split
+  · rfl
+  · cases evIdxOfEntry c.own (entryIdx - (entries c.carried).length) with
+    | none => rfl
+    | some ownIndex =>
+      dsimp only
+      rw [hostIdxOfSub_insert_non_conn nm pre post he hnc]
+      cases hostIdxOfSub nm (pre ++ post) (prior + ownIndex) with
+      | none => rfl
+      | some i =>
+        by_cases before : i < pre.length
+        · simp only [Option.map_some, before, ↓reduceIte]
+          rw [take_before_host_insert pre post he before.le]
+        · simp only [Option.map_some, before, ↓reduceIte]
+          obtain ⟨inserted, original⟩ := take_after_host_insert pre post he (Nat.le_of_not_lt before)
+          rw [inserted, original, firstMatchingListener_insert_non_conn cs pre _ he hnc]
+          congr 1
+          funext n
+          exact tsForNewAt_insert_non_conn cs pre _ he hnc n
+
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) {dropSynFin : Bool} :
     HostForm.EvOk cs (pre ++ [he] ++ post) e dropSynFin ↔ HostForm.EvOk cs (pre ++ post) e dropSynFin := by
-  have htimestamp (nm : Nat) :
-      tsForNewAt cs (pre ++ [he] ++ post) nm = tsForNewAt cs (pre ++ post) nm := by
-    unfold tsForNewAt
-    rw [subLog_insert_non_conn nm pre post he hnc]
   cases e with
   | conn nm x =>
     simp only [HostForm.EvOk]
@@ -363,7 +448,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
         cases x.pair with
         | none => rfl
         | some p =>
-          simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
+          simp only [held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, tsForNewAt_insert_non_conn cs pre post he hnc]
       | icmp t err =>
         simp only [holds_insert_non_conn cs pre post he hnc]
       | wire event =>
@@ -384,7 +469,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
   | closed t a r =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | listen t nm a r =>
-    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, htimestamp]
+    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc, holds_insert_non_conn cs pre post he hnc, tsForNewAt_insert_non_conn cs pre post he hnc]
   | ignored t a =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | discarded _ _ _ _ _ => rfl
@@ -573,7 +658,7 @@ theorem recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
     simp [hph, hnl, hao, hpair]
   · simp [hph, hpair]
 
-private theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

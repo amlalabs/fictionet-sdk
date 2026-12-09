@@ -330,67 +330,20 @@ theorem tick_quiet_timers {B E : Type}
                 obtain ⟨markedState, markedReset, markedReopen, markedNow, markedOwes, markedAgreed,
                   markedBuffer, markedTimers⟩ := markedFrame
                 by_cases hit : TcpLayerTopTimersTickReturnRun.R2Hit ready now
-                · obtain ⟨restore, listen, close⟩ := closing hit
-                  by_cases saved : ready.incarnation.state = .SynReceived ∧
-                      ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true
-                  · obtain ⟨restored, due, restoreRun, dueRun, stops, continues⟩ := restore saved
-                    have nativeSaved : ∃ sv : conn.Incarnation, ready.reopen.saved = some sv := by
-                      cases witness : ready.reopen.saved with
-                      | none => simp [witness] at saved
-                      | some sv => exact ⟨sv, rfl⟩
-                    obtain ⟨sv, present⟩ := nativeSaved
-                    have sameSaved : row.reopen.saved = some sv := by
-                      rw [← hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2]
-                      exact present
-                    have savedWf := hwf_now.burst.reopen_tw
-                      (hidle_basic.1.symm.trans saved.1)
-                      (hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2 ▸ saved.2.1) sameSaved
-                    have recorded : marked.reopen.saved = some sv := by rw [markedReopen, present]
-                    obtain ⟨m, restoreNative, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec
-                      iR iM eR eM marked sv recorded
-                    change arrive.Conn.restore_time_wait iR iM eR eM marked = ok restored at restoreRun
-                    have concrete := ok_inj (restoreRun.symm.trans restoreNative)
-                    subst restored
-                    cases due with
-                    | true =>
-                      obtain ⟨_, closed, _, closedRun, shape, _, _, _, _⟩ :=
-                        TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
-                      have done := ok_inj ((stops rfl).symm.trans closedRun)
-                      subst after
-                      subst closed
-                      exact Or.inl ⟨rfl, Or.inl rfl⟩
-                    | false =>
-                      have same := continues rfl
-                      subst after
-                      right; left
-                      refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedWf.rto_floor,
-                        rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                        fun finite => ?_⟩
-                      obtain ⟨value, tested, dueCond⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
-                        iR iM eR eM _ now
-                      have noDue := ok_inj (tested.symm.trans dueRun)
-                      subst value
-                      by_contra hlate
-                      exact Bool.false_ne_true (dueCond.mpr ⟨rfl, Or.inl ⟨by omega, by omega⟩⟩)
-                  · by_cases passive : ready.incarnation.state = .SynReceived ∧
+                · obtain ⟨listen, close⟩ := closing hit
+                  by_cases passive : ready.incarnation.state = .SynReceived ∧
                       TcpLayerReturnsToListen.returnsToListen ready = true
-                    · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
-                        TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM marked
-                      have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩
-                      change arrive.Conn.passive_back_to_listen iR iM eR eM marked = ok after at found
-                      have same := ok_inj (found.symm.trans listenRun)
-                      subst after
-                      subst result
-                      exact Or.inl ⟨rfl, Or.inr ⟨rfl, markedReset.trans hidle_basic.2.2.2.1⟩⟩
-                    · obtain ⟨_, _, shape⟩ := close (by
-                        rintro ⟨syn, within | opened⟩
-                        · exact saved ⟨syn, within⟩
-                        · exact passive ⟨syn, opened⟩)
-                      rw [shape]
-                      exact Or.inl ⟨rfl, Or.inl rfl⟩
+                  · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
+                      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM marked
+                    have found := listen passive
+                    change arrive.Conn.passive_back_to_listen iR iM eR eM marked = ok after at found
+                    have same := ok_inj (found.symm.trans listenRun)
+                    subst after
+                    subst result
+                    exact Or.inl ⟨rfl, Or.inr ⟨rfl, markedReset.trans hidle_basic.2.2.2.1⟩⟩
+                  · obtain ⟨_, _, shape⟩ := close passive
+                    rw [shape]
+                    exact Or.inl ⟨rfl, Or.inl rfl⟩
                 · have backoff := waiting hit
                   have later (deadline : U64) (rtt : fictionet_core.rtt.Tcp)
                       (deadlineValue : deadline.val = min (now.val + rtt.rto.val) seq.FAR.val)
@@ -519,67 +472,20 @@ theorem tick_quiet_timers {B E : Type}
               obtain ⟨markedState, markedReset, markedReopen, markedNow, markedOwes, markedAgreed,
                 markedBuffer, markedTimers⟩ := markedFrame
               by_cases hit : TcpLayerTopTimersTickReturnRun.R2Hit self1 now
-              · obtain ⟨restore, listen, close⟩ := closing hit
-                by_cases saved : self1.incarnation.state = .SynReceived ∧
-                    self1.reopen.from_tw = true ∧ self1.reopen.saved.isSome = true
-                · obtain ⟨restored, due, restoreRun, dueRun, stops, continues⟩ := restore saved
-                  have nativeSaved : ∃ sv : conn.Incarnation, self1.reopen.saved = some sv := by
-                    cases witness : self1.reopen.saved with
-                    | none => simp [witness] at saved
-                    | some sv => exact ⟨sv, rfl⟩
-                  obtain ⟨sv, present⟩ := nativeSaved
-                  have sameSaved : row.reopen.saved = some sv := by
-                    rw [← hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2]
-                    exact present
-                  have savedWf := hwf_now.burst.reopen_tw
-                    (hidle_basic.1.symm.trans saved.1)
-                    (hidle_basic.2.2.2.2.2.2.2.2.2.2.2.2 ▸ saved.2.1) sameSaved
-                  have recorded : marked.reopen.saved = some sv := by rw [markedReopen, present]
-                  obtain ⟨m, restoreNative, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec
-                    iR iM eR eM marked sv recorded
-                  change arrive.Conn.restore_time_wait iR iM eR eM marked = ok restored at restoreRun
-                  have concrete := ok_inj (restoreRun.symm.trans restoreNative)
-                  subst restored
-                  cases due with
-                  | true =>
-                    obtain ⟨_, closed, _, closedRun, shape, _, _, _, _⟩ :=
-                      TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
-                    have done := ok_inj ((stops rfl).symm.trans closedRun)
-                    subst after
-                    subst closed
-                    exact Or.inl ⟨rfl, Or.inl rfl⟩
-                  | false =>
-                    have same := continues rfl
-                    subst after
-                    right; left
-                    refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedWf.rto_floor,
-                      rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
-                      fun finite => ?_⟩
-                    obtain ⟨value, tested, dueCond⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
-                      iR iM eR eM _ now
-                    have noDue := ok_inj (tested.symm.trans dueRun)
-                    subst value
-                    by_contra hlate
-                    exact Bool.false_ne_true (dueCond.mpr ⟨rfl, Or.inl ⟨by omega, by omega⟩⟩)
-                · by_cases passive : self1.incarnation.state = .SynReceived ∧
-                      TcpLayerReturnsToListen.returnsToListen self1 = true
-                  · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
-                      TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM marked
-                    have found := listen ⟨passive.1, fun h => saved ⟨passive.1, h⟩, passive.2⟩
-                    change arrive.Conn.passive_back_to_listen iR iM eR eM marked = ok after at found
-                    have same := ok_inj (found.symm.trans listenRun)
-                    subst after
-                    subst result
-                    exact Or.inl ⟨rfl, Or.inr ⟨rfl, markedReset.trans hidle_basic.2.2.2.1⟩⟩
-                  · obtain ⟨_, _, shape⟩ := close (by
-                      rintro ⟨syn, within | opened⟩
-                      · exact saved ⟨syn, within⟩
-                      · exact passive ⟨syn, opened⟩)
-                    rw [shape]
-                    exact Or.inl ⟨rfl, Or.inl rfl⟩
+              · obtain ⟨listen, close⟩ := closing hit
+                by_cases passive : self1.incarnation.state = .SynReceived ∧
+                    TcpLayerReturnsToListen.returnsToListen self1 = true
+                · obtain ⟨_, result, _, listenRun, shape, _, _, _, _⟩ :=
+                    TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM marked
+                  have found := listen passive
+                  change arrive.Conn.passive_back_to_listen iR iM eR eM marked = ok after at found
+                  have same := ok_inj (found.symm.trans listenRun)
+                  subst after
+                  subst result
+                  exact Or.inl ⟨rfl, Or.inr ⟨rfl, markedReset.trans hidle_basic.2.2.2.1⟩⟩
+                · obtain ⟨_, _, shape⟩ := close passive
+                  rw [shape]
+                  exact Or.inl ⟨rfl, Or.inl rfl⟩
               · have backoff := waiting hit
                 have later (deadline : U64) (rtt : fictionet_core.rtt.Tcp)
                     (deadlineValue : deadline.val = min (now.val + rtt.rto.val) seq.FAR.val)

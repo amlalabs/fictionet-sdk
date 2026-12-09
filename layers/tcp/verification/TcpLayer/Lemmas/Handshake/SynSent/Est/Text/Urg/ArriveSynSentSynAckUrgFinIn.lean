@@ -1062,8 +1062,6 @@ theorem arrive_synSent_synAck_urgPast
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_not_fin hfinA)
         hisnK hrtxK (fun e' => nomatch e'.symm.trans stateA),
         .of_state (by rw [stateA]; exact conn.State.noConfusion)⟩)
-      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
-        rw [stateA]; intro e'; cases e'))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 
@@ -1725,8 +1723,6 @@ theorem arrive_synSent_synAck_urgFinIn
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
         hisnK hrtxK (fun _ => finTaken),
         .of_state (by rw [closeWait]; exact conn.State.noConfusion)⟩)
-      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
-        rw [closeWait]; intro e'; cases e'))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

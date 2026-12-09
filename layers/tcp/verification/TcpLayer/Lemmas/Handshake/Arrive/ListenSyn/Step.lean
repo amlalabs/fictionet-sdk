@@ -96,6 +96,31 @@ theorem accept_syn_send_mss_ne_zero {B E : Type}
       simpa [synHdrSize, fixedHeaderLen] using under
   simp [rejected] at usable
 
+/-- A usable initial SYN takes the ordinary acceptance path and stamps the
+row with the offset derived from its endpoints. -/
+theorem listen_initial_syn_of_accept {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row accepted : conn.Conn B E} {key : Array U8 32#usize}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ends : conn.Ends}
+    {now : U64} {offset : U32}
+    (off : ts_offset key ends = ok offset)
+    (noRst : (seg.flags &&& arrive.RST) = 0#u8)
+    (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
+    (run : user.Conn.accept_syn iR iM eR eM row decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends now = ok accepted)
+    (usable : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false) :
+    listen iR iM eR eM row key decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends now =
+        ok (.None, { accepted with incarnation.send_cold.ts_offset := listenOffset accepted offset }) := by
+  have nonzero := accept_syn_send_mss_ne_zero iR iM eR eM row accepted _ _ _ seg ends now run usable
+  rw [(listen_spec iR iM eR eM row key decoded.options.mss decoded.options.window_scale
+    decoded.options.sack_permitted seg ends now).2.2.1 _ off noRst noAck syn noFin, run, bind_ok]
+  simp only [nonzero, ↓reduceIte]
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
@@ -235,24 +260,16 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false := by
     rw [stampsPresent]
     exact usableMss
-  have nonzeroMss : row'.agreed.send_mss ≠ 0#u64 :=
-    accept_syn_send_mss_ne_zero _ _ _ _ row1 row' _ _ _ sg ends eff hacc_syn
-      usableStampMss
   have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok (.None, row_ts) := by
-    have hsp := (listen_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff).2.2.1 ts_off hts_off
+      sg ends eff = ok (.None, row_ts) :=
+    listen_initial_syn_of_accept _ _ _ _ hts_off
       (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this)
       (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this)
       (hsyn_iff.mpr hsyn)
       (by by_contra hne; have := hfin_iff.mp (by simp [hne]); rw [hfin] at this; cases this)
-    rw [hsp, hacc_syn, bind_ok]
-    simp only [nonzeroMss, ↓reduceIte]
-    rfl
+      hacc_syn usableStampMss
   obtain ⟨o_mut, back, ho_mut, hmut⟩ := laws.rows.1 s0.rows at_
   rw [hrow0] at ho_mut; obtain rfl := ok_inj ho_mut
   obtain ⟨hcnt_b1, hrow_b1⟩ := laws.rows.2.1 s0.rows at_ row back hmut row1
@@ -331,8 +348,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_row1 :
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff =
-        ok (.None, row_ts) := by
+        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
+        (TcpEffect.rowSynOffer row1 sg) eff = ok (.None, row_ts) := by
     simp only [TcpEffect.arrive_row_with_eq]
     have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
     simp only [hng, ↓reduceIte, bind_ok]
@@ -374,8 +391,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     have result := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws
       s0 net bytes syns ce eff eff decoded sg at_ s0_ticked row1 back2 ends false present echo
       (by rwa [sameClock]) hdec hsg (by rwa [gfl]) stamps
-      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 hends
-      (fun _ => hrwor_false) (fun _ => guardOpening)
+      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 (by rw [show row1.incarnation.state = .Listen from hlis]; nofun)
+      hends (fun _ => hrwor_false) (fun _ => guardOpening)
     have reportsKeep : (row_ts.reports.pending || s0.reports_owed) = s0.reports_owed := by
       cases pending : row_ts.reports.pending with
       | false => rfl

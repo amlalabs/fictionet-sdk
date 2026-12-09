@@ -98,8 +98,9 @@ theorem sent_cong (now : U64) (old sent : conn.Conn B E) (built : output.Built)
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
-  have cong5 : self5.incarnation.congestion = old.incarnation.congestion := by
-    rw [shape5, shape4, shape3, shape2]; exact keep.2.2.2.2.2.2.2.1
+  have cong5 : self5.incarnation.congestion.recovery = old.incarnation.congestion.recovery := by
+    rw [shape5, shape4, shape3, shape2]
+    exact congrArg (·.recovery) keep.2.2.2.2.2.2.2.1
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have una5 : self5.incarnation.send.una = old.incarnation.send.una := by

@@ -72,7 +72,7 @@ open TcpLayerTopTimersTickEcnShape
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus ReopenKept
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus
   recordsInv_step)
 open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append_finAckOwed)
 open TcpLayerTopRecoverable (extendLast csSnoc)
@@ -231,6 +231,14 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
+      (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
+      (ordinary := by
+        intro n x u member impossible
+        have hm : HostEv.conn n x ∈ [HostEv.conn nm tag] := member
+        obtain same := List.mem_singleton.mp hm
+        obtain rfl := (HostEv.conn.inj same).2
+        dsimp only [tag, release] at impossible
+        cases impossible)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
@@ -292,7 +300,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
         have clockInv := hRel.clock_inv
         have oldRecord := hR.1 nm hnm
-        have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+        have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
           oldRecord.2.2.2.2.2.2.2.2 inc hinc_mem
         have timeOrder : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val := by
           rw [← hnow]
@@ -329,7 +338,10 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             (fun ev eq => by dsimp only [release] at eq; cases eq) (fun _ eq => by dsimp only [release] at eq; cases eq)
             ⟨(fun _ _ eq => by dsimp only [release] at eq; cases eq), (fun _ _ eq => by dsimp only [release] at eq; cases eq), (fun _ _ eq => by dsimp only [release] at eq; cases eq)⟩
             (fun hend => by change ended inc'.proto = true at hend; rw [hpr, hmI.not_ended] at hend; cases hend)
-            hok'
+            hRows.handOffs_complete
+            (fun _ eq => by dsimp only [release] at eq; cases eq)
+            (TcpLayerTopRecoverable.incOk_snoc_no_receive hR hnm hcs tag
+              (by intro rx more; simp [tag, release, entries]) hRows.handOffs_complete hok')
         obtain ⟨net, _, _, trace⟩ := hok
         have hclean := cong_clean_of_row hmI (bounds hftI).1 hunaI
           (by rw [keptIdleFields.send]; exact maxWindow) trace
@@ -349,8 +361,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
           (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
-          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr rfl rfl
-          (fun f => by unfold lastCall; rw [hlog, List.reverse_append]; rfl) hno'
+          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr hno'
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
         have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
           (tick_ack_cases hack_s) hpers hwt
@@ -360,12 +371,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         refine ⟨newCs, inc', hR', keepOther, ?_, hRows.reopen_no_syn_data nm hnm inc hinc_mem,
           ?_, ?_, slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao,
           (fun hc => absurd (g1.symm.trans hc) (ne_closed_of_ft hft)), ?_, ?_⟩
-        · intro c hc
-          rw [newLast] at hc
-          rw [hcs, List.dropLast_concat]
-          rcases List.mem_append.mp hc with old | new
-          · exact Or.inl old
-          · exact Or.inr (List.mem_singleton.mp new)
+        · exact ⟨pre, inc, hcs, newLast, rfl, rfl, rfl, rfl⟩
         · intro listening
           have ended' := ended_of_nextStart_listen inc'.toConn listening
           change ended inc'.proto = true at ended'
@@ -420,17 +426,12 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     rw [oldLast] at lastRec
     rw [hid1, newLast]
     exact lastRec.of_snoc
-      (ReopenKept.of_same g1
-        (by
-          rw [hrow1, hr2eq]
-          exact keptIdleFields.reopen)
-        hrowClock)
-      (fun old => (rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
+      (fun old => rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
         (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by
           have hlt := held.1.retransmit_due.2
           rw [hfar] at hlt
-          exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw).1)
+          exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw)
       (by
         intro old released waiting
         obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk_row

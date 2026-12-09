@@ -165,34 +165,6 @@ theorem rtoAtReaction_snoc_user {M : Type} (p : RtoProfile) (a : Agreed)
     simp only [List.length_drop] at htw_le; omega
   rw [List.take_append_of_le_length hle]
 
-private theorem startPrefix_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (Ev M))
-    (t : Nat) (c : UserCall) (hnc : c ≠ .close)
-    (hne : phase a (proj (entries xs)) ≠ .start) :
-    startPrefix a (xs ++ [Ev.entry (Entry.user t c)]) = startPrefix a xs := by
-  unfold startPrefix
-  have hlen : (xs ++ [Ev.entry (Entry.user t c)]).length + 1 = (xs.length + 1) + 1 := by simp
-  rw [hlen, List.range_succ, List.filter_append]
-  have hlast_f : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.user t c)]).take (xs.length + 1)))) == .start) = false := by
-    rw [List.take_of_length_le (by simp), proj_entries_snoc_user _ _ _ hnc]
-    exact beq_eq_false_iff_ne.mpr hne
-  have hfc : (List.range (xs.length + 1)).filter
-      (fun n => phase a (proj (entries ((xs ++ [Ev.entry (Entry.user t c)]).take n))) == .start) =
-      (List.range (xs.length + 1)).filter
-      (fun n => phase a (proj (entries (xs.take n))) == .start) := by
-    apply List.filter_congr; intro n hn
-    have hle : n ≤ xs.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-    rw [List.take_append_of_le_length hle]
-  rw [hfc]
-  simp only [List.filter_cons, hlast_f, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-  set flt := (List.range (xs.length + 1)).filter (fun n => phase a (proj (entries (xs.take n))) == .start)
-  have hk_le : flt.getLast?.getD 0 ≤ xs.length := by
-    cases hgl : flt.getLast? with
-    | none => simp
-    | some k =>
-      have hk_mem : k ∈ flt := List.mem_of_getLast? hgl
-      exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp hk_mem).1)
-  rw [List.take_append_of_le_length hk_le]
-
 theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (Ev M))
     (t : Nat) (c : UserCall) (hnc : c ≠ .close)
     (hne : phase a (proj (entries xs)) ≠ .start) :
@@ -200,73 +172,13 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
       if isListenerSetting c then listenCarried a xs ++ [Ev.entry (Entry.user t c)] else listenCarried a xs := by
   unfold listenCarried
   dsimp only
-  rw [startPrefix_snoc_user_of_ne_start a xs t c hnc hne]
-  have hpre_le : (startPrefix a xs).length ≤ xs.length := by
-    unfold startPrefix; simp
+  rw [Uniq.startPrefix_snoc a xs _ (by rwa [proj_entries_snoc_user _ _ _ hnc])]
+  have hpre_le : (startPrefix a xs).length ≤ xs.length :=
+    Uniq.startPrefix_length_le a xs
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   cases his : isListenerSetting c with
   | true => simp [his, List.append_assoc]
   | false => simp [his]
-
-private theorem mem_listenCarried_mem {M : Type} (a : Agreed) (xs : List (Ev M)) (x : Ev M)
-    (hx : x ∈ listenCarried a xs) : x ∈ xs := by
-  unfold listenCarried at hx
-  rcases List.mem_append.mp hx with h1 | h2
-  · unfold startPrefix at h1; exact List.mem_of_mem_take h1
-  · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
-
-theorem mem_entries_listenCarried {M : Type} (a : Agreed) (xs : List (Ev M)) (e : Entry M)
-    (he : e ∈ entries (listenCarried a xs)) : e ∈ entries xs := by
-  have haux : ∀ (ys : List (Ev M)), e ∈ entries ys →
-      Ev.entry e ∈ ys ∨ ∃ t s er, e = Entry.optionReset t s.bytes er ∧ Ev.reset t s er ∈ ys := by
-    intro ys h; induction ys with
-    | nil => cases h
-    | cons y rest ih =>
-      cases y with
-      | entry e0 =>
-        simp only [entries, List.mem_cons] at h
-        rcases h with rfl | h'
-        · exact Or.inl List.mem_cons_self
-        · rcases ih h' with h1 | ⟨t, s, er, h1, h2⟩
-          · exact Or.inl (List.mem_cons_of_mem _ h1)
-          · exact Or.inr ⟨t, s, er, h1, List.mem_cons_of_mem _ h2⟩
-      | dropped _ _ _ =>
-        simp only [entries] at h
-        rcases ih h with h1 | ⟨t, s, er, h1, h2⟩
-        · exact Or.inl (List.mem_cons_of_mem _ h1)
-        · exact Or.inr ⟨t, s, er, h1, List.mem_cons_of_mem _ h2⟩
-      | reset t0 s0 er0 =>
-        simp only [entries, List.mem_cons] at h
-        rcases h with rfl | h'
-        · exact Or.inr ⟨t0, s0, er0, rfl, List.mem_cons_self⟩
-        · rcases ih h' with h1 | ⟨t, s, er, h1, h2⟩
-          · exact Or.inl (List.mem_cons_of_mem _ h1)
-          · exact Or.inr ⟨t, s, er, h1, List.mem_cons_of_mem _ h2⟩
-  have hback : ∀ (ys : List (Ev M)),
-      (Ev.entry e ∈ ys ∨ ∃ t s er, e = Entry.optionReset t s.bytes er ∧ Ev.reset t s er ∈ ys) →
-      e ∈ entries ys := by
-    intro ys h; induction ys with
-    | nil =>
-      rcases h with h1 | ⟨_, _, _, _, h2⟩
-      · cases h1
-      · cases h2
-    | cons y rest ih =>
-      rcases h with h1 | ⟨t, s, er, rfl, h2⟩
-      · rcases List.mem_cons.mp h1 with rfl | hr
-        · exact List.mem_cons_self
-        · cases y <;> simp only [entries]
-          · exact List.mem_cons_of_mem _ (ih (Or.inl hr))
-          · exact ih (Or.inl hr)
-          · exact List.mem_cons_of_mem _ (ih (Or.inl hr))
-      · rcases List.mem_cons.mp h2 with rfl | hr
-        · exact List.mem_cons_self
-        · cases y <;> simp only [entries]
-          · exact List.mem_cons_of_mem _ (ih (Or.inr ⟨t, s, er, rfl, hr⟩))
-          · exact ih (Or.inr ⟨t, s, er, rfl, hr⟩)
-          · exact List.mem_cons_of_mem _ (ih (Or.inr ⟨t, s, er, rfl, hr⟩))
-  rcases haux _ he with h1 | ⟨t, s, er, h1, h2⟩
-  · exact hback xs (Or.inl (mem_listenCarried_mem a xs (.entry e) h1))
-  · exact hback xs (Or.inr ⟨t, s, er, h1, mem_listenCarried_mem a xs (.reset t s er) h2⟩)
 
 theorem connectionLive_of_listening {M : Type} (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (hl : listening tr = true) :

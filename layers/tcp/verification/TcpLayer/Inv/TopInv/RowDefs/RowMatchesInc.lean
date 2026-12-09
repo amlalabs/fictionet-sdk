@@ -62,14 +62,12 @@ structure RowMatchesInc {Bf Rn : Type}
       s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
       s.hasSackPermitted = true
   syn_recv_passive  : row.state = .SynReceived →
-    (TcpProtoSpec.passiveOpen inc.proto = true ↔
-      (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
+    (TcpProtoSpec.passiveOpen inc.proto = true ↔ row.opened = conn.Opened.Passive)
   syn_recv_reopened : row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true
-  /-- In SYN-RECEIVED, the peer SYN's reopen marker is set exactly when the row reopened from TIME-WAIT. -/
-  syn_recv_reopen_log : row.state = .SynReceived → reopenedLog inc.proto = row.reopen.from_tw
+  /-- A native SYN-RECEIVED row uses an ordinary SYN receipt. The listener's inherited sequence floor is a host fact. -/
+  syn_recv_reopen_log : row.state = .SynReceived → reopenedLog inc.proto = false
   syn_recv_not_resumed : row.state = .SynReceived → inc.start.isResumed = false
   syn_recv_listen_carried : row.state = .SynReceived → row.opened = conn.Opened.Passive →
-    row.reopen.from_tw = false →
     let lc := listenCarried inc.agreed inc.log
     inc.start ≠ .reopened ∧
     listens lc = true ∧
@@ -596,6 +594,30 @@ structure RowMatchesInc {Bf Rn : Type}
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
+
+section
+
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
+
+/-- The SYN is acknowledged in the protocol log exactly when SND.UNA moved past ISS. -/
+theorem RowMatchesInc.synAcked_false_iff (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val) :
+    (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss := by
+  have h := (hrm.snd_sync hft (by omega)).2.2.2.1
+  rw [h]
+  constructor
+  · intro hd
+    have : ¬ r.send.iss.val < r.send.una.val := by simpa using hd
+    exact UScalar.eq_of_val_eq (by omega)
+  · intro he
+    rw [he]
+    simp
+
+end
 
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
 agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/

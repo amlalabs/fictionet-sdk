@@ -132,8 +132,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
   have due := hdue.1
-  have hnotw := hdue.2.1
-  have hop := hdue.2.2
+  have hop := hdue.2
   have hst := due.syn_received
   have hwake := due.wake_due
   have hno := due.idle_kept
@@ -151,7 +150,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     { row with now := if now > row.now then now else row.now } row1 now hbump
     ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩
     ⟨{ syn_received := hst, wake_due := hwake, idle_kept := hno,
-        retransmit_due := hrt, outstanding := hmax, r2_hit := hr2 }, hnotw, hop⟩ hrun
+        retransmit_due := hrt, outstanding := hmax, r2_hit := hr2 }, hop⟩ hrun
   obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set rowI : conn.Conn Bf Rn := { ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } :
@@ -164,7 +163,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   have hr1hit : R1Hit rowI now := r1Hit_of_r2Hit (row := row) hr2
   have hR1 := hmark.1 hr1hit
   subst hR1
-  obtain ⟨rs, hla', hrs1, hrs2⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.passive_back_to_listen_row_spec
+  obtain ⟨rs, hla', hrs1, _⟩ := TcpLayerTopHandshakeSynRecvClassifyAck.passive_back_to_listen_row_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
   rw [hla] at hla'
@@ -200,7 +199,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   have hup0 := slotUpdate_raise (laws := laws) (row1 := listenOf rowI rs cm) hmut
   obtain ⟨⟨hrel, hat, hown, post⟩, timing⟩ :=
     TcpLayerTopTimersTickReturnListenStep.return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore
-      hnow hslot hmut hst hop hnotw hmax retry hr2 hno hk' ⟨hrs1, hrs2⟩ hcold hrt hsyn_pa
+      hnow hslot hmut hst hop hmax retry hr2 hno hk' hrs1 hcold hrt hsyn_pa
   obtain ⟨postCs, postReads, postRows, postNb, postDue, sameOther⟩ := post
   exact ⟨_, hrel, hat, hown, rfl, rfl, rfl, listenOf rowI rs cm,
     (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),

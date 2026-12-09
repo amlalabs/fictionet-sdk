@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Keep
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Data.EarlyAbove
 import TcpLayer.Lemmas.Data.General.Go.Out
+import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Row
@@ -332,10 +333,6 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     env.recv_win hwfR.early_runs hroomR
     (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
     hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen
-  have hnotSr : c'.state ≠ .SynReceived := by
-    intro before
-    rcases kept.state with (state | state | state) | ⟨_, state | state⟩ <;>
-      exact conn.State.noConfusion (state.symm.trans before)
   have notWaiting : c'.state ≠ .FinWait2 := by
     intro waiting
     obtain ⟨_, sent⟩ := kept.fw2_sent waiting
@@ -349,6 +346,8 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation)
+      (handoffIssued := Or.inr fun _ =>
+        TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
       (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn
@@ -369,7 +368,6 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hceOn hgen hverd hflags hact
         ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl hseg
         ceHon q samp rest inc' urg hout, fun _ _ waiting => (notWaiting waiting).elim⟩)
-      (ReopenKept.of_not_synReceived hnotSr)
   exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
 
 #print axioms synRecv_arm_process_taken_plus

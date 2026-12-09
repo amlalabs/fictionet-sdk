@@ -295,8 +295,9 @@ theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → Loc
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     let y := UInt32.ofNat row.send.una.val
     let tr := entries inc.log
@@ -443,8 +444,9 @@ theorem deferred_thresholds_of_row {Secret : Type} {cfgOf : Secret → LocalConf
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened) :
+      inc.start.isReopened staleOffer handedOff) :
     let y := UInt32.ofNat row.send.una.val
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = .timeouts 3 ∧
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).2 =

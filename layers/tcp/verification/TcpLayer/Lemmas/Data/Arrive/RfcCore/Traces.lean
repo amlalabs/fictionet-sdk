@@ -68,7 +68,8 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hend : ended (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
@@ -83,7 +84,8 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
       x.d.action = .replyRst → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened
+      staleOffer handedOff := by
   have hno_adv : ∀ y, outstanding (sndState a (proj tr)) y = true →
       lt32 y (sndState a (proj tr ++ [.received x])).una = true → False := by
     intro y hout hlt
@@ -98,12 +100,14 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     (fun _ _ hp => absurd hp hne)
     (fun _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
     (fun _ _ _ _ _ _ _ _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => False.elim (hno_adv y (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
+    (Or.inl (by simp [isTwSynDrop, hntw]))
 
 theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (hend : ended (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
@@ -117,7 +121,8 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     (hne : x.d.action ≠ .process)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened
+      staleOffer handedOff := by
   exact endpointTraceUntimed_snoc_nonProcess htr hnp hend hntw hchallenge htime hValid'
     hlocal hretRoute hno_abort hne (fun hp _ _ => absurd hp hph) hflt
 

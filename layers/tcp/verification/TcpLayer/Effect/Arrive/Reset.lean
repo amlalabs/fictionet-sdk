@@ -1,18 +1,14 @@
 import Library
 import FictionetLayerTcp
-import ReceiveBufferProofs
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Row.StateRead
 
 /-! # `Conn::reset`, the one place proofs read it
 
-`reset` takes a reset (RFC 9293 section 3.10.7.4, second check). A
-SYN-RECEIVED row reopened from TIME-WAIT with the old incarnation saved goes
-back to it (`restore_time_wait_at`, MAY-2 condition (2)). A SYN-RECEIVED row that `returns_to_listen` (opened passively, the user has
-not called CLOSE) goes back to LISTEN (`passive_back_to_listen`), reporting
-any octets SEND had queued. Any other row is closed with the report `Refused`
-from SYN-RECEIVED or `Aborted` (`closeReport`), its buffers cleared. Both of
-the last two refresh the cold mask and mark the row changed.
+`reset` takes a reset (RFC 9293 section 3.10.7.4, second check).
+A SYN-RECEIVED row that returns to LISTEN reports any octets SEND
+had queued. Other rows close with cleared buffers. Both outcomes
+refresh the cold mask and mark the row changed.
 
 `reset_effect` states a run as `ResetRun`. It is the only proof that
 unfolds `arrive.Conn.reset`.
@@ -42,26 +38,15 @@ def reported (row : conn.Conn B E) : conn.Conn B E :=
 
 /-- What a run of `reset` does. -/
 inductive ResetRun (row : conn.Conn B E) : conn.Conn B E → Prop
-  /-- Reopened from TIME-WAIT with the old incarnation saved: back to it. -/
-  | timeWait {r : conn.Conn B E}
-      (synRcvd : row.incarnation.state = .SynReceived)
-      (fromTw : row.reopen.from_tw = true)
-      (hasSaved : conn.ReopenState.has_saved row.reopen = ok true)
-      (restore : arrive.Conn.restore_time_wait_at iR iM eR eM row row.now = ok r) :
-      ResetRun row r
   /-- A passive SYN-RECEIVED row the user has not closed: back to LISTEN. -/
-  | listen {saved : Bool} {l r : conn.Conn B E}
+  | listen {l r : conn.Conn B E}
       (synRcvd : row.incarnation.state = .SynReceived)
-      (hasSaved : conn.ReopenState.has_saved row.reopen = ok saved)
-      (notRestored : (row.reopen.from_tw && saved) = false)
       (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
       (listen : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok l)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM l = ok r) :
       ResetRun row { r with changed := true }
   /-- Any other row: closed, its buffers cleared. -/
-  | close {saved back : Bool} {c r : conn.Conn B E} {sb rb : ring.Ring B} {ea sa : assemble.Runs E}
-      (hasSaved : conn.ReopenState.has_saved row.reopen = ok saved)
-      (notRestored : ((synReceived row.incarnation.state && row.reopen.from_tw) && saved) = false)
+  | close {back : Bool} {c r : conn.Conn B E} {sb rb : ring.Ring B} {ea sa : assemble.Runs E}
       (stays : arrive.Conn.returns_to_listen iR iM eR eM row = ok back)
       (notBack : (synReceived row.incarnation.state && back) = false)
       (closeRow : arrive.Conn.close_row iR iM eR eM (reported row) = ok c)
@@ -81,56 +66,35 @@ private theorem report_of (b : Bool) (st : conn.State) (hb : b = synReceived st)
   unfold closeReport
   cases synReceived st <;> rfl
 
-/-- Whether a SYN-RECEIVED row was reopened from TIME-WAIT with the old
-incarnation saved, as the run decides it. -/
-private theorem restored_parts {row : conn.Conn B E} {saved : Bool}
-    (h : ((synReceived row.incarnation.state && row.reopen.from_tw) && saved) = true) :
-    row.incarnation.state = .SynReceived ∧ row.reopen.from_tw = true ∧ saved = true := by
-  simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨hs, hft⟩, hsv⟩ := h
-  exact ⟨synReceived_of hs, hft, hsv⟩
-
 theorem reset_to_run {row r : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM row = ok r) :
     ResetRun iR iM eR eM row r := by
   unfold arrive.Conn.reset at h
-  obtain ⟨⟨s, b⟩, hsb, h1⟩ := ReceiveBufferProofs.bind_ok_inv h
+  obtain ⟨⟨s, b⟩, hsb, h1⟩ := Library.bind_ok_inv h
   obtain ⟨rfl, rfl⟩ := state_read_inv ((state_read row).symm.trans hsb)
-  obtain ⟨saved, hasSaved, h2⟩ := ReceiveBufferProofs.bind_ok_inv h1
-  cases restored : ((synReceived row.incarnation.state && row.reopen.from_tw) && saved) with
+  obtain ⟨back, hback, h4⟩ := Library.bind_ok_inv h1
+  obtain ⟨r1, hr1, h5⟩ := Library.bind_ok_inv h4
+  obtain ⟨r2, hr2, h6⟩ := Library.bind_ok_inv h5
+  obtain rfl := (Result.ok_injective h6).symm
+  cases goes : (synReceived row.incarnation.state && back) with
   | true =>
-    simp only [restored, ↓reduceIte] at h2
-    obtain ⟨hs, hft, rfl⟩ := restored_parts restored
-    exact .timeWait hs hft hasSaved h2
+    simp only [goes, ↓reduceIte] at hr1
+    simp only [Bool.and_eq_true] at goes
+    obtain ⟨hs, rfl⟩ := goes
+    exact .listen (synReceived_of hs) hback hr1 hr2
   | false =>
-    simp only [restored, Bool.false_eq_true, ↓reduceIte] at h2
-    obtain ⟨b2, hb2, h3⟩ := ReceiveBufferProofs.bind_ok_inv h2
-    obtain rfl := Result.ok_injective ((flag_of row.incarnation.state).symm.trans hb2)
-    obtain ⟨back, hback, h4⟩ := ReceiveBufferProofs.bind_ok_inv h3
-    obtain ⟨r1, hr1, h5⟩ := ReceiveBufferProofs.bind_ok_inv h4
-    obtain ⟨r2, hr2, h6⟩ := ReceiveBufferProofs.bind_ok_inv h5
-    obtain rfl := (Result.ok_injective h6).symm
-    cases goes : (synReceived row.incarnation.state && back) with
-    | true =>
-      simp only [goes, ↓reduceIte] at hr1
-      simp only [Bool.and_eq_true] at goes
-      obtain ⟨hs, rfl⟩ := goes
-      have synRcvd := synReceived_of hs
-      refine .listen synRcvd hasSaved ?_ hback hr1 hr2
-      simpa [synRcvd, synReceived] using restored
-    | false =>
-      simp only [goes, Bool.false_eq_true, ↓reduceIte] at hr1
-      obtain ⟨b4, hb4, h7⟩ := ReceiveBufferProofs.bind_ok_inv hr1
-      obtain rfl := Result.ok_injective ((flag_of row.incarnation.state).symm.trans hb4)
-      obtain ⟨cr, hcr, h8⟩ := ReceiveBufferProofs.bind_ok_inv h7
-      obtain rfl := Result.ok_injective
-        ((report_of _ row.incarnation.state rfl).symm.trans hcr)
-      obtain ⟨c, hc, h9⟩ := ReceiveBufferProofs.bind_ok_inv h8
-      obtain ⟨sb, hsb, h10⟩ := ReceiveBufferProofs.bind_ok_inv h9
-      obtain ⟨rb, hrb, h11⟩ := ReceiveBufferProofs.bind_ok_inv h10
-      obtain ⟨ea, hea, h12⟩ := ReceiveBufferProofs.bind_ok_inv h11
-      obtain ⟨sa, hsa, h13⟩ := ReceiveBufferProofs.bind_ok_inv h12
-      obtain rfl := (Result.ok_injective h13).symm
-      exact .close hasSaved restored hback goes hc hsb hrb hea hsa hr2
+    simp only [goes, Bool.false_eq_true, ↓reduceIte] at hr1
+    obtain ⟨b4, hb4, h7⟩ := Library.bind_ok_inv hr1
+    obtain rfl := Result.ok_injective ((flag_of row.incarnation.state).symm.trans hb4)
+    obtain ⟨cr, hcr, h8⟩ := Library.bind_ok_inv h7
+    obtain rfl := Result.ok_injective
+      ((report_of _ row.incarnation.state rfl).symm.trans hcr)
+    obtain ⟨c, hc, h9⟩ := Library.bind_ok_inv h8
+    obtain ⟨sb, hsb, h10⟩ := Library.bind_ok_inv h9
+    obtain ⟨rb, hrb, h11⟩ := Library.bind_ok_inv h10
+    obtain ⟨ea, hea, h12⟩ := Library.bind_ok_inv h11
+    obtain ⟨sa, hsa, h13⟩ := Library.bind_ok_inv h12
+    obtain rfl := (Result.ok_injective h13).symm
+    exact .close hback goes hc hsb hrb hea hsa hr2
 
 theorem reset_of_run {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r) :
     arrive.Conn.reset iR iM eR eM row = ok r := by
@@ -138,27 +102,12 @@ theorem reset_of_run {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r) 
   refine Library.bind_eq_ok.mpr ⟨_, state_read row, ?_⟩
   dsimp only
   cases run with
-  | timeWait synRcvd fromTw hasSaved restore =>
-    refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
-    have hc : ((synReceived row.incarnation.state && row.reopen.from_tw) && true) = true := by
-      simp [synRcvd, synReceived, fromTw]
-    simp only [hc, ↓reduceIte]
-    exact restore
-  | @listen saved l r synRcvd hasSaved notRestored back listen refresh =>
-    refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
-    have hc : ((synReceived row.incarnation.state && row.reopen.from_tw) && saved) = false := by
-      simpa [synRcvd, synReceived] using notRestored
-    simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, flag_of row.incarnation.state, ?_⟩
+  | listen synRcvd back listen refresh =>
     refine Library.bind_eq_ok.mpr ⟨_, back, ?_⟩
     have hg : (synReceived row.incarnation.state && true) = true := by simp [synRcvd, synReceived]
     simp only [hg, ↓reduceIte]
     exact Library.bind_eq_ok.mpr ⟨_, listen, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
-  | close hasSaved notRestored stays notBack closeRow sendClear recvClear earlyClear sackedClear
-      refresh =>
-    refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
-    simp only [notRestored, Bool.false_eq_true, ↓reduceIte]
-    refine Library.bind_eq_ok.mpr ⟨_, flag_of row.incarnation.state, ?_⟩
+  | close stays notBack closeRow sendClear recvClear earlyClear sackedClear refresh =>
     refine Library.bind_eq_ok.mpr ⟨_, stays, ?_⟩
     simp only [notBack, Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, ?_, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
@@ -186,9 +135,8 @@ theorem reset_closes {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r)
         { c with sacked := sa, send_buffer := sb, recv_buffer := rb, early := ea } = ok x ∧
       r = { x with changed := true } := by
   cases run with
-  | timeWait synRcvd => exact absurd synRcvd notSynRcvd
   | listen synRcvd => exact absurd synRcvd notSynRcvd
-  | close _ _ _ _ closeRow sendClear recvClear earlyClear sackedClear refresh =>
+  | close _ _ closeRow sendClear recvClear earlyClear sackedClear refresh =>
     exact ⟨_, _, _, _, _, _, closeRow, sendClear, recvClear, earlyClear, sackedClear, refresh, rfl⟩
 
 end TcpLayerReset

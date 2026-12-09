@@ -277,54 +277,6 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
 
 /-! ## `ActiveRowInc` -> `Lookup.Dispatch ... (.tcb inc.pair)` -/
 
-private theorem current_getLast_of_recReads {Secret : Type} {cfgOf : Secret → LocalConfig}
-    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {log : List (Tagged Msg)} {cs : List (Inc Msg)} {inc : Inc Msg}
-    (hrec : RecReads cfgOf secret tolPpm cfg log cs)
-    (hlast : cs.getLast? = some inc) :
-    current cs log.length = some (inc, inc.log) := by
-  obtain ⟨init, hcs_eq⟩ : ∃ init, cs = init ++ [inc] := by
-    cases h : cs.reverse with
-    | nil =>
-      have : cs = [] := List.reverse_eq_nil_iff.mp h
-      rw [this] at hlast; simp at hlast
-    | cons x xs =>
-      have hcs : cs = xs.reverse ++ [x] := by
-        rw [← List.reverse_reverse cs, h, List.reverse_cons]
-      rw [hcs, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)] at hlast
-      simp only [List.getLast?_singleton, Option.some.injEq] at hlast
-      subst hlast
-      exact ⟨xs.reverse, hcs⟩
-  have hflat : (cs.map fun c => c.own).flatten.length = log.length := by
-    have := congrArg List.length hrec.2.2.2.2.2.1
-    simpa [List.length_map] using this.symm
-  have hlen : (init.map fun c => c.own).flatten.length + inc.own.length = log.length := by
-    rw [← hflat, hcs_eq, List.map_append, List.flatten_append, List.length_append]
-    simp
-  rw [hcs_eq, ← hlen]
-  clear hcs_eq hlen hflat hrec hlast
-  induction init with
-  | nil => simp [current, Conn.log]
-  | cons a t ih =>
-    simp only [List.cons_append, List.map_cons, List.flatten_cons, List.length_append]
-    cases t with
-    | nil =>
-      simp only [List.nil_append, List.map_nil, List.flatten_nil, List.length_nil, Nat.add_zero]
-      unfold current
-      have hge : ¬ (a.own.length + inc.own.length < a.own.length) := by omega
-      simp only [hge, ↓reduceIte, current, Conn.log]
-      have hsub : a.own.length + inc.own.length - a.own.length = inc.own.length := by omega
-      rw [hsub, List.take_length]
-    | cons b t' =>
-      simp only [List.cons_append, List.map_cons, List.flatten_cons, List.length_append] at ih ⊢
-      unfold current
-      have hge : ¬ (a.own.length + (b.own.length + (List.map (fun c => c.own) t').flatten.length) + inc.own.length < a.own.length) := by omega
-      simp only [hge, ↓reduceIte]
-      have hsub : a.own.length + (b.own.length + (List.map (fun c => c.own) t').flatten.length) + inc.own.length - a.own.length =
-          (b.own.length + (List.map (fun c => c.own) t').flatten.length) + inc.own.length := by omega
-      rw [hsub]
-      exact ih
-
 variable {M Bf Rn Rw Ow : Type}
 
 theorem active_open_tcb_mem_held
@@ -336,24 +288,24 @@ theorem active_open_tcb_mem_held
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (hopen : IsOpenDataState row.state) :
     inc.pair ∈ (held cs (toHostLog l)).tcbs := by
-  have hnm := hact.2.2.2.in_names
-  have hrec := hR.1 (slotRecordId i row) hnm
-  have hcur := current_getLast_of_recReads hrec hact.2.2.1
+  obtain ⟨_, _, last, rowMatch⟩ := hact
+  have hrec := hR.1 (slotRecordId i row) rowMatch.in_names
+  have hcur := TcpLayerTopRecoverable.current_of_recReads_last hrec last
   have hph_sync : phase inc.agreed inc.proto = .synchronized := by
-    rw [hact.2.2.2.phase_eq]
+    rw [rowMatch.phase_eq]
     unfold rowPhase
     cases hst : row.state <;> simp [IsOpenDataState, hst] at hopen ⊢
   have hrecAt : (recordAt cs (toHostLog l) (slotRecordId i row)).tcbs = [inc.pair] := by
     unfold recordAt stateOf
     rw [hcur]
     have hne : ¬ (ended (proj (entries inc.log)) = true) := by
-      change ended inc.proto ≠ true; rw [hact.2.2.2.not_ended]; decide
+      change ended inc.proto ≠ true; rw [rowMatch.not_ended]; decide
     have hph' : phase inc.agreed (proj (entries inc.log)) = .synchronized := hph_sync
     simp only [hne, ↓reduceIte, hph']
     rfl
   unfold held
   rw [List.mem_flatMap]
-  exact ⟨slotRecordId i row, hnm, by rw [hrecAt]; exact List.mem_cons_self⟩
+  exact ⟨slotRecordId i row, rowMatch.in_names, by rw [hrecAt]; exact List.mem_cons_self⟩
 
 theorem targetsRow_dispatch_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

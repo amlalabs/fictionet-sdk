@@ -92,6 +92,7 @@ theorem invalidAckPaceEligible_agreed (cfg : LocalConfig) (a a' : Agreed) {p : L
   unfold invalidAckPaceEligible
   simp only [phase_agreed a a' h, rstEchoAccepted_agreed cfg a a' h,
     effectiveRcvWnd_agreed a a' h, timeWait_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     rfc6191Honor_agreed _ a a' h, sndState_agreed_same a a' p h,
     ackReach_agreed cfg a a' h]
@@ -127,6 +128,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
   unfold ActionOk
   simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     rstEchoAccepted_agreed cfg a a' h, timeWait_agreed a a' h,
     peerFinSeq_agreed a a' h, rfc6191Honor_agreed _ a a' h,
@@ -213,7 +215,7 @@ theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) 
 theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Tx) : SendRules net cfg a p x = SendRules net cfg a' p x := by
   unfold SendRules
-  simp only [sndState_agreed_same a a' p h, isProbe_agreed a a' h,
+  simp only [retryAckForm_agreed a a' h, sndState_agreed_same a a' p h, isProbe_agreed a a' h,
     sendSequenceOk_agreed a a' h, owedReplies_agreed a a' h, replyOk_agreed a a' h,
     abortMayRst_agreed a a' h, phase_agreed a a' h,
     synced_agreed a a' h, rcvNxtOk_agreed a a' h,

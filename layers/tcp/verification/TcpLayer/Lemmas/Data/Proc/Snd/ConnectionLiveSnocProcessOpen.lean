@@ -206,7 +206,7 @@ theorem ended_and_owed_snoc_process_outside (a : Agreed) (p : List Event) (x : R
     change TcpProtoSpec.owedStep a (owedReplies a p) (p, .received x) =
       owedReplies a p ++ [.ack x.d.rcvNxt]
     unfold TcpProtoSpec.owedStep demandedReply
-    simp [hact, hph, hverd, settleOwed_of_phase]
+    simp [hact, hph, hverd, settleOwed_of_phase, queueDemand_ordinary]
 
 theorem state_flags_snoc_process_open_nofin (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)

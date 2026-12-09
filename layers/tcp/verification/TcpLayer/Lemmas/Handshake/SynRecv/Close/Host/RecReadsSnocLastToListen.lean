@@ -36,7 +36,7 @@ private theorem linked_snoc_last_rx {before : Option (Conn Message)} {init : Lis
     (hlk : Linked before (init ++ [last]))
     (hst : last'.start = last.start)
     (hcar : last'.carried = last.carried)
-    (hag : last'.agreed = last.agreed) :
+    (_hag : last'.agreed = last.agreed) :
     Linked before (init ++ [last']) := by
   induction init generalizing before with
   | nil => trivial
@@ -54,7 +54,7 @@ private theorem linked_snoc_last_rx {before : Option (Conn Message)} {init : Lis
         · rw [h] at hmat; rw [hcar]; exact hmat
         · rw [h] at hmat; rw [hcar]; exact hmat
         · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar, hag]; exact hmat
+        · rw [h] at hmat; rw [hcar]; exact hmat
     | cons b t' =>
       simp only [List.cons_append] at hlk ⊢
       exact ⟨hlk.1, ih hlk.2⟩
@@ -196,7 +196,7 @@ theorem recReads_snoc_last_toListen {Secret : Type}
       x.seg.header.srcPort = last.pair.remoteSocket.port ∧
       m.localAddress = last.pair.localSocket.address)
     (hact : x.d.action = .toListen)
-    (hnreop : last.start ≠ .reopened)
+    (_hnreop : last.start ≠ .reopened)
     (hreopen : IncReopens cfgOf secret tolPpm
       (init ++ [{ last with own := last.own ++ [.entry (.received x m)] }])) :
     RecReads cfgOf secret tolPpm cfg (log ++ [⟨some last.pair, none, .entry (.received x m)⟩])
@@ -240,7 +240,7 @@ theorem recReads_snoc_last_toListen {Secret : Type}
     right
     unfold nextStart
     rw [hproto, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]
-    simp [hact, hst, hnreop]
+    simp [hact, hst]
   -- 6. log.map Tagged.ev = flatten own
   · simp only [List.map_append, List.map_singleton, List.flatten_append, List.flatten_singleton] at hmap ⊢
     rw [hmap, List.append_assoc]

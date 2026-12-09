@@ -5,8 +5,7 @@ import FictionetLayerTcp.Groups.conn_Timers_NONE
 `Conn::close_row self` transitions a connection row to `Closed`: it clears
 `ack_owed`, `keep_alive_owed`, `COLD_DEFERRED` and `COLD_IW` in `cold_mask`,
 `timers` (`Timers::NONE`), `send.fin`, `tw_at_far`, and `retrans.first_handoff`,
-sets `keep_alive_at` and `user_timeout_at` to `FAR`, clears `reopen` (`saved :=
-none`, `from_tw := false`, `prev_max := CYCLE`), marks `changed := true`, and
+sets `keep_alive_at` and `user_timeout_at` to `FAR`, clears `reopen` (`from_tw := false`, `prev_max := CYCLE`), marks `changed := true`, and
 sets `owes` according to whether a pending reset is owed (`closeRowOwes`).
 
 `close_row_eq` states this exact output and is the only proof that unfolds
@@ -52,7 +51,7 @@ theorem close_row_eq (self : conn.Conn B E) :
                   first_handoff := conn.FirstHandoff.None } },
           owes := closeRowOwes self.reset,
           changed := true,
-          reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE } } := by
+          reopen := { from_tw := false, prev_max := seq.CYCLE } } := by
   unfold arrive.Conn.close_row
   simp only [lift, bind_ok]
   cases self.reset

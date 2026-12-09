@@ -163,14 +163,16 @@ theorem phase_snoc_finish_closed (a : Agreed) (p : List Event) (t : Nat) (cl : C
 /-- A live last incarnation ready to be finished at time `t` by a `ValidFinishEntry` suffix. -/
 def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (l : List (CallsEv Message)) (nm : Nat)
-    (t : Nat) (pre : List (Inc Message)) (c : Inc Message) : Prop :=
+    (t : Nat) (pre : List (Inc Message)) (c : Inc Message)
+    (offer : Nat → List (Option Bool)) (handed : Bool) : Prop :=
   ∃ net suf cause,
     network c.pair = some net ∧
     suf ≠ [] ∧
     (∀ e ∈ suf, ValidFinishEntry net c.pair t e) ∧
     (∀ time passive, Entry.wire (.closed time (.hardIcmp passive)) ∉ suf) ∧
+    (∀ time, Entry.wire (.closed time .handOff) ∉ suf) ∧
     (∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false) ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed ∧
     AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)) ∧
     owedReplies c.agreed (proj (entries c.log ++ suf)) = [] ∧
     pendingAbort c.agreed (proj (entries c.log ++ suf)) = false ∧

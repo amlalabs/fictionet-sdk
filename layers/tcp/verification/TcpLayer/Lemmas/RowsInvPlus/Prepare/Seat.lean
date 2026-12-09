@@ -347,7 +347,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
       have hst : seatedNow.state = row.state := by rw [hSeatNowEq]
       have hfsa : seatedNow.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
         rw [hSeatNowEq]; dsimp only; split <;> rfl
-      refine ⟨fun _ _ hlt _ => absurd hlt (by rw [hmax]; exact Nat.lt_irrefl _), fun ho => ?_⟩
+      refine ⟨fun _ _ hlt => absurd hlt (by rw [hmax]; exact Nat.lt_irrefl _), fun ho => ?_⟩
       obtain ⟨h1, h2⟩ := (hrd0.first_syn_ack (by rw [← hst]; exact four)).2
         (by rw [← hfsa]; exact ho)
       exact ⟨by rw [hst]; exact h1, fun sus _ => h2 (by rw [← hst]; exact sus) hUnaIss⟩
@@ -467,13 +467,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
             rw [hMaxIss] at hlt
             exact absurd hlt (Nat.lt_irrefl _)
         refine ⟨fun ha => (by rw [noSynAck] at ha; cases ha), fun hl => ?_⟩
-        rw [noSynAck] at hl
-        have hl' : synLost inc.proto = true := by
-          rcases hl with h | ⟨_, h⟩
-          · exact h
-          · cases h
         rw [hSeatNowEq]
-        exact h0.2 (Or.inl hl')
+        exact h0.2 hl
     case fast_recover_lt_ru =>
         rw [hSeatNowEq]
         refine TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast ?_

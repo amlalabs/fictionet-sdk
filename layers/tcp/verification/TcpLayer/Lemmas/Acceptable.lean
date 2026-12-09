@@ -65,19 +65,34 @@ def dist (B s : Nat) : Nat := (s + 4294967296 - B % 4294967296) % 4294967296
 def lifted (B s : Nat) : Nat :=
   if dist B s < 2147483648 then B + dist B s else B + dist B s - 4294967296
 
+theorem dist_lt_cycle (base wire : Nat) : dist base wire < 4294967296 :=
+  Nat.mod_lt _ (by decide)
+
+theorem lifted_cases (base wire : Nat) :
+    (dist base wire < 2147483648 ∧ lifted base wire = base + dist base wire) ∨
+    (2147483648 ≤ dist base wire ∧ lifted base wire = base + dist base wire - 4294967296) := by
+  unfold lifted
+  split
+  · exact Or.inl ⟨‹_›, rfl⟩
+  · exact Or.inr ⟨Nat.le_of_not_gt ‹_›, rfl⟩
+
+theorem lifted_le_halfspace (base wire : Nat) : lifted base wire ≤ base + 2 ^ 31 := by
+  have distance := dist_lt_cycle base wire
+  rcases lifted_cases base wire with ⟨near, eq⟩ | ⟨far, eq⟩ <;> omega
+
 theorem at_next (B s : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296) :
     lifted B s = B ↔ s = B % 4294967296 := by
-  unfold lifted dist; split <;> omega
+  rcases lifted_cases B s with ⟨near, eq⟩ | ⟨far, eq⟩ <;> unfold dist at * <;> omega
 
 theorem in_win (B W s : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296) (hW : W ≤ 1073741824) :
     (B ≤ lifted B s ∧ lifted B s < B + W) ↔ dist B s < W := by
-  unfold lifted; unfold dist at *; split <;> omega
+  rcases lifted_cases B s with ⟨near, eq⟩ | ⟨far, eq⟩ <;> unfold dist at * <;> omega
 
 theorem in_win_end (B W s L : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296) (hW : W ≤ 1073741824)
     (hL1 : 1 ≤ L) (hL : L < 1073741824) :
     (B ≤ lifted B s + L - 1 ∧ lifted B s + L - 1 < B + W) ↔
       ((s + L - 1) % 4294967296 + 4294967296 - B % 4294967296) % 4294967296 < W := by
-  unfold lifted; unfold dist at *; split <;> omega
+  rcases lifted_cases B s with ⟨near, eq⟩ | ⟨far, eq⟩ <;> unfold dist at * <;> omega
 
 /-- The layer's test on lifted positions. -/
 def layerOk (B W s L : Nat) : Bool :=
@@ -173,9 +188,8 @@ theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
           (core.num.U32.wrapping_sub s (UScalar.cast UScalarTy.U32 base))).val < 2147483648 := by
         scalar_tac
       omega
-    unfold lifted
-    simp only [hlt', ↓reduceIte]
-    exact Nat.mod_eq_of_lt (by omega)
+    rw [Nat.mod_eq_of_lt (by omega : base.val + dist base.val s.val < 18446744073709551616)]
+    rcases lifted_cases base.val s.val with ⟨near, eq⟩ | ⟨far, eq⟩ <;> omega
   · rename_i hlt
     have hge : 2147483648 ≤ dist base.val s.val := by
       have : ¬ (UScalar.cast UScalarTy.U64
@@ -187,16 +201,13 @@ theorem lift_seq_spec (base : U64) (s : U32) (h2 : base.val < 2 ^ 62) :
           (core.num.U32.wrapping_sub s (UScalar.cast UScalarTy.U32 base)))).val =
         4294967296 - dist base.val s.val := by
       rw [core.num.U64.wrapping_sub_val_eq, h64, hd]
-      have hdl : dist base.val s.val < 4294967296 := by unfold dist; omega
+      have hdl := dist_lt_cycle base.val s.val
       have h1 : (4294967296#u64 : U64).val = 4294967296 := rfl
       rw [h1]
       omega
     simp only [WP.spec_ok, Library.u64_saturating_sub_val, hsub]
-    unfold lifted
-    have hnot : ¬ dist base.val s.val < 2147483648 := by omega
-    simp only [hnot, ↓reduceIte]
-    have hdl : dist base.val s.val < 4294967296 := by unfold dist; omega
-    omega
+    have hdl := dist_lt_cycle base.val s.val
+    rcases lifted_cases base.val s.val with ⟨near, eq⟩ | ⟨far, eq⟩ <;> omega
 
 theorem in_window_spec (n w p : U64) (h : n.val + w.val < 2 ^ 64) :
     seq.in_window n w p ⦃ b => b = decide (n.val ≤ p.val ∧ p.val < n.val + w.val) ⦄ := by
@@ -270,8 +281,7 @@ theorem nativeOk_eq (B W s L : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296
       simp only [↓reduceIte, hW0]
       rw [Bool.eq_iff_iff]
       simp only [Bool.or_eq_true, decide_eq_true_eq]
-      unfold lifted dist
-      split <;> omega
+      rcases lifted_cases B s with ⟨near, eq⟩ | ⟨far, eq⟩ <;> unfold dist at * <;> omega
   · simp only [hL0, ↓reduceIte] at hlay ⊢
     by_cases hW0 : W = 0
     · simp only [hW0, ↓reduceIte]
@@ -293,8 +303,7 @@ theorem nativeOk_eq (B W s L : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296
         unfold layerOk
         simp [hL0, hW0]
       rw [← hlifted_in]
-      unfold lifted dist
-      split <;> omega
+      rcases lifted_cases B s with ⟨near, eq⟩ | ⟨far, eq⟩ <;> unfold dist at * <;> omega
 
 /-- The translated test is the layer's test on the lifted values. -/
 theorem acceptable_spec (next window : U64) (sequence : U32) (len : U64)

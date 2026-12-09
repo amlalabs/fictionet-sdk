@@ -258,7 +258,7 @@ theorem connRst_step_records_rstTx
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
     hchallenge hrecv hact htsStart hstamp (fun _ => Or.inr ⟨rfl, tsOff⟩)
-    (fun _ nonzero => (nonzero rfl).elim) hnc hfits hretRoute hdispatch hhold hmore_loc hipf
+    (fun _ nonzero => (nonzero rfl).elim) hnc hfits hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete
   set inc2 := rstInc inc x m tx more
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
@@ -292,7 +292,8 @@ theorem connRst_step_records_rstTx
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after Hstep hR hRows hR' hrel'.clock_inv
     (TcpLayerTopFrameHostRows.changedRows_now_owes Hstep hRows hlive hn hmatch'' hsyns)
-    (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl)
+    (TcpLayerTopFrameHost.changedPairs_of_same Hstep hRows rfl rfl) hlive (fun _ => rfl)
+    TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now Hstep hNB hn
       (fun htw => by rw [hst] at htw; cases htw))
@@ -532,7 +533,6 @@ theorem synSent_crossing_step_records
       at_ row' (crossingInc inc a' x m))
     (hrecords : RowRecords (runsLaw laws) row inc →
       RowRecords (runsLaw laws) row' (crossingInc inc a' x m))
-    (hkept : ReopenKept row row')
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -570,7 +570,7 @@ theorem synSent_crossing_step_records
     hs'_cnt hs'_other hs'_at hgen hends (by rw [hst']; intro h0; cases h0)
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
     (fun _ h0 => by cases h0) hadv_row hok
-    (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩) hkept
+    (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩)
   · rw [hproto]; exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
   · intro _; rw [hproto]
     exact (fun h0 => ⟨h0.1, fun idx r0 hi hn hle => Or.inl (h0.2 idx r0 hi hn hle)⟩)

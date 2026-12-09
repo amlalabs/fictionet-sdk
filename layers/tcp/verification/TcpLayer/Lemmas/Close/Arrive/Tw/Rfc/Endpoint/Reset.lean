@@ -289,7 +289,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       rw [getElem?_snoc_lt_tw hklt]; exact hk
     · exact r1Ok_snoc_nonSend cfg a tr1 er hne_r_sent hR1_1
     · -- R2Ok
-      refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+      refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
       · have hjlt := lt_of_getElem?_snoc_ne_tw hj (hne_r_sent z n).symm
         rw [getElem?_snoc_lt_tw hjlt] at hj
         rw [take_snoc_le_tw tr1 er (by omega)] at hss hout hsa hr2 ⊢
@@ -299,7 +299,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         have hilt := hlt_tr_of_not_recv i (.timerExpired ti) hi (fun _ _ h => by cases h)
         rw [take_snoc_le_tw tr1 er (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr1.length := by rw [htr1_len]; omega
-        obtain ⟨k, tk, hir, hk⟩ := hR2_1.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2_1.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
         rcases hk with hk | ⟨hph, hk⟩
         · have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
@@ -308,6 +308,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
           exact ⟨k, tk, by rwa [inResponse_snoc_le_tw tr1 er (by omega)],
             Or.inr ⟨by rwa [take_snoc_le_tw tr1 er (by omega)],
               by rwa [getElem?_snoc_lt_tw hklt]⟩⟩
+      · exact forall_prefixes_snoc_tw hR2_1.2.2 trivial
     · intro i ti c' hc' hi
       have hilt1 := lt_of_getElem?_snoc_ne_tw hi (hne_r_wire (.closed ti c')).symm
       rw [getElem?_snoc_lt_tw hilt1] at hi; exact False.elim (hno_closed_tr1 i ti c' hi)

@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Lemmas.Close.ReceiveState
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -121,14 +122,15 @@ theorem TimeWaitTakenRecords.toArriveOblRecords
 private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
     (hne : ended (proj tr) = false)
     (hwr0 : written tr = 0)
     (hofa : ourFinAcked a (proj tr) = true)
     {iss0 : UInt32} (hiss : (sndState a (proj tr)).iss = some iss0) :
     (sndState a (proj tr)).una ≠ iss0 := by
   have hShape := het.1
-  have hValid := het.2.2.2.2.1
+  have hValid := het.valid_trace
   have hSendData := het.send_data
   have hEvs := hValid.2.2.2.2.2.2.2.2.2.2
   have hstream_nil : sendStream tr = [] := List.eq_nil_of_length_eq_zero hwr0
@@ -483,18 +485,23 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
       rw [htk_p] at hdisj
       rcases hdisj with ⟨hpn, _⟩ | ⟨_, rsts, rest, how_cons, hrsts⟩
       · rw [Option.isNone_iff_eq_none.mp hpn] at hps_some; cases hps_some
-      · have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
+      · have noFallback (head : Reply) (rest : List Reply) :
+            retryAckForm a (proj (tr.take k)) tx1.seg (head :: rest) = false := by
+          apply Bool.eq_false_iff.mpr
+          intro retry
+          exact Bool.noConfusion (hf1.symm.trans (Replies.retryAckForm_fin_false retry))
+        have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
         rw [how_cons] at hrul
         cases rsts with
         | nil =>
-          simp only [List.nil_append] at hrul
+          simp only [List.nil_append, noFallback, Bool.false_eq_true, or_false] at hrul
           rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
           · unfold TcpProtoSpec.ReplyOk at hrep; rw [hsyn_f] at hrep; cases hrep.1
           · rw [hr1] at hrst; cases hrst
           · rw [hr1] at hrst; cases hrst
         | cons q0 rsts' =>
           obtain ⟨o0, rfl⟩ := hrsts q0 List.mem_cons_self
-          simp only [List.cons_append] at hrul
+          simp only [List.cons_append, noFallback, Bool.false_eq_true, or_false] at hrul
           rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
           · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hr1] at hrep; cases hrep.2.2.2.1
           · rw [hr1] at hrst; cases hrst
@@ -570,9 +577,9 @@ theorem timeWait_send_facts
   rw [htw] at hstate
   have hofa : ourFinAcked inc.agreed inc.proto = true := hstate.2.2.2
   have htw_proto : timeWait inc.agreed inc.proto = true := hstate.1
-  have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hact.2.2.1
-  obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hvalid0 := het0.2.2.2.2.1
+  have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hact.latest
+  obtain ⟨_, _, _, het0⟩ := (hR.1 (slotRecordId i row) hact.in_names).incOk inc hinc_mem
+  have hvalid0 := het0.valid_trace
   have hsyns_ne : ourSyns inc.proto ≠ [] := ourFinAcked_implies_ourSyns_ne_nil hvalid0 hofa
   have hiss_lt_max : row.send.iss.val < row.send.max.val := by
     by_contra hge
@@ -667,6 +674,52 @@ theorem timeWait_send_facts
     rw [hsnd.2.1, hsnd.2.2.1, huna_eq_max_val]; unfold le32; simp
   exact ⟨huna_eq_max, hnxt_eq_una, hbuf_eq0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
     hiss_lt_una, at', hfin_sent, hof_eq, hat_lt_una⟩
+
+/-- The live TIME-WAIT record supplies the peer FIN and the negotiated
+timestamp used to classify a fresh SYN. -/
+theorem time_wait_freshness_history
+    {M B R O S : Type} {mem : memory.Memory M B R O S} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M B R O S} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn B R} {inc : Inc Msg}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (active : ActiveRowInc mem laws host cs l i row inc) (timeWait : row.state = .TimeWait) :
+    TcpProtoSpec.timeWait inc.agreed inc.proto = true ∧
+    peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) ∧
+    (tsOkNow inc.agreed inc.proto = true → row.agreed.stamps = .On ∧
+      lastTsVal inc.agreed inc.proto = some (UInt32.ofNat row.ts_recent.val)) := by
+  have four : HasFourTuple row.state := by rw [timeWait]; trivial
+  have sent : row.state ≠ .SynSent := by rw [timeWait]; nofun
+  have phaseReads := active.matched.state_sync four
+  rw [timeWait] at phaseReads
+  obtain ⟨phaseTimeWait, _⟩ := phaseReads
+  obtain ⟨recv, receive, receiveNext, _, _, _, _⟩ := active.matched.rcv_sync four sent
+  have finPresent := timeWait_peer_fin_present phaseTimeWait
+  have finConsumed : recv.finDone = true := by
+    cases consumed : recv.finDone
+    · simp [peerFinSeq, receive, consumed] at finPresent
+    · rfl
+  have history := reads.1 (slotRecordId i row) active.in_names
+  obtain ⟨_, _, _, endpoint⟩ := history.incOk inc (List.mem_of_getLast? active.latest)
+  have fin := TcpLayerTopCloseArriveTwSpec.peerFinSeq_eq_next_sub_one
+    (fun _ member => endpoint.valid_trace.event_ok member) receive finConsumed
+  refine ⟨phaseTimeWait, receiveNext ▸ fin, ?_⟩
+  intro timestamps
+  have agreed := tsOkNow_agreed timestamps
+  obtain ⟨_, _, _, stamps, _, _⟩ := active.matched.agreed_sync four sent
+  have on : row.agreed.stamps = .On := by
+    rw [agreed] at stamps
+    cases h : row.agreed.stamps <;> simp [h] at stamps ⊢
+  obtain ⟨timestampExists, _, _, _, _, _, timestampFields⟩ := active.matched.ts_sync four on
+  refine ⟨on, ?_⟩
+  cases timestamp : tsState inc.agreed inc.proto with
+  | none =>
+    have recorded := timestampExists sent
+    rw [timestamp] at recorded
+    cases recorded
+  | some value =>
+    obtain ⟨recent, _⟩ := timestampFields value timestamp
+    exact (lastTsVal_of_state timestamp).trans (congrArg some recent)
 
 theorem timeWait_send_clean
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

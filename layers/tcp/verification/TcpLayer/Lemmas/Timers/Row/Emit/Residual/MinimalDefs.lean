@@ -47,7 +47,7 @@ open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_
 open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -66,7 +66,7 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
   emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
   emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
-  emit_obs_kept_base sentCore_four_not_tw reopenKept_of_emit rowPathCong_after_emit
+  emit_obs_kept_base sentCore_four_not_tw rowPathCong_after_emit
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
@@ -256,6 +256,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
            | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
               reached a tr y tx.t r2 = false) ∨
           probesAnswered a (proj tr) = true)
+    (retryThreshold : RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) tx)
     (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
       tcpEndpointConfig.rto inc.agreed (entries inc.log) tx)
     (hr1_ok : streamSend inc.agreed inc.proto tx.seg = true →
@@ -318,6 +319,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         timResend_new := htim_resend
         r1_ok := hr1_ok hs
         r2_new := fun _ => hr2
+        retry_ack_threshold := retryThreshold
         keepAlive_new := hka
         congRec_new_tim := fun i t hi ht he hc ho hp _ _ =>
           TcpLayerTopStreamClosedTim.StreamClosed.congRec_new_tim hsc i t hi ht he hc ho hp

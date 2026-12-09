@@ -198,11 +198,12 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened offer handedOff)
     (ht : ∀ y ∈ entries inc.log, y.time ≤ now.val) :
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened ∧
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened offer handedOff ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened := by
   obtain ⟨h1, h2, _⟩ :=
@@ -212,7 +213,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
       (by
         dsimp only [TimerAuxEntry.toEntry]
         rw [TcpLayerTopTimersTickRfc.proj_snoc_timerExpired]
-        exact htr.2.2.2.2.1)
+        exact htr.valid_trace)
       (ecn_release_cond hrm hft hntw hiss huna noRetryPosition hret) trivial
   exact ⟨h1, h2⟩
 
@@ -225,9 +226,10 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
-    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handedOff)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
-    (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig ∧
+    (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig offer handedOff ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
@@ -247,13 +249,14 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
 /-- Record release of the ECN hold while the first handoff is still deferred. -/
 theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {inc : Inc Msg} {now : U64}
-    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened)
     (timeOrder : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ now.val)
     (deadline : EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val) :
     let released := extendLast inc (.entry (.ecnHoldReleased now.val))
-    released.Ok cfgOf secret 0 tcpEndpointConfig ∧
+    released.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries released.log) inc.start.isReopened := by
   dsimp only

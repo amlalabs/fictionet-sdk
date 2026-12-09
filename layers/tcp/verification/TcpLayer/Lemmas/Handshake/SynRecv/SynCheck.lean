@@ -73,10 +73,7 @@ theorem actionOk_synRecv_syn_ne_process (cfg : LocalConfig) (h5961 : cfg.rfc5961
       cases htw'
     · split at h
       · rw [hp] at h
-        generalize ((x.seg.header.flags.syn && Phase.synReceived == Phase.synchronized && !timeWait a p ||
-          List.isEmpty x.seg.data && !x.seg.header.flags.syn && !x.seg.header.flags.fin) &&
-          invalidAckPaced cfg a p x.t) = b at h
-        cases b <;> cases h
+        split at h <;> cases h
       · split at h
         · rw [hp] at h; cases h
         · split at h
@@ -90,10 +87,7 @@ theorem actionOk_synRecv_syn_ne_process (cfg : LocalConfig) (h5961 : cfg.rfc5961
               · rcases h with h | ⟨_, _, _, _, h⟩ | ⟨_, hz, _⟩
                 · rw [hp, hrst] at h
                   simp only [Bool.false_eq_true, ↓reduceIte] at h
-                  generalize ((x.seg.header.flags.syn && Phase.synReceived == Phase.synchronized && !timeWait a p ||
-                    List.isEmpty x.seg.data && !x.seg.header.flags.syn && !x.seg.header.flags.fin) &&
-                    invalidAckPaced cfg a p x.t) = b at h
-                  cases b <;> cases h
+                  split at h <;> cases h
                 · unfold ChallengeOk at h
                   rcases h with h | ⟨_, _, h⟩ <;> rw [hp] at h <;> cases h
                 · exact absurd (hz.symm.trans hsyn) Bool.false_ne_true

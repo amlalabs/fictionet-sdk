@@ -128,7 +128,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     · intro nm hnm
       refine incLive_mono (fun c hc => ?_) _ (hfin_t nm (by rwa [hth_eq]))
       obtain ⟨net, hnet, het, hack, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩ := hc
-      refine ⟨net, hnet, het, fun i j rx hij hi hna hj => ?_, how, hpa, fun i rx hi hna => ?_, htw, hnp, hcl, hab, hre, hao⟩
+      refine ⟨net, hnet, by rwa [hth_eq] at het, fun i j rx hij hi hna hj => ?_, how, hpa,
+        fun i rx hi hna => ?_, htw, hnp, hcl, hab, hre, hao⟩
       · rcases hack i j rx hij hi hna hj with h1 | h2
         · exact Or.inl h1
         · exact Or.inr (hdef_back nm rx h2)
@@ -230,6 +231,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             let ⟨h1, h2⟩ := hack (hrec_back hrec)
             ⟨ackDeadlinesOkCalls_mono (fun e he => List.mem_append_left _ he) h1,
               finishedAckOkCalls_mono (fun e he => List.mem_append_left _ he) h2⟩)
+          (appended := by simpa using htohl_eq)
     · exact
         { rto_floor := fun i row inc ha => hnb.rto_floor i row inc (hact_mp i row inc ha)
           persist_floor := fun i row inc ha => hnb.persist_floor i row inc (hact_mp i row inc ha)
@@ -305,8 +307,10 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       rw [toHostLog_append, htohl_eq, toHostLog_append]
     refine ⟨⟨cs_t, by rwa [hth_eq], fun nm hnm c hc =>
         ackDeadlinesOkCalls_mono hsub (hack_t nm (by rwa [hth_eq] at hnm) c hc),
-      fun nm hnm => incLive_mono (fun c => incFinishedCalls_mono hsub) _
-        (hfin_t nm (by rwa [hth_eq] at hnm))⟩, ?_, ?_, ?_⟩
+      fun nm hnm => by
+        rw [hth_eq]
+        exact incLive_mono (fun c => incFinishedCalls_mono hsub) _
+          (hfin_t nm (by rwa [hth_eq] at hnm))⟩, ?_, ?_, ?_⟩
     · unfold owedState at hf2 ⊢
       rw [List.append_assoc, owedFrom_append]
       rw [owedFrom_append] at hf2

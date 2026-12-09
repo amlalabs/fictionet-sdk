@@ -68,6 +68,24 @@ def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
     | _ => True
   | _ => False
 
+def ListenClean (l : List (CallsEv Msg)) (nm : Nat) (bound : conn.Bound) (inc : Inc Msg) : Prop :=
+  inc.proto = [] ∧
+  (∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none) ∧
+  (∀ e ∈ entries inc.log, ListenEntryOk bound e) ∧
+  (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
+    x.pair = none)
+
+private theorem r2Ok_of_noSend_noTimer {Message : Type} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} (noSend : ∀ (i : Nat) (x : Tx) (m : SendMore), tr[i]? ≠ some (Entry.sent x m))
+    (noTimer : ∀ (i t : Nat), tr[i]? ≠ some (Entry.timerExpired t)) : R2Ok cfg a tr := by
+  refine ⟨fun i x m present => absurd present (noSend i x m),
+    fun i t present => absurd present (noTimer i t), ?_⟩
+  rintro ⟨p, e⟩ member
+  obtain ⟨i, _, _, present⟩ := prefixes_take_sub member
+  cases e with
+  | sent x m => exact (noSend i x m present).elim
+  | _ => trivial
+
 /-- Listener reads return no octets, including successful empty reads. -/
 theorem receivedStream_nil_of_listenClean {M : Type} {bound : conn.Bound}
     {tr : List (Entry M)} (clean : ∀ e ∈ tr, ListenEntryOk bound e) :
@@ -115,7 +133,8 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (oldNet net : TcpProtoSpec.Network) (oldAgreed a : Agreed)
     (cfg : EndpointConfig) (bound : conn.Bound) (tr : List (Entry M))
-    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false staleOffer handedOff)
     (emptyProto : proj tr = [])
     (clean : ∀ e ∈ tr, ListenEntryOk bound e)
     (valid : ValidTraceUntimed cfgOf secret net 0 a [])
@@ -205,8 +224,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     · intro i t r present; exact absurd present (noRtt i t r)
     · intro i j s n x m _ _ present; exact absurd present (noSent i s n)
     · intro i j x m z n y _ present; exact absurd present (noSent i x m)
-    · exact ⟨fun i s n present => absurd present (noSent i s n),
-        fun i t present => absurd present (noTimer i t)⟩
+    · exact r2Ok_of_noSend_noTimer noSent noTimer
     · intro i t c _ present; exact absurd present (noWire i (.closed t c))
     · rintro ⟨p, e⟩ member
       have allowed := allowedPrefix (p, e) member
@@ -352,7 +370,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         fun i x m present => absurd present (noReceived i x m)⟩
     · intro i x m present; exact absurd present (noReceived i x m)
     · refine ⟨?_, fun i t present => absurd present (noWire i (.closed t .orphanExpired))⟩
-      intro _ pe member
+      intro _ _ pe member
       have allowed := allowedPrefix pe member
       cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
   · exact ⟨fun i x m present => absurd present (noReceived i x m),
@@ -374,7 +392,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
     (bound : conn.Bound) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
-    (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false
+      staleOffer handedOff)
     (hproj : proj tr = [])
     (hlisten : listening tr = true)
     (hent_ok : ∀ e ∈ tr, ListenEntryOk bound e)
@@ -514,7 +534,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     -- 6. R1Ok
     · intro i j x m z n y _ hi; exact absurd hi (hno_sent i x m)
     -- 7. R2Ok
-    · refine ⟨fun j z n hj => absurd hj (hno_sent j z n), fun i t0 hi => absurd hi (hno_tmr i t0)⟩
+    · exact r2Ok_of_noSend_noTimer hno_sent hno_tmr
     -- 8. TimeoutCloseOk
     · intro i t0 c _ hi; exact absurd hi (hno_wire i (.closed t0 c))
     -- 9. KeepAliveOk
@@ -734,7 +754,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
         obtain ⟨rfl, rfl⟩ := Entry.received.inj same
         exact challenge
     · refine ⟨?_, fun i t present => absurd present (hno_wire i (.closed t .orphanExpired))⟩
-      intro _ pe member
+      intro _ _ pe member
       rcases hpe_cases pe member with ⟨_, allowed⟩ | rfl
       · cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
       · trivial

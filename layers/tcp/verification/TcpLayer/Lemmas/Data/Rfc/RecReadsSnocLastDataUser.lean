@@ -456,8 +456,7 @@ private theorem linked_snoc_last {before : Option (Conn Message)} {init : List (
     {last last' : Conn Message}
     (hlk : Linked before (init ++ [last]))
     (hst : last'.start = last.start)
-    (hcar : last'.carried = last.carried)
-    (hag : last'.agreed = last.agreed) :
+    (hcar : last'.carried = last.carried) :
     Linked before (init ++ [last']) := by
   induction init generalizing before with
   | nil => trivial
@@ -468,11 +467,7 @@ private theorem linked_snoc_last {before : Option (Conn Message)} {init : List (
       rcases hlk with ⟨⟨hend, hns, hmat⟩, -⟩
       refine ⟨⟨hend, hns.imp (fun h => hst.trans h) (fun ⟨h1, h2⟩ => ⟨h1, hst.trans h2⟩), ?_⟩, trivial⟩
       rw [hst]
-      cases h : last.start
-      · rw [h] at hmat; rw [hcar]; exact hmat
-      · rw [h] at hmat; rw [hcar]; exact hmat
-      · rw [h] at hmat; rw [hcar]; exact hmat
-      · rw [h] at hmat; rw [hcar, hag]; exact hmat
+      cases h : last.start <;> rw [h] at hmat <;> rw [hcar] <;> exact hmat
     | cons b t' =>
       simp only [List.cons_append] at hlk ⊢
       exact ⟨hlk.1, ih hlk.2⟩
@@ -566,7 +561,7 @@ theorem recReads_snoc_last_dataUser {Secret : Type}
       exact ⟨a, t ++ [{ last with own := last.own ++ [.entry e] }], rfl, hf, hc⟩
   -- 2. Linked
   · rw [List.map_append, List.map_singleton] at hlink ⊢
-    exact linked_snoc_last hlink rfl rfl rfl
+    exact linked_snoc_last hlink rfl rfl
   -- 3. PairsLinked
   · exact pairsLinked_snoc_last hpl
   -- 4. IncReopens

@@ -293,8 +293,9 @@ theorem alive_heard_wake_spec {B E : Type}
 theorem arrive_time_wait_syn_freshness_ne {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (seg : arrive.Seg) (hne : c.incarnation.state ≠ .TimeWait) :
-    arrive.Conn.time_wait_syn_freshness bR bM eR eM c seg = ok none := by
+    (c : conn.Conn B E) (seg : arrive.Seg) (twOffers : Bool)
+    (hne : c.incarnation.state ≠ .TimeWait) :
+    arrive.Conn.time_wait_syn_freshness bR bM eR eM c seg twOffers = ok none := by
   rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
   cases state : c.incarnation.state <;> simp [TcpLayerTier1.timeWaitSynScope, state] at hne ⊢
 

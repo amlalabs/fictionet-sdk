@@ -72,7 +72,7 @@ theorem close_row_spec {B E : Type}
         incarnation.tw_at_far := false,
         reopen := rs } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      rs.saved = none ∧
+      rs.prev_max = seq.CYCLE ∧
       rs.from_tw = false ∧
       row'.incarnation.timers.wake = seq.FAR := by
   obtain ⟨rs, hrs_eq, htw, hftw⟩ := reopenState_none_total

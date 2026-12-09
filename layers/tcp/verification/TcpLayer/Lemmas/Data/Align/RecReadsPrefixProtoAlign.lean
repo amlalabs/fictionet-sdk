@@ -356,8 +356,10 @@ theorem recReads_prefix_proto_align {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {slog₁ slog₂ : List (Tagged Message)} {cs₁ cs₂ : List (Inc Message)}
     {init : List (Inc Message)} {last₁ : Inc Message} {t : Nat}
-    (h1 : RecReads cfgOf secret tolPpm cfg slog₁ cs₁)
-    (h2 : RecReads cfgOf secret tolPpm cfg (slog₁ ++ slog₂) cs₂)
+    {offer₁ offer₂ : Inc Message → Nat → List (Option Bool)}
+    {handoff₁ handoff₂ : Inc Message → Bool}
+    (h1 : RecReads cfgOf secret tolPpm cfg slog₁ cs₁ offer₁ handoff₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (slog₁ ++ slog₂) cs₂ offer₂ handoff₂)
     (hcs₁ : cs₁ = init ++ [last₁])
     (hend₁ : ended last₁.proto = false)
     (hreop_clean : Uniq.AllReopenClean cs₁)

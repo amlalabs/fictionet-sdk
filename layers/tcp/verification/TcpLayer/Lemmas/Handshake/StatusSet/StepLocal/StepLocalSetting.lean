@@ -404,7 +404,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           rowMatchesInc_of_toHostLog_eq hthl.symm hrm0⟩
     refine ⟨by rw [hthl]; exact hreads, ?_, ?_, ?_⟩
     · refine
-        (hrows.keep (gen := hhost_gen) (fun j g hmem => by
+        (hrows.keep_of_host_append (suffix := []) (gen := hhost_gen) (fun n hmem => by
             rw [hthl] at hmem
             exact hmem)
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt_eq.trans h1, h2⟩
@@ -487,9 +487,9 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                   by rw [hpres.state]; exact hne_j, hslot_id_eq, by rw [← hslot_id_eq]; exact hrm_row'_mpr c0 hm_j⟩
               · exact hnot_own ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hji, hsj⟩), hne_j, hid,
                   rowMatchesInc_of_toHostLog_eq hthl hm_j⟩
-            obtain ⟨he, ⟨net0, hnet0, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩, hack⟩ :=
+            obtain ⟨he, obligations, hack⟩ :=
               hrows.closed_inc_ended n hn c0 hc0 hnot_own_old
-            exact ⟨he, ⟨net0, hnet0, het, how, hpa, htw, hnp, hcl, hab, hre, hao⟩,
+            exact ⟨he, obligations,
               fun hpost =>
                 let ⟨had, hfa⟩ := hack (TcpLayerTopCloseLog.recoverable_drop_neutral
                   config.receive_bytes key hneu hnd hlat_le hpost)
@@ -504,26 +504,16 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
               · exact hrows.unique_tcb j1 j2 r1 r2 hne hs1 hs2 hft1 hft2
           reopen_saved_sync := fun j rj c0 ha hftw => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
-            · obtain ⟨h1, h2, h3, pre, prev, hSaved, hcs_eq, hrest, hrestSeat⟩ :=
+            · obtain ⟨state, opened, seat⟩ :=
                 hrows.reopen_saved_sync nm.row row c0 ha0 (hpres.reopen ▸ hftw)
-              refine ⟨by simpa only [hpres.state] using h1, h2, h3, pre, prev,
-                by simpa only [hpres.reopen] using hSaved,
-                by rw [hslot_id_eq]; exact hcs_eq, ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hrestSeat hpres.send hpres.reopen hpres.isn⟩
-              have oldBody : TcpLayerTopTimersTickSlot.ReopenBody config key c0 prev
-                  h3 row.settings row.reopen.prev_max row.ends
-                  ((bufLaw laws).view row.recv_buffer.storage).length row.now.val := hrest
-              have retimed := TcpLayerTopTimersTickSlot.reopenBody_now_mono oldBody hnow_ge
-              have matched : SettingsMatch (entries c0.log) row' := by
-                obtain ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl, _⟩ :=
-                  (hrm_row'_mpr c0 ha0.2.2.2).settings_sync
-                exact ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl⟩
-              change TcpLayerTopTimersTickSlot.ReopenBody config key c0 prev
-                h3 row'.settings row'.reopen.prev_max row'.ends
-                ((bufLaw laws).view row'.recv_buffer.storage).length row'.now.val
-              rw [hpres.reopen, hpres.recv_buffer, hpres.ends]
-              exact reopenBody_latest_settings retimed rfl matched
-                hwf.keep_alive_ms hwf.user_timeout_ms
-            · exact hrows.reopen_saved_sync j rj c0 ha0 hftw })
+              exact ⟨hpres.state.trans state, hpres.opened.trans opened,
+                TcpLayerTopInv.ReopenSeatIss.of_eqs seat hpres.send hpres.reopen hpres.isn⟩
+            · exact hrows.reopen_saved_sync j rj c0 ha0 hftw }
+        (fun j rj c0 ha => by
+          rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
+          · exact ⟨row, ha0, hslot_id_eq, hpres.reopen⟩
+          · exact ⟨rj, ha0, rfl, rfl⟩)
+        (by rw [hthl, List.append_nil]) (fun _ _ _ gone => nomatch gone))
     · refine
         { rto_floor := fun j rj c0 ha hne => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

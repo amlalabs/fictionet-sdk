@@ -415,7 +415,6 @@ private theorem plan_row_ready_or_retry {B E : Type}
           rcases hsyn_st.1 with h1 | h1 <;>
             change row.incarnation.state = _ at h1 <;> simp [h1, hnot_lt_old, hiss_eq]
       refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        hwf.reopen_tw,
         ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hi => by rw [hka_ex, hut_ex]; exact hwf.idle_exact.2.2 hi⟩,
         fun _ => ⟨a1, le_refl _, le_refl _, fun _ => le_refl _, le_refl _, le_refl _, hstart_lt,
           a6, a7, a8, a9, a10, ⟨a11.1, by rw [hka_eq]; exact a11.2.1, by rw [hut_eq]; exact a11.2.2.1, a11.2.2.2⟩,
@@ -427,7 +426,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
       BurstRowWf lwE clk
         { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
     ⟨hwf1.ka_ms_ok, hwf1.ut_ms_ok, hwf1.idle_off_iff, hwf1.idle_off_ka,
-      hwf1.closed_wake, hwf1.listen_wake, hwf1.reopen_tw, hwf1.idle_exact, hwf1.ft,
+      hwf1.closed_wake, hwf1.listen_wake, hwf1.idle_exact, hwf1.ft,
       hwf1.now_le, hwf1.rto_cap⟩
   have hbuild_ready : ∀ (r_in : conn.Conn B E) (pl : output.Plan) (i_now : U64),
       BurstRowWf lwE clk r_in →
@@ -439,7 +438,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
         source.incarnation.congestion.cwnd.val = r_in.incarnation.congestion.cwnd.val ∧
         output.Conn.plan iR iM eR eM source = ok (.Segment pl)) ∨
         (pl.text = 0#u64 ∧ pl.flags = arrive.ACK ∧
-          pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true)) →
+          pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true ∧
+          DeniedRetransmission iR iM eR eM { r_in with now := i_now })) →
       HasFourTuple r_in.state →
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) →
@@ -648,7 +648,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
       · rename_i hseqLt
         simp only [lift, bind_ok] at hplan
         split at hplan
-        · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
+        · rename_i occupying
+          obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
           cases allow with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
@@ -660,7 +661,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
               exact no_output rfl
             | some ack =>
-              obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+              obtain ⟨i_now, clocked, hplan⟩ := bind_ok_inv hplan
               obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
               cases o with
               | none =>
@@ -700,7 +701,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
                   (Or.inr (by
                     cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAck with
-                    | owed owed _ => exact ⟨rfl, rfl, rfl, owed⟩))
+                    | owed owed _ =>
+                      refine ⟨rfl, rfl, rfl, owed, row1, planned, row2, pl, now, hp, srcEq,
+                        hseqLt, occupying, hcr, rfl, ?_⟩
+                      change i_now = if now > row2.now then now else row2.now
+                      split at clocked <;> rename_i order <;> simpa [order] using (ok_inj clocked).symm))
                   hft2 (fun _ => quiet) seat2 (fun hni hmi hntw => by
                     exfalso
                     have hsend : row2.incarnation.send = planned.incarnation.send := by

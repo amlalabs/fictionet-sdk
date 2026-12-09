@@ -178,7 +178,6 @@ theorem advance_una_cold_kc (x d : conn.Conn B E) (una ack acked : U64)
   have clearFin := clear_limited_kc iR iM eR eM x cleared clearRun
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have sampleFin := sample_from_ack_kc iR iM eR eM _ _ _ _ hx1
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h

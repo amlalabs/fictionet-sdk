@@ -294,11 +294,30 @@ timer next expires, under `a'` on a log `a` and `a'` read the same. -/
 theorem r2Ok_agreed_same (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : Same a a' (proj tr)) (H : R2Ok cfg a tr) : R2Ok cfg a' tr := by
   unfold R2Ok at H ⊢
-  simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
+  have retry (pe : List (Entry Message) × Entry Message) (member : pe ∈ prefixes tr) :
+      (match pe.2 with | .sent x _ => RetryAckThresholdOk cfg a pe.1 x | _ => True) →
+      (match pe.2 with | .sent x _ => RetryAckThresholdOk cfg a' pe.1 x | _ => True) := by
+    have hp := same_pe1 h member
+    cases pe with
+    | mk history entry =>
+      cases entry <;> try exact id
+      case sent x m =>
+        simp only [RetryAckThresholdOk, TcpLayerTopAgreedSameEventCommon.retryAckForm_agreed a a' hp,
+          TcpLayerTopAgreedSameEventCommon.owedReplies_agreed a a' hp, sndState_agreed_same a a' _ hp,
+          TcpLayerTopAgreedSameUserTimers.earliestRtoPosition_same a a' hp, thresholds_same cfg a a' hp,
+          reached_same a a' hp, probesAnswered_same a a' hp]
+        exact id
+  refine ⟨?_, ?_, fun pe member => retry pe member (H.2.2 pe member)⟩
+  · simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
     take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
     take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
     TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
-    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H.1
+  · simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
+      take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
+      take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
+      TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
+      TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H.2.1
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
 R2, the user timeout or keep-alives, under `a'` on a log `a` and `a'` read the

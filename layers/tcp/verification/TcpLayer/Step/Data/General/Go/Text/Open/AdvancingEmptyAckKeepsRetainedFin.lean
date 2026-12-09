@@ -428,7 +428,7 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
     {wireNet : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
     {key : Std.Array U8 32#usize}
-    {ce : Bool} {reply : arrive.Reply} {ack : U64}
+    {ce twOffers : Bool} {reply : arrive.Reply} {ack : U64}
     {bts : Bytes} {arv : Arrival}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
@@ -443,9 +443,9 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
-    (endpoints : ends_of wireNet sourcePort destPort = ok ends)
+    (_endpoints : ends_of wireNet sourcePort destPort = ok ends)
     (run : arrive_row_with iR iM eR eM original key decoded sg bytes wireNet
-      sourcePort destPort ce now = ok (reply, final))
+      sourcePort destPort ce twOffers now = ok (reply, final))
     (liftAck : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
     (pureAck : (sg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
@@ -468,8 +468,7 @@ theorem advancing_empty_ack_keeps_retained_fin {B E Secret : Type}
     RecvEarlyAt lwB lwE final inc.agreed (inc.proto ++ [.received x]) ∧
     needsAck inc.agreed inc.proto x = false := by
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
-    decoded sg bytes wireNet sourcePort destPort ce now ends ready (Or.inr (Or.inl established))
-    endpoints] at run
+    decoded sg bytes wireNet sourcePort destPort ce twOffers now ready (Or.inr (Or.inl established))] at run
   have connected : HasFourTuple c.state := by rw [established]; trivial
   have markerPresent : (keptPeerFin c).isSome = true := by
     rw [keptPeerFin, ite_eq_left ⟨fresh, kept.1, kept.2⟩]

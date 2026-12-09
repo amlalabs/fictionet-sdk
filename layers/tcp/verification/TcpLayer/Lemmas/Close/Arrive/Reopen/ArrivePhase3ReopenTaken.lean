@@ -81,6 +81,7 @@ import TcpLayer.Effect.Conn.KarnRttOff
 import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Step.Timers.Tick.Row.TimeWaitDueIffRfc
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,8 +145,7 @@ private theorem reopen_recvOk_old
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x_reop := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hrmi := hact.2.2.2
-  have htw_proto : timeWait inc.agreed inc.proto = true := by
-    have := hrmi.state_sync h4t; rw [htw] at this; exact this.1
+  obtain ⟨htw_proto, hpf_eq, hOld⟩ := time_wait_freshness_history hR hact htw
   have hph_sync : phase inc.agreed inc.proto = .synchronized := by
     have := hrmi.phase_eq; unfold rowPhase at this; rw [htw] at this; exact this
   have hsy_t : synced inc.agreed inc.proto = true := by
@@ -153,14 +153,6 @@ private theorem reopen_recvOk_old
   obtain ⟨rs, hrs, hrs_nxt, hrs_fin, -, -⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
   have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hact.2.2.1
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hrs_fd : rs.finDone = true := by
-    unfold timeWait at htw_proto
-    have hpf_s := (Bool.and_eq_true _ _ |>.mp htw_proto).2
-    unfold peerFinSeq at hpf_s; rw [hrs] at hpf_s
-    cases hfd : rs.finDone <;> simp [hfd] at hpf_s ⊢
-  have hpf_eq : peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) := by
-    have h1 := peerFinSeq_eq_rcvNxt_sub_one het0.2.2.2.2.1 hrs hrs_fd
-    rw [← hrs_nxt]; exact h1
   have eligible : reopenTwScope row seg = true :=
     outcome.elim (fun opened => (Bool.and_eq_true_iff.mp opened.1).1) And.left
   obtain ⟨_, hack, hrst, _, _, hisInit⟩ := reopenTwScope_flags_facts eligible hfl_eq
@@ -168,27 +160,6 @@ private theorem reopen_recvOk_old
       (UInt32.ofNat pair.1.val, UInt32.ofNat pair.2.val) := by
     rw [tsValues_eq_filterMap, ← hrep.ts, hstmp_eq]
     cases decoded.options.timestamps <;> rfl
-  have hOld : tsOkNow inc.agreed inc.proto = true →
-      row.agreed.stamps = .On ∧ lastTsVal inc.agreed inc.proto =
-        some (UInt32.ofNat row.ts_recent.val) := by
-    intro hTs
-    have hAgreed : inc.agreed.tsOk = true := by
-      unfold tsOkNow at hTs
-      simp only [Bool.and_eq_true] at hTs
-      exact hTs.1.1.2
-    obtain ⟨_, _, _, hStamps, _, _⟩ := hrmi.agreed_sync h4t (by rw [htw]; intro h; cases h)
-    have hOn : row.agreed.stamps = .On := by
-      rw [hAgreed] at hStamps
-      cases h : row.agreed.stamps <;> simp [h] at hStamps ⊢
-    have hTsRead := hrmi.ts_sync h4t hOn
-    refine ⟨hOn, ?_⟩
-    unfold lastTsVal
-    cases hState : tsState inc.agreed inc.proto with
-    | none =>
-      have existsState := hTsRead.1 (by rw [htw]; intro h; cases h)
-      rw [hState] at existsState
-      cases existsState
-    | some state => exact congrArg some (hTsRead.2.2.2.2.2.2 state hState).1
   have hDecision : if rfc6191Honor row.settings.offer_timestamps inc.agreed inc.proto segSpec then
       action = .reopen ∨ noSendRoom (tsUsedWith row.settings.offer_timestamps segSpec) segSpec = true ∧
         action = .replyRst
@@ -1071,9 +1042,10 @@ theorem arrive_phase3_reopen_taken
     ⟨hslot, (by rw [htw]; intro h; cases h), hinc_last, hrmi⟩
   obtain ⟨huna_max, hnxt_una, hbuf0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
     hiss_lt_una, hfin_sent⟩ := timeWait_send_facts hR hRows hNb hact htw
+  have scope := (Bool.and_eq_true_iff.mp hcan).1
   have hOldOwed : owedReplies inc.agreed inc.proto = [] :=
-    no_owed_replies_of_reopen hrmi htw seg hcan (by rw [hnxt_una]; exact hiss_lt_una)
-  have hOldAcked := reopen_all_acks_sent hDue hact seg hcan
+    timeWaitScope_no_owed hrmi htw seg scope (by rw [hnxt_una]; exact hiss_lt_una)
+  have hOldAcked := timeWaitScope_ack_history hDue hact seg scope
   -- Execute `Tcp.take_with_ce` → `Tcp.take_general` → `reopen_from_time_wait`
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     Or.inl (by rw [htw]; trivial)
@@ -1212,27 +1184,15 @@ theorem arrive_phase3_reopen_taken
     have := hrmi.state_sync h4t; rw [htw] at this; exact this.2.2.1
   have htw_lt : x_reop.t < twAnchor inc.agreed inc.proto + 2 * mslMs := by
     rw [hxt]
-    obtain ⟨htw_ex, hfar_ex⟩ := hNb.time_wait_exact i row inc hact htw
-    have hntw := hnot_tw1
-    unfold isTimeWaitDue at hntw
-    rw [htw] at hntw
-    simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hntw
-    have hnow_le : now1.val ≤ seq.FAR.val := by
-      have hfar_v : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-      have hb := now1.hBounds; change now1.val < 2 ^ 64 at hb; omega
-    by_cases hlt : twAnchor inc.agreed inc.proto + 2 * mslMs < seq.FAR.val
-    · have h1 : row.timers.time_wait.val = twAnchor inc.agreed inc.proto + 2 * mslMs := by
-        rw [htw_ex, Nat.min_eq_left (Nat.le_of_lt hlt)]
-      rcases hntw.1 with hge | hgt
-      · rw [h1] at hge; exact absurd hlt hge
-      · rw [h1] at hgt; exact Nat.lt_of_not_ge hgt
-    · by_cases heq : twAnchor inc.agreed inc.proto + 2 * mslMs = seq.FAR.val
-      · have htf : row.tw_at_far = true := by rw [hfar_ex, heq]; simp
-        rcases hntw.2 with hne | hff
-        · have hne_v : now1.val ≠ seq.FAR.val := fun e => hne (UScalar.eq_of_val_eq e)
-          exact heq ▸ Nat.lt_of_le_of_ne hnow_le hne_v
-        · rw [htf] at hff; cases hff
-      · exact Nat.lt_of_le_of_lt hnow_le (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm heq))
+    obtain ⟨due, native, meaning⟩ := TcpLayerTopTimersTickRow.time_wait_due_iff_rfc
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row now1 inc.agreed inc.proto (hNb.time_wait_exact i row inc hact)
+    have nativeQuiet : due = false := by
+      rw [TcpLayerTopCloseSpec.time_wait_due_spec, hnot_tw1] at native
+      exact Result.ok_injective native.symm
+    exact Nat.lt_of_not_ge (fun expired => Bool.false_ne_true (nativeQuiet.symm.trans
+      (meaning.mpr ⟨htw, expired⟩)))
   have hm_loc : m.localAddress = net'.localAddress := by
     show toAddr dst = net'.localAddress
     rw [← hloc_a]
@@ -1979,7 +1939,7 @@ theorem arrive_phase3_reopen_taken
           by rw [sendKept, unaMax],
           by rw [sendKept, sendNext, unaMax],
           by rw [recvKept]; exact hrecv_fin,
-          (htp02.ack_inactive.mpr (reopen_ack_inactive seg hcan)).1,
+          (htp02.ack_inactive.mpr (TcpLayerTier1.timeWaitSynScope_ack_inactive hcan)).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,

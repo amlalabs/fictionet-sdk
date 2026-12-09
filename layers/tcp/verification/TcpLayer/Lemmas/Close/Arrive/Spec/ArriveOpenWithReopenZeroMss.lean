@@ -1,4 +1,5 @@
-import TcpLayer.Effect.Arrive.ReopenFromTimeWait
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
+import TcpLayer.Lemmas.Close.Tw.Enter
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -100,65 +101,17 @@ theorem seq_lt32_spec (a b : U32) :
   · have ha1 : ¬ (0#u32 < core.num.U32.wrapping_sub b a) := mt h1.mp hc1
     simp only [ha1, hc1, decide_false, Bool.false_and]
 
-/-! ## `enter_time_wait_spec` -/
+export TcpLayerTimeWait (enter_time_wait_spec)
 
-theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
-    ∃ tm : conn.Timers,
-      conn.Conn.enter_time_wait iR iM eR eM c now =
-        ok { c with
-          incarnation.state := conn.State.TimeWait,
-          changed := true,
-          incarnation.timers := tm,
-          incarnation.keep_alive_at := seq.FAR,
-          incarnation.user_timeout_at := seq.FAR,
-          incarnation.tw_at_far := decide (now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
-      tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
-      tm.time_wait.val = min (now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-      tm.wake = tm.time_wait := by
-  rewrite [conn.Conn.enter_time_wait_eq]
-  have h2msl : (2#u64 * conn.MSL_MS) = ok 240000#u64 := by rewrite [conn.MSL_MS_eq]; rfl
-  have hfar : seq.FAR.val = 18446744073709551615 := by
-    simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
-  have hsub : seq.FAR - 240000#u64 = ok 18446744073709311615#u64 := by
-    have : seq.FAR = 18446744073709551615#u64 := UScalar.eq_of_val_eq hfar
-    rw [this]; rfl
-  let i1 := core.num.U64.saturating_add now 240000#u64
-  have hi1v : i1.val = min (now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val := by
-    have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-      rw [UScalar.max_def]; simp [UScalarTy.numBits]
-    have hsat : i1.val = min 18446744073709551615 (now.val + 240000) := by
-      dsimp only [i1]; rw [core.num.U64.saturating_add_val_eq, hmax]; rfl
-    have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
-    rw [hsat, hmsl, hfar]; omega
-  obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { conn.Timers.NONE with time_wait := i1 }
-  have hw_eq : w = i1 := by
-    apply UScalar.eq_of_val_eq
-    have hi1_le : i1.val ≤ seq.FAR.val := by
-      have hb := i1.hBounds; change i1.val < 2 ^ 64 at hb; omega
-    simp only [conn.Timers.NONE_eq] at hwv
-    omega
-  subst hw_eq
-  have htw_far : decide (now = 18446744073709311615#u64) =
-      decide (now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) := by
-    have hmsl : TcpProtoSpec.mslMs = 120000 := rfl
-    simp only [decide_eq_decide]
-    constructor
-    · intro h; subst h; rw [hmsl, hfar]; rfl
-    · intro h; apply UScalar.eq_of_val_eq; rw [hmsl, hfar] at h; change now.val = 18446744073709311615; omega
-  refine ⟨{ conn.Timers.NONE with time_wait := i1, wake := i1 }, ?_,
-    by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
-    by simp [conn.Timers.NONE_eq], hi1v, rfl⟩
-  simp only [h2msl, bind_ok, lift, hsub, hw, htw_far, i1]
+/-! ## Native donor eligibility -/
 
-/-! ## `can_reopen_time_wait_spec` -/
-
-/-- Structural eligibility for a bare SYN to replace a TIME-WAIT row. -/
+/-- Structural eligibility for a bare SYN to be considered for a handoff. -/
 def reopenTwScope (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
   TcpLayerTier1.timeWaitSynScope c seg
 
-/-- An eligible TIME-WAIT row reopens only for a fresh bare SYN. -/
+/-- Freshness for an eligible TIME-WAIT donor under its own timestamp offer. -/
 def canReopenTw (c : conn.Conn B E) (seg : arrive.Seg) : Bool :=
-  reopenTwScope c seg && TcpLayerTier1.timeWaitSynFresh c seg
+  reopenTwScope c seg && TcpLayerTier1.timeWaitSynFresh c seg c.settings.offer_timestamps
 
 theorem reopenTwScope_eq (c : conn.Conn B E) (seg : arrive.Seg) :
     reopenTwScope c seg = TcpLayerTier1.timeWaitSynScope c seg := rfl
@@ -170,128 +123,11 @@ theorem canReopenTw_recv_empty (c : conn.Conn B E) (seg : arrive.Seg)
     decide_eq_true_eq] at scope
   exact scope.1.1.1.1.1.2
 
-theorem time_wait_syn_freshness_spec (c : conn.Conn B E) (seg : arrive.Seg) :
-    arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg =
-      ok (if reopenTwScope c seg then some (TcpLayerTier1.timeWaitSynFresh c seg) else none) := by
-  rw [reopenTwScope_eq]
-  exact TcpLayerTier1.time_wait_syn_freshness_rfc iR iM eR eM c seg
-
 theorem reopenTwScope_false_of_state (c : conn.Conn B E) (seg : arrive.Seg)
     (h : c.state ≠ .TimeWait) : reopenTwScope c seg = false := by
   cases hState : c.incarnation.state <;> simp [reopenTwScope, TcpLayerTier1.timeWaitSynScope, hState] at h ⊢
 
-theorem arrive_open_with_reopen_spec (c : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (h : canReopenTw c seg = true) :
-    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = (do
-      let reopened ← arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now
-      if reopened.incarnation.agreed.send_mss = 0#u64 then
-        let cleared ← arrive.Conn.reset iR iM eR eM reopened
-        let reply ← arrive.reset_for seg
-        ok (reply, cleared)
-      else ok (arrive.Reply.None, reopened)) := by
-  obtain ⟨hScope, hFresh⟩ := Bool.and_eq_true_iff.mp h
-  exact TcpEffect.arrive_open_with_fresh_eq iR iM eR eM c decoded seg bytes ends ce now
-    (by simp only [time_wait_syn_freshness_spec, hScope, hFresh, ↓reduceIte])
-
-theorem arrive_open_with_stale_spec (c : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (hScope : reopenTwScope c seg = true) (hStale : canReopenTw c seg = false) :
-    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
-      ok (arrive.Reply.None, c) := by
-  have hFresh : TcpLayerTier1.timeWaitSynFresh c seg = false := by
-    simpa only [canReopenTw, hScope, Bool.true_and] using hStale
-  exact TcpLayerTier1.time_wait_syn_stale_silent iR iM eR eM c decoded seg bytes ends ce now
-    ((reopenTwScope_eq c seg).symm.trans hScope) hFresh
-
-/-! ## `time_wait_again_spec` -/
-
-theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (text : Usize)
-    (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) (htext : text.val ≤ 65535) :
-    ∃ c', arrive.Conn.time_wait_again iR iM eR eM c flags sequence text = ok c' ∧
-      let fires := c.incarnation.state = conn.State.TimeWait ∧
-        ((flags &&& arrive.FIN) != 0#u8) = true ∧
-        ((flags &&& arrive.SYN) != 0#u8) = false ∧
-        c.incarnation.recv.fin = true ∧
-        ∃ lifted : U64, seq.lift_seq c.incarnation.recv.next sequence = ok lifted ∧
-          lifted.val + text.val + 1 = c.incarnation.recv.next.val
-      (fires → ∃ tm : conn.Timers,
-        c' = { c with
-          incarnation.state := conn.State.TimeWait, changed := true, incarnation.timers := tm,
-          incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
-          incarnation.tw_at_far := decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val) } ∧
-        tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
-        tm.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
-        tm.wake = tm.time_wait) ∧
-      (¬ fires → c' = c) := by
-  unfold arrive.Conn.time_wait_again
-  simp only [TcpLayerHas.has_eq, bind_ok]
-  cases hst : c.incarnation.state with
-  | TimeWait =>
-    have heta : { c with incarnation.state := conn.State.TimeWait } = c := by rw [← hst]
-    simp only [hst, Bool.true_and, bind_ok]
-    cases hf : ((flags &&& arrive.FIN) != 0#u8) <;> cases hs : ((flags &&& arrive.SYN) != 0#u8) <;>
-      cases hrf : c.incarnation.recv.fin
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-    · -- Only firing-eligible case: `TimeWait`, `FIN = true`, `SYN = false`, `recv.fin = true`
-      simp only [hf, hs, hrf, Bool.not_false, Bool.and_self, ↓reduceIte, lift]
-      have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-      have h64 : UScalar.size UScalarTy.U64 = 18446744073709551616 := by
-        rw [UScalar.size_def]; simp [UScalarTy.numBits]
-      have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
-        rw [UScalar.max_def]; simp [UScalarTy.numBits]
-      obtain ⟨lifted, hlift, hlv⟩ := ok_of_spec (lift_seq_spec c.incarnation.recv.next sequence (by omega))
-      have hlift_le : lifted.val ≤ c.incarnation.recv.next.val + 2 ^ 31 := by
-        rw [hlv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-        have : (sequence.val + 2 ^ 32 - c.incarnation.recv.next.val % 2 ^ 32) % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by decide)
-        split_ifs <;> omega
-      have hcast_v : (UScalar.cast .U64 text).val = text.val := by
-        rw [UScalar.cast_val_eq]; simp [UScalarTy.numBits]; omega
-      have h1v : (1#u64).val = 1 := rfl
-      obtain ⟨fin_at, hfa, hfav⟩ := ok_of_spec
-        (UScalar.add_spec (x := lifted) (y := UScalar.cast .U64 text) (by rw [hmax, hcast_v]; omega))
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
-        (UScalar.add_spec (x := fin_at) (y := 1#u64) (by rw [hmax, hfav, h1v]; omega))
-      by_cases heq : i2 = c.incarnation.recv.next
-      · obtain ⟨tm, htw, h1, h2, h3, h4, h5, h6⟩ := enter_time_wait_spec iR iM eR eM c c.now
-        refine ⟨_, ?_, (fun _ => ⟨tm, rfl, h1, h2, h3, h4, h5, h6⟩), fun hnot => ?_⟩
-        · simp only [uncurry_apply_pair, Bool.true_and, Bool.false_eq_true, not_false_eq_true, decide_true,
-            ↓reduceIte, hlift, bind_ok, hfa, hi2, heq]
-          rw [heta, htw]
-        · exfalso; apply hnot
-          exact ⟨trivial, trivial, trivial, trivial, lifted, hlift, by have := congrArg UScalar.val heq; omega⟩
-      · refine ⟨c, ?_, fun hfires => ?_, fun _ => rfl⟩
-        · simp only [uncurry_apply_pair, Bool.true_and, Bool.false_eq_true, not_false_eq_true, decide_true,
-            ↓reduceIte, hlift, bind_ok, hfa, hi2, heq]
-          rw [heta]
-        · exfalso
-          obtain ⟨_, _, _, _, l', hl', hsum⟩ := hfires
-          rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
-          exact heq (UScalar.eq_of_val_eq (by omega))
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-    · exact ⟨c, by simp [hf, hs, hrf, heta], fun h => by simp [hf, hs, hrf] at h, fun _ => rfl⟩
-  | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    refine ⟨c, ?_, (fun h => by cases h.1), (fun _ => rfl)⟩
-    simp [hst]; rw [← hst]
-
-/-! ## `refresh_cold_mask_spec` and `arrive_fin_spec` -/
-
-theorem refresh_cold_mask_spec (c : conn.Conn B E) :
-    ∃ cm : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with incarnation.cold_mask := cm } ∧
-      (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      ColdMaskSound { c with incarnation.cold_mask := cm } := by
-  obtain ⟨mask, run, deferred⟩ :=
-    TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM c
-  exact ⟨mask, run, deferred,
-    (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM c _ run).2⟩
-
-/-! ## Native TIME-WAIT reopen -/
+/-! ## Initial send and receive state -/
 
 private theorem reopen_seat_iss_settings (c d : conn.Conn B E) (iss : U32)
     (h : user.Conn.seat_iss iR iM eR eM c iss = ok d) : d.settings = c.settings := by
@@ -420,21 +256,6 @@ theorem open_active_no_early_fin (c d : conn.Conn B E) (ends : conn.Ends) (now :
 
 #print axioms open_active_no_early_fin
 #print axioms start_sending_no_early_fin
-/-- Reopening retains the application's settings and saves the precise previous incarnation. -/
-theorem reopen_from_time_wait_settings_saved (c d : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (ends : conn.Ends) (now : U64)
-    (h : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d) :
-    d.settings = c.settings ∧ d.reopen.saved = some c.incarnation ∧
-      d.reopen.from_tw = true ∧ d.reopen.prev_max = c.incarnation.send.max ∧
-      d.incarnation.opened = .Active := by
-  rw [TcpEffect.reopen_from_time_wait_eq, TcpEffect.reopen_from_time_wait_with_mtu_eq] at h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨accepted, haccepted, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
-  have hs := reopen_accept_syn_settings iR iM eR eM _ accepted _ _ _ _ _ _ haccepted
-  exact ⟨hs.1, rfl, rfl, rfl, rfl⟩
-
 theorem pseudo_const_ok (net : fictionet_proto_tcp.segment.Network) :
     ∃ pc : U64, fictionet_proto_tcp.segment.pseudo_const net = ok pc ∧ pc.val < 2 ^ 36 := by
   have hmax : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
@@ -489,21 +310,6 @@ theorem shift_for_loop_ok (capacity : Usize) (shift : U8)
   have := TcpEffect.shiftForGo_le capacity.val (14 - shift.val) shift.val
   omega
 
-theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair)
-    (hmss : mss.val ≤ 65535) (hiss_lo : seq.CYCLE.val ≤ iss.val) (hiss_hi : iss.val < seq.LIMIT.val) :
-    ∃ cg : congestion.Congestion, congestion.Congestion.opened mss iss repair = ok cg ∧
-      CongestionWf cg congestion.Cubic.INITIAL ∧
-      cg.mss = mss ∧ cg.recover = iss ∧ cg.repair = repair ∧
-      cg.recovery = congestion.Recovery.None ∧ cg.duplicate_acks = 0#u64 ∧
-      cg.ssthresh.val = 1073725440 ∧
-      cg.cwnd.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val else 4 * mss.val) := by
-  obtain ⟨iw, hiw, -⟩ := TcpEffect.Congestion.initial_window_ok mss (by rw [U64.max_eq]; omega)
-  have hiwv : iw.val = (if mss.val > 2190 then 2 * mss.val else if mss.val > 1095 then 3 * mss.val
-      else 4 * mss.val) := by
-    rw [TcpEffect.Congestion.initial_window_val hiw]; split_ifs <;> omega
-  exact ⟨_, TcpEffect.Congestion.opened_of_new (TcpEffect.Congestion.new_of_iw hiw), ⟨hmss, hiss_lo, hiss_hi⟩, rfl, rfl, rfl, rfl, rfl,
-    rfl, hiwv⟩
-
 theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hlen0 : c.recv_buffer.len = 0#usize)
     (hnext : c.incarnation.recv.next.val < 2 ^ 34) :
@@ -547,70 +353,6 @@ def stampMode (stamp : Option U32) : conn.Stamps :=
 theorem exactBind {α β : Type} {x : Result α} {k : α → Result β} {a : α}
     (h : x = ok a) : (do let v ← x; k v) = k a := by rw [h, bind_ok]
 
-theorem empty_reopen_incarnation :
-    ∃ fresh, conn.Incarnation.EMPTY = ok fresh ∧ fresh.state = .Closed ∧
-      fresh.ts_recent = 0#u32 ∧ fresh.karn = conn.KarnRtt.OFF ∧
-      fresh.challenge = conn.ChallengeLimit.DEFAULT ∧ fresh.retrans.r2_syn_ms = 180000#u64 ∧
-      fresh.tw_at_far = false ∧ fresh.retrans.probe_at = seq.FAR := by
-  rewrite [conn.Incarnation.EMPTY_eq]
-  have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
-    rw [conn.DEFAULT_MSS_V4_eq]
-    exact (TcpEffect.Congestion.initial_window_effect _ _).mpr (.small (by decide) (by decide))
-  rw [TcpEffect.Congestion.new_of_iw hIw, bind_ok]
-  have hRtt : ∃ rtt, fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT = ok rtt := by
-    unfold fictionet_core.rtt.Tcp.new fictionet_core.rtt.TcpConfig.DEFAULT
-    simp only [lift, bind_ok]
-    exact ⟨_, rfl⟩
-  obtain ⟨rtt, hRtt⟩ := hRtt
-  rw [hRtt, bind_ok]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.RetransLimits.DEFAULT_eq, conn.MIN_R2_SYN_MS_eq], rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
-
-/-- The accepted SYN publishes the tentative row only if its effective MSS is positive. -/
-theorem arrive_open_with_reopen_accepts (c d : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (can : canReopenTw c seg = true)
-    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d)
-    (room : d.incarnation.agreed.send_mss ≠ 0#u64) :
-    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
-      ok (arrive.Reply.None, d) := by
-  rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
-    run, bind_ok, ite_eq_right room]
-
-/-- A zero effective MSS restores the saved row and takes the normal reset reply path. -/
-theorem arrive_open_with_reopen_zero_mss (c d : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
-    (can : canReopenTw c seg = true)
-    (run : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d)
-    (state : d.incarnation.state = .SynReceived)
-    (live : TcpLayerTier1.restoredTimeWaitState c.incarnation d.now = .TimeWait)
-    (empty : d.incarnation.agreed.send_mss = 0#u64) :
-    ∃ mask, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = (do
-      let reply ← arrive.reset_for seg
-      ok (reply, { TcpLayerTopTimersTickRto.timeWaitRestoreRow d c.incarnation with
-        incarnation.cold_mask := mask, changed := true })) ∧
-      ColdMaskSound { TcpLayerTopTimersTickRto.timeWaitRestoreRow d c.incarnation with
-        incarnation.cold_mask := mask } ∧
-      (mask.val &&& conn.COLD_DEFERRED.val) = (d.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      (mask.val &&& conn.COLD_LIMITED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
-  obtain ⟨_, saved, reopened, _⟩ :=
-    reopen_from_time_wait_settings_saved iR iM eR eM c d decoded seg ends now run
-  obtain ⟨mask, restored, deferred, refreshed⟩ :=
-    TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec iR iM eR eM d c.incarnation saved
-  refine ⟨mask, ?_, (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound iR iM eR eM _ _ refreshed).2,
-    deferred, TcpLayerTopTimersTickRto.timeWaitRestoreRow_lim iR iM eR eM d c.incarnation mask refreshed⟩
-  rw [arrive_open_with_reopen_spec iR iM eR eM c decoded seg bytes ends ce now can,
-    run, bind_ok, ite_eq_left empty]
-  have hasSaved : conn.ReopenState.has_saved d.reopen = ok true := by
-    rw [TcpLayerTier1.reopen_has_saved_eq, saved]; rfl
-  obtain ⟨after, checked, keeps⟩ :=
-    TcpLayerTopTimersTickRto.restore_time_wait_at_spec iR iM eR eM d _ d.now c.incarnation saved restored
-  rw [keeps live] at checked
-  rw [(TcpLayerReset.reset_effect iR iM eR eM d _).mpr (.timeWait state reopened hasSaved checked),
-    bind_ok]
-
 end conn
 
 section host
@@ -629,6 +371,4 @@ theorem row_would_owe_reset_phase3_spec (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
 
 end host
 
-#print axioms TcpLayerTopCloseArriveSpec.arrive_open_with_reopen_accepts
-#print axioms TcpLayerTopCloseArriveSpec.arrive_open_with_reopen_zero_mss
 end TcpLayerTopCloseArriveSpec

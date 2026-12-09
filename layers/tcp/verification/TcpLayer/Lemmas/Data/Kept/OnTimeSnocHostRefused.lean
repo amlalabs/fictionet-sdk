@@ -12,6 +12,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -154,44 +155,8 @@ theorem pendingReports_snoc_hostRefused {Message : Type} {l : List (CallsEv Mess
   rw [pendingReportsFrom_append, hp]
   rfl
 
-theorem ackDeferredBelow_mono {Message : Type} {l₁ l₂ : List (CallsEv Message)} {nm : Nat} {rx : Rx}
-    (hsub : ∀ e ∈ l₁, e ∈ l₂) (h : AckDeferredBelow l₁ nm rx) :
-    AckDeferredBelow l₂ nm rx := by
-  obtain ⟨t_def, hmem, hle, hlt⟩ := h
-  exact ⟨t_def, hsub _ hmem, hle, hlt⟩
-
-theorem ackDeadlinesOkCalls_mono {Message : Type} {l₁ l₂ : List (CallsEv Message)}
-    {nm : Nat} {a : Agreed} {tr : List Event}
-    (hsub : ∀ e ∈ l₁, e ∈ l₂) (h : AckDeadlinesOkCalls l₁ nm a tr) :
-    AckDeadlinesOkCalls l₂ nm a tr := by
-  intro i j r hij hri hneeds hge
-  rcases h i j r hij hri hneeds hge with ok | hdef
-  · exact Or.inl ok
-  · exact Or.inr (ackDeferredBelow_mono hsub hdef)
-
-theorem finishedAckOkCalls_mono {Message : Type} {l₁ l₂ : List (CallsEv Message)}
-    {nm : Nat} {a : Agreed} {tr : List Event}
-    (hsub : ∀ e ∈ l₁, e ∈ l₂) (h : FinishedAckOkCalls l₁ nm a tr) :
-    FinishedAckOkCalls l₂ nm a tr := by
-  intro i r hri hneeds
-  rcases h i r hri hneeds with ⟨k, t, hik, htk, ht, hacks⟩ | ⟨k, e, hik, hek, ht, hend⟩
-  · exact Or.inl ⟨k, t, hik, htk, ht.elim Or.inl (fun hd => Or.inr (ackDeferredBelow_mono hsub hd)), hacks⟩
-  · exact Or.inr ⟨k, e, hik, hek, ht.elim Or.inl (fun hd => Or.inr (ackDeferredBelow_mono hsub hd)), hend⟩
-
-theorem incFinishedCalls_mono {Secret Message : Type} {cfgOf : Secret → LocalConfig}
-    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {l₁ l₂ : List (CallsEv Message)} {nm : Nat} {c : Inc Message}
-    (hsub : ∀ e ∈ l₁, e ∈ l₂)
-    (h : IncFinishedCalls cfgOf secret tolPpm cfg l₁ nm c) :
-    IncFinishedCalls cfgOf secret tolPpm cfg l₂ nm c := by
-  obtain ⟨net, hnet, hunt, hack, howed, hpab, hfinAck, htw, hnop, hcl, hab, hret, hact⟩ := h
-  exact ⟨net, hnet, hunt, ackDeadlinesOkCalls_mono hsub hack, howed, hpab,
-    finishedAckOkCalls_mono hsub hfinAck, htw, hnop, hcl, hab, hret, hact⟩
-
-theorem incLive_mono {Message : Type} {P Q : Inc Message → Prop}
-    (himp : ∀ c, P c → Q c) : ∀ {xs : List (Inc Message)}, IncLive P xs → IncLive Q xs
-  | [], _ => trivial
-  | _ :: _, ⟨hhead, htail⟩ => ⟨fun hns => himp _ (hhead hns), incLive_mono himp htail⟩
+export TcpLayerTopHandshakeSpecs
+  (ackDeferredBelow_mono ackDeadlinesOkCalls_mono finishedAckOkCalls_mono incFinishedCalls_mono)
 
 /-! ## Generic and specialized `Kept` step lemmas -/
 
@@ -447,7 +412,8 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
   · rw [hto]
     refine ⟨cs, hreads,
       fun nm hnm c hc => ackDeadlinesOkCalls_mono hsub (hack nm hnm c hc),
-      fun nm hnm => incLive_mono (fun _ => incFinishedCalls_mono hsub) (hlive nm hnm)⟩
+      fun nm hnm => TcpLayerTopHandshakeSpecs.incLive_mono
+        (fun _ => incFinishedCalls_mono hsub) _ (hlive nm hnm)⟩
   · unfold owedState at howed ⊢
     rw [owedFrom_append] at howed
     rw [owedFrom_append, owedFrom_append]

@@ -85,6 +85,7 @@ theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       RowsInv mem laws config key s cs l →
       SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∃ cs' ie cn,
+        ReincarnationHistory (toHostLog l) (toHostLog es) cs cs' (slotRecordId at_ row) ∧
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
@@ -108,11 +109,11 @@ theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       DueInv mem laws (s') cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ recordsFit cs' := by
   have before := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
-  obtain ⟨postCs, ie, cn, f1, f2, f3, f4, f5, f6, f7, f8, f9, fitted⟩ := hnew cs hR hRows before
+  obtain ⟨postCs, ie, cn, history, f1, f2, f3, f4, f5, f6, f7, f8, f9, fitted⟩ := hnew cs hR hRows before
   have fixed := rel_of_slot_reincarnate_with_records (cs' := postCs) (ie := ie) (cn := cn)
     hRel hR hRows hnb hdueBefore hslot hup hro hao hgen hends hbound hreset hst_old hst_new
     hdefer hhost hwire hwire_nrc hxopen hxtime hsilent htime howed hprs hpend
-    ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
+    history ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
   exact ⟨fixed.1, postCs, fixed.2.1, fixed.2.2.1, fixed.2.2.2.1, fixed.2.2.2.2.1,
     fixed.2.2.2.2.2, fitted⟩
 
@@ -157,6 +158,7 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       RowsInv mem laws config key s cs l →
       SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∃ cs' ie cn,
+        ReincarnationHistory (toHostLog l) (toHostLog es) cs cs' (slotRecordId at_ row) ∧
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
@@ -183,9 +185,9 @@ theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       hup hro hao hgen hends hbound hreset hst_old hst_new hdefer hhost hwire hwire_nrc hxopen
       hxtime hsilent htime howed hprs hpend (fun cs0 r0 w0 i0 => by
         obtain ⟨postCs, ie, cn, facts⟩ := hnew cs0 r0 w0 i0
-        exact ⟨postCs, ie, cn, facts.1, facts.2.1, facts.2.2.1, facts.2.2.2.1, facts.2.2.2.2.1,
-          facts.2.2.2.2.2.1, facts.2.2.2.2.2.2.1, facts.2.2.2.2.2.2.2.1, facts.2.2.2.2.2.2.2.2,
-          trivial⟩)
+        obtain ⟨history, reads, other, members, endedFacts, nextFacts, selected, closed, live, closedNext⟩ := facts
+        exact ⟨postCs, ie, cn, history, reads, other, members, endedFacts, nextFacts, selected,
+          closed, live, closedNext, trivial⟩)
   exact ⟨rel, postCs, reads, rows, notBefore, due, off⟩
 
 #print axioms rel_of_slot_reincarnate_fit

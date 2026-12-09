@@ -435,8 +435,8 @@ theorem idleRestart_step
           (s.clock.val : Rat) := by exact_mod_cast hgap
       push_cast at hq1
       linarith
-  obtain ⟨hR', hok', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
-    hRel.clock_inv.host_time_le hrm.not_ended hstep hrm.no_pending_obl
+  obtain ⟨hR', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
+    hRel.clock_inv.host_time_le hRows.handOffs_complete hrm.not_ended hstep hrm.no_pending_obl
   have hno_raw : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [eIdle]) inc.start.isReopened := by
     have hent : entries (Inc.appendOwn inc [Ev.entry eIdle]).log = entries inc.log ++ [eIdle] := by
@@ -464,10 +464,6 @@ theorem idleRestart_step
   have hcs_nm' : cs' nm = pre ++ [inc'] := by
     simp [cs', TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany,
       inc', TcpLayerTopFrame.Inc.appendOwn]
-  have hcs_mem' : ∀ c ∈ cs' nm, c ∈ (cs nm).dropLast ∨ c = inc' := by
-    intro c hc
-    rw [hcs_nm', List.mem_append, List.mem_singleton] at hc
-    exact hc
   have hnsd' : ∀ y m, (inc'.start = .reopened ∧
       inc'.carried.getLast? = some (.entry (.received y m))) →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false := by
@@ -492,6 +488,12 @@ theorem idleRestart_step
     exact hRows.all_syns_ws nm hrm.in_names inc (List.mem_of_getLast? hlast) hcsy
   obtain ⟨hRel', cs'', hR'', hRows', hnb', hdue', hcs_ne, hsFit⟩ :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (stillReopen := fun _ => hframe.reopen)
+      (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
+        intro _ member
+        have same := List.mem_singleton.mp member
+        dsimp only [eIdle] at same
+        cases same))
       (hdtw := fun _ h _ _ => by rw [hframe.eq]; exact h) hRel hslot hup id id
       hframe.generation hframe.ends hframe.bound (Or.inl hframe.reset) hlive (Or.inl hframe.state)
       (fun _ hd => ⟨hlive, by simpa only [hframe.cold_mask] using hd⟩)
@@ -528,7 +530,7 @@ theorem idleRestart_step
       (recordsFit := fun cs0 =>
         (∀ n, n ≠ nm → cs0 n = cs n) ∧
         cs0 nm = pre ++ [inc'])
-      (fun _ => ⟨cs', inc', hR', hcs_ne', hcs_mem', hnsd', hlsc', hasw', hSlotInv',
+      (fun _ => ⟨cs', inc', hR', hcs_ne', ⟨pre, inc, hcs_eq, hcs_nm', rfl, rfl, rfl, rfl⟩, hnsd', hlsc', hasw', hSlotInv',
         fun hcl => by rw [hframe.state] at hcl; exact (hlive hcl).elim,
         fun _ => hrm',
         ⟨hcs_ne', hcs_nm'⟩⟩)

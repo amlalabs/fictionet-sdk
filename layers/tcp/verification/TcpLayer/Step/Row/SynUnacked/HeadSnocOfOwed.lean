@@ -62,20 +62,9 @@ owes nothing after it (`owedStep` flushes the list). -/
 theorem head_snoc_received_flush (a : Agreed) (p : List Event) (x : Rx)
     (hx : x.d.action = .reset ∨ x.d.action = .toListen ∨ x.d.action = .reopen) :
     SynAckHeadLog a (p ++ [.received x]) := by
-  intro hm
-  rw [ResetProgress.owedReplies_append] at hm
-  unfold TcpProtoSpec.owedStep at hm
-  rcases hx with h | h | h <;> simp [h] at hm
-
-/-- An event whose owed list is the old one and which sends no FIN keeps the
-reads. -/
-theorem head_snoc_of_owed {a : Agreed} {p : List Event} {e : Event}
-    (howed : owedReplies a (p ++ [e]) = owedReplies a p)
-    (hfin : ourFinSeq p = none → ourFinSeq (p ++ [e]) = none)
-    (old : SynAckHeadLog a p) : SynAckHeadLog a (p ++ [e]) := by
-  intro hm
-  rw [howed] at hm ⊢
-  exact ⟨hfin (old hm).1, (old hm).2⟩
+  apply head_of_notMem
+  rw [ResetProgress.owedReplies_append]
+  rcases hx with h | h | h <;> simp [TcpProtoSpec.owedStep, h]
 
 end Head
 

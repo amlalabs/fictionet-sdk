@@ -46,7 +46,8 @@ theorem endpoint_snoc_user_or_abort_close
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .user t .close ∨ e = .user t .abort ∨ e = .wire (.closed t .abort))
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
@@ -57,7 +58,8 @@ theorem endpoint_snoc_user_or_abort_close
     (habort_close : e = .wire (.closed t .abort) →
       ∃ j_ab < tr.length, tr[j_ab]? = some (.user t .abort) ∧
         ∀ i t0 ie, j_ab < i → tr[i]? ≠ some (.icmp t0 ie)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened
+      staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
   let tr' : List (Entry M) := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl | rfl <;> rfl
@@ -87,8 +89,8 @@ theorem endpoint_snoc_user_or_abort_close
   have hne_cl_to : ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t0 c) := by
     rcases he_kind with rfl | rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl <;> simp)
   have hne_cl_uc : ∀ t0, e ≠ .wire (.closed t0 .userClose) := by rcases he_kind with rfl | rfl | rfl <;> (intro _; simp)
-  have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone) → e ≠ .wire (.closed t0 c) := by
-    rcases he_kind with rfl | rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl <;> simp)
+  have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed t0 c) := by
+    rcases he_kind with rfl | rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl | rfl <;> simp)
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
@@ -172,24 +174,7 @@ theorem endpoint_snoc_user_or_abort_close
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n).symm
-        rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-        rw [getElem?_snoc_lt hilt] at hi
-        rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-            Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
+    · exact hR2.snoc_nonSend hne_sent hNoR2
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_cl_to ti c hc).symm
@@ -745,7 +730,7 @@ theorem endpoint_snoc_user_or_abort_close
             by rwa [getElem?_snoc_lt (by omega)], hc,
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
-    · exact timestampOfferOk_snoc (fun x m h => absurd h (hne_sent x m))
+    · exact timestampOfferOkWith_snoc (fun x m h => absurd h (hne_sent x m))
         (fun x m h => absurd h (hne_recv x m)) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
     · exact ⟨hIsn.1.snoc_nonSend hne_sent,

@@ -68,7 +68,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
     (tr : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
     (ts : Option (UInt32 × UInt32) := none)
     (hka_cfg : (cfgOf secret).keepAliveAbortRst = true)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hne : ended (proj tr) = false)
@@ -97,7 +98,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
     let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
     let more := abortRstMore net cfg tr
     let tr' := tr ++ [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
@@ -247,9 +248,9 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
   have hne_cl_to : ∀ y ∈ es, ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → y ≠ .wire (.closed t0 c) := by
     intro y hy t0 c hc; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hc with rfl | rfl <;> (rcases hy with rfl | rfl | rfl | rfl <;> simp)
-  have hne_cl_fin : ∀ y ∈ es, ∀ t0 c, (c = .finished ∨ c = .timeWaitDone) → y ≠ .wire (.closed t0 c) := by
+  have hne_cl_fin : ∀ y ∈ es, ∀ t0 c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → y ≠ .wire (.closed t0 c) := by
     intro y hy t0 c hc; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
-    rcases hc with rfl | rfl <;> (rcases hy with rfl | rfl | rfl | rfl <;> simp)
+    rcases hc with rfl | rfl | rfl <;> (rcases hy with rfl | rfl | rfl | rfl <;> simp)
   have hne_cl_uc : ∀ y ∈ es, ∀ t0, y ≠ .wire (.closed t0 .userClose) := by
     intro y hy t0; simp only [es, List.mem_cons, List.not_mem_nil, or_false] at hy
     rcases hy with rfl | rfl | rfl | rfl <;> simp
@@ -378,7 +379,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           r1Report_of_take_eq (List.take_append_of_le_length (Nat.le_of_lt hjlt)).symm hrep⟩
       · simp [hss_false] at hss2
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
       · rcases hsent_idx j z n hj with hjlt | ⟨rfl, rfl, rfl⟩
         · rw [List.getElem?_append_left hjlt] at hj
           rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
@@ -388,7 +389,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
         rcases hk with hk | ⟨hp, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt],
@@ -397,6 +398,10 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           refine ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt], Or.inr ⟨?_, ?_⟩⟩
           · rw [List.take_append_of_le_length (by omega)]; exact hp
           · rwa [List.getElem?_append_left hklt]
+      · exact forall_prefixes_append hR2.2.2 (fun pre e he => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+          rcases he with rfl | rfl | rfl | rfl <;> try trivial
+          exact Replies.retryAckThreshold_of_nonStream (hss_false _))
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_append_ne hi (fun w hw => hne_cl_to w hw ti c hc)
@@ -1146,7 +1151,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           exact ⟨by omega, fun j hj => Or.inl (by omega)⟩
         · rw [List.getElem?_append_right (by omega)]; simp
     -- TimestampOfferOk
-    · exact timestampOfferOk_append (fun e member => ⟨fun x m same => by
+    · exact timestampOfferOkWith_append (fun e member => ⟨fun x m same => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl | rfl | rfl <;> try cases same
         exact hisa_false, fun x m same => by
@@ -1158,8 +1163,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl | rfl <;> cases same))
     -- IsnClockDrivenOk
-    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc
-        (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨fun noHand => TcpLayerTopTimersUserTimeout.property_append_of_snoc
+        (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) (hIsn.1 noHand)
         (fun _ e member prior => by
           intro fresh pe hpe
           rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.mem_append, List.mem_singleton] at hpe

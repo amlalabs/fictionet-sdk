@@ -39,12 +39,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (err : IcmpError M)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hquiet : err.soft = true → err.seqInFlight a (proj tr) = true → reportsOn cfg tr = false)
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [Entry.icmp t err])) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.icmp t err]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.icmp t err]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.icmp t err]) reopened := by
   let e : Entry M := .icmp t err
   let tr' : List (Entry M) := tr ++ [e]
@@ -138,23 +139,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
-        rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
-        rw [getElem?_snoc_lt hilt] at hi
-        rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
+    · exact hR2.snoc_nonSend (fun _ _ => nofun) hNoR2
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
@@ -642,7 +627,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
     -- TimestampOfferOk
-    · exact timestampOfferOk_snoc (fun _ _ h => absurd h (by simp [e]))
+    · exact timestampOfferOkWith_snoc (fun _ _ h => absurd h (by simp [e]))
         (fun _ _ h => absurd h (by simp [e])) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => nomatch h)
     · exact ⟨hIsn.1.snoc_nonSend (fun _ _ h => nomatch h),

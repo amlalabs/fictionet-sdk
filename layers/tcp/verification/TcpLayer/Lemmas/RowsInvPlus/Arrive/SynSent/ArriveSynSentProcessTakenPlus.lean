@@ -649,8 +649,6 @@ theorem arrive_synSent_synAck_bare_taken_plus
     cases hadv : base.advice_owed
     · rw [baseRel.host_queue.advice_owed_sound hadv at_ row slot]; rfl
     · simp
-  have hkept : ReopenKept row after :=
-    ReopenKept.of_not_synReceived (by show after.incarnation.state ≠ .SynReceived; rw [hf.state]; exact conn.State.noConfusion)
   have rtoEst := (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude)
     (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata
     (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2
@@ -667,7 +665,6 @@ theorem arrive_synSent_synAck_bare_taken_plus
       repEq advEq rfl rfl count other atRow
       (fun old => ⟨hrecStep old,
         .of_state (by rw [show after.state = .Established from hf.state]; exact conn.State.noConfusion)⟩)
-      hkept
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 

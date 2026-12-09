@@ -27,14 +27,15 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hptime : ∀ last, (proj tr).getLast? = some last → last.time ≤ t)
     (hev : EventOk net (cfgOf secret) a (proj tr, .cwndReduced t))
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset → False) ∧
-      (∀ t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → False))
+      (∀ t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → False))
     (hicmp_tail : ∀ i t0 ic, i + 1 = tr.length → tr[i]? = some (.icmp t0 ic) →
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
       reportsOn cfg (tr.take i) = true → False)
@@ -60,7 +61,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
           x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
           ecnMayMark (proj (tr.take j)) = true ∧
           reducedThisWindow a (tr.take j) = false))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.cwndReduced t)]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.cwndReduced t)]) reopened offer handed := by
   let e : Entry Message := .wire (.cwndReduced t)
   have hreact : e.isReaction = true := rfl
   have hproj : proj (tr ++ [e]) = proj tr ++ [.cwndReduced t] := proj_snoc_cwndReduced tr t
@@ -152,24 +153,10 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr (.wire (.cwndReduced t)) (cwr_ne_sent t) hR1
   -- 12. R2Ok
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout hsa r2 hr2
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (cwr_ne_sent t z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj' hss y hocc hout hsa r2 hr2
-    · intro i t0 hi _ y hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (cwr_ne_timer t t0)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      by_cases hi1 : i + 1 < tr.length
-      · obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t0 hi' hi1 y hy r2 hr2 hreach hpa
-        have hltk : k < tr.length := by
-          rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
-        refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-        rcases hk with hk | ⟨hp, hk⟩
-        · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
-        · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-            by rw [getElem?_snoc_lt hltk]; exact hk⟩
-      · exact False.elim (hr2_tail i t0 (by omega) hi' y hy r2 hr2 hreach hpa)
+  · apply hR2.snoc_nonSend (cwr_ne_sent t)
+    intro i date event y oldest threshold chosen hit unanswered
+    have before := (List.getElem?_eq_some_iff.mp event).1
+    exact Nat.lt_of_le_of_ne before (fun last => hr2_tail i date last event y oldest threshold chosen hit unanswered)
   -- 13. TimeoutCloseOk
   · intro i t0 cause hcause hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (cwr_ne_closed t t0 cause)
@@ -814,8 +801,8 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
           by rw [take_snoc_of_le (by omega)]; exact hposq,
           by rw [take_snoc_of_le (by omega)]; exact hleq⟩
 
-  · exact timestampOfferOk_snoc (fun x m h => (cwr_ne_sent t x m h).elim)
-      (fun x m h => (cwr_ne_received t x m h).elim) hTsOffer
+  · exact timestampOfferOkWith_snoc (fun x m h => (cwr_ne_sent t x m h).elim)
+      (fun x m h _ => (cwr_ne_received t x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (cwr_ne_received t)
   · exact ⟨hIsn.1.snoc_nonSend (cwr_ne_sent t),
       hIsn.2.snoc (fun _ same => nomatch same)⟩

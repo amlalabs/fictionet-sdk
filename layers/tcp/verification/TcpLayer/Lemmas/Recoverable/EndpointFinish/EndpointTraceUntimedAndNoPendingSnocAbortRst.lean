@@ -48,18 +48,19 @@ private theorem inResponse_next {M : Type} (tr : List (Entry M)) (i : Nat) :
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
-/-- Appending `.wire (.closed t cause)` for `cause = .finished ∨ cause = .timeWaitDone`
+/-- Appending `.wire (.closed t cause)` for `cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff`
 preserves `EndpointTraceUntimed` (and leaves only the single `hNoClosed` obligation
 at `tr.length`, immediately discharged by `.report t .closedNormally`). -/
 theorem endpointTraceUntimed_snoc_closed_normal
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
-    (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t cause)]))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff := by
   let e : Entry Message := .wire (.closed t cause)
   let tr' := tr ++ [e]
   have hnr : e.isReaction = false := rfl
@@ -68,11 +69,11 @@ theorem endpointTraceUntimed_snoc_closed_normal
   have hrxs_eq : rxs (proj tr') = rxs (proj tr) := by
     rw [proj_snoc_closed, rxs_snoc_closed]
   have hne_abort : ∀ t0, e ≠ .wire (.closed t0 .abort) := by
-    intro t0 h0; rcases hc with rfl | rfl <;> simp [e] at h0
+    intro t0 h0; rcases hc with rfl | rfl | rfl <;> simp [e] at h0
   have hne_to : ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t0 c) := by
-    intro t0 c hct h0; rcases hc with rfl | rfl <;> (rcases hct with rfl | rfl <;> simp [e] at h0)
+    intro t0 c hct h0; rcases hc with rfl | rfl | rfl <;> (rcases hct with rfl | rfl <;> simp [e] at h0)
   have hne_uc : ∀ t0, e ≠ .wire (.closed t0 .userClose) := by
-    intro t0 h0; rcases hc with rfl | rfl <;> simp [e] at h0
+    intro t0 h0; rcases hc with rfl | rfl | rfl <;> simp [e] at h0
   have hne_cwnd : ∀ t0, e ≠ .wire (.cwndReduced t0) := by
     intro t0 h0; simp [e] at h0
   rcases htr with
@@ -146,23 +147,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
     have hklt := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
-  · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-    · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
-      rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-    · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
-      have hi1 := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-      obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-      rcases hk with hk | ⟨hph, hk⟩
-      · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-      · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-          Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-            by rwa [getElem?_snoc_lt hklt]⟩⟩
+  · exact hR2.snoc_nonSend (by intro x m; simp [e]) hNoR2
   · intro i ti c hct hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
     rw [getElem?_snoc_lt hilt] at hi
@@ -618,17 +603,18 @@ theorem endpointTraceUntimed_snoc_closed_normal
           by rwa [getElem?_snoc_lt (by omega)], hc,
           by rwa [take_snoc_le tr e (by omega)],
           by rwa [take_snoc_le tr e (by omega)]⟩
-  · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
+  · exact timestampOfferOkWith_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
   · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [e] at h)
   · exact ⟨hIsn.1.snoc_nonSend (fun _ _ h => by simp [e] at h),
-      hIsn.2.snoc (by rcases hc with rfl | rfl <;> simp [e])⟩
+      hIsn.2.snoc (by rcases hc with rfl | rfl | rfl <;> simp [e])⟩
 
 private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (rep : Report) (hc : cause ≠ .timeout)
-    (normal : cause = .finished ∨ cause = .timeWaitDone → rep = .closedNormally)
+    (normal : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff → rep = .closedNormally)
     (noQuench : ∀ code, rep ≠ .icmp false 4 code)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (sound : ∀ i u r, i = tr.length + 1 →
@@ -637,7 +623,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       match r with
       | .closedNormally =>
         ∃ j tc c, inResponse grown j i = true ∧ grown[j]? = some (.wire (.closed tc c)) ∧
-          (c = .finished ∨ c = .timeWaitDone)
+          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
       | .icmp ipv6 typ code =>
         ∃ j ti e, inResponse grown j i = true ∧ grown[j]? = some (.icmp ti e) ∧
           e.ipv6 = ipv6 ∧ e.type = typ ∧ e.code = code ∧
@@ -645,7 +631,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       | _ => False)
     (kind : rep = .closedNormally ∨ ∃ v6 typ code, rep = .icmp v6 typ code) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened := by
   set tr1 := tr ++ [.wire (.closed t cause)] with htr1_def
@@ -793,24 +779,11 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
     · exact r1Ok_snoc_nonSend cfg a tr1 rpt hne_sent hR1
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n).symm
-        rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr1 rpt (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-        rw [getElem?_snoc_lt hilt] at hi
-        have hilt0 := hne_last (.timerExpired ti) (by simp) i hi
-        rw [take_snoc_le tr1 rpt (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr1.length := by simp [htr1_def]; omega
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)],
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
+    · apply hR2.snoc_nonSend hne_sent
+      intro i ti hi _ _ _ _ _ _
+      have prior := hne_last (.timerExpired ti) (by simp) i hi
+      simp only [htr1_def, List.length_append, List.length_singleton]
+      omega
     · intro i ti c hct hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
       rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr1 rpt (by omega)]
@@ -1321,7 +1294,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
         have witness := sound tr1.length t rep htr1_len hi
         rcases kind with rfl | ⟨_, _, _, rfl⟩ <;> exact witness
     -- ListenSynAckTsOk
-    · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
+    · exact timestampOfferOkWith_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [rpt] at h)
     · exact ⟨hIsn.1.snoc_nonSend (fun _ _ h => by simp [rpt] at h),
         hIsn.2.snoc (fun _ same => nomatch same)⟩
@@ -1435,20 +1408,21 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
           by rw [inResponse_snoc_le tr1 rpt (by simp [htr1_def]; omega), htr1_def, inResponse_snoc_le tr _ (by omega)]; exact hir2⟩
 
 /-- Appending `.report t .closedNormally` right after `.wire (.closed t cause)`
-(where `cause = .finished ∨ cause = .timeWaitDone`) preserves `EndpointTraceUntimed`
+(where `cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff`) preserves `EndpointTraceUntimed`
 AND restores full `NoPendingEndpointObligations`! -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
-    (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened)
+    (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a tr reopened t cause
-    .closedNormally (by rcases hc with rfl | rfl <;> (intro h; cases h))
+    .closedNormally (by rcases hc with rfl | rfl | rfl <;> (intro h; cases h))
     (fun _ => rfl) (fun _ h => by cases h) htr hno ht ?_ (Or.inl rfl)
   intro i ti r index
   dsimp only
@@ -1463,22 +1437,23 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
 /-- The report queued by a hard ICMP handler is in the response to the same
 quoted error that closed the opening incarnation. -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (ie : IcmpError Message) (passive : Bool)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened)
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hquench : ie.sourceQuench = false) (hflight : ie.seqInFlight a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
-        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened ∧
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
         [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a (tr ++ [.icmp t ie])
     reopened t (.hardIcmp passive) (.icmp ie.ipv6 ie.type ie.code)
-    (by intro h; cases h) (by rintro (h | h) <;> cases h) ?_ htr hno ?_ ?_
+    (by intro h; cases h) (by rintro (h | h | h) <;> cases h) ?_ htr hno ?_ ?_
     (Or.inr ⟨_, _, _, rfl⟩)
   · intro code same
     have fields := Report.icmp.inj same
@@ -1529,7 +1504,8 @@ after `.reclaimed t` preserves `EndpointTraceUntimed` and `NoPendingEndpointObli
 theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (net : Network) (pair : Pair Address) (hnet : network pair = some net)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat) (j_recl : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hrecl_lt : j_recl < tr.length)
@@ -1541,7 +1517,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       (∀ y n, Entry.received y n ∈ tr → n.localAddress = pair.localSocket.address)) :
     let tx := abortTx net pair (sndState a (proj tr)).nxt t
     let m := abortMore cfg tr pair
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened := by
   let tx := abortTx net pair (sndState a (proj tr)).nxt t
   let m := abortMore cfg tr pair
@@ -1671,30 +1647,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
           List.getElem?_cons_zero, Option.some.injEq, e, Entry.sent.injEq] at hj
         obtain ⟨rfl, rfl⟩ := hj
         rw [hss_false] at hss2; cases hss2
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · by_cases hjlt : j < tr.length
-        · rw [getElem?_snoc_lt hjlt] at hj
-          rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
-          exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-        · have hjeq : j = tr.length := by
-            have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
-          subst hjeq
-          simp only [tr', List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-            List.getElem?_cons_zero, Option.some.injEq, e, Entry.sent.injEq] at hj
-          obtain ⟨rfl, rfl⟩ := hj
-          rw [hss_false] at hss; cases hss
-      · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-        rw [getElem?_snoc_lt hilt] at hi
-        rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
-        have hi1 := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
+    · apply hR2.snoc_nonStream _ hNoR2
+      intro z n same
+      cases same
+      exact hss_false _
     · intro i ti c hct hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c).symm
       rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr e (by omega)]
@@ -2292,16 +2248,16 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
             by rwa [getElem?_snoc_lt (by omega)], hc,
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
-    · refine timestampOfferOk_snoc (fun _ _ h => ?_) (fun _ _ h => by cases h) hTsOffer
+    · refine timestampOfferOkWith_snoc (fun _ _ h => ?_) (fun _ _ h => by cases h) hTsOffer
       cases h
       show tx.seg.isSynAck = false
       simp only [Segment.isSynAck, hsyn_false, Bool.false_and]
     · exact hChallenge.snoc_nonReceive hne_recv
     · refine ⟨?_, hIsn.2.snoc (fun _ same => nomatch same)⟩
-      intro fresh pe hpe
+      intro handed fresh pe hpe
       rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with old | rfl
-      · exact hIsn.1 fresh pe old
+      · exact hIsn.1 handed fresh pe old
       · intro hs
         rw [hsyn_false] at hs
         cases hs

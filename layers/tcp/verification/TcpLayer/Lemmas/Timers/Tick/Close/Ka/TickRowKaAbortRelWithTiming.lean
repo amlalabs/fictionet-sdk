@@ -393,7 +393,8 @@ theorem tick_row_ka_abort_rel_with_timing
       sndState_snoc_closed]
     unfold sndState; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [sndStep, hrst_tx]
-  have hok' : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+  have hok' : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun e he => ?_, ?_⟩
     · simp only [inc', extendMany] at he
       rw [List.mem_append] at he
@@ -407,17 +408,6 @@ theorem tick_row_ka_abort_rel_with_timing
     have hrec_nm := hR.1 nm hnm
     rw [hcs] at hrec_nm
     apply TcpLayerTopTimersTickReads.incReopens_extendMany hrec_nm.2.2.2.1 hrec_nm.2.1 hrec_nm.2.2.1
-      (t := now.val)
-    · intro d hd ev hev
-      have hd_mem : d ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hd
-      exact TcpLayerTopTimersTickShared.proto_time_le_of_ev_time_le
-        (TcpLayerTopTimersTickShared.ev_time_le_of_recReads (hR.1 nm hnm)
-          (fun x hx => hhost_t _ (TcpLayerTopRecoverable.mem_subLog hx)) d hd_mem) ev hev
-    · intro ev hev
-      rw [TcpLayerTopTimersTickCloseInc.entries_map_entry] at hev
-      rw [hprojE] at hev
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hev
-      rcases hev with rfl | rfl <;> rfl
     · intro ev hev r h
       rw [TcpLayerTopTimersTickCloseInc.entries_map_entry, hprojE] at hev
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hev
@@ -509,12 +499,43 @@ theorem tick_row_ka_abort_rel_with_timing
               have hlen_le := hys.length_le
               simp [xs] at hlen_le
               omega
+  have ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro x hx u
+    simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl <;> simp [x1, x2, x3, x4]
+  have context : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre inc (E.map Ev.entry)) nm inc')
+      (hostHandedOff (toHostLog l ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre inc (E.map Ev.entry)) nm inc') := by
+    have reads := hR.1 nm hnm
+    have count : (subLog nm (toHostLog l)).length = total pre + inc.own.length := by
+      have len := congrArg List.length reads.ownEvents
+      rw [hcs] at len
+      simpa [total] using len
+    refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := E.map Ev.entry) hcs
+      (by simp [csAppend, inc']) reads rfl rfl rfl rfl rfl
+      (by intro r m; simp [E, entries]) hRows.handOffs_complete ?_ ?_ hok'
+    · intro j donor x u y outside found closes _
+      rw [List.getElem?_append_right outside] at found
+      obtain ⟨tag, member, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
+      obtain rfl := (HostEv.conn.inj same).2
+      exact (ordinary tag member u closes).elim
+    · intro j n
+      by_cases named : n = nm
+      · subst n
+        rw [show csAppend cs nm pre inc (E.map Ev.entry) nm = pre ++ [inc'] by simp [csAppend, inc'], hcs]
+        unfold inc'
+        apply current_key_extendMany
+        rw [← count]
+        exact TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) j
+      · simp [csAppend, named]
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) := by
     rw [hhost_eq]
     have h1 := hostReads_append_entries hR hnm hcs xs hhost_t hE_time hE_tag hE_open hE_evok
       (fun _ => by rw [hxs_ev]; exact hfresh') htcb
-      (by rw [hxs_ev]; exact hok') (by rw [hxs_ev]; exact hre')
+      hRows.handOffs_complete ordinary
+      (by rw [hxs_ev]; exact TcpLayerTopRecoverable.HandoffIssChange.of_eq hiss')
+      (by rw [hxs_ev]; exact context) (by rw [hxs_ev]; exact hre')
     simpa only [hxs_ev] using h1
   -- SlotUpdate & Frame
   let s' : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
@@ -751,7 +772,16 @@ theorem tick_row_ka_abort_rel_with_timing
         simp only [es, List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl <;> intro h0 <;> cases h0)
   obtain ⟨after, found, foundReads, foundRows, foundNotBefore, foundDue, other, same⟩ :=
-    rel_of_slot_update_log (hdtw := fun _ _ live _ => absurd hst live)
+    rel_of_slot_update_log
+      (stillReopen := fun live => (live hst).elim)
+      (ordinary := by
+        intro n tag u member impossible
+        rw [hes_host] at member
+        obtain ⟨x, present, same⟩ := List.mem_map.mp member
+        obtain rfl := (HostEv.conn.inj same).2
+        simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at present
+        rcases present with rfl | rfl | rfl | rfl <;> cases impossible)
+      (hdtw := fun _ _ live _ => absurd hst live)
       (recordsFit := fun found => found = cs') hRel hslot hup raiseFlags_ro raiseFlags_ao
       hgen1 hends1 hbound (Or.inr postOwed) hlive (Or.inr hst)
       (fun live => (live hst).elim) hes_host hwire hwire_nrc hxopen hxtime
@@ -760,19 +790,11 @@ theorem tick_row_ka_abort_rel_with_timing
       hprs ⟨fun _ => List.ne_nil_of_mem ((hrpr .aborted).2 (Or.inl rfl)), fun _ => hpend⟩
       hR hRows oldNotBefore oldDue (by
         intro _
-        refine ⟨cs', inc', hR', hcs'_ne, ?_, hnsd, hlsc, hasw, hslot1,
-          fun _ timed => ⟨hend', ⟨net, hnet, by rw [hent']; exact htr',
-            by unfold Conn.proto; rw [hent']; exact hNoReplies,
+        refine ⟨cs', inc', hR', hcs'_ne, ⟨pre, inc, hcs, hcs'_nm, rfl, rfl, rfl, rfl⟩, hnsd, hlsc, hasw, hslot1,
+          fun _ timed => ⟨hend', ⟨net, hnet, by unfold Conn.proto; rw [hent']; exact hNoReplies,
             by unfold Conn.proto; rw [hent']; exact hNoAbort, fun _ => hend',
             by rw [hent']; exact hno', fun _ => Or.inr hend', fun _ => hend',
-            by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩
-        intro c member
-        rw [hcs'_nm, List.mem_append, List.mem_singleton] at member
-        rcases member with old | rfl
-        · left
-          rw [hcs, List.dropLast_concat]
-          exact old
-        · exact Or.inr rfl)
+            by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩)
   subst found
   exact ⟨es, after,
     TcpLayerTopTimersTickShared.at_of_time_list _ (fun e he => (htime e he).trans (congrArg Option.some (congrArg UScalar.val hnow))),

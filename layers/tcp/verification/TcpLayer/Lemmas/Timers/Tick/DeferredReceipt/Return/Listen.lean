@@ -124,8 +124,7 @@ open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCoun
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
-  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickReturnReads (endInc endInc_eq csEnd closedTL)
 open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries_quiet
@@ -146,9 +145,8 @@ open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
 open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -307,7 +305,7 @@ theorem deferred_return_listen_branch
       obtain ⟨_, _, saved, _, _, found, _, _⟩ := hS.reopen_saved_sync inc
         ⟨ne_closed_of_ft hft, hlast, hm⟩ hf
       exact absurd ⟨hf, by rw [found]; rfl⟩ hnotw
-  have hlc := hm.syn_recv_listen_carried hst hop htwFalse
+  have hlc := hm.syn_recv_listen_carried hst hop
   dsimp only at hlc
   obtain ⟨hnreop, hlistens, _, hprojlc, haw_l, _, _⟩ := hlc
   have hph : phase inc.agreed inc.proto ≠ .start := by rw [hm.phase_eq]; simp [rowPhase, hst]
@@ -316,9 +314,8 @@ theorem deferred_return_listen_branch
   obtain ⟨o, ho, _, clock, _, _⟩ := horig.origin_shape hft huna hdef
   obtain ⟨hoseq, hprobeSome, hr2Shape⟩ :=
     deferred_r2_meta_helpers hm hft hntw hiss huna hdef horig htr0 ho hr2 armed
-  have relisten : relistens inc.agreed inc.proto = true := by
-    rw [relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem), htwFalse, hback]
-    rfl
+  have relisten : relistens inc.agreed inc.proto = true :=
+    (relistens_of_row hm hst (hRel.no_wire_close_entries hR hm hmem)).trans hback
   have hcond := deferred_r2ToListen_cond hm hst relisten
     hiss huna hdef hS.retrans_limits_wf hrec horig htr0 (clock ▸ TcpLayerTopTimersRtoRfc.deferred_origin_time_le htimes o ho)
     (hps.imp id (fun h0 => h0.trans hle)) hret hr2 armed
@@ -392,11 +389,11 @@ theorem deferred_return_listen_branch
       (by simpa only [rowPendingReports, rr.reports] using hmem')
     simpa only [retListenEvs, passiveReturnAbandon, hfreshReady, rr.reports, rr.send_buffer, nm, p, t] using built
   have hv0 := TcpLayerTopHandshakeSynRecvToListen.validTraceUntimed_nil _ _ _ _ _ htr0.2.2.2.2.1
-  have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop htwFalse net
+  have hloc := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local hm hst hop net
     (entries inc.log) (List.Sublist.refl _) (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace htr0)
   have hokN := TcpLayerTopTimersTickReturnListenLog.incOk_listenAfter
-    (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htwFalse hnet rfl hv0 hloc
-  have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop htwFalse
+    (tcpLocalConfigOf config.receive_bytes) key net hm hst hop hnet rfl hv0 hloc
+  have hfN := TcpLayerTopTimersTickReturnListenLog.incFacts_listenAfter hm hst hop
   have hprotoN : (listenAfter inc).proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]; exact hprojlc
@@ -482,7 +479,6 @@ theorem deferred_return_listen_branch
   have hmRowI := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI
     (by rw [(idleKept_fields hready.idle).state]; exact hst)
     (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hop)
-    (by obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact htwFalse)
     rs cm hnames' (by
       obtain ⟨_, _, _, _, _, -, rfl⟩ := idleKept_eq hready.idle; exact hawait')
     (tcpLocalConfigOf config.receive_bytes) key net rfl hv0

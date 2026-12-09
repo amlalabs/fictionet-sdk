@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: the two-event HostReads extension for a live incarnation -/
 
@@ -43,7 +45,16 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
       nextStart ({ inc with own := inc.own ++ [x1.ev, x2.ev] } : Inc M).toConn = .fresh)
     (hreop : IncReopens cfgOf secret tolPpm (init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }]))
     (htag1 : TagOk inc.pair x1) (htag2 : TagOk inc.pair x2)
-    (hok : ({ inc with own := inc.own ++ [x1.ev, x2.ev] } : Inc M).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
+    (ordinary1 : ∀ t, x1.ev ≠ .entry (.wire (.closed t .handOff)))
+    (ordinary2 : ∀ t, x2.ev ≠ .entry (.wire (.closed t .handOff)))
+    (issChange : TcpLayerTopRecoverable.HandoffIssChange log cs nm inc
+      { inc with own := inc.own ++ [x1.ev, x2.ev] })
+    (hok : let extended : Inc M := { inc with own := inc.own ++ [x1.ev, x2.ev] }
+      let records := fun n => if n = nm then init ++ [extended] else cs n
+      extended.Ok cfgOf secret tolPpm cfg
+        (hostStaleOffer (log ++ [.conn nm x1, .conn nm x2]) records nm extended)
+        (hostHandedOff (log ++ [.conn nm x1, .conn nm x2]) records nm extended))
     (hev1 : EvOk cs log (.conn nm x1) (cfgOf secret).dropListenSynFin)
     (hev2_triv : ∀ cs' pre', EvOk cs' pre' (.conn nm x2) (cfgOf secret).dropListenSynFin)
     (hno1 : x1.ev.isOpen = false) (hno2 : x2.ev.isOpen = false)
@@ -60,7 +71,7 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
       p ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x1, .conn nm x2])
       (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x1.ev, x2.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n
   have hrec_nm := hrecs nm hmem
@@ -135,7 +146,57 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
   have haw2 : awaitsAt nm (log ++ [HostEv.conn nm x1, HostEv.conn nm x2]) = awaitsAt nm log := by
     have hsp : log ++ [HostEv.conn nm x1, HostEv.conn nm x2] = (log ++ [HostEv.conn nm x1]) ++ [HostEv.conn nm x2] := by simp
     rw [hsp, awaitsAt_snoc_non_open nm _ x2 hno2, haw1]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  -- The hand-off pairs and the earlier logs' host observations, by the shared frames.
+  have records : cs' nm = init ++ [inc'] := ite_eq_left rfl
+  have other : ∀ n, n ≠ nm → cs' n = cs n := fun n ne => ite_eq_right ne
+  have length : (subLog nm log).length = TcpLayerTopRecoverable.total init + inc.own.length := by
+    change (subLog nm log).length = totalOwn init + inc.own.length
+    rw [htot, totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
+  have currentFrame : ∀ i n,
+      (current (cs' n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key =
+        (current (cs n) (subLog n (log.take i)).length).map TcpLayerTopRecoverable.key := by
+    intro i n
+    by_cases named : n = nm
+    · subst n
+      rw [records, hcs_nm]
+      exact TcpLayerTopTimersTickReads.current_key_extendMany inc [x1.ev, x2.ev] init _
+        (by rw [← length]; exact subLog_length_take_le nm log i)
+    · rw [other n named]
+  have recordFrame : ∀ i n, recordAt cs' (log.take i) n = recordAt cs (log.take i) n :=
+    fun i n => TcpLayerTopRecoverable.stateOf_congr (awaitsAt n (log.take i)) (currentFrame i n)
+  have noHandoff : ∀ n x t, HostEv.conn n x ∈ [HostEv.conn nm x1, HostEv.conn nm x2] →
+      x.ev ≠ .entry (.wire (.closed t .handOff)) := by
+    intro n x t member closes
+    rw [List.mem_cons, List.mem_singleton] at member
+    rcases member with same | same
+    · obtain rfl := (HostEv.conn.inj same).2
+      exact ordinary1 t closes
+    · obtain rfl := (HostEv.conn.inj same).2
+      exact ordinary2 t closes
+  have newHandoffs : HandOffsOk (log ++ [HostEv.conn nm x1, HostEv.conn nm x2]) cs' :=
+    TcpLayerTopRecoverable.handOffsOk_append_extend_own oldHandoffs complete noHandoff
+      hcs_nm records other length (by simp [inc']) currentFrame recordFrame issChange
+  have donorFrame : ∀ i n y t, i + 1 < log.length → log[i]? = some (.conn n y) →
+      y.ev = .entry (.wire (.closed t .handOff)) →
+      (current (cs' n) (subLog n (log.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
+      (current (cs n) (subLog n (log.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) :=
+    fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n)
+  have prefixFrame : ∀ i < log.length, ∀ n ∈ names (log.take i),
+      (recordAt cs' (log.take i) n).listening = (recordAt cs (log.take i) n).listening ∧
+      tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n :=
+    fun i _ n _ => ⟨congrArg (·.listening) (recordFrame i n),
+      hts_pre (log.take i) n (fun eq => by rw [eq, ← htot]; exact subLog_length_take_le nm log i)⟩
+  have nextOk := recReads_extendLast_preserve_init
+    (suf := [HostEv.conn nm x1, HostEv.conn nm x2]) hcs_nm records
+    (by rwa [hcs_nm]) (by rwa [hcs_nm]) hok
+    (handoff_init_recipient_in_prefix complete (fun i donor close t _ after got closes _ => by
+      rw [List.getElem?_append_right after] at got
+      exact (noHandoff donor close t (List.mem_of_getElem? got) closes).elim))
+    donorFrame prefixFrame
+  rw [records] at nextOk
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, newHandoffs⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostLog.names_append] at hn
@@ -237,21 +298,16 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
             rw [List.getElem?_append_right (by omega)] at hk
             simp [show (subLog nm log).length + 1 - (subLog nm log).length = 1 by omega] at hk
             subst hk; exact ⟨inc', hinc', htag2⟩
-      · intro c hc
-        rw [List.mem_append, List.mem_singleton] at hc
-        rcases hc with hi | rfl
-        · exact hok_sub c (List.mem_append_left _ hi)
-        · exact hok
-    · simp only [cs', hne, ↓reduceIte]
-      have hne_sub : subLog n (log ++ [HostEv.conn nm x1, HostEv.conn nm x2]) = subLog n log := by
+      · exact nextOk
+    · have hne_sub : subLog n (log ++ [HostEv.conn nm x1, HostEv.conn nm x2]) = subLog n log := by
         rw [TcpLayerTopHandshakeHostLog.subLog_append]; simp [subLog, Ne.symm hne]
-      rw [hne_sub]
       have hmem_n : n ∈ names log := by
         rw [List.mem_append] at hn
         rcases hn with h | h
         · exact h
         · simp [names] at h; exact absurd h hne
-      exact hrecs n hmem_n
+      exact TcpLayerTopFrameToListen.recReads_append_same (hrecs n hmem_n) hne_sub (other n hne)
+        donorFrame prefixFrame
   -- 2. EvOk
   · intro i e hi
     by_cases hilt : i < log.length

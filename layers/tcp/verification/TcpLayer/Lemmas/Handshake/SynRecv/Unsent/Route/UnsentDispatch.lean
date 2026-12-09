@@ -215,11 +215,11 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
     subst hc'
     exact Or.inl (unsent_arm_reset_taken F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
       hnet_pair htake_arr wr hrw hnot uenv hopen hrecv hcold hm0)
-  | toListenPassive hnone hrecv hpassive hnotw hrow =>
+  | toListenPassive hnone hrecv hpassive _ hrow =>
     subst hnone
     exact Or.inl (TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_taken F hRel hR hRows hNB hDue hslot hsr
       (unsent.trans (Nat.le_succ _))
-      hpassive hnotw hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
+      hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
       (hrecvAll hrecv) (by exact hrow))

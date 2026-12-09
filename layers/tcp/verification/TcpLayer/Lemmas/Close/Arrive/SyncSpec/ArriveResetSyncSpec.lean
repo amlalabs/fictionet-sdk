@@ -18,7 +18,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Challenge.Count
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Rfc.Rx.ChallengeArrivalOkOfWindow
@@ -540,12 +540,9 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
         { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }) := by
     rw [reported]
     exact TcpLayerTopCloseSpec.close_row_spec iR iM eR eM _
-  have notRestored : ((TcpLayerStateRead.synReceived c.incarnation.state && c.reopen.from_tw) &&
-      c.reopen.saved.isSome) = false := by simp [notSynRcvd]
   have notBack : (TcpLayerStateRead.synReceived c.incarnation.state &&
       TcpLayerReturnsToListen.returnsToListen c) = false := by simp [notSynRcvd]
   have run := TcpLayerReset.ResetRun.close (iR := iR) (iM := iM) (eR := eR) (eM := eM) (row := c)
-    (TcpLayerTier1.reopen_has_saved_eq _) notRestored
     (TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c) notBack closeRow rfl rfl rfl rfl hcm
   exact (TcpLayerReset.reset_effect iR iM eR eM c _).mpr run
 

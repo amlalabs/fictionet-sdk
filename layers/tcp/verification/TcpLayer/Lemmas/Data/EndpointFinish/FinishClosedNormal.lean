@@ -221,7 +221,7 @@ theorem noPending_snoc_closed_abort {cfg : EndpointConfig} {a : Agreed}
     have := h1 i x m hi' hact; simp; omega
   · intro i t0 c hi hc
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (by
-      intro h; cases h; rcases hc with hc | hc <;> cases hc)
+      intro h; cases h; rcases hc with hc | hc | hc <;> cases hc)
     have := h2 i t0 c hi' hc; simp; omega
   · intro i x m hi hact
     dsimp only; intro hest hfin uOff hu hlt hup
@@ -585,7 +585,7 @@ theorem finish_closed_normal {Secret : Type}
     · intro _ _ h; cases h
     · intro _ _ _ _ h; cases h
     · intro t0 rep h; cases h
-      refine ⟨tr.length, t, c, ?_, by simp, hc⟩
+      refine ⟨tr.length, t, c, ?_, by simp, hc.imp id Or.inl⟩
       have hlen : (tr ++ [Entry.wire (Event.closed t c)]).length = tr.length + 1 := by simp
       rw [hlen]
       exact inResponse_next _ _

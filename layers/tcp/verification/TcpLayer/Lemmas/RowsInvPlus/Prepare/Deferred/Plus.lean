@@ -326,6 +326,13 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       TcpLayerTopFrameHost.changedPairs_of_same hStep hRows_mid rfl rfl
     have hRows_after : RowsInv mem laws config key s'' cs' (mid ++ [event]) :=
       TcpLayerTopFrameHostRows.rowsInv_after hStep hR_mid hRows_mid hR_mid_ev hClk_after hCR hCP
+        (hmarked_state ▸ hlive) (fun _ => rfl) (by
+          intro n x t present
+          rw [sameEvent] at present
+          simp only [toHostLog, List.filterMap_cons, List.filterMap_nil, List.mem_singleton] at present
+          obtain ⟨_, rfl⟩ := HostEv.conn.inj present
+          intro equal
+          dsimp [entry] at equal; cases equal)
     have hCNB : TcpLayerTopFrameHostDue.ChangedNotBefore mem laws s'' cs' (mid ++ [event])
         at_ marked inc2 := by
       simpa only [hmarked_id] using
@@ -661,10 +668,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         simp [TcpLayerTopTimersTickReads.csAppend, hinc2_ext]
       rw [hcs_nm] at hold_lr
       rw [hcs'_nm]
-      exact hold_lr.of_snoc (ReopenKept.of_same hmarked_state hmarked_reopen (by
-        change row.now.val ≤ marked.now.val
-        rw [m_now]))
-        (fun _ => ⟨hRecov_after, hRd_after, hPath_after, hSack_after⟩)
+      exact hold_lr.of_snoc (fun _ => ⟨hRecov_after, hRd_after, hPath_after, hSack_after⟩)
         (by
           have kept : marked.orphaned = row.orphaned ∧
               marked.timers.time_wait = row.timers.time_wait ∧ marked.tw_at_far = row.tw_at_far := by
@@ -719,7 +723,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hRec'' : RecordsInv laws s'' cs := by
       refine recordsInv_step hRec hcnt'' hother'' (fun _ _ => rfl) hslot hat_s'' ?_
       intro hold_lr
-      exact hold_lr.of_kept (ReopenKept.of_same rfl rfl) (fun _ _ hr0 =>
+      exact hold_lr.of_kept (fun _ _ hr0 =>
         rowRecords_of_same_fields
           (hiw := TcpLayerTopTimersChosen.deferRow_iw _)
           (hlim := fun h h0 => h ((TcpLayerTopTimersChosen.deferRow_lim _).symm.trans h0))

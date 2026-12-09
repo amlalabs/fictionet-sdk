@@ -80,7 +80,8 @@ theorem user_consume_spec {B E : Type}
               (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
               c.incarnation.agreed.receive_shift.val
               (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
-            c.incarnation.agreed.receive_shift.val) := by
+            c.incarnation.agreed.receive_shift.val) ∧
+      (c.state = .SynReceived → c'.ack_owed = c.ack_owed) := by
   simp only [TcpEffect.consume_eq, TcpEffect.consumeTrim, TcpEffect.consumeRemember, TcpEffect.consumeWindowUpdate]
   obtain ⟨freed, hfr, hfv⟩ : ∃ freed : Usize,
       (if count < c.recv_buffer.len then ok count else ok c.recv_buffer.len : Result Usize) =
@@ -157,7 +158,7 @@ theorem user_consume_spec {B E : Type}
     refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
       by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1, hlim1, hiw1,
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-      fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+      ⟨(fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1), fun _ => hc1_ack⟩⟩
   simp only [hsync, ↓reduceIte]
   have receives : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
       c.incarnation.state = .FinWait2 := by
@@ -169,7 +170,7 @@ theorem user_consume_spec {B E : Type}
     refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
       by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1, hlim1, hiw1,
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-      fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+      ⟨(fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1), fun _ => hc1_ack⟩⟩
   simp only [hfz, ↓reduceIte]
   have hfreed_pos : 0 < min count.val c.recv_buffer.len.val := by
     rw [← hfv]; exact hfz
@@ -224,17 +225,18 @@ theorem user_consume_spec {B E : Type}
           rw [hc1_buffer]
           have hsc_eq : sc.val = wndScaled next.val c.incarnation.agreed.receive_shift.val := hsc_val
           rw [hsc_eq, hnextv] at hsc_gt
-          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hst_r] using hsc_gt⟩⟩
+          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hst_r] using hsc_gt⟩,
+        fun hs => by rw [show c.incarnation.state = .SynReceived from hs] at receives; simp at receives⟩
     · simp only [hgt, ↓reduceIte]
       refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
         by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1, hlim1, hiw1,
         fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-        fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+        ⟨(fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1), fun _ => hc1_ack⟩⟩
   · simp only [hle, ↓reduceIte]
     refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
       by rw [hc1_buffer]; exact hlen_r, by rw [hc1_buffer]; exact hrb_r, hdef1, hlim1, hiw1,
       fun h => by rw [hc1_owes]; exact h, fun h => by rw [hc1_ack]; exact h,
-      fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1⟩
+      ⟨(fun h0 h1 => by rw [hc1_ack] at h1; rw [h0] at h1; cases h1), fun _ => hc1_ack⟩⟩
 
 /-! ## `Tcp.host_receive` and `Tcp.host_send` -/
 
@@ -407,7 +409,7 @@ theorem tcp_host_receive_spec
             simp only [n, h, ↓reduceIte]; omega
           · have : ¬ count.val < row.recv_buffer.len.val := h
             simp only [n, h, ↓reduceIte]; omega
-        obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
+        obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl)

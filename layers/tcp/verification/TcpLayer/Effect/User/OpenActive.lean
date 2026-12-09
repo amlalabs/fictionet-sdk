@@ -12,7 +12,7 @@ four-tuple (`pseudo_const` of the network plus both ports) and the network's
 largest segment, and starts sending (`start_sending`); then it enters SYN-SENT
 with `receive_mss = device_mss(network, mtu)` and `send_mss = min(default, receive_mss)`,
 a fresh congestion state (`Congestion::opened`), an empty receive side at
-`CYCLE`, no reports and no saved incarnation, and its cold mask refreshed
+`CYCLE`, no reports and cleared reopen state, and its cold mask refreshed
 (`refresh_cold_mask`). The answer is `Ok` and the row is marked changed.
 
 `open_active_with_mtu_effect` and `open_active_effect` are the only proofs that
@@ -55,7 +55,7 @@ abbrev activeRow (reset : conn.Conn B E) (ends : conn.Ends) (baseSum : U64) (max
 
 /-- The row `refresh_cold_mask` gets: the started row in SYN-SENT with the
 chosen MSS pair, the congestion state `cg`, an empty receive side at
-`CYCLE`, no reports and no saved incarnation. -/
+`CYCLE`, no reports and cleared reopen state. -/
 abbrev synSentRow (started : conn.Conn B E) (receiveMss sendMss : U64) (cg : congestion.Congestion) :
     conn.Conn B E :=
   { started with
@@ -69,7 +69,7 @@ abbrev synSentRow (started : conn.Conn B E) (receiveMss sendMss : U64) (cg : con
     reports := { started.reports with
       close := .None, urgent := false, icmp := conn.IcmpReport.NONE, r1 := false,
       abandoned := 0#u64, pending := false }
-    reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE } }
+    reopen := { from_tw := false, prev_max := seq.CYCLE } }
 
 /-- What a run of `open_active_with_mtu` answered. -/
 inductive OpenActiveMtuRun (self : conn.Conn B E) (ends : conn.Ends) (now generation : U64)

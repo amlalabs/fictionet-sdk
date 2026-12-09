@@ -36,24 +36,13 @@ def output.Conn.after_fin_sent
   | conn.State.Listen => ok self
   | conn.State.SynSent => ok self
   | conn.State.SynReceived =>
-    if self.reopen.from_tw
-    then
-      ok
-        {
-          self
-            with
-            incarnation :=
-              { self.incarnation with state := conn.State.FinWait1 },
-            reopen := { self.reopen with saved := none, from_tw := false }
-        }
-    else
-      ok
-        {
-          self
-            with
-            incarnation :=
-              { self.incarnation with state := conn.State.FinWait1 }
-        }
+    ok
+      {
+        self
+          with
+          incarnation := { self.incarnation with state := conn.State.FinWait1 },
+          reopen := { self.reopen with from_tw := false }
+      }
   | conn.State.Established =>
     ok
       {

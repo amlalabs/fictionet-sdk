@@ -68,7 +68,9 @@ theorem host_send_live_taken
     (hsplit_c : cs (tcpNameId nm) = init ++ [last])
     (hlast_tr : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own)) last.start.isReopened)
+        last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
@@ -142,7 +144,9 @@ theorem host_send_live_taken
     last.start.isReopened hent_du
   have htr_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened := by
+        last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
     intro net hnet
     exact endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
       hmatch0.no_pending_obl hlast_time
@@ -218,7 +222,7 @@ theorem host_send_live_taken
       exact fun hst => by rw [hr_state] at hst; exact False.elim (by rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hst <;> cases hst)
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .syn_recv_listen_carried
-      exact fun hsr hop hftw => by
+      exact fun hsr hop => by
         have hsr0 : row.state = .SynReceived := hr_state ▸ hsr
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
@@ -232,7 +236,6 @@ theorem host_send_live_taken
             ⟨none, none, .entry ent⟩ rfl]
         exact hmatch0.syn_recv_listen_carried hsr0
           (by rw [← show row0'.opened = row.opened from by rw [hrow'_eq]]; exact hop)
-          (by rw [← show row0'.reopen = row.reopen from by rw [hrow'_eq]]; exact hftw)
     case rx_urgent_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .rx_urgent_sync
       exact fun _ hne hnf => by
@@ -605,9 +608,9 @@ theorem host_send_live_taken
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0' L := by
       intro L hL
       subst hL
-      exact old.of_snoc (row' := row0') (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
-        (by rw [hrow'_eq]; exact hnow_mono))
+      exact old.of_snoc (row' := row0') (inc' := last')
         (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0') (inc' := last')
+          (ackSource := fun _ h => by rwa [hrow'_eq] at h)
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrow'_eq]; exact id)
             (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun _ => Or.inl hfin_none)
             (fun b => by

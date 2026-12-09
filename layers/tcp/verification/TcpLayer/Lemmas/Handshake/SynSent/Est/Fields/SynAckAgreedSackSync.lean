@@ -282,7 +282,7 @@ theorem owedReplies_synAck {a a' : Agreed} {p : List Event} {x : Rx} (hnp : NoPr
     simp [hnp r hr]
   unfold TcpProtoSpec.owedStep
   simp only [hact, settleOwed_of_peerSyn_none (a := a') x _ hps]
-  cases demandedReply a' p x <;> simp
+  cases demandedReply a' p x <;> simp [queueDemand_ordinary]
 
 /-- `no_owed_rst`: the `<SYN,ACK>` adds no reset to the replies owed. -/
 theorem synAck_no_owed_rst {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

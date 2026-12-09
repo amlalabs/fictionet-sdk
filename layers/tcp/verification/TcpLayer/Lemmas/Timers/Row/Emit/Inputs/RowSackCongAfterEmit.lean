@@ -53,7 +53,7 @@ open TcpLayerTopFrame (Part Fld Obs Inc.appendOwn appendOwn_entries appendOwn_pr
   hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv recordsInv_after)
+open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -466,24 +466,6 @@ theorem sentCore_four_not_tw {B E : Type} {row row' : conn.Conn B E}
   · intro htw; change row.incarnation.state = .TimeWait at htw; rw [e1] at htw; cases htw
   · intro htw; change row.incarnation.state = .TimeWait at htw; rw [e1] at htw; cases htw
 
-/-- `ReopenKept` across `SentCorePreserved` whenever `reopen.from_tw` and `reopen.saved`
-are unchanged while in `.SynReceived` (`SentCorePreserved.state_step` never transitions
-into `.SynReceived`). -/
-theorem reopenKept_of_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
-    (hcore : SentCorePreserved row row')
-    (hreop_sr : row'.state = .SynReceived →
-      row'.reopen.from_tw = true →
-      row.reopen.from_tw = true ∧ row'.reopen.saved = row.reopen.saved) :
-    ReopenKept row row' := by
-  intro hsr' hftw'
-  obtain ⟨hftw, hsaved⟩ := hreop_sr hsr' hftw'
-  rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
-  · exact ⟨by change row.incarnation.state = .SynReceived; rw [← e]; exact hsr',
-      hftw, hsaved, by rw [hcore.now_eq]⟩
-  · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
-  · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
-  · change row'.incarnation.state = .SynReceived at hsr'; rw [e2] at hsr'; cases hsr'
-
 /-- Unconditional preservation of `RowPathCong` across `Layer.emit` whenever `path_mss`
 and `congestion.mss` are unchanged (as holds on every `output.Conn.sent` path). -/
 theorem rowPathCong_after_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
@@ -555,7 +537,6 @@ end FrameAndRecords
 #print axioms reopenOkUntimed_snoc_sent_opened
 #print axioms emitCallsEvs_nonOpenOf
 #print axioms sentCore_four_not_tw
-#print axioms reopenKept_of_emit
 #print axioms rowPathCong_after_emit
 #print axioms rowSackCong_after_emit
 end TcpLayerTopTimersRowEmitInputs

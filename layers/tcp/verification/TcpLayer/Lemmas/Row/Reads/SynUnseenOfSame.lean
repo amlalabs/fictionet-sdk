@@ -61,9 +61,15 @@ theorem synAckAck_of_mono {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (una : row'.send.una = row'.send.iss → row.send.una = row.send.iss)
     (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto →
       Reply.synAck ∈ owedReplies inc.agreed inc.proto)
+    (first : row'.send_cold.first_syn_ack = .Owed → row.send_cold.first_syn_ack = .Owed)
     (keep : row.send.max = row.send.iss ∨ row.ack_owed = true →
-      row'.send.max = row'.send.iss ∨ row'.ack_owed = true) :
-    SynAckAckOwed row' inc' := fun hst hu hm => keep (old (st hst) (una hu) (owed hm))
+      row'.send.max = row'.send.iss ∨ row'.ack_owed = true)
+    (retry : SynUnackedState row'.state → row'.send.una = row'.send.iss →
+      row'.send.max ≠ row'.send.iss → row'.send_cold.first_syn_ack = .Gone →
+      row'.state = .SynReceived → row'.ack_owed = true →
+      ∃ n, Reply.ack n ∈ owedReplies inc'.agreed inc'.proto) :
+    SynAckAckOwed row' inc' := fun hst hu =>
+  ⟨fun hm marker => keep ((old (st hst) (una hu)).1 (owed hm) (first marker)), retry hst hu⟩
 
 /-- A step that keeps the state and the send sequence, owes a <SYN,ACK> only
 where the old log did, and clears no owed ACK. -/
@@ -72,10 +78,39 @@ theorem synAckAck_of_step {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto →
       Reply.synAck ∈ owedReplies inc.agreed inc.proto)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una) :
+    (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una)
+    (first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack)
+    (ordinary : row.state = .SynReceived → row.send.max ≠ row.send.iss → row'.ack_owed = true →
+      (∃ n, Reply.ack n ∈ owedReplies inc'.agreed inc'.proto) ∨
+      (row.ack_owed = true ∧ ∀ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto →
+        Reply.ack n ∈ owedReplies inc'.agreed inc'.proto)) :
+    SynAckAckOwed row' inc' := by
+  apply synAckAck_of_mono old (fun h => state ▸ h) (fun h => by rw [← una, ← iss]; exact h)
+    owed (fun h => first ▸ h) (fun h => h.imp (fun hm => max.trans (hm.trans iss.symm)) ack)
+  intro st hu past gone received flag
+  have beforePast : row.send.max ≠ row.send.iss := fun same => past (max.trans (same.trans iss.symm))
+  have beforeState := state.symm.trans received
+  rcases ordinary beforeState beforePast flag with newDebt | ⟨before, kept⟩
+  · exact newDebt
+  · have initial : row.send.una = row.send.iss := una.symm.trans (hu.trans iss)
+    obtain ⟨n, member⟩ := (old (state ▸ st) initial).2
+      beforePast (first ▸ gone) beforeState before
+    exact ⟨n, kept n member⟩
+
+/-- A timer that keeps the reply queue cannot create an ordinary ACK while the
+handshake is open. The native timer effect gives the only other possible source. -/
+theorem synAckAck_of_timer {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : SynAckAckOwed row inc) (quiet : SynTimersQuiet row)
+    (state : row'.state = row.state)
+    (queue : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto)
+    (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
+    (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una)
+    (first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack)
+    (origin : row'.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR) :
     SynAckAckOwed row' inc' :=
-  synAckAck_of_mono old (fun h => state ▸ h) (fun h => by rw [← una, ← iss]; exact h) owed
-    (fun h => by rw [max, iss]; exact h.imp id ack)
+  synAckAck_of_step old state (fun member => queue ▸ member) max iss ack una first
+    (fun received _ flag => .inr ⟨(origin flag).resolve_right
+      (fun armed => armed (quiet (.inr received)).1), fun _ member => queue.symm ▸ member⟩)
 
 /-- A row with no ECN reduction recorded (`EcnState::OFF`) and no first-segment
 handoff pending (`start_sending`), on a log with no reduction. -/
@@ -99,16 +134,7 @@ theorem lastReductionOffset_append_noRed {M : Type} (a : Agreed) (tr : List (Ent
     intro h hq
     have h0 := ih h (fun x hx => hq x (List.mem_append_left _ hx))
     have he : NoRedEntry e := hq e (List.mem_append_right _ (List.mem_singleton_self e))
-    rw [← List.append_assoc]
-    unfold lastReductionOffset at h0 ⊢
-    rw [TcpLayerUser.prefixes_snoc, List.foldl_append, h0]
-    simp only [List.foldl_cons, List.foldl_nil]
-    cases e with
-    | wire w => cases w <;> first | exact False.elim he | rfl
-    | timerExpired t => exact False.elim he
-    | lossDetected t y => exact False.elim he
-    | congestion t c => exact False.elim he
-    | _ => rfl
+    rw [← List.append_assoc, lro_snoc_other a _ e he, h0]
 
 /-- A step that keeps the state, the send sequence, the ECN reduction, the ISS
 choice and the first-segment handoff, that keeps a window above one SMSS on a
@@ -306,14 +332,14 @@ theorem synRecvLost_of_le {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   rw [syns] at ha
   exact (old (state ▸ st)).1 ha
 
-/-- A step that keeps the state, the window, SMSS, SND.NXT, SND.MAX and the
+/-- A step that keeps the state, the window, SMSS, SND.MAX and the
 ISS, and whose log shows a lost SYN or a SYN,ACK sent only when the old one
 did. -/
 theorem synRecvLost_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : SynRecvLost row inc) (state : row'.state = row.state)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
     (mss : row'.congestion.mss = row.congestion.mss)
-    (next : row'.send.next = row.send.next) (iss : row'.send.iss = row.send.iss)
+    (iss : row'.send.iss = row.send.iss)
     (max : row'.send.max = row.send.max)
     (lost : synLost inc'.proto = synLost inc.proto)
     (syns : (ourSyns inc'.proto).any (·.isSynAck) = (ourSyns inc.proto).any (·.isSynAck)) :
@@ -325,7 +351,7 @@ theorem synRecvLost_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     rw [syns] at ha
     exact h0.1 ha
   · rw [cwnd, mss]
-    rw [lost, syns, next, iss] at hl
+    rw [lost] at hl
     exact h0.2 hl
 
 /-- `synRecvLost_of_same` for a step that leaves the log's SYNs and received
@@ -334,11 +360,11 @@ theorem synRecvLost_of_log {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : SynRecvLost row inc) (state : row'.state = row.state)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
     (mss : row'.congestion.mss = row.congestion.mss)
-    (next : row'.send.next = row.send.next) (iss : row'.send.iss = row.send.iss)
+    (iss : row'.send.iss = row.send.iss)
     (max : row'.send.max = row.send.max)
     (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
     SynRecvLost row' inc' :=
-  synRecvLost_of_same old state cwnd mss next iss max (synLost_congr hours hrx) (by rw [hours])
+  synRecvLost_of_same old state cwnd mss iss max (synLost_congr hours hrx) (by rw [hours])
 
 /-- A row that has sent no SYN,ACK and shows no lost SYN: the SYN-RECEIVED row
 LISTEN's SYN and the TIME-WAIT reopen leave. -/
@@ -347,8 +373,8 @@ theorem synRecvLost_of_fresh {row : conn.Conn Bf Rn} {inc : Inc Msg}
     SynRecvLost row inc := by
   intro _
   refine ⟨fun ha => (by rw [syns] at ha; cases ha), fun hl => ?_⟩
-  rw [lost, syns] at hl
-  simp at hl
+  rw [lost] at hl
+  cases hl
 
 /-- A step that keeps the FIN, ISS and SND.MAX. -/
 theorem finPastIss_of_same {row row' : conn.Conn Bf Rn} (old : FinPastIss row)
@@ -569,7 +595,7 @@ theorem cwndLeLargest_of_same {row row' : conn.Conn Bf Rn} (old : CwndLeLargest 
     CwndLeLargest row' :=
   cwndLeLargest_of_kept old state (by rw [cong]) (by rw [cong])
 
-/-- A step that keeps the state, SND.UNA, ISS, SND.NXT, both MSS values, the
+/-- A step that keeps the state, SND.UNA, ISS, both MSS values, the
 recovery flag, the previous loss end and the window, and whose log shows a lost
 SYN or a SYN,ACK sent only when the old one did. -/
 theorem fw1SynCong_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -580,16 +606,14 @@ theorem fw1SynCong_of_same {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (cwnd : row'.congestion.cwnd = row.congestion.cwnd)
-    (next : row'.send.next = row.send.next)
-    (lost : synLost inc'.proto = synLost inc.proto)
-    (syns : (ourSyns inc'.proto).any (·.isSynAck) = (ourSyns inc.proto).any (·.isSynAck)) :
+    (lost : synLost inc'.proto = synLost inc.proto) :
     Fw1SynCong row' inc' := by
   intro st hu
   obtain ⟨h, hl⟩ := old (by rw [← state]; exact st) (by rw [← una, ← iss]; exact hu)
   refine ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
     by rw [prevLoss]; exact h.prev_loss_zero, by rw [cwnd, mss]; exact h.iw_cap⟩, fun l => ?_⟩
   rw [cwnd, mss]
-  rw [lost, syns, next, iss] at l
+  rw [lost] at l
   exact hl l
 
 /-- `fw1SynCong_of_same` for a step that keeps the congestion state and whose
@@ -600,11 +624,10 @@ theorem fw1SynCong_of_kept {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
     (una : row'.send.una = row.send.una) (iss : row'.send.iss = row.send.iss)
-    (next : row'.send.next = row.send.next)
     (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
     Fw1SynCong row' inc' :=
   fw1SynCong_of_same old state una iss (by rw [cong]) sendMss (by rw [cong]) prevLoss
-    (by rw [cong]) next (synLost_congr hours hrx) (by rw [hours])
+    (by rw [cong]) (synLost_congr hours hrx)
 
 /-- A step that keeps the state, SND.UNA, ISS, SND.NXT, SMSS, the send MSS, the
 recovery flag and the previous loss end, does not raise the window, and leaves
@@ -617,7 +640,6 @@ theorem fw1SynCong_of_cut {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
     (recovery : row'.congestion.recovery = row.congestion.recovery)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
-    (next : row'.send.next = row.send.next)
     (cwnd : row'.congestion.cwnd.val ≤ row.congestion.cwnd.val)
     (small : row.congestion.cwnd.val ≤ row.congestion.mss.val →
       row'.congestion.cwnd.val ≤ row'.congestion.mss.val)
@@ -628,7 +650,7 @@ theorem fw1SynCong_of_cut {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   refine ⟨⟨by rw [mss, sendMss]; exact h.mss_eq, by rw [recovery]; exact h.not_fast,
     by rw [prevLoss]; exact h.prev_loss_zero, by rw [mss]; exact Nat.le_trans cwnd h.iw_cap⟩,
     fun l => small (hl ?_)⟩
-  rw [synLost_congr hours hrx, hours, next, iss] at l
+  rw [synLost_congr hours hrx] at l
   exact l
 
 /-- CLOSE in SYN-RECEIVED: the FIN-WAIT-1 row keeps the congestion state and the
@@ -639,7 +661,6 @@ theorem fw1SynCong_of_synRecv {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (cong : row'.congestion = row.congestion)
     (sendMss : row'.agreed.send_mss = row.agreed.send_mss)
     (prevLoss : row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
-    (next : row'.send.next = row.send.next) (iss : row'.send.iss = row.send.iss)
     (hours : ourSyns inc'.proto = ourSyns inc.proto) (hrx : rxs inc'.proto = rxs inc.proto) :
     Fw1SynCong row' inc' := by
   intro _ _
@@ -648,7 +669,7 @@ theorem fw1SynCong_of_synRecv {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   refine ⟨⟨by rw [cong, sendMss]; exact h.mss_eq, by rw [cong]; exact h.not_fast,
     by rw [prevLoss]; exact h.prev_loss_zero, by rw [cong]; exact h.iw_cap⟩, fun l => ?_⟩
   rw [cong]
-  rw [synLost_congr hours hrx, hours, next, iss] at l
+  rw [synLost_congr hours hrx] at l
   exact hl l
 
 /-- A step that keeps the state, the marker, the scaling flag and the send
@@ -748,6 +769,7 @@ end
 end TcpLayerTopRowReads
 
 #print axioms TcpLayerTopRowReads.synAckAck_of_mono
+#print axioms TcpLayerTopRowReads.synAckAck_of_timer
 #print axioms TcpLayerTopRowReads.synAckAck_of_step
 #print axioms TcpLayerTopRowReads.seatReads_of_same
 #print axioms TcpLayerTopRowReads.seatReads_of_armed

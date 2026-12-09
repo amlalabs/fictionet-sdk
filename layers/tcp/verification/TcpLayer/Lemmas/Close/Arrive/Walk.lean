@@ -15,7 +15,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -89,7 +89,14 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
       paws_rejects_spec iR iM eR eM c seg, wndRun, accRun, posRun, TcpLayerHas.has_eq _ _,
       TcpLayerHas.has_eq _ _, TcpLayerHas.has_eq _ _⟩
   by_cases rejected : r.rejected c.incarnation.recv.next = true
-  · let pl := r.pacedLength c.incarnation.state
+  · obtain ⟨handled, retried, retry⟩ :=
+      TcpEffect.retry_passive_syn_total iR iM eR eM c seg r.lifted r.pawsHit r.unsent
+    cases handled
+    swap
+    · exact ⟨_, _, .passiveRetry checks rejected retry⟩
+    have unchanged := TcpEffect.retry_passive_syn_declined iR iM eR eM retry
+    subst retried
+    let pl := r.pacedLength c.incarnation.state
     have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c pl
     let row1 := TcpEffect.oowAckRow c pl
     have hrow1_frame := TcpEffect.oowAckRow_frame c pl
@@ -106,11 +113,11 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
           · rw [update]; exact hrow1_recv
         obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM crossed
           seg.flags seg.seq seg.text (by rw [recv]; exact bounded) text
-        exact ⟨_, _, .unacceptable checks rejected pacing rfl (.crossing hit synAck crossRun run)⟩
+        exact ⟨_, _, .unacceptable checks rejected retry pacing rfl (.crossing hit synAck crossRun run)⟩
       · obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM row1
           seg.flags seg.seq seg.text (by rw [hrow1_recv]; exact bounded) text
-        exact ⟨_, _, .unacceptable checks rejected pacing rfl (.outside hit synAck run)⟩
-    · exact ⟨_, _, .unacceptable checks rejected pacing rfl (.paws hit)⟩
+        exact ⟨_, _, .unacceptable checks rejected retry pacing rfl (.outside hit synAck run)⟩
+    · exact ⟨_, _, .unacceptable checks rejected retry pacing rfl (.paws hit)⟩
   have accepted : r.rejected c.incarnation.recv.next = false := Bool.eq_false_iff.mpr rejected
   cases hsyn : r.syn
   swap
