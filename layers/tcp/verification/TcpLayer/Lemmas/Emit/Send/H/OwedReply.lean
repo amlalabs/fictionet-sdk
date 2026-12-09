@@ -16,12 +16,10 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Send.Ctx
-import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.OwedHeadUnsentSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
-import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
@@ -284,127 +282,6 @@ theorem ack_data_of_owed
     rw [hnxt, C.hseq, hseqmax]
   · cases hs'
 
-/-- With a `<SYN,ACK>` at the head of the owed list, a prepared segment without SYN is the
-bare ACK sent while the `<SYN,ACK>` retransmission is held (`retryAckForm`). The owed
-`<SYN,ACK>` puts SND.NXT at ISS (`owed_sync`), where the planner plans the SYN
-(`plan_unsent_syn`): a plan without SYN is the standalone ACK at SND.MAX that `prepare` selects
-when `retransmission_allowed` denies the resend (`PreparedRowReady.planner_source`), with an
-ACK owed. A SYN not yet sent, or the first `<SYN,ACK>` after a crossing SYN, is never denied
-(`unsent_syn`, `first_syn_ack`), so a `<SYN,ACK>` has gone before (`RowReads.first_syn_ack`),
-the row is in SYN-RECEIVED (a pending `<SYN,ACK>` precedes our FIN, `synack_head`) and the
-ACK it owes is in the log's queue (`synack_ack`), at RCV.NXT
-(`TcpLayerTopHandshakeSynRecv.retry_ack_form_of_pending`). -/
-theorem retry_ack_of_held
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
-    {rest : List Reply} (hO : owedReplies inc.agreed inc.proto = .synAck :: rest)
-    (hns : row.state ≠ .SynSent) (hackF : seg.header.flags.ack = true)
-    (hRcv : RcvNxtOk inc.agreed inc.proto seg.header.ack)
-    (hni : row.send.next = row.send.iss)
-    (hnoSyn : s'.built.plan.flags.val.testBit 1 = false) :
-    retryAckForm inc.agreed inc.proto seg (.synAck :: rest) = true := by
-  have hmem : Reply.synAck ∈ owedReplies inc.agreed inc.proto := by
-    rw [hO]; exact List.mem_cons_self
-  have wf := (C.hRows.slot_wf at_ row C.hslot).connected C.hft
-  have hiu := C.ready.iss_una
-  have hune := wf.una_le_next
-  have huna : row.send.una = row.send.iss := by
-    apply UScalar.eq_of_val_eq
-    have hv := congrArg UScalar.val hni
-    change row.send.next.val = row.send.iss.val at hv
-    omega
-  have hst : TcpLayerTopRowReads.SynUnackedState row.state := by
-    rcases (C.hRows.syn_una_iss_sync at_ row C.hslot C.hft).2 huna with e | e | e | e
-    · exact absurd e hns
-    · exact Or.inl e
-    · exact Or.inr (Or.inl e)
-    · exact Or.inr (Or.inr e)
-  have htw : row.incarnation.state ≠ .TimeWait := by
-    intro e
-    rcases hst with h | h | h <;> (change row.incarnation.state = _ at h; rw [h] at e; cases e)
-  have hbitF : ¬ s'.built.plan.flags.val.testBit 1 = true := by rw [hnoSyn]; exact Bool.false_ne_true
-  have hmaxne : row.incarnation.send.max ≠ row.incarnation.send.iss :=
-    fun hmax => hbitF (C.ready.unsent_syn hni hmax htw)
-  have hlt : row.send.iss.val < row.send.max.val := by
-    have h1 := C.ready.iss_next
-    have h2 := C.ready.next_max
-    have hne : row.send.max.val ≠ row.send.iss.val := fun e => hmaxne (UScalar.eq_of_val_eq e)
-    omega
-  -- the plan is the standalone ACK of a denied retransmission
-  obtain ⟨htext, hflags, hseqMax, hao⟩ : s'.built.plan.text = 0#u64 ∧
-      s'.built.plan.flags = arrive.ACK ∧ s'.built.plan.seq = row.incarnation.send.max ∧
-      row.incarnation.ack_owed = true := by
-    rcases C.ready.planner_source with ⟨source, frame, _, run⟩ | ⟨text, ack, seqMax, owed, _⟩
-    · exfalso
-      have send := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.send) frame
-      have state := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.state) frame
-      change source.incarnation.send = row.incarnation.send at send
-      change source.incarnation.state = row.incarnation.state at state
-      obtain ⟨syn, _⟩ := TcpLayerTopTimersBurstSent.plan_unsent_syn _ _ _ _ source s'.built.plan run
-        (by rw [send]; exact hni) (by rw [state]; exact htw)
-      exact hbitF syn
-    · exact ⟨text, ack, seqMax, owed⟩
-  -- a `<SYN,ACK>` has gone before
-  have hread := (C.hreads.first_syn_ack C.hft).1 hst huna hlt
-  have hprior : (ourSyns inc.proto).any (·.isSynAck) = true := by
-    cases prior : (ourSyns inc.proto).any (·.isSynAck)
-    · simp only [prior, Bool.false_eq_true, ↓reduceIte] at hread
-      exact absurd (C.ready.first_syn_ack hread hni htw) hbitF
-    · rfl
-  have hgone : row.send_cold.first_syn_ack = conn.FirstSynAck.Gone := by
-    simpa only [hprior, ↓reduceIte] using hread
-  have hhead : TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto :=
-    C.hreads.synack_head C.hft htw
-  have hnoFin := hhead.before_fin hmem
-  have hsr : row.state = .SynReceived := by
-    have closing : (row.state = .FinWait1 ∨ row.state = .Closing) → False := by
-      intro hcl
-      have hne : row.send.fin ≠ conn.Fin.None := by
-        rcases hcl with e | e
-        · exact C.hrm0.fin_in_closing (Or.inl e)
-        · exact C.hrm0.fin_in_closing (Or.inr (Or.inr (Or.inl e)))
-      have hnq : row.send.fin ≠ conn.Fin.Queued := C.hrm0.syn_unacked_fin_sent C.hft huna hcl
-      cases hf : row.send.fin with
-      | None => exact hne hf
-      | Queued => exact hnq hf
-      | Sent at0 =>
-        have sent := (C.hrm0.fin_sent_iff C.hft).1 at0 hf
-        rw [hnoFin] at sent
-        cases sent
-    rcases hst with h | h | h
-    · exact h
-    · exact (closing (Or.inl h)).elim
-    · exact (closing (Or.inr h)).elim
-  have hpending := (C.hreads.synack_ack hst huna).2 hmaxne hgone hsr hao
-  obtain ⟨net0, -, -, het0⟩ :=
-    (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc
-      (by rw [C.hcs_nm]; simp)
-  have hvu := het0.2.2.2.2.1
-  have hevents : ∀ pe ∈ withPrefix inc.proto, EventOk _ _ inc.agreed pe :=
-    fun _ member => hvu.event_ok member
-  obtain ⟨rs, hrs, -⟩ := C.hrm0.rcv_sync C.hft hns
-  have hpeer : (peerSyn inc.proto).isSome = true := by
-    rw [← TcpLayerTopCloseArriveTwSpec.receiveState_isSome_iff_peerSyn_of_valid hevents, hrs]
-    rfl
-  have hphase := TcpLayerTopRowSynUnacked.pending_retry_phase C.hrm0 C.hft hmem hprior hpeer
-    (fun _ => hhead) hiu hune C.ready.next_max
-  obtain ⟨-, -, hnxt, hsa, -⟩ := C.hrm0.snd_sync C.hft hlt
-  have hsynF : seg.header.flags.syn = false := C.hsyn.trans hnoSyn
-  have hfinF : seg.header.flags.fin = false := by
-    rw [C.hfin, hflags]
-    exact TcpLayerTopTimersRowEmitResidual.ack_bit0_false
-  have hdata : seg.data = [] := by
-    apply List.eq_nil_of_length_eq_zero
-    rw [C.hdlen, htext]
-    rfl
-  have hsaF : (sndState inc.agreed inc.proto).synAcked = false := by
-    rw [hsa, huna]; simp
-  have hbare : bareAck inc.agreed inc.proto seg = true := by
-    simp [bareAck, keepAliveForm, hackF, hsynF, hfinF, C.hno_rst, hdata, hsaF]
-  have hseq : seg.header.seq = (sndState inc.agreed inc.proto).nxt := by
-    rw [hnxt, C.hseq, hseqMax]
-  exact TcpLayerTopHandshakeSynRecv.retry_ack_form_of_pending hevents hphase hO hpending hprior
-    hbare hseq hRcv
-
 /-- **Owed-replies clause of `SendRules`** for the emitted segment. -/
 theorem owed_of_ctx
     (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
@@ -422,11 +299,7 @@ theorem owed_of_ctx
               (emitTx s' row inc hd out' seg).seg.header.seq = (sndState inc.agreed inc.proto).nxt ∧
                 (emitTx s' row inc hd out' seg).seg.header.flags.ack = false ∧
                   (emitTx s' row inc hd out' seg).seg.header.flags.syn = false ∨
-<<<<<<< HEAD
-          retryAckForm inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg (r :: rest) = true
-=======
             retryAckForm inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg (r :: rest) = true
->>>>>>> rel/main-candidate
     | [] =>
       (emitTx s' row inc hd out' seg).seg.header.flags.rst = true →
         abortMayRst inc.agreed inc.proto = true ∧
@@ -448,7 +321,6 @@ theorem owed_of_ctx
     cases r with
     | rst o => exact absurd hmem (C.hrm0.no_owed_rst o)
     | ack n =>
-      left
       rcases C.hrm0.owed_sync C.hft (.ack n) hmem with ⟨n', hn', -, hle, -⟩ | ⟨hd', -⟩ | ⟨hs', -⟩
       · obtain rfl : n' = n := (Reply.ack.inj hn').symm
         left
@@ -468,13 +340,6 @@ theorem owed_of_ctx
       rcases C.hrm0.owed_sync C.hft .synAck hmem with ⟨n, hn, -⟩ | ⟨hd', -⟩ | ⟨-, hni⟩
       · cases hn
       · cases hd'
-<<<<<<< HEAD
-      by_cases hbit : s'.built.plan.flags.val.testBit 1 = true
-      · have hs : seg.header.flags.syn = true := C.hsyn.trans hbit
-        exact Or.inl ⟨hs, hackF, C.hno_rst, (syn_no_fin_data C hs).1⟩
-      · exact Or.inr (Or.inr (Or.inr
-          (retry_ack_of_held C hO hns hackF hRcv hni (by simpa using hbit))))
-=======
       have withSyn (hbit : s'.built.plan.flags.val.testBit 1 = true) :
           TcpProtoSpec.ReplyOk inc.agreed inc.proto seg .synAck := by
         have hs : seg.header.flags.syn = true := C.hsyn.trans hbit
@@ -568,6 +433,5 @@ theorem owed_of_ctx
               rw [hsnd.2.2.1, C.hseq, seqMax]
             exact TcpLayerTopHandshakeSynRecv.retry_ack_form_of_pending events phaseRead hO ⟨n, pending⟩ prior bare
               seqEq hRcv
->>>>>>> rel/main-candidate
 
 end TcpLayerTopEmitSendHOwedReply

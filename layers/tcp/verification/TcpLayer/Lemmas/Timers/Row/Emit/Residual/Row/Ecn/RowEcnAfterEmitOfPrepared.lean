@@ -107,12 +107,7 @@ theorem row_ecn_after_emit_of_prepared
     (textEq : tx.seg.data.length = s'.built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (finBit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-<<<<<<< HEAD
     (reads : TcpLayerTopRowReads.RowReads row inc)
-=======
-    (first : TcpLayerTopRowReads.FirstSynAckOwed row inc)
-    (finPast : TcpLayerTopRowReads.FinPastIss row)
->>>>>>> rel/main-candidate
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
@@ -277,11 +272,7 @@ theorem row_ecn_after_emit_of_prepared
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)
     post.ecn_ece_eq post.ecn_hold_kept
-<<<<<<< HEAD
     (TcpLayerTopTimersRowEmitActive.ecn_boundary_after_send rows slot four flags matched reads.first_syn_ack reads.fin_past_iss
-=======
-    (TcpLayerTopTimersRowEmitActive.ecn_boundary_after_send rows slot four flags matched first finPast
->>>>>>> rel/main-candidate
       core cursor synBit ackBit events sendOk.2.1 newCount monotone post.ecn_reduced_eq)
     (fun _ => timer)
     newCount newTextSynSent monotone covered dataEndLe
