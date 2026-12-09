@@ -103,11 +103,11 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hent, TcpLayerTopRowRecovery.proj_snoc_received]
   have hnest : established inc.agreed inc.proto = false :=
-    established_false_of_synReceived inc.agreed inc.proto env.phase
+    TcpLayerTopRowsInvPlusArriveSynRecv.established_false_of_synReceived inc.agreed inc.proto env.phase
   have owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto := by
     show Reply.synAck ∈ owedReplies inc.agreed inc'.proto
     rw [hproto, TcpProtoSpec.ResetProgress.owedReplies_append,
-      TcpProtoSpec.Replies.owedStep_replyAck _ rfl, if_pos retry]
+      TcpProtoSpec.Replies.owedStep_replyAck _ rfl, ite_eq_left retry]
     exact mem_queueDemand.mpr (.inr rfl)
   have noFin : ourFinSeq inc.proto = none := (hm.fin_sent_iff hft).2 env.fin
   have hlast : (cs nm).getLast? = some inc := by
@@ -118,12 +118,14 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     · exact r1Advice_of_below below
     · -- R1 reached: the native fix (RULINGS_R1_RETRY item 1) owes the negative advice here.
       sorry
-  have hRec' : RecordsInv laws _ cs' :=
-    recordsInv_step hRowsPlus.2 (F.back_count _) (F.back_other _)
-      (fun n hn => by rw [hcs' n, if_neg hn]) hslot (F.back_at _)
+  let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
+    reports_owed := row'.reports.pending || s2.reports_owed }
+  have hRec' : RecordsInv laws s' cs' :=
+    recordsInv_step (s' := s') hRowsPlus.2 (F.back_count _) (F.back_other _)
+      (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
       (fun old => by
         change LastRecords (runsLaw laws) row' (cs' nm)
-        rw [hcs' nm, if_pos rfl]
+        rw [hcs' nm, ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>
           rowRecords_synRecv_retry eff hold hsr hle rfl hnc rfl hent hnest env.una_iss hsent
