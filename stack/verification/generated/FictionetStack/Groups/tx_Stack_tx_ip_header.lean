@@ -35,23 +35,23 @@ def tx.Stack.tx_ip_header
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
-  let answer ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip request
-  let b ←
+  let carried ←
     fictionet_layer_link.Link.supports_family
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link request.destination
-  if b
+  let answer ←
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      self.ip { request with options := () }
+  if carried
   then ok answer
   else
-    let b1 ←
+    let b ←
       match answer with
       | fictionet_core.layer.Sending.Now _ => ok true
       | fictionet_core.layer.Sending.Later => ok false
       | fictionet_core.layer.Sending.Never _ => ok false
-    if b1
+    if b
     then
       ok (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.LocalNetwork)
