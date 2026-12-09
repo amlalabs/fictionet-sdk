@@ -35,7 +35,7 @@ theorem reducedThisWindow_snoc (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
     reducedThisWindow a (tr ++ [.negativeAdvice t]) = reducedThisWindow a tr := by
   unfold reducedThisWindow
   rw [TcpLayerTopDataRfcTick.lastReductionOffset_snoc_negativeAdvice,
-    TcpLayerTopDataRfcTick.sentNew_snoc_timerOrAdvice a tr _ (isTimerOrAdvice t)]
+    TcpLayerTopDataRfcTick.sentNew_snoc_timerOrAdvice a tr _ (isTimerOrAdvice t), proj_snoc]
 
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -78,14 +78,14 @@ theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
   case ecn_sync =>
     intro four
     obtain ⟨e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11⟩ := hrm.ecn_sync four
-    have hlro : lastReductionOffset inc.agreed (entries inc'.log) =
+    have hlro : lastReductionOffset inc'.agreed (entries inc'.log) =
         lastReductionOffset inc.agreed (entries inc.log) := by
-      rw [htr', TcpLayerTopDataRfcTick.lastReductionOffset_snoc_negativeAdvice]
-    have hsn : sentNew inc.agreed (entries inc'.log) = sentNew inc.agreed (entries inc.log) := by
-      rw [htr', TcpLayerTopDataRfcTick.sentNew_snoc_timerOrAdvice _ _ _ (isTimerOrAdvice t)]
-    have hred : reducedThisWindow inc.agreed (entries inc'.log) =
+      rw [htr', TcpLayerTopDataRfcTick.lastReductionOffset_snoc_negativeAdvice]; rfl
+    have hsn : sentNew inc'.agreed (entries inc'.log) = sentNew inc.agreed (entries inc.log) := by
+      rw [htr', TcpLayerTopDataRfcTick.sentNew_snoc_timerOrAdvice _ _ _ (isTimerOrAdvice t)]; rfl
+    have hred : reducedThisWindow inc'.agreed (entries inc'.log) =
         reducedThisWindow inc.agreed (entries inc.log) := by
-      rw [htr', reducedThisWindow_snoc]
+      rw [htr', reducedThisWindow_snoc]; rfl
     refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
       by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
       fun hr => by rw [hred]; exact e7 hr, ?_,
@@ -102,10 +102,10 @@ theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     have htake : (entries inc'.log).take i = (entries inc.log).take i := by
       rw [htr', List.take_append_of_le_length (Nat.le_of_lt hlt)]
     rw [htake] at hmay hredi hc
-    have hrto : rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc'.log) i =
+    have hrto : rtoAtReaction tcpEndpointConfig.rto inc'.agreed (entries inc'.log) i =
         rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) i := by
       rw [htr']
-      exact TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ [] rfl hlt
+      exact TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ inc.agreed _ _ [] rfl hlt
     rw [hrto]
     refine e8 notTimeWait i x m hi0 hproc hece hmay hredi c hc hcw ?_
     intro j hij hjl e' hj
