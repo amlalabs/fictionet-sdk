@@ -104,28 +104,19 @@ theorem unsentAfterSent_next_bounds {B E : Type} {occ : Bool} (after : conn.Conn
   case Fast => exact ⟨Nat.le_refl _, bound⟩
   case Timeout => exact ⟨bound, Nat.le_refl _⟩
 
-/-- A non-reset send discharges an owed SYN,ACK at the unique queue head. -/
+/-- Before any SYN,ACK has gone, a non-reset send discharges the owed SYN,ACK
+at the unique queue head. After one has gone, the acknowledgment sent alone
+while its retransmission is held leaves the SYN,ACK owed (`retryAckForm`,
+`TcpLayerTopHandshakeSynRecv.owed_after_blocked_retry_ack`). -/
 theorem synAck_not_owed_after_non_rst {a : Agreed} {p : List Event} {tx : Tx}
     (old : TcpLayerTopRowSynUnacked.SynAckHeadLog a p)
-    (noRst : tx.seg.header.flags.rst = false) :
+    (noRst : tx.seg.header.flags.rst = false)
+    (first : (ourSyns p).any (·.isSynAck) = false) :
     Reply.synAck ∉ owedReplies a (p ++ [.sent tx]) := by
   intro member
-  rw [TcpProtoSpec.ResetProgress.owedReplies_append] at member
-  unfold TcpProtoSpec.owedStep at member
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte] at member
-  revert member
-  generalize queue : owedReplies a p = replies
-  cases replies with
-  | nil => intro empty; cases empty
-  | cons r rest =>
-    intro member
-    have inTail := List.mem_of_mem_filter member
-    have inQueue : Reply.synAck ∈ owedReplies a p := by
-      rw [queue]
-      exact List.mem_cons_of_mem _ inTail
-    have noDuplicate := (old inQueue).2.2
-    rw [queue] at noDuplicate
-    exact noDuplicate inTail
+  have prior := TcpLayerTopRowSynUnacked.retained_synAck_has_prior noRst old member
+  rw [first] at prior
+  cases prior
 
 /-- `toHostLog` of `[CallsEv.unsentSeg ..]` is definitionally identical to
 `toHostLog (emitCallsEvs .. emitAuxNil)`. -/

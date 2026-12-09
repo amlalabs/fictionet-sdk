@@ -276,22 +276,38 @@ theorem timer_row_unsent_plus_of_minimal :
     have unaNext := (hCR_e.slot_wf.connected hft_after).una_le_next
     have nextMax := (hCR_e.slot_wf.connected hft_after).next_le_max
     exact ⟨unaNext, nextMax⟩
-  have noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto := by
-    intro notTimeWait
-    have oldNotTimeWait : row.state ≠ .TimeWait := by
-      intro oldState
-      change row.incarnation.state = .TimeWait at oldState
-      rcases hcore_after.state_step with same | moved | moved | moved
-      · exact notTimeWait (same.trans oldState)
-      all_goals rw [oldState] at moved; cases moved.1
-    have oldHead := (hRowsP.reads hslot hlast_inc).synack_head ready0.live oldNotTimeWait
-    change Reply.synAck ∉ owedReplies inc.agreed (Inc.appendOwn inc sfx).proto
-    rw [appendOwn_proto inc sfx]
-    exact TcpLayerTopTimersRowUnsentCond.synAck_not_owed_after_non_rst oldHead hno_rst
+  -- a refused segment that occupied sequence space left SND.NXT past ISS
+  have cursorPast : TcpLayerTopTimersBurst.planOccupies s'.built.plan = true →
+      after.state ≠ .TimeWait → after.send.next ≠ after.send.iss := by
+    intro occupies _ atIss
+    obtain ⟨end1, cur⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
+    have hz : (0#u64 : U64).val = 0 := rfl
+    have occupied : 0 < s'.built.plan.text.val ∨
+        (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
+      unfold TcpLayerTopTimersBurst.planOccupies at occupies
+      rcases Bool.or_eq_true_iff.mp occupies with text | flags
+      · have positive : (0#u64 : U64).val < s'.built.plan.text.val := of_decide_eq_true text
+        exact Or.inl (by omega)
+      · exact Or.inr (bne_iff_ne.mp flags)
+    have moved := cur.end_ne.mpr occupied
+    have endVal := cur.end_val
+    have nextVal := cur.next_val
+    rw [ite_eq_right moved] at nextVal
+    have issEq : after.incarnation.send.iss.val = row.incarnation.send.iss.val :=
+      congrArg UScalar.val hcore_after.send_iss_eq
+    have atIss' : after.incarnation.send.next.val = after.incarnation.send.iss.val :=
+      congrArg UScalar.val atIss
+    rcases ready0.plan_facts.seq_ge_una_or_ka with lower | ⟨_, noText, noFlags, _, _⟩
+    · have differs : end1.val ≠ s'.built.plan.seq.val := fun same => moved (UScalar.eq_of_val_eq same)
+      omega
+    · rcases occupied with text | flags
+      · rw [noText] at text
+        omega
+      · exact flags noFlags
   have hrm_unsent' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       ((l ++ es) ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpIpRefusalOf f)])
       (slotRecordId at_ after) row' inc2 :=
-    rowMatchesInc_unsent_of_emit hrm_emit' sendBounds noSynAck
+    rowMatchesInc_unsent_of_emit hrm_emit' sendBounds cursorPast
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) ((l ++ es) ++ [ev]) nm row' inc2 := by
     simpa only [hrec_id_after] using hrm_unsent'
   have hC_rows : ChangedRows mem laws config key s'' cs' ((l ++ es) ++ [ev]) at_ row' inc2 := by
@@ -572,21 +588,13 @@ theorem timer_row_unsent_plus_of_minimal :
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row after s'.built s'.clock (hRows.cold_mask_sound at_ row hslot) hsent
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
-  have nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val := by
-    change after.incarnation.send.iss.val ≤ after.incarnation.send.next.val ∧
-      after.incarnation.send.next.val ≤ after.incarnation.send.max.val
-    rw [hcore_after.send_iss_eq, cursor.next_val, cursor.max_val]
-    split
-    · exact ⟨ready0.iss_next, ready0.next_max.trans (Nat.le_max_right _ _)⟩
-    · exact ⟨ready0.iss_next.trans (Nat.le_max_right _ _),
-        Nat.max_le.mpr ⟨Nat.le_max_left _ _, ready0.next_max.trans (Nat.le_max_right _ _)⟩⟩
   have hRec'' : RecordsInv laws s'' cs' :=
     recordsInv_after_unsent rfl hStep hrm' hRowsP.2 hcore_after hpm_eq hcm_eq
       hstepP.recovery_after hstepP.reads_after
       (by
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
         rw [cursor.max_val]
-        exact Nat.le_max_right _ _) nextBounds
+        exact Nat.le_max_right _ _)
       (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row after s'.built seg
         inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)
       (fun hocc _ hf => by

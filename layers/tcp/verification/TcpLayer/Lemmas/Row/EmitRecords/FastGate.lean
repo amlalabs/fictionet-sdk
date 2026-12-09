@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -487,7 +488,6 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
   have hcur := C.hcur
   have he : e1 = end1 := UScalar.eq_of_val_eq (by rw [he1, hcur.end_val])
   subst he
-  have hcong : row'.incarnation.congestion = row.incarnation.congestion := C.hpost.congestion_eq
   have hag : row'.incarnation.agreed = row.incarnation.agreed := C.hcore.agreed_eq
   have hcred := sent_credit _ _ _ _ s'.clock row row' s'.built C.hsent
   have hseq_le : s'.built.plan.seq.val ≤ row.incarnation.send.max.val :=
@@ -520,7 +520,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
     have hrec := n0 hne0
     change row'.incarnation.congestion.recover.val + 1 = row'.incarnation.send.max.val
     change row.incarnation.congestion.recover.val + 1 = row.incarnation.send.max.val at hrec
-    rw [hcong, hmax']
+    rw [C.hpost.recover_eq, hmax']
     by_cases hgt : row.incarnation.send.max.val < e1.val
     · exfalso
       apply hne
@@ -534,7 +534,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
       omega
     · omega
   · change row'.incarnation.congestion.repair = .Sack
-    rw [hcong]
+    rw [C.hpost.repair_eq]
     exact s0 (fun e => hs (hstate.mpr e)) (by
       change row'.incarnation.agreed.sack = .On at ho
       rw [hag] at ho; exact ho)
@@ -553,7 +553,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
     change row'.incarnation.send_cold.limited_credit.val = (0#u8 : U8).val
     omega
   · change row'.incarnation.congestion.recovery = .Fast at hfa
-    rw [hcong] at hfa
+    rw [C.hpost.recovery_eq] at hfa
     obtain ⟨f1, f2, f3, f4, f5, f6⟩ := fa0 hfa
     -- the count after the send
     have hsent : row'.incarnation.send_cold.ep_seg_sent.val = row.incarnation.send_cold.ep_seg_sent.val ∨
@@ -601,7 +601,7 @@ theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row r
       rcases hcase with ⟨hfl, ht⟩ | ⟨hl, -⟩
       · change row'.incarnation.send_cold.ep_seg_sent.val < row'.incarnation.send_cold.ep_seg_budget.val ∨
           (row'.incarnation.congestion.repair = .Partial ∧ row'.incarnation.send_cold.ep_partial = .Seen)
-        rw [hbudv, hackKeep hfl ht, hcong, hcred.2]
+        rw [hbudv, hackKeep hfl ht, C.hpost.repair_eq, hcred.2]
         exact f5 (by rw [← hres, hf])
       · rw [← hres, hf] at hl; cases hl
     · change row'.incarnation.send_cold.ep_partial = .Seen at hp

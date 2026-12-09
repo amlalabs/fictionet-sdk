@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
@@ -48,21 +49,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamResendGate
-
-/-- `check_retrans_r1_r2` denies a resend (`TcpLayerTopTimersTickRow.check_retrans_r1_r2_spec`):
-more than R1 timeouts, no answered zero-window probe, and the R2 time since the stall's clock
-has passed (the probe clock at `FAR` is no clock). -/
-def R2Blocked {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
-  let syn : Bool := decide (row.incarnation.send.una = row.incarnation.send.iss)
-  let zwp : Bool := !syn && (row.incarnation.send.window == 0#u64)
-  let zwpAnswered : Prop :=
-    row.incarnation.send.una ≠ row.incarnation.send.iss ∧ row.incarnation.send.window = 0#u64 ∧
-      row.incarnation.probe_answered = conn.Answered.Yes
-  let since : U64 := if zwp then row.incarnation.retrans.probe_since else row.incarnation.retrans.retry_since
-  let r2 : U64 := if syn then row.incarnation.retrans.r2_syn_ms else row.settings.r2_ms
-  ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
-    r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
-    conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
 
 /-- A denied plan still meets the same threshold at the prepared clock. -/
 theorem r2Blocked_of_denied {Bf Rn : Type} {row : conn.Conn Bf Rn}

@@ -505,55 +505,6 @@ theorem emit_crossing_false_of_snoc {p : List Event} {tx : Tx}
     cases h2 : (rxs p).any (fun r => r.seg.isInitialSyn && r.d.action == .process) <;>
     simp [h1, h2] at h ⊢
 
-/-- A planned SYN carries ACK exactly outside SYN-SENT (`PlanFlagFacts.syn_flags`). -/
-theorem emit_syn_ack_iff {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {tx : Tx}
-    (hff : PlanFlagFacts row pl)
-    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
-    (hack_iff : tx.seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8)
-    (hsyn : tx.seg.isSyn = true) :
-    tx.seg.header.flags.ack = true ↔ row.state ≠ .SynSent := by
-  have hbit : pl.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
-  have hmask : ∀ fl : U8, (fl &&& arrive.ACK) ≠ 0#u8 ↔ fl.val.testBit 4 = true := by
-    intro fl
-    have masked : (fl &&& arrive.ACK).val = if fl.val.testBit 4 then 16 else 0 := by
-      rw [UScalar.val_and, show arrive.ACK.val = 2 ^ 4 by rewrite [arrive.ACK_eq]; decide, Nat.and_two_pow]
-      cases fl.val.testBit 4 <;> rfl
-    constructor
-    · intro nonzero
-      cases bit : fl.val.testBit 4
-      · exfalso
-        apply nonzero
-        apply UScalar.eq_of_val_eq
-        rw [masked, bit]; rfl
-      · rfl
-    · intro bit zero
-      have value := congrArg UScalar.val zero
-      rw [masked, bit] at value
-      exact (by decide : (16 : Nat) ≠ 0) value
-  rw [hack_iff, hff.syn_flags hbit, hmask]
-  change _ ↔ row.incarnation.state ≠ .SynSent
-  cases row.incarnation.state <;> simp
-  all_goals first
-    | (rewrite [arrive.SYN_eq]; decide)
-    | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
-
-/-- A SYN planned outside SYN-SENT goes before our SYN is acknowledged
-(`PlanFlagFacts.syn_only_at_unacked`, ISS <= SND.UNA <= SND.NXT). -/
-theorem emit_syn_una_iss {B E : Type} {row : conn.Conn B E} {pl : output.Plan} {tx : Tx}
-    (hff : PlanFlagFacts row pl)
-    (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
-    (hsyn : tx.seg.isSyn = true) (hnss : row.state ≠ .SynSent)
-    (hiu : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
-    (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) :
-    row.send.una = row.send.iss := by
-  have hbit : pl.flags.val.testBit 1 = true := hsyn_bit.symm.trans hsyn
-  rcases hff.syn_only_at_unacked hbit with h | h
-  · exact absurd h hnss
-  · have hv := congrArg UScalar.val h
-    apply UScalar.eq_of_val_eq
-    show row.incarnation.send.una.val = row.incarnation.send.iss.val
-    omega
-
 /-- `RowMatchesInc.ts_sync` across `Layer.emit`, for any events appended to the
 calls log: `ts_sync_after_emit` fed from the sent row (`SentPost.ts_sent`), the
 held-below byte room (`HeldBelow`) and the SYN-SENT stamps (`hstamps_ss`). -/

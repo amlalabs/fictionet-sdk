@@ -554,8 +554,12 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
-  have cwnd5 : self5.incarnation.congestion.cwnd = self1.incarnation.congestion.cwnd := by
-    rw [shape5, shape4, shape3, shape2]
+  have cwnd5 : self5.incarnation.congestion.cwnd.val ≤ self1.incarnation.congestion.cwnd.val := by
+    rw [shape5]
+    exact Nat.le_trans (TcpEffect.sentHandshakeFields_cwnd_le _ _ _ _) (by rw [shape4, shape3, shape2])
+  have cwndOld : self5.incarnation.congestion.cwnd.val ≤ old.incarnation.congestion.cwnd.val := by
+    rw [← cold1.2.2.2]
+    exact cwnd5
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have una5 : self5.incarnation.send.una = old.incarnation.send.una := by
@@ -570,9 +574,9 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
   rw [sent5] at tupMono tupSpend
   rw [credit5] at tupSpend
   rw [cold1.2.1] at tupMono
-  rw [cold1.2.1, cold1.2.2.1, cwnd5, cold1.2.2.2, mask5, una5] at tupSpend
+  rw [cold1.2.1, cold1.2.2.1, mask5, una5] at tupSpend
   exact ⟨Nat.le_trans tupMono afterL,
-    fun hc ht hs hw hm => Nat.le_trans (tupSpend hc ht hs hw hm) afterL⟩
+    fun hc ht hs hw hm => Nat.le_trans (tupSpend hc ht hs (Nat.le_trans cwndOld hw) hm) afterL⟩
 
 end LimitedNative
 
