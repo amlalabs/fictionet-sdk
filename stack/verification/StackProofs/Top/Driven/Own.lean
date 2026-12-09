@@ -33,7 +33,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **The stack's own facts.** The stack's link deadline is the link's
 earliest; on Ethernet the link's clock is the stack's; the upper's device
 MTU is IP's; on a bare IP link the link's MTU for either family is IP's
-(IP's MTU check is the link's, row 5 of #338); IP's clock is never past the
+(IP's MTU check is the link's); IP's clock is never past the
 stack's. -/
 structure Own (s : State M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
   link_due : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val

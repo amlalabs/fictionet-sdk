@@ -1,4 +1,4 @@
-//! The stack's own facts hold after every call `net` makes (#338).
+//! The stack's own facts hold after every call `net` makes.
 //!
 //! The proofs of the driven stack carry `StackDriven.Own`
 //! (`stack/verification/StackProofs/Top/Driven/Own.lean`): facts about
@@ -10,7 +10,7 @@
 //! * `link_clock`: on Ethernet the link's clock is the stack's;
 //! * `device_mtu`: the upper's device MTU is IP's;
 //! * `ip_fits_link`: on a bare IP link, the link's MTU for either family
-//!   is IP's (row 5 of the #338 table: IP's MTU check is the link's);
+//!   is IP's (IP's MTU check is the link's);
 //! * `ip_clock`: IP's clock is never past the stack's (`advance_clock`
 //!   clamps the stack's clock and every IP call is given it).
 

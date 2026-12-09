@@ -25,8 +25,8 @@ import StackProofs.Lemmas.Driven.Joins
   that part reads at the stack's time and finishable (`StackWithin`), and
   what crossed grown as `Crossed` says.
 
-TCP's takes and API at the device MTU (unit T1, #307) and IP's API with
-the learned path MTU (unit D-I2) are parameters, so the release theorem
+TCP's takes and API at the device MTU and IP's API with
+the learned path MTU are parameters, so the release theorem
 (`NetTop.net_driven_meets_rfc`) names them; the link's and UDP's are the
 translated ones. -/
 
