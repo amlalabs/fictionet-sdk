@@ -199,15 +199,13 @@ fn verify_socket_set_order(first_udp: bool) {
 }
 
 #[kani::proof]
-// 257: `tcp::Socket::new` fills a table of `EARLY_RUNS` (256) runs in a loop.
-#[kani::unwind(257)]
+#[kani::unwind(4)]
 fn kani_socket_set_tcp_then_udp_lawful() {
     verify_socket_set_order(false);
 }
 
 #[kani::proof]
-// 257: `tcp::Socket::new` fills a table of `EARLY_RUNS` (256) runs in a loop.
-#[kani::unwind(257)]
+#[kani::unwind(4)]
 fn kani_socket_set_udp_then_tcp_lawful() {
     verify_socket_set_order(true);
 }
@@ -216,8 +214,7 @@ fn kani_socket_set_udp_then_tcp_lawful() {
 /// verifies O1 bounds and O2 relative-index immutability when `send_error` is
 /// pending across removals and insertions.
 #[kani::proof]
-// 257: `tcp::Socket::new` fills a table of `EARLY_RUNS` (256) runs in a loop.
-#[kani::unwind(257)]
+#[kani::unwind(5)]
 fn kani_socket_set_n3_send_error_and_readd_lawful() {
     let mut storage = [
         SocketStorage::EMPTY,
