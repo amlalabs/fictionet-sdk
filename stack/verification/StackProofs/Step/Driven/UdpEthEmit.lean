@@ -275,24 +275,27 @@ theorem udp_eth_emit_keeps
   cases hnh : ipHd.requested.next_hop with
   | V4 a =>
     simp only [hnh, bind_ok, Aeneas.Std.uncurry, Bool.false_eq_true, ↓reduceIte] at he
-    obtain ⟨rfl, rfl, wv⟩ := written _ _ he
+    obtain ⟨e1, e2, wv⟩ := written _ _ he
+    rw [e1, e2]
     obtain ⟨due₂, arp₂⟩ := lw.2 ⟨a, hnh⟩
-    refine ⟨_, Grown.finish (s := ⟨{ st₁ with link := link₂, ip := ip' }, { s.up with udp := u₂ }⟩)
-      (grown _ rfl rfl) (own_after (s' := ⟨{ st₁ with link := link₂, ip := ip' }, { s.up with udp := u₂ }⟩)
-        o enow rfl lw.1 (ko.wrap _ _ _ _ _ _ hw) ?_), by simp, hd₁.requested, ?_⟩
+    refine ⟨_, Grown.finish (grown _ rfl rfl) (own_after o enow rfl lw.1 (ko.wrap _ _ _ _ _ _ hw) ?_),
+      by simp, hd₁.requested, ?_⟩
     · show st₁.link_due.val = min link₂.due.val link₂.arp_due.val
       rw [edue, due₂, arp₂]
       exact o.link_due
     · simp [wv]
   | V6 a =>
-    obtain ⟨st₂, hsy, sl, si, sn, sd⟩ := sync_keeps { st₁ with link := link₂, ip := ip' }
     simp only [hnh, bind_ok, Aeneas.Std.uncurry, ↓reduceIte] at he
-    rw [hsy, bind_ok] at he
-    obtain ⟨rfl, rfl, wv⟩ := written _ _ he
-    refine ⟨_, Grown.finish (s := ⟨st₂, { s.up with udp := u₂ }⟩) (grown _ sl si)
-      (own_after (s' := ⟨st₂, { s.up with udp := u₂ }⟩) o (sn.trans enow) rfl
-        (by show LinkOwnKept _ st₂.link _; rw [sl]; exact lw.1)
-        (by show IpOwnKept _ st₂.ip _; rw [si]; exact ko.wrap _ _ _ _ _ _ hw) sd), by simp,
+    obtain ⟨st₂, hsy, he⟩ := bind_ok_inv he
+    obtain ⟨st₃, hsy', sl, si, sn, sd⟩ := sync_keeps
+      { st₁ with last_now := s.stack.last_now, link := link₂, ip := ip' }
+    rw [hsy'] at hsy
+    obtain rfl := Result.ok_injective hsy
+    obtain ⟨e1, e2, wv⟩ := written _ _ he
+    rw [e1, e2]
+    refine ⟨_, Grown.finish (grown _ sl si)
+      (own_after o sn rfl (by show LinkOwnKept _ st₃.link _; rw [sl]; exact lw.1)
+        (by show IpOwnKept _ st₃.ip _; rw [si]; exact ko.wrap _ _ _ _ _ _ hw) sd), by simp,
       hd₁.requested, ?_⟩
     simp [wv]
 
