@@ -4,6 +4,7 @@ import StackProofs.Lemmas.Driven.Down
 import StackProofs.Effect.Tx.DrainUdpPulls
 import StackProofs.Effect.Tx.DrainUdpPullsLoop
 import StackProofs.Effect.Tx.TxIpHeader
+import LinkLayer.Effect.Decide
 
 /-! # UDP's egress, the shared parts
 
@@ -130,10 +131,10 @@ theorem tx_ip_header_cases {st : Stack} {rq : IpReq}
       exact Or.inl ⟨⟨hd, rfl⟩, (Result.ok_injective h).symm⟩
     | Later =>
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-      exact Or.inr ⟨fun _ e => by cases e, (Result.ok_injective h).symm⟩
+      exact Or.inr ⟨(fun _ e => by cases e), (Result.ok_injective h).symm⟩
     | Never f =>
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at h
-      exact Or.inr ⟨fun _ e => by cases e, (Result.ok_injective h).symm⟩
+      exact Or.inr ⟨(fun _ e => by cases e), (Result.ok_injective h).symm⟩
 
 /-- `tx_ip_header` returns when IP's header does. -/
 theorem tx_ip_header_returns {st : Stack} {rq : IpReq} {a}
@@ -141,7 +142,8 @@ theorem tx_ip_header_returns {st : Stack} {rq : IpReq} {a}
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       st.ip { rq with options := () } = ok a := ha
-  rw [StackEffect.Tx.tx_ip_header_eq, LinkEffect.supports_family_eq, bind_ok, ha', bind_ok]
+  rw [StackEffect.Tx.tx_ip_header_eq, LinkEffect.supports_family_eq fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32,
+    bind_ok, ha', bind_ok]
   split
   · exact ⟨_, rfl⟩
   · cases a <;> simp
