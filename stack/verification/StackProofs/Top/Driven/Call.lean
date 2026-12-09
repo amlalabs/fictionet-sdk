@@ -184,9 +184,11 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (step, st', udp') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ .quiet
-  /-- UDP's output on the IP medium planned and written. -/
+  /-- UDP's output on the IP medium planned and written (`net` writes it
+  only on a bare IP link). -/
   | udpIpEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
       {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan} {out out' : Slice U8} :
+      s.stack.link.medium = .Ip →
       tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁) →
       out.length = plan.total.val →
       tx.Stack.emit_udp_ip umem st₁ udp₁ plan out = ok (st', udp', out') →
@@ -196,9 +198,11 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (step, st', udp') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ .quiet
-  /-- UDP's output on Ethernet planned and written. -/
+  /-- UDP's output on Ethernet planned and written (`net` writes it only on
+  an Ethernet link). -/
   | udpEthEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
       {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan} {out out' : Slice U8} :
+      s.stack.link.medium = .Ethernet →
       tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁) →
       out.length = plan.frame_len.val →
       tx.Stack.emit_udp_eth umem st₁ udp₁ plan out = ok (st', udp', out') →
