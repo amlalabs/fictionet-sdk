@@ -17,13 +17,11 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
-import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
@@ -77,16 +75,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 open TcpLayerTopInv
 
-open TcpLayerTopRowsInvPlus
-
-open TcpLayerTopRowsInvPlusSteps
-
 
 open TcpLayerTopRowRecovery
 
 open TcpLayerTopRowReads
-
-open TcpLayerTopRowPath
 
 open TcpLayerTopRowSack
 
@@ -105,8 +97,6 @@ open TcpLayerTopFrame
 
 open TcpLayerTickRowForTake
 
-open TcpLayerTopTimersTickRelOut
-
 open TcpLayerTopTimersTickRto
 
 open TcpLayerTopTimersRtoRfc
@@ -124,10 +114,7 @@ open TcpLayerTopTimersTickDeferredReceipt
 
 
 
-open TcpLayerTopCloseArriveCommon
 
-
-open TcpLayerTopDataArriveDueKeep
 
 
 
@@ -158,7 +145,7 @@ theorem rowSackCong_of_una_eq_max {Bf Rn : Type}
       have h' : TcpLayerSackInv.RunsInv lwE row.sacked row.send.una.val row.send.max.val :=
         TcpLayerSackInv.runsInv_mono hsack (Nat.le_succ _) (Nat.le_refl _)
       rwa [← huna] at h'
-    exact TcpLayerTopRowsInvPlusClose.runs_len_zero_of_eq hruns
+    exact TcpLayerSackInv.runs_len_zero_of_eq hruns
   exact RowSackCong.of_empty (by rw [hlen, hlen0]) hist first
 
 /-- Appending `.timerExpired t` preserves `(rtoAfter p a tr).estimate`. -/
@@ -187,13 +174,13 @@ theorem closingNoText_of_openData {Bf Rn : Type} {row : conn.Conn Bf Rn}
   exact h.elim
 
 theorem isOpenDataState_ne_synSent {st : conn.State} (h : IsOpenDataState st) :
-    st ≠ .SynSent := (open_ne h).2.2.2.2
+    st ≠ .SynSent := by cases st <;> simp [IsOpenDataState] at h ⊢
 
 theorem isOpenDataState_ne_synReceived {st : conn.State} (h : IsOpenDataState st) :
-    st ≠ .SynReceived := (open_ne h).2.2.1
+    st ≠ .SynReceived := by cases st <;> simp [IsOpenDataState] at h ⊢
 
 theorem isOpenDataState_ne_timeWait {st : conn.State} (h : IsOpenDataState st) :
-    st ≠ .TimeWait := (open_ne h).2.1
+    st ≠ .TimeWait := by cases st <;> simp [IsOpenDataState] at h ⊢
 
 theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
     (h : Reply.synAck ∈ owedReplies a (cwOpt cr t p)) : Reply.synAck ∈ owedReplies a p := by
