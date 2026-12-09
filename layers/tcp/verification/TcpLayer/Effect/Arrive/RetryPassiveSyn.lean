@@ -9,6 +9,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
 
 namespace TcpEffect
 
@@ -124,9 +125,11 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
           by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
           · have h' : ({ row with incarnation.recv_cold.invalid_ack_at := row.now } :
                 conn.Conn B E).incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
+            dsimp only
             simp only [Bool.false_eq_true, ↓reduceIte, h', passiveSynRetryRow, h]
           · have h' : ¬ ({ row with incarnation.recv_cold.invalid_ack_at := row.now } :
                 conn.Conn B E).incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
+            dsimp only
             simp only [Bool.false_eq_true, ↓reduceIte, h', passiveSynRetryRow, h]
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
