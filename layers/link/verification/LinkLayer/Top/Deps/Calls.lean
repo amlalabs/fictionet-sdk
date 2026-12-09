@@ -201,7 +201,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now)
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
   by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due)
   · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩,
       by simp [Machines.Rfc.At], fun hrec => by simpa using hrec, fun _ hc => by cases hc⟩
@@ -250,7 +250,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     refine ⟨p, s', es_all, hpull, hrel', hat, hon, ?_⟩
     intro x hp_up why _
     subst hp_up
-    obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, hfresh_r, hquiet_r⟩ := hrel'
+    obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r⟩ := hrel'
     obtain ⟨href, hst_t, hbt, hat', hut, hdt, htt, -⟩ := refused_spec inv_r now why
     have hrun_t : Machines.Rfc.Runs (fun x => x = q_r) (_root_.Link.Calls.Step c) [.station .taken] q_r :=
       runs_single hst_t
@@ -296,7 +296,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
             ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now))) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
   obtain ⟨a, s', es, q', arrive_dispatch_post⟩ :=
     deps.arrive_dispatch_spec inv now below
   have harr := arrive_dispatch_post.run
@@ -334,7 +334,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · intro hheld; rcases ha_cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _
       subst ha_up
-      obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, hfresh_r, hquiet_r⟩ := hrel'
+      obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r⟩ := hrel'
       obtain ⟨href, hst_t, hbt, hat', hut, hdt, htt, -⟩ := refused_spec inv_r now why
       have hrun_t : Machines.Rfc.Runs (fun x => x = q_r) (_root_.Link.Calls.Step c) [.station .taken] q_r :=
         runs_single hst_t
@@ -379,7 +379,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
   have hclk := clock_eq_max hrun inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -715,7 +715,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hcap1 : ResolutionCapacity s1 := hcap.frame rfl rfl (le_refl _)

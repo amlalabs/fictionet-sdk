@@ -1,14 +1,15 @@
 import LinkLayer.Inv.State.Quiet
-import LinkLayer.Lemmas.Progress.Deadline
+import LinkLayer.Lemmas.Progress.KeepsDeferrals
 import LinkLayer.Top.Deps.Macros
 
-/-! # `Quiet` across a call that keeps the link's "later" times
+/-! # `Quiet` across a call that records no deferral
 
-A call that keeps the link's two "later" times and moves its time on or
-keeps it keeps `Quiet`: at a later time the RFC state records no deferral
-there; at the same time a "later" recorded now was recorded before the call,
-so nothing was overdue then, the RFC state owed no dropped advertisement,
-and the call's `CleanAt` step keeps nothing overdue. -/
+A call whose events record no deferral keeps `Quiet`: at a later time the
+RFC state records no deferral there; at the same time a "later" recorded now
+was recorded before the call, so nothing was overdue then, the RFC state
+owed no dropped advertisement, and the call's `CleanAt` step keeps nothing
+overdue. A call's events record no deferral when what it took from below
+holds no "later" (`no_deferred_of_below`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
@@ -20,9 +21,9 @@ namespace LinkLayerTop
 theorem Quiet.of_clean {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
+    (inv : StateInv c s q) (quiet : Quiet c s q)
     (hnow : s.now.val ≤ s'.now.val)
-    (hlast : s'.last_deferral = s.last_deferral) (hprior : s'.prior_deferral = s.prior_deferral)
+    (hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t)
     (hclean : CleanAt c s q s'.now.val → CleanAt c s' q' s'.now.val) :
     Quiet c s' q' := by
   intro hsome hm'
@@ -30,35 +31,54 @@ theorem Quiet.of_clean {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     cases h : q.nd.missedDeadline
     · rfl
     · rw [LinkLayerProgress.runs_missedDeadline_mono hrun_es h] at hm'; cases hm'
-  have hrel' := inv'.deferrals_rel s'.now.val (by omega)
-  rw [hsome, hlast, hprior] at hrel'
-  by_cases heq : s'.now.val = s.now.val
-  · have hrel := inv.deferrals_rel s.now.val (by omega)
-    rw [← heq, ← hrel'] at hrel
-    have hsome0 : (q.nd.deferrals s.now.val).isSome := by rw [← heq]; exact hrel
-    have hnod := quiet hsome0 hm
-    obtain ⟨live, hperm, hlive⟩ := inv.no_dropped_of_deferral hsome0 hm
-    have hcl : CleanAt c s q s'.now.val := ⟨hm, heq ▸ hnod, live, hperm, hlive⟩
-    exact (hclean hcl).2.1
-  · exfalso
-    have hlt : s.now.val < s'.now.val := by omega
-    have hr := hrel'.symm
-    simp only [Bool.or_eq_true] at hr
-    rcases hr with hl | hp
-    · cases hld : s.last_deferral with
-      | Never => rw [hld] at hl; cases hl
-      | At u =>
-        rw [hld] at hl
-        simp only [LinkEffect.whenAt, decide_eq_true_eq] at hl
-        have := inv.last_deferral_le u hld
-        omega
-    · cases hpd : s.prior_deferral with
-      | Never => rw [hpd] at hp; cases hp
-      | At u =>
-        rw [hpd] at hp
-        simp only [LinkEffect.whenAt, decide_eq_true_eq] at hp
-        obtain ⟨v, hv, huv⟩ := inv.prior_deferral_lt u hpd
-        have := inv.last_deferral_le v hv
-        omega
+  rw [LinkLayerProgress.runs_keeps_deferrals hrun_es hnodef] at hsome
+  have heq := inv.deferral_at_now hnow hsome
+  rw [heq] at hsome
+  have hnod := quiet hsome hm
+  obtain ⟨live, hperm, hlive⟩ := inv.no_dropped_of_deferral hsome hm
+  exact (hclean ⟨hm, heq ▸ hnod, live, hperm, hlive⟩).2.1
+
+/-- What a call took from below holds no "later" unless it holds a deferral. -/
+theorem later_not_tookBelow :
+    ∀ (done xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal)),
+      (∀ t, Machines.Calls.Ev.deferred t ∉ xs) →
+      _root_.Link.Calls.Below.later ∉ Machines.Calls.tookBelow linkReading done xs
+  | _, [], _ => by simp [Machines.Calls.tookBelow]
+  | done, e :: es, h => by
+    simp only [Machines.Calls.tookBelow, List.mem_append, not_or]
+    refine ⟨?_, later_not_tookBelow _ es (fun t ht => h t (List.mem_cons_of_mem _ ht))⟩
+    cases e with
+    | deferred t => exact absurd List.mem_cons_self (h t)
+    | below b => cases b <;> simp [linkReading]
+    | unsent f => simp [linkReading]
+    | _ => simp
+
+/-- The events of a call that took no "later" from below record no deferral. -/
+theorem no_deferred_of_below {c : _root_.Link.Calls.Config} {es : List _root_.Link.Calls.Ev}
+    {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal)}
+    (hb : es.flatMap (_root_.Link.Calls.rfc c).below = Machines.Calls.tookBelow linkReading h xs)
+    (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs) :
+    ∀ e ∈ es, ∀ t, e ≠ .deferred t := by
+  rintro e he t rfl
+  have hmem : _root_.Link.Calls.Below.later ∈ es.flatMap (_root_.Link.Calls.rfc c).below :=
+    List.mem_flatMap.mpr ⟨_, he, by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]⟩
+  rw [hb] at hmem
+  exact later_not_tookBelow h xs hxs hmem
 
 end LinkLayerTop

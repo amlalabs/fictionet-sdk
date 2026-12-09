@@ -236,7 +236,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
             (_root_.Link.Calls.rfc c).Recoverable (l ++ es) ((_root_.Link.Calls.rfc c).latest (l ++ es)) →
             (_root_.Link.Calls.rfc c).Finished (l ++ es))) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
   have hclk := clock_eq_max hrun inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }

@@ -39,7 +39,7 @@ theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     (unused : s.neighbours_used = 0#usize)
     (run : Link.set_ipv4_broadcasts Mem s bs = ok s') :
     TopRel (withBroadcasts c ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)) s' l h := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := rel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := rel
   rw [linkReading_eq_core] at hkept
   have quiet := quiet_of_callsOnly hkept calls
   have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs run

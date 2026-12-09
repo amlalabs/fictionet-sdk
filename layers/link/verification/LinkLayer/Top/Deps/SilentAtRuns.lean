@@ -449,7 +449,11 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
                    inv := valid,
                    fresh := fresh,
                    clean := keep,
-                   quiet := Quiet.of_clean run inv valid quiet (le_refl _) rfl rfl
+                   quiet := Quiet.of_clean run inv quiet (le_refl _)
+                     (fun e he t heq => by
+                       have hb := (silent e he).below_nil
+                       subst heq
+                       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb)
                      (keep s.now.val (le_of_eq inv.clock_eq)) }⟩
 
 /-- What `write_request_preserves_nd` gives about `s'`, `out'`, `es`, `q'`. -/
@@ -896,14 +900,14 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
     (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
     (quiet : Quiet c s q)
-    (hlast : s'.last_deferral = s.last_deferral := by first | rfl | assumption)
-    (hprior : s'.prior_deferral = s.prior_deferral := by first | rfl | assumption) :
+    (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
+      intro t hmem; simp [Machines.Calls.pulled, Machines.Calls.answer] at hmem) :
     ∃ es_all q_fin, FinishTopRelPost c s s' l q now h xs es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]
   have quiet' : Quiet c s' q' :=
-    Quiet.of_clean hrun_es inv inv' quiet (by rw [hN]; exact le_max_left _ _) hlast hprior
-      (by rw [hN]; exact hclean)
+    Quiet.of_clean hrun_es inv quiet (by rw [hN]; exact le_max_left _ _)
+      (no_deferred_of_below hb hxs) (by rw [hN]; exact hclean)
   obtain ⟨esf, qf, flush_expired_clean_post⟩ := flush_expired_clean inv' quiet'
   have hrunf := flush_expired_clean_post.runs
   have hsilf := flush_expired_clean_post.silent

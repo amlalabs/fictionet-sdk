@@ -295,7 +295,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)) := by
   have hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val := Nat.max_eq_left hnow_le
-  obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, -, hquiet_r⟩ := hrel_h
+  obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, ⟨hcap_r, -⟩, hquiet_r⟩ := hrel_h
   constructor
   · intro out hout_len
     obtain ⟨s'', out', es_w, q'', a1_emit_core_post⟩ :=
@@ -470,7 +470,7 @@ theorem build_emit_unsent {c : _root_.Link.Calls.Config}
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_all) es'
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now)) := by
-  obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, hfresh_r, hquiet_r⟩ := hrel'
+  obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r⟩ := hrel'
   constructor
   · intro out hout_len
     obtain ⟨s'', out', es_w, q'', hemit, hout'_len, hrun_w, hbw, haw, huw, hdw, htw,

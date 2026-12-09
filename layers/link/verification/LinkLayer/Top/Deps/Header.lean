@@ -226,7 +226,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
   have h14 : HEADER.val = 14 := by simp [HEADER]
   have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
   have hnow_devref : ∀ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
@@ -600,7 +600,13 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
             (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl)
       refine ⟨esF ++ [ev], ⟨qF, runs_append hrun hrun_es, hkept', invF, hsol, ⟨hcap, hfreshF⟩,
-        Quiet.of_clean hrun_es inv invF hquiet (le_refl _) rfl rfl
+        Quiet.of_clean hrun_es inv hquiet (le_refl _)
+          (fun e he t heq => by
+            subst heq
+            rcases List.mem_append.mp he with h | h
+            · have hb := (hsilF _ h).below_nil
+              simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
+            · simp [ev] at h)
           (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
             (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl)⟩,
         at_of_time_eq (fun e he => ?_), hon⟩
