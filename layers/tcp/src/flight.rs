@@ -817,6 +817,9 @@ mod tests {
             state ^= state << 17;
             state % bound
         };
+        let mut repairs = 0u64;
+        let mut partial_repairs = 0u64;
+        let mut cuts_armed = 0u64;
         for round in 0..4000u64 {
             let capacity = [0usize, 1, 2, 3, 5, 8, 64][(round % 7) as usize];
             let arena = if capacity == 0 && round % 2 == 0 {
@@ -859,6 +862,7 @@ mod tests {
                                 *since = false;
                             }
                             flight.begin_retry(una, max, mss, false);
+                            cuts_armed += u64::from(flight.has_retry());
                         }
                     }
                     5 | 6 => {
@@ -876,6 +880,8 @@ mod tests {
                                 assert!(last_len > cut_mss, "repair resends a fitting packet");
                             }
                             flight.repaired(una, start, start + text, mss);
+                            repairs += 1;
+                            partial_repairs += u64::from(flight.pending_packet_end != 0);
                             octets.sent(start, start + text);
                         }
                     }
@@ -891,5 +897,7 @@ mod tests {
                 check(&flight, &octets, una, max, mss, cut_mss);
             }
         }
+        // The run must reach the cases the checks are about.
+        assert!(cuts_armed > 1000 && repairs > 1000 && partial_repairs > 100);
     }
 }
