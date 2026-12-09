@@ -159,7 +159,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       have old : retransmissionTimeouts inc.agreed (entries inc.log)
           (UInt32.ofNat row.send.una.val) < 3 := by
         change row.retrans.retransmissions.val = _ at count
-        have hmax : (U8.max : Nat) = 255 := rfl
+        have hmax : U8.max = 255 := by scalar_tac
         rw [count, Nat.min_def, hmax] at few
         split at few <;> omega
       show retransmissionTimeouts inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) < 3
