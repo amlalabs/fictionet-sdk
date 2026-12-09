@@ -140,7 +140,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
   refine ⟨TcpLayerTakeGeneral.of_run mem
       (.kept (TcpLayerStepClock.step_clock_eq mem s now) hdec hsg hign
         (.untaken hfind1 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
-          (by rw [TcpLayerStepClock.stepped_eq]; first | exact noKey | (split <;> exact noKey))) hview hfull1)),
+          (by rw [TcpLayerStepClock.stepped_eq]; exact noKey)) hview hfull1)),
     owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length

@@ -443,6 +443,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   generation := h23.generation.trans h12.generation
   ends := h23.ends.trans h12.ends
   bound := h23.bound.trans h12.bound
+  listener_port := h23.listener_port.trans h12.listener_port
   opened := h23.opened.trans h12.opened
   reopen := h23.reopen.trans h12.reopen
   send := h23.send.trans h12.send

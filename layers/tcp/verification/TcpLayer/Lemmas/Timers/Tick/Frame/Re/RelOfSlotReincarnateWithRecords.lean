@@ -269,6 +269,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     · clock_same
       case key => exact hup.key_eq
       case cookies => exact hup.cookies
+      case cookieSentAt => exact hup.cookie_sent_at
       case owed => exact hup.owed
       case owedLen => exact hup.owed_len
       case owedStart => exact hup.owed_start

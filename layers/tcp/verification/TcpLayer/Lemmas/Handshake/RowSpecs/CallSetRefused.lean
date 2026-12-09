@@ -128,7 +128,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
       no_rtt_cleared := hRel.no_rtt_cleared
       open_first := hRel.open_first
       clock_inv := by
-        refine hRel.clock_inv.frame [.rows] ?_ ?_
+        refine hRel.clock_inv.frame [.rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [hclk])
           case cookies => exact heq0.cookies

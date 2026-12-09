@@ -124,10 +124,11 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
   have hemp : ⟪((Std.Array.empty U8).to_slice).val⟫ = TcpProtoSpec.WireRoundTrip.optionBytes [] := by
     simp [Std.Array.empty, TcpProtoSpec.WireRoundTrip.optionBytes]
   obtain ⟨⟨b, out'⟩, hw, hm⟩ := TcpSegmentRfc.write_rfc o.ends.network outgoing
-    (Std.Array.empty U8).to_slice fictionet_proto_tcp.segment.FIXED_LEN out [] hemp
+    (Std.Array.empty U8).to_slice 20#usize out [] hemp
     (fun _ hx => by simp at hx)
   have hfix : (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val = 20 := by
     simp [fictionet_proto_tcp.segment.FIXED_LEN]
+  have h20v : (20#usize).val = 20 := rfl
   have hdrop : out.val.drop 20 = [] := by
     rw [List.drop_eq_nil_iff]
     exact Nat.le_of_eq hout
@@ -135,7 +136,7 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
   | false =>
     exfalso
     simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-      hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, List.length_nil,
+      hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, List.length_nil,
       Nat.lt_irrefl, ↓reduceIte] at hm
     apply hm.2
     refine ⟨by omega, by omega, ?_, ?_, ?_⟩
@@ -147,16 +148,14 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
           TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.maxSegmentLen]
   | true =>
     simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-      hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
+      hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
       ↓reduceIte] at hm
     obtain ⟨-, henc_eq, henc⟩ := hm
     have hts' : o.ts_present = false := by rw [ho]; exact hts
     have hmss : o.syn_mss = 0#u16 := by rw [ho]; exact reset
-    have hw20 : fictionet_proto_tcp.segment.write o.ends.network outgoing (Std.Array.empty U8).to_slice
-        20#usize out = ok (true, out') := hw
     have hwr : Tcp.write_reset mem s out = ok (s1, out') := by
       unfold Tcp.write_reset
-      simp [htake, hab, hts', lift, hw20, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
+      simp [htake, hab, hts', lift, hw, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
     have hlen' : out'.length = 20 := by
       have h1 : ⟪out'.val⟫.length = out'.length := by simp [Slice.length]
       rw [← h1, henc_eq]
