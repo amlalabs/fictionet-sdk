@@ -501,6 +501,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           rw [hproto, TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet _ tx hq,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx]
           exact hs)
+        (.of_owed fun owed => by rw [hag, hproto, howed]; exact owed)
   case iw_count =>
     exact TcpLayerTopRowIwCount.IwCount.of_not_est (by
       rw [hag, hproto, TcpLayerTopHandshakeSynRecvRstObs.established_snoc_quiet _ _ tx hq,

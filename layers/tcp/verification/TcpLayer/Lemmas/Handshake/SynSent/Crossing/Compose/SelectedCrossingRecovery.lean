@@ -1538,7 +1538,7 @@ theorem selected_crossing_recovery {B E : Type}
               simp only [Bool.and_eq_true] at initial
               exact initial.1
             simp [Event.rx?, hs, action]
-        refine Or.inr ⟨by show z = after.incarnation.send.iss.val; omega, ?_, peerIn⟩
+        refine Or.inr (Or.inl ⟨by show z = after.incarnation.send.iss.val; omega, ?_, peerIn⟩)
         rw [crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx, List.any_eq_false]
         intro s hs hsa
         have hinit := oursInit s hs
