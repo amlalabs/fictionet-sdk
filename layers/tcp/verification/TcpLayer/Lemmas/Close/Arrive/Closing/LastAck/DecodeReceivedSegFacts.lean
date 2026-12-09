@@ -319,6 +319,7 @@ theorem lastAck_close_take_general_ticked
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
+  have hs0NoKey : s0.cookies = none := hrel.clock_inv.cookies_none
   have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) :=
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have hslot0 : SlotSome mem s0 i row := by

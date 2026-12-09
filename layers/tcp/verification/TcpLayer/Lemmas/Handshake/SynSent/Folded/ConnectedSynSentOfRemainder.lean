@@ -130,6 +130,7 @@ theorem arrive_synSent_full_reset_with
   obtain ⟨owed, _, owedLen, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows, _⟩ :=
     equivFields
   change start.clock = eff at startClock
+  have startNoKey : start.cookies = none := equiv.cookies.trans rel.clock_inv.cookies_none
   have startRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows slot = ok (some row) :=
     (startRows slot).trans rowRun
   have startSelected : SlotSome mem start slot row :=

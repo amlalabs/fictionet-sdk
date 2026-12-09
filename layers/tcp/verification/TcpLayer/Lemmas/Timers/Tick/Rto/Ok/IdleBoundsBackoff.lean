@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -283,8 +284,12 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       · rcases hk with ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
   · change EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).log) inc.start.isReopened offer handed
+      ((inc.own ++ (rtoEntries inc r c' now).map Ev.entry).any Ev.isRebuilt)
     rw [extendMany_log, TcpLayerTopTimersTickRtoRmiLog.entries_append_map]
-    exact h1
+    first
+      | exact h1.withCookie _
+      | exact h1.cookie_eq (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
 
 end
 

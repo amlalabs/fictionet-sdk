@@ -56,6 +56,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -383,7 +384,8 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (stampsOffSeat : rowSeat.agreed.stamps = .Off) :
+    (stampsOffSeat : rowSeat.agreed.stamps = .Off)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ after rowsFinal ends present ecr tos item reply,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with

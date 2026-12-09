@@ -47,6 +47,12 @@ theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   have g := take_owed_generation h1
   rcases hs with rfl | rfl <;> exact g
 
+theorem write_reset_cookies {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
+    (h : Tcp.write_reset mem s out = ok (s', out')) : s'.cookies = s.cookies := by
+  obtain ⟨_, s1, h1, hs⟩ := TcpEffect.write_reset_frame h
+  have g := take_owed_cookies h1
+  rcases hs with rfl | rfl <;> exact g
+
 theorem write_chosen_generation {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
     (h : Tcp.write_chosen mem s now out = ok (s', out')) : s'.generation = s.generation := by
   simp only [TcpEffect.Tcp.write_chosen_eq] at h

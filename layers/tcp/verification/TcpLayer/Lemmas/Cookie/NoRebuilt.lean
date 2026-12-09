@@ -198,6 +198,9 @@ macro "cookie_flag" : tactic => `(tactic| first
       (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).symm
   | exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
+  | exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
+      rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)).symm
   | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]))
 
 /-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:

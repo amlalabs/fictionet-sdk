@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffPublic
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitPublicTake
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.LiveTickWithRecords
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -74,7 +75,8 @@ theorem public_handoff_of_selected_decoded
     (prefixTime : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prefixAt : (tcpHostForm config.receive_bytes key).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key) l beforeEvents clock.val clock.val)
-    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs) :
+    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs)
+    (noKey : start.cookies = none := by cookie_none) :
     TimeWaitTakenRecords mem laws config key original cs l h now input := by
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
@@ -185,7 +187,7 @@ theorem public_handoff_of_selected_decoded
         (endsToPair accepted.ends).localSocket.address (rx.input more)) := by
     rw [receiverPair, donorPair]
     exact below
-  exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run
+  exact public_handoff_of_accepted (noKey := noKey) before publicRun clockRead decode segment keep findDonor tick run
     rx more prefixTime belowRead readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
     prefixAt prefixOnTime onTime (fun initialRecords => recordsAfter (prefixRecords initialRecords))
 
@@ -258,7 +260,7 @@ theorem public_time_wait_handoff_or_donor
     keep, find, startSlot, _⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
   have observedHost : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl⟩
   obtain ⟨startState, startTiming, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.witness_of_rowsEquiv observedHost rows timing due
   have startActive : ActiveRowInc mem laws start cs l i row inc :=
@@ -365,7 +367,7 @@ theorem public_time_wait_handoff_or_donor
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
-    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRun clockRead
+    exact public_handoff_of_selected_decoded (noKey := by cookie_none) atTick readTick rowsTick nbTick dueTick publicRun clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)

@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,7 +89,8 @@ theorem take_general_syn_sent_unsent_ack_full
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
-    (full : stepped.owed_len = Slice.len ring) :
+    (full : stepped.owed_len = Slice.len ring)
+    (noKey : tcp.cookies = none := by cookie_none) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
   obtain ⟨ack, _, reset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
     mem stepped slot row sg selected state unaBound
@@ -279,6 +281,7 @@ theorem listenCarried_proj_eq {Message : Type} {a : Agreed} {l : List (Ev Messag
   have hgo : ∀ xs : List (Ev Message),
       proj (entries (xs.filter fun
         | .entry (.user _ c) => isListenerSetting c
+        | .rebuilt (.user _ c) => isListenerSetting c
         | _ => false)) = [] := by
     intro xs
     induction xs with
@@ -290,9 +293,27 @@ theorem listenCarried_proj_eq {Message : Type} {a : Agreed} {l : List (Ev Messag
         | user t c =>
           by_cases hc : isListenerSetting c = true
           · have hcons : proj (entries (Ev.entry (Entry.user t c) ::
-                rest.filter fun | .entry (.user _ c) => isListenerSetting c | _ => false)) =
-                proj (entries (rest.filter fun
-                  | .entry (.user _ c) => isListenerSetting c | _ => false)) := by
+                rest.filter fun | .entry (.user _ c) => isListenerSetting c
+                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) =
+                proj (entries (rest.filter fun | .entry (.user _ c) => isListenerSetting c
+                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) := by
+              cases c <;> simp only [isListenerSetting] at hc <;> first | exact Bool.noConfusion hc | rfl
+            simp only [List.filter_cons, hc, ↓reduceIte, hcons]
+            exact ih
+          · simp only [List.filter_cons, hc, Bool.false_eq_true, ↓reduceIte]
+            exact ih
+        | _ =>
+          simp only [List.filter_cons]
+          exact ih
+      | rebuilt e =>
+        cases e with
+        | user t c =>
+          by_cases hc : isListenerSetting c = true
+          · have hcons : proj (entries (Ev.rebuilt (Entry.user t c) ::
+                rest.filter fun | .entry (.user _ c) => isListenerSetting c
+                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) =
+                proj (entries (rest.filter fun | .entry (.user _ c) => isListenerSetting c
+                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) := by
               cases c <;> simp only [isListenerSetting] at hc <;> first | exact Bool.noConfusion hc | rfl
             simp only [List.filter_cons, hc, ↓reduceIte, hcons]
             exact ih

@@ -353,7 +353,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   let clocked : Tcp M Bf Rn Rw Ow := { start with rows := first (some stepped) }
   obtain ⟨postCount, postRows⟩ := laws.rows.2.1 start.rows slot row first writeFirst stepped
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_, rfl⟩
     · intro j different
       exact (postRows j).trans (ite_eq_right different)
     · exact (postRows slot).trans (ite_eq_left rfl)
@@ -415,8 +415,6 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     (by change row.state ≠ .TimeWait; rw [state]; exact conn.State.noConfusion) endsRead
     (fun full => (notFull full).elim) (fun full => (notFull full).elim)
 
-/-- A rejected SYN can replace the listener's native row while the
-application record, listening address, and settings stay the same. -/
 /-- The listener restored after a zero-MSS accept keeps the LISTEN row's listener port:
 `accept_syn` and `listen_again` keep the row's binding. -/
 theorem listener_keeps_port {B E : Type}
@@ -441,6 +439,8 @@ theorem listener_keeps_port {B E : Type}
   rw [shape]
   exact again.2
 
+/-- A rejected SYN can replace the listener's native row while the
+application record, listening address, and settings stay the same. -/
 theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

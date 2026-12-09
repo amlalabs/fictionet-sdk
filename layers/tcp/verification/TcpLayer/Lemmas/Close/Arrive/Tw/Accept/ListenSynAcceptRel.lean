@@ -99,7 +99,8 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ es, TcpTopRel mem laws config key s2 (l ++ es) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key) l es

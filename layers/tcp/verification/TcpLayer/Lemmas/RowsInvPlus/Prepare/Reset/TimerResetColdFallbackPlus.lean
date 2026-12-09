@@ -71,8 +71,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (hp : s.prepared = Prepared.Reset)
     (hpos : 0 < s.owed_len.val)
     (hrq : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt)
-      (if (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt).ts_present
-       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok rq)
+      (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt)) = ok rq)
     (hout : out.length =
       if (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt).ts_present
       then 32 else 20) :
@@ -111,6 +110,8 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   obtain ⟨⟨s_wr, out_wr⟩, hwr, hwc⟩ := bind_ok_inv hwc
   have hs_wr_gen : s_wr.generation = s.generation :=
     (TcpLayerGeneration.write_reset_generation hwr).trans (TcpLayerStepClock.stepped_generation s now)
+  have hs_wr_ck : s_wr.cookies = s.cookies :=
+    (TcpLayerGeneration.write_reset_cookies hwr).trans (by unfold TcpLayerStepClock.stepped; split <;> rfl)
   simp only [uncurry_apply_pair] at hwc
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hwc)
   have hstart1 : s1.owed_start.val < ((owedLaw laws).view s1.owed).length := by
@@ -153,12 +154,15 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   obtain rfl := Option.some.inj hitem0
   rw [hrep_eq] at hent0
   obtain rfl := Option.some.inj hent0
-  have hlen_u_le : (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val ≤ 4294967295 := by
-    cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+  have hmss_o : o.syn_mss = 0#u16 := hq.head_syn_mss hpos hci.owed_start_lt
+  have hlen_u_le : (TcpEffect.wireLen o).val ≤ 4294967295 := by
+    unfold TcpEffect.wireLen; split
+    · simp
+    · split <;> simp
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields o _ hlen_u_le rq hrq
   have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    rw [hrq_pay]; unfold TcpEffect.wireLen; rw [hmss_o]; cases o.ts_present <;> simp
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with
@@ -363,20 +367,20 @@ theorem prepare_selected_reset_plus
       ((owedLaw laws).view after.owed).val[after.owed_start.val]'afterPlus.clock_inv.owed_start_lt =
         head :=
     indexed.symm.trans (ok_inj actualRead).symm
+  have hmss_h : head.syn_mss = 0#u16 := by
+    rw [← headEq]; exact afterPlus.host_queue.head_syn_mss positive afterPlus.clock_inv.owed_start_lt
   have hlim : len.val ≤ TcpProtoSpec.maxIpPayload := by
-    rw [lenEq]; unfold TcpEffect.wireLen
-    cases head.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.maxIpPayload]
+    rw [lenEq]; unfold TcpEffect.wireLen; rw [hmss_h]
+    cases head.ts_present <;> simp [TcpProtoSpec.maxIpPayload]
   have hlen_val : len.val = (if head.ts_present then 32 else 20) := by
-    rw [lenEq]; unfold TcpEffect.wireLen
-    cases head.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    rw [lenEq]; unfold TcpEffect.wireLen; rw [hmss_h]
+    cases head.ts_present <;> simp
   have send_matched :
       send_of_owed
         (((owedLaw laws).view after.owed).val[after.owed_start.val]'afterPlus.clock_inv.owed_start_lt)
-        (if (((owedLaw laws).view after.owed).val[after.owed_start.val]'afterPlus.clock_inv.owed_start_lt).ts_present
-         then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok request := by
+        (TcpEffect.wireLen (((owedLaw laws).view after.owed).val[after.owed_start.val]'afterPlus.clock_inv.owed_start_lt)) = ok request := by
     rw [headEq]
-    have hlen_u : len = (if head.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) := by
-      rw [lenEq]; rfl
+    have hlen_u : len = TcpEffect.wireLen head := lenEq
     rwa [← hlen_u]
   refine ⟨{ len := len, requested := request, least := 0#usize }, run, hlim, ?_, ?_, ?_⟩
   · intro out hout
@@ -443,12 +447,14 @@ theorem prepare_owed_reset_step_plus
     obtain ⟨hRows2', hnb2', hdue2'⟩ := tcpWitness_congr (a := s2) (b := s') rfl rfl rfl hRows2 hnb2 hdue2
     exact ⟨hs2_plus.kept, { hs2_plus.clock_inv with }, { hs2_plus.host_queue with },
       ⟨cs2, hR2, hRows2', hnb2', hdue2'⟩, hs2_plus.no_wire_close, hs2_plus.no_rtt_cleared, hs2_plus.open_first⟩
-  let len : Usize := if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
+  have hmss_o : o.syn_mss = 0#u16 := by
+    rw [ho_eq]; exact H.host_queue.head_syn_mss hpos H.clock_inv.owed_start_lt
+  let len : Usize := TcpEffect.wireLen o
   let hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) :=
     { len := len, requested := req, least := 0#usize }
   have hlim : hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
-    dsimp only [hd, len]
-    cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.maxIpPayload]
+    dsimp only [hd, len]; unfold TcpEffect.wireLen; rw [hmss_o]
+    cases o.ts_present <;> simp [TcpProtoSpec.maxIpPayload]
   have hs'_pos : 0 < s'.owed_len.val := by
     change 0 < s2.owed_len.val; rw [hs2_ol]; exact hpos
   have heff_s' : effNow s' now = effNow s now := by
@@ -470,14 +476,13 @@ theorem prepare_owed_reset_step_plus
     exact Option.some.inj hget
   have hsend_s' : send_of_owed
       (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt)
-      (if (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt).ts_present
-       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok req := by
+      (TcpEffect.wireLen (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt)) = ok req := by
     rw [ho_s']; exact hsend
   have hlen_val : hd.len.val =
       (if (((owedLaw laws).view s'.owed).val[s'.owed_start.val]'hs'_plus.clock_inv.owed_start_lt).ts_present
        then 32 else 20) := by
-    rw [ho_s']; dsimp only [hd, len]
-    cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    rw [ho_s']; dsimp only [hd, len]; unfold TcpEffect.wireLen; rw [hmss_o]
+    cases o.ts_present <;> simp
   refine ⟨some hd, s', es, hprep, rfl, hs'_plus, hAt, ?_, fun hnone => nomatch hnone⟩
   intro hd0 hhd0
   obtain rfl := Option.some.inj hhd0
