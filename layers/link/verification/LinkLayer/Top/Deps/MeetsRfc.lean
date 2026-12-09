@@ -226,7 +226,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     exact absurd hpull (pull_ne_taken s now s')
   · -- Clause 2: `pull = .Nothing` never increases `rank`
     intro s l h now s' hrel hpull
-    obtain ⟨q, -, -, inv, hsol, -, -⟩ := hrel
+    obtain ⟨q, -, -, inv, hsol, -, -, -⟩ := hrel
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at hpull
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
     by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due)
@@ -242,7 +242,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
       exact hrank rfl
   · -- Clause 3: `prepare = none` never increases `rank`
     intro s l h now s' hrel hprep
-    obtain ⟨q, -, -, inv, -, -, -⟩ := hrel
+    obtain ⟨q, -, -, inv, -, -, -, -⟩ := hrel
     let now1 : U64 := if callNow now > s.now then callNow now else s.now
     let s1 : ArrayLink := { s with now := now1 }
     have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -304,12 +304,12 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
         (Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)))
   · -- Clause 4: polling at finite wake `w` makes progress
     intro s l h now s' s'' w hrel hprep hpull hwake hw_ne hhalf
-    obtain ⟨q, hrun, -, inv, hsol, -, -⟩ := hrel
+    obtain ⟨q, hrun, -, inv, hsol, -, -, -⟩ := hrel
     rw [clock_eq_max hrun inv now] at hhalf ⊢
     exact deps.wake_step_progress now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf
   · -- Clause 5: `emit` strictly decreases `linkBurst`, so the burst
     intro s l h now hd s' out s'' out' hrel hprep hout hemit
-    obtain ⟨q, -, -, inv, hsol, -, -⟩ := hrel
+    obtain ⟨q, -, -, inv, hsol, -, -, -⟩ := hrel
     have hlt := (prepare_some_burst_lt deps now hd inv hsol hprep).1 out s'' out' hout hemit
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
@@ -317,7 +317,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     omega
   · -- Clause 6: `unsent` decreases `linkBurst`, or keeps it and lowers `dadRetryRank`
     intro s l h now hd s' f s'' hrel hprep huns
-    obtain ⟨q, -, -, inv, hsol, -, -⟩ := hrel
+    obtain ⟨q, -, -, inv, hsol, -, -, -⟩ := hrel
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only
@@ -421,7 +421,8 @@ theorem link_meets_rfc_of_deps
       rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
       exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val),
         ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
-          new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
+          ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
+          quiet_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
         link_meets_rfc_inner _ (hdeps _)⟩
     · rw [linkTakes_macro_eq, linkApi_macro_eq]
       exact ⟨LinkLayerDisabledV6Eth.DisabledV6EthRel _,

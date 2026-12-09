@@ -201,7 +201,7 @@ theorem link_wake_spec {c : _root_.Link.Calls.Config}
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  obtain ⟨q, hrun, -, inv, -, -, -⟩ := hrel
+  obtain ⟨q, hrun, -, inv, -, -, -, -⟩ := hrel
   exact LinkLayerProgress.wake_spec inv hrun
 
 /-- Shared burst-decrease proof for `emit` and `unsent` after `prepare = ok (some hd, s')`. -/

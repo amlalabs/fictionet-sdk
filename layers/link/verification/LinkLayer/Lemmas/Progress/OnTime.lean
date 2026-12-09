@@ -1,4 +1,5 @@
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Quiet
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
@@ -440,7 +441,7 @@ theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (inv : StateInv c s q) (inv' : StateInv c s' q')
+    (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
     (hpres :
       q.nd.missedDeadline = false →
@@ -458,7 +459,8 @@ theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     cases hm : q.nd.missedDeadline
     · rfl
     · exact absurd hrec (missedDeadline_not_recoverable hrun hm t')
-  have hnod : ¬ q.nd.Overdue c t' := fun hod => overdue_not_recoverable hrun hod sorry hrec
+  have hnod : ¬ q.nd.Overdue c t' := fun hod =>
+    overdue_not_recoverable hrun hod (no_deferral_of_quiet inv quiet hnm hclk_pre hod) hrec
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
   have hdrop_nil : dropped = [] := by
     cases hd : dropped with

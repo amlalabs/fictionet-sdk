@@ -18,11 +18,6 @@ theorem TopRel.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {l h} (hrel :
     TopRel c { s with deferred := d } l h := by
   obtain ⟨q, body⟩ := hrel
   refine ⟨q, ?_⟩
-  exact
-    { runs := body.runs
-      kept := body.kept
-      inv := LinkLayerState.StateInv.mark body.inv d hd
-      solicit_at := body.solicit_at
-      cap_fresh := body.cap_fresh }
+  exact { body with inv := LinkLayerState.StateInv.mark body.inv d hd }
 
 end LinkLayerTop

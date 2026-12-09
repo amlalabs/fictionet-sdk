@@ -17,6 +17,7 @@ import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Step.Arp.Free
 import LinkLayer.Step.Nd.Wire
 import LinkLayer.Top.Deps.Macros
+import LinkLayer.Top.Deps.Quiet
 import LinkLayer.Top.Deps.SilentAt
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
@@ -427,23 +428,29 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   inv : StateInv c s q'
   fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
   clean : (∀ t, q.arp.clock ≤ t → CleanAt c s q t → CleanAt c s q' t)
+  quiet : Quiet c s q'
 
 /-- `StateInv.flush_expired` preserves `CleanAt` and does not modify `s`. -/
 theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (quiet : Quiet c s q) :
     ∃ es q', FlushExpiredCleanPost c s q es q' := by
   obtain ⟨es, q', run, silent, clock, valid, fresh, sameNd⟩ := inv.flush_expired_with_nd
-  refine ⟨es, q', { runs := run,
-                    silent := silent,
-                    clock_eq := clock,
-                    inv := valid,
-                    fresh := fresh,
-                    clean := fun time bound clean => ?_ }⟩
-  have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
-    fun overdue => clean.2.1 (LinkLayerProgress.overdue_mono overdue bound sorry)
-  have nd := sameNd clean.1 notOverdue
-  have current : s.now.val ≤ time := by rwa [← inv.clock_eq]
-  exact cleanAt_of_not_overdue valid current (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)
+  have keep : ∀ time, q.arp.clock ≤ time → CleanAt c s q time → CleanAt c s q' time := by
+    intro time bound clean
+    have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
+      fun overdue => clean.2.1 (LinkLayerProgress.overdue_mono overdue bound
+        (no_deferral_of_quiet inv quiet clean.1 (le_of_eq inv.clock_eq.symm) overdue))
+    have nd := sameNd clean.1 notOverdue
+    have current : s.now.val ≤ time := by rwa [← inv.clock_eq]
+    exact cleanAt_of_not_overdue valid current (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)
+  exact ⟨es, q', { runs := run,
+                   silent := silent,
+                   clock_eq := clock,
+                   inv := valid,
+                   fresh := fresh,
+                   clean := keep,
+                   quiet := Quiet.of_clean run inv valid quiet (le_refl _) rfl rfl
+                     (keep s.now.val (le_of_eq inv.clock_eq)) }⟩
 
 /-- What `write_request_preserves_nd` gives about `s'`, `out'`, `es`, `q'`. -/
 structure WriteRequestPreservesNdPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (out : Slice U8) (s' : ArrayLink) (out' : Aeneas.Std.Slice Aeneas.Std.U8) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -887,9 +894,17 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (inv' : StateInv c s' q') (hsol' : SolicitAtInv s')
     (hcap' : ResolutionCapacity s')
     (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
-    (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1)))) :
+    (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
+    (quiet : Quiet c s q)
+    (hlast : s'.last_deferral = s.last_deferral := by first | rfl | assumption)
+    (hprior : s'.prior_deferral = s.prior_deferral := by first | rfl | assumption) :
     ∃ es_all q_fin, FinishTopRelPost c s s' l q now h xs es_all q_fin := by
-  obtain ⟨esf, qf, flush_expired_clean_post⟩ := flush_expired_clean inv'
+  have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
+    rw [← inv'.clock_eq, hclk_eq]
+  have quiet' : Quiet c s' q' :=
+    Quiet.of_clean hrun_es inv inv' quiet (by rw [hN]; exact le_max_left _ _) hlast hprior
+      (by rw [hN]; exact hclean)
+  obtain ⟨esf, qf, flush_expired_clean_post⟩ := flush_expired_clean inv' quiet'
   have hrunf := flush_expired_clean_post.runs
   have hsilf := flush_expired_clean_post.silent
   have hclkf := flush_expired_clean_post.clock_eq
@@ -919,10 +934,11 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
   have hon_all : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (es ++ esf)
       ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
     rw [hclk]
-    exact onTime_of_cleanAt hrun hrun_all inv invf (le_max_left _ _)
+    exact onTime_of_cleanAt hrun hrun_all inv invf quiet (le_max_left _ _)
       (by rw [hclkf, hclk_eq]) hclean_all
   exact ⟨es ++ esf, qf, { runs := hrun_all,
-                          rel := ⟨qf, runs_append hrun hrun_all, hkept_all, invf, hsol', hcap', hfreshf⟩,
+                          rel := ⟨qf, runs_append hrun hrun_all, hkept_all, invf, hsol', ⟨hcap', hfreshf⟩,
+                            flush_expired_clean_post.quiet⟩,
                           at_time := hat_all,
                           on_time := hon_all,
                           inv := invf,

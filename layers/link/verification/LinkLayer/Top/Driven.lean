@@ -122,8 +122,8 @@ theorem link_driven_meets_rfc
       refine ⟨fun bc => TopRel (withBroadcasts (linkCfg address individual s₀.nd.reachable_ms.val
           s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) bc),
         ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
-          new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start,
-          hfresh₀⟩,
+          ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start,
+          hfresh₀⟩, quiet_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
         fun bc => link_meets_rfc_inner _ (LinkLayerNdBridge.topDeps _),
         fun bc _ _ _ now rel => advance_keeps_top now rel,
         fun bc _ _ _ _ bs rel calls unused run =>

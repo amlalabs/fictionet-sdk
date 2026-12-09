@@ -236,7 +236,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           ∀ w : U64, linkLayer.wake s' = ok w → w.val = U64.max →
             (_root_.Link.Calls.rfc c).Recoverable (l ++ es) ((_root_.Link.Calls.rfc c).latest (l ++ es)) →
             (_root_.Link.Calls.rfc c).Finished (l ++ es))) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := hrel
   have hclk := clock_eq_max hrun inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -448,7 +448,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     obtain ⟨below, above, up, down, times⟩ := appendArp quiet
     have hrun_p := runs_append hrun13 arpRun
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_p (xs := [])
+      finish_topRel (quiet := hquiet) hrun hkept inv hrun_p (xs := [])
         (by simpa [Machines.Calls.tookBelow] using below)
         (by simpa [Machines.Calls.tookAbove] using above)
         (by simp [Machines.Calls.ups, up])
@@ -465,7 +465,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     refine ⟨none, s', es_all, hprep_eq, by simpa using hrel', hat, (fun _ hc => by cases hc),
       fun _ => ⟨?_, fun _ => ⟨fun _ _ _ hd => hd, ?_⟩⟩⟩
     · rw [hclk]
-      apply onTime_of_cleanAt hrun hrun_all inv invf (le_max_left _ _)
+      apply onTime_of_cleanAt hrun hrun_all inv invf hquiet (le_max_left _ _)
         (by rw [invf.clock_eq, hs'_now, hnow1_val]; omega)
       intro hcl
       have hcl_now := hclean_all hcl
@@ -553,7 +553,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         let hd_nd : fictionet_core.layer.Header fictionet_interface_frames.Device :=
           { len, requested := (), least := 0#usize }
         obtain ⟨es_all, qf, finish_topRel_post⟩ :=
-          finish_topRel hrun hkept inv hrun13 (xs := [])
+          finish_topRel (quiet := hquiet) hrun hkept inv hrun13 (xs := [])
             (by simpa [Machines.Calls.tookBelow] using hb13)
             (by simpa [Machines.Calls.tookAbove] using ha13)
             (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, hu13])
@@ -668,7 +668,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             have repeated := (request_header_some_post inv3d hreq).1
             obtain ⟨below, above, up, down, times⟩ := appendArp quiet
             obtain ⟨es_all, _, finish_topRel_post⟩ :=
-              finish_topRel hrun hkept inv (runs_append hrun13 arpRun) (xs := [])
+              finish_topRel (quiet := hquiet) hrun hkept inv (runs_append hrun13 arpRun) (xs := [])
                 (by simpa [Machines.Calls.tookBelow] using below)
                 (by simpa [Machines.Calls.tookAbove] using above)
                 (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, up])
@@ -734,7 +734,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have repeated := (request_header_some_post inv3 hreq).1
           obtain ⟨below, above, up, down, times⟩ := appendArp quiet
           obtain ⟨es_all, _, finish_topRel_post⟩ :=
-            finish_topRel hrun hkept inv (runs_append hrun13 arpRun) (xs := [])
+            finish_topRel (quiet := hquiet) hrun hkept inv (runs_append hrun13 arpRun) (xs := [])
               (by simpa [Machines.Calls.tookBelow] using below)
               (by simpa [Machines.Calls.tookAbove] using above)
               (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, up])
@@ -796,7 +796,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         LinkStationSend.getD_eq _ _ _ (by rw [s3.owed.property]; exact hidx_lt)]
       simpa [Array.val_to_slice] using hitem_v.symm
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun13 (now := now) (xs := [])
+      finish_topRel (quiet := hquiet) hrun hkept inv hrun13 (now := now) (xs := [])
         (by simpa [Machines.Calls.tookBelow] using hb13)
         (by simpa [Machines.Calls.tookAbove] using ha13)
         (by simp [Machines.Calls.ups, List.filterMap, hu13])

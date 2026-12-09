@@ -1,5 +1,6 @@
 import LinkLayer.Effect.New
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Quiet
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -600,6 +601,9 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _r
   inv : StateInv c s q
   solicit_at : SolicitAtInv s
   cap_fresh : ResolutionCapacity s ∧ ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
+  /-- With a "later" at the link's time and no deadline missed, nothing is
+  overdue then (`Quiet`). -/
+  quiet : Quiet c s q
 
 /-- The concrete `Rel` predicate used to prove `MeetsRfc` for `ArrayLink`.
 Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`
@@ -629,11 +633,11 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (inv : StateInv c s q) (inv' : StateInv c s' q')
+    (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
     (hclean : CleanAt c s q t' → CleanAt c s' q' t) :
     Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es t t' :=
-  LinkLayerProgress.onTime_of_stateInv hrun hrun_es inv inv' hclk_pre hclk_post
+  LinkLayerProgress.onTime_of_stateInv hrun hrun_es inv inv' quiet hclk_pre hclk_post
     (fun hnm hnod live hperm hlive => hclean ⟨hnm, hnod, live, hperm, hlive⟩)
 
 /-- Any `StateInv` state at `s'.now ≤ t` with `missedDeadline = false` and `¬ Overdue c t`

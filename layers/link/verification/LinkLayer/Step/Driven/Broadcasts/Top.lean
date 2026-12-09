@@ -39,7 +39,7 @@ theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     (unused : s.neighbours_used = 0#usize)
     (run : Link.set_ipv4_broadcasts Mem s bs = ok s') :
     TopRel (withBroadcasts c ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)) s' l h := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := rel
+  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh, hquiet⟩ := rel
   rw [linkReading_eq_core] at hkept
   have quiet := quiet_of_callsOnly hkept calls
   have agree := LinkLayerReceive.set_ipv4_broadcasts_agrees s s' c.station bs run
@@ -54,7 +54,7 @@ theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLin
   have kept' := kept_withBroadcasts ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4)
     quiet hkept
   rw [← linkReading_eq_core] at kept'
-  refine ⟨q, runs_withBroadcasts _ quiet hrun, kept', ?_, hsol, hcap, hfresh⟩
+  refine ⟨q, runs_withBroadcasts _ quiet hrun, kept', ?_, hsol, ⟨hcap, hfresh⟩, hquiet⟩
   exact { inv with
     station_broadcasts := agree
     arp_due_bound := fun _ n hn unresolved => by
