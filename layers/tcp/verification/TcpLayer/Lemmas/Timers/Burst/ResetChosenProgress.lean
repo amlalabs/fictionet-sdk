@@ -49,7 +49,7 @@ theorem write_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   simp only [hp'] at h
   obtain ⟨⟨s2, out1⟩, hwr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   rcases Prod.mk.inj (ok_inj h) with ⟨hs'', _⟩; subst hs''
-  obtain ⟨owed, s3, htake, written⟩ := TcpEffect.write_reset_frame mem hwr
+  obtain ⟨owed, s3, htake, written⟩ := TcpEffect.write_reset_frame hwr
   have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
   rcases written with rfl | rfl
   · exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
