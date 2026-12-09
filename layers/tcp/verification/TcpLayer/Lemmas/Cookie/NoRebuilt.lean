@@ -62,4 +62,34 @@ theorem not_rebuilt_of_reads {Secret : Type} {cfgOf : Secret → LocalConfig} {s
   obtain ⟨i, at_i⟩ := List.mem_iff_getElem?.mp (conn_mem_of_mem_subLog member)
   exact (cookieOpensOk_none_iff log cs).mp reads.2.cookieOpensOk i nm x en at_i
 
+/-- Without a tag, `CookieOpensOk` reads no connection log: it holds for any. -/
+theorem cookieOpensOk_none_congr {log : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    (h : CookieOpensOk none log cs) : CookieOpensOk none log cs' :=
+  (cookieOpensOk_none_iff log cs').mpr ((cookieOpensOk_none_iff log cs).mp h)
+
+/-- Without a tag, `CookieOpensOk` holds of a log extended by events none of
+which is rebuilt. -/
+theorem cookieOpensOk_none_append {log suf : List (HostEv Message)}
+    {cs cs' : Nat → List (Inc Message)} (h : CookieOpensOk none log cs)
+    (fresh : ∀ e ∈ suf, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :
+    CookieOpensOk none (log ++ suf) cs' := by
+  have old := (cookieOpensOk_none_iff log cs).mp h
+  refine (cookieOpensOk_none_iff (log ++ suf) cs').mpr fun i nm x en at_i => ?_
+  by_cases before : i < log.length
+  · rw [List.getElem?_append_left before] at at_i
+    exact old i nm x en at_i
+  · rw [List.getElem?_append_right (by omega)] at at_i
+    exact fresh _ (List.mem_of_getElem? at_i) nm x en rfl
+
+/-- Without a tag, `CookieOpensOk` holds of a log with one more event that is
+not rebuilt. -/
+theorem cookieOpensOk_none_snoc {log : List (HostEv Message)} {e : HostEv Message}
+    {cs cs' : Nat → List (Inc Message)} (h : CookieOpensOk none log cs)
+    (fresh : ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :
+    CookieOpensOk none (log ++ [e]) cs' :=
+  cookieOpensOk_none_append h fun e' member => by
+    rw [List.mem_singleton] at member
+    subst member
+    exact fresh
+
 end TcpLayerCookie

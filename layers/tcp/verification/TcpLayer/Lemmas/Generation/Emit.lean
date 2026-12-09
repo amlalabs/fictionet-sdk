@@ -44,8 +44,8 @@ theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   iterate 16 (all_goals (try (first
     | (split at h)
     | (simp only [bind_ok] at h)
-    | (obtain ⟨_, -, h⟩ := bind_ok_inv h)
-    | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at h))))
+    | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at h)
+    | (rw [bind_eq_ok] at h; obtain ⟨_, -, h⟩ := h))))
   all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); rfl)
 
 theorem write_chosen_generation {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}

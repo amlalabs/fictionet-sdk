@@ -307,7 +307,7 @@ theorem recReads_snoc_last_cwndReduced {Secret : Type}
         · exact hok ev hev
         · trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-        exact hlast_ok net hnet
+        exact (hlast_ok net hnet).withCookie _
 
 #print axioms recReads_snoc_last_cwndReduced
 end TcpLayerTopDataRfcLossHost

@@ -15,6 +15,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopHandshakeHostLog
@@ -49,7 +50,7 @@ theorem hostReads_clean {Secret M : Type}
     ite_eq_left named
   have handoffs : HandOffsOk log cs' := by
     intro i nm x t atClose closes
-    obtain ⟨c, evs, currentRead, waiting, successor⟩ := hpw.2 i nm x t atClose closes
+    obtain ⟨c, evs, currentRead, waiting, successor⟩ := hpw.2.1 i nm x t atClose closes
     refine ⟨c, evs, ?_, ?_, ?_⟩
     · rwa [keptName nm (mem_names_of_getElem?_conn atClose)]
     · rwa [hheld]
@@ -58,7 +59,7 @@ theorem hostReads_clean {Secret M : Type}
       refine ⟨next, tag, r, m, different, atReceive, receives, pair, time, fresh, ?_⟩
       rw [keptName next (mem_names_of_getElem?_conn atReceive)]
       exact floor
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hpw.1, handoffs⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hpw.1, handoffs, TcpLayerCookie.cookieOpensOk_none_congr hpw.2.2⟩
   · intro nm hnm
     have unchanged := keptName nm hnm
     have stale := recReads_congr_staleOffer (s₂ := hostStaleOffer log cs' nm) (fun _ _ _ _ _ _ _ =>
@@ -116,6 +117,7 @@ theorem hostReads_clean {Secret M : Type}
         cases xp with
         | none => exact hev0
         | some p => unfold Holds at hev0 ⊢; rwa [hrec_mem i nm hmem]
+      | rebuilt _ => exact hev0
     | closed t a r => unfold EvOk at hev0 ⊢; rwa [hheld]
     | listen t nm a r =>
       unfold EvOk at hev0 ⊢
@@ -144,6 +146,8 @@ theorem hostReads_clean {Secret M : Type}
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
     | refused _ _ _ _ => exact hev0
+    | cookie t a r => exact (evOk_cookie_none _ _ t a r _ hev0).elim
+    | cookieHeld t a => exact (evOk_cookieHeld_none _ _ t a _ hev0).elim
   · refine ⟨hopen_ok.1, fun i t0 l la hi => ?_⟩
     obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hopen_ok.2 i t0 l la hi
     have hmem : nm ∈ names log := mem_names_take hnm
