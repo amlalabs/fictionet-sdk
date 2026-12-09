@@ -82,7 +82,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ hat]
       simp [LinkEffect.whenAt]
     obtain ⟨qo, qc, qr⟩ := hs3_quiet
-    refine not_overdue_next_of_held inv' late hdef' ?_ ?_ ?_
+    refine not_overdue_next_of_held inv' late hdef' ⟨?_, ?_, ?_⟩
     · intro i hi o ho hst
       rw [hnd'] at hi ho ⊢; rw [hnow']
       exact qo i hi o ho hst
@@ -273,6 +273,7 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
       LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep late hclean.1 hclean.2.1,
       hclean.2.2⟩
   prepare_ns_ready := fun inv cap settle => LinkLayerWakeProgress.prepare_ns_ready inv cap settle
+  prepare_settled := fun inv cap settle => LinkLayerWakeProgress.prepare_settled inv cap settle
   wake_step_progress := fun now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf =>
     LinkLayerWakeProgress.wake_step_progress now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf
   request_spec := fun inv rq => request_top_spec inv rq

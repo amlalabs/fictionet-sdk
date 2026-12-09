@@ -608,6 +608,9 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _r
   /-- With a "later" recorded at the link's time while no address was
   assigned, no owed solicitation was due before then (`NsLate`). -/
   ns_late : NsLate s q
+  /-- With a "later" recorded at the link's time, nothing is overdue the time
+  after (`QuietNext`). -/
+  quiet_next : QuietNext c s q
 
 /-- The concrete `Rel` predicate used to prove `MeetsRfc` for `ArrayLink`.
 Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`

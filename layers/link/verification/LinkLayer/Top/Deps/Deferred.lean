@@ -1,6 +1,7 @@
 import LinkLayer.Inv.State.MarkDeferred
 import LinkLayer.Top.Deps.Quiet
 import LinkLayer.Top.Deps.NsLateNative
+import LinkLayer.Lemmas.WakeProgress.HeldQuiet
 
 /-! # The `deferred` call at the top (`DeferredThen`, second branch)
 
@@ -55,7 +56,8 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
         s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
     (hns : ∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
       (∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
-      s'.now.val < whenReady n.ns_spaced_from s'.nd.retrans_ms.val) :
+      s'.now.val < whenReady n.ns_spaced_from s'.nd.retrans_ms.val)
+    (hsq : LinkLayerWakeProgress.SettledQuiet s') :
     ∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
       Machines.Calls.DeferredThen (_root_.Link.Calls.rfc c) linkReading (TopRel c) s'' l es' h rq now ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es' ∧
@@ -99,10 +101,12 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     have hnoa : ¬ ∃ a, q.nd.assigned a = true := by
       intro h; simp [src, h] at hd
     exact nsDue_of_native inv hnoa hns p hp
+  have qnext'' : QuietNext c (LinkEffect.markDeferred s') q'' := fun hsome =>
+    LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome hsq
   have hrel'' : TopRel c (LinkEffect.markDeferred s') (l ++ [.deferred N])
       (h ++ [.deferred (Machines.callTime now)]) :=
     ⟨q'', runs_append hrun (runs_single hstep), hkept'', inv'', hsol,
-      ⟨hcap.frame rfl rfl (le_refl _), htab⟩, quiet'', late''⟩
+      ⟨hcap.frame rfl rfl (le_refl _), htab⟩, quiet'', late'', qnext''⟩
   refine ⟨LinkEffect.markDeferred s', [.deferred N], ?_, ⟨hrel'', Or.inr ⟨.deferred N, rfl, ⟨N, rfl⟩,
     by rw [hclk]; rfl, ?_⟩⟩,
     at_of_time_eq (fun e he => by

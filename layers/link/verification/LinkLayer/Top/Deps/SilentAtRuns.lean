@@ -18,6 +18,7 @@ import LinkLayer.Step.Arp.Free
 import LinkLayer.Step.Nd.Wire
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.Quiet
+import LinkLayer.Inv.State.QuietNext
 import LinkLayer.Top.Deps.SilentAt
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
@@ -900,7 +901,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (hcap' : ResolutionCapacity s')
     (hclk_eq : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)))
     (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
-    (quiet : Quiet c s q) (late : NsLate s q)
+    (quiet : Quiet c s q) (late : NsLate s q) (qnext : QuietNext c s q)
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
       intro t hmem
       simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem) :
@@ -942,17 +943,19 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     rw [hclk]
     exact onTime_of_cleanAt hrun hrun_all inv invf quiet (le_max_left _ _)
       (by rw [hclkf, hclk_eq]) hclean_all
+  have hnodef_all : ∀ e ∈ es ++ esf, ∀ t, e ≠ .deferred t := fun e he => by
+    rcases List.mem_append.mp he with h1 | h1
+    · exact no_deferred_of_below hb hxs e h1
+    · exact LinkLayerProgress.no_deferred_of_below_nil
+        (fun e he => (hsilf e he).below_nil) e h1
   have lateF : NsLate s' qf :=
-    NsLate.of_runs hrun_all inv late (by rw [hN]; exact le_max_left _ _)
-      (fun e he => by
-        rcases List.mem_append.mp he with h1 | h1
-        · exact no_deferred_of_below hb hxs e h1
-        · exact LinkLayerProgress.no_deferred_of_below_nil
-            (fun e he => (hsilf e he).below_nil) e h1)
+    NsLate.of_runs hrun_all inv late (by rw [hN]; exact le_max_left _ _) hnodef_all
+  have qnextF : QuietNext c s' qf :=
+    QuietNext.of_runs hrun_all inv invf qnext (by rw [hN]; exact le_max_left _ _) hnodef_all
   exact ⟨es ++ esf, qf, { runs := hrun_all,
                           rel := ⟨qf, runs_append hrun hrun_all, hkept_all, invf, hsol', ⟨hcap', hfreshf⟩,
                             flush_expired_clean_post.quiet,
-                            lateF⟩,
+                            lateF, qnextF⟩,
                           at_time := hat_all,
                           on_time := hon_all,
                           inv := invf,

@@ -100,4 +100,16 @@ theorem quiet_of_no_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [h] at hsome
   cases hsome
 
+/-- With a "later" recorded at the link's time, nothing is overdue the time
+after: every frame due by then is moved there, and every other timer was
+settled by the `prepare` that offered the deferred frame. -/
+def QuietNext (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
+  (q.nd.deferrals s.now.val).isSome → ¬ q.nd.Overdue c (s.now.val + 1)
+
+theorem quietNext_of_no_deferral {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (h : q.nd.deferrals s.now.val = none) : QuietNext c s q := by
+  intro hsome
+  rw [h] at hsome
+  cases hsome
+
 end LinkLayerState

@@ -478,7 +478,7 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
-      (_root_.Link.Calls.Step c) l q) :
+      (_root_.Link.Calls.Step c) l q) (qnext : QuietNext c s q) :
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
@@ -508,13 +508,14 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   -- The answers that are not the plain one: a record owed up (0), and a
   -- frame owed now while deferred (the next time).
   have hplain : w = LinkEffect.plainWake s ∨ w.val = 0 ∨
-      w.val = min (s.now.val + 1) (U64.max - 1) := by
+      (w.val = min (s.now.val + 1) (U64.max - 1) ∧
+        LinkEffect.deferredAt s.deferred s.now = true) := by
     cases wrun with
     | plain _ => exact Or.inl rfl
-    | held _ d =>
+    | held hh d =>
       cases d with
       | up _ => exact Or.inr (Or.inl rfl)
-      | next _ _ hv => exact Or.inr (Or.inr hv)
+      | next _ _ hv => exact Or.inr (Or.inr ⟨hv, hh⟩)
       | timer hup hnow =>
         left
         simp only [LinkEffect.owedNow, not_or] at hnow
@@ -525,10 +526,24 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · exact ⟨by omega, by omega⟩
   · by_cases hfar : s.now.val + 1 < t
     · exact ⟨by omega, by omega⟩
-    · -- Deferred at the link's time with a frame owed now, and the log not
-      -- finishable from the next time: the wake is that next time, not before
-      -- it. False as typed under this form (a deadline at the deferral's time).
-      sorry
+    · -- Deferred at the link's time with a frame owed now: nothing is
+      -- overdue the time after (`QuietNext`), so the log is finishable then.
+      exfalso
+      obtain ⟨-, hheld⟩ := hnext
+      have hat : s.deferred = .At s.now := by
+        cases hd : s.deferred with
+        | Never => rw [hd] at hheld; cases hheld
+        | At u =>
+          rw [hd] at hheld
+          simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hheld
+          rw [hheld]
+      have hdef : (q.nd.deferrals s.now.val).isSome := by
+        rw [inv.deferrals_rel s.now.val (by omega), inv.deferred_last _ hat]
+        simp [LinkEffect.whenAt]
+      have ht : t = s.now.val + 1 := by omega
+      subst ht
+      exact hnrec (not_overdue_recoverable hrun inv hnm (qnext hdef)
+        (by rw [inv.clock_eq]; omega) hperm hlive)
   have hnot_ok : ¬ (w.val = U64.max ∨ t ≤ w.val) := by
     intro h
     have hnod := wake_not_overdue inv hperm hlive hplain hnow_lt h

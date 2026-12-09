@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Builders
 import LinkLayer.Top.Deps.Macros
+import LinkLayer.Lemmas.WakeProgress.HeldQuiet
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
 import LinkLayer.Lemmas.WakeProgress.Timers
@@ -242,5 +243,18 @@ theorem prepare_ns_ready {c : _root_.Link.Calls.Config} {s : ArrayLink}
   subst e
   intro n hn hnz hwn
   exact (hquiet.2.1 n hn hnz (live_of_want inv3 hn hnz hwn)).2.2 hwn
+
+/-- After `prepare`'s settle, the timers with no frame are quiet. -/
+theorem prepare_settled {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (cap : ResolutionCapacity s)
+    {now : U64} {s1 s2 s3 : ArrayLink} (settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3) :
+    SettledQuiet s3 := by
+  obtain ⟨t2, -, ht2, -, -, -, -, -, -, t3, q3, ht3, -, -, hquiet, -⟩ := prepare_prefix_quiet inv cap now
+  have settle' : LinkEffect.PrepareSettle Mem s now _ t2 t3 :=
+    { advance := advance_spec s now, timers := ht2, prune := ht3 }
+  have e := prepareSettle_unique settle' settle
+  subst e
+  obtain ⟨qo, qc, qr⟩ := hquiet
+  exact ⟨qo, fun n hn hnz live => ⟨(qc n hn hnz live).1, (qc n hn hnz live).2.1⟩, qr⟩
 
 end LinkLayerWakeProgress

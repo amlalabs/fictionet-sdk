@@ -11,6 +11,7 @@ import LinkLayer.Lemmas.Nd.Core.PruneOwed
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Top.Deps.Macros
+import LinkLayer.Lemmas.WakeProgress.HeldQuiet
 import LinkLayer.Top.Deps.SilentAtRuns
 import LinkLayer.Top.Deps.SolicitAtInv
 import LinkLayer.Top.Deps.Takes
@@ -208,6 +209,11 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
     NsLate s' q' →
     CleanAt c s' q' s'.now.val →
     CleanAt c s' q' (s'.now.val + 1)
+  /-- After `prepare`'s settle, the timers with no frame are quiet. -/
+  prepare_settled : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}
+    {s1 s2 s3 : ArrayLink},
+    StateInv c s q → ResolutionCapacity s → LinkEffect.PrepareSettle Mem s now s1 s2 s3 →
+    LinkLayerWakeProgress.SettledQuiet s3
   /-- After `prepare`'s settle, a wanted solicitation has an address to go
   from or is not ready yet. -/
   prepare_ns_ready : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}

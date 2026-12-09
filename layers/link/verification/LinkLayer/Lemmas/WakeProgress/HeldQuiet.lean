@@ -19,18 +19,24 @@ set_option autoImplicit false
 
 namespace LinkLayerWakeProgress
 
+/-- The timers with no frame are quiet at the link's time: a test's end, the
+Neighbor Cache's delay and retransmit timers, the routers. -/
+def SettledQuiet (s : ArrayLink) : Prop :=
+  (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
+    o.dad.sent.val = 0 ∨ s.now.val < o.last.val + s.nd.retrans_ms.val) ∧
+  (∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
+    (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
+    ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
+      s.now.val < n.since.val + s.nd.retrans_ms.val)) ∧
+  (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
+
 theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (late : NsLate s q)
     (hdef : (q.nd.deferrals s.now.val).isSome)
-    (hown : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →
-      o.dad.sent.val = 0 ∨ s.now.val < o.last.val + s.nd.retrans_ms.val)
-    (hcache : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false →
-      (n.entry.reach = .Delay → s.now.val < n.since.val + 5000) ∧
-      ((n.entry.reach = .Incomplete ∨ n.entry.reach = .Probe) → n.want_ns = .Nothing →
-        s.now.val < n.since.val + s.nd.retrans_ms.val))
-    (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
+    (hq : SettledQuiet s) :
     ¬ q.nd.Overdue c (s.now.val + 1) := by
+  obtain ⟨hown, hcache, hrouters⟩ := hq
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
   have htr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
