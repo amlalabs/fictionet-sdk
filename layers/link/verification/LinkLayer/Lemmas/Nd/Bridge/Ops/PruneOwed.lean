@@ -110,20 +110,25 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
   obtain ⟨s3, q3, hs3_exec, hs3_now, inv3, hhat3⟩ := hphase2
   have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 :=
     { advance := hadv, timers := hs2_exec, prune := hs3_exec }
+  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+  · obtain ⟨-, rfl⟩ := run.held_of settle hheld
+    exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
+  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_eq : s3.owed_len = 0#usize
   · -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
     -- Helper: finishing from any `s4` with `StateInv c s4 q3` and `HasActiveOrTentative s4`
     have hfinish : ∀ (s4 : ArrayLink), StateInv c s4 q3 → HasActiveOrTentative s4 →
+        LinkEffect.deferredAt s4.deferred s4.now = false →
         LinkEffect.PrepareArp Mem s.now s4 none s'' →
         ∃ w : U64, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max := by
-      intro s4 inv4 hhat4 htail
+      intro s4 inv4 hhat4 hdef4 htail
       by_cases harp : s.now < s4.arp_due
       · obtain ⟨-, rfl⟩ := htail.quiet_of harp; exact wake_ne_max_of_hasActiveOrTentative inv4 hhat4
       · have htail := htail.request_of harp
         have hreq_none := request_header_none_exact inv4 htail
         have hs''_eq := hreq_none.fields
         have hquiet_s'' := hreq_none.quiet
-        have hw := wake_eval s''
+        have hw := wake_eval s'' (by rw [hs''_eq]; exact hdef4)
         have hs4_due_lt : s4.owed_up_len.val > 0 ∨ s4.due.val < U64.max := by
           rcases hhat4 with hup | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, htent⟩
           · exact Or.inl hup
@@ -176,15 +181,15 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
     · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s.now inv3.own_len_le
       have hlen := nd_ready_len_post.len_run
       by_cases hpos : len > 0#usize
-      · cases (run.nd_of settle hreq_eq hdue3 hlen hpos).1
+      · cases (run.nd_of settle hdef hreq_eq hdue3 hlen hpos).1
       · obtain ⟨d4, hd4, hd4_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
         let s4 : ArrayLink := { s3 with due := d4 }
         have inv4 : StateInv c s4 q3 :=
           inv3.with_due hd4_bound
-        exact hfinish s4 inv4 hhat3 (run.due_of settle hreq_eq hdue3 hlen hpos hd4)
-    · exact hfinish s3 inv3 hhat3 (run.idle_of settle hreq_eq hdue3)
+        exact hfinish s4 inv4 hhat3 hdef (run.due_of settle hdef hreq_eq hdue3 hlen hpos hd4)
+    · exact hfinish s3 inv3 hhat3 hdef (run.idle_of settle hdef hreq_eq hdue3)
   · -- The owed-frame branch answers a header, never `none`.
-    exact absurd (run.owed_len_of_none settle) hreq_eq
+    exact absurd (run.owed_len_of_none settle hdef) hreq_eq
 
 /-- Helper: `has_tentative` returns `ok true` iff some own address `< own_len` is `.Tentative`. -/
 theorem has_tentative_true_iff (n : ArrayNd) (hown : n.own_len.val ≤ 4) :

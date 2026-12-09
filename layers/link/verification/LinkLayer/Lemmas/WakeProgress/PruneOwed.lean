@@ -277,23 +277,27 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
     | request _ result => exact request_header_preserves_resolution_capacity valid result available
   have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := timerRun, prune := pruneRun }
+  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+  · rw [← (prep.held_of settle hheld).2]
+    exact capacity3
+  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases allWaiting : s3.owed_len = 0#usize
   · by_cases due : s3.due ≤ s1.now
     · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
         LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
       have lengthRead := nd_ready_len_post.len_run
       by_cases readyNd : len > 0#usize
-      · rw [← (prep.nd_of settle allWaiting due lengthRead readyNd).2]
+      · rw [← (prep.nd_of settle hdef allWaiting due lengthRead readyNd).2]
         exact capacity3
       · obtain ⟨deadline, next, bounded, _⟩ := next_due_spec s3 inv3.own_len_le
         exact finishHeader { s3 with due := deadline } (inv3.with_due bounded) rfl
-          (prep.due_of settle allWaiting due lengthRead readyNd next)
-    · exact finishHeader s3 inv3 rfl (prep.idle_of settle allWaiting due)
+          (prep.due_of settle hdef allWaiting due lengthRead readyNd next)
+    · exact finishHeader s3 inv3 rfl (prep.idle_of settle hdef allWaiting due)
   · obtain ⟨item, readItem, _⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
         (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
     obtain ⟨_, readLength, _⟩ := LinkLayerNdWire.owed_len_of_spec item
-    rw [← (prep.owed_of settle allWaiting (mem_owed_ref s3.owed) readItem readLength).2]
+    rw [← (prep.owed_of settle hdef allWaiting (mem_owed_ref s3.owed) readItem readLength).2]
     exact capacity3
 
 /-- Native Link commands preserve the resolution reservation carried by the driver. -/
