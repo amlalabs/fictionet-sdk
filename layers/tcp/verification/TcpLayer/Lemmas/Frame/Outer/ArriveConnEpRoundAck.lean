@@ -1,0 +1,30 @@
+import TcpLayer.Lemmas.Frame.Outer.Run
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnEpRoundCheck
+
+/-! # `arrive.Conn.ep_round_ack` keeps the row's bound address and listener port
+
+A successful run of `arrive.Conn.ep_round_ack` leaves the row's `bound` and `listener_port` as they
+were: only OPEN, the SYN-cookie seat and `reset_closed_in_place` write them. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpLayerOuter
+
+theorem arrive_Conn_ep_round_ack_out
+    {B : Type}
+    {E : Type}
+    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+    (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+    (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
+    (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
+    (self : conn.Conn B E)
+    (ack : Std.U64)
+    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
+    Out b l (arrive.Conn.ep_round_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack) id := by
+  unfold arrive.Conn.ep_round_ack
+  outer_run [arrive_Conn_ep_round_check_out]
+
+end TcpLayerOuter

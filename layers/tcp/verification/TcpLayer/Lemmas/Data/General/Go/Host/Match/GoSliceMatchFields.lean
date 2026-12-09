@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
@@ -283,10 +284,9 @@ theorem go_slice_match_fields
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes
   have finalInvalidAckAt := storageFrame.invalid_ack_at
-  -- TEMP (M2): the same-ACK run keeps the row's listener port and bound address; the frame
-  -- facts are threaded through the ACK, text and tail stages next.
-  have finalListenerPort : c'.listener_port = c.listener_port := sorry
-  have finalBound : c'.bound = c.bound := sorry
+  -- the run keeps the row's listener port and bound address (only OPEN, the SYN-cookie seat and
+  -- `reset_closed_in_place` write them)
+  obtain ⟨finalListenerPort, finalBound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
   obtain ⟨owner, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail hentries
