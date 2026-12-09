@@ -251,7 +251,9 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed _ log (by simp)
       (fun hs => by
         rw [hproto]
-        simpa [ourSyns, txs, List.filterMap_append, Event.tx?] using hs),
+        simpa [ourSyns, txs, List.filterMap_append, Event.tx?] using hs)
+      (.of_owed fun owed => by
+        rw [agreed, hproto, TcpProtoSpec.ResetProgress.owedReplies_append]; exact owed),
     (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [finNone] at hp; cases hp) rxt).append_nosent agreed _ log (by simp),
     h.lost_owed.of_same four una smax resend (by rw [congestion]),

@@ -645,6 +645,13 @@ theorem ack_goBackPending (segment : SegRel sg arv.segment)
   refine hrec.1.go_back_pending.of_step
     (fun _ _ => ⟨hst.four, nextGe, Nat.le_of_eq (by rw [smax]), iss, unaLe⟩) hagreed
     (.received x m :: es) hlog (fun e he z n => ?_) (fun hs => ?_)
+    (.of_received hagreed es hlog
+      (fun e he => by
+        rcases react e he with q | ⟨t, y, rfl⟩
+        · exact q.1
+        · exact .inl rfl)
+      (.inr (.inr (.inr (by rw [hx]; rfl))))
+      (fun _ => by simp [entersEstablished, henv.phase]))
   · rcases List.mem_cons.mp he with rfl | he
     · intro h; cases h
     · intro h

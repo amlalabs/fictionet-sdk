@@ -143,7 +143,7 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
           z = row'.send.iss.val ∧ (ourSyns inc'.proto).any (·.isSynAck) = false))
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.sent tx more])
-    (iss : row'.send.iss = row.send.iss) (retry : RetryOwedKept row' inc inc') :
+    (iss : row'.send.iss = row.send.iss) (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' := by
   intro hf z hz1 hzu hz2
   obtain ⟨hf0, hlo, hlu, hhi, hnot, hsyn⟩ := range hf z hz1 hzu hz2
@@ -177,7 +177,7 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       rw [log]; exact peerSyn_isSome_append hps⟩)
   · have hiss' : row'.send.iss.val = row.send.iss.val := by rw [iss]
     refine Or.inr (Or.inr ⟨by rw [iss]; exact hz, ?_,
-      retry hf (by omega) (by omega) (by omega) hsa howed⟩)
+      retry hf (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsa howed⟩)
     show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
     rw [log]; exact ourSyns_synAck_append hsa
 
@@ -189,7 +189,7 @@ theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
     (log : entries inc'.log = entries inc.log ++ es)
     (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
-    (syns : ourSyns inc'.proto = ourSyns inc.proto) (retry : RetryOwedKept row' inc inc') :
+    (syns : ourSyns inc'.proto = ourSyns inc.proto) (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' :=
   h.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]), Nat.le_of_eq (by rw [send]),
     by rw [send], Nat.le_of_eq (by rw [send])⟩) agreed es log quiet (fun hs => by rw [syns]; exact hs)

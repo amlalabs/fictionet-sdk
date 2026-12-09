@@ -251,7 +251,7 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
     (syns : (ourSyns inc.proto).any (·.isSynAck) = false →
       (ourSyns inc'.proto).any (·.isSynAck) = false)
-    (retry : RetryOwedKept row' inc inc') :
+    (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' := by
   intro hf z hz1 hzu hz2
   obtain ⟨hf0, hnext, hmax, hiss, huna⟩ := range hf (Nat.lt_of_le_of_lt hz1 hz2)
@@ -278,7 +278,7 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       rw [log]; exact peerSyn_isSome_append hps⟩)
   · have hiss' : row'.send.iss.val = row.send.iss.val := by rw [hiss]
     refine Or.inr (Or.inr ⟨by rw [hiss]; exact hz, ?_,
-      retry hf (by omega) (by omega) (by omega) hsa howed⟩)
+      retry hf (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsa howed⟩)
     show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
     rw [log]; exact ourSyns_synAck_append hsa
 
@@ -294,7 +294,7 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (rst : ∀ e ∈ es, ∀ s n, e = .sent s n → s.seg.header.flags.rst = true)
     (syns : (ourSyns inc.proto).any (·.isSynAck) = false →
       (ourSyns inc'.proto).any (·.isSynAck) = false)
-    (retry : RetryOwedKept row' inc inc') :
+    (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' := by
   intro hf z hz1 hzu hz2
   obtain ⟨hf0, hnext, hmax, hiss, huna⟩ := range hf (Nat.lt_of_le_of_lt hz1 hz2)
@@ -323,7 +323,7 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       rw [log]; exact peerSyn_isSome_append hps⟩)
   · have hiss' : row'.send.iss.val = row.send.iss.val := by rw [hiss]
     refine Or.inr (Or.inr ⟨by rw [hiss]; exact hz, ?_,
-      retry hf (by omega) (by omega) (by omega) hsa howed⟩)
+      retry hf (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsa howed⟩)
     show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
     rw [log]; exact ourSyns_synAck_append hsa
 
