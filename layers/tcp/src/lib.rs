@@ -1493,15 +1493,16 @@ impl<M: Memory> Tcp<M> {
                 }
                 let st = row.incarnation.state;
                 // A connection using Timestamps puts its clock in the reset.
-                let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
-                    (0, None, 0)
-                } else {
-                    (
-                        row.tx_tos(0, 0, RST),
-                        row.settings.hop_limit,
-                        row.reset_tsval(),
-                    )
-                };
+                let (tos, hop, ts_val) =
+                    if matches!(r, Reply::None) | matches!(st, State::Closed | State::Listen) {
+                        (0, None, 0)
+                    } else {
+                        (
+                            row.tx_tos(0, 0, RST),
+                            row.settings.hop_limit,
+                            row.reset_tsval(),
+                        )
+                    };
                 (r, row.reports.pending, tos, hop, ts_val)
             }
             None => (Reply::None, false, 0, None, 0),
