@@ -620,7 +620,7 @@ theorem owe_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
-    (hq : QueueMatch lw cap s q) (hlt : s.owed_len.val < cap) (ends : conn.Ends)
+    (hq : QueueMatch lw cap s q) (_hlt : s.owed_len.val < cap) (ends : conn.Ends)
     (ts_present : Bool) (ts_val ts_ecr : U32) :
     ∃ s', Tcp.owe_with_ts mem s ends .None 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
       QueueMatch lw cap s' q ∧ s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧

@@ -127,7 +127,6 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
         refine hRel.clock_inv.frame [.owed, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [hclk])
-          case cookies => exact hs'_ck
         · clock_rest
           case owed_cap_pos => rw [hview]; exact hRel.clock_inv.owed_cap_pos
           case owed_cap_ok => rw [hview]; exact hRel.clock_inv.owed_cap_ok
@@ -392,7 +391,6 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
         refine hR.clock_inv.frame [.clock, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [h_ca, h_cb])
-          case cookies => exact hs'_ck
         · clock_rest
           case clock_lt_far => rw [h_ca, ← h_cb]; exact hR.clock_inv.clock_lt_far
           case clock_eq => rw [h_ca, ← h_cb]; exact hR.clock_inv.clock_eq
