@@ -336,7 +336,7 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu)) := by
   rw [← linkReading_eq_core]
   exact
-    { kept := fun ⟨_, _, hkept, _, _, _, _⟩ => hkept
+    { kept := fun ⟨_, body⟩ => body.kept
       arrive := fun now b hrel => by
         obtain ⟨a, s', ha, hh, hdisj⟩ := link_arrive_spec deps now b hrel
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
