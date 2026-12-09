@@ -2796,7 +2796,17 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
           ((runs_preserve_field (fun q => q.nd.dadNonce) hruns_col (fun e he _ _ hs => by
           obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
-          obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hs; exact read.frame.2.2)).trans
+          obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hs; exact read.frame.2.2.1)).trans
+          (by simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]))
+      have hq_def : q_fin.nd.deferrals = q.nd.deferrals := by
+        rw [hqfin_eq]
+        exact
+          (runs_preserve_field (fun q => q.nd.deferrals) hruns_ns (fun e he _ _ hs => by
+          obtain ⟨⟨act, rfl⟩, -⟩ := hsil_ns e he
+          replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
+          ((runs_preserve_field (fun q => q.nd.deferrals) hruns_col (fun e he _ _ hs => by
+          obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
+          obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hs; exact read.frame.2.2.2)).trans
           (by simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]))
       have harpf := arp_fields_congr (q' := q_fin) inv
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])
@@ -2805,7 +2815,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
       exact
         (LinkStateFrame.inv_frame hinv_m [.medium, .addresses, .addressesLen, .ipv4Broadcasts, .neighbours, .owed, .owedStart, .owedLen, .owedUp, .owedUpStart, .owedUpLen, .now, .due, .arpDue, .ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu, .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled, .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext] [.failed4, .ndCache, .ndFailedUntil, .ndSince, .ndSent, .ndOwn, .ndRouters, .ndDest, .ndOwedNa, .ndOwedNs, .ndEnabled, .ndOwedUp, .ndIpv6Disabled, .ndDadFinished, .ndDadRefused]
           (by frame_same using hs'_keep)
-          (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn])
+          (by frame_same [hqfin_arp, hqfin_addrs4, hqfin_own, hqfin_dups, hqfin_started, hqfin_dad, hqfin_nst, hqfin_ret, hqfin_routers, hqfin_dest, hqfin_vars, hqfin_enabled, hqfin_rs, hqfin_ras, hq_dn, hq_def])
           (by
             state_frame_rest
             case ownNonceInv =>
@@ -2822,6 +2832,11 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               rw [hqfin_arp, hs'_keep.now]; exact inv.clock_eq
             case deferredLe =>
               rw [hs'_keep.deferred, hs'_keep.now]; exact inv.deferred_le
+            case lastDeferralLe =>
+              rw [hs'_keep.last_deferral, hs'_keep.now]; exact inv.last_deferral_le
+            case deferralsRel =>
+              rw [hs'_keep.last_deferral, hs'_keep.prior_deferral, hs'_keep.now, hq_def]
+              exact inv.deferrals_rel
             case addrs4Len =>
               rw [hs'_keep.addresses_len]; exact inv.addrs4_len
             case addrs4Nodup =>

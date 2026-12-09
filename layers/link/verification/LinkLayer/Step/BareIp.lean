@@ -33,7 +33,7 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
     obtain ⟨a, s', ha, hh, hdisj⟩ := bare_arrive now b hrel
     rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
     · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-    · exact ⟨a, s', ha, hh, Or.inr h2⟩
+    · exact ⟨a, s', ha, hh, Or.inr ⟨h2.1, Or.inl h2.2.1, h2.2.2⟩⟩
   call := fun now q _ hrel => bare_call now q hrel
   pull := fun now hrel => bare_pull now hrel
   header := fun rq hrel => bare_header rq hrel

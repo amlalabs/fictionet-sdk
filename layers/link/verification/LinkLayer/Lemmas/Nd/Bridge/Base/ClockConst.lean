@@ -31,6 +31,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     · cases h
     · exact Option.some.inj h.symm
   cases e with
+  | deferred t' => have ht' := hte t' rfl; obtain ⟨-, _, _, _, _, rfl⟩ := hstep; exact ht'
   | station se =>
     replace hstep := LinkStep.station_iff.mp hstep
     obtain ⟨arp', _, hstep⟩ := hstep

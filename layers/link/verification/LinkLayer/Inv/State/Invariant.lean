@@ -508,6 +508,38 @@ out field by field and the state it was built from read the same. -/
     n.Moved t due src ↔ ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s :=
   Iff.rfl
 
+/-- Two states with the same deferrals move the same frames. -/
+theorem moved_congr {n n' : _root_.Link.Calls.NdState} (h : n'.deferrals = n.deferrals)
+    (t due : Nat) (src : Bool → Prop) : n'.Moved t due src = n.Moved t due src := by
+  simp only [_root_.Link.Calls.NdState.Moved, h]
+
+/-- Nothing is overdue at time `0`: every deadline is a time and the slack. -/
+theorem not_overdue_zero (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) :
+    ¬ n.Overdue c 0 := by
+  rintro ⟨-, ⟨_, _, _, ⟨-, h, -⟩ | ⟨-, h⟩⟩ | ⟨_, _, _, ⟨-, h⟩ | ⟨-, -, -, h⟩⟩ |
+    ⟨_, _, _, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
+
+/-- `Overdue` at `t` reads the deferrals only at `t - 1`: a state whose
+deferrals and missed flag changed, and whose deferral at `t - 1` did not,
+has the same deadlines overdue at `t`. -/
+theorem overdue_with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
+    (d : Nat → Option Bool) (m : Bool) (t : Nat) (hd : d (t - 1) = n.deferrals (t - 1)) :
+    ({ n with deferrals := d, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
+      n.Overdue c t := by
+  unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
+    _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.dadRetryAt
+  dsimp only
+  rw [hd]
+
+/-- The deferral step at `t` changes no deadline overdue at `t`. -/
+theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
+    (t : Nat) (src m : Bool) :
+    ({ n.withDeferral t src with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
+      n.Overdue c t := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · exact ⟨fun h => absurd h (not_overdue_zero c _), fun h => absurd h (not_overdue_zero c _)⟩
+  · exact overdue_with_deferrals c n _ m t (by simp only; rw [if_neg (by omega)])
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration

@@ -447,13 +447,14 @@ theorem evict_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {c
 /-- Eviction advances the clock and preserves IPv4 failures and DAD nonces. -/
 theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
     {a : Ip6} {m : Bool} (h : Evict c q t claim a m q') :
-    q'.arp.clock = t ∧ q'.failed4 = q.failed4 ∧ q'.nd.dadNonce = q.nd.dadNonce := by
+    q'.arp.clock = t ∧ q'.failed4 = q.failed4 ∧ q'.nd.dadNonce = q.nd.dadNonce ∧
+      q'.nd.deferrals = q.nd.deferrals := by
   have body := h.body
   cases claim with
-  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl⟩
-  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl, rfl⟩
+  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | router =>
-    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
 structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where

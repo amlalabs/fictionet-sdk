@@ -154,7 +154,8 @@ local macro "linkReading!" : term =>
         | .unit _ body => o = _root_.Link.Calls.Down.frame (body.map _root_.Link.ofWire)
         | .request _ => o = _root_.Link.Calls.Down.deviceRequest
         | .refusal _ => False)
-      none)
+      none
+      (fun _ => some _root_.Link.Calls.Below.later))
 
 local macro "linkApi!" : term =>
   `(Machines.Calls.Api.mk
@@ -355,6 +356,7 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     | none => q'.arp.clock = q.arp.clock
     | some t => q.arp.clock ≤ t ∧ q'.arp.clock = t := by
   cases e with
+  | deferred t => obtain ⟨hle, _, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | station se =>
     replace hs := LinkStep.station_iff.mp hs
     obtain ⟨arp', m, hs⟩ := hs
@@ -648,13 +650,16 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     | cons x rest =>
       exfalso
       have hx : x ∈ dropped := by rw [hd]; exact List.mem_cons_self
-      rcases hdrop x hx with hmd | ⟨hany, hready, hlt⟩
+      rcases hdrop x hx with hmd | ⟨hany, hready, hlt, hnd⟩
       · rw [hnm'] at hmd; cases hmd
       · apply hnod'
-        refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_⟩)))⟩
+        refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
         · exact hperm.mem_iff.mpr (List.mem_append_left _ hx)
         · have h1000 : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
           rw [h1000]; omega
+        · rintro ⟨b, hb, -⟩
+          rw [hnd _ (by omega)] at hb
+          cases hb
   rw [hdnil, List.nil_append] at hperm
   exact ⟨hnm', hnod', live, hperm, hlive⟩
 
@@ -748,6 +753,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       · exact hcl.2.1 h2
   have hclean_nd : q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
     cases ev with
+    | deferred _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
     | station se =>
       cases se with
       | request t0 _ _ _ _ =>
@@ -829,7 +835,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
             List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
             List.getLast?_singleton, Option.getD_some] at hcas
           have hmax_le := Nat.le_max_left (t0 + q.nd.vars.retransTimer) q.nd.retransChangedAt
-          rcases hcas with ⟨_, hlt⟩ | ⟨_, hlt⟩
+          rcases hcas with ⟨_, hlt, -⟩ | ⟨_, hlt⟩
           · exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt
               ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) (max3_add_lt hlt).1)
           · exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt
