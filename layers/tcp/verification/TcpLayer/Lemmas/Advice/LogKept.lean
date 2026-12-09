@@ -36,14 +36,14 @@ theorem isTimerOrAdvice (t : Nat) :
 theorem quiet (t : Nat) : TcpLayerTopRowRecovery.Quiet (.negativeAdvice t : Entry Msg) :=
   by
     unfold TcpLayerTopRowRecovery.Quiet
-    refine ⟨Or.inl rfl, ?_, ?_, ?_⟩ <;> intros <;> contradiction
+    refine ⟨Or.inl rfl, ?_, ?_, ?_⟩ <;> intros <;> simp
 
 /-- The advice entry keeps the stall. -/
 theorem stallQuiet (t : Nat) :
     TcpLayerTopTimersTickRtoRmiLog.StallQuiet (.negativeAdvice t : Entry Msg) :=
   by
     unfold TcpLayerTopTimersTickRtoRmiLog.StallQuiet TcpLayerTopTimersUserTimeout.IsNonWireTxRx
-    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;> intros <;> contradiction
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;> intros <;> simp
 
 /-- The advice entry projects to no protocol event. -/
 theorem proj_snoc (tr : List (Entry Msg)) (t : Nat) :
