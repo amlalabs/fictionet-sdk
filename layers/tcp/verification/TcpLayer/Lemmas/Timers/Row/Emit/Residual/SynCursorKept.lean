@@ -53,7 +53,7 @@ theorem syn_cursor_kept_of_no_syn {B E : Type}
       exact Nat.lt_irrefl 0 positive
     · exact occupied empty.2
   have next := cursor.next_val
-  rw [if_pos same] at next
+  rw [ite_eq_left same] at next
   apply UScalar.eq_of_val_eq
   change row'.incarnation.send.next.val = row'.send.iss.val
   rw [next, iss]

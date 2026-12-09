@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Sent.SentCong
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Arrive.Constants
@@ -185,7 +186,7 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
     (hfinOk : TcpLayerSegmentFin.FinOk row built.plan)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (hcur : SentCursor row built.plan row' end1)
-    (hcong_eq : row'.congestion = row.congestion)
+    (hrep_eq : row'.congestion.repair = row.congestion.repair)
     (hrun : output.Conn.sent bR bM eR eM row built now = ok row')
     (hseqw : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
     (hseglen : built.plan.seq.val + tx.seg.segLen = end1.val)
@@ -217,7 +218,6 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
   obtain ⟨hS, hP⟩ := hround hft hest hsome hfast
   obtain ⟨-, -, -, hfa⟩ := h.fast_gate hft
   obtain ⟨hnm, -, -, -, hfirstG, -⟩ := hfa hfast
-  have hrep_eq : row'.congestion.repair = row.congestion.repair := by rw [hcong_eq]
   have huna : row'.send.una.val = row.send.una.val := congrArg UScalar.val hcur.una
   have hpart : row'.send_cold.ep_partial = row.send_cold.ep_partial :=
     (TcpLayerTopRowEmitRecords.sent_credit bR bM eR eM now row row' built hrun).2
@@ -476,7 +476,7 @@ theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
     (rows.syn_una_iss_sync at_ row C.hslot C.hfour).1 C.ready.occupied_not_time_wait
     (fun position sent => (reads.fin_past_iss C.hfour position sent).2)
     (round_plan_of_emit rows C.hslot C.hfour reads C.ready recovery) C.hplan.1 C.hfinOk C.hspan
-    C.hcur C.hpost.congestion_eq C.hsent (by rw [wire]; exact C.hseq) length
+    C.hcur C.hpost.repair_eq C.hsent (by rw [wire]; exact C.hseq) length
     (by rw [wire]; exact C.hdlen) (by rw [wire]; exact C.hsyn)
     (by rw [wire]; exact C.hfin) ?_ time C.ready.rto_ge bounded
     boardEmpty C.ready reads unaNext
