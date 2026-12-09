@@ -359,7 +359,7 @@ impl Stack {
             ip,
         };
         stack.link.advance(initial_now_ms);
-        stack.configure(
+        let _ = stack.configure(
             &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
             0,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
@@ -553,9 +553,12 @@ impl Stack {
 
     /// Applies IPv4/IPv6 interface addresses, default gateways and static
     /// routes to the link and IP layers at the stack's current monotonic
-    /// clock (`last_now`).
+    /// clock (`last_now`). Returns `false` and changes nothing if a host may
+    /// not hold the addresses (IP's rule, `Ip::addrs_valid`: RFC 1122
+    /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7).
     #[cold]
     #[inline(never)]
+    #[must_use]
     pub fn configure(
         &mut self,
         addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
@@ -563,7 +566,7 @@ impl Stack {
         addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
         addrs6_len: usize,
         routing: &Routing,
-    ) {
+    ) -> bool {
         let now = self.last_now;
         let len4 = if addrs4_len < IFACE_MAX_ADDR_COUNT {
             addrs4_len
@@ -575,6 +578,9 @@ impl Stack {
         } else {
             IFACE_MAX_ADDR_COUNT
         };
+        if !Ip::<IpArena>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+            return false;
+        }
         self.addrs6 = *addrs6;
         self.addrs6_len = len6;
         self.gateway6 = routing.gateway6;
@@ -636,6 +642,7 @@ impl Stack {
             self.drain_link_up();
         }
         self.sync_link_due();
+        true
     }
 
     /// Refreshes `self.link_due` from `min(self.link.due, self.link.arp_due)`.
@@ -1323,13 +1330,13 @@ mod tests {
         assert_eq!(stack.ip.host.last6, (0, 0, None));
         assert_eq!(stack.ip.host.last6_until, u64::MAX);
 
-        stack.configure(
+        assert!(stack.configure(
             &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
             0,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             0,
             &Routing::NONE,
-        );
+        ));
         assert!(!stack.ip.host.redirect4_set);
     }
 
@@ -1358,7 +1365,7 @@ mod tests {
             address: source,
             prefix: 64,
         };
-        stack.configure(&addresses4, 1, &addresses6, 1, &Routing::NONE);
+        assert!(stack.configure(&addresses4, 1, &addresses6, 1, &Routing::NONE));
         assert!(stack.ip.host.holds6(source));
 
         assert!(
@@ -1426,12 +1433,12 @@ mod tests {
     }
 
     /// Calls `configure` with `a4` and `a6` and no routes.
-    fn apply(stack: &mut Stack, a4: &[Cidr4], a6: &[Cidr6]) {
+    fn apply(stack: &mut Stack, a4: &[Cidr4], a6: &[Cidr6]) -> bool {
         let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
         v4[..a4.len()].copy_from_slice(a4);
         let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
         v6[..a6.len()].copy_from_slice(a6);
-        stack.configure(&v4, a4.len(), &v6, a6.len(), &Routing::NONE);
+        stack.configure(&v4, a4.len(), &v6, a6.len(), &Routing::NONE)
     }
 
     /// RFC 1122 section 3.2.1.3 and RFC 4291 sections 2.5 and 2.7: a host
@@ -1466,7 +1473,7 @@ mod tests {
         ];
         for (a4, a6) in refused {
             let mut stack = ip_stack();
-            apply(&mut stack, &[held4], &[held6]);
+            assert!(apply(&mut stack, &[held4], &[held6]));
             let host = &stack.ip.host;
             let before = (
                 host.v4,
@@ -1480,7 +1487,7 @@ mod tests {
                 stack.addrs6_len,
                 stack.config_gen,
             );
-            apply(&mut stack, a4, a6);
+            assert!(!apply(&mut stack, a4, a6), "{a4:?} {a6:?}");
             let host = &stack.ip.host;
             let after = (
                 host.v4,

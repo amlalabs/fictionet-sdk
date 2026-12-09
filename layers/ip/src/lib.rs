@@ -955,19 +955,32 @@ impl<M: Memory> Host<M> {
         &self.routes6.as_ref()[..self.routes6_len]
     }
 
-    /// Adds `cidr` to the IPv4 addresses if the table has room.
+    /// Adds `cidr` to the IPv4 addresses if the table has room and a host
+    /// may hold it beside the addresses held: the held addresses with
+    /// `cidr` after them pass [`Ip::addrs_valid`], the rule `Ip::build`
+    /// applies. Otherwise changes nothing and returns `false`.
     pub fn add4(&mut self, cidr: Cidr4) -> bool {
         let places = self.v4.as_mut();
         if (self.v4_len >= places.len()) | (self.v4_len >= self.address_limits.0) {
             return false;
         }
+        let kept = places[self.v4_len];
         places[self.v4_len] = cidr;
+        if !Ip::<M>::addrs_valid(&places[..self.v4_len + 1], &[]) {
+            places[self.v4_len] = kept;
+            return false;
+        }
         self.v4_len += 1;
         true
     }
 
-    /// Adds `cidr` to the IPv6 addresses if the table has room.
+    /// Adds `cidr` to the IPv6 addresses if the table has room and a host
+    /// may hold it ([`Ip::addrs_valid`], the rule `Ip::build` applies).
+    /// Otherwise changes nothing and returns `false`.
     pub fn add6(&mut self, cidr: Cidr6) -> bool {
+        if !Ip::<M>::addrs_valid(&[], &[cidr]) {
+            return false;
+        }
         let places = self.v6.as_mut();
         if (self.v6_len >= places.len()) | (self.v6_len >= self.address_limits.1) {
             return false;
@@ -1568,9 +1581,15 @@ impl<M: Memory> Ip<M> {
         })
     }
 
-    /// Validates a host's initial IPv4 and IPv6 address lists against RFC
-    /// 1122 section 3.2.1.3 and RFC 4291 section 2.5/2.7 rules.
-    const fn addrs_valid(addrs4: &[Cidr4], addrs6: &[Cidr6]) -> bool {
+    /// Whether a host may hold the IPv4 and IPv6 address lists `addrs4` and
+    /// `addrs6` (RFC 1122 section 3.2.1.3, RFC 4291 sections 2.5 and 2.7):
+    /// no IPv4 address in 0/8, 127/8 or 224/4 or above, none a directed
+    /// broadcast of the list, no prefix over 32 or subnet broadcast of
+    /// 255.255.255.255; no IPv6 address multicast, `::` or `::1`, no prefix
+    /// over 128. The one rule for `Ip::build`, [`Host::add4`],
+    /// [`Host::add6`] and the stack's reconfiguration.
+    #[must_use]
+    pub const fn addrs_valid(addrs4: &[Cidr4], addrs6: &[Cidr6]) -> bool {
         let mut ok = true;
         let mut i = 0;
         while (i < addrs4.len()) & ok {
