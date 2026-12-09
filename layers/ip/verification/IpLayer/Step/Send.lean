@@ -370,7 +370,7 @@ theorem max_sizes4_spec
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (query : U32 × U32 × U8)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ ans : U32 × U32,
       Ip.max_sizes4 mem s now query = ok ans ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -393,7 +393,7 @@ theorem max_sizes4_spec
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
     entries view (fun row hmem hne => (floor row hmem hne).1)
   refine ⟨ans, hans, ?_, rfl⟩
-  rw [cache]
+  rw [cache, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N]
   exact hspec
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
@@ -520,9 +520,9 @@ theorem want_spec
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ s', WantPost mem c e4 e6 g4 g6 s q now rq s' := by
-  obtain ⟨o, hho⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv
+  obtain ⟨o, hho⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv aged
   have hhf : Host.header_for mem s.host rq = ok o := hho.header_eq
   cases o with
   | Now _ => exact ⟨s, { want_eq := by unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want; rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, now_eq := rfl, count_eq := rfl, reasm_eq := rfl, inv := hinv }⟩

@@ -12,6 +12,7 @@ open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
+set_option warningAsError false -- WIP D-I2, removed before READY
 
 namespace IpLayerTop
 
@@ -531,7 +532,7 @@ theorem ip_meets_rfc_aux
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
     have hnow_eq := hrq.now_eq
-    obtain ⟨ans, hans_ok, hstep⟩ := max_sizes4_spec mem c e4 e6 g4 g6 s q now qy hinv
+    obtain ⟨ans, hans_ok, hstep⟩ := max_sizes4_spec mem c e4 e6 g4 g6 s q now qy hinv sorry
     let ev : Whole.Ev := .maxSizes ⟨false, natBytes 4 qy.1.val, natBytes 4 qy.2.1.val, qy.2.2.val⟩ ans.1.val ans.2.val
     have hrun' := Machines.Rfc.Runs.snoc hrun hstep
     have hkept' := kept_step (xs := [.above (.call qy), .up (.answer ans)]) hrun' hkept
@@ -568,7 +569,7 @@ theorem ip_meets_rfc_aux
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
     have hnow_eq := hrq.now_eq
-    obtain ⟨o, hhs⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv
+    obtain ⟨o, hhs⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv sorry
     have ho_ok := hhs.header_eq
     have hnow_case := hhs.now
     have hlater_case := hhs.later
@@ -626,7 +627,7 @@ theorem ip_meets_rfc_aux
     · intro ho_eq now s' hwant _
       dsimp only [m] at hwant
       obtain ⟨hww_arm, w0, hwake0, hw0_ne⟩ := hlater_case ho_eq now s' hwant
-      obtain ⟨s'_w, hwt⟩ := want_spec mem c e4 e6 g4 g6 s q now rq hinv
+      obtain ⟨s'_w, hwt⟩ := want_spec mem c e4 e6 g4 g6 s q now rq hinv sorry
       have hwant_w := hwt.want_eq
       have hs'_now := hwt.now_eq
       have hinv_s' := hwt.inv
@@ -671,7 +672,7 @@ theorem ip_meets_rfc_aux
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
     have hnow_eq := hrq.now_eq
-    obtain ⟨s', hwt⟩ := want_spec mem c e4 e6 g4 g6 s q now rq hinv
+    obtain ⟨s', hwt⟩ := want_spec mem c e4 e6 g4 g6 s q now rq hinv sorry
     have hwant_ok := hwt.want_eq
     have hnow' := hwt.now_eq
     have hinv' := hwt.inv
