@@ -369,9 +369,13 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
     omega
   · -- a path repair: SND.NXT is SND.MAX, so every position below the repair is below SND.NXT
     obtain ⟨atMax, _, high, _⟩ := source.span
-    have same := congrArg UScalar.val atMax
-    obtain ⟨k, y, n, hik, hk, hstream, hocc'⟩ :=
-      covered (by dsimp only [conn.Conn.send] at *; omega)
+    have belowMax : Z < row.send.max.val := by
+      dsimp only [conn.Conn.send] at *
+      omega
+    have below : Z < row.send.next.val := by
+      rw [atMax]
+      exact belowMax
+    obtain ⟨k, y, n, hik, hk, hstream, hocc'⟩ := covered below
     exact ⟨k, y, n, hik, (List.getElem?_eq_some_iff.mp hk).1, hk, hstream, hocc'⟩
 
 end TcpLayerTopStreamGoBack
