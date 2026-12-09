@@ -707,8 +707,7 @@ theorem synSent_due_tick_plus
     · by_cases hr2 : RtoR2Hit row s0.clock
       · -- Branch 2: R2 active abort (`closed = true`).
         have hnsr : ¬ (row.state = .SynReceived ∧
-            ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-              TcpLayerReturnsToListen.returnsToListen row = true)) := by
+            TcpLayerReturnsToListen.returnsToListen row = true) := by
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
@@ -772,8 +771,7 @@ theorem synSent_due_tick_plus
         have hlive : row.state ≠ .Closed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft hft
         have hnamed : nm ∈ names (toHostLog l) := matched.in_names
         have hmember : inc ∈ cs nm := by rw [hcs_last]; simp
-        have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-          (hR.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
+        have hvalid := (hR.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
         have hsamples : RttSamplesOk inc.agreed (entries inc.log) := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := hvalid
           exact sampleRule
@@ -792,7 +790,8 @@ theorem synSent_due_tick_plus
             (fun he => by rw [hest_false] at he; cases he)
         have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (toHostLog (l ++ evs)) records :=
-          host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended validAfter
+          host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended
+            hRows.handOffs_complete validAfter
         have hactual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst row s0.clock row1 := by
@@ -845,7 +844,6 @@ theorem synSent_due_tick_plus
         have hlastRec1 : LastRecords (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
           exact LastRecords.snoc hnewRec
-            (SavedEst.of_not_synReceived (by rw [hstSs]; exact fun h => nomatch h))
             (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
         have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
             ∃ cs',
