@@ -125,7 +125,7 @@ theorem sent_total_and_core {B E : Type}
         have hminv : retxEnd.val = min i3.val c.incarnation.send.max.val := TcpEffect.lesser_val _ _
         have htxt_le : i3.val ≤ textStart c + c.send_buffer.len.val := by
           have := (hspan_txt hposv).2.1; omega
-        obtain ⟨f0, hret, hwf0⟩ := TcpLayerFlight.flight_retransmitted_total hflight hmax_lt
+        obtain ⟨f0, hret, hwf0, _⟩ := TcpLayerFlight.flight_retransmitted_total hflight hmax_lt
           b.plan.seq retxEnd c.incarnation.send.una (by omega) (by omega) (by omega) (by omega)
         exact ⟨f0, .retransmitted hlt hpos hcond hi3 hmin hret, hwf0⟩
     · exact ⟨c.flight, .skip hretx, hflight⟩

@@ -139,7 +139,7 @@ theorem flight_retransmitted_total {E : Type _}
             obtain ⟨pt, hpt, hpt_pos, _⟩ := packet_run_single_total (maxBound := maxBound)
               (textBound := textBound) pkt.start start hpkt_st_le (by omega) (by omega) (by omega)
             refine ⟨{ grp with «end» := pkt.start }, pt, .split hlt hgrp hgs hpkt hpt, ?_, ?_,
-              fun _ => PartOrigin.head hltv hgv hpkt_ge hpkt_lt hpkt_le hpkt_len hpkt_divr hpkt_st_le,
+              fun _ => PartOrigin.head hltv hgv hpkt_lt hpkt_le hpkt_len hpkt_divr hpkt_st_le,
               ?_⟩
             · intro hne
               refine ⟨by dsimp only [PacketGroupWf]; exact ⟨hplen_pos, hplen_le, hne, hpkt_divl, by omega, by omega⟩,
@@ -159,7 +159,7 @@ theorem flight_retransmitted_total {E : Type _}
                 exact Nat.le_of_dvd (by omega) divisor
               rw [hpt_s, hpt_e] at ptLen
               rw [hpt_s, hpt_e]
-              exact PartOrigin.before hltv hgv hpkt_ge hpkt_le hpkt_len hpkt_divr (Nat.le_refl _)
+              exact PartOrigin.front hltv hgv hpkt_ge hpkt_le hpkt_len hpkt_divr (Nat.le_refl _)
                 hpkt_end_gt ptLen
           · exact ⟨flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .no_split hlt hgrp hgs,
               fun h => by simp [flight.PacketRun.EMPTY] at h,
@@ -208,7 +208,7 @@ theorem flight_retransmitted_total {E : Type _}
             obtain ⟨after_, hafter, hafterv⟩ := Library.usize_add_ok last 1#usize (by omega)
             refine ⟨after_, { grp with start := pkt.end }, sh, .split hlt hgrp hge hpkt hsh hafter,
               by omega, by omega, ?_, ?_, ?_, ?_,
-              fun _ => PartOrigin.tail hltv hgv (by omega) hpkt_le (by omega)⟩
+              fun _ => PartOrigin.tail hltv hgv (by omega) (by omega)⟩
             · intro j hj hjlt
               have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; dsimp only at hs; omega
             · intro hshne

@@ -120,7 +120,7 @@ theorem PartOrigin.whole (present : k < table.len.val)
 /-- The packets of group `k` before its packet `[a, b)`. -/
 theorem PartOrigin.head (present : k < table.len.val)
     (same : (gs, ge, gl) = flightGroupAt law table k)
-    (ga : gs ≤ a) (ab : a < b) (be : b ≤ ge) (width : b - a = gl) (boundary : gl ∣ ge - b)
+    (ab : a < b) (be : b ≤ ge) (width : b - a = gl) (boundary : gl ∣ ge - b)
     (aS : a ≤ start) : PartOrigin law table start finish gs a gl := by
   have e1 : (flightGroupAt law table k).1 = gs := by rw [← same]
   have e2 : (flightGroupAt law table k).2.1 = ge := by rw [← same]
@@ -133,7 +133,7 @@ theorem PartOrigin.head (present : k < table.len.val)
 /-- The packets of group `k` after its packet ending at `b`. -/
 theorem PartOrigin.tail (present : k < table.len.val)
     (same : (gs, ge, gl) = flightGroupAt law table k)
-    (gb : gs ≤ b) (be : b ≤ ge) (fb : finish ≤ b) :
+    (gb : gs ≤ b) (fb : finish ≤ b) :
     PartOrigin law table start finish b ge gl := by
   have e1 : (flightGroupAt law table k).1 = gs := by rw [← same]
   have e2 : (flightGroupAt law table k).2.1 = ge := by rw [← same]
@@ -143,7 +143,7 @@ theorem PartOrigin.tail (present : k < table.len.val)
     Or.inr fb⟩
 
 /-- The start `[ps, start)` of the packet `[a, b)` of group `k`. -/
-theorem PartOrigin.before (present : k < table.len.val)
+theorem PartOrigin.front (present : k < table.len.val)
     (same : (gs, ge, gl) = flightGroupAt law table k)
     (ga : gs ≤ a) (be : b ≤ ge) (width : b - a = gl) (boundary : gl ∣ ge - b)
     (lo : a ≤ ps) (hi : start < b) (len : pl ≤ start - ps) :
