@@ -321,16 +321,10 @@ theorem advancing_ack_text_stage {B E : Type}
   have ackAdvice := inRangeFacts.negative_advice_kept
   have after := inRangeFacts.fin_transition
   obtain ⟨state, ackReports⟩ : c2.state = .Established ∧ c2.reports = c.reports := by
-    have notFinWait : c.state ≠ .FinWait1 := by rw [established]; intro h; cases h
-    have notClosing : c.state ≠ .Closing := by rw [established]; intro h; cases h
-    have notLastAck : c.state ≠ .LastAck := by rw [established]; intro h; cases h
-    by_cases finished : (match c.send.fin with
-      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false) = true
-    · obtain ⟨_, state, _, _, reports, _⟩ := (after.2 finished).2.2.2 notFinWait notClosing notLastAck
-      exact ⟨state.trans established, reports⟩
-    · obtain ⟨_, state, _, _, reports, _⟩ := after.1 (Bool.eq_false_iff.mpr finished)
-      exact ⟨state.trans established, reports⟩
+    have taken := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)
+      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established established) after
+    exact ⟨taken.state.trans (TcpLayerTopDataGeneralGoTakesText.ackedState_established established),
+      taken.reports⟩
   have inactive : c.state ≠ .SynReceived := by
     rw [established]
     exact conn.State.noConfusion

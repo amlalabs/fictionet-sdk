@@ -680,7 +680,7 @@ theorem nonadv_fin_kept (H : CTX) (hle : ack.val ≤ c.send.una.val) :
       have h1 := (hfin_flight at' hf).1
       simp only [hnadv, ↓reduceIte, decide_eq_false_iff_not]
       omega
-  have hfin2 : c2.send.fin = c.send.fin := (hfa2.1 hfa0).2.2.2.2.2.1
+  have hfin2 : c2.send.fin = c.send.fin := (hfa2.1 hfa0).2.2.2.2.1
   have hfinS : c'.send.fin = c.send.fin := by rw [vsend]; exact hfin2
   exact hfinS
 

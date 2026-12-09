@@ -213,9 +213,8 @@ theorem ack_go_fin_una
   have una := (hin' hrangeInside).una_after
   have inRangeFacts := hin' hrangeInside
   have afterFin := inRangeFacts.fin_transition
-  obtain ⟨-, st, -, -, -, fin, -⟩ :=
-    TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest afterFin
-  exact ⟨fin, una, st⟩
+  have after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest afterFin
+  exact ⟨after.fin, una, after.state⟩
 
 /-- **The receive fields of the CLOSING or TIME-WAIT row** a FIN-WAIT-1 / FIN-WAIT-2 receive leaves
 when its in-order text reaches a retained FIN (`KeptJoinTextFw`), on an established log or at SND.UNA = ISS (`sync_of_takesText`): the processed decision's queue

@@ -306,7 +306,7 @@ theorem close_go_ack_timer_unacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       have h0 := k.to_tw htw
       rw [hstate, hs, h0] at htw
       cases htw
-    · obtain ⟨-, -, -, -, -, -, -, -, -, hfar, -⟩ := (a_fa.2 hf).2.1 (k.to_tw htw)
+    · obtain ⟨-, -, -, -, -, -, -, -, hfar, -⟩ := (a_fa.2 hf).2.1 (k.to_tw htw)
       exact hfar
   dsimp only [Fld.holds]
   intro _ _ hne

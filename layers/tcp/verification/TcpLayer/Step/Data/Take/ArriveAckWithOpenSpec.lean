@@ -201,7 +201,12 @@ theorem output_tick_open_spec {B E : Type}
             · rcases hdisj with ⟨hcl, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, hmaxw2, hsb2, hfin2, hrecv2,
                 hrb2, hel2, hag2, -, hack2, -, -, -, -, -, -, -, htxb2, htxm2, hdef2, -, hm2, hrec2, -, -, -, -, -, hnxt2⟩
               · exact Or.inl hcl
-              · have hwf2 : OpenRowWf lwB lwE c2 :=
+              · have hflight2 := hnxt2.2.2
+                have hnxt2 : _ ∧ _ := ⟨hnxt2.1, hnxt2.2.1⟩
+                have flight2 : FlightSlotWf lwE c2.flight c2.incarnation.send.iss c2.incarnation.send.una
+                    c2.incarnation.send.max c2.send_buffer.len := by
+                  rw [hflight2, hiss2, huna2, hmax2, hsb2]; exact hwf1.flight.cancelled
+                have hwf2 : OpenRowWf lwB lwE c2 :=
                   { open_state := by rw [hst2]; exact hwf1.open_state
                     wf_tx := htx2
                     wf_rx := hrx2
@@ -362,7 +367,12 @@ theorem output_tick_open_spec {B E : Type}
                 · rcases hdisj with ⟨hcl, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, hmaxw2, hsb2, hfin2, hrecv2,
                     hrb2, hel2, hag2, -, hack2, -, -, -, -, -, -, -, htxb2, htxm2, hdef3, -, hm2, hrec2, -, -, -, -, -, hnxt2⟩
                   · exact Or.inl hcl
-                  · have hwf3 : OpenRowWf lwB lwE c3 :=
+                  · have hflight3 := hnxt2.2.2
+                    have hnxt2 : _ ∧ _ := ⟨hnxt2.1, hnxt2.2.1⟩
+                    have flight3 : FlightSlotWf lwE c3.flight c3.incarnation.send.iss c3.incarnation.send.una
+                        c3.incarnation.send.max c3.send_buffer.len := by
+                      rw [hflight3, hiss2, huna2, hmax2, hsb2]; exact hwf2.flight.cancelled
+                    have hwf3 : OpenRowWf lwB lwE c3 :=
                       { open_state := by rw [hst2]; exact hwf2.open_state
                         wf_tx := htx2
                         wf_rx := hrx2
@@ -644,7 +654,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
       c'.incarnation.recv = c.incarnation.recv ∧
       c'.incarnation.agreed = c.incarnation.agreed ∧
       c'.reset = c.reset ∧
-      c'.owes = c.owes ∧
+      (c.owes = true → c'.owes = true) ∧
       c'.generation = c.generation ∧
       c'.incarnation.ends = c.incarnation.ends ∧
       c'.now = c.now ∧
@@ -704,7 +714,8 @@ theorem arrive_ack_with_open_spec {B E : Type}
         (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
         (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]),
       (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
-      (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
+      (by rw [hfr]), (fun owed => by rw [hfr]; exact owed), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
+      (by rw [hfr]),
       (by rw [hfr]), (by rw [hfr]), Or.inl (by rw [hfr]),
       TcpEffect.dropBadAckRow_ack_mono c seg, (by rw [hfr]), (by rw [hfr]), (fun _ => by rw [hfr]), Or.inl (by rw [hfr]), Or.inr (by rw [hfr])⟩
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hout
@@ -737,23 +748,25 @@ theorem arrive_ack_with_open_spec {B E : Type}
     have hfinal : step = .Go ∧
         (c'.incarnation.state = c.incarnation.state ∨
           (c.incarnation.state = .FinWait1 ∧ c'.incarnation.state = .FinWait2)) ∧
-        c'.owes = c.owes ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ c'.reports = c.reports := by
+        c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ c'.reports = c.reports := by
       dsimp only at i58
-      rcases bool_cases_or i58.1 i58.2 with ⟨hgo, hst, how, hao, hrep, -⟩ | ⟨hfw1, -, -, hoth⟩
-      · exact ⟨hgo, Or.inl hst, how, hao, hrep⟩
+      rcases bool_cases_or i58.1 i58.2 with ⟨hgo, hst, hao, hrep, -⟩ | ⟨hfw1, -, -, hoth⟩
+      · exact ⟨hgo, Or.inl hst, hao, hrep⟩
       · rcases hstate4 with h | h | h | h
-        · obtain ⟨hgo, hst, how, hao, hrep, -⟩ := hoth (by simp [conn.Conn.state, h])
+        · obtain ⟨hgo, hst, hao, hrep, -⟩ := hoth (by simp [conn.Conn.state, h])
             hnot_closing hnot_lastack
-          exact ⟨hgo, Or.inl hst, how, hao, hrep⟩
-        · obtain ⟨hgo, hst, -, how, hao, hrep, -⟩ := hfw1 (by simp [conn.Conn.state, h])
-          exact ⟨hgo, Or.inr ⟨h, hst⟩, how, hao, hrep⟩
-        · obtain ⟨hgo, hst, how, hao, hrep, -⟩ := hoth (by simp [conn.Conn.state, h])
+          exact ⟨hgo, Or.inl hst, hao, hrep⟩
+        · obtain ⟨hgo, hst, -, hao, hrep, -⟩ := hfw1 (by simp [conn.Conn.state, h])
+          exact ⟨hgo, Or.inr ⟨h, hst⟩, hao, hrep⟩
+        · obtain ⟨hgo, hst, hao, hrep, -⟩ := hoth (by simp [conn.Conn.state, h])
             hnot_closing hnot_lastack
-          exact ⟨hgo, Or.inl hst, how, hao, hrep⟩
-        · obtain ⟨hgo, hst, how, hao, hrep, -⟩ := hoth (by simp [conn.Conn.state, h])
+          exact ⟨hgo, Or.inl hst, hao, hrep⟩
+        · obtain ⟨hgo, hst, hao, hrep, -⟩ := hoth (by simp [conn.Conn.state, h])
             hnot_closing hnot_lastack
-          exact ⟨hgo, Or.inl hst, how, hao, hrep⟩
-    obtain ⟨hgo, hst', how, hao, hrep⟩ := hfinal
+          exact ⟨hgo, Or.inl hst, hao, hrep⟩
+    obtain ⟨hgo, hst', hao, hrep⟩ := hfinal
+    obtain ⟨_, flightPost, _⟩ := inRangeFacts.flight_stage
+    have afterFlight : PlanningFlightWf lwE c' := flightPost.afterFin
     subst hgo
     obtain ⟨hrb, hel⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage bR bM eR eM c c' seg sack sack_len run
     have hrecv : c'.incarnation.recv = c.incarnation.recv := i15
@@ -849,7 +862,8 @@ theorem arrive_ack_with_open_spec {B E : Type}
       have h := i2
       simp only [conn.Conn.cold_mask, conn.Conn.state] at h
       revert h; cases hcs : c'.incarnation.state <;> first | exact absurd hcs hnotclosed | exact id
-    exact ⟨Or.inl rfl, hwf', i7, by rw [hrb], by rw [hel], i9, hrecv, hag, i31, how, i37, i17, i16, hrep,
+    exact ⟨Or.inl rfl, hwf', i7, by rw [hrb], by rw [hel], i9, hrecv, hag, i31,
+      inRangeFacts.owes_kept hnotclosed, i37, i17, i16, hrep,
       i23, i24, hst', fun h => by rw [hao]; exact h, hdef, hack_t, htw_eq, hpers, hwake⟩
 
 #print axioms output_tick_open_spec

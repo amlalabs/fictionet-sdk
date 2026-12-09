@@ -303,8 +303,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have a_fa := inRangeFacts.fin_transition
   have a_after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)
     hest.takesText a_fa
-  have a_kao : c2.keep_alive_owed = c.keep_alive_owed := a_after.2.2.2.2.2.2
-  have a_sfin : c2.send.fin = c.send.fin := a_after.2.2.2.2.2.1
+  have a_kao : c2.keep_alive_owed = c.keep_alive_owed := a_after.keep_alive_owed
+  have a_sfin : c2.send.fin = c.send.fin := a_after.fin
   have a_una' : c2.send.una = ack := by rw [a_una]; simp [hadv]
   -- The ACK stage's timers (`accept_ack` through `advance_una_inner`, `take_window`,
   -- `zwp_acked`, `arm_idle`, `after_ack`).

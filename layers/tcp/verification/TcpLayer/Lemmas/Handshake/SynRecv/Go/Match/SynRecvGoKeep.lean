@@ -169,7 +169,8 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       (by rcases openedState with e | f
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
@@ -214,12 +215,12 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       rcases openedState with e | f
       · obtain ⟨-, hs, -⟩ := (afterAck.2 done).2.2.2 (by rw [e]; nofun) (by rw [e]; nofun)
           (by rw [e]; nofun)
-        obtain ⟨-, -, -, -, -, hf, -⟩ := (afterAck.2 done).2.2.2 (by rw [e]; nofun)
+        obtain ⟨-, -, -, -, hf, -⟩ := (afterAck.2 done).2.2.2 (by rw [e]; nofun)
           (by rw [e]; nofun) (by rw [e]; nofun)
         exact ⟨hf, fun hne => absurd (hs.trans e) hne, fun _ => sent⟩
-      · obtain ⟨-, -, -, -, -, -, hf, -⟩ := (afterAck.2 done).1 f
+      · obtain ⟨-, -, -, -, -, hf, -⟩ := (afterAck.2 done).1 f
         exact ⟨hf, fun _ => f, fun _ => sent⟩
-    · obtain ⟨-, hs, -, -, -, hf, -⟩ := afterAck.1 done
+    · obtain ⟨-, hs, -, -, hf, -⟩ := afterAck.1 done
       refine ⟨hf, fun hne => ?_, fun h2 => ?_⟩
       · rcases openedState with e | f
         · exact absurd (hs.trans e) hne

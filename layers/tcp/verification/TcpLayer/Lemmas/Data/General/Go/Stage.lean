@@ -85,7 +85,8 @@ theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true �
 /-- What the steps of the `Go` tail before the text keep of a row that takes
 text: the receiving side, the urgent bookkeeping the text stage reads, the
 state up to the FIN-WAIT-1 to FIN-WAIT-2 move of an ACK covering our FIN (`AckMove`), the agreement, the generation, the ends, the clock, the reports, the
-deferred bit, the negative advice owed, `owes`, the reset owed, the
+deferred bit, the negative advice owed, output owed (`owes`, which the ACK check may set but
+never clears on a row that takes text), the reset owed, the
 retransmission limits and the timestamp offset. -/
 def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.recv = c.recv ∧
@@ -95,7 +96,7 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.now = c.now ∧ c'.reports = c.reports ∧
   (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
   c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
-  c'.owes = c.owes ∧ c'.reset = c.reset ∧
+  (c.owes = true → c'.owes = true) ∧ c'.reset = c.reset ∧
   c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
   (c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.next_rtt_config = c.next_rtt_config) ∧
   c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
@@ -172,16 +173,12 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hhas2 := inRangeFacts.has_rx_ack_window
   have hwindow2 := inRangeFacts.last_rx_ack_window
   have hfa := inRangeFacts.fin_transition
+  have after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest hfa
+  have move := TcpLayerTopDataGeneralGoTakesText.AckMove.of_ackedState after.state
   have hfa' : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c2.state ∧
-      c2.reports = c.reports ∧ c2.owes = c.owes :=
-    bool_cases (fun h => ⟨Or.inl (hfa.1 h).2.1, (hfa.1 h).2.2.2.2.1, (hfa.1 h).2.2.1⟩) (fun h => by
-      by_cases hs : c.state = .FinWait1
-      · have hh := (hfa.2 h).1 hs
-        exact ⟨Or.inr ⟨hs, hh.2.1⟩, hh.2.2.2.2.2.1, hh.2.2.2.1⟩
-      · have hh := (hfa.2 h).2.2.2 hs
-          (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closing hest)
-          (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_lastAck hest)
-        exact ⟨Or.inl hh.2.1, hh.2.2.2.2.1, hh.2.2.1⟩)
+      c2.reports = c.reports ∧ (c.owes = true → c2.owes = true) :=
+    ⟨move, after.reports, inRangeFacts.owes_kept
+      (TcpLayerTopDataGeneralGoTakesText.TakesText.ne_closed (move.takesText hest))⟩
   have hst2 := hfa'.1
   have hdef2' : (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
@@ -197,7 +194,7 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       c3.agreed = c.agreed ∧ c3.generation = c.generation ∧ c3.ends = c.ends ∧ c3.now = c.now ∧
       c3.reports = c.reports ∧
       (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-      c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧ c3.owes = c.owes ∧
+      c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧ (c.owes = true → c3.owes = true) ∧
       c3.reset = c.reset ∧ c3.settings = c.settings ∧ c3.settings.r2_ms = c.settings.r2_ms ∧
       (c3.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c3.next_rtt_config = c.next_rtt_config) ∧
       c3.send_cold.ts_offset = c.send_cold.ts_offset := by

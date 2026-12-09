@@ -184,10 +184,10 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have hfin2 : c2.send.fin = c.send.fin := by
       refine bool_cases (b := match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-        | _ => false) (fun h => (hfa.1 h).2.2.2.2.2.1) (fun h => ?_)
+        | _ => false) (fun h => (hfa.1 h).2.2.2.2.1) (fun h => ?_)
       by_cases hfw1 : c.state = .FinWait1
-      · exact ((hfa.2 h).1 hfw1).2.2.2.2.2.2.1
-      · exact ((hfa.2 h).2.2.2 hfw1 hcl hla).2.2.2.2.2.1
+      · exact ((hfa.2 h).1 hfw1).2.2.2.2.2.1
+      · exact ((hfa.2 h).2.2.2 hfw1 hcl hla).2.2.2.2.1
     -- the estimator kept, the timer kept or armed at now plus the RTO
     have hkr : c2.rtt = c.rtt ∧ (c2.timers.retransmit = c.timers.retransmit ∨
         c2.timers.retransmit =

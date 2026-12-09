@@ -213,7 +213,7 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     cases hfa : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false)
-    · obtain ⟨-, hs, -, -, -, hf, -⟩ := hF hfa
+    · obtain ⟨-, hs, -, -, hf, -⟩ := hF hfa
       refine ⟨hf, fun _ => hs, fun htw => absurd (hs.symm.trans htw) notTw, fun at' hfs => ?_,
         fun htw => absurd (hs.symm.trans htw) notTw, fun htw => absurd (hs.symm.trans htw) notTw⟩
       rw [hfs] at hfa
@@ -225,7 +225,7 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
         cases hcf : c.send.fin with
         | Sent at' => exact hcwfin h at' hcf
         | _ => rw [hcf] at hfa; cases hfa
-      · obtain ⟨-, hs, -, -, -, -, hf, -, hrtf, -⟩ := hC h
+      · obtain ⟨-, hs, -, -, -, hf, -, hrtf, -⟩ := hC h
         refine ⟨hf, fun hne => absurd hs hne, fun _ => h, fun at' hfs => ?_, fun _ => ?_,
           fun _ => hrtf⟩
         · rw [hfs] at hfa

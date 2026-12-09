@@ -153,6 +153,17 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         step = .Go ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed ∧
         c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed))
 
+variable {iR iM eR eM} in
+/-- The ACK check only sets `owes` on a row it leaves open (`Conn::advance_una_inner` and
+`update_window_scaled` set it; only `close_row`, on the LAST-ACK close, writes it otherwise). -/
+theorem AckInRange.owes_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {c c' : conn.Conn B E} {seg : arrive.Seg} {ack : U64} {step : arrive.Step}
+    (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) (open_ : c'.state ≠ .Closed)
+    (owed : c.owes = true) : c'.owes = true := by
+  obtain ⟨beforeFin, post, same⟩ := facts.flight_stage
+  rw [same open_]
+  exact post.owed owed
+
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`, `Closing`, `LastAck`) for an ACK inside
 `[SND.UNA - MAX.SND.WND, SND.NXT]`: the exact post-`after_ack` transitions and

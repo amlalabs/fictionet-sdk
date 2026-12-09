@@ -665,7 +665,7 @@ def ArriveAckOpenPost {B E : Type}
   c'.incarnation.recv = c.incarnation.recv ∧
   c'.incarnation.agreed = c.incarnation.agreed ∧
   c'.reset = c.reset ∧
-  c'.owes = c.owes ∧
+  (c.owes = true → c'.owes = true) ∧
   c'.generation = c.generation ∧
   c'.incarnation.ends = c.incarnation.ends ∧
   c'.now = c.now ∧

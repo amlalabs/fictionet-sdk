@@ -275,7 +275,7 @@ theorem ack_go_state (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     TcpEffect.AckInside.of_out hout' (by intro h; cases h)
   have inRangeFacts := hin' hrangeInside
   have afterFin := inRangeFacts.fin_transition
-  exact (takesText_after_ack (ack := ack) hest afterFin).2.1
+  exact (takesText_after_ack (ack := ack) hest afterFin).state
 
 /-- `ack_go_state` as a state move, without naming the ACK. -/
 theorem ack_go_move (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

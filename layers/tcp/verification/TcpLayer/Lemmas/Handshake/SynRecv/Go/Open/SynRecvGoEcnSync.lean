@@ -224,7 +224,8 @@ theorem synRecv_go_ecn_native
         (by rcases openedState with e | f
             · exact Or.inl e
             · exact Or.inr (Or.inl f))
-        mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+        mask sendRing
+        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
         (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
     obtain ⟨-, sameH⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans runH))
     subst sameH

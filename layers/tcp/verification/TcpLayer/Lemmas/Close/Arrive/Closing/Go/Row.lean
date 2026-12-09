@@ -210,13 +210,13 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false) (fun h => ?_) (fun h => ?_)
-    · obtain ⟨-, hs, -, -, hrep, hfin, -⟩ := hfa.1 h
+    · obtain ⟨-, hs, -, hrep, hfin, -⟩ := hfa.1 h
       exact ⟨Or.inl hs, hrep, hfin⟩
     · rcases hst with h' | h' | h'
-      · obtain ⟨-, hs, -, -, hrep, hfin, -⟩ := (hfa.2 h).2.2.2 (by rw [h']; intro h0; cases h0)
+      · obtain ⟨-, hs, -, hrep, hfin, -⟩ := (hfa.2 h).2.2.2 (by rw [h']; intro h0; cases h0)
           (by rw [h']; intro h0; cases h0) (by rw [h']; intro h0; cases h0)
         exact ⟨Or.inl hs, hrep, hfin⟩
-      · obtain ⟨-, hs, -, -, -, hrep, hfin, -⟩ := (hfa.2 h).2.1 h'
+      · obtain ⟨-, hs, -, -, hrep, hfin, -⟩ := (hfa.2 h).2.1 h'
         exact ⟨Or.inr hs, hrep, hfin⟩
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
         cases hdrop
@@ -344,8 +344,9 @@ variable {B E : Type}
 
 /-- **What raises `owes` on the processed CLOSE-WAIT row.** In CLOSE-WAIT our FIN
 is not queued, so the receive tail need not raise `owes`; it does when the row
-was ready before (the ACK check keeps the state, `owes` and the deferred bit
-outside FIN-WAIT-1, CLOSING and LAST-ACK, `arrive_ack_with_sync_total_spec`,
+was ready before (the ACK check keeps the state and the deferred bit
+outside FIN-WAIT-1, CLOSING and LAST-ACK and never clears `owes` on a row it leaves open,
+`arrive_ack_with_sync_total_spec`,
 and the tail keeps a raised `owes` and the deferred bit, `close_tail_any`),
 when text is not yet sent (SND.NXT - SND.UNA below the octets buffered), and
 on a segment outside the window, whose ACK the tail owes (RFC 9293 section
@@ -395,26 +396,29 @@ theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   have inRangeFacts := hin2 hrangeInside
   have hdef2 := inRangeFacts.deferred_mask
   have hfa := inRangeFacts.fin_transition
-  -- Outside FIN-WAIT-1, CLOSING and LAST-ACK the ACK check keeps the state and `owes`.
-  have hfa2 : c2.state = c.state ∧ c2.owes = c.owes ∧ c2.reports = c.reports := by
+  -- Outside FIN-WAIT-1, CLOSING and LAST-ACK the ACK check keeps the state and the reports,
+  -- and it never clears `owes` on a row it leaves open.
+  have hfa2 : c2.state = c.state ∧ c2.reports = c.reports := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false) (fun h => ?_) (fun h => ?_)
-    · obtain ⟨-, hs, ho, -, hr, -⟩ := hfa.1 h
-      exact ⟨hs, ho, hr⟩
-    · obtain ⟨-, hs, ho, -, hr, -⟩ := (hfa.2 h).2.2.2 (by rw [hcw]; intro h0; cases h0)
+    · obtain ⟨-, hs, -, hr, -⟩ := hfa.1 h
+      exact ⟨hs, hr⟩
+    · obtain ⟨-, hs, -, hr, -⟩ := (hfa.2 h).2.2.2 (by rw [hcw]; intro h0; cases h0)
         (by rw [hcw]; intro h0; cases h0) (by rw [hcw]; intro h0; cases h0)
-      exact ⟨hs, ho, hr⟩
+      exact ⟨hs, hr⟩
   have h2st : c2.state = .CloseWait := hfa2.1.trans hcw
+  have h2owes : c.owes = true → c2.owes = true :=
+    inRangeFacts.owes_kept (by rw [h2st]; intro h0; cases h0)
   have hdef' : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hdef, hdef2, h2st]
   have hsb : c'.send_buffer = c2.send_buffer := by rw [hshape]
   have hrep : c'.reports = c2.reports := by rw [hshape]
   refine ⟨k_st.trans h2st, h2st, ?_, fun hu => hunsent (by rw [← k_send, ← hsb]; exact hu), hout,
-    hrep.trans hfa2.2.2⟩
+    hrep.trans hfa2.2⟩
   rintro (ho | hd)
-  · exact Or.inl (howes (hfa2.2.1.trans ho))
+  · exact Or.inl (howes (h2owes ho))
   · exact Or.inr (by rw [hdef']; exact hd)
 
 #print axioms closeWait_go_ready

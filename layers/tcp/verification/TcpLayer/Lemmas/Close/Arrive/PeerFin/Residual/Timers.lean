@@ -207,8 +207,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     have hkao2 : c2.keep_alive_owed = c.keep_alive_owed := by
       refine bool_cases (b := match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-        | _ => false) (fun h => (hfa_tot.1 h).2.2.2.2.2.2)
-        (fun h => ((hfa_tot.2 h).2.2.2 hns1 hns2 hns3).2.2.2.2.2.2)
+        | _ => false) (fun h => (hfa_tot.1 h).2.2.2.2.2)
+        (fun h => ((hfa_tot.2 h).2.2.2 hns1 hns2 hns3).2.2.2.2.2)
     have hack2 : c2.timers.ack = c.timers.ack := hAck_tot hns2 hns3
     obtain ⟨timerKept, hwake2⟩ := hTw_tot hns2 hns3
     obtain ⟨htw2, htwf2⟩ := timerKept (Or.inl hns1)

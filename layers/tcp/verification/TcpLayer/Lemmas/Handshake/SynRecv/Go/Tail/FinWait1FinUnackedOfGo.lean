@@ -492,12 +492,12 @@ theorem finWait1_fin_unacked_after_ack (lwB : PoolProofs.Lawful iR iM)
   cases hcf : c.send.fin with
   | None =>
     rw [hcf] at hF
-    obtain ⟨-, -, -, -, -, hfin2, -⟩ := hF rfl
+    obtain ⟨-, -, -, -, hfin2, -⟩ := hF rfl
     rw [hfin2] at hfin
     cases hfin
   | Queued =>
     rw [hcf] at hF
-    obtain ⟨-, -, -, -, -, hfin2, -⟩ := hF rfl
+    obtain ⟨-, -, -, -, hfin2, -⟩ := hF rfl
     rw [hfin2] at hfin
     cases hfin
   | Sent at0 =>
@@ -513,7 +513,7 @@ theorem finWait1_fin_unacked_after_ack (lwB : PoolProofs.Lawful iR iM)
       · obtain ⟨-, hs, -⟩ := hoth s1 s2 s3
         rw [hs] at hst2
         exact absurd hst2 s1
-    · obtain ⟨-, -, -, -, -, hfin2, -⟩ := hF (decide_eq_false hac)
+    · obtain ⟨-, -, -, -, hfin2, -⟩ := hF (decide_eq_false hac)
       rw [hfin2] at hfin
       injection hfin with e
       subst e
@@ -740,7 +740,8 @@ theorem synRecv_ack_row {M B E Rw Ow : Type}
       (by rcases openedState with e | f
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf.flight) board issCycle
+      (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans run'))
   rw [sameNext]

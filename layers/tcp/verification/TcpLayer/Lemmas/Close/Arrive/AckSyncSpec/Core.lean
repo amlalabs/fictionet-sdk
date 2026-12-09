@@ -63,6 +63,25 @@ structure AcceptAckFlightPost {B E : Type}
   afterFin : PlanningFlightWf law after
   acknowledgement : ∃ acknowledged : conn.Conn B E,
     AckStageFlightPost law before acknowledged ack ∧ row.flight = acknowledged.flight
+  /-- Output owed stays owed: `advance_una_inner` and `update_window_scaled` only set `owes`. -/
+  owed : before.owes = true → row.owes = true
+
+/-- The ACK stage only sets `owes` (`Conn::advance_una_inner` when `Flight::acknowledge` asks
+for output). -/
+theorem AckStageFlightPost.owed {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E} {ack : U64}
+    (post : AckStageFlightPost law before after ack) (owed : before.owes = true) :
+    after.owes = true := by
+  have changes := post.changes
+  split at changes
+  · obtain ⟨pending, -, owes⟩ := changes
+    rw [owes]
+    split
+    · rfl
+    · exact owed
+  · rw [changes.2]
+    exact owed
 
 /-- Preparing the first ACK can change the advertised window and mask without
 changing the inputs the flight acknowledgement reads. -/
@@ -74,7 +93,8 @@ theorem AcceptAckFlightPost.of_before_reads {B E : Type}
     (owed : prepared.owes = before.owes) :
     AcceptAckFlightPost law before row after ack := by
   obtain ⟨acknowledged, stage, tracked⟩ := post.acknowledgement
-  refine ⟨post.rowFlight, post.afterFin, ⟨acknowledged, ⟨stage.wf, ?_⟩, tracked⟩⟩
+  refine ⟨post.rowFlight, post.afterFin, ⟨acknowledged, ⟨stage.wf, ?_⟩, tracked⟩,
+    fun before => post.owed (owed.trans before)⟩
   simpa only [flight, una, owed] using stage.changes
 
 section SyncAck
@@ -465,7 +485,8 @@ theorem accept_ack_stage_core
         (¬ self3.send.iss.val < self3.send.una.val →
           ackClocks ret4 = ackClocks self3.retrans ∧
           ret4.r1_advised = self3.retrans.r1_advised ∧ os4 = self3.outstanding_since ∧
-          ret4.retransmissions = self3.retrans.retransmissions) := by
+          ret4.retransmissions = self3.retrans.retransmissions) ∧
+        (self3.owes = true → owes4 = true) := by
       by_cases huw : (self2.send.una <= ack) && (ack <= self3.send.max)
       · obtain ⟨i2, hi2, _⟩ := ok_of_spec (lift_seq_spec self3.recv.next seg.seq (by rw [h3_rcv]; omega))
         have hle : c.send.una.val ≤ ack.val := by
@@ -490,7 +511,8 @@ theorem accept_ack_stage_core
               (if s3_rx.flight.retry_end != 0#u64 then true else s3_rx.owes) else s3_rx.owes),
             by simp only [huw, ↓reduceIte, hi2, bind_ok, hk]; rfl,
             fun _ => ⟨i2, hi2', fun _ => ⟨hoff_eq, rfl, rfl⟩, fun hf => ?_⟩,
-            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+            fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+              fun owed => by split <;> (try split) <;> first | rfl | exact owed⟩
           rw [hwl1, hwl2] at hnew
           rw [hnew] at hf; cases hf
         · simp only [hnew, Bool.false_eq_true, ↓reduceIte] at hc4
@@ -507,7 +529,7 @@ theorem accept_ack_stage_core
               by simp only [huw, ↓reduceIte, hi2, bind_ok, hkept hk]; rfl,
               fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                 fun _ => ⟨by simp only [hkc.1, hkc.2, and_self, ↓reduceIte]; rw [h3_win], h3_wl1, h3_wl2⟩⟩,
-              fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+              fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩, id⟩
           · have hkc : ¬ (c.send.wl1 = i2 ∧ c.send.wl2 = ack) := fun h => hk ⟨hwl1 ▸ h.1, hwl2 ▸ h.2⟩
             obtain ⟨w, hwv, hnz, hz⟩ := hshr hk
             have hwv' : w.val = c.send.window.val - (ack.val - c.send.una.val) := by
@@ -530,7 +552,7 @@ theorem accept_ack_stage_core
                     fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
                   fun h => absurd hle (by omega),
                   Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl,
-                    (fun h => by cases h), ?_⟩, fun h => (h acked).elim⟩
+                    (fun h => by cases h), ?_⟩, fun h => (h acked).elim, id⟩
                 cases hs : self3.retrans.probe_seen
                 · exact Or.inl (by simp [hs])
                 · exact Or.inr ⟨by simp [hs], rfl⟩
@@ -544,13 +566,13 @@ theorem accept_ack_stage_core
                   fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                     fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
                   fun h => absurd hle (by omega),
-                  Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+                  Or.inr ⟨UScalar.eq_of_val_eq (by rw [hw0]; rfl), hdef, rfl, rfl, rfl, id, Or.inl rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩, id⟩
             · refine ⟨w, self3.send.wl1, self3.send.wl2, self3.cold_mask,
                 self3.probe_answered, self3.outstanding_since, self3.retrans, self3.owes,
                 by simp only [huw, ↓reduceIte, hi2, bind_ok, hnz hw0]; rfl,
                 fun _ => ⟨i2, hi2', fun ht => (hnotT ht).elim,
                   fun _ => ⟨by simp only [hkc, ↓reduceIte]; exact hwv', h3_wl1, h3_wl2⟩⟩,
-                fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+                fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩, id⟩
       · have hnot : ¬ c.send.una.val ≤ ack.val := by
           intro hle
           apply huw
@@ -561,8 +583,9 @@ theorem accept_ack_stage_core
         exact ⟨self3.send.window, self3.send.wl1, self3.send.wl2, self3.cold_mask,
           self3.probe_answered, self3.outstanding_since, self3.retrans, self3.owes,
           by simp only [huw, Bool.false_eq_true, ↓reduceIte]; rfl,
-          fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
-    obtain ⟨w4, wl1_4, wl2_4, cm4, pa4, os4, ret4, owes4, hs4_ok, h4_upd, h4_low, h4_zwp, ret4_before_syn⟩ := hs4
+          fun h => absurd h hnot, fun _ => ⟨h3_win, h3_wl1, h3_wl2⟩, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩, id⟩
+    obtain ⟨w4, wl1_4, wl2_4, cm4, pa4, os4, ret4, owes4, hs4_ok, h4_upd, h4_low, h4_zwp, ret4_before_syn,
+      owes4Kept⟩ := hs4
     let self4 : conn.Conn B E := { s3_rx with
       owes := owes4,
       incarnation.send := { self3.send with window := w4, wl1 := wl1_4, wl2 := wl2_4 },
@@ -711,7 +734,7 @@ theorem accept_ack_stage_core
       have rowFlight : PlanningFlightWf lwE self6 :=
         ⟨stageFlight.wf.bounds, stageFlight.wf.beforeSyn⟩
       exact ⟨rowFlight, after_ack_preserves_planning_flight iR iM eR eM rowFlight haa,
-        ⟨acked, stageFlight, rfl⟩⟩
+        ⟨acked, stageFlight, rfl⟩, fun owed => owes4Kept (stageFlight.owed owed)⟩
     have hrun_all : arrive.Conn.accept_ack iR iM eR eM c seg sack sack_len ack = ok (step, c') := by
       unfold arrive.Conn.accept_ack
       simp only [lift, bind_ok, hoff, hmw_ok]

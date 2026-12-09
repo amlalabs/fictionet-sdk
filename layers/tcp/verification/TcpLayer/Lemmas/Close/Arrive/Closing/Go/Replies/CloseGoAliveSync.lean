@@ -192,11 +192,11 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     cases hfa : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false)
-    · exact (hF hfa).2.2.2.1
+    · exact (hF hfa).2.2.1
     · rcases hst with h | h | h
       · exact ((hT hfa).2.2.2 (by rw [h]; intro h0; cases h0) (by rw [h]; intro h0; cases h0)
-          (by rw [h]; intro h0; cases h0)).2.2.2.1
-      · exact ((hT hfa).2.1 h).2.2.2.2.1
+          (by rw [h]; intro h0; cases h0)).2.2.1
+      · exact ((hT hfa).2.1 h).2.2.2.1
       · obtain ⟨hdrop, -⟩ := (hT hfa).2.2.1 h
         cases hdrop
   have hpa : c'.probe_answered = c2.probe_answered := by rw [hshape]

@@ -459,15 +459,15 @@ theorem ack_fin : c2.send.fin = c.send.fin := by
   cases hfa : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false)
-  · exact (hF hfa).2.2.2.2.2.1
+  · exact (hF hfa).2.2.2.2.1
   · obtain ⟨hW1, hCl, hLA, hO⟩ := hT hfa
     by_cases s1 : c.state = .FinWait1
-    · exact (hW1 s1).2.2.2.2.2.2.1
+    · exact (hW1 s1).2.2.2.2.2.1
     by_cases s2 : c.state = .Closing
-    · exact (hCl s2).2.2.2.2.2.2.1
+    · exact (hCl s2).2.2.2.2.2.1
     by_cases s3 : c.state = .LastAck
     · exact absurd (hLA s3).1 (by intro h; cases h)
-    exact (hO s1 s2 s3).2.2.2.2.2.1
+    exact (hO s1 s2 s3).2.2.2.2.1
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm henv hack hrun hout x hx es hlog hes in
 /-- A CLOSING row whose SYN is unacknowledged is not in fast recovery

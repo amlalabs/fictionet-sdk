@@ -237,7 +237,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
@@ -253,7 +254,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
       (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight hgo'
   have far2 : c2.ecn.timer_hold = false → c2.timers.retransmit = seq.FAR :=
     far2' advancing (UScalar.eq_of_val_eq hfull)
@@ -283,7 +285,8 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨stepEq, cEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans runS))
   subst stepEq

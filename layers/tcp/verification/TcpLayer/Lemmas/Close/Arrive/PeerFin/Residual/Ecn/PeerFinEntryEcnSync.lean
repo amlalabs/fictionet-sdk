@@ -190,15 +190,15 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
   -- LAST-ACK is a `Drop`, not `Go`).
   have fin2 : c2.send.fin = c.send.fin := by
     obtain ⟨hF, hT⟩ := a_fa
-    refine TcpLayerTopDataGeneralGoAdvCong.bool_cases' (fun h => (hF h).2.2.2.2.2.1) (fun h => ?_)
+    refine TcpLayerTopDataGeneralGoAdvCong.bool_cases' (fun h => (hF h).2.2.2.2.1) (fun h => ?_)
     have hT' := hT h
     by_cases h1 : c.state = .FinWait1
-    · exact (hT'.1 h1).2.2.2.2.2.2.1
+    · exact (hT'.1 h1).2.2.2.2.2.1
     · by_cases h2 : c.state = .Closing
-      · exact (hT'.2.1 h2).2.2.2.2.2.2.1
+      · exact (hT'.2.1 h2).2.2.2.2.2.1
       · by_cases h3 : c.state = .LastAck
         · exact absurd (hT'.2.2.1 h3).1 (by intro hh; cases hh)
-        · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.2.1
+        · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.1
   obtain ⟨w1, w2, w3, w4, w7, w6, -⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
       env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded

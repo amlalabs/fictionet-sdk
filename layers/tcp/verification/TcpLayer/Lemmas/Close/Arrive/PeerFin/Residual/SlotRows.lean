@@ -390,15 +390,15 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   have hfin2 : c2.send.fin = c.send.fin := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false) (fun h => (hfa.1 h).2.2.2.2.2.1) (fun h => ?_)
+      | _ => false) (fun h => (hfa.1 h).2.2.2.2.1) (fun h => ?_)
     rcases (open_data_state6 hst) with h0 | h0 | h0 | h0 | h0 | h0
     · exact ((hfa.2 h).2.2.2 (by rw [h0]; intro e; cases e) (by rw [h0]; intro e; cases e)
-        (by rw [h0]; intro e; cases e)).2.2.2.2.2.1
-    · exact ((hfa.2 h).1 h0).2.2.2.2.2.2.1
+        (by rw [h0]; intro e; cases e)).2.2.2.2.1
+    · exact ((hfa.2 h).1 h0).2.2.2.2.2.1
     · exact ((hfa.2 h).2.2.2 (by rw [h0]; intro e; cases e) (by rw [h0]; intro e; cases e)
-        (by rw [h0]; intro e; cases e)).2.2.2.2.2.1
+        (by rw [h0]; intro e; cases e)).2.2.2.2.1
     · exact ((hfa.2 h).2.2.2 (by rw [h0]; intro e; cases e) (by rw [h0]; intro e; cases e)
-        (by rw [h0]; intro e; cases e)).2.2.2.2.2.1
+        (by rw [h0]; intro e; cases e)).2.2.2.2.1
     · simp [IsOpenDataState, h0] at hst
     · simp [IsOpenDataState, h0] at hst
   have hfin' : c'.send.fin = c.send.fin := by rw [htk.send]; exact hfin2
