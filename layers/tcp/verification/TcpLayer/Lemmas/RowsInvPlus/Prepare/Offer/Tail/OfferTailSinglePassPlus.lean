@@ -200,11 +200,15 @@ theorem offer_tail_single_pass_plus
       dsimp only [seatedNow]; rw [hSeatEq]
     obtain ⟨hRed, hUrgBase⟩ := inputs.seatClean hSeats.1 hSeats.2.1 hSeats.2.2
     have hNoHandoff := inputs.seatNoHandoff hSeats.1 hSeats.2.1 hSeats.2.2
-    have hPassive : row.state = .SynReceived →
-        row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true :=
-      fun hs => inputs.seatPassive hs hSeats.2.2 hSeats.1
     have four0 : HasFourTuple row.state := by
       rcases hSeats.2.1 with hs | hs <;> rw [hs] <;> trivial
+    have hPassive : row.state = .SynReceived → row.opened = conn.Opened.Passive := by
+      intro hs
+      rcases inputs.seatPassive hs hSeats.2.2 hSeats.1 with passive | reopened
+      · exact passive
+      · obtain ⟨inc0, hlast0, hm0, _⟩ := ((nextRows.1.slot_wf i row nextSlot).connected four0).matched
+        exact (nextRows.1.reopen_saved_sync i row inc0
+          ⟨nextSlot, by rw [hs]; decide, hlast0, hm0⟩ reopened).2.1
     have hUnaIss : row.send.una = row.send.iss :=
       (inv.syn_una_iss_sync four0).1 hSeats.2.1
     have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
