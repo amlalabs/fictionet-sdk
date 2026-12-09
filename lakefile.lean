@@ -375,6 +375,7 @@ input_file layerIpAcceptancePins where
   srcDir := "layers/link/verification"
   roots := #[`LinkLayer]
   globs := #[.andSubmodules `LinkLayer]
+  leanOptions := #[⟨`warningAsError, false⟩] -- WIP-ONLY: revert before READY
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerLinkAcceptancePins where

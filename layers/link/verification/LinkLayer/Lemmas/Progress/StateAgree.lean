@@ -164,24 +164,13 @@ theorem StateAgree.setEntry_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
   have hm : decide ((q₁.nd.cache a).map (·.reach) ≠ e.map (·.reach)) =
             decide ((q₂.nd.cache a).map (·.reach) ≠ e.map (·.reach)) := by rw [h.cache_eq]
   refine
-    { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
+    { h with
       cache_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, h.cache_eq]
       since_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.since_eq]
       sent_eq := by funext x; simp [_root_.Link.Calls.NdState.setEntry, hm, h.sent_eq]
-      own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
-      routers_eq := h.routers_eq, dest_eq := h.dest_eq
-      linkMtu_eq := h.linkMtu_eq, curHopLimit_eq := h.curHopLimit_eq
-      baseReachable_eq := h.baseReachable_eq, retransTimer_eq := h.retransTimer_eq
-      owedNa_perm := h.owedNa_perm
       owedNs_perm := by
         simp only [_root_.Link.Calls.NdState.setEntry]
-        exact h.owedNs_perm.filter _
-      nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq, ras_eq := h.ras_eq
-      enabled_eq := h.enabled_eq, owedUp_perm := h.owedUp_perm
-      ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
-      dadFinished_eq := h.dadFinished_eq
-      missedDeadline_eq := h.missedDeadline_eq
-      dadNonce_sent_eq := h.dadNonce_sent_eq }
+        exact h.owedNs_perm.filter _ }
 
 /-- A retained failure row is outside the agreement, so an observed entry
 agrees exactly as `setEntry` does. -/
@@ -195,9 +184,7 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
     (a : Ip6) (acts : List Action) (cap : Option Nat := none) :
     StateAgree { q₁ with nd := q₁.nd.act a acts cap }
                { q₂ with nd := q₂.nd.act a acts cap } :=
-  { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
-    cache_eq := h.cache_eq, since_eq := h.since_eq, sent_eq := h.sent_eq
-    own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
+  { h with
     routers_eq := by
       simp only [_root_.Link.Calls.NdState.act]; split
       · funext x; simp [h.routers_eq]
@@ -206,8 +193,6 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
       simp only [_root_.Link.Calls.NdState.act]; split
       · rw [h.dest_eq]
       · exact h.dest_eq
-    linkMtu_eq := h.linkMtu_eq, curHopLimit_eq := h.curHopLimit_eq
-    baseReachable_eq := h.baseReachable_eq, retransTimer_eq := h.retransTimer_eq
     owedNa_perm := by
       simp only [_root_.Link.Calls.NdState.act]; split
       · exact h.owedNa_perm.filter _
@@ -215,15 +200,9 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
     owedNs_perm := by
       simp only [_root_.Link.Calls.NdState.act]
       exact h.owedNs_perm.append_right _
-    nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq, ras_eq := h.ras_eq
-    enabled_eq := h.enabled_eq
     owedUp_perm := by
       simp only [_root_.Link.Calls.NdState.act]
-      exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
-    ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
-    dadFinished_eq := h.dadFinished_eq
-    missedDeadline_eq := h.missedDeadline_eq
-    dadNonce_sent_eq := h.dadNonce_sent_eq }
+      exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm }
 
 /-- A neighbor timer's result agrees whichever of two agreeing states it is
 applied to: the terminal-completion guard reads the cache entry and the
@@ -281,17 +260,12 @@ theorem ends_agree {c : _root_.Link.Calls.Config}
     rw [h.ipv6Disabled_eq, hrep_eq]
   rw [hn₁', hn₂']
   refine
-    { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
+    { h with
       cache_eq := by
         dsimp only; rw [h.ipv6Disabled_eq, hrep_eq]; split
         · rfl
         · exact h.cache_eq
-      since_eq := h.since_eq, sent_eq := h.sent_eq
       own_eq := by dsimp only; rw [h.ipv6Disabled_eq, hrep_eq, hown'_eq]
-      started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
-      routers_eq := h.routers_eq, dest_eq := h.dest_eq
-      linkMtu_eq := h.linkMtu_eq, curHopLimit_eq := h.curHopLimit_eq
-      baseReachable_eq := h.baseReachable_eq, retransTimer_eq := h.retransTimer_eq
       owedNa_perm := by
         dsimp only; rw [h.ipv6Disabled_eq, hrep_eq]; split
         · exact .refl _
@@ -300,12 +274,8 @@ theorem ends_agree {c : _root_.Link.Calls.Config}
         dsimp only; rw [h.ipv6Disabled_eq, hrep_eq]; split
         · exact .refl _
         · exact h.owedNs_perm
-      nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq, ras_eq := h.ras_eq
-      enabled_eq := h.enabled_eq
       owedUp_perm := by dsimp only; rw [hrep_eq]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
       ipv6Disabled_eq := hdis_val
-      retransChangedAt_eq := h.retransChangedAt_eq
-      dadFinished_eq := h.dadFinished_eq, missedDeadline_eq := h.missedDeadline_eq
       dadNonce_sent_eq := by
         intro o ho dx hst hsent
         dsimp only at ho
@@ -542,6 +512,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; obtain rfl := hstep.next; exact hb
   | tick _ =>
     obtain ⟨_, _, _, rfl⟩ := hstep; exact hb
+  | deferred _ =>
+    obtain ⟨_, _, _, _, _, rfl⟩ := hstep; exact hb
   | arpResolutionFailed _ =>
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep; obtain rfl := hstep.next; exact hb
   | address4 rq =>

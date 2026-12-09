@@ -537,11 +537,14 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
     | cons x xs =>
       exfalso
       have hxm : x ∈ dropped := by rw [hd]; exact List.mem_cons_self
-      rcases hdrop x hxm with hmd | ⟨ha, hres, hgt⟩
+      rcases hdrop x hxm with hmd | ⟨ha, hres, hgt, hnd⟩
       · rw [hnm] at hmd; cases hmd
       · apply hnod
-        refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, ha, hres, hgt⟩)))⟩
-        exact hperm.symm.subset (List.mem_append_left live hxm)
+        refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, ha, hres, hgt, ?_⟩)))⟩
+        · exact hperm.symm.subset (List.mem_append_left live hxm)
+        · rintro ⟨s', hs', -⟩
+          rw [hnd _ (by omega)] at hs'
+          cases hs'
   rw [hdnil, List.nil_append] at hperm
   intro sol hsol hany
   have hsol_live : sol ∈ live := hperm.subset hsol

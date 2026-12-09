@@ -503,6 +503,12 @@ structure HeldEntry (keep : U64) (table : List (_root_.Link.Arp.Entry × Nat)) (
   updated_eq : n.updated.val = t
 
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
+/-- `Moved` reads only the deferrals: simp unfolds it, so a state written
+out field by field and the state it was built from read the same. -/
+@[simp] theorem moved_iff (n : _root_.Link.Calls.NdState) (t due : Nat) (src : Bool → Prop) :
+    n.Moved t due src ↔ ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s :=
+  Iff.rfl
+
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
   medium : s.medium = .Ethernet
