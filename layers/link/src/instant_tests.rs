@@ -4,12 +4,18 @@
 //! (the link's timers and its ARP-failure pass) again at the same instant.
 //! Over random link histories (a third never drained, so the owed-up
 //! ring fills), a copy of the link after `prepare` is pulled dry and
-//! compared with the original. `StackDriven.PullKeepsPlan` as stated: a
-//! `prepare` again at the same time answers the same header and changes
-//! nothing (`settled`), also after the pulls (`pulled`). Besides: the pulls
-//! change only the owed-up ring and the ARP table (a second ARP failure
-//! pass in a plan that is not an ARP request, which never reads it), and
-//! the frame `emit` writes is the same.
+//! compared with the original: a `prepare` again at the same time answers
+//! the same header and changes nothing, also after the pulls. Besides: the
+//! pulls change only the owed-up ring and the ARP table (a second ARP
+//! failure pass in a plan that is not an ARP request, which never reads
+//! it), and the frame `emit` writes is the same.
+//!
+//! At the clock's end (`u64::MAX - 1`) a neighbour the plan's timers just
+//! failed is held until that same instant, so the next pass of the timers
+//! empties its row: `StackDriven.PullKeepsPlan` claims the plan settled from
+//! the first pull on (`first`, `pulled`). The second test runs histories up
+//! to the clock's end and checks that, with each fact its proof reads
+//! (`plan_facts`) and what a quiet pass of the timers does.
 
 #![allow(clippy::pedantic, clippy::nursery)]
 
@@ -508,4 +514,191 @@ fn a_second_pass_at_the_plans_instant_changes_nothing_emit_reads() {
         "prepare again answers the same and changes nothing"
     );
     assert_eq!(seen.unsettled_pulled, 0, "after the pulls too");
+}
+
+/// What the proof of `PullKeepsPlan` reads of a link at its clock, by name
+/// of the fact that fails: the timers settled (`TimersAlmost`), and calm
+/// too (`TimersCalm`) when `calm`; no queued anycast advertisement late;
+/// no spent resolution when `arp`; a ready ND frame has its timer due.
+fn plan_facts(l: &Link<Arrays>, calm: bool, arp: bool) -> Vec<&'static str> {
+    use crate::nd::{OwnState, Reach, Solicit};
+    let mut bad = Vec::new();
+    let now = u128::from(l.now);
+    let retrans = u128::from(l.nd.retrans_ms);
+    if l.now >= l.due {
+        for o in &l.nd.own[..l.nd.own_len] {
+            if matches!(o.state, OwnState::Tentative)
+                && o.dad.sent == 1
+                && now >= u128::from(o.last) + retrans
+            {
+                bad.push("own");
+            }
+        }
+        for n in l.nd.cache.iter().filter(|n| n.address != 0) {
+            if n.failed {
+                if calm && l.now >= n.deadline {
+                    bad.push("failed");
+                }
+            } else if matches!(n.want_ns, Solicit::Nothing) {
+                let since = u128::from(n.since);
+                let quiet = match n.entry.reach {
+                    Reach::Reachable => now < since + u128::from(l.nd.reachable_ms),
+                    Reach::Delay => now < since + 5000,
+                    Reach::Incomplete | Reach::Probe => now < since + retrans,
+                    Reach::Stale => true,
+                };
+                if !quiet {
+                    bad.push("live row");
+                }
+            }
+            if l.nd.assigned_source() == 0 && !matches!(n.want_ns, Solicit::Nothing) {
+                bad.push("want");
+            }
+        }
+        for r in l.nd.routers.iter().filter(|r| r.address != 0) {
+            if now >= u128::from(r.since) + u128::from(r.lifetime_ms) {
+                bad.push("router");
+            }
+        }
+        let retire = l.nd.solicit_at <= l.now
+            && l.nd.solicitations == 0
+            && u128::from(l.nd.enabled_at) + 1001 <= now;
+        if retire && l.nd.solicit_at != u64::MAX {
+            bad.push("solicit");
+        }
+        if l.next_due() != l.due {
+            bad.push("due");
+        }
+    }
+    for k in 0..l.owed_len {
+        if let crate::Owed::Nd(out) = l.owed[crate::ring_at(l.owed_start, k, l.owed.len())]
+            && let crate::When::At(t) = out.anycast_at
+            && now >= u128::from(t) + 1001
+        {
+            bad.push("anycast");
+        }
+    }
+    if arp
+        && l.neighbours.iter().any(|n| {
+            matches!(n.kept, crate::Kept::Unresolved)
+                && n.sent == 3
+                && crate::spaced(n.asked, l.now)
+        })
+    {
+        bad.push("spent");
+    }
+    if l.nd_ready_len(l.now) > 0 && l.next_due() > l.now {
+        bad.push("ready");
+    }
+    bad
+}
+
+#[test]
+fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
+    let mut bad: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let (mut plans, mut at_end, mut pulls) = (0, 0, 0);
+    for start in [0, u64::MAX - 200_000] {
+        for seed in 1..=120u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+            let config = Config {
+                upward_notices: if seed % 2 == 0 {
+                    1
+                } else {
+                    Config::DEFAULT.upward_notices
+                },
+                ..Config::DEFAULT
+            };
+            let mut l = Link::new(
+                &config,
+                Arenas::arrays(),
+                Medium::Ethernet,
+                OURS,
+                sources(seed),
+                crate::MTU,
+            )
+            .unwrap();
+            l.address4(Address4Request::Install(ME4));
+            if rng.below(2) == 0 {
+                l.request(
+                    0,
+                    AddressRequest::Install {
+                        address: ME6,
+                        anycast: false,
+                        preferred_lifetime: None,
+                        valid_lifetime: None,
+                    },
+                );
+            }
+            let mut now = start;
+            for _ in 0..600 {
+                now = now.saturating_add(
+                    [0, 0, 1, 7, 100, 333, 999, 1000, 1001, 3000][rng.below(10) as usize]
+                        + rng.below(3) * rng.below(700),
+                );
+                for _ in 0..rng.below(4) {
+                    if rng.below(3) == 0 {
+                        l.want(now, &hop(&mut rng));
+                    } else {
+                        let f = frame(&mut rng);
+                        let _ = l.arrive(now, Wire { bytes: &f });
+                    }
+                }
+                let drain = seed % 3 != 0 && rng.below(4) == 0;
+                for _ in 0..12 {
+                    let Some(hd) = l.prepare(now) else {
+                        break;
+                    };
+                    plans += 1;
+                    at_end += usize::from(l.now == u64::MAX - 1);
+                    let arp = l.owed_len == 0 && (l.now < l.due || l.nd_ready_len(l.now) == 0);
+                    let mut note = |what: &str, fails: Vec<&'static str>| {
+                        for f in fails {
+                            *bad.entry(format!("{what} {f}")).or_default() += 1;
+                        }
+                    };
+                    note("planned", plan_facts(&l, false, arp));
+                    if l.now >= l.due {
+                        let mut pass = copy(&l);
+                        pass.timers(l.now);
+                        for (a, b) in l.nd.cache.iter().zip(pass.nd.cache.iter()) {
+                            let due = a.address != 0 && a.failed && a.deadline <= l.now;
+                            let kept = !due && format!("{a:?}") == format!("{b:?}");
+                            if !kept && !(due && b.address == 0) {
+                                note("quiet pass", vec!["row"]);
+                            }
+                        }
+                    }
+                    let mut pulled = copy(&l);
+                    loop {
+                        let p = pulled.pull(now);
+                        pulls += 1;
+                        note("pulled", plan_facts(&pulled, true, arp));
+                        let mut again = copy(&pulled);
+                        let h = again.prepare(now);
+                        let up = |x: &Link<Arrays>| (x.owed_up_start, x.owed_up_len);
+                        if h.map(|h| h.len) != Some(hd.len)
+                            || !differ(&fields(&pulled), &fields(&again)).is_empty()
+                            || up(&pulled) != up(&again)
+                        {
+                            note("pulled", vec!["unsettled"]);
+                        }
+                        if !matches!(p, Pulled::Up(_)) {
+                            break;
+                        }
+                    }
+                    let mut out = vec![0u8; hd.len];
+                    l.emit(now, &mut out);
+                    if drain {
+                        while let Pulled::Up(_) = l.pull(now) {}
+                    }
+                }
+                if drain {
+                    while let Pulled::Up(_) = l.pull(now) {}
+                }
+            }
+        }
+    }
+    std::println!("plans {plans} ({at_end} at the clock's end), pulls {pulls}, failures {bad:?}");
+    assert!(at_end > 0, "the runs reach the clock's end");
+    assert!(bad.is_empty(), "{bad:?}");
 }
