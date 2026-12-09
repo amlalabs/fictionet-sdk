@@ -171,7 +171,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     rw [TcpLayerTopInv.hard_icmp_role_of_row matched live
       (rel.no_wire_close_entries reads matched (List.mem_of_getLast? active.2.2.1))]
     exact back
-  have finalReads := opening_hard_icmp_host_reads_last reads active opening role init oldRecord
+  have finalReads := opening_hard_icmp_host_reads_last reads rows.handOffs_complete active opening role init oldRecord
     ie tcp quote hard notTooBig flight rel.clock_inv.host_time_le entryTime mtu
   let final := csEnd cs nm init cE []
   obtain ⟨host, _, noWire, noOpen, tagTime, _, atTime, owed⟩ :=
@@ -230,10 +230,32 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   have noUnmatched := unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatchedEvent
   have tuple : HasFourTuple row.state := by
     rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
+  have history : TcpLayerTopTimersTickFrameRe.ReincarnationHistory
+      (toHostLog l) (toHostLog logs) cs final nm := by
+    apply TcpLayerTopTimersTickFrameRe.ReincarnationHistory.of_extension
+      reads matched.in_names oldRecord
+      (after := show final nm = (init ++ [cE]) ++ [] by
+        simp [final, csEnd])
+      (other := fun n hn => by
+        change n ≠ nm at hn
+        simp [final, csEnd, hn])
+    · cases setting : row.settings.reports <;>
+        simp [es, reported, setting, openingHardIcmpEntries]
+    · exact recordClosed.1
+    · intro n x u member bad
+      rw [host] at member
+      obtain ⟨tag, present, eq⟩ := List.mem_map.mp member
+      obtain rfl := (HostEv.conn.inj eq).2
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp present
+      have eq := Ev.entry.inj bad
+      subst e
+      cases setting : row.settings.reports <;>
+        simp [reported, setting, openingHardIcmpEntries] at he
   have rel' := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_input_records
     (ie := cE) (cn := cE) (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
     (fun live => (live closed).elim) host noWire noWire_nrc noOpen tagTime atTime owed pend pending
+    history
     ⟨postReads, fun n hn => by
       change n ≠ nm at hn
       simp [final, csEnd, hn],
