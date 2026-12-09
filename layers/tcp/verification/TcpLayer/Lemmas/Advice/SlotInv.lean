@@ -59,7 +59,7 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     intro c ⟨hst, hlast, _⟩
     rw [last] at hlast
     have oldLast : (cs (slotRecordId i row)).getLast? = some inc := by rw [hcs]; simp
-    exact ⟨(Option.some.inj hlast).symm, hst, oldLast, rmi_last_of_slot h hst oldLast⟩
+    exact ⟨(Option.some.inj hlast).symm, hst, oldLast, TcpLayerTopTimersTickNow.rmi_last_of_slot h hst oldLast⟩
   have wf := h.slot_wf
   refine {
     toRowClauses := h.toRowClauses.frame [] (by intro p _; cases p <;> rfl)
