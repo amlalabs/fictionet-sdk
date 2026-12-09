@@ -170,7 +170,7 @@ theorem RowPathRetry.inert {law : PoolProofs.Lawful eR eM} {before after : conn.
     (inert : Inert es)
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) :=
-  retry.inert_of_fin tracked una max (fun at_ sent => fin ▸ sent) mss outstanding inert unconfirmed
+  retry.inert_of_fin tracked una max (fun _ sent => fin ▸ sent) mss outstanding inert unconfirmed
 
 /-- The frame of `RowPathRetry` across inert entries that leave the send
 state of the log as it was: the outstanding positions are the old ones. -/
