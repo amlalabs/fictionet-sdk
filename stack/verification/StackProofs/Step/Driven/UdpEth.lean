@@ -114,7 +114,7 @@ theorem udp_eth_unit_returns
     obtain ⟨u₂, es', hu, i₄₂, at'', on''⟩ := unsentC why
     have hu' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
         umem u₁ st.last_now why = ok u₂ := hu
-    obtain ⟨u₃, -, -, hd₃, -⟩ := udp_drain_keeps (Q₂ := Q₂) (A₂ := A₂) (Q₃ := Q₃) (X₃ := X₃) m₄ pc
+    obtain ⟨u₃, -, -, hd₃, -⟩ := udp_drain_keeps (Q₂ := Q₂) (A₂ := A₂) (Q₃ := Unit) (X₃ := Unit) m₄ pc
       i₄₂ (stamped_grow (stamped_grow t₄ at' on) at'' on'')
     exact ⟨u₃, by rw [hu', bind_ok, hd₃]⟩
   cases a with
@@ -144,11 +144,11 @@ theorem udp_eth_unit_returns
     | Now mac =>
       obtain ⟨n1, hn1, hv1⟩ := StackDifftest.ok_of_spec (Usize.add_spec (x := fictionet_layer_link.HEADER)
         (y := ipHd.len) (by unfold fictionet_layer_link.HEADER; scalar_tac))
-      rw [hn1, bind_ok]
+      simp only [hn1, bind_ok]
       obtain ⟨n2, hn2, -⟩ := StackDifftest.ok_of_spec (Usize.add_spec (x := n1) (y := hd.len) (by
         unfold fictionet_layer_link.HEADER at hv1
         scalar_tac))
-      rw [hn2, bind_ok]
+      simp only [hn2, bind_ok]
       split <;> exact ⟨_, rfl⟩
     | Later =>
       obtain ⟨-, rfl⟩ := l2.later _ _ _ hs
@@ -165,7 +165,7 @@ theorem udp_eth_unit_returns
     | Never why =>
       obtain ⟨u₃, hu₃⟩ := drain why
       obtain ⟨u₂, hu₂, hd₂⟩ := bind_ok_inv hu₃
-      rw [hu₂, bind_ok, hd₂, bind_ok]
+      simp only [hu₂, bind_ok, hd₂]
       exact ⟨_, rfl⟩
 
 /-- **`udpEth` returns** from a related state. -/
@@ -187,24 +187,30 @@ theorem udp_eth_returns
   cases o with
   | some hd => exact udp_eth_unit_returns m₁ m₂ m₄ pc l2 hb i₁ i₂ i₄ t₄ hpr
   | none =>
+    simp only
     rw [StackEffect.Tx.prepare_udp_after_link_failure_eq]
-    split
-    · split
-      · exact ⟨_, rfl⟩
-      · obtain ⟨u₂, hub, i₄₂⟩ := m₄.unblocked i₄₁
-        have hub' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-            umem u₁ = ok u₂ := hub
-        rw [hub', bind_ok]
-        obtain ⟨o', u₃, -, hpr₂, -⟩ := m₄.prepare s.stack.last_now i₄₂
-        have hpr₂' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-            umem u₂ s.stack.last_now = ok (o', u₃) := hpr₂
-        rw [hpr₂', bind_ok]
-        simp only [Aeneas.Std.uncurry]
-        cases o' with
-        | none => exact ⟨_, rfl⟩
-        | some hd =>
-          exact udp_eth_unit_returns (st := { s.stack with link_failed := false }) m₁ m₂ m₄ pc l2 hb i₁
-            i₂ i₄₂ (stamped_grow t₄ at' (onTime_of_next (clNone rfl).1)) hpr₂
-    · exact ⟨_, rfl⟩
+    by_cases hf : s.stack.link_failed = true
+    swap
+    · simp only [hf, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, rfl⟩
+    simp only [hf, ↓reduceIte]
+    by_cases hmax : u₁.deferred_at = core.num.U64.MAX
+    · simp only [hmax, ↓reduceIte]
+      exact ⟨_, rfl⟩
+    simp only [hmax, ↓reduceIte]
+    obtain ⟨u₂, hub, i₄₂⟩ := m₄.unblocked i₄₁
+    have hub' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        umem u₁ = ok u₂ := hub
+    rw [hub', bind_ok]
+    obtain ⟨o', u₃, -, hpr₂, -⟩ := m₄.prepare s.stack.last_now i₄₂
+    have hpr₂' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        umem u₂ s.stack.last_now = ok (o', u₃) := hpr₂
+    rw [hpr₂', bind_ok]
+    simp only [Aeneas.Std.uncurry]
+    cases o' with
+    | none => exact ⟨_, rfl⟩
+    | some hd =>
+      exact udp_eth_unit_returns (st := { s.stack with link_failed := false }) m₁ m₂ m₄ pc l2 hb i₁
+        i₂ i₄₂ (stamped_grow t₄ at' (onTime_of_next (clNone rfl).1)) hpr₂
 
 end StackDriven
