@@ -355,7 +355,8 @@ theorem synAck_urgProcOut
     subst hn
     cases rtt <;> simp [synAckUrgRest, estTail, reactCall]
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-    htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete htr
+    htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete
+    (fun n hn => (htr n hn).withCookie _)
   carried := rfl
   agreed := fun hs => absurd hs
     (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
