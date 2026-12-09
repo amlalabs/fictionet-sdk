@@ -265,7 +265,8 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       rank s' ≤ rank s ∧
       -- Post-prune invariants on surviving `owed` entries:
       (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-        (∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val ≤ t0.val + 1000) ∧
+        (∀ t0 : U64, out.anycast_at = .At t0 →
+          s'.now.val ≤ t0.val + 1000 ∨ LinkEffect.deferredBefore s' s'.now = true) ∧
         (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
           ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en →
             en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac))

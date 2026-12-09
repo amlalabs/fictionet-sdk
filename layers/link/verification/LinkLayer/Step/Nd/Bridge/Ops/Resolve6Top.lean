@@ -286,8 +286,12 @@ private theorem reachable_quiet_wake_and_prepare {c : _root_.Link.Calls.Config}
   have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 :=
     { advance := hadv, timers := hs2_exec, prune := hs3_exec }
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · obtain ⟨-, rfl⟩ := run.held_of settle hheld
-    exact hwake_of_reach inv3 (hs3_c ▸ hreach)
+  · obtain ⟨-, held⟩ := run.held_of settle hheld
+    rcases held.eq_or_due with rfl | ⟨_, d, _, _, _, _, hd, rfl⟩
+    · exact hwake_of_reach inv3 (hs3_c ▸ hreach)
+    · obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
+      rw [hd, ok.injEq] at hd'; subst hd'
+      exact hwake_of_reach (inv3.with_due hdb) (hs3_c ▸ hreach)
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   have hreq_eq : s3.owed_len = 0#usize := run.owed_len_of_none settle hdef
   have hfinish : ∀ (sa : ArrayLink) (qa : _root_.Link.Calls.State),

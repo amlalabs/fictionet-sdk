@@ -301,7 +301,8 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (CleanAt c s2 q2 now1.val → CleanAt c s3 q3 now1.val) ∧
         s3.now = now1 ∧
         (∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
-          (∀ t0 : U64, out.anycast_at = .At t0 → s3.now.val ≤ t0.val + 1000) ∧
+          (∀ t0 : U64, out.anycast_at = .At t0 →
+            s3.now.val ≤ t0.val + 1000 ∨ LinkEffect.deferredBefore s3 s3.now = true) ∧
           (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
             ∀ en mac, q3.nd.cache (ip6Of out.destination) = some en →
               en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac)) ∧

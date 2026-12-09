@@ -420,10 +420,11 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 :=
           { advance := hadv', timers := htm, prune := hpr }
         by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-        · obtain ⟨-, rfl⟩ := run.held_of settle hheld
-          apply hwake_of_arp s3 inv3.owed_start_lt inv3.owed_len_le
-          exact progress.elim (fun upper => Or.inr (upper.trans_le h3_up))
-            (fun ⟨scheduledAt, _⟩ => Or.inl (by rw [h3_arp.2.2.2.2]; exact scheduledAt))
+        · obtain ⟨-, held⟩ := run.held_of settle hheld
+          rcases held.eq_or_due with rfl | ⟨_, _, _, _, _, _, _, rfl⟩ <;>
+          · apply hwake_of_arp _ inv3.owed_start_lt inv3.owed_len_le
+            exact progress.elim (fun upper => Or.inr (upper.trans_le h3_up))
+              (fun ⟨scheduledAt, _⟩ => Or.inl (by rw [h3_arp.2.2.2.2]; exact scheduledAt))
         have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
         obtain ⟨s3d, inv3d, ⟨now3d, addresses3d, neighbours3d, -, arpDue3d⟩, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧

@@ -530,6 +530,14 @@ theorem PrepareHeld.eq_or_due {now : U64} {s3 s' : Link M A N O N6 R6 D6 Ow OU}
   | due hreq hdue hlen hpos hnext => exact .inr ⟨_, _, hreq, hdue, hlen, hpos, hnext, rfl⟩
   | idle _ _ => exact .inl rfl
 
+/-- While the timers were not due, what `prepare` leaves while deferred is
+the prefix's link. -/
+theorem PrepareHeld.eq_of_not_due {now : U64} {s3 s' : Link M A N O N6 R6 D6 Ow OU}
+    (h : PrepareHeld mem now s3 s') (hnd : ¬ (now >= s3.due)) : s' = s3 := by
+  cases h with
+  | due _ hge _ _ _ => exact absurd hge hnd
+  | _ => rfl
+
 /-- What `prepare` leaves while deferred keeps every field but the next
 deadline. -/
 theorem PrepareHeld.with_due {now : U64} {s3 s' : Link M A N O N6 R6 D6 Ow OU}
