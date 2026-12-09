@@ -337,7 +337,7 @@ theorem owedStep_sent_sublist {a : Agreed} {pre : List Event} {tx : Tx}
     | nil => exact .slnil
     | cons head rest =>
       change (if retryAckForm a pre tx.seg (head :: rest) then
-        (head :: rest).filter (fun q => q != .ack tx.seg.header.ack)
+        (head :: rest).filter (fun q => !q.isAck)
         else rest.filter (fun q => !(head.coalesces tx.seg q))).Sublist (head :: rest)
       split
       · exact List.filter_sublist
@@ -746,8 +746,8 @@ private theorem owed_step_until_head (n d : Nat) (l : List Reply) (q : Reply) (r
           · exact .inr ⟨l'', q', rest', hs, rfl, by omega⟩
           · exact .inl (.sent hs (by omega) hr hrf)
           · exact .inr ⟨l', q', rest'', hs, rfl, hlen⟩
-        · rcases owedStep_retryAck_at l' q' rest' heq retry with answered | ⟨front, back, kept, bound⟩
-          · exact .inl (.sent hs (by omega) hr answered)
+        · rcases owedStep_retryAck_at l' q' rest' heq retry with ⟨covered, answered⟩ | ⟨front, back, kept, bound⟩
+          · exact .inl (.coalesced hs (by omega) hr (by simp [Reply.coalesces, covered]) answered)
           · exact .inr ⟨front, q', back, hs, kept, bound.trans hlen⟩
       | received x =>
         have hset : Answered a r n q ∨ ∃ l2 q2 rest2, Settles a r n q q2 ∧

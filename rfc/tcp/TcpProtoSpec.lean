@@ -6416,7 +6416,9 @@ def retryAckForm (a : Agreed) (p : List Event) (s : Segment) : List Reply → Bo
 the order of remaining owed replies; otherwise a sent segment discharges the
 first one, and an ACK also discharges every other owed ACK, since one ACK
 answers them all (MUST-58, MUST-59: "it MUST process them all before sending
-any ACK segments"). The reset of `rstClose` flushes the replies owed before
+any ACK segments"). The bare ACK sent while a <SYN,ACK> retransmission is held
+(`retryAckForm`) is at RCV.NXT, so it too discharges every owed ACK and
+leaves the <SYN,ACK> owed. The reset of `rstClose` flushes the replies owed before
 it: §3.10.7.4 "send a reset, ... all segment queues should be flushed, ...
 enter the CLOSED state", so that reset is the one reply still owed. Likewise,
 a received segment that ends the incarnation (`.reset`, `.toListen`, `.reopen`)
@@ -6448,7 +6450,7 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
       | [] => []
       | r :: rest =>
         if retryAckForm a pe.1 x.seg (r :: rest) then
-          (r :: rest).filter (fun q => q != .ack x.seg.header.ack)
+          (r :: rest).filter (fun q => !q.isAck)
         else rest.filter (fun q => !(r.coalesces x.seg q))
   | .closed _ _ => []
   | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _

@@ -145,11 +145,11 @@ theorem owed_after_blocked_retry_ack {net : Network} {cfg : LocalConfig} {a : Ag
       | synAck =>
         have positive := List.count_pos_iff.mpr member
         omega
-    have empty : rest.filter (fun q => q != .ack tx.seg.header.ack) = [] := by
-      apply List.filter_eq_nil_iff.mpr
-      intro q member
-      simp [answered q member]
-    simp [empty]
+    have acks : ∀ q ∈ rest, q.isAck = true := fun q member => by
+      rw [answered q member]; rfl
+    have empty : rest.filter (fun q => !q.isAck) = [] :=
+      List.filter_eq_nil_iff.mpr fun q member => by rw [acks q member]; exact Bool.false_ne_true
+    rw [List.filter_cons_of_pos (by rfl), empty]
 
 /-- A live send at RCV.NXT answers every covered ACK. The only reply it
 can leave is the pending SYN,ACK when it sent a segment without SYN. -/

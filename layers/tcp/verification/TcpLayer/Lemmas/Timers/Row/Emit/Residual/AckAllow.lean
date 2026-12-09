@@ -67,7 +67,9 @@ private theorem owedStep_sent_sub (a : Agreed) (o : List Reply) (p : List Event)
   · split at hq
     · cases hq
     · rename_i r rest
-      exact List.mem_cons_of_mem _ (List.mem_filter.mp hq).1
+      split at hq
+      · exact (List.mem_filter.mp hq).1
+      · exact List.mem_cons_of_mem _ (List.mem_filter.mp hq).1
 
 /-- A non-RST, non-SYN segment sent after the log answers the oldest owed reply, an
 acknowledgment, and so discharges every owed acknowledgment. -/
@@ -85,11 +87,16 @@ private theorem owedStep_sent_noAck {net : Network} {cfg : LocalConfig} {a : Agr
   | cons r rest =>
     rw [ho] at hc hq
     simp only [owedStep, hrst, Bool.false_eq_true, ↓reduceIte] at hq
-    rcases hc with hrep | ⟨hr, -⟩ | ⟨hr, -⟩
+    by_cases retried : retryAckForm a p x.seg (r :: rest) = true
+    · simp only [retried, ↓reduceIte] at hq
+      simpa using (List.mem_filter.mp hq).2
+    simp only [retried, Bool.false_eq_true, ↓reduceIte] at hq
+    rcases hc with hrep | ⟨hr, -⟩ | ⟨hr, -⟩ | retry
     · cases r with
       | ack n =>
         have h := (List.mem_filter.mp hq).2
-        simpa [Reply.coalesces] using h
+        simp only [Reply.coalesces, Bool.not_eq_true', Bool.or_eq_false_iff] at h
+        exact h.1
       | ackData =>
         have h := (List.mem_filter.mp hq).2
         simpa [Reply.coalesces] using h
@@ -101,6 +108,7 @@ private theorem owedStep_sent_noAck {net : Network} {cfg : LocalConfig} {a : Agr
         rw [hrst] at h; cases h
     · rw [hrst] at hr; cases hr
     · rw [hrst] at hr; cases hr
+    · exact absurd retry retried
 
 /-- An event that is neither sent nor received leaves the ACK credit alone. -/
 private theorem ackAllowance_snoc_other (a : Agreed) (p : List Event) (e : Event)
