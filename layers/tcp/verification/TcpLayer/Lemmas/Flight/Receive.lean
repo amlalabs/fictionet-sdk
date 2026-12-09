@@ -267,8 +267,10 @@ theorem arrive_open_general_preserves_planning_flight
     have challenge := TcpEffect.oowAckRow_frame row (reads.pacedLength row.incarnation.state)
     change _ = TcpEffect.oowAckRow row _ at answer
     rw [answer, challenge] at after
-    exact unacceptable_open_preserves_flight iR iM eR eM (flight.kept rfl rfl rfl)
-      notSynReceived notTimeWait after
+    refine unacceptable_open_preserves_flight iR iM eR eM ?_ ?_ ?_ after
+    · exact flight.kept rfl rfl rfl
+    · exact notSynReceived
+    · exact notTimeWait
   | .syn (openSyn := run) .. =>
     exact arrive_open_syn_preserves_planning_flight iR iM eR eM flight notSynReceived run
   | .noAck .. => exact flight

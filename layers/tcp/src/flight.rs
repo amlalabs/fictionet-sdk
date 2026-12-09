@@ -951,6 +951,7 @@ mod tests {
         let mut repairs = 0u64;
         let mut partial_repairs = 0u64;
         let mut cuts_armed = 0u64;
+        let mut fins_recorded = 0u64;
         for round in 0..4000u64 {
             let capacity = [0usize, 1, 2, 3, 5, 8, 64][(round % 7) as usize];
             let arena = if capacity == 0 && round % 2 == 0 {
@@ -970,7 +971,36 @@ mod tests {
                 since_cut: Vec::new(),
             };
             for _ in 0..120 {
-                match next(8) {
+                match next(9) {
+                    // A FIN packet: the groups stay, the FIN repair is no
+                    // longer pending, and a repaired FIN ends the retry.
+                    8 => {
+                        let before = selectable(&flight, una, mss);
+                        let had_retry = flight.has_retry();
+                        let groups: Vec<(u64, u64, u64)> = (0..flight.len)
+                            .map(|offset| flight.group(offset))
+                            .map(|group| (group.start, group.end, group.packet_len))
+                            .collect();
+                        let pending = flight.pending_packet_end;
+                        let repaired = had_retry && next(2) == 0;
+                        flight.record_fin(40 + next(mss), repaired);
+                        let after: Vec<(u64, u64, u64)> = (0..flight.len)
+                            .map(|offset| flight.group(offset))
+                            .map(|group| (group.start, group.end, group.packet_len))
+                            .collect();
+                        assert_eq!(groups, after, "a FIN packet changed the groups");
+                        assert!(!flight.retries_fin());
+                        assert!(
+                            flight.pending_packet_end == pending || flight.pending_packet_end == 0
+                        );
+                        if flight.capacity != 0 {
+                            assert!(!repaired || !flight.has_retry());
+                            fins_recorded += 1;
+                        } else {
+                            assert_eq!(flight.fin_packet_len, 0);
+                        }
+                        sent_keeps(&before, had_retry, &flight, una, mss, max, max);
+                    }
                     0..=2 => {
                         let len = if next(4) == 0 { 1 + next(mss) } else { mss };
                         let before = selectable(&flight, una, mss);
@@ -1038,5 +1068,6 @@ mod tests {
         }
         // The run must reach the cases the checks are about.
         assert!(cuts_armed > 1000 && repairs > 1000 && partial_repairs > 100);
+        assert!(fins_recorded > 1000);
     }
 }
