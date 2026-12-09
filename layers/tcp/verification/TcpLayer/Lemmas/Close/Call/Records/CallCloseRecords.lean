@@ -348,9 +348,11 @@ theorem call_close_records
           rw [hinc2_proto]; exact ended_snoc_closed _ t .userClose
         have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
         have hev2 : ∀ x ∈ inc2.own, x.Ok net := hev_snoc hev1 trivial
-        have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+        have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
           ⟨net, hnet, hev1, by rw [hinc1_ent]; exact htr1⟩
-        have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+        have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
           ⟨net, hnet, hev2, by rw [hinc2_ent]; exact htr2⟩
         have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc1]) :=
           incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
@@ -372,7 +374,10 @@ theorem call_close_records
               hm.not_ended
               (fun _ _ _ _ h => by dsimp [e1] at h; cases h)
               (fun _ _ h => by dsimp [e1] at h; cases h))
-            hinc1_ok hre1
+            hrows.handOffs_complete (fun _ same => by cases same)
+            (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by rw [hinc1_proto, sndState_snoc_closeRequested]; rfl))
+            (TcpLayerTopRecoverable.incOk_snoc_no_receive hreads hm.in_names hcs_eq x1
+              (by intro rr more; simp [x1, e1, entries]) hrows.handOffs_complete hinc1_ok) hre1
         have hhost_le1 : ∀ e ∈ toHostLog l ++ [HostEv.conn nmId x1], ∀ ta, e.time = some ta → ta ≤ t := by
           intro e he ta hta
           rw [List.mem_append, List.mem_singleton] at he
@@ -386,6 +391,35 @@ theorem call_close_records
             (fun _ _ h => by dsimp [e2] at h; cases h)
             (fun _ h => by dsimp [e2] at h; cases h)
             (by rw [hinc2_proto, hinc1_proto, sndState_snoc_closed]) hinc2_ok
+        have context2 : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId inc2)
+            (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId inc2) := by
+          refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := [e1, e2]) hcs_eq (by simp [TcpLayerTopRecoverable.csSnoc, inc2])
+            (hreads.1 nmId hm.in_names) rfl rfl rfl rfl
+            (by simp [inc1, inc2, TcpLayerTopRecoverable.extendLast, List.append_assoc])
+            (by intro rr more; simp [e1, e2, entries])
+            hrows.handOffs_complete ?_ ?_ hinc2_ok
+          · intro j donor xx u yy outside atIndex closes next
+            rw [List.getElem?_append_right outside] at atIndex
+            have member := List.mem_of_getElem? atIndex
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with eq | eq <;> obtain rfl := (HostEv.conn.inj eq).2 <;>
+              simp [x1, x2, e1, e2] at closes
+          · intro j n
+            by_cases selected : n = nmId
+            · subst n
+              have length := congrArg List.length (hreads.1 nmId hm.in_names).ownEvents
+              rw [hcs_eq] at length
+              have size : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
+                simpa [TcpLayerTopRecoverable.total] using length
+              have frame := TcpLayerTopTimersTickReads.current_key_extendMany inc [e1, e2] pre
+                (subLog nmId ((toHostLog l).take j)).length
+                (by rw [← size]; exact TcpLayerTopRecoverable.subLog_take_length_le nmId (toHostLog l) j)
+              simpa [TcpLayerTopRecoverable.csSnoc, hcs_eq, TcpLayerTopTimersTickReads.extendMany,
+                inc1, inc2, TcpLayerTopRecoverable.extendLast, List.append_assoc] using frame
+            · simp [TcpLayerTopRecoverable.csSnoc, selected]
+        have complete1 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
+          (nm := nmId) (x := x1) hrows.handOffs_complete (fun _ same => by cases same)
         have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             ((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2])
             (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) :=
@@ -396,7 +430,9 @@ theorem call_close_records
             rfl rfl (fun _ _ => trivial)
             (fun _ => nextStart_of_closed inc1 t .userClose (by decide))
             (fun p hp => by rw [stateOf_end_tcbs_empty pre inc1 e2 _ hend2] at hp; cases hp)
-            hinc2_ok hre2
+            complete1 (fun _ same => by cases same)
+            (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by rw [hinc2_proto, hinc1_proto, sndState_snoc_closed]; rfl))
+            (by simpa [List.append_assoc] using context2) hre2
         -- Now split on whether a `.closing` report is queued (`SynSent` with `0 < r.send_buffer.len.val`)
         by_cases hrep_cl : r.state = conn.State.SynSent ∧ 0 < r.send_buffer.len.val
         · -- **Subcase 2a: `SynSent` with `0 < r.send_buffer.len.val` (3-step + `queueReport .closing`)**
@@ -432,7 +468,8 @@ theorem call_close_records
           have hend3 : ended inc3.proto = true := by
             rw [hinc3_proto]; exact ended_snoc_closed _ t .userClose
           have hev3 : ∀ x ∈ inc3.own, x.Ok net := hev_snoc hev2 trivial
-          have hinc3_ok : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+          have hinc3_ok : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
             ⟨net, hnet, hev3, by rw [hinc3_ent]; exact htr3⟩
           have hhost_le2 : ∀ e ∈ (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2],
               ∀ ta, e.time = some ta → ta ≤ t := by
@@ -449,6 +486,35 @@ theorem call_close_records
               (fun _ _ h => by dsimp [e3] at h; cases h)
               (fun _ h => by dsimp [e3] at h; cases h)
               (by rw [hinc3_proto, hinc2_proto]) hinc3_ok
+          have context3 : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+              (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId pre inc2 e3) nmId inc3)
+              (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3]) (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) nmId pre inc2 e3) nmId inc3) := by
+            refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive (evs := [e1, e2, e3]) hcs_eq (by simp [TcpLayerTopRecoverable.csSnoc, inc3])
+              (hreads.1 nmId hm.in_names) rfl rfl rfl rfl
+              (by simp [inc1, inc2, inc3, TcpLayerTopRecoverable.extendLast, List.append_assoc])
+              (by intro rr more; simp [e1, e2, e3, entries])
+              hrows.handOffs_complete ?_ ?_ hinc3_ok
+            · intro j donor xx u yy outside atIndex closes next
+              rw [List.getElem?_append_right outside] at atIndex
+              have member := List.mem_of_getElem? atIndex
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+              rcases member with eq | eq | eq <;> obtain rfl := (HostEv.conn.inj eq).2 <;>
+                simp [x1, x2, x3, e1, e2, e3] at closes
+            · intro j n
+              by_cases selected : n = nmId
+              · subst n
+                have length := congrArg List.length (hreads.1 nmId hm.in_names).ownEvents
+                rw [hcs_eq] at length
+                have size : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
+                  simpa [TcpLayerTopRecoverable.total] using length
+                have frame := TcpLayerTopTimersTickReads.current_key_extendMany inc [e1, e2, e3] pre
+                  (subLog nmId ((toHostLog l).take j)).length
+                  (by rw [← size]; exact TcpLayerTopRecoverable.subLog_take_length_le nmId (toHostLog l) j)
+                simpa [TcpLayerTopRecoverable.csSnoc, hcs_eq, TcpLayerTopTimersTickReads.extendMany,
+                  inc1, inc2, inc3, TcpLayerTopRecoverable.extendLast, List.append_assoc] using frame
+              · simp [TcpLayerTopRecoverable.csSnoc, selected]
+          have complete2 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
+            (nm := nmId) (x := x2) complete1 (fun _ same => by cases same)
           have hR3_raw : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
               (((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2]) ++ [HostEv.conn nmId x3]) cs' :=
             TcpLayerTopRecoverable.hostReads_snoc hR2
@@ -462,7 +528,9 @@ theorem call_close_records
                 rw [show inc3.toConn.proto = inc3.proto from rfl, hinc3_proto,
                   List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl)
               (fun p hp => by rw [stateOf_end_tcbs_empty pre inc2 e3 _ hend3] at hp; cases hp)
-              hinc3_ok hre3
+              complete2 (fun _ same => by cases same)
+              (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by rw [hinc3_proto, hinc2_proto]; rfl))
+              (by simpa [List.append_assoc] using context3) hre3
           have hR3 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
               (toHostLog (l ++ es)) cs' := by
             rwa [hhost_eq, show toHostLog l ++ [x1, x2, x3].map (HostEv.conn nmId) =
@@ -796,7 +864,52 @@ theorem call_close_records
                   rfl
                 rw [hfr] at hns; cases hns
             · rw [hcs'_ne n hnn] at hc'; exact hrows.listen_start_clean n hn0 c hc' hns
-          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (fun j g hnm' => by
+          have ordinary : ∀ n x u, HostEv.conn n x ∈ toHostLog es →
+              x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+            intro n x u member
+            change HostEv.conn n x ∈ [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3] at member
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with eq | eq | eq <;> obtain rfl := (HostEv.conn.inj eq).2 <;>
+              simp [x1, x2, x3, e1, e2, e3]
+          have currentFrame (i n : Nat) :
+              (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+              (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
+            by_cases selected : n = nmId
+            · subst n
+              have extended : TcpLayerTopTimersTickReads.extendMany inc [e1, e2, e3] = inc3 := by
+                simp [TcpLayerTopTimersTickReads.extendMany, TcpLayerTopRecoverable.extendLast, inc1, inc2, inc3, List.append_assoc]
+              rw [hcs'_nm, hcs_eq, ← extended]
+              apply TcpLayerTopTimersTickReads.current_key_extendMany
+              have length := congrArg List.length (hreads.1 nmId hm.in_names).ownEvents
+              rw [hcs_eq] at length
+              have size : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
+                simpa [TcpLayerTopRecoverable.total] using length
+              rw [← size]
+              exact TcpLayerTopRecoverable.subLog_take_length_le nmId (toHostLog l) i
+            · rw [hcs'_ne n selected]
+          have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ es)) :=
+            (toHostLog_append l es).symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete ordinary
+          have recipient : ∀ j rr c, ActiveRowInc mem laws s' cs' (l ++ es) j rr c →
+              rr.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId j rr) c = true := by
+            intro j rr c active reopen
+            obtain ⟨different, old⟩ := hactBack j rr c active
+            have same := hcs'_ne (slotRecordId j rr) (hne_nmId j rr different)
+            rw [toHostLog_append, hostHandedOff_append_same same
+              (fun i donor close t _ got closes _ =>
+                TcpLayerTopFrameToListen.handOffRecipient_in_prefix hrows.handOffs_complete ordinary i donor close t got closes)
+              (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
+              (fun i _ n _ => congrArg (·.listening)
+                (TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)))
+              c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
+            exact hrows.handoff_recipient j rr c old reopen
+          have floor : HandoffIsnFloor mem laws s' cs' (l ++ es) := by
+            apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
+              hrows.handOffs_complete (toHostLog_append l es) ordinary currentFrame
+            intro j rr c active k _ chosen
+            obtain ⟨different, old⟩ := hactBack j rr c active
+            rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
+            exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
+          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm' => by
               have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
                 rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm'
                 rcases List.mem_append.mp hnm' with h0 | h0
@@ -855,7 +968,7 @@ theorem call_close_records
                 · simp [names] at h0; rw [h0]; exact hm.in_names
               by_cases hself : n = nmId ∧ c = inc3
               · obtain ⟨rfl, rfl⟩ := hself
-                refine ⟨hend3, ⟨net, hnet, by rw [hinc3_ent]; exact htr3,
+                refine ⟨hend3, ⟨net, hnet,
                   by rw [hinc3_proto]; exact owedReplies_snoc_closed _ _ t .userClose,
                   by rw [hinc3_proto]; exact pendingAbort_snoc_closed _ _ t .userClose,
                   fun _ => hend3, by rw [hinc3_ent]; exact hno3,
@@ -895,9 +1008,7 @@ theorem call_close_records
                 · exact hrows.unique_tcb j1 j2 r1' r2' hj12 hs10 hs20 hf1 hf2
             reopen_saved_sync := fun j r' c hact hftw => by
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
-              have hnid := hne_nmId j r' hji
-              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ })
+              exact hrows.reopen_saved_sync j r' c ha0 hftw })
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {
@@ -1363,7 +1474,52 @@ theorem call_close_records
                   rfl
                 rw [hfr] at hns; cases hns
             · rw [hcs'_ne n hnn] at hc'; exact hrows.listen_start_clean n hn0 c hc' hns
-          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (fun j g hnm' => by
+          have ordinary : ∀ n x u, HostEv.conn n x ∈ toHostLog es →
+              x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+            intro n x u member
+            change HostEv.conn n x ∈ [HostEv.conn nmId x1, HostEv.conn nmId x2] at member
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with eq | eq <;> obtain rfl := (HostEv.conn.inj eq).2 <;>
+              simp [x1, x2, e1, e2]
+          have currentFrame (i n : Nat) :
+              (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+              (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
+            by_cases selected : n = nmId
+            · subst n
+              have extended : TcpLayerTopTimersTickReads.extendMany inc [e1, e2] = inc2 := by
+                simp [TcpLayerTopTimersTickReads.extendMany, TcpLayerTopRecoverable.extendLast, inc1, inc2, List.append_assoc]
+              rw [hcs'_nm, hcs_eq, ← extended]
+              apply TcpLayerTopTimersTickReads.current_key_extendMany
+              have length := congrArg List.length (hreads.1 nmId hm.in_names).ownEvents
+              rw [hcs_eq] at length
+              have size : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
+                simpa [TcpLayerTopRecoverable.total] using length
+              rw [← size]
+              exact TcpLayerTopRecoverable.subLog_take_length_le nmId (toHostLog l) i
+            · rw [hcs'_ne n selected]
+          have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ es)) :=
+            (toHostLog_append l es).symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete ordinary
+          have recipient : ∀ j rr c, ActiveRowInc mem laws s' cs' (l ++ es) j rr c →
+              rr.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId j rr) c = true := by
+            intro j rr c active reopen
+            obtain ⟨different, old⟩ := hactBack j rr c active
+            have same := hcs'_ne (slotRecordId j rr) (hne_nmId j rr different)
+            rw [toHostLog_append, hostHandedOff_append_same same
+              (fun i donor close t _ got closes _ =>
+                TcpLayerTopFrameToListen.handOffRecipient_in_prefix hrows.handOffs_complete ordinary i donor close t got closes)
+              (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
+              (fun i _ n _ => congrArg (·.listening)
+                (TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)))
+              c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
+            exact hrows.handoff_recipient j rr c old reopen
+          have floor : HandoffIsnFloor mem laws s' cs' (l ++ es) := by
+            apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
+              hrows.handOffs_complete (toHostLog_append l es) ordinary currentFrame
+            intro j rr c active k _ chosen
+            obtain ⟨different, old⟩ := hactBack j rr c active
+            rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
+            exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
+          have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm' => by
               have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
                 rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm'
                 rcases List.mem_append.mp hnm' with h0 | h0
@@ -1422,7 +1578,7 @@ theorem call_close_records
                 · simp [names] at h0; rw [h0]; exact hm.in_names
               by_cases hself : n = nmId ∧ c = inc2
               · obtain ⟨rfl, rfl⟩ := hself
-                refine ⟨hend2, ⟨net, hnet, by rw [hinc2_ent]; exact htr2,
+                refine ⟨hend2, ⟨net, hnet,
                   by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .userClose,
                   by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .userClose,
                   fun _ => hend2, hno2,
@@ -1462,9 +1618,7 @@ theorem call_close_records
                 · exact hrows.unique_tcb j1 j2 r1' r2' hj12 hs10 hs20 hf1 hf2
             reopen_saved_sync := fun j r' c hact hftw => by
               obtain ⟨hji, ha0⟩ := hactBack j r' c hact
-              have hnid := hne_nmId j r' hji
-              obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hrest, hrestSeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
-              exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hrest, hrestSeat⟩ })
+              exact hrows.reopen_saved_sync j r' c ha0 hftw })
           have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
             constructor
             · exact {

@@ -82,7 +82,8 @@ private theorem endpoint_snoc_close_early_core
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .user t .close ∨ e = .wire (.closed t .userClose) ∨ e = .report t .closing)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno_other : NoPendingOther cfg a tr)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
@@ -112,7 +113,7 @@ private theorem endpoint_snoc_close_early_core
           (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
           i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length)))
     (hno_abort : e = .wire (.closed t .userClose) → tr.any Entry.abortCall = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
   set tr' := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl | rfl <;> rfl
   have htxs_eq : txs (proj tr') = txs (proj tr) := by
@@ -835,7 +836,7 @@ private theorem endpoint_snoc_close_early_core
           right
           rw [getElem?_snoc_lt (by omega), hj1]
           rfl
-  · exact timestampOfferOk_snoc (fun _ _ h => absurd h (hne_sent _ _))
+  · exact timestampOfferOkWith_snoc (fun _ _ h => absurd h (hne_sent _ _))
       (fun _ _ h => absurd h (hne_recv _ _)) hTsOffer
   · exact hChallenge.snoc_nonReceive hne_recv
   · exact ⟨hIsn.1.snoc_nonSend hne_sent,
@@ -955,7 +956,8 @@ theorem endpoint_close_early_steps {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hne : ended (proj tr) = false)
@@ -970,11 +972,11 @@ theorem endpoint_close_early_steps {Secret M : Type}
     let tr1 := tr ++ [Entry.user t .close]
     let tr2 := tr1 ++ [Entry.wire (.closed t .userClose)]
     let tr3 := tr2 ++ [Entry.report t .closing]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed ∧
     (queued a tr = 0 → NoPendingEndpointObligations cfg a tr2 reopened) ∧
     (0 < queued a tr →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed ∧
       NoPendingEndpointObligations cfg a tr3 reopened) := by
   intro tr1 tr2 tr3
   have hno_other0 : NoPendingOther cfg a tr :=
@@ -1001,7 +1003,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
     exact TcpLayerTopCloseUserRfc.validTraceUntimed_snoc_closeRequested cfgOf secret net tolPpm a
       (proj tr) t hvalid0 hproto_le hne hnrst hnpab
       (fun ⟨h, _⟩ => by rw [hnla] at h; cases h) (fun ⟨h, _⟩ => by rw [hntw] at h; cases h)
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
+  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed :=
     endpoint_snoc_close_early_core cfgOf secret net tolPpm cfg a tr reopened t (.user t .close)
       (Or.inl rfl) htr hno_other0 htime hvalid1
       hre1
@@ -1119,7 +1121,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
       reactionEnd tr2 j = reactionEnd tr1 j := fun j hj _ =>
     reactionEnd_snoc_nonReaction tr1 (.wire (.closed t .userClose)) rfl hj
   -- Step 2: tr2 = tr1 ++ [.wire (.closed t .userClose)]
-  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened :=
+  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed :=
     endpoint_snoc_close_early_core cfgOf secret net tolPpm cfg a tr1 reopened t
       (.wire (.closed t .userClose)) (Or.inr (Or.inl rfl)) htr1 hno_other1 htime1 hvalid2
       hre2
@@ -1179,7 +1181,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
         subst hjeq
         exact hne_uc t (by simp [tr2])
       exact reactionEnd_snoc_of_last_nonReaction tr1 (.wire (.closed t .userClose)) (.report t .closing) rfl hj1
-    have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened :=
+    have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed :=
       endpoint_snoc_close_early_core cfgOf secret net tolPpm cfg a tr2 reopened t
         (.report t .closing) (Or.inr (Or.inr rfl)) htr2 hno_other2 htime2
         (by rw [proj_snoc_report]; exact hvalid2)
