@@ -271,13 +271,17 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
       · exact ⟨s2, q2, .empty hpos, inv2, le_refl _⟩
     have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
       { advance := advance_spec s now, timers := htm, prune := hpr }
+    by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+    · obtain ⟨-, rfl⟩ := run.held_of settle hheld
+      exact Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)
+    have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
     have howed0 : s3.owed_len = 0#usize := by
       by_contra hne
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s3.owed.to_slice s3.owed_start (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
       obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
       have hn := owed_len_of_post.run
-      cases (run.owed_of settle hne (mem_owed_ref s3.owed) hitem hn).1
+      cases (run.owed_of settle hdef hne (mem_owed_ref s3.owed) hitem hn).1
     obtain ⟨s3d, inv3d, hrk3d, hreq_branch⟩ : ∃ s3d, StateInv c s3d q3 ∧
         deps.rank s3d ≤ deps.rank s3 ∧
         LinkEffect.PrepareArp Mem s1.now s3d none s' := by
@@ -286,12 +290,12 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
           LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
         have hrl := nd_ready_len_post.len_run
         by_cases hpos : len > 0#usize
-        · cases (run.nd_of settle howed0 hge hrl hpos).1
+        · cases (run.nd_of settle hdef howed0 hge hrl hpos).1
         · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
           exact ⟨{ s3 with due := d }, inv3.with_due hd_bound,
             deps.rank_next_due_le inv3.own_len_le hd_ok,
-            run.due_of settle howed0 hge hrl hpos hd_ok⟩
-      · exact ⟨s3, inv3, le_refl _, run.idle_of settle howed0 hge⟩
+            run.due_of settle hdef howed0 hge hrl hpos hd_ok⟩
+      · exact ⟨s3, inv3, le_refl _, run.idle_of settle hdef howed0 hge⟩
     cases hreq_branch with
     | quiet _ =>
       exact Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1))
