@@ -1,5 +1,6 @@
 import StackProofs.Lemmas.Driven.UdpIpPrepare
 import StackProofs.Lemmas.Driven.OwnAfter
+import StackProofs.Lemmas.EffectSupport
 
 /-! # Step `udpIp`: UDP's datagram planned for a bare IP link
 
@@ -95,8 +96,8 @@ theorem udp_ip_returns
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     ∃ r, tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok r := by
-  obtain ⟨⟨l₁, l₂, l₃, l₄, h₁, h₂, hp, h₃, h₄, i₁, i₂, i₃, i₄, j, t₁, t₂, t₃, t₄⟩, -⟩ :=
-    Grown.start (r₁ := r₁) (r₂ := r₂) (r₃ := r₃) (r₄ := r₄) s.stack.last_now hr
+  obtain ⟨h₁, h₂, hp, h₃, h₄, i₁, i₂, i₃, i₄, j, -⟩ := hr
+  have t₄ := Stamped.refl (r := r₄) (seconds g) s.stack.last_now
   obtain ⟨o, u₁, es, hpr, i₄₁, at', clSome, -⟩ := m₄.prepare s.stack.last_now i₄
   have hpr' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       umem s.up.udp s.stack.last_now = ok (o, u₁) := hpr
@@ -113,8 +114,6 @@ theorem udp_ip_returns
     simp only [Aeneas.Std.uncurry, hr', bind_ok]
     cases r with
     | Now ipHd =>
-      have hnow : o₂ = .Now ipHd ∨ True := Or.inr trivial
-      clear hnow
       have hip : ipHd.len.val ≤ b₂ := by
         rcases cases with ⟨-, rfl⟩ | ⟨-, ⟨⟨hd', e⟩, ee⟩ | ⟨-, rfl⟩⟩
         · exact (nowC ipHd rfl).1
@@ -122,7 +121,7 @@ theorem udp_ip_returns
         · exact (nowC ipHd rfl).1
       obtain ⟨n, hn, -⟩ := StackDifftest.ok_of_spec (Usize.add_spec (x := ipHd.len) (y := hd.len)
         (by scalar_tac))
-      rw [hn, bind_ok]
+      simp only [hn, bind_ok]
       exact ⟨_, rfl⟩
     | Later =>
       obtain ⟨ip', -, hw, -⟩ := m₂.want s.stack.last_now hd.requested i₂
@@ -132,7 +131,7 @@ theorem udp_ip_returns
           s.stack.ip s.stack.last_now hd.requested = ok ip' := hw
       have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           umem u₁ s.stack.last_now = ok u₂ := hdf
-      rw [hw', bind_ok, hdf', bind_ok]
+      simp only [hw', bind_ok, hdf']
       exact ⟨_, rfl⟩
     | Never why =>
       obtain ⟨u₂, es', hu, i₄₂, at'', on''⟩ := unsentC why
@@ -140,7 +139,7 @@ theorem udp_ip_returns
           umem u₁ s.stack.last_now why = ok u₂ := hu
       obtain ⟨u₃, -, -, hd₃, -⟩ := udp_drain_keeps (Q₂ := Q₂) (A₂ := A₂) (Q₃ := Q₃) (X₃ := X₃) m₄ pc
         i₄₂ (stamped_grow (stamped_grow t₄ at' on) at'' on'')
-      rw [hu', bind_ok, hd₃, bind_ok]
+      simp only [hu', bind_ok, hd₃]
       exact ⟨_, rfl⟩
 
 end StackDriven
