@@ -357,7 +357,7 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
   rw [hlen] at hz
   obtain ⟨Z, hZ1, hZ2, rfl⟩ := lift_of_inRange32 hz (by dsimp only [conn.Conn.send] at *; omega)
   have covered : Z < row.send.next.val → _ := fun below =>
-    h.go_back four (by dsimp only [conn.Conn.send] at *; omega) i t hi hout
+    h.go_back four hissMax i t hi hout
       (fun k r m hik hk hact => hsack k hik (List.getElem?_eq_some_iff.mp hk).1 r m hk hact) Z hZ1
       below
   rcases row_seq_plan rows slot four sackRow ready hcur nosack hocc with atNext | atUna | ⟨src, source⟩
