@@ -22,7 +22,15 @@ private theorem set_slice_eq {α : Type} (s s' : List α) (i : Nat) (h : i + s'.
   have : min s'.length (s.length - i) = s'.length := by omega
   rw [this, List.take_of_length_le (le_refl _)]
 
-/-- **`out[a..b]`.** -/
+/-- A sum that returned is the sum of the values. -/
+theorem add_ok_val {ty : UScalarTy} {a b c : UScalar ty} (h : a + b = ok c) :
+    c.val = a.val + b.val := by
+  have e := UScalar.add_equiv a b
+  rw [h] at e
+  simp only [Result.match.ok] at e
+  exact e.2.1
+
+/-- **`out[a..b]`.**
 theorem range_write (out : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ out.length) :
     ∃ body back, core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) out
         { start := a, «end» := b } = ok (body, back) ∧ body.val = (out.val.drop a.val).take (b.val - a.val) ∧

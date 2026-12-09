@@ -139,15 +139,65 @@ theorem udp_ip_emit_keeps
   obtain ⟨wlen, -, wrapC, -⟩ := nowC ipHd rfl
   obtain ⟨fam, bytesLe, leastLe⟩ := hf _ _ _ _ _ i₂ ha
   obtain ⟨i, hi, hp⟩ := bind_ok_inv hp
-  have hiv : i.val = ipHd.len.val + hd.len.val := by
-    obtain ⟨i', hi', hv⟩ := StackDifftest.ok_of_spec (Usize.add_spec (x := ipHd.len) (y := hd.len)
-      (by
-        have := (Usize.add_spec (x := ipHd.len) (y := hd.len))
-        rw [hi] at hi'
-        scalar_tac))
-    rw [hi] at hi'
-    cases Result.ok_injective hi'
-    exact hv
+  have hiv : i.val = ipHd.len.val + hd.len.val := add_ok_val hi
+  have hp := Prod.mk.inj (Result.ok_injective hp)
+  obtain ⟨hplan, hst⟩ := hp
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst
+  have hplan := tx.UdpIpStep.Emit.inj hplan
+  subst hplan
+  -- the emit: UDP's octets, then IP's header
+  rw [StackEffect.Tx.emit_udp_ip_eq] at he
+  have hlen' : out.length = i.val := hlen
+  have c1 : ipHd.len ≤ i := by
+    show ipHd.len.val ≤ i.val
+    omega
+  have c2 : i ≤ Slice.len out := by
+    show i.val ≤ (Slice.len out).val
+    simp only [Slice.len_val]
+    omega
+  simp only [c1, c2, decide_true, Bool.and_self, ↓reduceIte] at he
+  obtain ⟨body, back₁, idx₁, bodyVal, backVal₁⟩ :=
+    range_write out ipHd.len i (by omega) (by omega)
+  have bodyLen : body.length = hd.len.val := by
+    change body.val.length = _
+    rw [bodyVal]
+    simp only [List.length_take, List.length_drop]
+    have : out.val.length = out.length := rfl
+    omega
+  obtain ⟨u₂, bOut, es', hem, bOutLen, i₄₂, at'', on''⟩ := emitC body bodyLen
+  have hem' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      umem u₁ T body = ok (u₂, bOut) := hem
+  rw [idx₁, bind_ok] at he
+  simp only [Aeneas.Std.uncurry, hem', bind_ok] at he
+  have out1Val : (back₁ bOut).val = out.val.take ipHd.len.val ++ bOut.val := by
+    rw [backVal₁ bOut (by rw [bOutLen]; omega)]
+    have : out.val.drop i.val = [] := List.drop_eq_nil_of_le (by
+      have : out.val.length = out.length := rfl
+      omega)
+    rw [this, List.append_nil]
+  have out1Len : (back₁ bOut).length = i.val := by
+    change (back₁ bOut).val.length = _
+    rw [out1Val, List.length_append, List.length_take]
+    have : out.val.length = out.length := rfl
+    have : bOut.val.length = bOut.length := rfl
+    omega
+  obtain ⟨pre, back₂, idx₂, preVal, backVal₂⟩ := prefix_write (back₁ bOut) i (by omega)
+  have preEq : pre.val = (back₁ bOut).val := by
+    rw [preVal, List.take_of_length_le]
+    change (back₁ bOut).length ≤ i.val
+    omega
+  have preLen : pre.length = i.val := by
+    change pre.val.length = _
+    rw [preEq]
+    exact out1Len
+  have preDrop : pre.val.drop ipHd.len.val = bOut.val := by
+    rw [preEq, out1Val, List.drop_append_of_le_length (by
+      rw [List.length_take]
+      have : out.val.length = out.length := rfl
+      omega)]
+    rw [List.drop_take, Nat.sub_self, List.take_zero, List.nil_append]
+    sorry
   sorry
+
 
 end StackDriven
