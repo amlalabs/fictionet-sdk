@@ -80,7 +80,7 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
     Tcp.queue_owed mem { s with rows := R } owed =
       (do let r ← Tcp.queue_owed mem s owed; ok (r.1, { r.2 with rows := R })) := by
   unfold Tcp.queue_owed
-  simp only [Std.bind_assoc]
+  simp only [bind_assoc]
   congr 1
   funext pb
   obtain ⟨places, back⟩ := pb
@@ -89,13 +89,13 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
       ok (r.1, { r.2 with rows := R }))
   by_cases full : s.owed_len ≥ places.len
   · simp only [full, ↓reduceIte, Std.bind_tc_ok]
-  · simp only [full, ↓reduceIte, Std.bind_assoc]
+  · simp only [full, ↓reduceIte, bind_assoc]
     congr 1; funext tail
-    simp only [Std.bind_assoc]
+    simp only [bind_assoc]
     congr 1; funext slot
-    simp only [Std.bind_assoc]
+    simp only [bind_assoc]
     congr 1; funext p1
-    simp only [Std.bind_assoc]
+    simp only [bind_assoc]
     congr 1; funext len
     simp only [Std.bind_tc_ok]
 
