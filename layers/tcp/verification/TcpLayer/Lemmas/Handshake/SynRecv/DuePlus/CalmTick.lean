@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: RowRecords and LastRecords across a SYN-RECEIVED calm tick -/
@@ -146,11 +147,14 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     LastRecords lwE row1 L := by
+  have fields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   have hst : row1.state = row.state := by
-    rw [hrow1]; exact (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).state
+    rw [hrow1]; exact fields.state
   exact old.of_kept
     (fun _ _ r => rowRecords_synRecv_calm_tick r hsr hle_now hk hack_s hrow1 hpt)
     (fun _ => OrphanDeadlineRead.of_noClosingTimer (Or.inl (by rw [hst, hsr]; exact conn.State.noConfusion)))
+    (fun retry => retry.of_send (by rw [hrow1]; exact fields.flight) (by rw [hrow1]; exact fields.send)
+      (by rw [hrow1]; exact fields.agreed) hst)
 
 #print axioms rowRecords_synRecv_calm_tick
 

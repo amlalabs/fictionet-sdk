@@ -380,6 +380,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
             rw [step.cs'_nm]
             exact lastRecords_close_open_rto_backoff hinv matched holdRec hvalid hco hstate hbranch hrun0
               hretry containsAfter (by obtain ⟨_, -, -, het0⟩ := hvalid; exact het0.1)
+              (by have h := (hRec slot row hslot).retry; rw [step.cs_nm] at h; exact h)
           have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
               ∃ cs',
                 HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

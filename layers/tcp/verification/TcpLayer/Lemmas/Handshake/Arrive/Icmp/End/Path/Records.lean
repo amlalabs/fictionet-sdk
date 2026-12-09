@@ -89,13 +89,14 @@ SND.UNA = ISS the cut follows `PathMtuWindow` (at most one SMSS stays so; above 
 `min cwnd (initialWindow cmss)`), the data end and marker are kept. Needs `0 < cmss` when the
 cut lowers the congestion MSS (`hcpos`; icmp.rs `room > ip + 20 + options`). -/
 theorem issGuard_of_path_cut {Bf Rn : Type} {row after : conn.Conn Bf Rn}
-    {pmss smss cmss cwnd : U64} {owes : Bool}
+    {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
     (old : TcpLayerTopRowReads.IssGuard row)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
-      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss },
+      flight := stored })
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
@@ -113,13 +114,14 @@ new row against the new log. -/
 theorem rowRecords_of_path_cut {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool}
+    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
     (hr0 : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
-      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss },
+      flight := stored })
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
@@ -408,6 +410,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         rw [hag', hent'] at hep
         unfold lossEpisode at hep ⊢
         rwa [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hep
+    case recover_cover =>
+      exact TcpLayerTopRowRecovery.RecoverCover.of_same hrec0.recover_cover
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          hag' [e] hent' (by simp [e])
     case go_back =>
       exact TcpLayerTopRowRecovery.GoBackCover.of_same hrec0.go_back
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e])
@@ -662,10 +668,9 @@ theorem cut_cmss_pos {Bf Rn : Type}
     (path : TcpLayerTopRowPath.RowPathCong row inc) (four : HasFourTuple row.state)
     (liveRow : row.state ≠ .TimeWait) (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (capped : row1 = reduced)
+    (same : row1.congestion.mss = reduced.congestion.mss)
     (shape : row1.congestion.mss = cmss) :
     cmss.val < row.congestion.mss.val → 0 < cmss.val := by
-  have same : row1.congestion.mss = reduced.congestion.mss := by rw [capped]
   rw [← shape, same]
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four liveRow mtu total ihl run
 
@@ -726,6 +731,8 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
       min row.send_cold.path_mss.val
         (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen)))
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (capped : row1 = reduced)
     (hback : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (row_mut_back (some row1)) =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -737,7 +744,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue
     (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt
-    htotal_read hihl_read hpmtu_run noCut
+    htotal_read hihl_read hpmtu_run noCut noRetry
     (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
       row_mut_back tb capped hback)
 

@@ -374,7 +374,7 @@ theorem ack_sinceFar
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_retransmit_at_far _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
       (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state henv.cold
-      henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width hack
   have nowLe := TcpLayerTopTimersTickRow.u64_val_le_far c.now

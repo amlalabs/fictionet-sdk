@@ -150,7 +150,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, -, -, r_obs, -, r_adv, r_after⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift hrange env.state env.cold
-      env.send_buf env.sacked env.iss_lo
+      env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -179,7 +179,7 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
   obtain ⟨⟨_, _, _, r_rt, r_lt, r_uact⟩, -, -, r_probe⟩ := r_adv hadv
   obtain ⟨ack', step', c2', hstep', hlift', hout, hin2'⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -236,7 +236,7 @@ theorem peerFin_adv_entry_epoch {cs : Nat → List (Inc Msg)} {l : List (CallsEv
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

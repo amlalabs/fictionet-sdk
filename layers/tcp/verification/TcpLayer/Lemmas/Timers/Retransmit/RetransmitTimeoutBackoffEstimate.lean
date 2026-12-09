@@ -38,6 +38,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersTickRow
+open TcpLayerRetransmitTimeout (retransmitCancelled)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -66,9 +67,9 @@ private theorem retransmit_timeout_r2 {B E : Type}
     let r1Hit : Prop := since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ (rtoExpiryCount row).val ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
-        { clearLimitedTransmit row with
-          incarnation.cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).incarnation.cold_mask
-            else (clearLimitedTransmit row).incarnation.cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit (retransmitCancelled row) with
+          incarnation.cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit (retransmitCancelled row)).incarnation.cold_mask
+            else (clearLimitedTransmit (retransmitCancelled row)).incarnation.cold_mask ||| conn.COLD_RX,
           incarnation.retrans := { row.retrans with
             retransmissions := rtoExpiryCount row
             r1_advised := true
@@ -77,7 +78,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
             match row.retrans.r1_advised, row.settings.reports with
             | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
             | _, _ => row.reports }
-      else { clearLimitedTransmit row with incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+      else { clearLimitedTransmit (retransmitCancelled row) with incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       (row.incarnation.state = .SynReceived ∧
@@ -100,27 +101,28 @@ private theorem retransmit_timeout_r2 {B E : Type}
             recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
             early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
             sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
+            flight := TcpEffect.flightCleared rowR1.flight,
             reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
             incarnation.keep_alive_at := seq.FAR,
             incarnation.user_timeout_at := seq.FAR,
             incarnation.tw_at_far := false,
             reopen := rs }) := by
   intro syn zwp zwpAnswered since r1Hit rowR1
-  have hadv : TcpLayerRetransmitTimeout.advised (clearLimitedTransmit row) = rowR1 := advised_clear row
+  have hadv : TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row)) = rowR1 := advised_clear (retransmitCancelled row)
   obtain ⟨el, hel, helv⟩ :=
-    seq_sub0_spec now (TcpLayerRetransmitTimeout.since (clearLimitedTransmit row))
-  have r2 : TcpLayerRetransmitTimeout.r2Due (clearLimitedTransmit row) el = true :=
-    (r2Due_clear row now el helv).mpr h2
+    seq_sub0_spec now (TcpLayerRetransmitTimeout.since (clearLimitedTransmit (retransmitCancelled row)))
+  have r2 : TcpLayerRetransmitTimeout.r2Due (clearLimitedTransmit (retransmitCancelled row)) el = true :=
+    (r2Due_clear (retransmitCancelled row) now el helv).mpr h2
   rw [← hadv]
-  have clear := clearLimitedTransmit_run bR bM eR eM row
+  have clear := clearLimitedTransmit_run bR bM eR eM (retransmitCancelled row)
   have back : arrive.Conn.returns_to_listen bR bM eR eM
-      (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit row)) =
+      (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row))) =
         ok (TcpLayerReturnsToListen.returnsToListen row) :=
     TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM _
   by_cases hpas : row.incarnation.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true
   · obtain ⟨_, row', _, listen, -⟩ := passive_back_to_listen_spec bR bM eR eM
-      (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit row))
+      (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row)))
     have run := (TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now row').mpr
       (.listen clear hel r2 hpas.1 (back.trans (congrArg ok hpas.2)) listen)
     exact ⟨row', run, fun _ => listen, fun notPassive => (notPassive hpas).elim⟩
@@ -132,7 +134,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
       exact hpas ⟨TcpLayerStateRead.synReceived_of received, returns⟩
     obtain ⟨rs, row', hrs, closed, shape, -⟩ := close_row_spec bR bM eR eM
       (TcpLayerRetransmitTimeout.aborted
-        (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit row))
+        (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row)))
         { row.send_buffer with start := 0#usize, len := 0#usize }
         { row.recv_buffer with start := 0#usize, len := 0#usize }
         { row.early with len := 0#usize, dropped := 0#u64 }
@@ -169,9 +171,9 @@ theorem retransmit_timeout_spec {B E : Type}
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered
     let rowR1 : conn.Conn B E :=
       if r1Hit then
-        { clearLimitedTransmit row with
-          incarnation.cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).incarnation.cold_mask
-            else (clearLimitedTransmit row).incarnation.cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit (retransmitCancelled row) with
+          incarnation.cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit (retransmitCancelled row)).incarnation.cold_mask
+            else (clearLimitedTransmit (retransmitCancelled row)).incarnation.cold_mask ||| conn.COLD_RX,
           incarnation.retrans := { row.retrans with
             retransmissions := rtoExpiryCount row
             r1_advised := true
@@ -180,7 +182,7 @@ theorem retransmit_timeout_spec {B E : Type}
             match row.retrans.r1_advised, row.settings.reports with
             | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
             | _, _ => row.reports }
-      else { clearLimitedTransmit row with incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
+      else { clearLimitedTransmit (retransmitCancelled row) with incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } }
     ∃ row',
       output.Conn.retransmit_timeout bR bM eR eM row now = ok row' ∧
       (r2Hit →
@@ -204,6 +206,7 @@ theorem retransmit_timeout_spec {B E : Type}
               recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
               early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
               sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
+              flight := TcpEffect.flightCleared rowR1.flight,
               reports := { rowR1.reports with close := conn.CloseReport.Aborted, pending := true },
               incarnation.keep_alive_at := seq.FAR,
               incarnation.user_timeout_at := seq.FAR,

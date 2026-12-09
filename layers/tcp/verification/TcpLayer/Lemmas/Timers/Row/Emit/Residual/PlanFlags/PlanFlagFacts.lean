@@ -181,7 +181,22 @@ private theorem plan_open_flag_facts {B E : Type}
     exact ⟨h2, hs, (fun h0 _ => by rw [hf0] at h0; cases h0),
       (fun h0 _ _ => by rw [hf0] at h0; cases h0), (fun _ => heq_ni), synFlags, h4,
       (fun h0 _ _ => by rw [hf0] at h0; cases h0)⟩
-  | fresh hne_ni _ h =>
+  | pathRetry hne_ni _ _ retry _ =>
+    obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_path_retry_flag_facts bR bM eR eM _ pl retry
+    exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht),
+      (fun hb hq => by obtain ⟨a, ha⟩ := h0 hb; rw [hq] at ha; cases ha),
+      (fun hb at0 hs => Or.inl (hfs hb at0 hs)),
+      (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4),
+      (fun hb at0 hs => Or.inl (hfs hb at0 hs))⟩
+  | pathRetryAck _ _ _ _ _ ho1 =>
+    have hf := plan_ack_flag_facts bR bM eR eM _ pl ho1
+    have noSyn : pl.flags.val.testBit 1 = false := by
+      obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho1
+      exact ack_bit1_false
+    exact ⟨hf.no_rst, hf.syn_at_iss, hf.fin_queued_at_next, hf.fin_sent_at_ge,
+      (fun ht => by rw [noSyn] at ht; cases ht), (fun ht => by rw [noSyn] at ht; cases ht),
+      hf.ack_unless_syn, hf.fin_sent_fresh⟩
+  | fresh hne_ni _ _ h =>
     obtain ⟨h2, h1, h0, hfs, h4⟩ := plan_new_flag_facts bR bM eR eM _ pl h
     exact ⟨h2, (fun ht => by rw [h1] at ht; cases ht), (fun hb _ => ⟨h0 hb, hne_ni⟩), hfs,
       (fun ht => by rw [h1] at ht; cases ht), (fun ht => by rw [h1] at ht; cases ht), (fun _ => h4),
@@ -286,7 +301,24 @@ theorem plan_room_ok {B E : Type}
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
-    | fresh _ _ h => exact room_new bR bM eR eM c pl cold h
+    | pathRetry _ _ _ _ hsh =>
+      have hrun : ∃ room, output.Conn.ts_byte_room bR bM eR eM c = ok room ∧
+          (decide (pl.text > 0#u64) && decide (pl.text > room)) = false := by
+        have readback (held : Bool) (run : TcpEffect.StampHeldRun bR bM eR eM c pl held) :
+            ∃ room, output.Conn.ts_byte_room bR bM eR eM c = ok room ∧
+              (decide (pl.text > 0#u64) && decide (pl.text > room)) = held := by
+          cases run with
+          | mk hroom => exact ⟨_, hroom, rfl⟩
+        exact readback false ((TcpEffect.stamp_held_effect bR bM eR eM c pl false).mp hsh)
+      obtain ⟨room, hroom, hns⟩ := hrun
+      refine roomOk_of_room bR bM eR eM c pl room hroom (fun hpos => ?_)
+      have hp0 : pl.text > 0#u64 := hpos
+      have hnot : ¬ pl.text > room := fun hg => by simp [hp0, hg] at hns
+      have : ¬ room.val < pl.text.val := hnot
+      omega
+    | pathRetryAck _ _ _ _ _ ho1 =>
+      exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho1).1
+    | fresh _ _ _ h => exact room_new bR bM eR eM c pl cold h
     | owed _ _ h =>
       cases (TcpEffect.plan_owed_effect bR bM eR eM c (.Segment pl)).mp h with
       | none _ hnew => exact room_new bR bM eR eM c pl cold hnew
@@ -382,7 +414,10 @@ theorem plan_psh {B E : Type}
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
-    | fresh _ _ h => exact psh_new bR bM eR eM c pl h
+    | pathRetry _ _ _ retry _ => exact psh_path_retry bR bM eR eM c pl retry
+    | pathRetryAck _ _ _ _ _ ho1 =>
+      exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM _ _ ho1).1
+    | fresh _ _ _ h => exact psh_new bR bM eR eM c pl h
     | owed _ _ h =>
       cases (TcpEffect.plan_owed_effect bR bM eR eM c (.Segment pl)).mp h with
       | none _ hnew => exact psh_new bR bM eR eM _ pl hnew

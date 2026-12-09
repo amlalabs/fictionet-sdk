@@ -413,7 +413,8 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
         conn.Conn Bf Rn).state := by
     show ¬ HasFourTuple conn.State.Listen; exact id
   exact ⟨rel', at', on', endNextStep_recordsStep H hrel hR hRows hNB hDue
-    (fun _ => TcpLayerTopRowsInvPlus.rowRecords_of_not_four gone)⟩
+    (fun _ => TcpLayerTopRowsInvPlus.rowRecords_of_not_four gone)
+    (fun _ => TcpLayerPathRetry.RowRetry.of_not_four gone)⟩
 
 #print axioms arrive_toListen_listen_step_rel_cm
 end TcpLayerTopHandshakeSynRecvEndNextCases

@@ -79,6 +79,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.PathRetry.RtoBackoff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -426,6 +427,7 @@ theorem synRecv_due_tick_plus_branch
             simpa only [hcs_last] using holdLast
           exact holdInit.of_snoc (fun _ => hnewRec)
             (fun _ _ waiting => conn.State.noConfusion (hstSr.symm.trans waiting))
+            (TcpLayerPathRetry.retry_rto_backoff hinv hbranch hrun0)
         have hnotEndedAfter : TcpProtoSpec.ended afterInc.proto = false := by
           rw [hproto_cw, ended_cw]
           exact matched.not_ended

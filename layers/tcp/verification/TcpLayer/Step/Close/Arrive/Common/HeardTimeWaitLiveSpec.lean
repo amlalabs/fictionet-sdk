@@ -121,9 +121,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
   cases hid : c.incarnation.idle with
   | Off =>
     exact ⟨{ c with incarnation := { c.incarnation with last_keep_alive := seq.FAR } },
-      TcpLayerHeard.heard_off_eq iR iM eR eM c now1 hid, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      TcpLayerHeard.heard_off_eq iR iM eR eM c now1 hid, by tw_preserved⟩
   | On =>
     rw [TcpLayerHeard.heard_on_eq iR iM eR eM c now1 hid]
     let c_h : conn.Conn B E :=
@@ -133,9 +131,7 @@ theorem heard_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
         incarnation.last_heard := now1,
         incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR }
     obtain ⟨idl, w, harm, -, -⟩ := arm_idle_general_spec iR iM eR eM c_h
-    exact ⟨_, harm, ⟨htw, hnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.zero_le _, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+    exact ⟨_, harm, by tw_preserved⟩
 
 end liveTw
 

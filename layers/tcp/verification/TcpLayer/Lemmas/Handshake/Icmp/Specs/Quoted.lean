@@ -1,5 +1,6 @@
 import CodecMeaning
 import TcpProtoSpec.Progress
+import TcpProtoSpec.PathMtuRetry
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -14,11 +15,19 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
+import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Errored
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Lemmas.Flight.Mutate
+import TcpLayer.Lemmas.Flight.Groups
+import TcpLayer.Lemmas.Flight.FinHistory
+import TcpLayer.Lemmas.Flight.Repair
+import TcpLayer.Lemmas.Flight.Retransmit
+import TcpLayer.Lemmas.Flight.RetryFields
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.QuotedEnds
@@ -417,18 +426,380 @@ theorem icmp_quote_handled_without_path_reduction {B E : Type}
   exact (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
     (.ordinary kind noMtu position inFlight)
 
+/-- The retry arm can change the flight store and make output owed after the
+path update. An unchanged path update leaves the original row in place. -/
+structure IcmpPathRowFrame {B E : Type} (row reduced after : conn.Conn B E) : Prop where
+  afterShape : after = { reduced with owes := after.owes, flight := after.flight }
+  keepsOwed : reduced.owes = true → after.owes = true
+  unchanged : reduced = row → after = row
+
+/-- The cut keeps only groups already present and arms FIN from its own packet. -/
+structure IcmpPathRepairOrigin {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (before : conn.Conn B E) (after : flight.Flight E) : Prop where
+  groups : ∀ i, i < after.len.val → ∃ k, k < before.flight.len.val ∧
+    TcpLayerTopInv.flightGroupAt law after i = TcpLayerTopInv.flightGroupAt law before.flight k
+  activeBounds : after.retry_end ≠ 0#u64 →
+    after.retry_at = before.send.una ∧ after.retry_end = before.send.max
+  fin : after.retry_fin = true →
+    ∃ at_, before.incarnation.send.fin = .Sent at_ ∧ before.incarnation.send.una ≤ at_ ∧
+      before.incarnation.send_cold.path_mss.val +
+        (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN).val < before.flight.fin_packet_len.val
+
+theorem icmp_path_repair_origin {B E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {textBound : Nat}
+    {before : conn.Conn B E} {after : flight.Flight E}
+    (flightWf : TcpLayerTopInv.FlightWf law before.flight
+      before.send.iss.val before.send.una.val before.send.max.val textBound)
+    (maxInRange : before.send.max.val < seq.LIMIT.val)
+    (run : flight.Flight.begin_retry eR eM before.flight before.send.una before.send.max
+      before.incarnation.agreed.send_mss (TcpEffect.icmpRetryFin before) = ok after) :
+    IcmpPathRepairOrigin law before after := by
+  obtain ⟨priorGroups, stoppedOrActive⟩ := TcpLayerFlight.flight_begin_retry_origin flightWf maxInRange run
+  refine ⟨priorGroups, ?_, ?_⟩
+  · intro active
+    rcases stoppedOrActive with ⟨cancelled, _⟩ | ⟨start, stop, _⟩
+    · exact (active cancelled).elim
+    · exact ⟨start, stop⟩
+  · intro pending
+    have eligible := (TcpEffect.flight_begin_retry_fin_eq run).symm.trans pending
+    exact TcpEffect.icmp_retry_fin_facts before eligible
+
+/-- The fixed header and the Timestamp option always carried with data. -/
+def flightDataHeaderLen (agreed : TcpProtoSpec.Agreed) : Nat :=
+  20 + (if agreed.tsOk then 12 else 0)
+
+/-- Each outstanding byte in a stored group has a physical predecessor at
+least as large as the group's payload plus its wire headers. -/
+def FlightDataHistory {E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (stored : flight.Flight E) (una : Nat)
+    (agreed : TcpProtoSpec.Agreed) (trace : List (TcpProtoSpec.Entry Message)) : Prop :=
+  ∀ i pos : Nat, i < stored.len.val → una ≤ pos →
+    let group := flightGroupAt law stored i
+    group.1 ≤ pos → pos < group.2.1 →
+    ∃ packet, TcpProtoSpec.lastTxOf agreed trace (UInt32.ofNat pos) = some packet ∧
+      group.2.2 + flightDataHeaderLen agreed ≤ packet.bytes.length
+
+/-- Wire reads that must agree with the stored packet groups and the last FIN
+before applying an ICMP path reduction. -/
+structure FlightAtWireCut {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
+    (agreed : TcpProtoSpec.Agreed) (trace : List (TcpProtoSpec.Entry Message)) : Prop where
+  outstanding : ∀ pos : Nat, row.send.una.val ≤ pos → pos < row.send.max.val →
+    TcpProtoSpec.outstanding (TcpProtoSpec.sndState agreed (TcpProtoSpec.proj trace)) (UInt32.ofNat pos) = true
+  dataLast : FlightDataHistory law row.flight row.send.una.val agreed trace
+  finLast : ∀ at_ : U64, row.incarnation.send.fin = .Sent at_ → row.send.una ≤ at_ →
+    row.flight.fin_packet_len ≠ 0#u64 →
+    ∃ packet, TcpProtoSpec.lastTxOf agreed trace (UInt32.ofNat at_.val) = some packet ∧
+      row.flight.fin_packet_len.val = packet.bytes.length
+
+/-- A cleared native flight has no previous packet to relate to the wire log. -/
+theorem FlightAtWireCut.of_cleared {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {before : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    (closed : row.send.una = row.send.max) (cleared : row.flight = TcpEffect.flightCleared before) :
+    FlightAtWireCut law row agreed trace := by
+  constructor
+  · intro pos low high
+    rw [closed] at low
+    exact (Nat.not_lt_of_ge low high).elim
+  · intro i pos indexed
+    rw [cleared] at indexed
+    change i < 0 at indexed
+    exact (Nat.not_lt_zero i indexed).elim
+  · intro at_ fin low stored
+    rw [cleared] at stored
+    exact (stored rfl).elim
+
+/-- An advancing ACK may retire flight groups. The surviving groups and
+the outstanding FIN still refer to their preceding physical transmissions. -/
+theorem FlightAtWireCut.after_advancing_ack {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {bufferLaw : PoolProofs.Lawful bR bM} {law : PoolProofs.Lawful eR eM}
+    {row after : conn.Conn B E} {ack : U64}
+    {stamps : Option (U32 × U32)} {eceBlock : Bool}
+    {inc : Inc Msg} {calls : List (CallsEv Msg)} {recordId : Nat}
+    {trace : List (TcpProtoSpec.Entry Msg)}
+    {packet : TcpProtoSpec.Rx} {mark : TcpProtoSpec.RecvMore}
+    (history : FlightAtWireCut law row inc.agreed trace) (flightWf : RowFlightWf law row)
+    (maxInRange : row.send.max.val ≤ seq.LIMIT.val) (advances : row.send.una.val < ack.val)
+    (native : arrive.Conn.advance_una_inner bR bM eR eM row ack stamps eceBlock = ok after)
+    (matched : RowMatchesInc bufferLaw law calls recordId after inc)
+    (receive : entries inc.log = trace ++ [.received packet mark])
+    (live : HasFourTuple after.state) (initial : row.send.iss.val ≤ row.send.una.val)
+    (span : after.send.max.val - after.send.una.val ≤ 1073741826) :
+    FlightAtWireCut law after inc.agreed (trace ++ [.received packet mark]) := by
+  have post := TcpLayerArrive.advance_una_inner_flight_post bR bM eR eM row after ack stamps eceBlock native
+  obtain ⟨_, _, _, _, flightAck, _⟩ := post.updates
+  have origin := TcpLayerFlight.flight_acknowledge_origin flightWf maxInRange flightAck
+  have priorUna {pos : Nat} (latest : after.send.una.val ≤ pos) : row.send.una.val ≤ pos := by
+    rw [post.una] at latest
+    exact advances.le.trans latest
+  refine ⟨?_, ?_, ?_⟩
+  · intro pos low high
+    have issLe : after.send.iss.val ≤ after.send.una.val := by
+      rw [post.iss, post.una]
+      exact initial.trans advances.le
+    obtain ⟨syn, start, finish, _⟩ := matched.snd_sync live (by omega)
+    rw [← receive]
+    exact TcpLayerTopDataProcPos.outstanding_of_lifted syn start finish (by omega) low high
+  · intro i pos indexed current
+    dsimp only
+    intro low high
+    obtain ⟨old, oldIndex, sameGroup⟩ := origin.groups i indexed
+    rw [sameGroup] at low high ⊢
+    rw [TcpProtoSpec.lastTxOf_snoc]
+    exact history.dataLast old pos oldIndex (priorUna current) low high
+  · intro at_ lastFin current stored
+    rw [origin.finLength] at stored ⊢
+    have oldFin : row.send.fin = .Sent at_ := post.fin.symm.trans lastFin
+    rw [TcpProtoSpec.lastTxOf_snoc]
+    exact history.finLast at_ oldFin (priorUna current) stored
+
+/-- Recording the actual packet preserves last-wire evidence for retained
+groups and extends the evidence over its newly transmitted payload. -/
+theorem FlightAtWireCut.record_data {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    {start finish packetLen : Nat} {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore}
+    (history : FlightAtWireCut law row agreed trace)
+    (recorded : TcpLayerFlight.FlightRecordPost law row.flight after start finish packetLen)
+    (beforeStart : ∀ i, i < row.flight.len.val → (TcpLayerTopInv.flightGroupAt law row.flight i).2.1 ≤ start)
+    (wireSend : TcpProtoSpec.streamSend agreed (TcpProtoSpec.proj trace) packet.seg = true)
+    (unchanged : ∀ pos : Nat, row.send.una.val ≤ pos → pos < start →
+      TcpProtoSpec.occupies packet.seg (UInt32.ofNat pos) = false)
+    (occupied : ∀ pos : Nat, start ≤ pos → pos < finish →
+      TcpProtoSpec.occupies packet.seg (UInt32.ofNat pos) = true)
+    (packetBytes : packetLen + flightDataHeaderLen agreed ≤ packet.bytes.length) :
+    FlightDataHistory law after row.send.una.val agreed (trace ++ [.sent packet mark]) := by
+  intro i pos indexed fromUna
+  dsimp only
+  intro low high
+  have prior {k : Nat} (oldIndex : k < row.flight.len.val)
+      (lower : (TcpLayerTopInv.flightGroupAt law row.flight k).1 ≤ pos)
+      (higher : pos < (TcpLayerTopInv.flightGroupAt law row.flight k).2.1)
+      (sameLength : (TcpLayerTopInv.flightGroupAt law after i).2.2 =
+        (TcpLayerTopInv.flightGroupAt law row.flight k).2.2) :
+      ∃ latest, TcpProtoSpec.lastTxOf agreed (trace ++ [TcpProtoSpec.Entry.sent packet mark])
+          (UInt32.ofNat pos) = some latest ∧
+        (TcpLayerTopInv.flightGroupAt law after i).2.2 +
+          flightDataHeaderLen agreed ≤ latest.bytes.length := by
+    obtain ⟨latest, last, length⟩ := history.dataLast k pos oldIndex fromUna lower higher
+    have oldPosition := higher.trans_le (beforeStart k oldIndex)
+    refine ⟨latest, ?_, by rwa [sameLength]⟩
+    rw [TcpProtoSpec.lastTxOf_snoc]
+    dsimp only
+    simpa only [unchanged pos fromUna oldPosition, Bool.and_false, Bool.false_eq_true, ↓reduceIte] using last
+  have newlySent (fromStart : start ≤ pos) (beforeFinish : pos < finish)
+      (sameLength : (TcpLayerTopInv.flightGroupAt law after i).2.2 = packetLen) :
+      ∃ latest, TcpProtoSpec.lastTxOf agreed (trace ++ [TcpProtoSpec.Entry.sent packet mark])
+          (UInt32.ofNat pos) = some latest ∧
+        (TcpLayerTopInv.flightGroupAt law after i).2.2 +
+          flightDataHeaderLen agreed ≤ latest.bytes.length := by
+    refine ⟨packet, ?_, by rwa [sameLength]⟩
+    rw [TcpProtoSpec.lastTxOf_snoc]
+    dsimp only
+    rw [wireSend, occupied pos fromStart beforeFinish]
+    rfl
+  rcases recorded.group_origin i indexed with
+    ⟨old, oldIndex, trimmed, sameEnd, sameLength⟩ |
+    ⟨old, oldIndex, sameStart, endsAtStart, endsAtFinish, sameLength, size⟩ | direct
+  · exact prior oldIndex (trimmed.trans low) (sameEnd ▸ high) sameLength
+  · by_cases before : pos < start
+    · exact prior oldIndex (sameStart ▸ low) (endsAtStart ▸ before) sameLength
+    · exact newlySent (Nat.le_of_not_gt before) (endsAtFinish ▸ high) size
+  · rw [direct] at low high
+    exact newlySent low high (congrArg (fun group : Nat × Nat × Nat => group.2.2) direct)
+
+/-- Replacing a transmitted packet updates the wire predecessor of bytes in
+that transmission. A retained prefix or suffix keeps its own last packet. -/
+theorem FlightAtWireCut.replace_packet_data {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    {start finish : Nat} {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore}
+    (history : FlightAtWireCut law row agreed trace)
+    (origin : TcpLayerFlight.PacketReplacementOrigin law row.flight after start finish)
+    (wireSend : TcpProtoSpec.streamSend agreed (TcpProtoSpec.proj trace) packet.seg = true)
+    (coverage : ∀ i pos, i < after.len.val → row.send.una.val ≤ pos →
+      (flightGroupAt law after i).1 ≤ pos → pos < (flightGroupAt law after i).2.1 →
+      TcpProtoSpec.occupies packet.seg (UInt32.ofNat pos) = decide (start ≤ pos ∧ pos < finish))
+    (packetBytes : finish - start + flightDataHeaderLen agreed ≤ packet.bytes.length) :
+    FlightDataHistory law after row.send.una.val agreed (trace ++ [.sent packet mark]) := by
+  intro i pos current fromUna
+  dsimp only
+  intro low high
+  have atPosition := coverage i pos current fromUna low high
+  rcases origin i pos current low high with ⟨startLe, endLt, length⟩ | ⟨outside, old, oldIndex, startLe, endLt, length⟩
+  · refine ⟨packet, ?_, by omega⟩
+    have covered : decide (start ≤ pos ∧ pos < finish) = true := decide_eq_true ⟨startLe, endLt⟩
+    rw [TcpProtoSpec.lastTxOf_snoc]
+    simp only [wireSend, atPosition, covered, Bool.and_self, ↓reduceIte]
+  · obtain ⟨prior, latest, oldLength⟩ := history.dataLast old pos oldIndex fromUna startLe endLt
+    have unoccupied : ¬ (start ≤ pos ∧ pos < finish) := by omega
+    refine ⟨prior, ?_, by omega⟩
+    rw [TcpProtoSpec.lastTxOf_snoc]
+    simpa only [atPosition, decide_eq_false unoccupied, Bool.and_false, Bool.false_eq_true,
+      ↓reduceIte] using latest
+
+/-- The actual selected data retry updates the last physical packet over
+exactly the sequence interval it repairs. -/
+theorem FlightAtWireCut.path_retry_data {B E Message : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    {plan : output.Plan} {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore} {wireEnd : Nat}
+    (history : FlightAtWireCut law row agreed trace) (wf : RowFlightWf law row)
+    (maxInRange : row.send.max.val < seq.LIMIT.val) (room : row.send.max.val - row.send.una.val ≤ 1073741826)
+    (noResend : row.incarnation.resend = .No)
+    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
+    (positive : 0 < plan.text.val) (sent : TcpEffect.SentRepairRun eR eM row plan after)
+    (wireSend : TcpProtoSpec.streamSend agreed (TcpProtoSpec.proj trace) packet.seg = true)
+    (wireSeq : packet.seg.header.seq = UInt32.ofNat plan.seq.val)
+    (wireLen : packet.seg.segLen = wireEnd - plan.seq.val)
+    (wireWidth : wireEnd - plan.seq.val < 2147483648)
+    (wireExtent : wireEnd = plan.seq.val + plan.text.val ∨
+      (plan.seq.val + plan.text.val ≤ wireEnd ∧ textStart row + row.send_buffer.len.val ≤
+        plan.seq.val + plan.text.val))
+    (packetBytes : plan.text.val + flightDataHeaderLen agreed ≤ packet.bytes.length) :
+    FlightDataHistory law after row.send.una.val agreed (trace ++ [.sent packet mark]) := by
+  have origin :=
+    TcpLayerFlight.sent_path_retry_packet_origin wf maxInRange (by omega) noResend chosen positive sent
+  obtain ⟨_, _, afterUna, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+  refine history.replace_packet_data origin wireSend ?_ (by omega)
+  intro i pos present fromUna low high
+  have location := origin i pos present low high
+  have beforeMax : pos < row.send.max.val := by
+    rcases location with ⟨_, newEnd, _⟩ | ⟨_, old, oldIndex, _, oldEnd, _⟩
+    · exact newEnd.trans_le withinMax
+    · obtain ⟨_, _, _, _, maxBound, _⟩ := wf.groups_wf old oldIndex
+      exact oldEnd.trans_le maxBound
+  have seqWithin : plan.seq.val ≤ row.send.max.val :=
+    (Nat.le_add_right _ _).trans withinMax
+  rw [TcpLayerTopDataProcPos.occupies_of_lifted_window packet.seg wireSeq wireLen room wireWidth
+    afterUna seqWithin fromUna beforeMax]
+  rcases wireExtent with exactData | ⟨coversData, finAfterText⟩
+  · rw [exactData]
+  · have isData : pos < plan.seq.val + plan.text.val := by
+      rcases location with ⟨_, newEnd, _⟩ | ⟨_, old, oldIndex, _, oldEnd, _⟩
+      · exact newEnd
+      · obtain ⟨_, _, _, _, _, textBound⟩ := wf.groups_wf old oldIndex
+        exact oldEnd.trans_le (textBound.trans finAfterText)
+    have onWire := isData.trans_le coversData
+    simp only [isData, onWire, and_true]
+
+/-- Recording FIN binds the stored length to the wire packet at its own
+sequence position, including when the packet also carried data. -/
+theorem flight_record_fin_wire_history {E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {before after : flight.Flight E} {packetLen at_ : U64} {repair : Bool}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    {packet : TcpProtoSpec.Tx} {mark : TcpProtoSpec.SendMore}
+    (recorded : flight.Flight.record_fin eR eM before packetLen repair = ok after)
+    (configured : after.capacity ≠ 0#usize)
+    (wireSend : TcpProtoSpec.streamSend agreed (TcpProtoSpec.proj trace) packet.seg = true)
+    (occupied : TcpProtoSpec.occupies packet.seg (UInt32.ofNat at_.val) = true)
+    (packetBytes : packetLen.val = packet.bytes.length) :
+    TcpProtoSpec.lastTxOf agreed (trace ++ [TcpProtoSpec.Entry.sent packet mark])
+      (UInt32.ofNat at_.val) = some packet ∧ after.fin_packet_len.val = packet.bytes.length := by
+  have fin := TcpLayerFlight.flight_record_fin_history recorded configured
+  refine ⟨?_, by rw [fin.packetLength]; exact packetBytes⟩
+  rw [TcpProtoSpec.lastTxOf_snoc]
+  dsimp only
+  rw [wireSend, occupied]
+  rfl
+
+theorem IcmpPathRepairOrigin.data_cut {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    (origin : IcmpPathRepairOrigin law before after) (history : FlightAtWireCut law before agreed trace)
+    {i pos limit : Nat} (indexed : i < after.len.val)
+    (fromUna : before.send.una.val ≤ pos) (beforeMax : pos < before.send.max.val)
+    (inGroup : (TcpLayerTopInv.flightGroupAt law after i).1 ≤ pos)
+    (beforeGroupEnd : pos < (TcpLayerTopInv.flightGroupAt law after i).2.1)
+    (large : limit < (TcpLayerTopInv.flightGroupAt law after i).2.2 +
+      flightDataHeaderLen agreed)
+    (time : Nat) (error : TcpProtoSpec.IcmpError Message) :
+    TcpProtoSpec.PathMtuRetryCut agreed
+      ((trace ++ [TcpProtoSpec.Entry.icmp time error, TcpProtoSpec.Entry.wire (.pathMtuReduced time limit)]).take (trace.length + 1))
+      (UInt32.ofNat pos) limit := by
+  obtain ⟨old, oldIndex, group⟩ := origin.groups i indexed
+  rw [group] at inGroup beforeGroupEnd large
+  obtain ⟨packet, last, length⟩ := history.dataLast old pos oldIndex fromUna inGroup beforeGroupEnd
+  have cut : TcpProtoSpec.PathMtuRetryCut agreed trace (UInt32.ofNat pos) limit :=
+    ⟨history.outstanding pos fromUna beforeMax, packet, last, by omega⟩
+  exact TcpProtoSpec.pathMtuRetryCut_after_icmp cut time error
+
+theorem IcmpPathRepairOrigin.fin_cut {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    (origin : IcmpPathRepairOrigin law before after) (history : FlightAtWireCut law before agreed trace)
+    (pending : after.retry_fin = true) {limit : Nat}
+    (budget : limit ≤ before.incarnation.send_cold.path_mss.val +
+      (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN).val)
+    (finBelowMax : ∀ at_, before.incarnation.send.fin = .Sent at_ → at_.val < before.send.max.val)
+    (time : Nat) (error : TcpProtoSpec.IcmpError Message) :
+    ∃ at_, before.incarnation.send.fin = .Sent at_ ∧
+      TcpProtoSpec.PathMtuRetryCut agreed
+        ((trace ++ [TcpProtoSpec.Entry.icmp time error, TcpProtoSpec.Entry.wire (.pathMtuReduced time limit)]).take (trace.length + 1))
+        (UInt32.ofNat at_.val) limit := by
+  obtain ⟨at_, fin, outstanding, oversized⟩ := origin.fin pending
+  have stored : before.flight.fin_packet_len ≠ 0#u64 := by
+    intro zero
+    rw [zero] at oversized
+    exact (Nat.not_lt_zero _ oversized).elim
+  obtain ⟨packet, last, length⟩ := history.finLast at_ fin outstanding stored
+  have cut : TcpProtoSpec.PathMtuRetryCut agreed trace (UInt32.ofNat at_.val) limit :=
+    ⟨history.outstanding at_.val outstanding (finBelowMax at_ fin), packet, last, by omega⟩
+  exact ⟨at_, fin, TcpProtoSpec.pathMtuRetryCut_after_icmp cut time error⟩
+
 theorem icmp_quote_keeps_path_update {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {law : PoolProofs.Lawful eR eM} {textBound : Nat}
     (row reduced : conn.Conn B E) (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (quotedSeq : U32) (total ihl : U16) (mtu : U32) (pos : U64)
     (kind : icmp.reading msg v6 = ok (.TooBig mtu))
     (position : seq.lift_seq row.send.una quotedSeq = ok pos)
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max)
-    (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
-    icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
-      ok (.Kept, reduced) :=
-  (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6 quotedSeq total ihl _).mpr
-    (.tooBig kind position inFlight path)
+    (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
+    (flightWf : TcpLayerTopInv.FlightWf law reduced.flight
+      reduced.send.iss.val reduced.send.una.val reduced.send.max.val textBound)
+    (maxInRange : reduced.send.max.val < seq.LIMIT.val) :
+    ∃ after, TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl (.Kept, after) ∧
+      IcmpPathRowFrame row reduced after ∧
+      TcpLayerTopInv.FlightWf law after.flight
+        after.send.iss.val after.send.una.val after.send.max.val textBound := by
+  by_cases retry : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una
+  · obtain ⟨lowered, synced⟩ := retry
+    obtain ⟨updated, beginRetry, wellFormed⟩ := TcpLayerFlight.flight_begin_retry_total flightWf maxInRange
+      reduced.send.una reduced.send.max reduced.incarnation.agreed.send_mss (TcpEffect.icmpRetryFin reduced)
+      (Nat.le_refl _) (fun _ => synced)
+      (fun eligible => flightWf.fin_storage (Or.inl (TcpEffect.icmp_retry_fin_has_history reduced eligible)))
+    refine ⟨{ reduced with owes := true, flight := updated },
+      .tooBigRetry kind position inFlight path lowered synced beginRetry,
+      ⟨rfl, fun _ => rfl, ?_⟩, wellFormed⟩
+    intro same
+    rw [same] at lowered
+    exact (Nat.lt_irrefl _ lowered).elim
+  · exact ⟨reduced, .tooBig kind position inFlight path retry, ⟨rfl, id, id⟩, flightWf⟩
 
 end TcpLayerTopHandshakeIcmpSpecs

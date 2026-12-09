@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit
 public import FictionetLayerTcp.Groups.congestion_flight
 public import FictionetLayerTcp.Groups.ring_Ring_consume
+public import FictionetLayerTcp.Groups.flight_PacketRun_unpack
 public import FictionetLayerTcp.Groups.conn_COLD_RX
 public import FictionetLayerTcp.Groups.congestion_CSS_GROWTH_DIVISOR
 public import FictionetLayerTcp.Groups.congestion_recovery_ack
@@ -518,6 +519,12 @@ def arrive.Conn.advance_una_inner
       let i2 ← lift (UScalar.cast .Usize acked)
       ring.Ring.consume coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst self.send_buffer i2
+  let (b, f1) ←
+    flight.Flight.acknowledge coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.flight ack
+  let b1 ← if b
+             then ok true
+             else ok self.owes
   let i2 ←
     if self.incarnation.send.next < ack
     then ok ack
@@ -542,6 +549,8 @@ def arrive.Conn.advance_una_inner
                         una := ack, next := i2, fin := f
                     }
               },
+            owes := b1,
+            flight := f1,
             send_buffer := r
         } self.incarnation.send.una ack
     else
@@ -560,6 +569,8 @@ def arrive.Conn.advance_una_inner
                         una := ack, next := i2, fin := f
                     }
               },
+            owes := b1,
+            flight := f1,
             send_buffer := r
         }
   let i3 ← lift (conn.COLD_RX ||| conn.COLD_LIMITED)
@@ -577,13 +588,13 @@ def arrive.Conn.advance_una_inner
         arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1 stamps ack
-      let (r1, b) ←
+      let (r1, b2) ←
         match self3.incarnation.congestion.recovery with
         | congestion.Recovery.None => ok (congestion.Recovery.None, false)
         | congestion.Recovery.Fast => ok (congestion.Recovery.Fast, true)
         | congestion.Recovery.Timeout =>
           ok (congestion.Recovery.Timeout, false)
-      if b
+      if b2
       then
         arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -880,11 +891,11 @@ def arrive.Conn.advance_una_inner
                         }
                   }
             } «at»
-    let b ←
+    let b2 ←
       alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self3
-    if b
+    if b2
     then
       ok
         {

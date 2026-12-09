@@ -110,6 +110,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.PathRetry.RtoBackoff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -843,8 +844,11 @@ theorem synSent_due_tick_plus
         have hrec_nm : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
         have hlastRec1 : LastRecords (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
+          have holdRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) := by
+            simpa only [hcs_last] using (hRec slot row hslot).retry
           exact LastRecords.snoc hnewRec
             (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
+            (TcpLayerPathRetry.retry_rto_backoff hinv hbranch hrun0 holdRetry)
         have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
             ∃ cs',
               HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

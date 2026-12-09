@@ -42,6 +42,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # TcpLayerTopRowsInvPlusHost: the STATUS or setting step on one connection -/
 
@@ -193,6 +194,11 @@ theorem step_status_or_setting_conn_plus
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
     refine old.of_snoc
+      (retry := fun r => r.of_silent_one hpres.flight (congrArg conn.Sending.una hpres.send)
+        (congrArg conn.Sending.max hpres.send) (congrArg conn.Sending.fin hpres.send)
+        (congrArg conn.Agreed.send_mss hpres.agreed)
+        (fun four => by rw [hpres.state] at four; exact four) rfl hinc'_entries
+        (by cases uc <;> first | exact absurd rfl hnc_uc | rfl))
       (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge (Or.inl huc) rfl hinc'_entries) ?_
     intro deadline released waiting
     have armed := deadline (hpres.orphaned ▸ released) (hpres.state ▸ waiting)
@@ -284,7 +290,7 @@ theorem step_status_or_setting_conn_plus
           hstep.idle_off_iff, fun hcl => absurd (hpres.state ▸ hcl) hne_cl,
           fun hli => ⟨hstep.listen_wake hli, inc', by rw [hid_eq]; simp [cs'], by rw [hid_eq]; exact hrm',
             by rw [hpres.generation]; exact hgen_pos⟩,
-          fun hft => ?_⟩
+          fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
         have a3 := (hwf_i.connected (hpres.state ▸ hft)).una_le_next

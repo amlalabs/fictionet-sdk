@@ -57,8 +57,6 @@ open TcpLayerTopFrameHost TcpLayerTopFrameHostRows
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurst (rowAtClock_result_same write_chosen_row_spec)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built prepare_some_spec)
-open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer sent_starts_wire_retry
-  sent_keeps_armed_retry)
 open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   notInRxOrLossReaction_snoc_barrier endpointTraceUntimed_and_noPending_snoc_aux)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
@@ -476,10 +474,10 @@ theorem sent_cold_core {B E : Type}
     ∃ r' : conn.Conn B E,
       output.Conn.sent_cold bR bM eR eM r pl pm ex now = ok r' ∧
       SentCorePreserved r r' ∧
-      r'.incarnation.congestion = r.incarnation.congestion := by
+      r'.incarnation.congestion = r.incarnation.congestion ∧
+      r'.flight = r.flight ∧ r'.send.max = r.send.max := by
   obtain ⟨r', hr', hdef, _, _, _, _, _, _, hcong, _⟩ :=
     TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM r pl pm ex now hsound
-  refine ⟨r', hr', ?_, hcong⟩
   have htail : ∀ sc : conn.SendCold, ∀ out : conn.Conn B E,
       sc.urgent = r.incarnation.send_cold.urgent →
       sc.urgent_active = r.incarnation.send_cold.urgent_active →
@@ -488,11 +486,12 @@ theorem sent_cold_core {B E : Type}
       TcpLayerTopTimersEmitSent.sentColdTail bR bM eR eM
         { r with incarnation := { r.incarnation with send_cold := sc } } pl pm ex now = ok out →
       (out.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) →
-      SentCorePreserved r out := by
+      SentCorePreserved r out ∧ out.flight = r.flight ∧ out.send.max = r.send.max := by
     intro sc out hurg hurga hato hcro ht _
     unfold TcpLayerTopTimersEmitSent.sentColdTail at ht
     obtain ⟨s1, hs1, ht⟩ := bind_ok_inv ht
-    have hs1_p : SentCorePreserved r s1 := by
+    obtain ⟨hs1_p, hs1Flight, hs1Max⟩ : SentCorePreserved r s1 ∧
+        s1.flight = r.flight ∧ s1.send.max = r.send.max := by
       let r_sc : conn.Conn B E := { r with incarnation := { r.incarnation with send_cold := sc } }
       have hbase : SentCorePreserved r r_sc :=
         { SentCorePreserved.refl r with
@@ -504,15 +503,16 @@ theorem sent_cold_core {B E : Type}
       · rw [TcpLayerTopTimersEmitSent.sent_zwp_spec] at hs1
         obtain rfl := ok_inj hs1
         split
-        · exact hbase
+        · exact ⟨hbase, rfl, rfl⟩
         · dsimp only
-          split <;> exact hbase.trans (by sent_core_rfl)
-      · obtain rfl := ok_inj hs1; exact hbase
+          split <;> exact ⟨hbase.trans (by sent_core_rfl), rfl, rfl⟩
+      · obtain rfl := ok_inj hs1; exact ⟨hbase, rfl, rfl⟩
     obtain ⟨⟨e_ecn, _⟩, he_ecn, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair, lift, bind_ok] at ht
     have he_eq : e_ecn = s1.incarnation.agreed.ecn := by
       cases hh : s1.incarnation.agreed.ecn <;> rw [hh] at he_ecn <;> exact (Prod.mk.inj (ok_inj he_ecn)).1.symm
     obtain ⟨s2, hs2, ht⟩ := bind_ok_inv ht
-    have hs2_p : SentCorePreserved r s2 := by
+    obtain ⟨hs2_p, hs2Flight, hs2Max⟩ : SentCorePreserved r s2 ∧
+        s2.flight = r.flight ∧ s2.send.max = r.send.max := by
       have hid := conn_agreed_ecn_id s1 e_ecn he_eq
       split at hs2
       · let s1_cwr : conn.Conn B E :=
@@ -528,8 +528,11 @@ theorem sent_cold_core {B E : Type}
               cases hh : s1.incarnation.agreed; rw [hh] at he_eq; simp only at he_eq; subst e_ecn; rfl
             rw [hag]
           rw [heq_cwr]; sent_core_rfl
-        exact (hs1_p.trans hp_cwr).trans { SentCorePreserved.refl s1_cwr with deferred_bit_eq := hcm_def }
-      · obtain rfl := ok_inj hs2; rw [hid]; exact hs1_p
+        exact ⟨(hs1_p.trans hp_cwr).trans { SentCorePreserved.refl s1_cwr with
+          deferred_bit_eq := hcm_def }, hs1Flight, hs1Max⟩
+      · obtain rfl := ok_inj hs2
+        rw [hid]
+        exact ⟨hs1_p, hs1Flight, hs1Max⟩
     obtain ⟨⟨r_rec, _⟩, hr_rec, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair, lift, bind_ok] at ht
     have hr_eq : r_rec = s2.incarnation.congestion.recovery := by
       cases hh : s2.incarnation.congestion.recovery <;> rw [hh] at hr_rec <;> exact (Prod.mk.inj (ok_inj hr_rec)).1.symm
@@ -549,6 +552,8 @@ theorem sent_cold_core {B E : Type}
       split at hsc1
       · obtain ⟨_, rfl⟩ := TcpLayerTopTimersEmitSent.round_sent_ok hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
       · obtain rfl := ok_inj hsc1; exact ⟨rfl, rfl, rfl, rfl⟩
+    obtain ⟨urgent0, active0, offer0, crossing0⟩ := hsc0_u
+    obtain ⟨urgent1, active1, offer1, crossing1⟩ := hsc1_u
     obtain ⟨_, _, ht⟩ := bind_ok_inv ht
     obtain ⟨i4, _, ht⟩ := bind_ok_inv ht
     obtain ⟨⟨st_s, _⟩, hst_s, ht⟩ := bind_ok_inv ht; simp only [uncurry_apply_pair] at ht
@@ -564,34 +569,39 @@ theorem sent_cold_core {B E : Type}
           { s2 with incarnation := { s2.incarnation with
               agreed := { s2.incarnation.agreed with stamps := st_s },
               congestion := { s2.incarnation.congestion with recovery := r_rec },
-              send_cold := sc_f } } := by
+              send_cold := sc_f } } ∧ s2.flight = r.flight ∧ s2.send.max = r.send.max := by
       let s2_sr : conn.Conn B E :=
         { s2 with incarnation := { s2.incarnation with
             agreed := { s2.incarnation.agreed with stamps := st_s },
             congestion := { s2.incarnation.congestion with recovery := r_rec } } }
-      change SentCorePreserved r { s2_sr with incarnation := { s2_sr.incarnation with send_cold := sc_f } }
+      change SentCorePreserved r { s2_sr with incarnation := { s2_sr.incarnation with send_cold := sc_f } } ∧
+        s2.flight = r.flight ∧ s2.send.max = r.send.max
       rw [show s2_sr = s2 from hid_s2]
-      exact hs2_p.trans { SentCorePreserved.refl s2 with
-        send_cold_urgent_eq := hu1.trans (hsc1_u.1.trans hsc0_u.1),
-        send_cold_urgent_active_eq := hu2.trans (hsc1_u.2.1.trans hsc0_u.2.1),
-        send_cold_active_ts_offer_eq := hu3.trans (hsc1_u.2.2.1.trans hsc0_u.2.2.1),
-        send_cold_crossing_eq := hu4.trans (hsc1_u.2.2.2.trans hsc0_u.2.2.2) }
+      refine ⟨hs2_p.trans { SentCorePreserved.refl s2 with
+        send_cold_urgent_eq := hu1.trans (urgent1.trans urgent0),
+        send_cold_urgent_active_eq := hu2.trans (active1.trans active0),
+        send_cold_active_ts_offer_eq := hu3.trans (offer1.trans offer0),
+        send_cold_crossing_eq := hu4.trans (crossing1.trans crossing0) }, hs2Flight, hs2Max⟩
     split at ht
     · split at ht
       · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
       · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
     · obtain rfl := ok_inj ht; exact finish _ rfl rfl rfl rfl
-  have hrun := hr'
-  rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hrun
-  dsimp only at hrun
-  let sc_lim := TcpLayerTopTimersEmitSent.scLimited r pl pm
-  let sc_cnt : conn.SendCold := { sc_lim with iw_sent := (TcpLayerTopTimersEmitSent.scIW r pl pm ex).iw_sent }
-  split at hrun
-  · split at hrun
-    · obtain rfl := ok_inj hrun
-      sent_core_rfl
-    · exact htail sc_cnt r' rfl rfl rfl rfl hrun hdef
-  · exact htail sc_lim r' rfl rfl rfl rfl hrun hdef
+  have preserved : SentCorePreserved r r' ∧ r'.flight = r.flight ∧ r'.send.max = r.send.max := by
+    have hrun := hr'
+    rw [TcpLayerTopTimersEmitSent.sent_cold_eq] at hrun
+    dsimp only at hrun
+    let sc_lim := TcpLayerTopTimersEmitSent.scLimited r pl pm
+    let sc_cnt : conn.SendCold := { sc_lim with iw_sent := (TcpLayerTopTimersEmitSent.scIW r pl pm ex).iw_sent }
+    split at hrun
+    · split at hrun
+      · obtain rfl := ok_inj hrun
+        exact ⟨by sent_core_rfl, rfl, rfl⟩
+      · exact htail sc_cnt r' rfl rfl rfl rfl hrun hdef
+    · exact htail sc_lim r' rfl rfl rfl rfl hrun hdef
+
+  obtain ⟨core, flight, lastSent⟩ := preserved
+  exact ⟨r', hr', core, hcong, flight, lastSent⟩
 
 end WriteSentEmitTotal
 

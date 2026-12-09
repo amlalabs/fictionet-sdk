@@ -145,7 +145,7 @@ theorem closing_arrive_row_timeWait
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hcl))))
   obtain ⟨ack', step, ackRow, hrun, hlift', -, hinr⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) row sg sack sack_len hstate env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) row sg sack sack_len hstate env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -157,7 +157,7 @@ theorem closing_arrive_row_timeWait
   have h16 := inRangeFacts.clock_kept
   have h58 := inRangeFacts.fin_transition
   obtain ⟨at', hsent, hat'⟩ := hfin
-  obtain ⟨hgo, htwst, -, -, -, -, -, -, -, -, -, -, htwv, -, -, -, hfar⟩ :=
+  obtain ⟨hgo, htwst, -, -, -, -, -, -, -, -, -, htwv, -, -, -, hfar⟩ :=
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.1 hcl
   subst hgo
   have htw2 : TwEntered ackRow row.now :=
@@ -377,7 +377,7 @@ theorem closing_arrive_row_stay
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hcl))))
   obtain ⟨ack', step, ackRow, hrun, hlift', -, hinr⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) row sg sack sack_len hstate env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) row sg sack sack_len hstate env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

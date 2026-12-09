@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Inv.PathRetry.RowRetry
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Assembly.Phase3Close
@@ -39,6 +40,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowRecovery
 open TcpLayerTopArriveOver
+open TcpLayerPathRetry (RowRetry)
 
 set_option autoImplicit false
 
@@ -75,6 +77,10 @@ structure LastRecords {Bf Rn : Type}
     (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop where
   last : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc
   orphan_deadline : OrphanDeadlineRead L row
+  /-- The path retry of the flight table against the last log. A step that
+  keeps the table, SND.UNA, SND.MAX, the sent FIN, the MSS and the log leaves
+  this clause to its default. -/
+  retry : RowRetry lwE row L := by retry_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -305,7 +311,8 @@ theorem rowRecords_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
 theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : ¬ HasFourTuple row.state) : LastRecords lwE row L :=
   ⟨fun _ _ => rowRecords_of_not_four h,
-    OrphanDeadlineRead.of_noClosingTimer (Or.inl (fun state => h (by rw [state]; trivial)))⟩
+    OrphanDeadlineRead.of_noClosingTimer (Or.inl (fun state => h (by rw [state]; trivial))),
+    RowRetry.of_not_four h⟩
 
 theorem LastRecords.of_closed {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : row.state = .Closed) : LastRecords lwE row L :=
@@ -322,19 +329,21 @@ theorem LastRecords.snoc_last {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {i
 
 theorem LastRecords.snoc {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (h : RowRecords lwE row inc)
-    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc) :
+    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc)
+    (retry : RowRetry lwE row (init ++ [inc]) := by retry_kept) :
     LastRecords lwE row (init ++ [inc]) := by
   have same (inc0 : Inc Msg) (last : (init ++ [inc]).getLast? = some inc0) : inc = inc0 :=
     Option.some.inj (by simpa using last)
-  exact ⟨fun inc0 last => same inc0 last ▸ h, fun inc0 last => same inc0 last ▸ arming⟩
+  exact ⟨fun inc0 last => same inc0 last ▸ h, fun inc0 last => same inc0 last ▸ arming, retry⟩
 
 /-- Carry the row records and orphan deadline across a replacement of the last log. -/
 theorem LastRecords.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     {inc inc' : Inc Msg} (h : LastRecords lwE row (init ++ [inc]))
     (hnew : RowRecords lwE row inc → RowRecords lwE row' inc')
-    (arming : OrphanDeadlineStep row row' inc inc') :
+    (arming : OrphanDeadlineStep row row' inc inc')
+    (retry : RowRetry lwE row (init ++ [inc]) → RowRetry lwE row' (init ++ [inc']) := by retry_kept) :
     LastRecords lwE row' (init ++ [inc']) :=
-  LastRecords.snoc (hnew h.snoc_last) (arming (h.orphan_deadline inc (by simp)))
+  LastRecords.snoc (hnew h.snoc_last) (arming (h.orphan_deadline inc (by simp))) (retry h.retry)
 
 /-- **The kit for a step that keeps the record.** -/
 theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
@@ -342,9 +351,10 @@ theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (hnew : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc → RowRecords lwE row' inc)
     (arming : OrphanDeadlineRead L row → OrphanDeadlineRead L row' := by
       intro read
-      exact read.of_frame rfl rfl rfl rfl) :
+      exact read.of_frame rfl rfl rfl rfl)
+    (retry : RowRetry lwE row L → RowRetry lwE row' L := by retry_kept) :
     LastRecords lwE row' L :=
-  ⟨fun inc last => hnew inc last (h.last inc last), arming h.orphan_deadline⟩
+  ⟨fun inc last => hnew inc last (h.last inc last), arming h.orphan_deadline, retry h.retry⟩
 
 end
 
@@ -355,14 +365,16 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hold : RecordsInv laws s cs) (hnew : RowRecords (runsLaw laws) row' inc2)
-    (arming : OrphanDeadlineStep row row' inc inc2) :
+    (arming : OrphanDeadlineStep row row' inc inc2)
+    (retry : RowRetry (runsLaw laws) row (init ++ [inc]) →
+      RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
     RecordsInv laws s' cs' := by
   intro i r0 slot
   rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩
   · have old := hold _ row H.slot
     rw [H.cs_nm] at old
     rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
-    exact old.of_snoc (fun _ => hnew) arming
+    exact old.of_snoc (fun _ => hnew) arming retry
   · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
     exact hold i r0 before
 

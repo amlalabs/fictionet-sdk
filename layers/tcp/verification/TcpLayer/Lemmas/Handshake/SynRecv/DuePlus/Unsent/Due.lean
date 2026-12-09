@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.PathRetry.EcnRelease
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent SYN-RECEIVED due-tick dispatcher -/
 
@@ -222,6 +223,7 @@ theorem synRecv_unsent_due_tick_plus
           · rw [lastNew]
             exact old.of_snoc (fun _ => hnewRec)
               (.of_state (fun waiting => conn.State.noConfusion (nextState.symm.trans waiting)))
+              (TcpLayerPathRetry.retry_ecn_release hinv hecnBr hhf hrun0)
         have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩

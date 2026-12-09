@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the unconditional Layer.deferred on Prepared.Row -/
 
@@ -679,6 +680,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
               exact ⟨rfl, rfl, rfl⟩
           exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet htr_entry rfl rfl rfl
             hmarked_state kept.1 kept.2.1 kept.2.2)
+        (fun retry => retry.of_send_silent
+          (by rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])])
+          hmarked_send m_ag hmarked_state rfl htr_entry
+          (fun e member => by
+            obtain rfl := List.mem_singleton.mp member
+            rfl))
     have hAt_ev : r.At (r.clock l now) [callback, event] := by
       intro e he t' ht'
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at he

@@ -171,7 +171,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -193,7 +193,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the ACK check's ECN state and retransmission timer
   obtain ⟨w1, w2, w3, w4, w7, timing, -⟩ :=
-    adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong
+    adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong
       env.rtt_valid env.rtt_bounded env.flight_le env.next_lim env.send_shift
       (by rcases hest.1 with he | he <;> rw [he] <;> intro no <;> cases no) env.iss_le_una hgo hlift hadv range.2
   have w6 := timing (by rcases est2.takesText hest.takesText with e | e | e <;> rw [e] <;> intro no <;> cases no)

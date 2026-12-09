@@ -105,6 +105,7 @@ theorem arrive_close_row_spec {B E : Type}
         incarnation.tw_at_far := false
         incarnation.send := { c.send with fin := .None }
         incarnation.retrans.first_handoff := .None
+        flight := TcpEffect.flightCleared c.flight
         reopen := c'.reopen } ∧
       c'.owes = (match c.reset with | .None => false | .Owed .. => true) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by

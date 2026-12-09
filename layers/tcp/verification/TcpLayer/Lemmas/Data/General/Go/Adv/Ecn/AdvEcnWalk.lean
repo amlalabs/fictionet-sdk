@@ -85,6 +85,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {x d : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)} {eb : Bool}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eb = ok d)
     (hcms : ColdMaskSound x) (hsend_buf : RingWf lwB x.send_buffer)
+    (hflightWf : RowFlightWf lwE x)
     (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked (x.send.una.val + 1) x.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
     (hiss_una : x.send.iss.val ≤ x.send.una.val)
@@ -106,7 +107,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         d.timers.retransmit = x.timers.retransmit)) := by
   obtain ⟨d', hrun', -, -, -, -, -, -, -, -, -, hcmsD, -, -, hnowD, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hecnD, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec iR iM eR eM lwB lwE x ack stamps eb
-      hcms hsend_buf hsacked hiss_lo hiss_hi hiss_una hadv hle hmax_lim hwf hvalid
+      hcms hsend_buf hflightWf hsacked hiss_lo hiss_hi hiss_una hadv hle hmax_lim hwf hvalid
       hbound hacked_usize
   have hdd : d' = d := ok_inj (hrun'.symm.trans h)
   subst hdd
@@ -119,6 +120,8 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨acked, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
@@ -292,6 +295,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
+    (hflightWf : RowFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
@@ -339,7 +343,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   obtain ⟨⟨self1, newSack⟩, h1, hgo⟩ := bind_ok_inv hgo
   simp only [uncurry_apply_pair] at hgo
   -- the row after the SACK step
-  have hself1 : self1.ecn = c.ecn ∧ self1.timers = c.timers ∧ self1.congestion = c.congestion ∧
+  have hself1 : self1.flight = c.flight ∧ self1.ecn = c.ecn ∧ self1.timers = c.timers ∧ self1.congestion = c.congestion ∧
       self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
       self1.send.fin = c.send.fin ∧
       self1.now = c.now ∧ self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧
@@ -358,11 +362,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       rw [hrun] at ingested
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ingested)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv, rfl⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked, rfl⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, hsacked, rfl⟩
       exact hcms
-  obtain ⟨e1ecn, e1tim, e1cong, e1una, e1max, e1iss, e1fin, e1now, e1rtt, e1cfg, e1agr, e1cc, _,
+  obtain ⟨e1flight, e1ecn, e1tim, e1cong, e1una, e1max, e1iss, e1fin, e1now, e1rtt, e1cfg, e1agr, e1cc, _,
     e1buf, e1cms, e1runs, e1lf⟩ := hself1
   obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
   have hee : e = self1.agreed.ecn ∧ (b2 = true ↔ self1.agreed.ecn = .On) := by
@@ -417,7 +421,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     have q3 : self1.incarnation.send.iss = c.incarnation.send.iss := e1iss
     rw [q1, q2, q3, TcpLayerTier1.eceDataEnd_congr e1fin e1max]
     exact hg
-  have hself2 : self2.send = self1.send ∧ self2.sacked = self1.sacked ∧
+  have hself2 : self2.flight = self1.flight ∧ self2.send = self1.send ∧ self2.sacked = self1.sacked ∧
       self2.send_buffer = self1.send_buffer ∧ self2.now = self1.now ∧ self2.rtt = self1.rtt ∧
       self2.rtt_config = self1.rtt_config ∧ self2.state = self1.state ∧
       ColdMaskSound self2 ∧ CongestionWf self2.congestion self2.cc.cubic ∧
@@ -457,7 +461,7 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
           (fun e => rsame (UScalar.eq_of_val_eq e)) rg
       rw [hrun] at h2
       obtain rfl := ok_inj h2
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsnd e1cms, hwf', ho1, ho2, hmono,
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsnd e1cms, hwf', ho1, ho2, hmono,
         fun hc => ⟨(hcutv hc).1, (hcutv hc).2.1⟩, fun hnc => ?_,
         fun hc hcw => (hcutv hc).2.2 hcw⟩
       rw [hkeep hnc]
@@ -465,9 +469,9 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     · simp only [Bool.eq_false_iff.mpr hb, Bool.false_eq_true, ↓reduceIte] at h2
       obtain rfl := ok_inj h2
       have hnc : ¬ eceCut c seg := fun hc => hb (by rw [← hblock]; exact hc.1)
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, e1cms, hwf1, rfl, id, fun _ => le_refl _,
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, e1cms, hwf1, rfl, id, fun _ => le_refl _,
         fun hc => absurd hc hnc, fun _ => ⟨rfl, rfl⟩, fun hc => absurd hc hnc⟩
-  obtain ⟨f1, f2, f3, f4, f5, f6, _, f8, f9, f10, f11, f12, f14, f15, f16⟩ := hself2
+  obtain ⟨f0, f1, f2, f3, f4, f5, f6, _, f8, f9, f10, f11, f12, f14, f15, f16⟩ := hself2
   -- `advance_una_inner`
   obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
   have hadv3 : ((self2.incarnation.send.una < ack) && (ack <= self2.incarnation.send.max)) =
@@ -485,7 +489,11 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [UScalarTy.Usize_numBits_eq]
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨d1, d2, d3⟩ := advance_una_inner_hold lwB lwE h3 f8
-    (by rw [f3, e1buf]; exact hsend_buf) (by rw [f2, f1]; exact e1runs)
+    (by rw [f3, e1buf]; exact hsend_buf)
+    (RowFlightWf.of_frame hflightWf (f0.trans e1flight)
+      ((congrArg conn.Sending.iss f1).trans e1iss) ((congrArg conn.Sending.una f1).trans e1una)
+      ((congrArg conn.Sending.max f1).trans e1max) (by rw [f3, e1buf]))
+    (by rw [f2, f1]; exact e1runs)
     (by rw [f1, e1iss]; exact hiss_lo) (by rw [f1, e1iss]; omega)
     (by rw [f1, e1iss, e1una]; exact hiss_una) (by rw [f1, e1una]; exact hadv)
     (by rw [f1, e1max]; exact hle) (by rw [f1, e1max]; omega) f9
@@ -685,6 +693,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : c.state ≠ .SynReceived → ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
+    (hflightWf : RowFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
@@ -740,7 +749,7 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     have live : prepared.state ≠ .TimeWait := by
       cases hfin : c.send.fin <;> simp [prepared, hfin]
     rw [wrapper] at hgo
-    exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hsacked hiss_lo hmlim hwfc
+    exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hflightWf hsacked hiss_lo hmlim hwfc
       hvalid hbound hflight live issUna hgo hadv hle
   · obtain ⟨ordinary, initial⟩ := TcpLayerTopCloseArriveAckOfSynSpec.arrive_ack_with_accept_spec
       iR iM eR eM c seg sack sack_len ack hlift inside synReceived
@@ -753,10 +762,10 @@ theorem adv_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
           window := wnd, wl1 := pos, wl2 := ack,
           max_window := if wnd > c.send.max_window then wnd else c.send.max_window } }
       rw [wrapper] at hgo
-      exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hsacked hiss_lo hmlim hwfc
+      exact accept_ack_ecn_walk lwB lwE (c := prepared) mask hsend_buf hflightWf hsacked hiss_lo hmlim hwfc
         hvalid hbound hflight notTimeWait issUna hgo hadv hle
     · rw [ordinary (fun h => same h.1)] at hgo
-      exact accept_ack_ecn_walk lwB lwE (hcms synReceived) hsend_buf hsacked hiss_lo hmlim hwfc hvalid hbound
+      exact accept_ack_ecn_walk lwB lwE (hcms synReceived) hsend_buf hflightWf hsacked hiss_lo hmlim hwfc hvalid hbound
         hflight notTimeWait issUna hgo hadv hle
 
 #print axioms adv_ecn_walk

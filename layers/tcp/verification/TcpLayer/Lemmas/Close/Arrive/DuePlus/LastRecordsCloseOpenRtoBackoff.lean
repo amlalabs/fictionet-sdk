@@ -71,6 +71,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Lemmas.PathRetry.RtoBackoff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -511,7 +512,8 @@ theorem lastRecords_close_open_rto_backoff
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
-    (shape : ShapeOk (entries inc.log)) :
+    (shape : ShapeOk (entries inc.log))
+    (oldRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc])) :
     let es := rtoEntries inc row row1.congestion clk
     LastRecords (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
   LastRecords.snoc
@@ -520,6 +522,7 @@ theorem lastRecords_close_open_rto_backoff
       have flight := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max_of_wf
         record hinv.slot_wf hinv.toRowClauses matched (hst1 ▸ waiting)
       exact (Nat.ne_of_lt hbr.outstanding (congrArg UScalar.val flight.1)).elim)
+    (TcpLayerPathRetry.retry_rto_backoff hinv hbr hrun oldRetry)
 
 section UnifiedDueTick
 

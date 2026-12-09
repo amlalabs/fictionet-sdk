@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Output.PlanOpen
+import TcpLayer.Effect.Flight.HasRetry
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.SackBlocksCap
 import TcpLayer.Effect.Output.DataMssCold
@@ -200,7 +201,9 @@ CLOSING or LAST-ACK) whose FIN is queued and whose queued octets are all
 sent (SND.NXT is past them) sends the FIN on its next pull: the plan is a
 segment at SND.NXT with no text and the FIN bit. The pull is not one held
 for another segment: the SYN,ACK not yet sent (SND.NXT = ISS), a fast
-retransmit owed, or the ECN timer hold; nor, in fast recovery, one whose
+retransmit owed, the ECN timer hold, or the repair of a packet a smaller
+path refused (RFC 1191 section 6.4: no repair is armed, or the armed one
+plans nothing on this pull); nor, in fast recovery, one whose
 round is spent or keeps its budget for a partial-ACK repair (RFC 5681
 section 4.3, RFC 6582 section 3.2 step 3). -/
 theorem fin_queued_goes (c : conn.Conn B E)
@@ -213,6 +216,8 @@ theorem fin_queued_goes (c : conn.Conn B E)
     (hres : c.incarnation.resend = conn.Resend.No)
     (hmss : c.incarnation.congestion.mss.val ≤ 65535)
     (he : c.ecn.timer_hold = false)
+    (hpath : c.flight.retry_end = 0#u64 ∨
+      output.Conn.plan_path_retry iR iM eR eM c = ok none)
     (hbud : c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∨
       (c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val ∧
         ¬ (c.incarnation.congestion.repair = congestion.Repair.Partial ∧
@@ -350,7 +355,14 @@ theorem fin_queued_goes (c : conn.Conn B E)
         (.initial (noLimited c rfl) hiw hinit_ok)
   have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
-    refine (TcpEffect.plan_open_effect iR iM eR eM c _).mpr (.fresh hiss hres ?_)
+    have noPathRetry : flight.Flight.has_retry c.flight = ok false ∨
+        (flight.Flight.has_retry c.flight = ok true ∧
+          output.Conn.plan_path_retry iR iM eR eM c = ok none) := by
+      rw [TcpEffect.flight_has_retry_eq]
+      by_cases unarmed : c.flight.retry_end = 0#u64
+      · exact Or.inl (by simp [unarmed])
+      · exact Or.inr ⟨by simp [unarmed], hpath.resolve_left unarmed⟩
+    refine (TcpEffect.plan_open_effect iR iM eR eM c _).mpr (.fresh hiss hres noPathRetry ?_)
     by_cases hmask : (c.incarnation.cold_mask &&& TcpEffect.planNewColdMask) = 0#u8
     · exact (TcpEffect.plan_new_effect iR iM eR eM c _).mpr
         (.warm_zero (hu_any c rfl rfl) (fun ⟨hf, _⟩ => by rw [hfin] at hf; cases hf) hmask htext_ok)

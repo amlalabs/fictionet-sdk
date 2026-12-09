@@ -486,9 +486,13 @@ theorem icmpPathMtuOk_append_from_non_mtu_reading {M : Type} {cfg : LocalConfig}
 theorem icmp_error_with_quote_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {law : PoolProofs.Lawful eR eM} {textBound : Nat}
     (row : conn.Conn B E) (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (quotedSeq : U32) (total ihl : U16)
-    (huna : row.send.una.val < 2 ^ 62) :
+    (huna : row.send.una.val < 2 ^ 62)
+    (flightWf : TcpLayerTopInv.FlightWf law row.flight
+      row.send.iss.val row.send.una.val row.send.max.val textBound)
+    (maxInRange : row.send.max.val < seq.LIMIT.val) :
     ∃ said eff after,
       icmp.reading msg v6 = ok said ∧
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl = ok (eff, after) ∧
@@ -516,7 +520,10 @@ theorem icmp_error_with_quote_spec {B E : Type}
                   incarnation.agreed := { row.agreed with send_mss := smss },
                   incarnation.congestion := { row.congestion with mss := cmss, cwnd := cwnd },
                   incarnation.send_cold := { row.send_cold with path_mss := pmss } }) ∧
-             after = reduced) := by
+             TcpEffect.IcmpErrorWithQuoteRun bR bM eR eM row msg v6 quotedSeq total ihl (.Kept, after) ∧
+             IcmpPathRowFrame row reduced after ∧
+             TcpLayerTopInv.FlightWf law after.flight
+               after.send.iss.val after.send.una.val after.send.max.val textBound) := by
   obtain ⟨said, kind, _, _, _⟩ := icmp_reading_spec msg v6
   by_cases quench : said = .Quench
   · exact ⟨said, .Kept, row, kind,
@@ -527,10 +534,18 @@ theorem icmp_error_with_quote_spec {B E : Type}
   · rcases said with _ | mtu | _ | _
     · exact False.elim (quench rfl)
     · obtain ⟨reduced, path, reducedFields⟩ := path_mtu_spec bR bM eR eM row mtu total ihl
-      have step := icmp_quote_keeps_path_update bR bM eR eM row reduced msg v6
+      have reducedFrame : reduced.send = row.send ∧ reduced.flight = row.flight := by
+        rcases reducedFields with rfl | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩
+        all_goals exact ⟨rfl, rfl⟩
+      obtain ⟨sameSend, sameFlight⟩ := reducedFrame
+      obtain ⟨after, retryRun, frame, flightAfter⟩ := icmp_quote_keeps_path_update bR bM eR eM row reduced msg v6
         quotedSeq total ihl mtu pos kind position flight path
-      exact ⟨.TooBig mtu, .Kept, reduced, kind, step,
-        Or.inr ⟨pos, position, flight.1, flight.2, rfl, reduced, path, reducedFields, rfl⟩⟩
+        (by rw [sameSend, sameFlight]; exact flightWf) (by rw [sameSend]; exact maxInRange)
+      have step := (TcpEffect.icmp_error_with_quote_effect bR bM eR eM row msg v6
+        quotedSeq total ihl (.Kept, after)).mpr retryRun
+      exact ⟨.TooBig mtu, .Kept, after, kind, step,
+        Or.inr ⟨pos, position, flight.1, flight.2, rfl, reduced, path, reducedFields,
+          retryRun, frame, flightAfter⟩⟩
     · exact ⟨.Hard, _, _, kind,
         icmp_quote_handled_without_path_reduction bR bM eR eM row msg v6 quotedSeq total ihl
           .Hard pos kind (Or.inl rfl) position flight,

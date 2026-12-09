@@ -163,14 +163,14 @@ theorem synRecv_deferred_retry_waiting_fields
     let r1Hit : Prop := R1Hit ready now
     let marked : conn.Conn Bf Rn :=
       if r1Hit then
-        { clearLimitedTransmit ready with
-          incarnation.cold_mask := if ready.retrans.r1_advised then (clearLimitedTransmit ready).cold_mask
-            else (clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
+          incarnation.cold_mask := if ready.retrans.r1_advised then (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask
+            else (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask ||| conn.COLD_RX,
           incarnation.retrans := { ready.retrans with
             retransmissions := rtoExpiryCount ready, r1_advised := true, negative_advice_owed := true },
           reports := r1Reports ready }
       else
-        { clearLimitedTransmit ready with
+        { clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
           incarnation.retrans := { ready.retrans with retransmissions := rtoExpiryCount ready } }
     have markedBackoff : TcpLayerTopTimersTickRto.WaitingBackoff
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -297,8 +297,8 @@ theorem deferred_r2_abort_branch
   rw [ite_conn_left _ _ ?hr1] at hrow2
   case hr1 => exact r1Hit_of_r2Hit hr2Ready
   have hrowF := hafter.trans hrow2
-  let cleared := clearLimitedTransmit ready
-  have hcm : ColdMaskSound cleared := coldMaskSound_clearLimitedTransmit ready hready.cold_sound
+  let cleared := clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)
+  have hcm : ColdMaskSound cleared := coldMaskSound_clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) hready.cold_sound
   have hcold : ColdMaskSound row1 := coldMaskSound_r2_cleared hcm
     (~~~(conn.COLD_DEFERRED ||| conn.COLD_IW))
     (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_TX_eq]; decide)
@@ -382,6 +382,10 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
       (by rw [hrowF]; exact congrArg (·.keep_alive_intvl_ms) rr.settings)
       (by rw [hrowF]; exact congrArg (·.keep_alive_probes) rr.settings)
+      (by
+        rw [hrowF]
+        exact (show _ = TcpEffect.flightCleared ready.flight from rfl).trans
+          (congrArg TcpEffect.flightCleared rr.flight))
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (stillReopen := fun live => (live hstClosed).elim)
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff

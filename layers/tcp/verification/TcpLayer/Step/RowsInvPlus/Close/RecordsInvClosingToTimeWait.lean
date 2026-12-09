@@ -350,43 +350,6 @@ theorem rowReads_closing_to_timeWait {row c' : conn.Conn Bf Rn}
   case timer_resend_cursor =>
     exact timeoutResendCursor_of_not_timeout hrecovery
 
-/-- `LastRecords` across `CLOSING -> TIME-WAIT` onto `init ++ [inc']`. -/
-theorem lastRecords_closing_to_timeWait
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row c' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    (old : LastRecords lwE row (init ++ [inc]))
-    (htw : c'.state = .TimeWait)
-    (hrecords : RowRecords lwE row inc → RowRecords lwE c' inc') :
-    LastRecords lwE c' (init ++ [inc']) :=
-  old.of_snoc hrecords
-    (OrphanDeadlineStep.of_state (by rw [htw]; exact conn.State.noConfusion))
-
-/-- `RecordsInv` preserved across a single-slot `CLOSING -> TIME-WAIT` step. -/
-theorem recordsInv_closing_to_timeWait {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {at_ : Usize} {row c' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    (hold : RecordsInv laws s cs)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
-    (hgen : c'.generation = row.generation)
-    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
-    (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (htw : c'.state = .TimeWait)
-    (hrecords : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) c' inc') :
-    RecordsInv laws s' cs' := by
-  have hid : slotRecordId at_ c' = slotRecordId at_ row := recordId_of_generation hgen
-  refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)
-  rw [hid, hcs'_nm]
-  rw [hcs_nm] at last
-  exact lastRecords_closing_to_timeWait last htw hrecords
-
 end ClosingLastAck
 
 end TcpLayerTopRowsInvPlusClose
@@ -412,5 +375,3 @@ end TcpLayerTopRowsInvPlusClose
 #print axioms TcpLayerTopRowsInvPlusClose.rowPathCong_closing_to_timeWait
 #print axioms TcpLayerTopRowsInvPlusClose.rowSackCong_closing_to_timeWait
 #print axioms TcpLayerTopRowsInvPlusClose.rowReads_closing_to_timeWait
-#print axioms TcpLayerTopRowsInvPlusClose.lastRecords_closing_to_timeWait
-#print axioms TcpLayerTopRowsInvPlusClose.recordsInv_closing_to_timeWait

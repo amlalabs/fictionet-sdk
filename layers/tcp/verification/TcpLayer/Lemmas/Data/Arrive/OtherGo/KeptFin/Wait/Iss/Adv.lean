@@ -453,7 +453,7 @@ theorem fw1_iss_kept_adv_procRowOk
       hgo hlift hpos hlo0 hhi0 hadv).2.2.2.2.2.1
   obtain ⟨n_mss, n_dup, n_nf, n_prev, -, n_ep⟩ :=
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
-      (Or.inl hfw1) hui env.sacked env.send_buf env.cong env.iss_lo env.max_lim env.send_shift
+      (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hflI hcong0I.not_fast hcong0I.prev_loss_zero hmax2I hlift hpos
       hlo0 hhi0 hadv hcover
   -- no ECN-Echo cut at SND.UNA = ISS (RFC 3168 section 6.1.1), no SACK entry (no fast recovery)
@@ -485,7 +485,7 @@ theorem fw1_iss_kept_adv_procRowOk
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _ (bufLaw laws)
         (runsLaw laws) c sg sack sack_len ack hlift
         (TcpEffect.AckInside.of_una_le hadv.le hack_le) env.state env.cold
-        env.send_buf env.sacked env.iss_lo
+        env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -526,7 +526,7 @@ theorem fw1_iss_kept_adv_procRowOk
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
       (TcpEffect.AckInside.of_window_unacked hui hlo0 hhi0) env.state env.cold
-      env.send_buf env.sacked env.iss_lo
+      env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -563,7 +563,7 @@ theorem fw1_iss_kept_adv_procRowOk
         have := env.flight_le
         rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
       have hkeptK := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos env.send_buf env.sacked
+        (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos env.send_buf env.flight.planning env.sacked
         env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -757,7 +757,7 @@ theorem fw1_iss_kept_adv_procRowOk
         TcpLayerTopDataGeneralGoAdvRow.peerSyn_react inc x m es hes] at h
     have hwnd := TcpLayerTopDataArriveQuietInputs.adoptedZero_of_snd_sync hsnd1 hft' hntw' hiu' hum'
     exact TcpLayerTopDataGeneralGoProcAnswer.proc_zwp (bufLaw laws) (runsLaw laws) env.state
-      env.cold env.send_buf env.sacked env.iss_lo
+      env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

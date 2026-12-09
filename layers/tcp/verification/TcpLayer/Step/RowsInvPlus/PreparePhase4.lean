@@ -176,11 +176,16 @@ theorem progress_step_of_prepare_step_plus
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,
     fun now _ H hprep => TcpLayerTopTimersProgress.progress_clause3 now H.toRel hprep,
     ?_,
-    fun now hd _ out _ out' H hprep hlen hemit =>
-      TcpLayerTopTimersBurst.retryBurst_lt_of_burst mem
-        (TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' H.toRel hprep hlen hemit),
-    fun now hd _ f _ H hprep hunsent =>
-      TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f H.toRel hprep hunsent⟩
+    fun now hd _ out _ out' H hprep hlen hemit => by
+      obtain ⟨o0, s0, es0, hprep0, hPlus0⟩ := hprep_plus now H
+      rw [hprep] at hprep0
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
+      exact TcpLayerTopTimersBurstHost.prepare_emit_burst_lt now hd out out' H.toRel hprep hPlus0.toRel hlen hemit,
+    fun now hd _ f _ H hprep hunsent => by
+      obtain ⟨o0, s0, es0, hprep0, hPlus0⟩ := hprep_plus now H
+      rw [hprep] at hprep0
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
+      exact TcpLayerTopTimersBurstHost.prepare_unsent_burst_lt now hd f H.toRel hprep hPlus0.toRel hunsent⟩
   intro s l h now s' _ w H hprep _ hwake hw_ne hclk_lt
   obtain ⟨o0, s0, es0, hprep0, hPlus0⟩ := hprep_plus now H
   rw [hprep] at hprep0

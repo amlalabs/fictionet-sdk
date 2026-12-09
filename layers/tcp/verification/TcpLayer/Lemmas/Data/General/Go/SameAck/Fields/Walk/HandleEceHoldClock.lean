@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.EndLimitedCredit
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -134,8 +135,8 @@ theorem init_recovery_budget_congestion {x d : conn.Conn B E} {fl una nx : U64}
 
 theorem update_window_scaled_ecn {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : EcnKeep x d := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  unfold TcpEffect.updateWindowScaled at h
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
 
 theorem zwp_acked_ecn {x d : conn.Conn B E}

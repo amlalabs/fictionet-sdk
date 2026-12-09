@@ -139,7 +139,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return Effect::Kept;
         }
         if let Reading::TooBig(mtu) = said {
+            let previous_mss = self.incarnation.agreed.send_mss;
             self.path_mtu(mtu, quoted_total_len, quoted_ihl_bytes);
+            if (self.incarnation.agreed.send_mss < previous_mss)
+                & (self.incarnation.send.iss < self.incarnation.send.una)
+            {
+                let send = &self.incarnation.send;
+                let retry_fin = matches!(send.fin, crate::conn::Fin::Sent(at) if send.una <= at)
+                    && self
+                        .flight
+                        .fin_needs_repair(self.incarnation.send_cold.path_mss);
+                self.flight.begin_retry(
+                    send.una,
+                    send.max,
+                    self.incarnation.agreed.send_mss,
+                    retry_fin,
+                );
+                self.owes = true;
+            }
             return Effect::Kept;
         }
         let abort = matches!(said, Reading::Hard)

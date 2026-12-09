@@ -128,7 +128,7 @@ theorem call_receive_records
       have next := ((hrows.slot_wf nm.row row hslot).connected hft).next_le_edge
       have edge := ((hrows.slot_wf nm.row row hslot).connected hft).edge_lt_limit
       exact ⟨shift, by omega⟩
-  obtain ⟨ans, s2, hrecv, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
+  obtain ⟨ans, s2, hrecv, _, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
     h2_adv, h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_receive_spec mem laws s1 now1 nm count hwf_recv
   -- The caller reads the ready octets in place (`Tcp::readable`) before the call.

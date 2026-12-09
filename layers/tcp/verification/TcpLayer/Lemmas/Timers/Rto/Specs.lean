@@ -105,7 +105,8 @@ theorem listen_again_spec {B E : Type}
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
         recovery_exit := none,
-        reopen := rs } ∧
+        reopen := rs,
+        flight := TcpEffect.flightCleared row.flight } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.incarnation.timers.wake = seq.FAR ∧
       rs.from_tw = false ∧ rs.prev_max = seq.CYCLE := by
@@ -135,7 +136,9 @@ theorem listen_again_spec {B E : Type}
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
         recovery_exit := none,
-        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE_eq], hftw, previous⟩
+        reopen := rs,
+        flight := TcpEffect.flightCleared row.flight }, hrs_eq, ?_, rfl, hcm_zero,
+        by simp [conn.Timers.NONE_eq], hftw, previous⟩
   rw [TcpEffect.listen_again_eq, reopenState_NONE_lit, hrs_eq]
 
 theorem passive_back_to_listen_spec {B E : Type}
@@ -162,6 +165,7 @@ theorem passive_back_to_listen_spec {B E : Type}
         incarnation.tw_at_far := false,
         recovery_exit := none,
         reopen := rs,
+        flight := TcpEffect.flightCleared row.flight,
         reports := TcpLayerPassiveBackToListen.abandonedReports row.reports
           (UScalar.cast .U64 row.send_buffer.len) } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧

@@ -237,7 +237,9 @@ theorem rowEmitStepResidual_of_minimal
     (hrecRow : RowRecovery row inc)
     (hsackRow : RowSackCong (runsLaw laws) row inc)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
-    (hpathRow : RowPathCong row inc) :
+    (hpathRow : RowPathCong row inc)
+    (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
+    (hflightWf : RowFlightWf (runsLaw laws) row) :
     RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -1037,7 +1039,8 @@ theorem rowEmitStepResidual_of_minimal
       (TcpLayerTopStreamR2.row_retry_ack_threshold hRows hslot hft hrecRow ready hrm0 hsyn
         (congrArg UScalar.val hnow.symm))
       (TcpLayerTopStreamRetx.row_retxTim_new (x := tx) hRows hslot hft hsackRow hrecRow hreads
-        ready hff hplanF.2 hspan hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked)
+        ready hff hplanF.2 hspan hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked
+        hpathRetry hflightWf)
       (fun _ => TcpLayerTopStreamR1.row_r1_ok hRows hslot hft hrecRow hreads hsackRow ready hff
         hplanF.2 hfinOk hcur hend_span hrm0 hseq hdlen hsyn hfin hack_bit htext_acked hR1 hrecRow.r1)
       (TcpLayerTopTimersSendEndpoint.entryTimesOk_snoc_sent htr0.2.1 hht_le)
@@ -1318,7 +1321,7 @@ theorem rowEmitStepResidual_of_minimal
         post_slot_after_emit hRows hNB hDue hslot hslot'' hclk
           (hclkInv.row_ecn_hold_clock at_ row hslot) ready hfinOk hspan hnow hsent
           hcore hcur hpost hff hcs_nm hrm0 hrm_in hno_rst hack_iff.mpr hack
-          hceil hcnq (by
+          hceil hcnq htext_acked (by
             intro _ idx rx q hlt hidx hneeds hra hno
             obtain ⟨n, h1, h2, h3⟩ := (hrm0.unacked_rx_le hft).2 idx rx q hlt hidx hneeds hra hno
             have recvLe := (hwf0.connected hft).next_le_edge

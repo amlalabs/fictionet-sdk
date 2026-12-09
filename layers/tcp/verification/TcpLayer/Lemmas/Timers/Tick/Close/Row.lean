@@ -461,7 +461,7 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
     (by rw [rowEq])
     (by rw [rowEq]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
     (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
-    (by rw [rowEq]) (by rw [rowEq])
+    (by rw [rowEq]) (by rw [rowEq]) (hflight := by rw [rowEq])
 
 end
 

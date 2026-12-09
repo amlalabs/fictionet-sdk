@@ -108,6 +108,9 @@ structure OpenRowWf {B E : Type}
   rtt_b         : (RttProofs.tcp c.incarnation.rtt).Bounded
   cong_wf       : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic
   tx_cache      : TxChecksumAndMtuOk c
+  /-- The flight table (`RowSlotWfWith.flight`). -/
+  flight        : FlightSlotWf lwE c.flight c.send.iss c.send.una c.send.max c.send_buffer.len := by
+    flight_kept
 
 theorem open_ne_synr {s : conn.State} (h : IsOpenDataState s) : s ≠ .SynReceived := by
   cases s <;> simp [IsOpenDataState] at h ⊢
@@ -144,10 +147,14 @@ theorem openRowWf_with_meta {B E : Type}
     (hag : c'.incarnation.agreed = c.incarnation.agreed) (hrttc : c'.incarnation.rtt_config = c.incarnation.rtt_config) (hrtt : c'.incarnation.rtt = c.incarnation.rtt)
     (hcong : c'.incarnation.congestion = c.incarnation.congestion) (hcc : c'.incarnation.cc = c.incarnation.cc)
     (hends : c'.incarnation.ends = c.incarnation.ends) (hbs : c'.incarnation.tx_base_sum = c.incarnation.tx_base_sum) (hml : c'.incarnation.tx_max_len = c.incarnation.tx_max_len)
-    (hsb : c'.send_buffer = c.send_buffer) (hrb : c'.recv_buffer = c.recv_buffer) (hel : c'.early = c.early) :
+    (hsb : c'.send_buffer = c.send_buffer) (hrb : c'.recv_buffer = c.recv_buffer) (hel : c'.early = c.early)
+    (hfl : c'.flight = c.flight) :
     OpenRowWf lwB lwE c' :=
   { open_state := by rw [hst]; exact hwf.open_state
     wf_tx := by rw [hsb]; exact hwf.wf_tx
+    flight := by
+      have hs : c'.send = c.send := hsnd
+      rw [hsb, hfl, hs]; exact hwf.flight
     wf_rx := by rw [hrb]; exact hwf.wf_rx
     sack_inv := by unfold SackBoardInv; rw [hsack, hsnd]; exact hwf.sack_inv
     sack_sync := by intro hz; rw [hcm] at hz; rw [hsack]; exact hwf.sack_sync hz
@@ -658,7 +665,7 @@ def ArriveAckOpenPost {B E : Type}
   c'.incarnation.recv = c.incarnation.recv ∧
   c'.incarnation.agreed = c.incarnation.agreed ∧
   c'.reset = c.reset ∧
-  c'.owes = c.owes ∧
+  (c.owes = true → c'.owes = true) ∧
   c'.generation = c.generation ∧
   c'.incarnation.ends = c.incarnation.ends ∧
   c'.now = c.now ∧
@@ -714,6 +721,7 @@ theorem openRowWf_of_slot
   exact
     { open_state := state
       wf_tx := sendRing
+      flight := (rows.slot_wf i row slot).flight
       wf_rx := recvRing
       sack_inv := sack
       sack_sync := sackColdSync_of_coldMaskSound (rows.cold_mask_sound i row slot)

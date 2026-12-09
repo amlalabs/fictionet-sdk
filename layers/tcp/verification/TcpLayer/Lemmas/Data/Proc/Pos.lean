@@ -549,6 +549,38 @@ theorem filterMap_range_all_some {α : Type} (d : Nat) (f : Nat → Option α)
   simpa using haux (List.range d) (fun k hk => List.mem_range.mp hk)
 
 
+/-- A lifted position between the observed send cursors is outstanding across wire wrap. -/
+theorem outstanding_of_lifted {st : TcpProtoSpec.SndState} {iss una maxSent pos : Nat}
+    (syn : st.iss = some (UInt32.ofNat iss))
+    (start : st.una = UInt32.ofNat una) (finish : st.nxt = UInt32.ofNat maxSent)
+    (width : maxSent - una < 4294967296) (atOrAfter : una ≤ pos) (before : pos < maxSent) :
+    TcpProtoSpec.outstanding st (UInt32.ofNat pos) = true := by
+  unfold TcpProtoSpec.outstanding
+  rw [syn, start, finish]
+  simp only [Option.isSome_some, Bool.true_and]
+  rw [inRange32_iff_nat, ofNat32_sub_toNat atOrAfter (by omega),
+    ofNat32_sub_toNat (by omega) width]
+  omega
+
+/-- Wire coverage agrees with the lifted segment bounds over a short send window. -/
+theorem occupies_of_lifted_window (packet : TcpProtoSpec.Segment)
+    {una maxSent seqNo endSeq pos : Nat}
+    (wireSeq : packet.header.seq = UInt32.ofNat seqNo) (wireLen : packet.segLen = endSeq - seqNo)
+    (width : maxSent - una ≤ 1073741826) (segmentWidth : endSeq - seqNo < 2147483648)
+    (seqLo : una ≤ seqNo) (seqHi : seqNo ≤ maxSent)
+    (posLo : una ≤ pos) (posHi : pos < maxSent) :
+    TcpProtoSpec.occupies packet (UInt32.ofNat pos) = decide (seqNo ≤ pos ∧ pos < endSeq) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [TcpProtoSpec.SendStream.occupies_toNat, wireSeq, wireLen, decide_eq_true_eq]
+  by_cases ordered : seqNo ≤ pos
+  · rw [ofNat32_sub_toNat ordered (by omega)]
+    omega
+  · have reversed := le32_ofNat_false (a := seqNo) (b := pos) (by omega) (by omega)
+    rw [TcpLayerArrive.le32_nat, decide_eq_false_iff_not] at reversed
+    rw [UInt32.toNat_sub]
+    have beforeRing := (UInt32.ofNat seqNo).toNat_lt
+    omega
+
 #print axioms inRange32_iff_nat
 #print axioms receivePositions_open
 #print axioms receivePositions_open_nofin

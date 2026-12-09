@@ -74,6 +74,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
+import TcpLayer.Lemmas.OpenGo.Retry.Go
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -740,6 +741,8 @@ theorem closing_due_kept_plus
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
+        (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1 env hgo hrun hsr hflags
+          hverd (by rw [hnow1]; exact hact) (by omega) hout)
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'
@@ -754,7 +757,7 @@ theorem closing_due_kept_plus
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) (runsLaw laws) cT0 sg (runSack cT0 decoded sg (dgCeBit dg))
-          (runSackLen cT0 decoded sg (dgCeBit dg)) env.state env.cold env.send_buf env.sacked env.iss_lo
+          (runSackLen cT0 decoded sg (dgCeBit dg)) env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
           (Nat.lt_of_le_of_lt env.iss_le_una hU2) env.iss_le_una env.una_le_max (le_of_lt env.max_lim) hU2
           env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
       rw [hgo] at hgo'

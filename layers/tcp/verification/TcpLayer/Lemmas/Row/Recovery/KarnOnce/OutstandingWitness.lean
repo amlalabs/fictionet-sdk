@@ -1,4 +1,4 @@
-import TcpProtoSpec.Endpoint
+import TcpProtoSpec.SendStream
 import TcpSerialEquivalence
 
 open TcpProtoSpec
@@ -77,7 +77,7 @@ theorem outstanding_iff (st : SndState) (y : UInt32) :
 
 theorem occupies_iff (s : Segment) (y : UInt32) :
     occupies s y = true ↔ (y - s.header.seq).toNat < s.segLen := by
-  simp [occupies, inRange32_iff]
+  rw [TcpProtoSpec.SendStream.occupies_toNat, decide_eq_true_eq]
 
 /-! ## Sequence arithmetic on the unwrapped values -/
 

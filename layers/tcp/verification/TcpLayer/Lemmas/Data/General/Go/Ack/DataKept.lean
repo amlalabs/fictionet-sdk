@@ -77,12 +77,12 @@ theorem ack_ackData_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
   have unaLimit : c.send.una.val < seq.LIMIT.val := by
     have := env.una_le_max; have := env.max_lim; omega
   have resendAck := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_resend_idle iR iM eR eM
-    lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo issLimit
+    lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo issLimit
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift
     env.cong env.rtt_valid env.rtt_bounded flight owed.2.1 hgo
   obtain ⟨ack, step, actual, selected, -, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo issLimit env.iss_le_una env.una_le_max (le_of_lt env.max_lim) unaLimit
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
   rw [hgo] at selected

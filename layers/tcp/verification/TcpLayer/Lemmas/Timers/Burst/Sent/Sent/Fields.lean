@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Output.SentKarn
+import TcpLayer.Effect.Output.Sent
+import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 
 /-! # TcpLayerTopTimersBurstSent: the fields after a FIN, Karn's state and the cold tail sent keeps -/
 
@@ -249,5 +251,101 @@ theorem burst_fields_congr {B E : Type} (now : U64) (a b : conn.Conn B E)
   refine ⟨by unfold probeAnsBit; rw [h1, h5], by unfold tickingCount; rw [h3, h4, sameFarTimeWait, h6, h7, h8, h9],
     by unfold resetBit; rw [h2], ?_⟩
   unfold rowSendProgress synUnsentBit resendRank; simp only [h3, h4, h10, h11, h12, h13, h14, h15]
+
+/-- Step 3 of `output.Conn.sent`: the end of the sequence space the segment uses, and
+`Conn::after_fin_sent` for a FIN. -/
+theorem sent_end_facts {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c self2 self3 : conn.Conn B E) (built : output.Built) (dataEnd end1 : U64) (repairFin : Bool)
+    (baseState : self2.incarnation.state = c.incarnation.state)
+    (baseReopen : self2.reopen = c.reopen)
+    (baseFin : self2.incarnation.send.fin = c.incarnation.send.fin)
+    (run : TcpEffect.SentEndRun iR iM eR eM self2 built.plan built.header repairFin self3 dataEnd end1) :
+    self3 = { self2 with incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin }, flight := self3.flight } ∧
+      (self3.incarnation.state = c.incarnation.state ∨
+       (c.incarnation.state = .SynReceived ∧ self3.incarnation.state = .FinWait1) ∨
+       (c.incarnation.state = .Established ∧ self3.incarnation.state = .FinWait1) ∨
+       (c.incarnation.state = .CloseWait ∧ self3.incarnation.state = .LastAck)) ∧
+      (self3.reopen = c.reopen ∨
+        (c.reopen.from_tw = true ∧ self3.reopen.from_tw = false)) ∧
+      end1.val = built.plan.seq.val + built.plan.text.val +
+        (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8 then 1 else 0) +
+        (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1 else 0) ∧
+      (end1 ≠ built.plan.seq ↔ (0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)) ∧
+      (self3.incarnation.state = .Established → c.incarnation.state = .Established ∧ self3.incarnation.send.fin = c.incarnation.send.fin) ∧
+      ((((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true →
+        c.incarnation.state = .SynReceived → self3.incarnation.state = .FinWait1) := by
+  let sf := TcpEffect.sentSynFin built.plan
+  have synValue : (TcpEffect.sentHasSyn built.plan).val =
+      (if (sf &&& arrive.SYN) != 0#u8 then 1 else 0) := from_u64_bool_val _
+  have finValue : (TcpEffect.sentHasFin built.plan).val =
+      (if (sf &&& arrive.FIN) != 0#u8 then 1 else 0) := from_u64_bool_val _
+  have advances {endSeq textEnd synEnd : U64}
+      (hasControl : sf ≠ 0#u8) (text : built.plan.seq + built.plan.text = ok textEnd)
+      (syn : textEnd + TcpEffect.sentHasSyn built.plan = ok synEnd)
+      (fin : synEnd + TcpEffect.sentHasFin built.plan = ok endSeq) :
+      endSeq.val = built.plan.seq.val + built.plan.text.val +
+        (if (sf &&& arrive.SYN) != 0#u8 then 1 else 0) +
+        (if (sf &&& arrive.FIN) != 0#u8 then 1 else 0) ∧
+      (endSeq ≠ built.plan.seq ↔ (0 < built.plan.text.val ∨ sf ≠ 0#u8)) := by
+    have textValue := Library.add_val text
+    have synEndValue := Library.add_val syn
+    have endValue := Library.add_val fin
+    have occupied : (if (sf &&& arrive.SYN) != 0#u8 then 1 else 0) +
+        (if (sf &&& arrive.FIN) != 0#u8 then 1 else 0) ≥ 1 := by
+      rcases syn_fin_nonzero_has_bit built.plan.flags hasControl with synBit | finBit
+      · simp [sf, TcpEffect.sentSynFin, synBit]
+      · simp [sf, TcpEffect.sentSynFin, finBit]
+    refine ⟨by omega, ⟨fun _ => Or.inr hasControl, fun _ equal => ?_⟩⟩
+    have equalValue := congrArg UScalar.val equal
+    omega
+  cases run with
+  | plain noControl text =>
+    have synBit : (((0#u8 : U8) &&& arrive.SYN) != 0#u8) = false := by rw [arrive.SYN_eq]; decide
+    have finBit : (((0#u8 : U8) &&& arrive.FIN) != 0#u8) = false := by rw [arrive.FIN_eq]; decide
+    have noControl' : built.plan.flags &&& (arrive.SYN ||| arrive.FIN) = 0#u8 := noControl
+    have textValue := Library.add_val text
+    refine ⟨rfl, Or.inl baseState, Or.inl baseReopen,
+      by simp [noControl', synBit, finBit, textValue], ?_,
+      fun established => ⟨baseState.symm.trans established, baseFin⟩, ?_⟩
+    · rw [noControl']
+      constructor
+      · intro different
+        suffices 0 < built.plan.text.val from Or.inl this
+        by_contra notPositive
+        exact different (UScalar.eq_of_val_eq (by omega))
+      · rintro (positive | impossible) equal
+        · have equalValue := congrArg UScalar.val equal
+          omega
+        · exact impossible rfl
+    · rw [noControl', finBit]
+      intro impossible
+      cases impossible
+  | syn_only hasControl noFin text syn fin =>
+    obtain ⟨endValue, progress⟩ := advances hasControl text syn fin
+    refine ⟨rfl, Or.inl baseState, Or.inl baseReopen, endValue, progress,
+      fun established => ⟨baseState.symm.trans established, baseFin⟩, ?_⟩
+    intro finBit _
+    have zero := congrArg UScalar.val noFin
+    change (TcpEffect.sentHasFin built.plan).val = 0 at zero
+    change ((sf &&& arrive.FIN) != 0#u8) = true at finBit
+    rw [finValue, finBit] at zero
+    cases zero
+  | with_fin hasControl _ text _ _ afterFin syn fin =>
+    obtain ⟨endValue, progress⟩ := advances hasControl text syn fin
+    obtain ⟨fields, state, reopen⟩ := after_fin_sent_fields iR iM eR eM _ _ afterFin
+    rw [baseState] at state
+    rw [baseReopen] at reopen
+    refine ⟨by rw [fields], state, reopen, endValue, progress, ?_, ?_⟩
+    · intro established
+      rw [TcpLayerTopTimersEmitSent.after_fin_sent_spec] at afterFin
+      obtain rfl := ok_inj afterFin
+      cases phase : self2.incarnation.state <;> simp [phase] at established
+    · intro _ synReceived
+      rw [TcpLayerTopTimersEmitSent.after_fin_sent_spec] at afterFin
+      obtain rfl := ok_inj afterFin
+      have phase := baseState.trans synReceived
+      simp [phase]
 
 end TcpLayerTopTimersBurstSent

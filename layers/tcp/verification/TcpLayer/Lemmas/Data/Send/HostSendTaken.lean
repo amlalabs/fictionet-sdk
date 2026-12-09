@@ -6,6 +6,8 @@ import TcpLayer.Lemmas.Data.User.Kept
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # SEND in place on a live row, taken
 
@@ -586,7 +588,11 @@ theorem host_send_live_taken
             by rw [hr_recv, hr_rbuf]; exact ((hrows.connected hslot hft).window_storage),
             by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
                exact ((hrows.connected hslot hft).probe_since).imp id (fun h => Nat.le_trans h hnow_mono),
-            by rw [hr_gen]; exact hgen_pos⟩⟩)
+            by rw [hr_gen]; exact hgen_pos⟩, by
+              have kept : FlightSlotWf (runsLaw laws) row0'.flight row0'.send.iss row0'.send.una
+                  row0'.send.max row.send_buffer.len := by
+                rw [hrow'_eq]; exact hwf0.flight
+              exact kept.una_grows (Nat.le_refl _) (by omega)⟩)
   obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm count urgent data [] hallowed
   have hlogE : entries last'.log = entries last.log ++ [ent] := by
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by
@@ -646,6 +652,9 @@ theorem host_send_live_taken
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
         (TcpLayerTopRowsInvPlusSteps.orphanDeadlineStep_dataUser hent_du hlogE rfl
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+        (fun r => r.of_silent_one (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+          (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
+          (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
   exact ⟨.Taken, s2, [ev], hhost,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

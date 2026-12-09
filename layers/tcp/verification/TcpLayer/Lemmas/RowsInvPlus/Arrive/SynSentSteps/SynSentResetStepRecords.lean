@@ -391,7 +391,7 @@ theorem synSent_drop_step_records
       howed_eq hsnd_eq hnoNewAck)
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
-    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent'
+    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
 
 /-- `SYN-SENT` acceptable-ACK reset arrival (`row' = resetRow ...`) upgraded with `RecordsStep`
 (discharging `RecordsInv` via `recordsInv_of_closed_or_listen`). -/
@@ -784,7 +784,8 @@ theorem synSent_reset_step_records
         closed := (fun _ => ⟨by change TcpLayerTopCloseSpec.resetOwes row.reset = _; rw [hnr]; rfl,
             by simp only [rowReset, resetRow, conn.Timers.NONE_eq], hdef0⟩)
         listener := (fun hl => by cases hl)
-        connected := (fun hf => hf.elim) }
+        connected := (fun hf => hf.elim)
+        flight := FlightSlotWf.of_cleared _ _ _ _ _ _ }
     · refine ⟨hend2, ⟨net, hnet,
         by rw [hproto2]; exact TcpLayerTopDataArriveRst.owedReplies_snoc_reset inc.agreed inc.proto x hrst,
         by rw [hproto2]; exact TcpLayerTopDataArriveRfcCore.pendingAbort_snoc_rx inc.agreed inc.proto x,

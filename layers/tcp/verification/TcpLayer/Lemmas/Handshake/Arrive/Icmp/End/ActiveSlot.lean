@@ -99,7 +99,8 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
   have send := old.slot_wf.send_ring
   have sack := old.slot_wf.sack_board
   apply TcpLayerTopTimersTickCloseSlot.slotInv_closed
-    (hka_intvl := by rw [shape]; rfl) (hka_probes := by rw [shape]; rfl) old tuple
+    (hka_intvl := by rw [shape]; rfl) (hka_probes := by rw [shape]; rfl)
+    (hflight := by rw [shape]; rfl) old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.ringWf_cleared recv)
