@@ -341,7 +341,8 @@ theorem synRecv_due_tick_plus_branch
         have hlive : row.state ≠ .Closed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft hft
         have hnamed : nm ∈ names (toHostLog l) := matched.in_names
         have hmember : inc ∈ cs nm := by rw [hcs_last]; simp
-        have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+        have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
           (hR.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
         have hsamples : RttSamplesOk inc.agreed (entries inc.log) := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := hvalid
@@ -369,7 +370,7 @@ theorem synRecv_due_tick_plus_branch
             (fun he => by rw [hest_false] at he; cases he)
         have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (toHostLog (l ++ evs)) records :=
-          host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended validAfter
+          host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended hRows.handOffs_complete validAfter
         have hactual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst row s0.clock row1 := by
