@@ -60,6 +60,9 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Generation.Emit
+import TcpLayer.Lemmas.PathRetry.EmitRow
+import TcpLayer.Lemmas.Emit.Send.WireLen
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -532,6 +535,19 @@ theorem timer_row_emit_plus
       (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match hrm'
         (TcpLayerTopFrame.appendOwn_entries inc sfx) rfl rfl hcore.closing_state.1.mp
         hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
+      (retry := fun old =>
+        have newFour := hcore.hasFourTuple_iff.mpr ready0.live
+        have bounds := hC_rows.slot_wf.connected newFour
+        TcpLayerPathRetry.RowRetry.after_emit_row hRows hslot hrm0 reads
+          (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected
+            hslot).1
+          ready0 hfinOk0 hspan0 hsent
+          (hRows.slot_wf at_ row hslot).flight.bounds.groups_past_iss
+          hrm' newFour bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
+          hno_rst hseq hdlen hsyn hfin
+          (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out out'
+            ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
+          old)
   -- Prove `HostQueueInv`.
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ evs) = some ost := by

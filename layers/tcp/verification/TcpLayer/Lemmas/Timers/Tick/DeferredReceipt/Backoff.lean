@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.PathRetry.Cancel
 import TcpLayer.Lemmas.Timers.Tick.Return.Events
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
@@ -899,8 +900,21 @@ theorem deferred_backoff_branch
       · simp only [marked, h1, ↓reduceIte]
         rw [rr.retrans]
         exact ⟨Or.inl, fun h => h.resolve_right (fun d => h1 (hr1Iff.mpr d))⟩
+    have logEq : entries inc'.log = entries inc.log ++
+        rtoBackoffEntries now.val none false na rep := by
+      change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
+      rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
     have hkeep : RecordsInv laws s cs → RecordsInv laws installed cs' := fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_after hstep hold
+        (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled old hwf.flight
+          (congrArg (·.una) hwf.send) (congrArg (·.max) hwf.send) (congrArg (·.fin) hwf.send)
+          (fun four => hwf.state ▸ four) rfl logEq
+          (fun _ pos low high => absurd (Nat.lt_of_le_of_lt low high)
+            (by rw [hwf.send, huna]; exact Nat.lt_irrefl _))
+          (fun e found z m same => by
+            rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases same)
+          (fun e found t' n same => by
+            rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases same))
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
           hm hft hntw hiss huna
           (UScalar.eq_of_val_eq (by have hu := congrArg UScalar.val huna; omega))
@@ -910,10 +924,6 @@ theorem deferred_backoff_branch
           hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
         (by
-          have logEq : entries inc'.log = entries inc.log ++
-              rtoBackoffEntries now.val none false na rep := by
-            change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
-            rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
             hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
