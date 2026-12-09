@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # TcpLayerTopRowsInvPlusHost: the STATUS or setting step on one connection -/
 
@@ -193,6 +194,11 @@ theorem step_status_or_setting_conn_plus
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
     refine old.of_snoc
       (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge (Or.inl huc) rfl hinc'_entries) ?_
+      (fun retry => TcpLayerPathRetry.RowRetry.of_send_silent retry hpres.flight hpres.send
+        hpres.agreed hpres.state rfl hinc'_entries (fun e member => by
+          rw [List.mem_singleton] at member
+          subst member
+          cases uc <;> simp_all [Entry.event?]))
     intro deadline released waiting
     have armed := deadline (hpres.orphaned ▸ released) (hpres.state ▸ waiting)
     exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_user armed hinc'_entries rfl

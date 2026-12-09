@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.PathRetry.Cancel
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -494,7 +495,24 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
-      ?_
+      ?_ (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled (es := es) old
+        backoffRun.effects.flight (kept .sendUna (by decide)) (kept .sendMax (by decide))
+        (kept .sendFin (by decide)) (fun four' => state ▸ four') rfl
+        (by rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry])
+        (fun _ pos low high => by
+          have kept0 := (old four inc (by simp)).history.outstanding pos
+            (by rwa [kept .sendUna (by decide)] at low) (by rwa [kept .sendMax (by decide)] at high)
+          change TcpProtoSpec.outstanding (sndState after.agreed after.proto) _ = true
+          rw [logEq, TcpLayerTopTimersTickRtoRmiQuiet.sndState_cw]
+          exact kept0)
+        (fun e found z m same => by
+          change e ∈ TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock at found
+          rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+            cases same)
+        (fun e found t' n same => by
+          change e ∈ TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock at found
+          rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
+            cases same))
     swap
     · intro _ _ waiting
       have same := (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max

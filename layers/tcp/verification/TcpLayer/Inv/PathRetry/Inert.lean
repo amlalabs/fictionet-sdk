@@ -120,14 +120,16 @@ theorem ArmedAt.frame_inert {law : PoolProofs.Lawful eR eM} {before after : conn
     exact (armed.fin pending at_ (fin at_ sent) (una.trans low)).append_inert inside.le inert
 
 /-- The frame of `RowPathRetry` across inert entries: the table, the send
-positions, the sent FIN and the MSS are kept, and every position from
-SND.UNA to SND.MAX is still outstanding in the new log. -/
-theorem RowPathRetry.inert {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
+positions and the MSS are kept, a FIN the new row has sent the old row had
+sent, and every position from SND.UNA to SND.MAX is still outstanding in the
+new log. -/
+theorem RowPathRetry.inert_of_fin {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
     {agreed : Agreed} {tr es : List (Entry Message)}
     (retry : RowPathRetry law before agreed tr)
     (tracked : after.flight = before.flight)
     (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
-    (fin : after.incarnation.send.fin = before.incarnation.send.fin)
+    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ →
+      before.incarnation.send.fin = .Sent at_)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (outstanding : ∀ pos : Nat, after.send.una.val ≤ pos → pos < after.send.max.val →
       TcpProtoSpec.outstanding (sndState agreed (proj (tr ++ es))) (UInt32.ofNat pos) = true)
@@ -143,15 +145,53 @@ theorem RowPathRetry.inert {law : PoolProofs.Lawful eR eM} {before after : conn.
     rw [lastTxOf_append_inert agreed tr es _ inert]
     exact retry.history.dataLast i pos indexed fromUna low high
   · intro at_ sent low stored
-    rw [fin] at sent
+    have sent' := fin at_ sent
     rw [una] at low
     rw [tracked] at stored ⊢
     rw [lastTxOf_append_inert agreed tr es _ inert]
-    exact retry.history.finLast at_ sent low stored
+    exact retry.history.finLast at_ sent' low stored
   · intro active
     rw [tracked] at active
     obtain ⟨j, limit, armed⟩ := retry.armed active
-    exact ⟨j, limit, armed.frame_inert tracked (by rw [una]) mss (fun at_ sent => fin ▸ sent)
-      inert unconfirmed⟩
+    exact ⟨j, limit, armed.frame_inert tracked (by rw [una]) mss fin inert unconfirmed⟩
+
+/-- The frame of `RowPathRetry` across inert entries: the table, the send
+positions, the sent FIN and the MSS are kept, and every position from
+SND.UNA to SND.MAX is still outstanding in the new log. -/
+theorem RowPathRetry.inert {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
+    {agreed : Agreed} {tr es : List (Entry Message)}
+    (retry : RowPathRetry law before agreed tr)
+    (tracked : after.flight = before.flight)
+    (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
+    (fin : after.incarnation.send.fin = before.incarnation.send.fin)
+    (mss : after.agreed.send_mss = before.agreed.send_mss)
+    (outstanding : ∀ pos : Nat, after.send.una.val ≤ pos → pos < after.send.max.val →
+      TcpProtoSpec.outstanding (sndState agreed (proj (tr ++ es))) (UInt32.ofNat pos) = true)
+    (inert : Inert es)
+    (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
+    RowPathRetry law after agreed (tr ++ es) :=
+  retry.inert_of_fin tracked una max (fun at_ sent => fin ▸ sent) mss outstanding inert unconfirmed
+
+/-- The frame of `RowPathRetry` across inert entries that leave the send
+state of the log as it was: the outstanding positions are the old ones. -/
+theorem RowPathRetry.inert_snd {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
+    {agreed : Agreed} {tr es : List (Entry Message)}
+    (retry : RowPathRetry law before agreed tr)
+    (tracked : after.flight = before.flight)
+    (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
+    (fin : ∀ at_ : U64, after.incarnation.send.fin = .Sent at_ →
+      before.incarnation.send.fin = .Sent at_)
+    (mss : after.agreed.send_mss = before.agreed.send_mss)
+    (snd : sndState agreed (proj (tr ++ es)) = sndState agreed (proj tr))
+    (inert : Inert es)
+    (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
+    RowPathRetry law after agreed (tr ++ es) :=
+  retry.inert_of_fin tracked una max fin mss
+    (fun pos low high => by
+      rw [snd]
+      rw [una] at low
+      rw [max] at high
+      exact retry.history.outstanding pos low high)
+    inert unconfirmed
 
 end TcpLayerPathRetry

@@ -63,6 +63,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Inv.PathRetry.RowRetry
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1785,6 +1786,15 @@ theorem close_sync_transition
           (hrows.est_recv_fin nm.row r hslI) rfl)
       (OrphanDeadlineStep.of_state (by
         rcases hst1_cases with state | state | state <;> rw [state] <;> exact nofun))
+      (fun retry => TcpLayerPathRetry.RowRetry.of_inert_snd retry
+        (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq'])
+        (fun at_ sent => by rw [hr1_eq'] at sent; cases sent)
+        (by rw [hr1_eq']) (fun _ => hft_r) rfl hinc1_ent
+        (by rw [proj_snoc_close_user, sndState_snoc_closeRequested])
+        (TcpLayerPathRetry.Inert.of_unsent fun e member z m same => by
+          rw [List.mem_singleton] at member; subst member; cases same)
+        (fun e member t' n same => by
+          rw [List.mem_singleton] at member; subst member; cases same))
   refine ⟨hrel', ?_, ?_, cs', hR1, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

@@ -179,6 +179,29 @@ theorem RowRetry.of_inert {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     rw [agreed, log] at out ⊢
     exact (retry.last (state four)).inert tracked una max fin mss out inert unconfirmed
 
+/-- The frame of `RowRetry` when the last log grows by inert entries that
+leave the log's send state as it was (a user call, a received segment that
+moves nothing): the table, SND.UNA, SND.MAX and the MSS kept, and a FIN the
+new row has sent the old row had sent. -/
+theorem RowRetry.of_inert_snd {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)}
+    (retry : RowRetry lwE row (init ++ [inc]))
+    (tracked : row'.flight = row.flight)
+    (una : row'.send.una = row.send.una) (max : row'.send.max = row.send.max)
+    (fin : ∀ at_ : U64, row'.incarnation.send.fin = .Sent at_ →
+      row.incarnation.send.fin = .Sent at_)
+    (mss : row'.agreed.send_mss = row.agreed.send_mss)
+    (state : HasFourTuple row'.state → HasFourTuple row.state)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (snd : sndState inc.agreed (proj (entries inc.log ++ es)) =
+      sndState inc.agreed (proj (entries inc.log)))
+    (inert : Inert es)
+    (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
+    RowRetry lwE row' (init ++ [inc']) :=
+  RowRetry.snoc fun four => by
+    rw [agreed, log]
+    exact (retry.last (state four)).inert_snd tracked una max fin mss snd inert unconfirmed
+
 end TcpLayerPathRetry
 
 /-- `RowRetry lwE row' L`, or `RowRetry lwE row L → RowRetry lwE row' L`, from
