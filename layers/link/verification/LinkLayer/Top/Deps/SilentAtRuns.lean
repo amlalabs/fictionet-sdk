@@ -901,7 +901,8 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
     (hclean : CleanAt c s q (max s.now.val (min now.val (U64.max - 1))) → CleanAt c s' q' (max s.now.val (min now.val (U64.max - 1))))
     (quiet : Quiet c s q)
     (hxs : ∀ t, Machines.Calls.Ev.deferred t ∉ xs := by
-      intro t hmem; simp [Machines.Calls.pulled, Machines.Calls.answer] at hmem) :
+      intro t hmem
+      simp [deferred_not_mem_pulled, deferred_not_mem_answer] at hmem) :
     ∃ es_all q_fin, FinishTopRelPost c s s' l q now h xs es_all q_fin := by
   have hN : s'.now.val = max s.now.val (min now.val (U64.max - 1)) := by
     rw [← inv'.clock_eq, hclk_eq]

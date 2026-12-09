@@ -57,7 +57,7 @@ theorem later_not_tookBelow :
     refine ⟨?_, later_not_tookBelow _ es (fun t ht => h t (List.mem_cons_of_mem _ ht))⟩
     cases e with
     | deferred t => exact absurd List.mem_cons_self (h t)
-    | below b => cases b <;> simp [linkReading]
+    | below b => cases b; simp [linkReading]
     | unsent f => simp [linkReading]
     | _ => simp
 
@@ -80,5 +80,29 @@ theorem no_deferred_of_below {c : _root_.Link.Calls.Config} {es : List _root_.Li
     List.mem_flatMap.mpr ⟨_, he, by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]⟩
   rw [hb] at hmem
   exact later_not_tookBelow h xs hxs hmem
+
+/-- What `pull` hands over holds no "later". -/
+theorem deferred_not_mem_pulled (p) (t) : (Machines.Calls.Ev.deferred t : (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal)) ∉ Machines.Calls.pulled p := by
+  cases p <;> simp [Machines.Calls.pulled]
+
+/-- What `arrive` answers holds no "later". -/
+theorem deferred_not_mem_answer (a) (t) : (Machines.Calls.Ev.deferred t : (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal)) ∉ Machines.Calls.answer a := by
+  cases a <;> simp [Machines.Calls.answer]
 
 end LinkLayerTop
