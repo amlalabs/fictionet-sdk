@@ -1,0 +1,213 @@
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
+import TcpLayer.Lemmas.Row.Recovery.Base.RetryOwedKept
+import TcpLayer.Effect.Arrive.RetryPassiveSyn
+
+/-! # Row records across the passive SYN retry
+
+The passive SYN retry (`classify_synReceived`'s `retrySynAck` outcome) answers a repeated SYN
+at IRS on a SYN-RECEIVED row whose SYN,ACK went out: the row becomes
+`TcpEffect.passiveSynRetryRow`, which is the answered row (`owing`, owing output, the pace clock
+restarted) with SND.NXT back at the ISS; the log gains `.received x` for the decision
+`openRx … .replyAck`, whose owed reply the specification reads as `.synAck`
+(`passiveSynRetry`).
+
+* `passiveSynRetryRow_eq`: that reading of the row.
+* `rowRecovery_synRecv_retry`: the answered row's records (`rowRecovery_synRecv_nonProc`),
+  then the frame across SND.NXT: `go_back` caught, `go_back_pending` by the passive-retry
+  reason (ruling Q), `fast_gate` from `recover + 1 = SND.MAX`, `r1` as given.
+* `rowReads_synRecv_retry`: the reads across the arrival and the rewind.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopRowsInvPlus
+open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
+
+set_option autoImplicit false
+
+namespace TcpLayerTopRowsInvPlusArriveSynRecvRetry
+
+open TcpLayerTopRowsInvPlusArriveSynRecv
+
+variable {Bf Rn : Type}
+
+/-- The rewound row is the answered row with SND.NXT back at the ISS. -/
+theorem passiveSynRetryRow_eq (row : conn.Conn Bf Rn) (eff : U64) :
+    TcpEffect.passiveSynRetryRow { row with now := eff } =
+      { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
+          row.cold_mask eff with incarnation.send.next := row.send.iss } := rfl
+
+/-- **`RowRecovery` across the passive SYN retry.** -/
+theorem rowRecovery_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
+    {m : RecvMore} (eff : U64) (old : RowRecovery row inc)
+    (hact : x.d.action = .replyAck)
+    (hag : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hnest : established inc.agreed inc.proto = false)
+    (una : row.send.una = row.send.iss) (hsent : row.send.iss.val < row.send.max.val)
+    (maxOne : row.send.max.val ≤ row.send.iss.val + 1)
+    (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
+    (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto)
+    (notFast : row.congestion.recovery ≠ .Fast)
+    (recoverMax : row.congestion.recover.val + 1 = row.send.max.val)
+    (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc') :
+    RowRecovery (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
+  have hne : x.d.action ≠ .process := by rw [hact]; decide
+  have answered := rowRecovery_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff row.ack_owed
+    true row.challenge row.ecn.ece_owed row.cold_mask eff old hne (.inr (.inl hact)) hag hlog rfl
+    hnest
+  rw [passiveSynRetryRow_eq] at r1 ⊢
+  refine rowRecovery_frame answered [.sendNext] (by rr_parts_by []) RFld.all
+    (fun f _ => RFld.logKept_same rfl f) ?_
+  rr_fields
+  case fast_gate =>
+    intro four
+    obtain ⟨-, c2, c3, -⟩ := answered.fast_gate four
+    exact ⟨fun _ => recoverMax, c2, c3, fun fast => absurd fast notFast⟩
+  case go_back =>
+    exact GoBackCover.of_caught (by
+      show row.send.iss.val ≤ row.send.una.val
+      rw [una])
+  case go_back_pending =>
+    intro _ z hz1 hzu hz2
+    change row.send.iss.val ≤ z at hz1
+    change z < row.send.max.val at hz2
+    refine Or.inr (Or.inr ⟨by show z = row.send.iss.val; omega, ?_, owed⟩)
+    show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
+    rw [hlog]
+    exact ourSyns_synAck_append sent
+  case r1 => exact r1
+
+/-- **`RowReads` across the passive SYN retry.** -/
+theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
+    {m : RecvMore} (eff : U64) (old : RowReads row inc)
+    (hsr : row.state = .SynReceived)
+    (hle : row.now.val ≤ eff.val)
+    (hact : x.d.action = .replyAck)
+    (retry : passiveSynRetry inc.agreed inc.proto x = true)
+    (hnc : crossingSynAck inc.proto x = false)
+    (hag : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hpeer : (peerSyn inc.proto).isSome = true)
+    (una : row.send.una = row.send.iss) (hsent : row.send.iss.val < row.send.max.val)
+    (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
+    (noFin : ourFinSeq inc.proto = none) :
+    RowReads (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
+  have hne : x.d.action ≠ .process := by rw [hact]; decide
+  rw [passiveSynRetryRow_eq]
+  let c' : conn.Conn Bf Rn :=
+    { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
+        row.cold_mask eff with incarnation.send.next := row.send.iss }
+  have hproto : inc'.proto = inc.proto ++ [.received x] := by
+    show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
+    rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
+  have hours : ourSyns inc'.proto = ourSyns inc.proto := by
+    rw [hproto, TcpLayerTopDataRfcRx.ourSyns_snoc_received]
+  have hpeers : peerSyns inc'.proto = peerSyns inc.proto := by
+    rw [hproto, TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+  have hpassive : passiveOpen inc'.proto = passiveOpen inc.proto := by
+    rw [hproto]; unfold passiveOpen
+    rw [TcpLayerTopDataArriveRfcCore.peerSyn_snoc_nonProcess _ _ hne]
+  have hcas : crossingAckSeen inc'.proto = crossingAckSeen inc.proto := by
+    rw [hproto, TcpLayerTopDataArriveRfcCore.crossingAckSeen_snoc_nonProcess _ _ hne]
+  have hft : HasFourTuple row.state := by rw [hsr]; trivial
+  have unacked : SynUnackedState row.state := by rw [hsr]; exact Or.inl rfl
+  have gone : row.send_cold.first_syn_ack = .Gone := by
+    have first := (old.first_syn_ack hft).1 unacked una hsent
+    rw [sent] at first
+    exact first
+  -- The row changes in its clock, what it owes and SND.NXT; the log gains one answered arrival.
+  refine RowReads.frame old [.ackOwed, .ecnState, .recvColdInvalidAck, .sendNext] (by parts_same)
+    [.challenge, .eceOwed] (by xparts_same) [] RObs.kept_nil [.SynReceived]
+    (state_mem_single hsr) ?_
+  reads_rest
+  case ecn_off_quiet =>
+    exact ecnOffQuiet_of_same old.ecn_off_quiet rfl rfl rfl
+  case ecn_may_mark =>
+    exact ecnMayMark_of_mono old.ecn_may_mark rfl rfl id (fun hm => by
+      rw [hproto]
+      unfold ecnMayMark
+      rw [TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx,
+        TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
+      exact hm)
+  case challenge_sync =>
+    rw [hag, hlog]
+    exact challengeSync_of_append (row' := c') old.challenge_sync rfl hle rfl
+  case probe_sync =>
+    exact probeSync_of_same old.probe_sync rfl rfl rfl (by
+      unfold effProbeAny
+      rw [hag, hproto, TcpProtoSpec.Progress.withPrefix_append, List.any_append]
+      simp)
+  case crossing_taken =>
+    exact crossingTaken_of_same old.crossing_taken rfl rfl (by rw [hours])
+      (by rw [hpeers]; exact id)
+  case first_syn_ack =>
+    exact firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl (by rw [hours])
+  case crossing_awaited =>
+    exact crossingAwaited_of_same old.crossing_awaited rfl rfl hpassive
+      (by rw [hpeers, hcas]; exact id)
+  case awaited_syns =>
+    exact awaitedSyns_of_same old.awaited_syns rfl rfl hpassive (fun ⟨hp, ho⟩ =>
+      ⟨by rw [hproto]; exact peerSynIrs_snoc_nonProcess inc.proto x hne hp,
+       ourSynIss_of_same ho rfl rfl (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.txs_snoc_rx])⟩)
+  case fin_ack_owed =>
+    exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl id
+  case awaited_fresh =>
+    exact fun st act aw off on => by
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ :=
+        old.awaited_fresh st (hpassive ▸ act) aw off on
+      refine ⟨h1, h2,
+        fun t => by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]; exact h3 t,
+        h4, Nat.le_trans h5 hle,
+        by rw [hag, hproto]; exact tsState_none_snoc_nonProcess inc.agreed inc.proto x hne hnc h6,
+        by rw [hours]; exact h7⟩
+  case awaited_open =>
+    exact awaitedOpen_of_same old.awaited_open rfl rfl rfl rfl (fun h => by
+      rw [hproto]
+      apply awaitedLogOk_append [.received x] _ h
+      intro y hy hp
+      simp [rxs, Event.rx?] at hy
+      subst y
+      exact (hne hp).elim)
+  case awaited_quiet =>
+    exact awaitedQuiet_of_same old.awaited_quiet rfl rfl hpassive rfl
+      (by rw [hproto, TcpLayerTopCloseArriveOpenFinRfc.ectEver_snoc_received])
+  case synack_head =>
+    intro four ntw
+    unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+    rw [hag, hproto]
+    exact TcpLayerTopRowSynUnacked.head_snoc_received
+      (fun _ _ => ⟨noFin, fun none => absurd (none.symm.trans sent) (by decide)⟩)
+      (old.synack_head hft (by rw [hsr]; nofun))
+  case synack_ack =>
+    intro _ _
+    refine ⟨fun _ owedFirst => absurd (gone.symm.trans owedFirst) (by decide),
+      fun past _ _ flag => ?_⟩
+    obtain ⟨n, member⟩ := (old.synack_ack unacked una).2 past gone hsr flag
+    refine ⟨n, ?_⟩
+    rw [hag, hproto, TcpProtoSpec.ResetProgress.owedReplies_append,
+      TcpProtoSpec.Replies.owedStep_replyAck _ hact]
+    exact mem_queueDemand.mpr (.inl member)
+  case seat_reads =>
+    exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl id rfl hag _ hlog
+      (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
+  case syn_recv_lost =>
+    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl
+      (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
+      (by rw [hours])
+  case timer_resend_cursor =>
+    intro four timeout
+    obtain ⟨resend, -⟩ := old.timer_resend_cursor four timeout
+    refine ⟨resend, fun _ => ?_⟩
+    show row.send.iss.val ≤ max row.send.una.val row.send_cold.timer_resent_end.val
+    rw [una]
+    exact Nat.le_max_left _ _
+
+end TcpLayerTopRowsInvPlusArriveSynRecvRetry
+
+#print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowRecovery_synRecv_retry
+#print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowReads_synRecv_retry

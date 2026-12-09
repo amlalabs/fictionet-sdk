@@ -129,7 +129,7 @@ private theorem stalledSince_snoc_np {M' : Type} {x : Rx} (hne : x.d.action ≠ 
     TcpLayerTopHandshakeSynSentDropSpec.beq_process_false hne,
     Bool.and_false, Bool.false_and, Bool.or_false]
 
-private theorem tsState_none_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
+theorem tsState_none_snoc_nonProcess (a : Agreed) (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process) (hnc : crossingSynAck p x = false)
     (hnone : tsState a p = none) :
     tsState a (p ++ [.received x]) = none := by
@@ -141,7 +141,7 @@ private theorem tsState_none_snoc_nonProcess (a : Agreed) (p : List Event) (x : 
     rfl
   cases hp : peerSyn p <;> simp [rxEffect, hb, hhs, hp]
 
-private theorem peerSynIrs_snoc_nonProcess {row : conn.Conn Bf Rn} (p : List Event) (x : Rx)
+theorem peerSynIrs_snoc_nonProcess {row : conn.Conn Bf Rn} (p : List Event) (x : Rx)
     (hne : x.d.action ≠ .process)
     (old : TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row p) :
     TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row (p ++ [.received x]) := by
