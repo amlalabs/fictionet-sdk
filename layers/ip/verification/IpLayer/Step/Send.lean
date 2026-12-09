@@ -261,6 +261,7 @@ theorem emit_spec
             case owed => exact howes'
             case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
             case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
+            case agedLe => exact Nat.le_trans hinv.agedLe heff_ge
             case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
             case pmtu => exact hinv.pmtu.withPaths hcache.2.2.1)
@@ -295,6 +296,7 @@ theorem emit_spec
             case owed => exact howes'
             case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
             case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
+            case agedLe => exact Nat.le_trans hinv.agedLe heff_ge
             case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
             case sent4Atomic =>
@@ -368,7 +370,7 @@ theorem max_sizes4_spec
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (now : U64) (query : U32 × U32 × U8)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ ans : U32 × U32,
       Ip.max_sizes4 mem s now query = ok ans ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -385,14 +387,14 @@ theorem max_sizes4_spec
         s.host.config.mtu.val := by
     rw [sendLimit_hostOf, hcfg]
     rfl
-  obtain ⟨entries, view, cache, floor⟩ := hinv.pmtu4
+  obtain ⟨entries, view, cache, floor, -⟩ := hinv.pmtu4
   obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
-    entries view floor
+    entries view (fun row hmem hne => (floor row hmem hne).1)
   refine ⟨ans, hans, ?_, rfl⟩
-  rw [cache, ← IpLayerPmtu.ipv4CacheAt_eq_of_unlearned entries _ s.host.now
-    s.host.config.path_mtu_expiry_ms.1 (view.empty hinv.noPmtu4)]
+  change Whole.MaxSizesWithPmtu4 _ _ (IpLayerPmtu.estimates4 q.pmtu4) _ _ _
+  rw [cache, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N]
   exact hspec
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
@@ -519,9 +521,9 @@ theorem want_spec
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ s', WantPost mem c e4 e6 g4 g6 s q now rq s' := by
-  obtain ⟨o, hho⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv
+  obtain ⟨o, hho⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv aged
   have hhf : Host.header_for mem s.host rq = ok o := hho.header_eq
   cases o with
   | Now _ => exact ⟨s, { want_eq := by unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want; rw [call_time_eq, bind_ok, hhf, bind_ok]; simp, now_eq := rfl, count_eq := rfl, reasm_eq := rfl, inv := hinv }⟩

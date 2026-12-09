@@ -68,8 +68,8 @@ structure GatherFinishStaticPost
   outcome : ((a = .Done ∧
      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q1.reasm ∧ (¬ ∃ n z, Finished r_new n z) ∧
          q1.sent4 = q.sent4) ∨
-      ((∃ n z, Finished r_new n z) ∧ ∃ ev2 q2,
-        SilentStep6 mem c e4 e6 g4 g6 t s' q (ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6))) { q1 with held := some k } ev2 q2))) ∨
+      ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ∧
+        SilentStep6 mem c e4 e6 g4 g6 t s' q (ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6))) qa ev2 q2))) ∨
     (a = .Held ∧ Nonempty (V6HeldStoredData mem c e4 e6 g4 g6 s' { q1 with held := some k }) ∧ q1.sent4 = q.sent4))
 
 /-- Shared tail of `v6.gather`: once the slot matches `q1.reasm`, run `complete` and
@@ -193,11 +193,13 @@ theorem v6_gather_finish_static_spec
       { run_ok := by refine v6_step_bind hcomp ?_; simp only [↓reduceIte]; exact hre.reassembled_ok
         core := hre.core
         outcome := ?_ }⟩
-    rcases hre.outcome with ⟨rfl, hhd_d⟩ | ⟨rfl, ev2, q2, hsilent⟩
+    rcases hre.outcome with ⟨rfl, hhd_d⟩ | ⟨rfl, ag, qa, ev2, q2, hag, hsilent⟩
     · exact Or.inr ⟨rfl, hhd_d, rfl⟩
     · have htm2 := hsilent.time
       rw [heff_val] at htm2
-      exact Or.inl ⟨rfl, Or.inr ⟨⟨_, z_fin, hfin_c⟩, ev2, q2, { hsilent with time := htm2 }⟩⟩
+      rw [heff_val] at hag
+      exact Or.inl ⟨rfl, Or.inr ⟨⟨_, z_fin, hfin_c⟩, ag, qa, ev2, q2, hag,
+        { hsilent with time := htm2, sent4_eq := hsilent.sent4_eq }⟩⟩
 
 
 /-- What finishing an IPv6 gather gives, with the carried reassembly invariant. -/
@@ -222,8 +224,8 @@ structure GatherFinishPost
   outcome : ((a = .Done ∧
      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Carried (hostOf c e4 e6 g4 g6) live q1.reasm ∧ (¬ ∃ n z, Finished r_new n z) ∧
          q1.sent4 = q.sent4) ∨
-      ((∃ n z, Finished r_new n z) ∧ ∃ ev2 q2,
-        SilentStep6 mem c e4 e6 g4 g6 t s' q (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) { q1 with held := some k } ev2 q2))) ∨
+      ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ∧
+        SilentStep6 mem c e4 e6 g4 g6 t s' q (ReasmV6Carried (hostOf c e4 e6 g4 g6) live) qa ev2 q2))) ∨
     (a = .Held ∧ V6HeldCarried mem c e4 e6 g4 g6 live s' { q1 with held := some k } ∧ q1.sent4 = q.sent4))
 
 theorem v6_gather_finish_spec
@@ -273,7 +275,7 @@ theorem v6_gather_finish_spec
       outcome := ?_ }⟩
   rcases hfin.outcome with ⟨done, result⟩ | ⟨held, ⟨data⟩, sent4⟩
   · refine Or.inl ⟨done, ?_⟩
-    rcases result with ⟨inv', _, unfinished, sent4⟩ | ⟨finished, ev, q2, silent⟩
+    rcases result with ⟨inv', _, unfinished, sent4⟩ | ⟨finished, ag, qa, ev, q2, hag, silent⟩
     · exact Or.inl ⟨inv', carriedQ1, unfinished, sent4⟩
     · have noFragment : ∀ t p group position field, ev ≠ .frag6 t p group position field := by
         intro t p group position field equal
@@ -281,9 +283,10 @@ theorem v6_gather_finish_spec
         rw [equal] at below
         change [Whole.Below.input (.ipv6 p group)] = [] at below
         contradiction
-      exact Or.inr ⟨finished, ev, q2,
+      exact Or.inr ⟨finished, ag, qa, ev, q2, hag,
         { silent with
-          table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step noFragment (carriedQ1.2 input)⟩ }⟩
+          table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step noFragment
+            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)⟩ }⟩
   · exact Or.inr ⟨held, ⟨data, fun input => reasmV6Inv_filter (carriedQ1.2 input) _⟩, sent4⟩
 
 /-- What keeping the zero-offset fragment's headers gives: the reassembly `r5`,
@@ -896,7 +899,7 @@ structure FragDone6
   next : ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
       ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ tableOk q1.reasm ∧ q1.sent4 = q.sent4) ∨
-       (∃ ev2 q2, SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk q1 ev2 q2))
+       (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧ SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk qa ev2 q2))
 
 /-- An IPv6 fragment taken in (`frag6`) whose reassembly is held, by name. -/
 structure FragHeld6
@@ -962,9 +965,9 @@ theorem FragBody6.map
   · exact Or.inl drop
   · obtain ⟨q1, step, result⟩ := done.next
     refine Or.inr (Or.inl { done := done.done, clock := done.clock, core := done.core, next := ⟨q1, step, ?_⟩ })
-    rcases result with ⟨inv', table, sent4⟩ | ⟨ev, q2, silent⟩
+    rcases result with ⟨inv', table, sent4⟩ | ⟨ag, qa, ev, q2, hag, silent⟩
     · exact Or.inl ⟨inv', tableMap _ table, sent4⟩
-    · exact Or.inr ⟨ev, q2, { silent with table := tableMap _ silent.table }⟩
+    · exact Or.inr ⟨ag, qa, ev, q2, hag, { silent with table := tableMap _ silent.table }⟩
   · obtain ⟨q1, step, data, sent4⟩ := held.next
     exact Or.inr (Or.inr
       { held := held.held, clock := held.clock, core := held.core, next := ⟨q1, step, heldMap _ _ data, sent4⟩ })

@@ -49,5 +49,6 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   deferred_mask : Std.U8
   deferred_at : Std.U64
   clock : Std.U64
+  flows : Array (Array Std.U32 4#usize) 256#usize
 
 end fictionet_layer_tcp

@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.FinishListenerAccept
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
-import TcpLayer.Lemmas.Close.Arrive.Tw.NoRoom.ArrivePhase3TimeWaitLiveRecords
+import TcpLayer.Lemmas.Close.Arrive.TimeWait.ArrivePhase3TimeWait
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -77,9 +77,8 @@ open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRo
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusTimers
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseTwStay
-open TcpLayerTopCloseArriveTwNoRoom TcpLayerTopCloseArriveReopen
+open TcpLayerTopCloseArriveReopen
 open TcpLayerTopCloseArriveLastAckBurst (LastAckCloseRel)
-open TcpLayerTopHandshakeConnRstStep (rstInc)
 
 set_option autoImplicit false
 
@@ -114,23 +113,7 @@ Lifts the Phase 3 close-arrival transitions onto the `RowRecords` / `LastRecords
    * `recordsInv_listener_stay`: preserves `RecordsInv` when a second-lookup listener stays
      `Listen`.
 
-3. **TIME-WAIT no-room** (`TcpLayerTopCloseArriveTwNoRoom`, `RestoreRow`, `restoredRow`):
-   * `restoredRow_reads_fields`, `rowRecovery_tw_noRoom`, `rowReads_tw_noRoom`,
-     `rowRecords_tw_noRoom`, `lastRecords_tw_noRoom`, `recordsInv_tw_noRoom`: preserves
-     `RowRecords`, `LastRecords` and `RecordsInv` across the restored TIME-WAIT row and its
-     queued `<RST>` (`rstInc inc x m tx more`).
-
-4. **TIME-WAIT reopen -> SYN-RECEIVED** (`TcpLayerTopCloseArriveReopen`):
-   * `savedEst_tw_reopen`: exercises `LastRecords.saved` and `savedEst_of_reopen_extendLast`
-     to carry the TIME-WAIT RTT estimator into `c'.reopen.saved` against
-     `pre ++ [extendLast inc (.entry (.received x_reop m)), cNew]`.
-   * `reopen_from_time_wait_first_handoff`, `rowSackCong_tw_reopen`, `rowPathCong_tw_reopen`,
-     `rowRecovery_tw_reopen`: unconditional SACK, path and loss-recovery records for the
-     reopened `SYN-RECEIVED` row.
-   * `rowReads_tw_reopen`, `rowRecords_tw_reopen`, `lastRecords_tw_reopen`,
-     `recordsInv_tw_reopen`.
-
-5. **CLOSING / LAST-ACK removal** (`Closing -> TimeWait`, `LastAck -> Closed`,
+3. **CLOSING / LAST-ACK removal** (`Closing -> TimeWait`, `LastAck -> Closed`,
    `Closing`/`LastAck` reset -> `Closed`):
    * `lastRecords_lastAck_closed`, `recordsInv_lastAck_closed`, `lastAck_close_recordsStep`:
      `LAST-ACK -> CLOSED` on the ACK of our FIN via `recordsInv_gone`.
@@ -681,11 +664,11 @@ theorem arrive_time_wait_plus
   obtain ⟨cs, reads, rows, notBefore, hDue⟩ := H.witness
   have stayed := time_wait_stay_of_recordsInv (b := b) rows.1 rows.2
     i row hasFin selected state due
-  have records := arrive_phase3_timeWait_live_records mem laws config key now b H.toRel
+  have records := TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live_records mem laws config key now b H.toRel
     target state (Bool.eq_false_of_not_eq_true due) userTimeout unicast
     (active.2.2.2.tw_retransmit_clear state)
     (fun _ _ matched => matched.2.2.2.settings_reads.1)
-    prepare reads rows.1 notBefore hDue
+    reads rows.1 notBefore hDue
     (fun _ matched => ⟨matched.2.2.2.settings_reads.2.1, matched.2.2.2.settings_reads.2.2.1,
       ((rows.reads matched.1 matched.2.2.1).challenge_sync (four_of_timeWait state)).2
         config.receive_bytes key⟩)

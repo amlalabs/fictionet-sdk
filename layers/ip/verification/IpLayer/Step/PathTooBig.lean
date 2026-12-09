@@ -5,7 +5,7 @@ import IpLayer.Lemmas.FrontFitting
 import IpLayer.Step.Send
 import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
-import FictionetLayerIp.Groups.Ip_max_sizes6
+import IpLayer.Lemmas.MaxSizes6
 
 /-! # Transport-validated Path MTU handoff and aging (`Ip::path_too_big`, `Host::path_mtu_clock`)
 
@@ -59,14 +59,14 @@ theorem IpInv.toPmtuInv
     (hdata : s.reasm.data_max.val < 2 ^ 32) :
     PmtuInv mem s := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries4, view4, _, _⟩ := hinv.pmtu4
+  obtain ⟨entries4, view4, _, floor4, -⟩ := hinv.pmtu4
   obtain ⟨entries6, view6, hcnt6, _, htbl6⟩ := hinv.pmtu
   refine ⟨hinv.memLaws, by rw [hinv.cfgEq]; exact hlo, by rw [hinv.cfgEq]; exact hhi,
     by rw [hinv.cfgEq]; exact hinv.pmax.payload4,
     by rw [hinv.cfgEq, ← hinv.pmax.mtu6_eq]; exact hinv.pmax.mtu6_le,
     hinv.nowBelowMax, hexp4, hexp6, hdata, ?_, ?_⟩
   · refine ⟨entries4, view4, fun row hmem hne => ?_⟩
-    exact absurd (view4.empty hinv.noPmtu4 row hmem) hne
+    exact (floor4 row (List.mem_of_mem_take hmem) hne)
   · refine ⟨entries6, view6, ?_⟩
     rw [hinv.cfgEq, ← hcnt6]
     exact htbl6
@@ -131,32 +131,6 @@ theorem path_mtu_clock_preserves_pmtuInv
     rcases hdisj with h | h
     · rw [h4] at h; cases h
     · rw [h6] at h; cases h
-
-/-- `Ip.max_sizes6` reads its send ceiling directly from `Host.payload_max6`. -/
-theorem max_sizes6_of_payload_max6
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (dst : U128) (pay : U32)
-    (hdata : s.reasm.data_max.val < 2 ^ 32)
-    (hpay : Host.payload_max6 mem s.host dst = ok pay) :
-    ∃ recv : U32, Ip.max_sizes6 mem s dst = ok (recv, pay) := by
-  obtain ⟨hln, _⟩ := IpLayerQueue.length_u32_ok s.reasm.data_max (by
-    have hm : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
-    omega)
-  unfold Ip.max_sizes6
-  rcases hp : s.host.payload_max with ⟨v4, link⟩
-  simp only [Std.uncurry_apply_pair]
-  rw [hln, bind_ok]
-  let reasm := UScalar.cast .U32 s.reasm.data_max
-  let recv0 := if reasm > link then reasm else link
-  have hrecv0 : (if reasm > link then ok reasm else ok link) = ok recv0 := by
-    by_cases h : reasm > link <;> simp [recv0, h]
-  rw [hrecv0, bind_ok, lift, bind_ok]
-  let cap := UScalar.cast .U32 LENGTH_MAX
-  let recv1 := if recv0 > cap then cap else recv0
-  have hrecv1 : (if recv0 > cap then ok cap else ok recv0) = ok recv1 := by
-    by_cases h : recv0 > cap <;> simp [recv1, h]
-  rw [hrecv1, bind_ok, hpay, bind_ok]
-  exact ⟨recv1, rfl⟩
 
 /-- `Pmtu4Cache.lower` never raises the path limit for any destination. -/
 theorem pmtu4_lower_limit_le (cache : Pmtu4Cache) (link : Nat) (dst : BitVec 32) (mtu : Nat) :
@@ -273,7 +247,7 @@ theorem ip_path_too_big_v4_spec
   have hexp4Pos : 0 < s.host.config.path_mtu_expiry_ms.1.val := by
     have := hinv.expiry4Min; omega
   obtain ⟨entries, view, bounds⟩ := hinv.pmtu4
-  obtain ⟨p4, learned, updated, hlower, view', cacheEq', bounds', hother⟩ :=
+  obtain ⟨p4, learned, updated, hlower, view', cacheEq', bounds', hother, -, -⟩ :=
     lower_path_observed mem hinv.memLaws { s.host with now := eff } dst t s.host.config.mtu.val
       (by have := hinv.mtuLo; omega) hinv.mtuHi hinv.payload4 hexp4Pos entries view bounds
   let h2 := { s.host with now := eff, pmtu4 := p4, has_pmtu4 := learned }

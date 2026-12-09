@@ -117,6 +117,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Flow.WithFlows
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -455,7 +456,7 @@ theorem arrive_take_unicast_inv
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
     have hclk' : after.clock = eff := hclk
-    cases after; simp only [Tcp.mk.injEq, true_and]; exact hclk'.symm
+    cases after; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk'.symm
   rw [hclkEq] at heq0
   rw [htg_eq] at htk
   exact ⟨ha, res, after0, heq0, htk⟩
@@ -805,8 +806,7 @@ theorem synSent_arrival_due_tick
     · by_cases hr2 : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
       · -- Branch 2: R2 active abort (`closed = true`).
         have hnsr : ¬ (row.state = .SynReceived ∧
-            ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-              TcpLayerReturnsToListen.returnsToListen row = true)) := by
+            TcpLayerReturnsToListen.returnsToListen row = true) := by
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
@@ -1138,7 +1138,8 @@ theorem finish_synSent_due_closed_case
         obtain rfl := Result.ok_injective readAgain
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate readEnds
+          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
+          (fun tw => by cases listening.symm.trans tw) readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent
@@ -1390,7 +1391,7 @@ theorem takenArrive_selected_of_general_step_unicast
     refine done (es := clockEvents ++ es) ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
-        tcpTopRel_of_obsEq obs post) ?_ ?_
+        TcpLayerTopInv.TcpTopInv.with_flows (tcpTopRel_of_obsEq obs post) folded.flows) ?_ ?_
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact clockAt event inClock at' time
@@ -1807,7 +1808,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
-      notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+      notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip rows.handOffs_complete
     have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst
       (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending

@@ -39,7 +39,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Due.ArriveSynSentDue
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenDataPlus
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenTickClosedPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.RecordsInvSynSentConnRst
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.SynSentCrossingStepRecords
@@ -65,7 +65,6 @@ open TcpLayerTopRowsInvPlusProc TcpLayerTopDataPhaseSelectPlus
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopHandshakeSynSentFolded TcpLayerTopHandshakeSynSentDue
 open TcpLayerTopHandshakeSynSentDuePlus
-open TcpLayerTopHandshakeSynSentZeroMss
 open TcpLayerTopHandshakeSynSentCrossingArrive TcpLayerTopHandshakeSynSentCrossingStep
 open TcpLayerTopHandshakeSynSentDropStep TcpLayerTopHandshakeSynSentResetStep
 open TcpLayerTopHandshakeSynSentDropRow TcpLayerTopHandshakeSynSentConnRstRow
@@ -411,6 +410,7 @@ theorem finish_synSent_due_closed_plus
             hRel_after.clock_inv.owed_cap_pos hRel_after.clock_inv.owed_cap_ok
             hRel_after.clock_inv.owed_start_lt roomAfter ends rep 0#u8 none seg.stamps.isSome 0#u32
             (TcpLayerTakeGeneral.stampEcr seg)
+            (TcpEffect.reset_for_not_advise hrep)
         have hs2_clk : s2.clock = eff := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe).trans hafter_clk
         have howed_len_ne : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
           intro heq; have hv := congrArg UScalar.val heq

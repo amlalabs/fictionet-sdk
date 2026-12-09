@@ -22,25 +22,22 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 private theorem quoted_source_fold (h : Slice U8) (h40 : 40 ≤ h.length) :
-    ∃ a' w, Loop.LoopFoldSteps 16#usize (QuotedSourceStep h) 0#usize
-        (Std.Array.repeat 16#usize 0#u8) a' w ∧
+    ∃ a', Loop.LoopFold 16#usize (QuotedSourceStep h) 0#usize
+        (Std.Array.repeat 16#usize 0#u8) a' ∧
       a'.val = (h.val.drop 8).take 16 :=
-  Loop.LoopFoldSteps.exists_of_invariant
+  Loop.LoopFold.exists_of_invariant
     (n := 16#usize) (Step := QuotedSourceStep h)
     (fun (i : Usize) (a : Std.Array U8 16#usize) =>
       i.val ≤ 16 ∧ ∀ j, j < i.val → a.val[j]? = h.val[8 + j]?)
     (fun (a : Std.Array U8 16#usize) => a.val = (h.val.drop 8).take 16)
-    (fun i a hge ⟨_, hprev⟩ => by
-      have hge16 : ¬ i.val < 16 := hge
-      apply List.ext_getElem
-      · simp; simp only [Slice.length] at h40; omega
-      · intro j hj1 hj2
-        have hj : j < 16 := by simp at hj1; exact hj1
-        have hp := hprev j (by omega)
-        have hlen : 8 + j < h.val.length := by simp only [Slice.length] at h40; omega
-        rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hlen, Option.some.injEq] at hp
-        simpa [List.getElem_take, List.getElem_drop] using hp)
-    (fun i i1 a hlt _ hi1v ⟨_, hprev⟩ => by
+    (i := 0#usize) (s := Std.Array.repeat 16#usize 0#u8)
+    ⟨by simp, fun j hj => by simp at hj⟩
+    (fun i i1 a hlt hi1 ⟨_, hprev⟩ => by
+      have hi1v : i1.val = i.val + 1 := by
+        obtain ⟨i1', h', hv⟩ := Loop.loopIndex_next i 16#usize hlt
+        rw [h'] at hi1
+        cases Library.ok_inj hi1
+        exact hv
       have hilt : i.val < 16 := hlt
       obtain ⟨off, hoff, hoffv⟩ := add_ok 8#usize i (by scalar_tac)
       have hoffv' : off.val = 8 + i.val := by simpa using hoffv
@@ -48,7 +45,7 @@ private theorem quoted_source_fold (h : Slice U8) (h40 : 40 ≤ h.length) :
       have hidx := index_ok h off hofflt
       obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Std.Array.update_spec a i (h.val[off.val]'hofflt)
         (by show i.val < a.val.length; simp; omega))
-      refine ⟨a1, 0, .copy hoff hidx ha1, by omega, fun j hj => ?_⟩
+      refine ⟨a1, .copy hoff hidx ha1, by omega, fun j hj => ?_⟩
       rw [ha1v, Std.Array.set_val_eq]
       by_cases e : j = i.val
       · subst e
@@ -59,8 +56,16 @@ private theorem quoted_source_fold (h : Slice U8) (h40 : 40 ≤ h.length) :
         simp only [hoffv']
       · rw [List.getElem?_set_ne (by omega)]
         exact hprev j (by omega))
-    (i := 0#usize) (acc := Std.Array.repeat 16#usize 0#u8)
-    ⟨by simp, fun j hj => by simp at hj⟩
+    (fun i a hge ⟨_, hprev⟩ => by
+      have hge16 : ¬ i.val < 16 := hge
+      apply List.ext_getElem
+      · simp; simp only [Slice.length] at h40; omega
+      · intro j hj1 hj2
+        have hj : j < 16 := by simp at hj1; exact hj1
+        have hp := hprev j (by omega)
+        have hlen : 8 + j < h.val.length := by simp only [Slice.length] at h40; omega
+        rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hlen, Option.some.injEq] at hp
+        simpa [List.getElem_take, List.getElem_drop] using hp)
 
 /-- The source address `src` read from the quoted header `h` is the source
 of `rfc/udp`'s quoted addresses `q`, of the family `v4` says. -/
@@ -87,7 +92,7 @@ theorem quoted_source_spec (v4 : Bool) (h : Slice U8) :
     · have h40v : 40 ≤ h.val.length := h40
       have hlt : ¬ Slice.len h < 40#usize := by
         have := slice_len_val h; scalar_tac
-      obtain ⟨a', _, hloop, ha'v⟩ := quoted_source_fold h h40
+      obtain ⟨a', hloop, ha'v⟩ := quoted_source_fold h h40
       have hlen : 40 ≤ (octs h.val).length := by rw [octs_length]; exact h40
       refine ⟨some (.V6 a'), quoted_source_of_run (.v6_read hlt hloop),
         .v6 (((octs h.val).drop 8).take 16) (((octs h.val).drop 24).take 16)
@@ -132,25 +137,22 @@ theorem quoted_source_spec (v4 : Bool) (h : Slice U8) :
       exact ⟨none, quoted_source_of_run (.v4_short hlt), by simp [Udp.Host.quotedAddrs, h20v]⟩
 
 private theorem quoted_destination_fold (h : Slice U8) (h40 : 40 ≤ h.length) :
-    ∃ a' w, Loop.LoopFoldSteps 16#usize (QuotedDestinationStep h) 0#usize
-        (Std.Array.repeat 16#usize 0#u8) a' w ∧
+    ∃ a', Loop.LoopFold 16#usize (QuotedDestinationStep h) 0#usize
+        (Std.Array.repeat 16#usize 0#u8) a' ∧
       a'.val = (h.val.drop 24).take 16 :=
-  Loop.LoopFoldSteps.exists_of_invariant
+  Loop.LoopFold.exists_of_invariant
     (n := 16#usize) (Step := QuotedDestinationStep h)
     (fun (i : Usize) (a : Std.Array U8 16#usize) =>
       i.val ≤ 16 ∧ ∀ j, j < i.val → a.val[j]? = h.val[24 + j]?)
     (fun (a : Std.Array U8 16#usize) => a.val = (h.val.drop 24).take 16)
-    (fun i a hge ⟨_, hprev⟩ => by
-      have hge16 : ¬ i.val < 16 := hge
-      apply List.ext_getElem
-      · simp; simp only [Slice.length] at h40; omega
-      · intro j hj1 hj2
-        have hj : j < 16 := by simp at hj1; exact hj1
-        have hp := hprev j (by omega)
-        have hlen : 24 + j < h.val.length := by simp only [Slice.length] at h40; omega
-        rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hlen, Option.some.injEq] at hp
-        simpa [List.getElem_take, List.getElem_drop] using hp)
-    (fun i i1 a hlt _ hi1v ⟨_, hprev⟩ => by
+    (i := 0#usize) (s := Std.Array.repeat 16#usize 0#u8)
+    ⟨by simp, fun j hj => by simp at hj⟩
+    (fun i i1 a hlt hi1 ⟨_, hprev⟩ => by
+      have hi1v : i1.val = i.val + 1 := by
+        obtain ⟨i1', h', hv⟩ := Loop.loopIndex_next i 16#usize hlt
+        rw [h'] at hi1
+        cases Library.ok_inj hi1
+        exact hv
       have hilt : i.val < 16 := hlt
       obtain ⟨off, hoff, hoffv⟩ := add_ok 24#usize i (by scalar_tac)
       have hoffv' : off.val = 24 + i.val := by simpa using hoffv
@@ -158,7 +160,7 @@ private theorem quoted_destination_fold (h : Slice U8) (h40 : 40 ≤ h.length) :
       have hidx := index_ok h off hofflt
       obtain ⟨a1, ha1, ha1v⟩ := ok_of_spec (Std.Array.update_spec a i (h.val[off.val]'hofflt)
         (by show i.val < a.val.length; simp; omega))
-      refine ⟨a1, 0, .copy hoff hidx ha1, by omega, fun j hj => ?_⟩
+      refine ⟨a1, .copy hoff hidx ha1, by omega, fun j hj => ?_⟩
       rw [ha1v, Std.Array.set_val_eq]
       by_cases e : j = i.val
       · subst e
@@ -169,8 +171,16 @@ private theorem quoted_destination_fold (h : Slice U8) (h40 : 40 ≤ h.length) :
         simp only [hoffv']
       · rw [List.getElem?_set_ne (by omega)]
         exact hprev j (by omega))
-    (i := 0#usize) (acc := Std.Array.repeat 16#usize 0#u8)
-    ⟨by simp, fun j hj => by simp at hj⟩
+    (fun i a hge ⟨_, hprev⟩ => by
+      have hge16 : ¬ i.val < 16 := hge
+      apply List.ext_getElem
+      · simp; simp only [Slice.length] at h40; omega
+      · intro j hj1 hj2
+        have hj : j < 16 := by simp at hj1; exact hj1
+        have hp := hprev j (by omega)
+        have hlen : 24 + j < h.val.length := by simp only [Slice.length] at h40; omega
+        rw [List.getElem?_eq_getElem hj1, List.getElem?_eq_getElem hlen, Option.some.injEq] at hp
+        simpa [List.getElem_take, List.getElem_drop] using hp)
 
 theorem quoted_destination_spec (v4 : Bool) (h : Slice U8) {q : Udp.IpAddrs}
     (hq : Udp.Host.quotedAddrs v4 (octs h.val) = some q) :
@@ -183,7 +193,7 @@ theorem quoted_destination_spec (v4 : Bool) (h : Slice U8) {q : Udp.IpAddrs}
       · cases hq
     have h40v : 40 ≤ h.val.length := h40
     have hlt : ¬ Slice.len h < 40#usize := by have := slice_len_val h; scalar_tac
-    obtain ⟨a', _, hloop, ha'v⟩ := quoted_destination_fold h h40
+    obtain ⟨a', hloop, ha'v⟩ := quoted_destination_fold h h40
     simp only [Udp.Host.quotedAddrs, Bool.false_eq_true, ↓reduceIte, octs_length, h40v, ↓reduceDIte,
       Option.some.injEq] at hq
     subst hq
@@ -281,24 +291,24 @@ theorem sender_spec
             matches_remote sj.remote destination dst_port = ok true)
       | some j => j.val < n.val ∧ ∃ sj,
           SenderAt mem s.rows port source destination dst_port j sj := by
-  obtain ⟨r, _, hloop⟩ := Loop.LoopSearchSteps.total (n := n)
+  obtain ⟨r, hloop⟩ := Loop.LoopFirst.exists_of_step (n := n)
     (Skip := SenderSkip mem s.rows port source destination dst_port)
     (Hit := SenderHit mem s.rows port source destination dst_port)
     (dflt := none) (start := 0#usize) (fun i _ _ => by
       obtain ⟨o, hro⟩ := hR i
       rcases o with _ | s0
-      · exact Or.inr ⟨0, .empty hro⟩
+      · exact Or.inl (.empty hro)
       · obtain ⟨b, hb, -⟩ := bound_to_spec s0.address source
         obtain ⟨b1, hb1, -⟩ := matches_remote_spec s0.remote destination dst_port
         have hmr := matches_remote_to_run hb1
         cases hcond : (((s0.port = port) && (port != 0#u16)) && b) && b1 with
-        | true => exact Or.inl ⟨some i, _, .found hro hb hmr hcond⟩
-        | false => exact Or.inr ⟨_, .mismatch hro hb hmr hcond⟩)
+        | true => exact Or.inr ⟨some i, .found hro hb hmr hcond⟩
+        | false => exact Or.inl (.mismatch hro hb hmr hcond))
   refine ⟨r, sender_of_run (.mk hcnt hloop), ?_⟩
-  match hloop.toFirst with
+  match hloop with
   | .none (all := hall) =>
     intro j hj sj hsj hmatch
-    obtain ⟨_, hsk⟩ := hall j (by simp) hj
+    have hsk := hall j (by simp) hj
     match hsk with
     | .empty (row := hnone) =>
       rw [hnone] at hsj; simp at hsj
@@ -310,7 +320,7 @@ theorem sender_spec
       rw [hmr', Result.ok.injEq] at hmr_ok; subst hmr_ok
       simp [hp, h0] at hno
   | .hit (below := hbelow) (at_i := hat) .. =>
-    obtain ⟨_, hh⟩ := hat
+    have hh := hat
     match hh with
     | .found (sk := s0) (row := hsome) (bound := hb) (remote_run := hmr) (hit := hhit) =>
       simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hhit

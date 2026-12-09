@@ -105,7 +105,8 @@ structure RowEmitStepResidual
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more
+      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc || inc.start.isReopened)
   syn_ack_ts :
     seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →

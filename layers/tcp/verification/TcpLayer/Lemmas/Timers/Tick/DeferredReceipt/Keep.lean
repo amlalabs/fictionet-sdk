@@ -111,13 +111,6 @@ inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
       (port : current.ends.local_port = row.ends.local_port) (bound : current.bound = row.bound)
       (passive : row.opened = .Passive) (ordinary : current.reopen.from_tw = false) :
       DeferredR2Installed mem after slot row now false
-  | timeWait {current} (selected : SlotSome mem after slot current) (state : current.state = .TimeWait)
-      (clock : current.now = now) (quietTw : TcpLayerTopCloseSpec.isTimeWaitDue current now = false)
-      (retry : current.timers.retransmit = seq.FAR) (timeout : current.user_timeout_at = seq.FAR)
-      (ends : current.ends = row.ends)
-      (quietWake : ¬ (current.timers.wake.val ≤ now.val ∧ current.timers.wake.val < seq.FAR.val))
-      (quietFar : ¬ (now = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
-      DeferredR2Installed mem after slot row now false
 
 /-- `TickRowRecords` of the tick of slot `at_` (row `row`) whose new records keep
 `RecordsInv`. -/

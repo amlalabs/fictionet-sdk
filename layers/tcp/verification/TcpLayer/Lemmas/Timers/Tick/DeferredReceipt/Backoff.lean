@@ -898,6 +898,7 @@ theorem deferred_backoff_branch
       TcpLayerTopRowsInvPlus.recordsInv_after hstep hold
         (deferred_backoff_rowRecords (na := na) (rep := rep) ((hold at_ row hslot).last inc hlast)
           hm hft hntw hiss huna
+          (fun st => (hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr st))
           (UScalar.eq_of_val_eq (by have hu := congrArg UScalar.val huna; omega))
           (fun h1 h2 => TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
             (by simpa [TcpLayerTopRowReads.syncedStates] using

@@ -140,7 +140,12 @@ theorem owe_with_ts_equiv
     ∃ a', Tcp.owe_with_ts mem a ends reply tos hop ts_p ts_v ts_e = ok a' ∧
       TcpRowsEquiv mem a' b' := by
   obtain ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩ := hobs
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe ⊢
+  cases advises : TcpEffect.Tcp.replyAdvises reply
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at howe ⊢
+    obtain rfl := ok_inj howe
+    exact ⟨_, rfl, ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, rfl, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at howe ⊢
   obtain ⟨⟨places, back⟩, hasm, howe⟩ := bind_ok_inv howe
   rw [hoved, hasm, bind_ok]; simp only [uncurry_apply_pair] at howe ⊢
   have hfull_iff : a.owed_len >= Slice.len places ↔ b.owed_len >= Slice.len places := by rw [hlen]
@@ -156,6 +161,11 @@ theorem owe_with_ts_equiv
     simp only [hfullA, ↓reduceIte]
     cases reply with
     | None =>
+      dsimp only at howe ⊢
+      obtain rfl := ok_inj howe
+      exact ⟨{ a with owed := back places }, rfl,
+        ⟨rfl, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
+    | Advise =>
       dsimp only at howe ⊢
       obtain rfl := ok_inj howe
       exact ⟨{ a with owed := back places }, rfl,
@@ -259,16 +269,6 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
       (hbound : current.bound = row.bound)
       (hpassive : row.opened = conn.Opened.Passive)
       (hnotTw : current.reopen.from_tw = false) :
-      SynRecvDueTickOutcome row eff false current
-  | timeWait (current : conn.Conn Bf Rn)
-      (hst : current.state = .TimeWait)
-      (hnow : current.now = eff)
-      (hnotTw : TcpLayerTopCloseSpec.isTimeWaitDue current eff = false)
-      (hrtoFar : current.incarnation.timers.retransmit = seq.FAR)
-      (hutFar : current.user_timeout_at = seq.FAR)
-      (hends : current.ends = row.ends)
-      (hnotWake : ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake.val < seq.FAR.val))
-      (hnotFar : ¬ (eff = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
       SynRecvDueTickOutcome row eff false current
   | synRecv (current : conn.Conn Bf Rn)
       (hst : current.state = .SynReceived)

@@ -235,7 +235,9 @@ fn module_name(relative: &Path) -> String {
 
 /// Whether a file's first lines say a tool generated it.
 fn claims_generated(text: &str) -> bool {
-    text.starts_with(AENEAS_HEADER) || text.lines().take(4).any(|line| line.starts_with(PZ_HEADER))
+    text.starts_with(AENEAS_HEADER)
+        || text.starts_with(crate::counted::HEADER)
+        || text.lines().take(4).any(|line| line.starts_with(PZ_HEADER))
 }
 
 impl Tree {
@@ -365,7 +367,8 @@ impl Tree {
                 let library = &self.libraries[*index];
                 if library.generated(&self.translation_modules) && !self.is_translation(file) {
                     problems.push(format!(
-                        "{path}: module {module} of the generated library {} is not a                          translation `cargo xtask aeneas` writes",
+                        "{path}: module {module} of the generated library {} is not a \
+                         translation `cargo xtask aeneas` or `cargo xtask counted` writes",
                         library.name
                     ));
                 }
@@ -373,7 +376,8 @@ impl Tree {
             if file.claims_generated && !self.is_translation(file) {
                 problems.push(format!(
                     "{path}: claims to be generated but is not a crate's translation \
-                     (<crate>/verification/generated or <crate>/verification/<Module>Pz.lean)"
+                     (<crate>/verification/generated, <crate>/verification/counted or \
+                     <crate>/verification/<Module>Pz.lean)"
                 ));
             }
         }
@@ -388,22 +392,29 @@ impl Tree {
 
 /// The files of the tree that are a crate's translation: under
 /// `<crate>/verification/generated` or `<crate>/verification/<Module>Pz.lean`,
-/// with a generated header.
+/// or its counted twins under `<crate>/verification/counted`, with a
+/// generated header.
 fn translations(root: &Path, files: &[File]) -> io::Result<HashSet<PathBuf>> {
     let mut places = Vec::new();
     for translation in crate::translations(root)? {
         let verification = translation.folder.join("verification");
         let module = crate::module(&translation.name);
         let pz = verification.join(format!("{}Pz.lean", module.trim_end_matches(".lean")));
-        places.push((verification.join("generated"), pz));
+        places.push((
+            verification.join("generated"),
+            verification.join("counted"),
+            pz,
+        ));
     }
     Ok(files
         .iter()
         .filter(|file| {
             file.claims_generated
-                && places
-                    .iter()
-                    .any(|(generated, pz)| file.path.starts_with(generated) || file.path == *pz)
+                && places.iter().any(|(generated, counted, pz)| {
+                    file.path.starts_with(generated)
+                        || file.path.starts_with(counted)
+                        || file.path == *pz
+                })
         })
         .map(|file| file.path.clone())
         .collect())

@@ -348,8 +348,10 @@ theorem emit_touched_state_sync
     (hbit0_iff : s'.built.plan.flags.val.testBit 0 =
       (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8))
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
-      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+      staleOffer handedOff)
     (f_iss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (f_una_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (f_nxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)

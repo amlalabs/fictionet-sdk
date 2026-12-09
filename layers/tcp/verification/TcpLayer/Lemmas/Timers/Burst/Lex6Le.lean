@@ -483,12 +483,18 @@ theorem owe_with_burst_fields
     s1.rows = s.rows ∧ s1.clock = s.clock ∧
     s1.deferred_mask = s.deferred_mask ∧ s1.deferred_at = s.deferred_at ∧
     s1.owed_len.val ≤ s.owed_len.val + 1 := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
+  cases advises : TcpEffect.Tcp.replyAdvises rep
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at h
+    obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
   · cases rep with
     | None =>
+      obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
+    | Advise =>
       obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
     | Reset _ =>
       obtain ⟨_, _, h⟩ := bind_ok_inv h

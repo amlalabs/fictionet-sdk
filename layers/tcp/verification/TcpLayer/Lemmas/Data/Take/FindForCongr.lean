@@ -187,7 +187,8 @@ theorem tcp_owe_with_ts_spec
     (_hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hlen_le : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
-    (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length) :
+    (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (quiet : reply ≠ .Advise := by nofun) :
     ∃ s', Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length ∧
@@ -195,7 +196,7 @@ theorem tcp_owe_with_ts_spec
       (reply = .None → s'.owed_len = s.owed_len ∧ (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed) ∧
       (s.owed_len.val < ((owedLaw laws).view s.owed).length → reply ≠ .None →
         s'.owed_len.val = s.owed_len.val + 1) := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises_false quiet, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed
@@ -213,6 +214,7 @@ theorem tcp_owe_with_ts_spec
     | None =>
       have hv := hback places rfl
       exact ⟨_, rfl, rfl, by rw [hv], by rw [hv]; exact hlen_le, fun _ => ⟨rfl, hv⟩, fun _ hne => absurd rfl hne⟩
+    | Advise => exact absurd rfl quiet
     | Reset seqNo =>
       obtain ⟨at_, hat_, hatv⟩ := ok_of_spec
         (UScalar.add_spec (x := s.owed_start) (y := s.owed_len) (by rw [usize_max_eq]; omega))

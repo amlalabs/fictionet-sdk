@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinArrival
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
-import TcpLayer.Lemmas.Close.Tw.Facts.OfReopenFromTimeWait
+import TcpLayer.Lemmas.Close.Tw.Facts.TwRowFactsOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Facts.TimeWaitChallengeOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Stay
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvDueInputs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -231,21 +232,6 @@ section SynRecvDischarges
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Discharge `SynRecvDueInputs.twChallenge` from `RowReadsFour`. -/
-theorem synRecvDue_twChallenge_of_rowReads
-    {h : List LayerEv} (reads : RowReadsFour laws) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
-      TcpTopRel mem laws config key after l' h →
-      ActiveRowInc mem laws after cs' l' slot current inc →
-      current.state = .TimeWait →
-      current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-      current.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-      current.incarnation.challenge.count.val ≤ challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        current.incarnation.challenge.window_ms.val :=
-  synRecvDue_twChallenge_of_challengeCountFour (challengeCountFour_of_rowReads reads)
-
 /-- Discharge `SynRecvDueInputs.hchallenge` from `RowReadsFour`. -/
 theorem synRecvDue_hchallenge_of_rowReads
     {h : List LayerEv} (reads : RowReadsFour laws) :
@@ -289,7 +275,6 @@ end SynRecvDischarges
 #print axioms peerFin_arrival_quiet_of_rowReads
 #print axioms peerFin_arrival_of_challengeCountFour
 #print axioms peerFin_arrival_of_rowReads
-#print axioms synRecvDue_twChallenge_of_rowReads
 #print axioms synRecvDue_hchallenge_of_rowReads
 #print axioms synRecvDue_hchallenge_of_rowsInvPlus
 end TcpLayerTopChallengeWire

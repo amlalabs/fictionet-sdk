@@ -236,8 +236,8 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have eisn : row'.isn = row.isn := hx .isn (by decide)
     exact synRecvFresh_of_same h (hs .state (by decide)) (by rw [econg]) (by rw [eag])
       (by rw [econg]) (Part.prevLossEnd (hs .sendColdLoss (by decide))) (by rw [econg])
-      (hs .recvColdFin (by decide)) (fun old hm hd => by
-        rw [eiss, emax] at hm; rw [eisn] at hd; rw [econg, eiss]; exact old hm hd)
+      (hs .recvColdFin (by decide)) (fun old hd => by
+        rw [eisn, eiss, emax] at hd; rw [econg, eiss]; exact old hd)
   case rto_armed =>
     have ertt : row'.rtt = row.rtt := hs .rtt (by decide)
     exact rtoArmed_of_same h (hs .state (by decide)) (hx .ecnHold (by decide))

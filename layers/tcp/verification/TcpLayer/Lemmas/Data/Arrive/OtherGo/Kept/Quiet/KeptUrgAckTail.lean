@@ -324,6 +324,7 @@ theorem kept_reaction_step
   rw [e]
   obtain ⟨hEnt, hNEnt⟩ := TcpLayerTopDataArriveOtherGoKeptEntry.nonAdv_entered_of_nodup env
     hrec.2.1.fast_una_le (fun h => htext0 h.1) hgo hlift hle
+  intro offer handed
   by_cases hEn : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · -- The SACK entry: its loss reaction.
     rw [TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction_entered hEn]

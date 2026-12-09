@@ -153,6 +153,7 @@ def RetxTimingAtSend {M : Type} (rto : RtoProfile) (a : Agreed)
       inResponse tr j tr.length = true ∧
       ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
     (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+    (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ Reply.synAck ∈ owedReplies a q) ∨
     (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
       earliestOutstanding a (proj (tr.take k)) ≠ none ∧
       outstanding (sndState a (proj (tr.take k))) y = true ∧
@@ -370,5 +371,13 @@ theorem initial_count_snoc_new_text {M : Type} (a : Agreed)
     decide_eq_true fresh, ↓reduceIte, List.length_cons, List.length_nil]
 
 #print axioms initial_count_snoc_new_text
+
+/-- The obligations of a send on a record that is not a hand-off recipient's also hold when
+the ISN formula is asked only of a record that is neither reopened nor handed off. -/
+theorem SentEndpointObl.handed {M : Type} {net : Network} {lcfg : LocalConfig}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {x : Tx} {m : SendMore}
+    {reopened : Bool} (h : SentEndpointObl net lcfg cfg a tr x m reopened) (handedOff : Bool) :
+    SentEndpointObl net lcfg cfg a tr x m (handedOff || reopened) :=
+  { h with isn_new := fun both => h.isn_new (Bool.or_eq_false_iff.mp both).2 }
 
 end TcpLayerTopTimersSendEndpoint

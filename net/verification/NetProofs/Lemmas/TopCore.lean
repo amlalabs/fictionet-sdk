@@ -778,7 +778,8 @@ theorem stack_new_parts
           simp [hl_now]
         rw [hadv] at start
         simp only [Std.bind_ok] at start
-        obtain ⟨stack_out, hconf, start⟩ := bind_eq_ok_elim start
+        obtain ⟨⟨accepted, stack_out⟩, hconf, start⟩ := bind_eq_ok_elim start
+        change ok (some stack_out) = ok (some st) at start
         simp only [Result.ok.injEq, Option.some.injEq] at start
         subst start
         unfold Stack.configure at hconf
@@ -788,16 +789,42 @@ theorem stack_new_parts
             (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
           rw [hv, Result.ok.injEq]
           exact UScalar.eq_of_val_eq (by simpa using hvv)
-        rw [himax_eq, Std.bind_ok] at hconf
-        have h8 : (0#usize < 8#usize) = true := by decide
-        obtain ⟨len4, hlen4, hconf⟩ := bind_eq_ok_elim hconf
-        have hlen4_0 : len4 = 0#usize := by
-          simp only [h8, ↓reduceIte, Result.ok.injEq] at hlen4; exact hlen4.symm
-        subst hlen4_0
-        obtain ⟨len6, hlen6, hconf⟩ := bind_eq_ok_elim hconf
-        have hlen6_0 : len6 = 0#usize := by
-          simp only [h8, ↓reduceIte, Result.ok.injEq] at hlen6; exact hlen6.symm
-        subst hlen6_0
+        have hcount0 : address_count 0#usize = ok 0#usize := by
+          unfold address_count
+          rw [himax_eq, Std.bind_ok]
+          have h8 : (0#usize < 8#usize) = true := by decide
+          simp only [h8, ↓reduceIte]
+        have hidx_empty : ∀ {α : Type} (a : Std.Array α 8#usize),
+            core.array.Array.index (core.ops.index.IndexSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice α)) a { «end» := 0#usize } =
+              ok (emptySlice α) := by
+          intro α a
+          have hidx : core.array.Array.index (core.ops.index.IndexSlice
+              (core.slice.index.SliceIndexRangeToUsizeSlice α)) a { «end» := 0#usize } =
+              core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := 0#usize } a.to_slice := rfl
+          obtain ⟨s0, hs0, hs0v⟩ := ok_of_spec
+            (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 0#usize }
+              a.to_slice (by simp [Slice.length, Std.Array.val_to_slice]))
+          rw [hidx, hs0]
+          congr 1
+          apply Aeneas.Std.Slice.ext
+          rw [hs0v.1]
+          simp [emptySlice, List.slice]
+        have hvalid_empty : fictionet_layer_ip.Ip.addrs_valid IpMem
+            (emptySlice fictionet_layer_ip.Cidr4) (emptySlice fictionet_layer_ip.Cidr6) = ok true := by
+          unfold fictionet_layer_ip.Ip.addrs_valid
+          have hl0 : fictionet_layer_ip.Ip.addrs_valid_loop0 (emptySlice fictionet_layer_ip.Cidr4) true
+              0#usize = ok true := by
+            rw [fictionet_layer_ip.Ip.addrs_valid_loop0]
+            simp [emptySlice, Slice.len]
+          have hl1 : fictionet_layer_ip.Ip.addrs_valid_loop1 (emptySlice fictionet_layer_ip.Cidr6) true
+              0#usize = ok true := by
+            rw [fictionet_layer_ip.Ip.addrs_valid_loop1]
+            simp [emptySlice, Slice.len]
+          rw [hl0, Std.bind_ok, hl1]
+        rw [hcount0, Std.bind_ok, Std.bind_ok, hidx_empty, Std.bind_ok, hidx_empty, Std.bind_ok,
+          hvalid_empty, Std.bind_ok] at hconf
+        simp only [↓reduceIte] at hconf
         have hc0 : Stack.configure_loop0 link = ok
             (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses, link.addresses_len,
              link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
@@ -914,12 +941,10 @@ theorem stack_new_parts
         unfold Stack.sync_link_due at hconf
         have hst_fields : stack_out.link = self1.link ∧ stack_out.ip = self1.ip ∧ stack_out.last_now = self1.last_now := by
           by_cases hlt_due : self1.link.due < self1.link.arp_due
-          · simp only [hlt_due, ↓reduceIte] at hconf
-            have heq := TcpLayerArrive.ok_inj hconf
-            rw [← heq]; exact ⟨rfl, rfl, rfl⟩
-          · simp only [hlt_due, ↓reduceIte] at hconf
-            have heq := TcpLayerArrive.ok_inj hconf
-            rw [← heq]; exact ⟨rfl, rfl, rfl⟩
+          · simp only [hlt_due, ↓reduceIte, Std.bind_ok, Result.ok.injEq, Prod.mk.injEq] at hconf
+            rw [← hconf.2]; exact ⟨rfl, rfl, rfl⟩
+          · simp only [hlt_due, ↓reduceIte, Std.bind_ok, Result.ok.injEq, Prod.mk.injEq] at hconf
+            rw [← hconf.2]; exact ⟨rfl, rfl, rfl⟩
         rw [hst_fields.1, hself1_link, hst_fields.2.1, hself1_ip, hst_fields.2.2, hself1_now]
         exact ⟨⟨larenas, hlarenas, hlink_new⟩,
           ip_build_of_ip_new_and_configured mtu false ip ip_cfg hmtu_lo hmtu_hi hipl hip_configured,
@@ -1427,11 +1452,17 @@ abbrev netIpTakes :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
     IpMem
 
+/-- IP's own API in the net: `GET_MAXSIZES` (`Ip::max_sizes4`) and a transport's report of a path
+it validated (`Ip::path_too_big`). -/
 def netIpApi :
-    Machines.Calls.Api ArrayIp (U32 × U32 × U8) (U32 × U32) where
-  call := fun s now qy => do
-    let x ← fictionet_layer_ip.Ip.max_sizes4 IpMem s now qy
-    ok (x, s)
+    Machines.Calls.Api ArrayIp RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer where
+  call := fun s now qy => match qy with
+    | .maxSizes q => do
+        let x ← fictionet_layer_ip.Ip.max_sizes4 IpMem s now q
+        ok (.sizes x, s)
+    | .pathTooBig t => do
+        let s' ← fictionet_layer_ip.Ip.path_too_big IpMem s now t
+        ok (.taken, s')
   admits := fun _ _ => True
 
 def netIpRfc (mtu : Usize) (loopback : Bool) :=

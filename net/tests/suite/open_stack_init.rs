@@ -131,13 +131,13 @@ fn node(last: u8, seed: u64) -> Node {
         address: ip,
         prefix: 24,
     };
-    stack.configure(
+    assert!(stack.configure(
         &addrs4,
         1,
         &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
         0,
         &Routing::NONE,
-    );
+    ));
     assert_eq!(stack.sources().0, ip);
     // mtu_lo, mtu_hi, on the MTU the stack's IP layer took.
     let mtu = stack.link_mtu().0 as usize;

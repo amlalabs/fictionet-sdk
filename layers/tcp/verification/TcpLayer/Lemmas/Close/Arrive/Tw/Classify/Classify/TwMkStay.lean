@@ -38,6 +38,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {offers : Bool}
+
 theorem tw_mk_stay_gen {Bf Rn : Type}
     {row c1 c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {x : Rx}
@@ -203,40 +205,40 @@ theorem tw_mk_stay {Bf Rn : Type}
     (hc1_times : c1.keep_alive_from.val ≤ now1.val ∧
       c1.outstanding_since.val ≤ now1.val ∧ c1.last_heard.val ≤ now1.val)
     (act : RxAction) (hcore : TwCoreEq c1 c2)
-    (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)])).maxWnd)
+    (hmw_eq : c2.send.max_window.val = (sndState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)])).maxWnd)
     (hmw_le : c2.send.max_window.val ≤ 1073725440)
     (hch_le : c2.challenge.count.val ≤ c2.settings.challenge_limit.val)
     (he_ec_eq : c2.ecn.ece_owed = c1.ecn.ece_owed)
-    (he_ec_imp : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act).d.ceHonored = false →
-      eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = true → c2.ecn.ece_owed = true)
+    (he_ec_imp : (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = false →
+      eceOn (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = true → c2.ecn.ece_owed = true)
     (hts_s : c2.agreed.stamps = conn.Stamps.On →
-      ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = some tc →
+      ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →
         tc.st.tsRecent = UInt32.ofNat c2.ts_recent.val ∧
         tc.st.lastAckSent = UInt32.ofNat c2.last_ack_sent.val ∧
         tc.lastRecordMs = c2.recv_cold.ts_recent_at.val ∧
         (tc.st.tsRecentValid = false → TcpProtoSpec.tsIdleLimitMs < c2.now.val - c2.recv_cold.ts_recent_at.val))
     (how_m : c1.owes = true → c2.owes = true)
-    (how_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) ≠ [] →
+    (how_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) ≠ [] →
       (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) →
       RowReadyOrDeferred c2)
     (hack_m : c1.ack_owed = true → c2.ack_owed = true)
     (hretx_e : c2.timers.retransmit = c1.timers.retransmit ∨ c2.timers.retransmit = seq.FAR)
     (hack_e : c2.timers.ack = c1.timers.ack ∨ (c2.timers.ack = seq.FAR ∧ c2.ack_owed = true ∧ c2.owes = true))
     (hper_e : c2.timers.persist = c1.timers.persist ∨ c2.timers.persist = seq.FAR)
-    (htw_e : c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs) seq.FAR.val ∧
-      c2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) + 2 * mslMs = seq.FAR.val))
+    (htw_e : c2.timers.time_wait.val = min (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) + 2 * mslMs) seq.FAR.val ∧
+      c2.incarnation.tw_at_far = decide (twAnchor inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) + 2 * mslMs = seq.FAR.val))
     (hid_f : c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR)
     (hwk : c2.timers.wake.val =
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
     (hnp : act ≠ .process) (hao_r : act = .replyAck → c2.ack_owed = true)
-    (hchw : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act))
+    (hchw : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
     (hinv_s : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
-          (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) with
+          (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) with
       | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t) :
-    TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) :=
+    TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) :=
   tw_mk_stay_gen hc1_pres hc1_step hc1_reset hc1_def hc1_times.2.1 hcore.toW
     (by rw [hcore.cold_mask])
     (by rw [hcore.cold_mask])

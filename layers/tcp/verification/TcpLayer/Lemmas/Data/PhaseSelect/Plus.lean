@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Lemmas.Flow.WithFlows
 
 open Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,8 +281,9 @@ theorem arrive_selected_of_general_step_unicast_records
     obtain ⟨folded, takeFolded, obs⟩ := fold (.Row i) after take
     obtain ⟨cs', reads', rows', notBefore', due', carry⟩ := records
     obtain ⟨foldedRel, foldedRows, foldedNb, foldedDue⟩ :=
-      TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
-        due'
+      TcpLayerTopInv.relRecords_of_flows (a := folded)
+        (TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
+        due')
     refine done (es := clockEvents ++ es) ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
@@ -501,8 +503,9 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
     obtain ⟨folded, takeFolded, obs⟩ := fold (.Row i) after take
     obtain ⟨cs', reads', rows', notBefore', due', carry⟩ := recStep
     obtain ⟨foldedRel, foldedRows, foldedNb, foldedDue⟩ :=
-      TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
-        due'
+      TcpLayerTopInv.relRecords_of_flows (a := folded)
+        (TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records obs post reads' rows' notBefore'
+        due')
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s folded now proto dg addr network datagram syns ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded) unicast

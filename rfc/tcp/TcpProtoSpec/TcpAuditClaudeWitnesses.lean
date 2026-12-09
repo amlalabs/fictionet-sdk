@@ -544,7 +544,7 @@ theorem claude_c2_neg :
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
     rcases h1 (by decide +kernel) 1001 (by decide +kernel) with
       ⟨_, ⟨hnot, _⟩ | ⟨_, j0, r0', m0, hj0, hg0, hep0, _⟩⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ |
-      ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+      ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
     · exact absurd hnot (by decide +kernel)
     · -- no ACK was received while the episode was open
       have key : ∀ j, j < 12 →
@@ -566,6 +566,7 @@ theorem claude_c2_neg :
       decide +kernel
     · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
     · exact absurd hsa (by decide +kernel)
+    · exact absurd hsr (by decide +kernel)
     · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-! ## Fresh log without OPEN cannot take SYN or become live -/

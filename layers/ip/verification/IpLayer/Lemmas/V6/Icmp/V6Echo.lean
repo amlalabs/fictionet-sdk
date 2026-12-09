@@ -50,6 +50,7 @@ theorem v6_echo_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
@@ -174,7 +175,7 @@ theorem v6_echo_spec
     let emp : Slice U8 := Array.to_slice (Std.Array.empty U8)
     have hemp_v : emp.val = [] := rfl
     -- The reply's path: from this node's address to the requester (RFC 4443 4.2, RFC 8201 5.4).
-    obtain ⟨r6, hr6, hr6v⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv h.source
+    obtain ⟨r6, hr6, hr6v⟩ := payload_max6_spec mem c e4 e6 g4 g6 s q hinv aged h.source
       (natBytes 16 h.destination.val) 0
     let room : Usize := core.num.Usize.saturating_sub (UScalar.cast .Usize r6) 8#usize
     have hr6_usz : (UScalar.cast .Usize r6 : Usize).val = r6.val := by

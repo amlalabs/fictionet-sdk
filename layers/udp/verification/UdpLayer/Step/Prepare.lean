@@ -50,6 +50,17 @@ structure PrepareOut (s : Udp X M P R AD) (now : U64) (c : Cfg) (q : Udp.Host.Ru
         (s1.deferred_at = now ∧ s1.deferred_at ≠ core.num.U64.MAX ∧ sock.deferred = true))
   /-- A prepared datagram is at most 65535 octets and `Ready`. -/
   ready : ∀ hd, o = some hd → hd.len.val ≤ 65535 ∧ Ready mem s1 n hd
+  /-- The rows and `deferred_at` as they were, or cleared when `now` moved on. -/
+  kept : SelectKept mem s s1 n now
+  /-- The waiting send error is the same. -/
+  send_error : s1.send_error = s.send_error
+  /-- With no error waiting, `deferred_at` is cleared or `now`. -/
+  deferred_at : s.send_error = none →
+    s1.deferred_at = core.num.U64.MAX ∨ s1.deferred_at = now
+  /-- The row of a prepared datagram is not deferred, unless no deferral is set. -/
+  fresh : ∀ hd, o = some hd → ∀ sock,
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows s1.chosen = ok (some sock) →
+    sock.deferred = true → s1.deferred_at = core.num.U64.MAX
 
 /-- `Layer.prepare` holds back while an IP SEND error is waiting to be pulled,
 when all remaining queued sends are deferred at `now`, or while the next
@@ -79,7 +90,11 @@ theorem prepare_sim
             simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
               Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
               hse, hU] at hpull,
-          ready := fun _ h => by cases h }⟩
+          ready := (fun _ h => by cases h),
+          kept := Or.inl ⟨rfl, rfl⟩,
+          send_error := rfl,
+          deferred_at := (fun h => by rw [hse] at h; cases h),
+          fresh := fun _ h => by cases h }⟩
     unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     simp [hse]
   | none =>
@@ -101,7 +116,11 @@ theorem prepare_sim
                    sim_rest),
           clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
           idle := (fun _ _ _ => ⟨hse0', herrs, hm⟩),
-          ready := fun _ h => by cases h }⟩
+          ready := (fun _ h => by cases h),
+          kept := hss.kept,
+          send_error := hse0,
+          deferred_at := fun _ => hss.deferred_at,
+          fresh := fun _ h => by cases h }⟩
       unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       simp only [hse, bind_ok]
       rw [hsel]; simp
@@ -150,7 +169,11 @@ theorem prepare_sim
                              sim_rest),
                     clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                     idle := fun _ s'' hpull => ?_,
-                    ready := fun _ h => by cases h }⟩
+                    ready := (fun _ h => by cases h),
+                    kept := hss.kept,
+                    send_error := hse0,
+                    deferred_at := fun _ => hss.deferred_at,
+                    fresh := fun _ h => by cases h }⟩
               · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
                 simp only [hse, bind_ok]
                 rw [hsel]; simp [hfirst, hus, Udp.prepare_unspecified, hb]
@@ -220,7 +243,11 @@ theorem prepare_sim
                              sim_rest),
                     clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                     idle := (fun h => by cases h),
-                    ready := fun hd hhd => ?_ }⟩
+                    ready := fun hd hhd => ?_,
+                    kept := hss.kept,
+                    send_error := hse0,
+                    deferred_at := fun _ => hss.deferred_at,
+                    fresh := fun _ _ sock hsock hd => hss.fresh at' rfl sock hsock hd }⟩
               · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
                 simp only [hse, bind_ok]
                 rw [hsel]
@@ -246,7 +273,11 @@ theorem prepare_sim
                            sim_rest),
                   clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                   idle := fun _ s'' hpull => ?_,
-                  ready := fun _ h => by cases h }⟩
+                  ready := (fun _ h => by cases h),
+                  kept := hss.kept,
+                  send_error := hse0,
+                  deferred_at := fun _ => hss.deferred_at,
+                  fresh := fun _ h => by cases h }⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               simp only [hse, bind_ok]
               rw [hsel]; simp [hfirst, hus, hb]
@@ -339,7 +370,11 @@ theorem prepare_sim
                            sim_rest),
                   clears_deferral := (fun _ h1 h2 => hclr_def h1 h2),
                   idle := (fun h => by cases h),
-                  ready := fun hd hhd => ?_ }⟩
+                  ready := fun hd hhd => ?_,
+                  kept := hss.kept,
+                  send_error := hse0,
+                  deferred_at := fun _ => hss.deferred_at,
+                  fresh := fun _ _ sock hsock hd => hss.fresh at' rfl sock hsock hd }⟩
             · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               simp only [hse, bind_ok]
               rw [hsel]

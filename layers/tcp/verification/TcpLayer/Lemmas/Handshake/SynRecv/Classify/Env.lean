@@ -178,9 +178,10 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
               !TcpEffect.invalidAckWithinPace c then
             c.now
           else c.incarnation.recv_cold.invalid_ack_at)
-  /-- An unpaced repeated passive SYN schedules the original SYN,ACK again. -/
+  /-- An unpaced repeated passive SYN schedules the original SYN,ACK again; past R1 its reply
+  raises the host's negative advice (`TcpEffect.passiveSynRetryReply`). -/
   | retrySynAck
-      (hnone : reply = .None)
+      (hnone : reply = TcpEffect.passiveSynRetryReply c)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .replyAck false rs.queued none))
       (retry : passiveSynRetry a p (openRx c t bts arv .replyAck false rs.queued none) = true)
       (prior : (ourSyns p).any (·.isSynAck) = true)

@@ -49,7 +49,8 @@ sequence space starts at SND.NXT, or is the first unacknowledged segment owed ag
 
 * From SND.NXT, a position sent before lies in the range the retransmission timer rewound
   (`GoBackPending`): it was outstanding at the expiry and no stream send took it since, or it is
-  the ISS a crossing SYN rewound, which the first SYN,ACK takes.
+  the ISS a crossing SYN rewound, which the first SYN,ACK takes, or the ISS the passive SYN
+  retry rewound, which the SYN,ACK the log owes again takes.
 * The first segment owed again outside fast recovery starts at SND.UNA with SND.NXT at or below
   it (`FirstOwed`), so its positions are in that range too.
 * The first segment owed again in fast recovery starts at SND.UNA (`plan_first_rfc`; HighRxt
@@ -200,9 +201,66 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
   -- the go-back range: a position at or past SND.NXT
   have goBack : row.send.next.val ≤ Z → _ := fun hnz =>
     h.go_back_pending four Z hnz hZ1 (by dsimp only [conn.Conn.send] at *; omega)
+  -- a segment at the ISS past SYN-SENT is the <SYN,ACK>
+  have synAckAt : row.state ≠ .SynSent → Z = row.send.iss.val → row.send.next.val ≤ Z →
+      x.seg.isSynAck = true ∧ (sndState a q).iss = some (UInt32.ofNat Z) := by
+    intro notSynSent hz hnz
+    have seqIss : built.plan.seq.val = row.send.iss.val := by
+      dsimp only [conn.Conn.send] at *
+      omega
+    have synBit : built.plan.flags.val.testBit 1 = true := by
+      by_contra nb
+      have nb' : built.plan.flags.val.testBit 1 = false := by simpa using nb
+      -- no SYN: text or the FIN at the ISS, both past it
+      rcases Nat.eq_zero_or_pos built.plan.text.val with t0 | tpos
+      · have finBit : built.plan.flags.val.testBit 0 = true := by
+          by_contra nf
+          have nf' : built.plan.flags.val.testBit 0 = false := by simpa using nf
+          have hev := hcur.end_val
+          rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
+            TcpLayerTopRowEmitRecords.finMask_testBit', nb', nf'] at hev
+          simp only [Bool.false_eq_true, ↓reduceIte] at hev
+          exact hoccP (UScalar.eq_of_val_eq (by omega))
+        obtain ⟨_, _, _, hend, _⟩ := hfinOk finBit
+        have := htext_acked
+        cases hf : row.incarnation.send.fin with
+        | None => exact absurd hf (hfinOk finBit).1
+        | Queued =>
+          have := (flagFacts.fin_queued_at_next finBit hf).2
+          have hne : row.send.next.val ≠ row.send.iss.val := fun e =>
+            this (UScalar.eq_of_val_eq e)
+          dsimp only [conn.Conn.send] at *
+          omega
+        | Sent at0 =>
+          have := reads.fin_past_iss four at0 hf
+          rcases flagFacts.fin_sent_fresh finBit at0 hf with e | ⟨_, ne⟩
+          · dsimp only [conn.Conn.send] at *
+            omega
+          · have hne : row.send.next.val ≠ row.send.iss.val := fun e =>
+              ne (UScalar.eq_of_val_eq e)
+            dsimp only [conn.Conn.send] at *
+            omega
+      · have := htext_acked tpos
+        dsimp only [conn.Conn.send] at *
+        omega
+    have flagsEq := flagFacts.syn_flags synBit
+    have ackBit : built.plan.flags.val.testBit 4 = true := by
+      rw [flagsEq]
+      cases hs : row.incarnation.state <;>
+        first
+        | exact absurd hs notSynSent
+        | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
+    refine ⟨?_, ?_⟩
+    · unfold Segment.isSynAck
+      rw [hsyn, hack, synBit, ackBit]
+      rfl
+    · show (sndState inc.agreed inc.proto).iss = some (UInt32.ofNat Z)
+      rw [hsiss, hz]
   have fromRange : row.send.next.val ≤ Z →
       (x.seg.isSynAck = true ∧ (sndState a q).iss = some (UInt32.ofNat Z) ∧
           (ourSyns q).any (·.isSynAck) = false) ∨
+      (x.seg.isSynAck = true ∧ (sndState a q).iss = some (UInt32.ofNat Z) ∧
+          Reply.synAck ∈ owedReplies a q) ∨
       (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
         earliestOutstanding a (proj (tr.take k)) ≠ none ∧
         outstanding (sndState a (proj (tr.take k))) (UInt32.ofNat Z) = true ∧
@@ -210,9 +268,9 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
           occupies s.seg (UInt32.ofNat Z) = false ∨
             streamSend a (proj (tr.take j)) s.seg = false) := by
     intro hnz
-    rcases goBack hnz with ⟨k, t, hk, hko, hkp, hno⟩ | ⟨hz, hsa, hps⟩
-    · exact Or.inr ⟨k, t, (List.getElem?_eq_some_iff.mp hk).1, hk, hko, hkp,
-        fun j hkj _ s m' hj => hno j s m' hkj hj⟩
+    rcases goBack hnz with ⟨k, t, hk, hko, hkp, hno⟩ | ⟨hz, hsa, hps⟩ | ⟨hz, hsa, howed⟩
+    · exact Or.inr (Or.inr ⟨k, t, (List.getElem?_eq_some_iff.mp hk).1, hk, hko, hkp,
+        fun j hkj _ s m' hj => hno j s m' hkj hj⟩)
     · left
       -- the peer's SYN is in the log: the row is past SYN-SENT, and the segment at the ISS is
       -- the SYN,ACK
@@ -224,61 +282,18 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
         have none := peerSyn_none_of_synSent ph
         rw [hps] at none
         cases none
-      have seqIss : built.plan.seq.val = row.send.iss.val := by
-        dsimp only [conn.Conn.send] at *
-        omega
-      have synBit : built.plan.flags.val.testBit 1 = true := by
-        by_contra nb
-        have nb' : built.plan.flags.val.testBit 1 = false := by simpa using nb
-        -- no SYN: text or the FIN at the ISS, both past it
-        rcases Nat.eq_zero_or_pos built.plan.text.val with t0 | tpos
-        · have finBit : built.plan.flags.val.testBit 0 = true := by
-            by_contra nf
-            have nf' : built.plan.flags.val.testBit 0 = false := by simpa using nf
-            have hev := hcur.end_val
-            rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
-              TcpLayerTopRowEmitRecords.finMask_testBit', nb', nf'] at hev
-            simp only [Bool.false_eq_true, ↓reduceIte] at hev
-            exact hoccP (UScalar.eq_of_val_eq (by omega))
-          obtain ⟨_, _, _, hend, _⟩ := hfinOk finBit
-          have := htext_acked
-          cases hf : row.incarnation.send.fin with
-          | None => exact absurd hf (hfinOk finBit).1
-          | Queued =>
-            have := (flagFacts.fin_queued_at_next finBit hf).2
-            have hne : row.send.next.val ≠ row.send.iss.val := fun e =>
-              this (UScalar.eq_of_val_eq e)
-            dsimp only [conn.Conn.send] at *
-            omega
-          | Sent at0 =>
-            have := reads.fin_past_iss four at0 hf
-            rcases flagFacts.fin_sent_fresh finBit at0 hf with e | ⟨_, ne⟩
-            · dsimp only [conn.Conn.send] at *
-              omega
-            · have hne : row.send.next.val ≠ row.send.iss.val := fun e =>
-                ne (UScalar.eq_of_val_eq e)
-              dsimp only [conn.Conn.send] at *
-              omega
-        · have := htext_acked tpos
-          dsimp only [conn.Conn.send] at *
-          omega
-      have flagsEq := flagFacts.syn_flags synBit
-      have ackBit : built.plan.flags.val.testBit 4 = true := by
-        rw [flagsEq]
-        cases hs : row.incarnation.state <;>
-          first
-          | exact absurd hs notSynSent
-          | (rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide)
-      refine ⟨?_, ?_, hsa⟩
-      · unfold Segment.isSynAck
-        rw [hsyn, hack, synBit, ackBit]
-        rfl
-      · show (sndState inc.agreed inc.proto).iss = some (UInt32.ofNat Z)
-        rw [hsiss, hz]
+      exact ⟨(synAckAt notSynSent hz hnz).1, (synAckAt notSynSent hz hnz).2, hsa⟩
+    · -- the passive SYN retry owes the <SYN,ACK> again: a SYN-SENT log owes nothing
+      have notSynSent : row.state ≠ .SynSent := fun st => by
+        have none := (reads.syn_sent st).no_owed
+        rw [none] at howed
+        cases howed
+      exact Or.inr (Or.inl ⟨(synAckAt notSynSent hz hnz).1, (synAckAt notSynSent hz hnz).2, howed⟩)
   by_cases hnz : row.send.next.val ≤ Z
-  · rcases fromRange hnz with hsa | htm
+  · rcases fromRange hnz with hsa | hre | htm
     · exact Or.inr (Or.inr (Or.inr (Or.inl hsa)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr htm)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hre))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr htm))))
   -- below SND.NXT: a segment owed again
   have hbelow : Z < row.send.next.val := Nat.lt_of_not_le hnz
   obtain ⟨src, srcEq, -, srcPlan⟩ := ready.plan_source occ'

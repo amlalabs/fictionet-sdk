@@ -158,7 +158,7 @@ theorem passiveSynRetry_of_declined
     (peerSeq : peer.seg.header.seq = UInt32.ofNat c.recv.irs.val)
     (listener : relistens a p = true ∧ reopenedLog p = false →
       TcpLayerReturnsToListen.returnsToListen c = true)
-    (declined : arrive.Conn.retry_passive_syn iR iM eR eM c sg ls false unsent = ok (false, out)) :
+    (declined : arrive.Conn.retry_passive_syn iR iM eR eM c sg ls false unsent = ok (none, out)) :
     passiveSynRetry a p x = false := by
   change c.incarnation.state = .SynReceived at state
   cases retry : passiveSynRetry a p x with
