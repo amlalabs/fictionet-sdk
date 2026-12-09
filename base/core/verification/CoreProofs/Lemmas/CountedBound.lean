@@ -5,7 +5,7 @@ public import CoreProofs.Lemmas.CountedLength
 
 @[expose] public section
 
-/-! # Bounds on the counts of counted twins (#341, way C)
+/-! # Bounds on the counts of counted twins
 
 `Bounded t K` says every `ok` run of the twin `t` counts at most `K` steps.
 The lemmas below bound each piece of a twin's text, and `bound_walk` walks a
