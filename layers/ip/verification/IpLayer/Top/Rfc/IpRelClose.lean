@@ -18,18 +18,18 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- **A call ends aged.** Events `es` at `t` after the log `l` (whose state `q0` `s0` is related to)
-leave `IpRelPre`; if the estimates are not aged to the host clock, the clock is `t`. Then the events
+/-- **A call ends aged.** Events `es` at `t` after the log `l` (which runs to `q0`, whose open
+reassemblies are sound) leave `IpRelPre`; if the estimates are not aged to the host clock, the clock is `t`. Then the events
 `es'` (`es`, or `es` and one silent `age` at `t`) leave `IpRelAt`, at `t` and on time, in a state
 `qa` that differs from `q` only in the learned estimates and when they were aged. -/
 theorem IpRelPre.close
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
-    {s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q0 q : Whole.State}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q0 q : Whole.State}
     {l es : List Whole.Ev} {h : List IpEv} {t : Nat}
     (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
-    (hinv0 : IpInv mem c e4 e6 g4 g6 s0 q0)
+    (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (pre : IpRelPre mem c e4 e6 g4 g6 zeroOk s (l ++ es) h q)
     (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es)
     (hmove : q.aged = s.host.now.val ∨ s.host.now.val = t) :
@@ -40,7 +40,8 @@ theorem IpRelPre.close
                     aged := qa.aged } := by
   by_cases hq : q.aged = s.host.now.val
   · exact ⟨es, q, { toIpRelPre := pre, aged := hq }, hat,
-      onTime_of_runs mem c e4 e6 g4 g6 s0 s l es q0 q hrun0 hinv0 pre.runs pre.inv t hat, rfl⟩
+      onTime_of_runs_sound mem c e4 e6 g4 g6 s l es q0 q hrun0 hsound0 pre.runs pre.inv.toIpInv0 t hat,
+      rfl⟩
   · have ht : s.host.now.val = t := hmove.resolve_left hq
     obtain ⟨ev, qa, A⟩ := IpLayerAge.ip_age pre.inv s.host.now.val pre.inv.agedLe (Nat.le_refl _)
     have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -62,7 +63,8 @@ theorem IpRelPre.close
       (by simp [Machines.Calls.downs, A.down_nil])
     refine ⟨es ++ [ev], qa,
       { runs := hrun', inv := A.inv, v6_entries := ?_, kept := ?_, now_eq := ?_, aged := A.aged_eq },
-      hat', onTime_of_runs mem c e4 e6 g4 g6 s0 s l _ q0 qa hrun0 hinv0 hrun' A.inv t hat', ?_⟩
+      hat', onTime_of_runs_sound mem c e4 e6 g4 g6 s l _ q0 qa hrun0 hsound0 hrun' A.inv.toIpInv0 t hat',
+      ?_⟩
     · rw [A.state_eq]
       exact pre.v6_entries
     · rw [← List.append_assoc]
@@ -78,6 +80,51 @@ it to `t`, and either left when the estimates were aged or aged them at `t`. -/
 theorem close_move {agedBefore nowBefore aged now t : Nat} (before : agedBefore = nowBefore)
     (le : nowBefore ≤ t) (agedLe : aged ≤ now) (haged : aged = agedBefore ∨ aged = t)
     (hnow : now = nowBefore ∨ now = t) : aged = now ∨ now = t := by
+  omega
+
+/-- A run of no events ends where it starts. -/
+theorem runs_nil_eq {Q E : Type} {init : Q → Prop} {step : Q → E → Q → Prop} {q : Q}
+    (h : Machines.Rfc.Runs init step [] q) : init q := by
+  generalize hl : ([] : List E) = l at h
+  induction h with
+  | nil h0 => exact h0
+  | snoc => simp at hl
+
+/-- A log's latest time is no later than the clock of a call after it. -/
+theorem latest_le_clock {E B U W D : Type} (r : Machines.Rfc E B U W D) (l : List E) (now : U64) :
+    r.latest l ≤ r.clock l now := by
+  unfold Machines.Rfc.clock
+  exact Nat.le_max_right _ _
+
+/-- Events all at `t` are no later than `t`. -/
+theorem latest_le_of_at {E B U W D : Type} (r : Machines.Rfc E B U W D) (t : Nat) :
+    ∀ (es : List E), r.At t es → r.latest es ≤ t
+  | [], _ => Nat.zero_le _
+  | e :: es, hat => by
+    unfold Machines.Rfc.latest
+    refine Nat.max_le.mpr ⟨?_, latest_le_of_at r t es (fun y hy => hat y (List.mem_cons_of_mem _ hy))⟩
+    cases hte : r.time e with
+    | none => exact Nat.zero_le _
+    | some te => exact Nat.le_of_eq (hat e (List.mem_cons_self ..) te hte)
+
+/-- A log with an event at `t` is no earlier than `t`. -/
+theorem le_latest_of_mem {E B U W D : Type} (r : Machines.Rfc E B U W D) (t : Nat) :
+    ∀ (es : List E), (∃ e ∈ es, r.time e = some t) → t ≤ r.latest es
+  | [], ⟨_, he, _⟩ => by cases he
+  | e :: es, ⟨x, hx, hxt⟩ => by
+    unfold Machines.Rfc.latest
+    rcases List.mem_cons.mp hx with rfl | hx
+    · rw [hxt]
+      exact Nat.le_max_left _ _
+    · exact Nat.le_trans (le_latest_of_mem r t es ⟨x, hx, hxt⟩) (Nat.le_max_right _ _)
+
+/-- A call whose events at `t` include a timed one leaves the host clock at `t`. -/
+theorem now_of_timed {E B U W D : Type} {r : Machines.Rfc E B U W D} {l es : List E} {n t : Nat}
+    (hnow : n = r.latest (l ++ es)) (hat : r.At t es) (htimed : ∃ e ∈ es, r.time e = some t)
+    (hge : r.latest l ≤ t) : n = t := by
+  have h1 := latest_le_of_at r t es hat
+  have h2 := le_latest_of_mem r t es htimed
+  rw [hnow, latest_append]
   omega
 
 end IpLayerTop

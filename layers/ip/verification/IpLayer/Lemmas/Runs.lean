@@ -132,6 +132,18 @@ theorem step_aged {q q' : Whole.State} {e : Whole.Ev}
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
 
+/-- A step whose event is untimed or at `t` leaves when the estimates were aged as it was, or
+at `t`. -/
+theorem step_aged_at {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
+    (step : Whole.Step cfg ch q e q')
+    (ht : (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    q'.aged = q.aged ∨ q'.aged = t := by
+  rcases step_aged step with h | h
+  · exact Or.inl h
+  · rcases ht with ht | ht <;> rw [ht] at h
+    · cases h
+    · exact Or.inr (Option.some.inj h).symm
+
 theorem runs_linkMtu_frame {start last : Whole.State} {events : List Whole.Ev}
     (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last)
     (other : ∀ mtu, .linkMtu mtu ∉ events) : last.linkMtu6 = start.linkMtu6 := by

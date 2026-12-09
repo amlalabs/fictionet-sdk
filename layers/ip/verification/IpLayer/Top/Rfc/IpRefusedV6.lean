@@ -156,9 +156,15 @@ theorem ip_refused_v4
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
           simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
-        refine ⟨s, [ev'],
-          { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q, { runs := hrun', inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_ }⟩, at_clock := hat_ev, on_time := onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _ hat_ev }⟩
-        · rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
+        have hnow_c : s.host.now.val = r.latest (l ++ [ev']) := by
+          rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s) hrun
+          (fun k r hm _ => hinv.sound k r hm)
+          { runs := hrun', inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
+          (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, rfl⟩
+            (latest_le_clock r l now)))
+        exact ⟨s, es_c,
+          { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
     | Transport pr d =>
         obtain ⟨hpos, hv4⟩ := htr pr d rfl
         obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
@@ -199,11 +205,17 @@ theorem ip_refused_v4
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
           simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
-        refine ⟨{ s with host := h' }, [ev'],
-          { refused_eq := hrf_full, rel := ⟨q', { runs := hrun', inv := hinv', v6_entries := hinv6, kept := hkept', now_eq := ?_ }⟩, at_clock := hat_ev, on_time := onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hinv' _ hat_ev }⟩
-        · show h'.now.val = r.latest (l ++ [ev'])
+        have hnow_c : ({ s with host := h' }).host.now.val = r.latest (l ++ [ev']) := by
+          show h'.now.val = r.latest (l ++ [ev'])
           rw [hnow', latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk]
           change eff.val = max s.host.now.val (max (min now.val (U64.max - 1)) s.host.now.val); omega
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h' }) hrun
+          (fun k r hm _ => hinv.sound k r hm)
+          { runs := hrun', inv := hinv', v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
+          (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, rfl⟩
+            (latest_le_clock r l now)))
+        exact ⟨{ s with host := h' }, es_c,
+          { refused_eq := hrf_full, rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
   · obtain ⟨hpos, hv4⟩ := htr pr d rfl
     obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
     have htick_ok := htickPost.run; have heff_v := htickPost.eff_val
@@ -243,11 +255,17 @@ theorem ip_refused_v4
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx; subst hx
       simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
-    refine ⟨{ s with host := h' }, [ev'],
-          { refused_eq := hrf_full, rel := ⟨q', { runs := hrun', inv := hinv', v6_entries := hinv6, kept := hkept', now_eq := ?_ }⟩, at_clock := hat_ev, on_time := onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hinv' _ hat_ev }⟩
-    · show h'.now.val = r.latest (l ++ [ev'])
+    have hnow_c : ({ s with host := h' }).host.now.val = r.latest (l ++ [ev']) := by
+      show h'.now.val = r.latest (l ++ [ev'])
       rw [hnow', latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk]
       change eff.val = max s.host.now.val (max (min now.val (U64.max - 1)) s.host.now.val); omega
+    obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h' }) hrun
+      (fun k r hm _ => hinv.sound k r hm)
+      { runs := hrun', inv := hinv', v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
+      (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, rfl⟩
+        (latest_le_clock r l now)))
+    exact ⟨{ s with host := h' }, es_c,
+      { refused_eq := hrf_full, rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
 
 theorem ip_refused_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -300,9 +318,15 @@ theorem ip_refused_v6
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
           simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
-        refine ⟨s, [ev'],
-          { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q, { runs := hrun', inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_ }⟩, at_clock := hat_ev, on_time := onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _ hat_ev }⟩
-        · rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
+        have hnow_c : s.host.now.val = r.latest (l ++ [ev']) := by
+          rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s) hrun
+          (fun k r hm _ => hinv.sound k r hm)
+          { runs := hrun', inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
+          (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, rfl⟩
+            (latest_le_clock r l now)))
+        exact ⟨s, es_c,
+          { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
     | Transport pr d =>
         obtain ⟨h40, hv6, hacc, hlim32⟩ := htr pr d rfl
         obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
@@ -340,11 +364,17 @@ theorem ip_refused_v6
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
           simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; omega
-        refine ⟨{ s with host := h' }, [ev'],
-          { refused_eq := hrf_full, rel := ⟨q', { runs := hrun', inv := hrf.inv, v6_entries := hinv6', kept := hkept', now_eq := ?_ }⟩, at_clock := hat_ev, on_time := onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hrf.inv _ hat_ev }⟩
-        · show h'.now.val = r.latest (l ++ [ev'])
+        have hnow_c : ({ s with host := h' }).host.now.val = r.latest (l ++ [ev']) := by
+          show h'.now.val = r.latest (l ++ [ev'])
           rw [hnow', latest_append, latest_singleton_some _ _ eff.val rfl, ← hnow_eq]
           omega
+        obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h' }) hrun
+          (fun k r hm _ => hinv.sound k r hm)
+          { runs := hrun', inv := hrf.inv, v6_entries := hinv6', kept := hkept', now_eq := hnow_c } hat_ev
+          (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, (by rw [← heff_clk]; rfl)⟩
+            (latest_le_clock r l now)))
+        exact ⟨{ s with host := h' }, es_c,
+          { refused_eq := hrf_full, rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
   · obtain ⟨h40, hv6, hacc, hlim32⟩ := htr pr d rfl
     obtain ⟨eff, h_tick, htickPost⟩ := host_tick_val mem s.host now
     have htick_ok := htickPost.run; have heff_v := htickPost.eff_val
@@ -381,10 +411,16 @@ theorem ip_refused_v6
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx; subst hx
       simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; omega
-    refine ⟨{ s with host := h' }, [ev'],
-          { refused_eq := hrf_full, rel := ⟨q', { runs := hrun', inv := hrf.inv, v6_entries := hinv6', kept := hkept', now_eq := ?_ }⟩, at_clock := hat_ev, on_time := onTime_of_runs mem c e4 e6 g4 g6 s { s with host := h' } l _ q q' hrun hinv hrun' hrf.inv _ hat_ev }⟩
-    · show h'.now.val = r.latest (l ++ [ev'])
+    have hnow_c : ({ s with host := h' }).host.now.val = r.latest (l ++ [ev']) := by
+      show h'.now.val = r.latest (l ++ [ev'])
       rw [hnow', latest_append, latest_singleton_some _ _ eff.val rfl, ← hnow_eq]
       omega
+    obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := h' }) hrun
+      (fun k r hm _ => hinv.sound k r hm)
+      { runs := hrun', inv := hrf.inv, v6_entries := hinv6', kept := hkept', now_eq := hnow_c } hat_ev
+      (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, (by rw [← heff_clk]; rfl)⟩
+        (latest_le_clock r l now)))
+    exact ⟨{ s with host := h' }, es_c,
+      { refused_eq := hrf_full, rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
 
 end IpLayerTop

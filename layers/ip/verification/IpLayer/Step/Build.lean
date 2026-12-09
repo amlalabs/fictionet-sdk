@@ -526,7 +526,7 @@ theorem ip_build_spec
           funext index
           simp only [empty4, List.take_replicate,
             List.getElem?_replicate, NO_PMTU4, Nat.lt_min]
-          split <;> simp
+          split <;> simp [Pmtu4Cache.empty]
         · intro row present
           rw [empty4, List.mem_replicate] at present
           simp [present.2, NO_PMTU4]

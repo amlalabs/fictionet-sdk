@@ -61,12 +61,7 @@ theorem ip_meets_rfc
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
-        ({ call := fun s now qy => do
-             let x ← Ip.max_sizes4 mem s now qy
-             ok (x, s)
-           admits := fun _ _ => True } :
-          Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-            (U32 × U32 × U8) (U32 × U32))
+        (ipApi mem)
         (FictionetSpec.Ip.Host.Whole.whole
           (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
@@ -94,7 +89,8 @@ theorem ip_meets_rfc
   have hslots_pos := hb.slots_pos
   have hto_half := hb.timeout_half
   refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ?_, ?_⟩
-  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val), { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_ }⟩
+  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val), { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_,
+      aged := by rw [hnow0]; rfl }⟩
     · exact
         { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val),
             .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩

@@ -148,12 +148,12 @@ private theorem pre_of_settle
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
     ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
-    q0.reasm = q.reasm := by
+    q0.reasm = q.reasm ∧ q0.aged = q.aged := by
   obtain ⟨ds, hdrops⟩ := hpre
   obtain rfl := hdrops.pre_eq
   have hruns := hdrops.runs; have hq0 := hdrops.state_eq; have hnil := hdrops.none_dropped
   have hcons := hdrops.now_eq
-  refine ⟨runs_append_list hrun hruns, fun e he => ?_, ?_, by rw [hq0]⟩
+  refine ⟨runs_append_list hrun hruns, fun e he => ?_, ?_, by rw [hq0], by rw [hq0]⟩
   · obtain ⟨f, _, rfl⟩ := List.mem_map.mp he
     exact ⟨(IpLayerFrontFitting.outTooBig_io _ _ _ f).below, (IpLayerFrontFitting.outTooBig_io _ _ _ f).above,
       (IpLayerFrontFitting.outTooBig_io _ _ _ f).up, (IpLayerFrontFitting.outTooBig_io _ _ _ f).down, (IpLayerFrontFitting.outTooBig_io _ _ _ f).time⟩
@@ -177,18 +177,20 @@ theorem pre_of_arrival4
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
-    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) := by
+    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
+    (q0.aged = q.aged ∨ q0.aged = t) := by
   rcases hpre with hpre | hpre
   · rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, hexp⟩
-    · exact ⟨by simpa using hrun, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩⟩
+    · exact ⟨by simpa using hrun, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩, Or.inl rfl⟩
     · have hpe := hexp.pre_eq; subst hpe
       have hst := hexp.step; have hb := hexp.below_nil; have ha := hexp.above_nil
       have hu := hexp.up_nil; have hd := hexp.down_nil; have htm := hexp.time_eq
       have hnow1 := hexp.now_eq
       exact ⟨Machines.Rfc.Runs.snoc hrun hst, fun e he => by
-        simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, htm⟩, Or.inr ⟨by simp, hnow1⟩⟩
-  · obtain ⟨h1, h2, h3, _⟩ := pre_of_settle hpre hrun
-    exact ⟨h1, h2, h3⟩
+        simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, htm⟩, Or.inr ⟨by simp, hnow1⟩,
+        IpLayerRuns.step_aged_at hst (Or.inr htm)⟩
+  · obtain ⟨h1, h2, h3, _, h5⟩ := pre_of_settle hpre hrun
+    exact ⟨h1, h2, h3, Or.inl h5⟩
 
 /-- The reassembly table of the state an IPv4 arrival's `pre` events leave has no IPv6 slot the arrival's
 state had not. -/
@@ -227,14 +229,15 @@ theorem pre_of_arrival6
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
-    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) := by
+    ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
+    (q0.aged = q.aged ∨ q0.aged = t) := by
   rcases hpre with hpre | hpre
   · rcases hpre with ⟨rfl, rfl, rfl⟩ | ⟨ev0, rfl, hst, hb, ha, hu, hd, htm, hinv1, hinv61, hnow1, _, _⟩
-    · exact ⟨by simpa using hrun, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩⟩
+    · exact ⟨by simpa using hrun, (fun e he => by cases he), Or.inl ⟨rfl, rfl⟩, Or.inl rfl⟩
     · exact ⟨Machines.Rfc.Runs.snoc hrun hst, fun e he => by
         simp only [List.mem_singleton] at he; subst he; exact ⟨hb, ha, hu, hd, by rw [htm, heff]⟩,
-        Or.inr ⟨by simp, by rw [hnow1, heff]⟩⟩
-  · obtain ⟨h1, h2, h3, _⟩ := pre_of_settle hpre hrun
-    exact ⟨h1, h2, h3⟩
+        Or.inr ⟨by simp, by rw [hnow1, heff]⟩, IpLayerRuns.step_aged_at hst (Or.inr (by rw [htm, heff]))⟩
+  · obtain ⟨h1, h2, h3, _, h5⟩ := pre_of_settle hpre hrun
+    exact ⟨h1, h2, h3, Or.inl h5⟩
 
 end IpLayerTop
