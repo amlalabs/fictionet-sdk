@@ -475,7 +475,8 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     ∃ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') := by
+      decoded.fields.source_port decoded.fields.destination_port ce
+      (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') := by
   have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨opt, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
@@ -521,23 +522,44 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick
       obtain ⟨-, rfl⟩ := Prod.mk.inj (inj tick)
+      have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
+        decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+        row2 hread (open_ne hst2).2.1
       cases atRow with
-      | refused view full would =>
+      | refused handed view full would =>
+        rw [handoff] at handed
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
         rw [(owedLaw laws).as_ref] at view
         obtain rfl := inj view
-        rw [hrw full] at would; simp at would
-      | refusedSyn view full noRow would =>
+        have would' : Tcp.row_would_owe_reset mem s2 at_ sg = ok true := would
+        rw [hrw full] at would'; simp at would'
+      | refusedSyn handed view full noRow would =>
+        rw [handoff] at handed
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
         rw [(owedLaw laws).as_ref] at view
         obtain rfl := inj view
-        rw [opening full] at would; simp at would
-      | taken view room arrive =>
-        cases arrive with
-        | vacant slot => rw [hmut] at slot; simp at slot
-        | live slot arrived =>
-          rw [hmut] at slot
-          obtain ⟨e1, rfl⟩ := Prod.mk.inj (inj slot)
-          obtain rfl := Option.some.inj e1
-          exact ⟨_, _, arrived⟩
+        have would' : Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok true :=
+          would
+        rw [opening full] at would'; simp at would'
+      | taken handed view room hand arrive =>
+        rw [handoff] at handed
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
+        cases hand with
+        | vacant some _ => cases some
+        | live some _ _ => cases some
+        | none _ =>
+          cases arrive with
+          | vacant slot =>
+            have slot' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+                ok (none, _) := slot
+            rw [hmut] at slot'; simp at slot'
+          | live slot arrived =>
+            have slot' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+                ok (some _, _) := slot
+            rw [hmut] at slot'
+            obtain ⟨e1, rfl⟩ := Prod.mk.inj (inj slot')
+            obtain rfl := Option.some.inj e1
+            exact ⟨_, _, arrived⟩
 
 #print axioms take_arrive_ok
 
