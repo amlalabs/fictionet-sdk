@@ -391,7 +391,7 @@ theorem synSent_drop_step_records
       howed_eq hsnd_eq hnoNewAck)
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
-    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent'
+    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
 
 /-- `SYN-SENT` acceptable-ACK reset arrival (`row' = resetRow ...`) upgraded with `RecordsStep`
 (discharging `RecordsInv` via `recordsInv_of_closed_or_listen`). -/

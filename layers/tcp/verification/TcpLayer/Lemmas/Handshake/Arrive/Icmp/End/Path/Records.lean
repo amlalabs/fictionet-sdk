@@ -725,6 +725,8 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
       min row.send_cold.path_mss.val
         (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen)))
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (capped : row1 = reduced)
     (hback : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (row_mut_back (some row1)) =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -736,7 +738,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue
     (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt
-    htotal_read hihl_read hpmtu_run noCut
+    htotal_read hihl_read hpmtu_run noCut noRetry
     (path_reduction_uncapped_frame mem s eff at_ row row1 reduced
       row_mut_back tb capped hback)
 

@@ -78,6 +78,7 @@ import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -147,6 +148,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu qtl qihl = ok reduced)
     (capped : row1 = reduced)
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (legacyQuote : (tcpErroredOf e).ipv6 = false →
       qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
       qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
@@ -2066,13 +2069,38 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           simpa only [finWait2, TcpProtoSpec.Progress.activeClose_quiet pathQuiet,
             TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet, TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet]
             using oldWaiting
+    have retainedRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [incPath]) →
+        TcpLayerPathRetry.RowRetry (runsLaw laws) row1 (init ++ [next]) := by
+      intro old
+      obtain ⟨_, _, _, _, _, _, _, smssLe, _, _, _, _, _, shape'⟩ := written
+      have lowerLe : row1.agreed.send_mss.val ≤ row.agreed.send_mss.val := by
+        rw [capped, shape']; exact smssLe
+      have mss : row1.agreed.send_mss = row.agreed.send_mss ∨ row.flight.retry_end = 0#u64 := by
+        by_cases lower : row1.agreed.send_mss < row.agreed.send_mss
+        · right
+          have unsynced : ¬ row.send.iss < row.send.una := fun synced =>
+            noRetry ⟨by rw [← capped]; exact lower,
+              by rw [← capped, rowShape]; exact synced⟩
+          have zero : row.flight.retry_end.val = 0 := by
+            by_contra armed
+            exact unsynced ((hrows.slot_wf at_ row hslot).flight.bounds.retry_after_syn armed)
+          exact UScalar.eq_of_val_eq zero
+        · left
+          exact UScalar.eq_of_val_eq (Nat.le_antisymm lowerLe (Nat.le_of_not_lt lower))
+      exact old.of_inert_snd_mss (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+        (by rw [rowShape]) mss (fun _ => hft) agreementRead entriesRead sndRead
+        (TcpLayerPathRetry.Inert.of_unsent fun entry member z m same => by
+          rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> cases same)
+        (fun entry member time n same => by
+          rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;>
+            first | cases same | simp [pathEvent] at same)
     have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final
         (l ++ reductionTailCalls reported current) :=
       ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
         TcpLayerTopRowsInvPlus.recordsInv_after step
           (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
           (tailRecords current establishedTail.mpr ((hold at_ row hslot).last incPath lastPath))
-          retainedDeadline⟩
+          retainedDeadline retainedRetry⟩
     refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
       ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
         (fun impossible => by cases impossible),
@@ -2097,6 +2125,6 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
       selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
       (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
-      path cut capped (hback_of row1)
+      path cut noRetry capped (hback_of row1)
 
 end TcpLayerTopHandshakeArriveIcmpEnd

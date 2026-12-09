@@ -193,12 +193,12 @@ theorem step_status_or_setting_conn_plus
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
     refine old.of_snoc
+      (retry := fun r => r.of_silent_one hpres.flight (congrArg conn.Sending.una hpres.send)
+        (congrArg conn.Sending.max hpres.send) (congrArg conn.Sending.fin hpres.send)
+        (congrArg conn.Agreed.send_mss hpres.agreed)
+        (fun four => by rw [hpres.state] at four; exact four) rfl hinc'_entries
+        (by cases uc <;> first | exact absurd rfl hnc_uc | rfl))
       (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge (Or.inl huc) rfl hinc'_entries) ?_
-      (fun retry => TcpLayerPathRetry.RowRetry.of_send_silent retry hpres.flight hpres.send
-        hpres.agreed hpres.state rfl hinc'_entries (fun e member => by
-          rw [List.mem_singleton] at member
-          subst member
-          cases uc <;> simp_all [Entry.event?]))
     intro deadline released waiting
     have armed := deadline (hpres.orphaned ▸ released) (hpres.state ▸ waiting)
     exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_user armed hinc'_entries rfl

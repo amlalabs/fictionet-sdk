@@ -70,6 +70,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.SynTimestampOffer
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -669,6 +670,21 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
   exact old.of_snoc (row' := { row with now := eff, owes := ow }) (inc' := inc')
     (fun hr => rowRecords_synSent_connRst eff ow hr hss hpeer hle hact hq howed hag hlog)
     (fun _ _ waiting => conn.State.noConfusion (hss.symm.trans waiting))
+    (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id hag
+      (by rw [hlog, List.append_assoc]; simp)
+      (by
+        rw [hlog, hag, TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq,
+          TcpLayerTopDataRfc.proj_append]
+        exact TcpLayerTopDataArriveRfcCore.sndState_snoc_nonProcess _ _ _ (by rw [hact]; decide))
+      (fun e member z m' same => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        rcases member with rfl | rfl
+        · cases same
+        · cases same
+          exact Or.inr hq.rst)
+      (fun e member t n same => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+        rcases member with rfl | rfl <;> cases same))
 
 /-! ## Section 2: `RecordsStep` wrappers for `SYN-SENT` steps -/
 
