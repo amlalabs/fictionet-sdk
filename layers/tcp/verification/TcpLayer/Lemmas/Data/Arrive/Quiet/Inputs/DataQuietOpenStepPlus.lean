@@ -355,24 +355,23 @@ theorem dataQuiet_open_step_plus
     have hwake0 : ¬ (row0.timers.wake ≤ now1 ∧ row0.timers.wake < seq.FAR) := quiet
     simp only [TcpLayerTopDataGeneralRowWith.rowTick, hng, ↓reduceIte,
       Bool.and_eq_true, decide_eq_true_eq, hwake0]
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row0 row0 base.key decoded sg bytes net decoded.fields.source_port
-    decoded.fields.destination_port (dgCeBit dg) now1 ends htick
-    (open_data_open_with_state openRow) hends
+    decoded.fields.destination_port (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick
+    (open_data_open_with_state openRow)
   have hwf1b := slotWf_of_rowsInv hRows hslot1b
   have hsound1b := hRows.cold_mask_sound _ _ hslot1b
   have hsyn_est := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows hRows hslot1b
   obtain ⟨final, hopen_with, hrun⟩ :=
-    arrive_open_with_open_data_reduce_and_total row decoded sg bytes ends (dgCeBit dg) now1
+    arrive_open_with_open_data_reduce_and_total row decoded sg bytes (dgCeBit dg) now1
       openRow hwf1b hsound1b env hsyn_est (by omega) (by omega)
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+      (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (.None, final) := by
     rw [hrow]; exact hopen_with
   have hclk_step : Tcp.step_clock mem base effective = ok (now1, { base with clock := now1 }) := by
