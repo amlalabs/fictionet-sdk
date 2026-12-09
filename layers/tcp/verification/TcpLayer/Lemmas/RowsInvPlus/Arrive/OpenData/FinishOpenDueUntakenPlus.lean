@@ -281,6 +281,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowRecovery row inc)
     (hne : x.d.action ≠ .process)
+    (keep : x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .replyRst)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
@@ -461,6 +462,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
           change ourSyns (proj (entries inc'.log)) = ourSyns (proj (entries inc.log))
           rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received,
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
+        (.of_received_nonProcess hag hlog keep)
   case iw_count =>
     iw_same old.iw_count [hiw] (TcpLayerTopRowIwFrames.iwLogKept_snoc_np hne hag hlog)
   case lt_credit =>
@@ -583,7 +585,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
     RowRecords (runsLaw laws) (owing row ak ow ch ece cm invAt) inc' :=
-  ⟨rowRecovery_nonProcess_open old.1 hne hag hlog hlim hiw,
+  ⟨rowRecovery_nonProcess_open old.1 hne keep hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
      old.2.1 hopen hpeer ordinary hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog

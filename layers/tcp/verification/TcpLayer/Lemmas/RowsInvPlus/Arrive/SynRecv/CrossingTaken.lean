@@ -349,7 +349,7 @@ theorem rowRecords_crossing
   obtain ⟨path', sack'⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.pathSack_crossing (m := m) path sack hsame hne RF
       (reads.syn_recv_fresh RF.state).not_fast
-  exact ⟨TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.rowRecovery_crossing recovery hsame hne RF
+  exact ⟨TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.rowRecovery_crossing recovery hsame hne hreply RF
     (reads.syn_recv_fresh RF.state).not_fast hnest,
     rowReads_crossing reads RF hsame hne hreply hc hsa hpeer hchal, path', sack'⟩
 
