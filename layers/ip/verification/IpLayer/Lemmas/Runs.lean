@@ -98,7 +98,7 @@ theorem step_frame {q q' : Whole.State} {e : Whole.Ev}
     q'.reasm = q.reasm ∧ q'.held = q.held := by
   cases e <;> try exact absurd trivial hne
   all_goals
-    simp only [Whole.Step, Whole.State.owe] at hs
+    simp only [Whole.Step, Whole.State.owe, Whole.Aged] at hs
     aesop
 
 /-- A step keeps the link MTU unless it receives a link MTU notice. -/

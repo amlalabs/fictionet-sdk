@@ -43,7 +43,7 @@ theorem pmtuPathsFrom_held6_of_unlearned {now expiry : U64} :
   | [], _, _ => by simp [held6, pmtuPathsFrom]
   | e :: t, j, h => by
     have he : e.mtu.val = 0 := h e (List.mem_cons_self ..)
-    have ih := pmtuPathsFrom_held6_of_unlearned t (j + 1) (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    have ih := pmtuPathsFrom_held6_of_unlearned (now := now) (expiry := expiry) t (j + 1) (fun x hx => h x (List.mem_cons_of_mem _ hx))
     simp only [held6, List.map_cons] at ih ⊢
     have hn : ¬ holds6Spec e now expiry := fun hh => hh.1 he
     simp only [pmtuPathsFrom, hn, ↓reduceIte, ih, entryOf, he, none6]
@@ -60,7 +60,7 @@ theorem pmtuPathsFrom_held6_age {a b expiry : U64} (hab : a.val ≤ b.val) :
       pmtuPathsFrom j (held6 b expiry t) = (pmtuPathsFrom j (held6 a expiry t)).filter (keep6At b expiry)
   | [], _ => by simp [held6, pmtuPathsFrom]
   | e :: t, j => by
-    have ih := pmtuPathsFrom_held6_age hab t (j + 1)
+    have ih := pmtuPathsFrom_held6_age (expiry := expiry) hab t (j + 1)
     simp only [held6, List.map_cons] at ih ⊢
     simp only [pmtuPathsFrom, List.filter_append]
     rw [← ih]
