@@ -1,4 +1,3 @@
-import StackForm
 import StackProofs.Lemmas.Driven.Merge
 
 /-! # The driven stack's joins: `Joins`
