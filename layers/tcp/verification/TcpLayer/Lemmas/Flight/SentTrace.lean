@@ -137,7 +137,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
         refine ⟨added, by rw [noFin, noSyn]; rfl, f0, .none noFin, k2.flight,
           congrArg conn.Sending.una k2.send, congrArg conn.Sending.iss k2.send,
           congrArg conn.Sending.max k2.send, k2.agreed, ?_⟩
-        rw [if_pos noFin]
+        rw [ite_eq_left noFin]
         exact congrArg conn.Sending.fin k2.send
       | syn_only _ noFin added addSyn addFin =>
         have syn := Library.add_val addSyn
@@ -145,24 +145,27 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
         refine ⟨added, by omega, f0, .none noFin, k2.flight,
           congrArg conn.Sending.una k2.send, congrArg conn.Sending.iss k2.send,
           congrArg conn.Sending.max k2.send, k2.agreed, ?_⟩
-        rw [if_pos noFin]
+        rw [ite_eq_left noFin]
         exact congrArg conn.Sending.fin k2.send
       | with_fin _ hasFin added length recorded finish addSyn addFin =>
         have syn := Library.add_val addSyn
         have fin := Library.add_val addFin
         have fields := (TcpLayerTopTimersBurstSent.after_fin_sent_fields iR iM eR eM _ _ finish).1
         rw [k2.flight] at recorded
+        have unaKept := congrArg conn.Sending.una k2.send
+        have issKept := congrArg conn.Sending.iss k2.send
+        have maxKept := congrArg conn.Sending.max k2.send
         refine ⟨added, by omega, _, .recorded hasFin length recorded, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · rw [fields]
         · rw [fields]
-          exact congrArg conn.Sending.una k2.send
+          exact unaKept
         · rw [fields]
-          exact congrArg conn.Sending.iss k2.send
+          exact issKept
         · rw [fields]
-          exact congrArg conn.Sending.max k2.send
+          exact maxKept
         · rw [fields]
           exact k2.agreed
-        · rw [fields, if_neg hasFin]
+        · rw [fields, ite_eq_right hasFin]
     obtain ⟨added, endValue, finished, finWrite, flight3, una3, iss3, max3, agreed3, fin3⟩ := stage3
     have k4 : Kept self3 self4 := by
       cases karn with
@@ -191,9 +194,10 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
       | skip _ => exact .refl _
       | empty _ _ _ => exact ⟨rfl, rfl, rfl⟩
       | text_hot _ _ _ _ => exact ⟨rfl, rfl, rfl⟩
-      | text_cold _ _ _ _ applied =>
-        exact (Kept.trans ⟨rfl, rfl, rfl⟩ (sent_cold_kept iR iM eR eM applied)).trans
-          ⟨rfl, rfl, rfl⟩
+      | @text_cold rto largest selfCold _ _ _ _ applied =>
+        refine Kept.trans (b := selfCold) ?_ ⟨rfl, rfl, rfl⟩
+        exact Kept.trans (b := sentWithLargest self5 largest) ⟨rfl, rfl, rfl⟩
+          (sent_cold_kept iR iM eR eM applied)
     have k7 : Kept self6 self7 := by
       cases cold with
       | skip _ => exact .refl _
