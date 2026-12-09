@@ -453,7 +453,7 @@ theorem fw1_iss_kept_adv_procRowOk
       hgo hlift hpos hlo0 hhi0 hadv).2.2.2.2.2.1
   obtain ⟨n_mss, n_dup, n_nf, n_prev, -, n_ep⟩ :=
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
-      (Or.inl hfw1) hui env.sacked env.send_buf env.cong env.iss_lo env.max_lim env.send_shift
+      (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hflI hcong0I.not_fast hcong0I.prev_loss_zero hmax2I hlift hpos
       hlo0 hhi0 hadv hcover
   -- no ECN-Echo cut at SND.UNA = ISS (RFC 3168 section 6.1.1), no SACK entry (no fast recovery)

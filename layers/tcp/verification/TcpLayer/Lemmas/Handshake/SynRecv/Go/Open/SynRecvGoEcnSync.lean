@@ -199,7 +199,7 @@ theorem synRecv_go_ecn_native
       cases (Prod.mk.inj (TcpLayerArrive.ok_inj this)).1
     obtain ⟨echo, cut, quiet, holds, small, timer, -⟩ :=
       TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws)
-        (fun hs => (hs state).elim) sendRing board issCycle maxLimit congestion
+        (fun hs => (hs state).elim) sendRing wf0.flight.planning.bounds board issCycle maxLimit congestion
         rttConfig rtt (span_of_room span) recvLimit shift
         (by change c.incarnation.state ≠ .TimeWait; rw [state]; intro no; cases no) issUna hgo lifted advancing hin2
     -- Where a saturated held deadline of `c2` was allocated (`accept_ack` on `synAckedRow`).

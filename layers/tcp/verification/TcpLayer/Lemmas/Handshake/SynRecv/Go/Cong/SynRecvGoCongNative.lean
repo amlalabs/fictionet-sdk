@@ -83,7 +83,7 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
     (hst : c.state = .FinWait1) (hui : c.send.una = c.send.iss)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
-    (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
+    (hring : RingWf lwB c.send_buffer) (hflightWf : RowFlightWf lwE c) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
     (hsh : c.agreed.send_shift.val ≤ 14)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
@@ -116,7 +116,7 @@ theorem fw1_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
   rw [hrun] at hgo
   have h := accept_ack_opened_cong lwB lwE hgo hsacked
-    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr (Or.inl hst)) hcms1 hring hiss_lo
+    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr (Or.inl hst)) hcms1 hring hflightWf hiss_lo
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
@@ -225,7 +225,7 @@ theorem synRecv_go_cong_native {M B E Rw Ow : Type}
     omega
   obtain ⟨n2mss, n2dup, n2rec, n2prev, n2cwnd, n2recover, n2none, n2ss⟩ :=
     accept_ack_opened_cong (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
-      congestion (openedState.imp_right Or.inl) mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
+      congestion (openedState.imp_right Or.inl) mask sendRing wf0.flight.planning.bounds issCycle (issUna.trans_lt unaLimit) issUna
       (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
       (Nat.le_succ_of_le (Nat.le_of_eq hfull.symm)) hnf hprev
   -- `c2`'s state and receive side, for the tail.

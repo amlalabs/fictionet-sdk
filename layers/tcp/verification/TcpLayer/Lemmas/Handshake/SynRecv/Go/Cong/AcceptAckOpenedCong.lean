@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckCong
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.SackEntry
 import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Cong.Fw1IssMaxLe
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.AckPrepareFlightKept
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
@@ -111,7 +112,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
     (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing)
     (hcms : ColdMaskSound x)
-    (hring : RingWf lwB x.send_buffer)
+    (hring : RingWf lwB x.send_buffer) (hflightWf : RowFlightWf lwE x)
     (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
     (huna_ge : x.send.iss.val ≤ x.send.una.val) (hmax_lim : x.send.max.val ≤ seq.LIMIT.val)
     (hvalid : (RttProofs.config x.rtt_config).Valid) (hbound : (RttProofs.tcp x.rtt).Bounded)
@@ -250,6 +251,24 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         rttc2.trans s1Rttc, rtt2.trans s1Rtt, (by rw [sacked2, send2]; exact s1Board), wf2⟩
   obtain ⟨s2Mss, s2Rec, s2Recover, s2Ss, s2Prev, s2Una, s2Max, s2State, s2Quiet, s2Iss, s2Cwnd, s2Sound,
     s2Buf, s2Rttc, s2Rtt, s2Board, s2Wf⟩ := hself2
+  -- the SACK and ECN-Echo stages keep the flight table
+  have s1Flight : self1.flight = x.flight := by
+    split at h1
+    · obtain ⟨⟨learned, row1⟩, ingested, h1⟩ := TcpLayerArrive.bind_ok_inv h1
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
+      have kept := TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_flight lwE ingested hsacked hlim
+      exact kept
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h1)
+      rfl
+  have s2Flight : self2.flight = x.flight := by
+    cases hb : (b2 && b3)
+    · rw [hb] at h2
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      obtain rfl := TcpLayerArrive.ok_inj h2
+      exact s1Flight
+    · rw [hb] at h2
+      simp only [eq_self_iff_true, ite_true, ↓reduceIte] at h2
+      exact (TcpLayerTopCloseArriveAckSpec.handle_ece_flight h2 s1Wf).trans s1Flight
   have s2Fin : self2.send.fin = x.send.fin := by
     cases hb : (b2 && b3)
     · rw [hb] at h2
@@ -335,7 +354,8 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     have hu2 : self2.send.una.val = x.send.una.val := congrArg UScalar.val s2Una
     have hm2 : self2.send.max.val = x.send.max.val := congrArg UScalar.val s2Max
     have hi2 : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
-    have hb := advance_una_inner_board lwB lwE h3 s2Sound (by rw [s2Buf]; exact hring) s2Board
+    have hb := advance_una_inner_board lwB lwE h3 s2Sound (by rw [s2Buf]; exact hring)
+      (RowFlightWf.of_frame hflightWf s2Flight s2Iss s2Una s2Max (by rw [s2Buf])) s2Board
       (by rw [hi2]; exact hiss_lo) (by rw [hi2]; exact hiss_hi) (by rw [hi2, hu2]; exact huna_ge)
       (by rw [hu2]; exact hadv) (by rw [hm2]; exact hle) (by rw [hm2]; exact hmax_lim) s2Wf
       (by rw [s2Rttc]; exact hvalid) (by rw [s2Rtt]; exact hbound)

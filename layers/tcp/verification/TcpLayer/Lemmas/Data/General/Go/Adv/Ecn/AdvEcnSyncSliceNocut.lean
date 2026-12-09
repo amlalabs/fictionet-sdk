@@ -193,7 +193,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   -- the ACK check's ECN state and retransmission timer
   obtain ⟨w1, w2, w3, w4, w7, timing, -⟩ :=
-    adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong
+    adv_ecn_walk lwB lwE (fun _ => env.cold) env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong
       env.rtt_valid env.rtt_bounded env.flight_le env.next_lim env.send_shift
       (by rcases hest.1 with he | he <;> rw [he] <;> intro no <;> cases no) env.iss_le_una hgo hlift hadv range.2
   have w6 := timing (by rcases est2.takesText hest.takesText with e | e | e <;> rw [e] <;> intro no <;> cases no)

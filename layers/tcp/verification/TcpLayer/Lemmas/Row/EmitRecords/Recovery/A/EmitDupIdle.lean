@@ -546,17 +546,16 @@ theorem sent_limited (now : U64) (old sent : conn.Conn B E) (built : output.Buil
         (old.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8 →
         min (old.incarnation.send_cold.limited_sent.val + built.plan.text.val) U64.max ≤
           sent.incarnation.send_cold.limited_sent.val) := by
-  apply sent_walk_prefix iR iM eR eM now old sent built run
+  apply TcpLayerTopTimersBurstSent.sent_walk_prefix_karn iR iM eR eM now old sent built run
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder cold1
+    remainder cold1 _karn _keep cwnd45
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
   have cwnd5 : self5.incarnation.congestion.cwnd.val ≤ self1.incarnation.congestion.cwnd.val := by
-    rw [shape5]
-    exact Nat.le_trans (TcpEffect.sentHandshakeFields_cwnd_le _ _ _ _) (by rw [shape4, shape3, shape2])
+    exact Nat.le_trans cwnd45 (by rw [shape4, shape3, shape2])
   have cwndOld : self5.incarnation.congestion.cwnd.val ≤ old.incarnation.congestion.cwnd.val := by
     rw [← cold1.2.2.2]
     exact cwnd5

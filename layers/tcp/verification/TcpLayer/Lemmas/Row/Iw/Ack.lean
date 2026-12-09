@@ -92,7 +92,7 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
     (hlim : x.send.una.val < seq.LIMIT.val) (hwfc : CongestionWf x.congestion x.cc.cubic)
     (hst : x.state = .Established ∨ x.state = .FinWait1 ∨ x.state = .Closing)
     (hcms : ColdMaskSound x)
-    (hring : RingWf lwB x.send_buffer)
+    (hring : RingWf lwB x.send_buffer) (hflightWf : RowFlightWf lwE x)
     (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
     (huna_ge : x.send.iss.val ≤ x.send.una.val) (hmax_lim : x.send.max.val ≤ seq.LIMIT.val)
     (hvalid : (RttProofs.config x.rtt_config).Valid) (hbound : (RttProofs.tcp x.rtt).Bounded)
@@ -108,7 +108,7 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
   have hmss : x.congestion.mss.val ≤ 65535 := hwfc.1
   obtain ⟨-, -, -, -, -, -, n2none, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.accept_ack_opened_cong lwB lwE hgo hsacked hlim hwfc hst
-      hcms hring hiss_lo hiss_hi huna_ge hmax_lim hvalid hbound hflight hadv hle hone hnf hprev
+      hcms hring hflightWf hiss_lo hiss_hi huna_ge hmax_lim hvalid hbound hflight hadv hle hone hnf hprev
   unfold arrive.Conn.accept_ack at hgo
   obtain ⟨i, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
   obtain ⟨offered, -, hgo⟩ := TcpLayerArrive.bind_ok_inv hgo
@@ -385,7 +385,7 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
     omega
   obtain ⟨n2mss, n2cw, n2ss⟩ :=
     accept_ack_opened_floor (bufLaw laws) (runsLaw laws) (x := opened) hgo' board unaLimit
-      congestion (openedState.imp_right Or.inl) mask sendRing issCycle (issUna.trans_lt unaLimit) issUna
+      congestion (openedState.imp_right Or.inl) mask sendRing wf0.flight.planning.bounds issCycle (issUna.trans_lt unaLimit) issUna
       (Nat.le_of_lt maxLimit) rttConfig rtt flight advancing hin2
       (Nat.le_succ_of_le (Nat.le_of_eq hfull.symm)) hnf hprev hack1 hcw hss
   -- `c2`'s state and receive side, for the tail.

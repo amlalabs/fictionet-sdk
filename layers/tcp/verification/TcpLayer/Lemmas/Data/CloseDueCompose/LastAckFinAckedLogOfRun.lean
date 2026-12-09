@@ -372,6 +372,7 @@ private theorem arrive_open_sync_total_est_ack
     (hi : c.incarnation.idle = .Off)
     (htz : ¬ seg.text > 0#usize)
     (wfTx : RingWf (bufLaw laws) c.send_buffer)
+    (flightWf : RowFlightWf (runsLaw laws) c)
     (hsacked : TcpLayerSackInv.SackBoardInv (runsLaw laws) c)
     (sound : ColdMaskSound c)
     (issLo : seq.CYCLE.val ≤ c.send.iss.val)
@@ -472,7 +473,7 @@ private theorem arrive_open_sync_total_est_ack
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             (bufLaw laws) (runsLaw laws) { cW with recovery_exit := none } ack seg.stamps false hcmsW
-            wfTx hsacked issLo hissLim
+            wfTx flightWf hsacked issLo hissLim
             issUna huna_lt hack_le (Nat.le_of_lt maxLim) congWf rttCfg rttB hacked_u
         have hadv' : arrive.Conn.advance_una mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -603,7 +604,7 @@ private theorem arrive_open_sync_total_est_ack
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               (bufLaw laws) (runsLaw laws) { cW with recovery_exit := none } ack (some (value, ecr)) false
-              hcmsW wfTx hsacked issLo hissLim
+              hcmsW wfTx flightWf hsacked issLo hissLim
               issUna huna_lt hack_le (Nat.le_of_lt maxLim) congWf rttCfg rttB hacked_u
           have hadv' : arrive.Conn.advance_una mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -713,7 +714,7 @@ theorem arrive_open_sync_total
     · exact arrive_open_sync_total_est_data c seg bytes hEst hf hi htpos
         wfRx wfTx sendShift hrecvLim fit text hgen
     · exact arrive_open_sync_total_est_ack c seg bytes hEst hf hi htpos
-        wfTx hsacked sound issLo issUna unaMax maxLim (span_of_room span) sendShift hrecvLim rttCfg rttB congWf hgen
+        wfTx wf.flight.planning.bounds hsacked sound issLo issUna unaMax maxLim (span_of_room span) sendShift hrecvLim rttCfg rttB congWf hgen
   · exact arrive_open_sync_total_fallback c seg bytes hopen hfast hgen
 
 /-- On any open data row, `arrive_open_with` completes with `.None` and agrees

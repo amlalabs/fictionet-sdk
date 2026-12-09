@@ -77,6 +77,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Inv.TopInv.RowDefs.SlotWfFrameFlight
+import TcpLayer.Lemmas.PathRetry.Cancel
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1215,17 +1216,38 @@ theorem deferred_backoff_step_plus
       have hlast_nm : (cs' nm).getLast? = some inc' := by
         simp [cs', TcpLayerTopTimersTickReads.csAppend,
           TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn]
-      refine ⟨(fun c hc => by
-        rw [hid, hlast_nm] at hc
-        obtain rfl := Option.some.inj hc
-        exact hrowRec1), ?_⟩
-      intro current latest released waiting
-      rw [hid, hlast_nm] at latest
-      obtain rfl := Option.some.inj latest
       have logEq : entries inc'.log = entries inc.log ++
           rtoBackoffEntries clk.val none false na rep := by
         change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
         rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
+      refine ⟨(fun c hc => by
+        rw [hid, hlast_nm] at hc
+        obtain rfl := Option.some.inj hc
+        exact hrowRec1), ?_, ?_⟩
+      swap
+      · -- The RTO backoff cancels the path retry (`Flight::cancel_retry`) and logs
+        -- only timer, report and advice entries.
+        have hcs' : cs' (slotRecordId at_ row1) = pre ++ [inc'] := by
+          rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc']; rfl
+        rw [hcs']
+        have old := (hRecs at_ row hslot).retry
+        rw [hcs] at old
+        exact TcpLayerPathRetry.RowRetry.cancelled old hwf.flight
+          (congrArg conn.Sending.una hwf.send) (congrArg conn.Sending.max hwf.send)
+          (congrArg conn.Sending.fin hwf.send) (fun four => hwf.state ▸ four) rfl logEq
+          (fun _ pos lo hi => by
+            rw [logEq, TcpLayerTopTimersRtoRfc.proj_rtoBackoffEntries]
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hwf.send] at lo hi
+            exact (old.last hft).history.outstanding pos lo hi)
+          (fun e he z m sent => by
+            rcases hE e he with h1 | ⟨_, h1⟩ | ⟨_, h1⟩ | h1 | h1 <;> rw [h1] at sent <;> cases sent)
+          (fun e he t n confirmed => by
+            rcases hE e he with h1 | ⟨_, h1⟩ | ⟨_, h1⟩ | h1 | h1 <;> rw [h1] at confirmed <;>
+              cases confirmed)
+      intro current latest released waiting
+      rw [hid, hlast_nm] at latest
+      obtain rfl := Option.some.inj latest
       exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned hwf.timers_time_wait hwf.tw_at_far
         ((hRecs at_ row hslot).orphan_deadline inc hlast) released waiting)
   have hPlus1 : TcpTopInvPlus mem laws config key installed (l ++ es) h :=
