@@ -135,7 +135,8 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
   let tr := entries inc.log
   change TcpLayerTopTimersSendEndpoint.RetxTimingAtSend tcpEndpointConfig.rto a tr x true
   unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
-  intro q _ y hret
+  let q := proj tr
+  intro _ y hret
   have hproto : proj (entries inc.log) = inc.proto := rfl
   have issUna := ((rows.slot_wf at_ row slot).connected four).iss_le_una
   have unaNext := ((rows.slot_wf at_ row slot).connected four).una_le_next
