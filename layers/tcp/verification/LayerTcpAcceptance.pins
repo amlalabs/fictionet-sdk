@@ -195,7 +195,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.tsValues.match_1 16787543653841008590
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.prepare_emit_reset_rfc
-statement 918772981
+statement 1066639070
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
@@ -243,7 +243,7 @@ spec TcpWireSpec TcpProtoSpec.zeroChecksumField 14652900079655911703
 framework Pool PoolProofs.Lawful.mk 8955492647949386564
 framework Pool PoolProofs.Lawful.view 4875430614158790042
 own TcpLayer.Lemmas.Calls.TakeSegSpec TcpLayerCalls.UnicastDestination.match_4 10863771222097001621
-own TcpLayer.Lemmas.Calls.TakeSegSpec TcpLayerCalls.prepare_emit_reset_rfc.match_1 8467383443002064060
+own TcpLayer.Lemmas.Calls.TakeSegSpec TcpLayerCalls.prepare_emit_reset_rfc.match_1 17014212379458900682
 spec TcpWireSpec TcpProtoSpec.DecodeError.badChecksum 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetBeyondSegment 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetTooSmall 6734027980868373743
@@ -1200,7 +1200,7 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 21767549353947380
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
 
 theorem TcpLayerDispatch.closed_rfc
-statement 768206532
+statement 83389555
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
@@ -1258,7 +1258,7 @@ spec StackBoundary StackBoundary.Arrival.segment 13446183342327960472
 spec StackBoundary StackBoundary.Arrival.sourceUnspecified 12639250460995212160
 spec StackBoundary StackBoundary.Arrival.sourceValid 6617676229980066449
 own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.write_reset_encodes.match_1 10863771222097001621
-own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.write_reset_rfc.match_1 8467383443002064060
+own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.write_reset_rfc.match_1 17014212379458900682
 spec TcpWireSpec TcpProtoSpec.DecodeError.badChecksum 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetBeyondSegment 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetTooSmall 6734027980868373743
@@ -1605,7 +1605,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption.decEq.match_1 11384029778
 spec TcpProtoSpec TcpProtoSpec.instReprListenOutcome.repr.match_1 7343983731512365066
 
 theorem TcpLayerDispatch.write_reset_rfc
-statement 31662190
+statement 2000031569
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
@@ -1653,7 +1653,7 @@ spec TcpWireSpec TcpProtoSpec.zeroChecksumField 14652900079655911703
 framework Pool PoolProofs.Lawful.mk 8955492647949386564
 framework Pool PoolProofs.Lawful.view 4875430614158790042
 own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.write_reset_encodes.match_1 10863771222097001621
-own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.write_reset_rfc.match_1 8467383443002064060
+own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.write_reset_rfc.match_1 17014212379458900682
 spec TcpWireSpec TcpProtoSpec.DecodeError.badChecksum 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetBeyondSegment 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetTooSmall 6734027980868373743
