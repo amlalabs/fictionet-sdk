@@ -288,7 +288,7 @@ theorem RowsBody.planning_flight {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsBody mem laws config key s cs l) : RowsPlanningFlightWf laws s :=
-  fun i row slot => (h.slot_wf i row slot).flight
+  fun i row slot => (h.slot_wf i row slot).planning
 
 /-- Every seated row's flight bounds, from the slot clauses. -/
 theorem RowsBody.flight_wf {mem : memory.Memory M Bf Rn Rw Ow}

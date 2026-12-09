@@ -93,7 +93,8 @@ structure RowSlotWfWith
   connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
   /-- The flight table, in every state. A step that keeps the table, the
   send positions and the send buffer leaves this clause to its default. -/
-  flight : PlanningFlightWf (runsLaw laws) row := by flight_census
+  flight : FlightSlotWf (runsLaw laws) row.flight row.send.iss row.send.una row.send.max
+    row.send_buffer.len := by flight_census
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -136,7 +137,14 @@ theorem RowSlotWfWith.frame
   closed := closed
   listener := listener
   connected := connected
-  flight := h.flight.kept flight send send_buffer
+  flight := by rw [flight, send, send_buffer]; exact h.flight
+
+/-- The flight table of a slot's row as the planner's premise. -/
+theorem RowSlotWfWith.planning
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {matched : Prop} {row : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row) :
+    PlanningFlightWf (runsLaw laws) row :=
+  h.flight.planning
 
 /-- `matched` for a slot whose last record is `last`: it is some `inc` the row
 matches, and the row's generation is positive. -/

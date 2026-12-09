@@ -38,9 +38,17 @@ abbrev RowFlightWf
 def EmptyFlightBeforeSyn (row : conn.Conn Bf Rn) : Prop :=
   row.send.max = row.send.iss → row.flight.len.val = 0 ∧ row.flight.retry_end.val = 0
 
-/-- The flight facts of a table against the row fields they read: the
-bounds of its groups and retry cursor, and no history before the SYN. Stated
-over the fields so that a row that keeps them keeps the clause by `rfl`. -/
+/-- Flight facts the planner needs when it can change the initial sequence number. -/
+structure PlanningFlightWf
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) : Prop where
+  bounds : RowFlightWf law row
+  beforeSyn : EmptyFlightBeforeSyn row
+
+/-- `PlanningFlightWf` stated over the row fields it reads, so that a row
+that keeps them keeps the clause by `rfl`. This is the form of the `flight`
+clause of `RowSlotWfWith`. -/
 structure FlightSlotWf
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -49,13 +57,22 @@ structure FlightSlotWf
   bounds : FlightWf law stored iss.val una.val top.val (max una.val (iss.val + 1) + queued.val)
   beforeSyn : top = iss → stored.len.val = 0 ∧ stored.retry_end.val = 0
 
-/-- Flight facts the planner needs when it can change the initial sequence
-number: `RowFlightWf` (`bounds`) and `EmptyFlightBeforeSyn` (`beforeSyn`). -/
-abbrev PlanningFlightWf
+/-- The clause form of `PlanningFlightWf`. -/
+theorem PlanningFlightWf.slot
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    (law : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) : Prop :=
-  FlightSlotWf law row.flight row.send.iss row.send.una row.send.max row.send_buffer.len
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} (wf : PlanningFlightWf law row) :
+    FlightSlotWf law row.flight row.send.iss row.send.una row.send.max row.send_buffer.len :=
+  ⟨wf.bounds, wf.beforeSyn⟩
+
+/-- `PlanningFlightWf` from its clause form. -/
+theorem FlightSlotWf.planning
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn}
+    (wf : FlightSlotWf law row.flight row.send.iss row.send.una row.send.max row.send_buffer.len) :
+    PlanningFlightWf law row :=
+  ⟨wf.bounds, wf.beforeSyn⟩
 
 theorem EmptyFlightBeforeSyn.of_frame {before after : conn.Conn Bf Rn}
     (initial : EmptyFlightBeforeSyn before)
@@ -96,8 +113,10 @@ theorem PlanningFlightWf.buffer_grows
   have una := congrArg conn.Sending.una send
   refine ⟨?_, EmptyFlightBeforeSyn.of_frame wf.beforeSyn max iss
     (congrArg flight.Flight.len tracked) (by rw [tracked])⟩
+  obtain ⟨textStartLe, _⟩ := textStart_bounds_of_ack iss (congrArg UScalar.val una.symm).le
+  change FlightWf law after.flight after.send.iss.val after.send.una.val after.send.max.val _
   rw [tracked, iss, una, max]
-  exact wf.bounds.mono (Nat.le_refl _) (Nat.add_le_add (Nat.le_refl _) length) id
+  exact wf.bounds.mono (Nat.le_refl _) (Nat.add_le_add textStartLe length) id
 
 theorem PlanningFlightWf.kept
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
@@ -130,15 +149,15 @@ def fromHypotheses (templates : Array (Term → TacticM (TSyntax `tactic))) : Ta
 
 end TcpLayerTopInv.FlightKept
 
-/-- `PlanningFlightWf law row'` from a hypothesis about a row whose flight
-table, send positions and send buffer `row'` keeps by `rfl`: the hypothesis is
-`PlanningFlightWf` of that row or a structure with a `flight` clause. -/
+/-- The `flight` clause of a slot (`FlightSlotWf` of the row's fields) from a
+hypothesis: the clause itself or a structure that has it, for a row whose
+flight table, send positions and send buffer length the new row keeps by
+`rfl`; or `PlanningFlightWf` of the new row. -/
 elab "flight_kept" : tactic =>
   TcpLayerTopInv.FlightKept.fromHypotheses #[
     fun h => `(tactic| exact $h),
-    fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.kept $h rfl rfl rfl),
     fun h => `(tactic| exact ($h).flight),
-    fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.kept ($h).flight rfl rfl rfl)]
+    fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.slot $h)]
 
 /-- `flight_kept`, or a census mark while the clause is being threaded. -/
 axiom censusTodo {p : Prop} : p
