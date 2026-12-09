@@ -17,8 +17,6 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
--- WIP: one gap (the wake right after a deferral at a deadline); removed before READY.
-set_option warningAsError false
 
 namespace LinkLayerProgress
 
