@@ -298,49 +298,64 @@ theorem wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hhat : HasActiveOrTentative s) :
     ∃ w : U64, linkLayer.wake s = ok w ∧ w.val ≠ U64.max := by
-  have hw := wake_eval s
-  refine ⟨_, hw, ?_⟩
-  by_cases hnow : ((s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)) = true
-  · simp only [hnow, ↓reduceIte]; have h0 : (0#u64).val = 0 := rfl; have := u64_max_nat; omega
-  · simp only [hnow, Bool.false_eq_true, ↓reduceIte]
-    have hup0 : s.owed_up_len.val = 0 := by
-      simp only [Bool.or_eq_true, not_or] at hnow
-      have hng : ¬ (s.owed_up_len > 0#usize) := by intro h; exact hnow.2 (decide_eq_true h)
-      have : ¬ (0 < s.owed_up_len.val) := fun h => hng (by scalar_tac)
-      omega
-    have hdue_lt : s.due.val < U64.max := by
-      rcases hhat with hup | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, htent, -⟩
-      · omega
-      · have hn : n ∈ s.nd.cache.val := List.mem_of_getElem? hn_get
-        have hdb := inv.due_bound.2.2.1 n hn hnz
-        rcases hlive with ⟨hfl, _⟩ | ⟨hnf, hlive⟩
-        · have hlt := (inv.cache_failed n hn hnz hfl).2.2
-          omega
-        · have hact : n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe :=
-            hlive.imp_right (fun h => h.imp_right (fun h2 => h2.1))
-          by_cases hwn : n.want_ns = .Nothing
-          · have hdl := (inv.cache_fields n hn hnz).deadline_eq hnf
-            have hlt : n.deadline.val < U64.max := by
-              rw [hdl]; unfold cacheDeadline
-              rcases hact with h | h | h <;> simp only [h, hwn] <;>
-                (unfold activeAt; have := u64_max_nat; omega)
-            omega
-          · have hwn_le := hdb.2 hwn
-            have hlt : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) < U64.max := by
-              unfold activeAt; have := u64_max_nat; omega
-            omega
-      · have hdb := inv.due_bound.2.1 i hi o ho htent
-        have hdad := inv.own_dad_inv i hi o ho htent
-        have hlt : o.deadline.val < U64.max := by
-          have hle1 : o.dad.sent.val ≤ 1 := hdad.sent_le
-          by_cases hs0 : o.dad.sent.val = 0
-          · have hd0 := (hdad.unsent hs0).2; rw [hd0]; unfold activeAt; have := u64_max_nat; omega
-          · have hs1 : o.dad.sent.val = 1 := by omega
-            have hd1 := (hdad.sent_once hs1).2.2; rw [hd1]; unfold activeAt; have := u64_max_nat; omega
+  have hplain : (LinkEffect.plainWake s).val ≠ U64.max := by
+    unfold LinkEffect.plainWake
+    by_cases hnow : ((s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)) = true
+    · simp only [hnow, ↓reduceIte]; have h0 : (0#u64).val = 0 := rfl; have := u64_max_nat; omega
+    · simp only [hnow, Bool.false_eq_true, ↓reduceIte]
+      have hup0 : s.owed_up_len.val = 0 := by
+        simp only [Bool.or_eq_true, not_or] at hnow
+        have hng : ¬ (s.owed_up_len > 0#usize) := by intro h; exact hnow.2 (decide_eq_true h)
+        have : ¬ (0 < s.owed_up_len.val) := fun h => hng (by scalar_tac)
         omega
-    split_ifs with hlt
-    · have : s.arp_due.val < s.due.val := hlt; omega
-    · omega
+      have hdue_lt : s.due.val < U64.max := by
+        rcases hhat with hup | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, htent, -⟩
+        · omega
+        · have hn : n ∈ s.nd.cache.val := List.mem_of_getElem? hn_get
+          have hdb := inv.due_bound.2.2.1 n hn hnz
+          rcases hlive with ⟨hfl, _⟩ | ⟨hnf, hlive⟩
+          · have hlt := (inv.cache_failed n hn hnz hfl).2.2
+            omega
+          · have hact : n.entry.reach = .Incomplete ∨ n.entry.reach = .Delay ∨ n.entry.reach = .Probe :=
+              hlive.imp_right (fun h => h.imp_right (fun h2 => h2.1))
+            by_cases hwn : n.want_ns = .Nothing
+            · have hdl := (inv.cache_fields n hn hnz).deadline_eq hnf
+              have hlt : n.deadline.val < U64.max := by
+                rw [hdl]; unfold cacheDeadline
+                rcases hact with h | h | h <;> simp only [h, hwn] <;>
+                  (unfold activeAt; have := u64_max_nat; omega)
+              omega
+            · have hwn_le := hdb.2 hwn
+              have hlt : activeAt (whenReady n.ns_spaced_from s.nd.retrans_ms.val) < U64.max := by
+                unfold activeAt; have := u64_max_nat; omega
+              omega
+        · have hdb := inv.due_bound.2.1 i hi o ho htent
+          have hdad := inv.own_dad_inv i hi o ho htent
+          have hlt : o.deadline.val < U64.max := by
+            have hle1 : o.dad.sent.val ≤ 1 := hdad.sent_le
+            by_cases hs0 : o.dad.sent.val = 0
+            · have hd0 := (hdad.unsent hs0).2; rw [hd0]; unfold activeAt; have := u64_max_nat; omega
+            · have hs1 : o.dad.sent.val = 1 := by omega
+              have hd1 := (hdad.sent_once hs1).2.2; rw [hd1]; unfold activeAt; have := u64_max_nat; omega
+          omega
+      split_ifs with hlt
+      · have : s.arp_due.val < s.due.val := hlt; omega
+      · omega
+  obtain ⟨w, hw, run⟩ := LinkEffect.wake_effect Mem s
+  refine ⟨w, hw, ?_⟩
+  have big := u64_max_nat
+  cases run with
+  | plain _ => exact hplain
+  | held _ d =>
+    cases d with
+    | up _ => have h0 : (0#u64).val = 0 := rfl; omega
+    | next _ _ hv => omega
+    | timer hup hnow =>
+      simp only [LinkEffect.owedNow, not_or] at hnow
+      have h1 : ¬ s.owed_len > 0#usize := hnow.1
+      have e : (if s.arp_due < s.due then s.arp_due else s.due) = LinkEffect.plainWake s := by
+        simp [LinkEffect.plainWake, h1, hup]
+      rw [e]; exact hplain
 
 /-- `timers_loop0` preserves `HasActiveOrTentative` (any tentative address that ceases to be
 tentative is promoted via `owe_up`, making `owed_up_len > 0`). -/
@@ -369,7 +384,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
       cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1
       simp only [Prod.mk.injEq] at hl0
-      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl
     subst this; exact hhat
   | succ m ih =>

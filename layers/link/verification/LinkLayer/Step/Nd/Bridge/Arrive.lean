@@ -30,7 +30,7 @@ import LinkLayer.Lemmas.WakeProgress.Burst
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
-This file: `prepare_none_of_prefix_readback`, `arrive_dispatch_top_spec`. -/
+This file: `arrive_dispatch_top_spec`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCore
@@ -39,52 +39,6 @@ open LinkLayerNdRecv LinkLayerEthArrive LinkLayerProgress
 set_option autoImplicit false
 
 namespace LinkLayerNdBridge
-
-/-- Direct `prepare = ok (none, s_none)` readback on `prepare`'s actual post-timer and post-prune
-state `(s_t, s_p)`: the owed ring is empty (`s_p.owed_len = 0`) and no due ND frame is ready. -/
-theorem prepare_none_of_prefix_readback {c : _root_.Link.Calls.Config}
-    {s s_t s_p s_none : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) (now : U64)
-    (ht : let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t)
-    (hpr : let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-      (if s_t.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t s1.now else ok s_t) = ok s_p)
-    (hnone : linkTakes.LayerInst.prepare s now = ok (none, s_none)) :
-    s_p.owed_len = 0#usize ∧
-    (let s1 : ArrayLink := { s with now := if callNow now > s.now then callNow now else s.now };
-     s1.now ≥ s_p.due → discovery.Link.nd_ready_len Mem s_p s1.now = ok 0#usize) := by
-  let now1 : U64 := if callNow now > s.now then callNow now else s.now
-  let s1 : ArrayLink := { s with now := now1 }
-  obtain ⟨s_t', s_p', q_p, ht', hpr', _, _, inv_p⟩ := prepare_prefix_spec inv now
-  have hs_t_eq : s_t' = s_t := by
-    have h1 : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t := ht
-    have h2 : (if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1) = ok s_t' := ht'
-    rw [h1, ok.injEq] at h2; exact h2.symm
-  subst hs_t_eq
-  have hs_p_eq : s_p' = s_p := by
-    have h1 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t' s1.now else ok s_t') = ok s_p := hpr
-    have h2 : (if s_t'.owed_len > 0#usize then discovery.Link.prune_owed Mem s_t' s1.now else ok s_t') = ok s_p' := hpr'
-    rw [h1, ok.injEq] at h2; exact h2.symm
-  subst hs_p_eq
-  have hnot_owes : ¬ Machines.Calls.OwesPrepare linkTakes s now := by
-    rintro ⟨hd, s_some, hsome⟩
-    rw [hnone, ok.injEq, Prod.mk.injEq] at hsome
-    cases hsome.1
-  have howed0 : s_p'.owed_len = 0#usize := by
-    by_contra hne
-    have hpos : 0 < s_p'.owed_len.val := by
-      have : s_p'.owed_len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); omega
-    exact hnot_owes (owes_of_prepare_prefix_ready inv now ht' hpr' (Or.inl hpos))
-  refine ⟨howed0, ?_⟩
-  dsimp only; intro hdue
-  obtain ⟨len, _, _, _, _, lenPost⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
-  have hlen_ok := lenPost.len_run
-  have hlen_zero : len = 0#usize := by
-    by_contra hne
-    have hpos : 0 < len.val := by
-      have : len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); omega
-    exact hnot_owes (owes_of_prepare_prefix_ready inv now ht' hpr'
-      (Or.inr (Or.inl ⟨len, hdue, hlen_ok, hpos⟩)))
-  rwa [hlen_zero] at hlen_ok
 
 /-- Bridge for `LinkLayerTop.TopDeps.arrive_dispatch_spec` with exact refused-control readback. -/
 theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}

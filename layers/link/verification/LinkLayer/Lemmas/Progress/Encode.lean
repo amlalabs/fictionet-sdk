@@ -183,13 +183,11 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hperm : q.nd.owedNa.Perm live)
     (hnodrop : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
-    {w : U64} (hw : linkLayer.wake s = ok w)
-    (hdef : LinkEffect.deferredAt s.deferred s.now = false)
+    {w : U64} (hplain : w = LinkEffect.plainWake s)
     {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
     ¬ q.nd.Overdue c t := by
-  have hw_eval := wake_eval s hdef
-  rw [hw_eval] at hw; rw [ok.injEq] at hw
-  have hw_eq := hw.symm
+  have hw_eq := hplain
+  unfold LinkEffect.plainWake at hw_eq
   have hready_eq : s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
     by_cases hc : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hw_eq

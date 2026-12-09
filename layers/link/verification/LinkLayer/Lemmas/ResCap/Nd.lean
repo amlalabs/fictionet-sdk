@@ -492,7 +492,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
   rcases r0 with ⟨m, rl, dmtu, a, t, i, a1, bc0, bl0, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9,
-    i10, i11, nc, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22⟩
+    i10, i11, nc, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22, dfr0⟩
   let nd0 : ArrayNd := {
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
     reachable_ms := i4, retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7,
@@ -504,7 +504,8 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     broadcasts_capacity := bc0, broadcasts_len := bl0,
     neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u, nd := nd0,
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a3, owed_up_start := i18,
-    owed_up_len := i19, upward_notices := unot0, now := i20, due := i21, arp_due := i22 }
+    owed_up_len := i19, upward_notices := unot0, now := i20, due := i21, arp_due := i22,
+    deferred := dfr0 }
   have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
@@ -514,7 +515,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     broadcasts_capacity := bc1, broadcasts_len := bl1,
     neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, nd := n, owed := t8, owed_start := i25, owed_len := i26,
     owed_up := a6, owed_up_start := i27, owed_up_len := i28, upward_notices := unot1, now := i29, due := i30,
-    arp_due := i31 }
+    arp_due := i31, deferred := dfr }
   have hrs1 : ResCapInv s1 := hloop1 8 s0 s1 0#usize (by decide) rfl hrs0 hr1
   simp only [uncurry_apply_pair] at h
   obtain ⟨n1, hn1, h⟩ := result_bind_eq_ok h

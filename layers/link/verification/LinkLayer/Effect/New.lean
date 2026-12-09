@@ -392,6 +392,19 @@ theorem link_new_upward_notices
   match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
   | .created (fields := fields) .. => exact fields.upwardNoticesEq
 
+/-- `Link::new` starts with no deferral mark. -/
+theorem link_new_deferred
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
+    (deviceMtu : U32)
+    (link : Link M A N O N6 R6 D6 Ow OU)
+    (h : Link.new mem config arenas medium address sources deviceMtu = ok (some link)) :
+    link.deferred = .Never := by
+  match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
+  | .created (fields := fields) .. => exact fields.deferredEq
+
 /-- `Link::new` keeps the configured device MTU, bounded by 65535. -/
 theorem link_new_device_mtu
     {M A N O N6 R6 D6 Ow OU : Type _}

@@ -138,6 +138,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       addrs4_eq := by rw [ha4l]; rfl
       nb_empty := fun n hn => by simp [hnb n hn, NO_NEIGHBOUR]
       arp_due_max := harpd
+      deferred_never := LinkEffect.link_new_deferred _ config arenas _ address sources deviceMtu s₀ hnew
       keep_ms_pos := by rw [hkm]; simp [KEEP_MS]
       nd_cache_none := fun _ => rfl
       nd_routers_none := fun _ => rfl

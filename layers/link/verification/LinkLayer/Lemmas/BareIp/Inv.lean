@@ -1,5 +1,6 @@
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.Wake
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Lemmas.BareIp.Def
 import LinkLayer.Inv.State.Invariant
@@ -658,6 +659,8 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have settle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
     { advance := hadv, timers := htm, prune := hpr }
   apply (LinkEffect.prepare_effect Mem s now none s1).mpr
+  have hnd : LinkEffect.deferredAt s1.deferred s1.now = false := by
+    rw [inv1.deferred_never]; rfl
   have tail : LinkEffect.PrepareArp Mem s1.now s1 none s1 := by
     by_cases ha : s1.now < s1.arp_due
     · exact .quiet ha
@@ -669,15 +672,16 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
       cases s; simp only at hd; subst hd; rfl
     have tail' : LinkEffect.PrepareArp Mem s1.now { s1 with due := core.num.U64.MAX } none s1 := by
       rw [hs1_due]; exact tail
-    exact .due settle inv1.owed_len_zero hge (bare_nd_ready_len_zero inv1) (by decide)
+    exact .due settle hnd inv1.owed_len_zero hge (bare_nd_ready_len_zero inv1) (by decide)
       (bare_next_due_max inv1) tail'
-  · exact .idle settle inv1.owed_len_zero hge tail
+  · exact .idle settle hnd inv1.owed_len_zero hge tail
 
 theorem bare_wake_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     linkLayer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = _
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+  rw [LinkEffect.wake_plain Mem s (by rw [inv.deferred_never]; rfl)]
+  unfold LinkEffect.plainWake
   rw [inv.owed_len_zero, inv.arp_due_max, inv.due_max]
   simp only [show ¬ (0#usize > 0#usize) by decide, decide_false, Bool.false_or,
     show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide, ↓reduceIte]
