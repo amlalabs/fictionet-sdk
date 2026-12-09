@@ -581,6 +581,7 @@ theorem peerFin_nonAdv_reaction_step
   obtain ⟨una2, max2, ends2, agr2, has2, last2⟩ :=
     peerFin_nonAdv_ack_row (mem := mem) (laws := laws) env hgo hlift hle
   have huna : c'.send.una = c.send.una := by rw [htkS, una2]
+  intro offer handed
   by_cases hadv : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · -- The SACK entry: its loss reaction.
     obtain ⟨hentered, hua⟩ := hE hadv
