@@ -338,6 +338,12 @@ pub struct Tcp<M: Memory> {
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
     pub(crate) clock: u64,
+    /// The flow table: for each bucket of two ports (`flow_of`), up to
+    /// `FLOW_WAYS` rows that held a connection with those ports when a
+    /// segment for it was last found by the scan. A hint: a row it names is
+    /// used only after `matches_peer` says it is the segment's connection.
+    #[allow(dead_code, reason = "read by find_in_flows once the table is filled")]
+    pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
     /// What the clause checker's recorder keeps of the host's calls.
     #[cfg(feature = "trace")]
     pub(crate) trace: trace::HostTrace,
@@ -555,6 +561,22 @@ const fn after(at: usize, size: usize) -> usize {
     if at + 1 < size { at + 1 } else { 0 }
 }
 
+/// How many buckets the flow table has (a power of two).
+pub(crate) const FLOW_BUCKETS: usize = 256;
+/// How many rows one bucket names.
+pub(crate) const FLOW_WAYS: usize = 4;
+/// No row.
+pub(crate) const FLOW_NONE: u32 = u32::MAX;
+
+/// The bucket of a connection with local port `local` and remote port
+/// `remote`: the top eight bits of a multiplicative hash of the two.
+#[inline]
+#[must_use]
+pub(crate) const fn flow_of(local: u16, remote: u16) -> usize {
+    let ports = ((local as u32) << 16) | (remote as u32);
+    ((ports.wrapping_mul(0x9E37_79B1) >> 24) as usize) & (FLOW_BUCKETS - 1)
+}
+
 /// Big-endian 32 bits at `at` in `bytes`.
 #[inline]
 const fn be32(bytes: &[u8], at: usize) -> u32 {
@@ -600,6 +622,7 @@ impl<M: Memory> Tcp<M> {
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
+            flows: [[FLOW_NONE; FLOW_WAYS]; FLOW_BUCKETS],
             #[cfg(feature = "trace")]
             trace: trace::HostTrace::new(),
         })
@@ -676,6 +699,81 @@ impl<M: Memory> Tcp<M> {
         } else {
             None
         }
+    }
+
+    /// The row a segment's connection is in, without the scan: the row at
+    /// place 0 when it is that connection, else a row the flow table names
+    /// that is. `None` says only that neither was; `find_for` then decides.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlined into Tcp::take, a host of one row runs the scan's first step and no more"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn find_filed(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let count = self.rows.count();
+        if 0 < count
+            && let Some(row) = self.rows.row(0)
+            && matches!(
+                matches_peer(row, network, source_port, destination_port),
+                Match::Connection
+            )
+        {
+            return Some(0);
+        }
+        self.find_in_flows(count, network, source_port, destination_port)
+    }
+
+    /// The rows the segment's bucket names, in order: the first that is the
+    /// segment's connection.
+    #[inline(never)]
+    #[allow(
+        clippy::missing_const_for_fn,
+        clippy::unused_self,
+        reason = "a stub until the table is filled"
+    )]
+    fn find_in_flows(
+        &self,
+        count: usize,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        let _ = (count, network, source_port, destination_port);
+        None
+    }
+
+    /// Whether the row at `at` is a connection whose ports fall in `bucket`.
+    #[allow(dead_code, reason = "read by `file` once the table is filled")]
+    fn flow_holds(&self, at: usize, bucket: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                !matches!(row.incarnation.state, State::Closed | State::Listen)
+                    && flow_of(
+                        row.incarnation.ends.local_port,
+                        row.incarnation.ends.remote_port,
+                    ) == bucket
+            }
+            None => false,
+        }
+    }
+
+    /// Names the row at `at` in `bucket`, unless it is there already: in the
+    /// first way that names no connection of this bucket. A full bucket is
+    /// left as it is, and the scan goes on finding the row.
+    #[inline(never)]
+    #[allow(
+        clippy::missing_const_for_fn,
+        clippy::unused_self,
+        clippy::needless_pass_by_ref_mut,
+        reason = "a stub until the table is filled"
+    )]
+    fn file(&mut self, at: usize, bucket: usize) {
+        let _ = (at, bucket);
     }
 
     /// The row holding the connection with `ends`, synchronizing or
@@ -828,10 +926,11 @@ impl<M: Memory> Tcp<M> {
     /// the checksum verifies to zero), and pure ACKs verify in registers
     /// without invoking `segment::decode`. Every other segment takes
     /// `take_general` with identical RFC 9293/7323/5961 semantics.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
-    )]
+    ///
+    /// The row of such a segment is looked for first at place 0 and in the
+    /// flow table (`find_filed`); only when neither holds its connection
+    /// does the scan (`find_for`) run, in `take_scanned`, which files the
+    /// row it found. Either way it is the row `find_for` names.
     #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
@@ -856,147 +955,261 @@ impl<M: Memory> Tcp<M> {
             if ((data_offset == 5) | (data_offset == 8))
                 & (header_len <= bytes.len())
                 & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
-                && let Some(at) = self.find_for(network, source_port, destination_port)
-                && let Some(row) = self.rows.row_mut(at)
-                && (bytes.len() <= row.incarnation.tx_max_len)
-                    & matches!(row.incarnation.state, State::Established)
-                    & (seq_wire == wire(row.incarnation.recv.next))
-                    & (row.early.len == 0)
-                    & matches!(row.incarnation.send.fin, Fin::None)
-                    & matches!(row.incarnation.idle, Idle::Off)
-                    & (row.incarnation.last_keep_alive == FAR)
-                    & (row.incarnation.send.window > 0)
-                    & (window > 0)
-                    & !reached(row.incarnation.timers.wake, now)
             {
-                let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
-                    let o0 = be32(bytes, 20);
-                    let o1 = be32(bytes, 24);
-                    let o2 = be32(bytes, 28);
-                    let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
-                    let (ok_ts, ts) = if o0 == 0x0101_080a {
-                        (true, Some((o1, o2)))
-                    } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
-                        (
-                            true,
-                            Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
-                        )
-                    } else {
-                        (false, None)
-                    };
-                    let opt_ok =
-                        matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
-                    (opt_ok, sum, ts)
-                } else {
-                    (
-                        matches!(row.incarnation.agreed.stamps, Stamps::Off),
-                        0,
-                        None,
-                    )
-                };
-                if opt_ok {
-                    let hdr_total = row.incarnation.tx_base_sum
-                        + (bytes.len() as u64)
-                        + u64::from(seq_wire)
-                        + u64::from(ack_wire)
-                        + u64::from(w3)
-                        + u64::from(w4)
-                        + opt_sum;
-                    let text = bytes.len() - header_len;
-                    if text > 0 {
-                        let text64 = text as u64;
-                        if (ack_wire == wire(row.incarnation.send.una))
-                            & (row.incarnation.send.una <= row.incarnation.send.max)
-                            & (text64 <= row.receive_window())
-                            & (text64 <= row.room())
-                            & ((row.incarnation.recv.next >> 61) == 0)
-                        {
-                            let mut sum = Internet::of_total(hdr_total);
-                            row.recv_buffer
-                                .copy_into_free(&mut sum, &bytes[header_len..]);
-                            if sum.value() != 0 {
-                                return Arrived::Dropped;
-                            }
-                            if now > row.now {
-                                row.now = now;
-                            }
-                            row.recovery_exit = None;
-                            row.incarnation.has_rx_ack_window = true;
-                            row.incarnation.last_rx_ack_window = window;
-                            let offered = u64::from(window) << row.incarnation.agreed.send_shift;
-                            if offered > row.incarnation.send.max_window {
-                                row.incarnation.send.max_window = offered;
-                            }
-                            row.update_window_scaled(
-                                row.incarnation.recv.next,
-                                row.incarnation.send.una,
-                                offered,
-                            );
-                            if matches!(row.incarnation.agreed.stamps, Stamps::On)
-                                && let Some((value, _)) = stamps
-                                && row.incarnation.recv.next <= row.incarnation.last_ack_sent
-                                && (seq::le32(row.incarnation.ts_recent, value)
-                                    || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
-                                        > arrive::TS_IDLE_LIMIT_MS)
-                            {
-                                row.incarnation.ts_recent = value;
-                                row.incarnation.recv_cold.ts_recent_at = row.now;
-                            }
-                            row.recv_buffer.len += text;
-                            row.incarnation.recv.next += text64;
-                            row.changed = true;
-                            row.text_taken();
-                            if row.incarnation.ack_owed
-                                || ((row.unsent() > 0)
-                                    | !matches!(row.incarnation.resend, congestion::Resend::No)
-                                    | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
-                                    | (row.incarnation.send.next == row.incarnation.send.iss))
-                            {
-                                row.owes = true;
-                            }
-                            return Arrived::Row(at);
+                match self.find_filed(network, source_port, destination_port) {
+                    Some(at) => {
+                        if let Some(taken) = self.take_fast(
+                            at,
+                            bytes,
+                            seq_wire,
+                            ack_wire,
+                            w3,
+                            w4,
+                            data_offset,
+                            header_len,
+                            flags,
+                            window,
+                            now,
+                        ) {
+                            return taken;
                         }
-                    } else {
-                        let ack = lift_seq(row.incarnation.send.una, ack_wire);
-                        if (row.incarnation.send.una < ack) & (ack <= row.incarnation.send.max) {
-                            if Internet::of_total(hdr_total).value() != 0 {
-                                return Arrived::Dropped;
-                            }
-                            if now > row.now {
-                                row.now = now;
-                            }
-                            row.incarnation.has_rx_ack_window = true;
-                            row.incarnation.last_rx_ack_window = window;
-                            let offered = u64::from(window) << row.incarnation.agreed.send_shift;
-                            if offered > row.incarnation.send.max_window {
-                                row.incarnation.send.max_window = offered;
-                            }
-                            let una = row.incarnation.send.una;
-                            row.advance_una(ack, stamps);
-                            row.take_window(row.incarnation.recv.next, una, ack, offered);
-                            if matches!(row.incarnation.agreed.stamps, Stamps::On)
-                                && let Some((value, _)) = stamps
-                                && row.incarnation.recv.next <= row.incarnation.last_ack_sent
-                                && (seq::le32(row.incarnation.ts_recent, value)
-                                    || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
-                                        > arrive::TS_IDLE_LIMIT_MS)
-                            {
-                                row.incarnation.ts_recent = value;
-                                row.incarnation.recv_cold.ts_recent_at = row.now;
-                            }
-                            if row.incarnation.ack_owed
-                                | (row.unsent() > 0)
-                                | !matches!(row.incarnation.resend, congestion::Resend::No)
-                                | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
-                                | (row.incarnation.send.next == row.incarnation.send.iss)
-                            {
-                                row.owes = true;
-                            }
-                            return Arrived::Row(at);
-                        }
+                    }
+                    None => {
+                        return self.take_scanned(
+                            network,
+                            bytes,
+                            syns,
+                            source_port,
+                            destination_port,
+                            seq_wire,
+                            ack_wire,
+                            w3,
+                            w4,
+                            data_offset,
+                            header_len,
+                            flags,
+                            window,
+                            now,
+                        );
                     }
                 }
             }
+        }
+        self.take_general(network, bytes, syns, false, now)
+    }
+
+    /// The header-predicted branch on the row at `at`, for a segment whose
+    /// header words `take` read: `None` when the row or the segment is not
+    /// what it predicts, and nothing was written.
+    #[allow(
+        clippy::inline_always,
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        reason = "inlined at both callers, the header words stay in registers: no struct is built for them"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn take_fast(
+        &mut self,
+        at: usize,
+        bytes: &[u8],
+        seq_wire: u32,
+        ack_wire: u32,
+        w3: u32,
+        w4: u32,
+        data_offset: usize,
+        header_len: usize,
+        flags: u8,
+        window: u16,
+        now: u64,
+    ) -> Option<Arrived> {
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
+        if !((bytes.len() <= row.incarnation.tx_max_len)
+            & matches!(row.incarnation.state, State::Established)
+            & (seq_wire == wire(row.incarnation.recv.next))
+            & (row.early.len == 0)
+            & matches!(row.incarnation.send.fin, Fin::None)
+            & matches!(row.incarnation.idle, Idle::Off)
+            & (row.incarnation.last_keep_alive == FAR)
+            & (row.incarnation.send.window > 0)
+            & (window > 0)
+            & !reached(row.incarnation.timers.wake, now))
+        {
+            return None;
+        }
+        let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
+            let o0 = be32(bytes, 20);
+            let o1 = be32(bytes, 24);
+            let o2 = be32(bytes, 28);
+            let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
+            let (ok_ts, ts) = if o0 == 0x0101_080a {
+                (true, Some((o1, o2)))
+            } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
+                (
+                    true,
+                    Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
+                )
+            } else {
+                (false, None)
+            };
+            let opt_ok = matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
+            (opt_ok, sum, ts)
+        } else {
+            (
+                matches!(row.incarnation.agreed.stamps, Stamps::Off),
+                0,
+                None,
+            )
+        };
+        if opt_ok {
+            let hdr_total = row.incarnation.tx_base_sum
+                + (bytes.len() as u64)
+                + u64::from(seq_wire)
+                + u64::from(ack_wire)
+                + u64::from(w3)
+                + u64::from(w4)
+                + opt_sum;
+            let text = bytes.len() - header_len;
+            if text > 0 {
+                let text64 = text as u64;
+                if (ack_wire == wire(row.incarnation.send.una))
+                    & (row.incarnation.send.una <= row.incarnation.send.max)
+                    & (text64 <= row.receive_window())
+                    & (text64 <= row.room())
+                    & ((row.incarnation.recv.next >> 61) == 0)
+                {
+                    let mut sum = Internet::of_total(hdr_total);
+                    row.recv_buffer
+                        .copy_into_free(&mut sum, &bytes[header_len..]);
+                    if sum.value() != 0 {
+                        return Some(Arrived::Dropped);
+                    }
+                    if now > row.now {
+                        row.now = now;
+                    }
+                    row.recovery_exit = None;
+                    row.incarnation.has_rx_ack_window = true;
+                    row.incarnation.last_rx_ack_window = window;
+                    let offered = u64::from(window) << row.incarnation.agreed.send_shift;
+                    if offered > row.incarnation.send.max_window {
+                        row.incarnation.send.max_window = offered;
+                    }
+                    row.update_window_scaled(
+                        row.incarnation.recv.next,
+                        row.incarnation.send.una,
+                        offered,
+                    );
+                    if matches!(row.incarnation.agreed.stamps, Stamps::On)
+                        && let Some((value, _)) = stamps
+                        && row.incarnation.recv.next <= row.incarnation.last_ack_sent
+                        && (seq::le32(row.incarnation.ts_recent, value)
+                            || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
+                                > arrive::TS_IDLE_LIMIT_MS)
+                    {
+                        row.incarnation.ts_recent = value;
+                        row.incarnation.recv_cold.ts_recent_at = row.now;
+                    }
+                    row.recv_buffer.len += text;
+                    row.incarnation.recv.next += text64;
+                    row.changed = true;
+                    row.text_taken();
+                    if row.incarnation.ack_owed
+                        || ((row.unsent() > 0)
+                            | !matches!(row.incarnation.resend, congestion::Resend::No)
+                            | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
+                            | (row.incarnation.send.next == row.incarnation.send.iss))
+                    {
+                        row.owes = true;
+                    }
+                    return Some(Arrived::Row(at));
+                }
+            } else {
+                let ack = lift_seq(row.incarnation.send.una, ack_wire);
+                if (row.incarnation.send.una < ack) & (ack <= row.incarnation.send.max) {
+                    if Internet::of_total(hdr_total).value() != 0 {
+                        return Some(Arrived::Dropped);
+                    }
+                    if now > row.now {
+                        row.now = now;
+                    }
+                    row.incarnation.has_rx_ack_window = true;
+                    row.incarnation.last_rx_ack_window = window;
+                    let offered = u64::from(window) << row.incarnation.agreed.send_shift;
+                    if offered > row.incarnation.send.max_window {
+                        row.incarnation.send.max_window = offered;
+                    }
+                    let una = row.incarnation.send.una;
+                    row.advance_una(ack, stamps);
+                    row.take_window(row.incarnation.recv.next, una, ack, offered);
+                    if matches!(row.incarnation.agreed.stamps, Stamps::On)
+                        && let Some((value, _)) = stamps
+                        && row.incarnation.recv.next <= row.incarnation.last_ack_sent
+                        && (seq::le32(row.incarnation.ts_recent, value)
+                            || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
+                                > arrive::TS_IDLE_LIMIT_MS)
+                    {
+                        row.incarnation.ts_recent = value;
+                        row.incarnation.recv_cold.ts_recent_at = row.now;
+                    }
+                    if row.incarnation.ack_owed
+                        | (row.unsent() > 0)
+                        | !matches!(row.incarnation.resend, congestion::Resend::No)
+                        | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
+                        | (row.incarnation.send.next == row.incarnation.send.iss)
+                    {
+                        row.owes = true;
+                    }
+                    return Some(Arrived::Row(at));
+                }
+            }
+        }
+        None
+    }
+
+    /// The branch for a segment no filed row holds: the scan, then the
+    /// header-predicted branch on the row it names, which is then filed.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the header words `take` read, passed on as scalars: no struct is built for them"
+    )]
+    #[inline(never)]
+    fn take_scanned(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        source_port: u16,
+        destination_port: u16,
+        seq_wire: u32,
+        ack_wire: u32,
+        w3: u32,
+        w4: u32,
+        data_offset: usize,
+        header_len: usize,
+        flags: u8,
+        window: u16,
+        now: u64,
+    ) -> Arrived {
+        if let Some(at) = self.find_for(network, source_port, destination_port)
+            && let Some(taken) = self.take_fast(
+                at,
+                bytes,
+                seq_wire,
+                ack_wire,
+                w3,
+                w4,
+                data_offset,
+                header_len,
+                flags,
+                window,
+                now,
+            )
+        {
+            if matches!(taken, Arrived::Row(_)) {
+                self.file(at, flow_of(destination_port, source_port));
+            }
+            return taken;
         }
         self.take_general(network, bytes, syns, false, now)
     }
