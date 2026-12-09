@@ -246,7 +246,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         have hok1 := hok_old e h1
         cases e with
         | entry x => cases x <;> first | exact trivial | exact hok1
-        | rebuilt x => cases x <;> first | exact trivial | exact hok1 | simp [Ev.addressed] at hna
+        | rebuilt x => cases x <;> first | exact trivial | exact hok1
         | dropped _ _ _ => simp [Ev.addressed] at hna
         | reset _ _ _ => simp [Ev.addressed] at hna
       · rw [List.mem_singleton] at h2; subst h2; trivial
