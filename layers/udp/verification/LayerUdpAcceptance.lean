@@ -150,7 +150,9 @@ theorem net_default_8192_meets_rfc :
     obtain ⟨rfl, rfl⟩ := harr2
     rcases hor2 with ⟨es2, hRel2, -, -, -, -⟩ | ⟨-, hOwes, -⟩
     swap
-    · exact bound53_not_owes hOwes
+    · rcases hOwes with hOwes | hHeld
+      · exact bound53_not_owes hOwes
+      · exact bound53_not_heldBack hHeld
     have hRel2 := hRel2 (by intro c; cases c)
     -- Step 3: receive on handle 0 returns `none`.
     let qRecv : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8 :=
