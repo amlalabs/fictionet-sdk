@@ -112,7 +112,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 private theorem saved_flight_from_log_local {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
-    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (four : HasFourTuple r.state) (opened : established inc.agreed inc.proto = true)
     (fast : r.congestion.recovery = .Fast) : r.send_cold.loss_flight.val ≤ 1073741821 := by
   obtain ⟨_, _, _, _, _, fastEq, recovery, episodeSync, _⟩ := hrm.cong_sync four opened
@@ -142,12 +143,6 @@ private theorem saved_flight_from_log_local {Secret : Type} {cfgOf : Secret → 
       split <;> decide
     exact width.trans (by omega)
   · omega
-
-private theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
-    (h : Reply.synAck ∈ owedReplies a (TcpLayerTopTimersTickRtoRmiQuiet.cwOpt cr t p)) : Reply.synAck ∈ owedReplies a p := by
-  cases cr with
-  | false => exact h
-  | true => exact TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.cwndReduced t) rfl h
 
 private theorem tick_rto_extra_preserved
     {r rowI r2 row : conn.Conn Bf Rn} {now at' pt' wt' : U64} {a' : Bool}
@@ -342,7 +337,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
   have member : inc ∈ cs nm := by rw [last]; simp
-  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
     (reads.1 nm named).2.2.2.2.2.2.2.2 inc member
   have samples : RttSamplesOk inc.agreed (entries inc.log) := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := valid
@@ -371,7 +367,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       resent retry episodeSpan historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records :=
-    TcpLayerTopTimersTickRtoOk.host_reads_backoff reads named last oldTimes matched.not_ended validAfter
+    TcpLayerTopTimersTickRtoOk.host_reads_backoff reads named last oldTimes matched.not_ended
+      rows.1.handOffs_complete validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
       (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
   have actual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -664,10 +661,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
               (kept .recvFin (by decide)) hsameT keptAck)
             TcpLayerTopRowReads.finAckOwed_of_owed
       case synack_ack =>
-        have hold := hrd0.synack_ack
-        exact TcpLayerTopRowReads.synAckAck_of_step hold state
-            (fun h => by rw [hafter_ag, logEq] at h; exact synAck_mem_cw h)
-            (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide))
+        exact TcpLayerTopRowReads.synAckAck_of_timer hrd0.synack_ack hrd0.syn_timers_quiet state
+          (by rw [hafter_ag, logEq]; exact TcpLayerTopTimersTickRtoRmiQuiet.owedReplies_cw _ _ _ _)
+          (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide))
+          hrow_fsa backoffRun.effects.ack_owed_origin
       case seat_reads =>
         exact TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row
       case isn_due_passive =>
