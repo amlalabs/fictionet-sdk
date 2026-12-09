@@ -344,7 +344,26 @@ pub struct Tcp<M: Memory> {
     /// `FLOW_WAYS` rows that held a connection with those ports when a
     /// segment for it was last found by the scan. A hint: a row it names is
     /// used only after `matches_peer` says it is the segment's connection.
-    #[allow(dead_code, reason = "read by find_in_flows once the table is filled")]
+    ///
+    /// It is written in two places, cleared by `Tcp::new` and one entry by
+    /// `file`, and read only by `find_in_flows`; no open, close, hand-off
+    /// or seat touches it, and an entry for a row that is no longer that
+    /// connection costs a compare, never a wrong row. Its limits:
+    ///
+    /// - A bucket names 4 rows. With connections spread evenly, the share
+    ///   that find their bucket full and stay on the scan is 0.0% at 64
+    ///   connections, 0.4% at 256, 3.8% at 512, 19.5% at 1,024 and 75% at
+    ///   4,096. The scan is what every segment cost without the table.
+    /// - A peer that picks its source ports can fill a bucket with its own
+    ///   connections; the others in that bucket then pay the scan.
+    /// - Only header-predicted segments (`take_fast`) read it. SYN, FIN,
+    ///   RST, URG, ECE and CWR segments, headers other than 20 or 32
+    ///   octets (SACK blocks) and every segment `take_fast` declines are
+    ///   found by the scan in `take_general`. A connection's first
+    ///   header-predicted segment pays the scan once, and is filed then.
+    /// - The listener lookup, the TIME-WAIT hand-off's listener-only
+    ///   lookup, `connection` (ICMP errors) and `connect_conflicts`
+    ///   (active OPEN) stay scans.
     pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
     /// What the clause checker's recorder keeps of the host's calls.
     #[cfg(feature = "trace")]
@@ -733,11 +752,6 @@ impl<M: Memory> Tcp<M> {
     /// The rows the segment's bucket names, in order: the first that is the
     /// segment's connection.
     #[inline(never)]
-    #[allow(
-        clippy::missing_const_for_fn,
-        clippy::unused_self,
-        reason = "a stub until the table is filled"
-    )]
     fn find_in_flows(
         &self,
         count: usize,
@@ -745,12 +759,25 @@ impl<M: Memory> Tcp<M> {
         source_port: u16,
         destination_port: u16,
     ) -> Option<usize> {
-        let _ = (count, network, source_port, destination_port);
+        let bucket = flow_of(destination_port, source_port);
+        let mut way = 0;
+        while way < FLOW_WAYS {
+            let at = self.flows[bucket][way] as usize;
+            if at < count
+                && let Some(row) = self.rows.row(at)
+                && matches!(
+                    matches_peer(row, network, source_port, destination_port),
+                    Match::Connection
+                )
+            {
+                return Some(at);
+            }
+            way += 1;
+        }
         None
     }
 
     /// Whether the row at `at` is a connection whose ports fall in `bucket`.
-    #[allow(dead_code, reason = "read by `file` once the table is filled")]
     fn flow_holds(&self, at: usize, bucket: usize) -> bool {
         match self.rows.row(at) {
             Some(row) => {
@@ -768,14 +795,25 @@ impl<M: Memory> Tcp<M> {
     /// first way that names no connection of this bucket. A full bucket is
     /// left as it is, and the scan goes on finding the row.
     #[inline(never)]
-    #[allow(
-        clippy::missing_const_for_fn,
-        clippy::unused_self,
-        clippy::needless_pass_by_ref_mut,
-        reason = "a stub until the table is filled"
-    )]
     fn file(&mut self, at: usize, bucket: usize) {
-        let _ = (at, bucket);
+        if at >= FLOW_NONE as usize {
+            return;
+        }
+        let mut free = FLOW_WAYS;
+        let mut way = 0;
+        while way < FLOW_WAYS {
+            let named = self.flows[bucket][way] as usize;
+            if named == at {
+                return;
+            }
+            if (free == FLOW_WAYS) && !self.flow_holds(named, bucket) {
+                free = way;
+            }
+            way += 1;
+        }
+        if free < FLOW_WAYS {
+            self.flows[bucket][free] = at as u32;
+        }
     }
 
     /// The row holding the connection with `ends`, synchronizing or
