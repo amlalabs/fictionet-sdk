@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.NonProc
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Reset
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Room
@@ -46,6 +47,7 @@ run of `arrive_open_with` on the row after its clock step the classifier reads
 as `Outcome`, meets `ArriveObl`, each outcome by its arm:
 
 * `nonProc` (dropped, or an ACK owed): `synRecv_arm_nonProc`;
+* `retrySynAck` (a repeated passive SYN outside the pace): `synRecv_arm_retry_taken`;
 * `reset` (an <RST> at RCV.NXT, active open): `synRecv_arm_reset`;
 * `toListenPassive` (an <RST> or a SYN, passive open): `arm_toListen_passive`;
 * `replyRst` (an <ACK> at or below SND.UNA): `arrive_replyRst_synRecv_arm`,
@@ -189,9 +191,12 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply hcross hinv_at
-  -- `retrySynAck` (an unpaced repeated passive SYN rewinds SND.NXT to ISS and schedules the
-  -- SYN,ACK again, `TcpEffect.passiveSynRetryRow`): not proved. No arm lemma for this step
-  -- exists yet; it is not part of the retired TIME-WAIT restore.
+  | retrySynAck hnone hrecv retry _ unpaced hcross hrow =>
+    subst hnone
+    subst hrow
+    exact (TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_taken F hRel hR hRows hNB
+      hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
+      hrecv retry unpaced hcross).toArriveObl
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

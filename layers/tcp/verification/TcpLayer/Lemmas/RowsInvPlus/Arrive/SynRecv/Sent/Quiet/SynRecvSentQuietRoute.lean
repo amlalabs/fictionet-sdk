@@ -213,6 +213,11 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply silent hcross hsent hgen hsegrel
       hnotCross hdisc hwithheld hinv_at
+  -- `retrySynAck` (the passive SYN retry) is not proved over the carried relation.
+  -- `TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step` gives the take, `TcpTopRel`,
+  -- `At`, `OnTime` and the witness with `RowsInv`, `NotBeforeInv` and `DueInv`. The row records
+  -- of the rewound row do not follow: `RowRecovery.go_back_pending` is false for it against a
+  -- log with no timer expiry (`GoBackPending.not_of_rewound_sent_synAck`).
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

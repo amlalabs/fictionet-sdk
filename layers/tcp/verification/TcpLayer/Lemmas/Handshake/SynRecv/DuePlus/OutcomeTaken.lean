@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
+import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
@@ -92,8 +93,8 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `synRecv_of_outcome_taken`,
-discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
+/-- The taken outcomes of `synRecv_of_outcome` over the carried relation
+(`TcpTopInvPlus` / `RowsInvPlus`), each as `TakenArriveObl`, discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
 and `RowsInvPlus` into `hprocTaken`. -/
 theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -212,6 +213,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
     obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation)
+      (ordinary := ordinary)
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)
@@ -267,6 +269,14 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hm.ecn_sync hft).2.2.2.1)
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
         hm.invalid_ack_sync hft heff_far rfl hinv_at)
+    exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
+  | retrySynAck hnone hrecv retry _ unpaced hcross hrow =>
+    subst hnone
+    subst hrow
+    obtain ⟨harr, hR1, hAt1, hOT1, -⟩ :=
+      TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot
+        hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv retry
+        unpaced hcross
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
