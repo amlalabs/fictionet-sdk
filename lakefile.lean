@@ -414,9 +414,17 @@ input_file layerTcpAcceptancePins where
 
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
-  roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls, `RfcFormTcpUniq,
+  roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls,
+    `RfcFormTcpUniqProtoRel, `RfcFormTcpUniqAcks, `RfcFormTcpUniqStartPrefix,
+    `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,
+    `RfcFormTcpUniqDeadlines, `RfcFormTcpUniq,
     `RfcFormTcpReading, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt,
-    `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses]
+    `RfcFormTcpHeldListen, `RfcFormTcpHeldActiveOpen, `RfcFormTcpHeldReadback,
+    `RfcFormTcpHeldEveryReading, `RfcFormTcpHeldReadings,
+    `RfcFormTcpR3Fixtures, `RfcFormTcpR3Traces, `RfcFormTcpR3RecReadsInv,
+    `RfcFormTcpR3FourTuple, `RfcFormTcpR3CrossInc, `RfcFormTcpR3Icmp,
+    `RfcFormTcpR3Reopened, `RfcFormTcpR3Relisten, `RfcFormTcpR3TimeWaitSyn,
+    `RfcFormTcpR3Handoff, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
