@@ -271,7 +271,8 @@ theorem udp_ip_emit_keeps
     ⟨l₁ ++ es₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', _, _, _, h₃, _, i₁', i₂', i₃, i₄₂, j', stamped_grow t₁ at₁ on₁,
       stamped_grow t₂ at₂ on₂, t₃, stamped_grow (stamped_grow t₄ at' on) at'' on''⟩
     (own_after (s' := ⟨{ s.stack with ip := ip' }, { s.up with udp := u₂ }⟩) o rfl rfl
-      (LinkOwnKept.refl _ _) (ko.wrap _ _ _ _ _ _ hw) o.link_due), by simp, _, ?_⟩
+      (LinkOwnKept.refl _ _) (ko.wrap _ _ _ _ _ _ hw) o.link_due), by simp,
+    LinkDriven.bareHeader.requested, ?_⟩
   simp [out2Val]
 
 
