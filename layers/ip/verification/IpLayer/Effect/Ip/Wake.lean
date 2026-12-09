@@ -67,7 +67,7 @@ theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
           refine ⟨a, by simp [hlt, ha], ?_⟩
           have h1 : (1#u64 : U64).val = 1 := rfl
           have : s.deferred_at.val < U64.max - 1 := by scalar_tac
-          simp only [deferredNext, this, ↓reduceIte]; rw [hav.1, h1]
+          simp only [deferredNext, this, ↓reduceIte]; rw [hav, h1]
         · refine ⟨i, by simp [hlt], ?_⟩
           have : ¬ s.deferred_at.val < U64.max - 1 := by scalar_tac
           simp only [deferredNext, this, ↓reduceIte]; exact hiv'
@@ -114,6 +114,7 @@ theorem IpWakeRun.le_earliest {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}
 theorem IpWakeRun.deferred_le {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}
     (r : IpWakeRun s w) (hz : s.host.icmp.len.val ≠ 0) (hl : DeferredLive s) :
     w.val ≤ deferredNext s ∧ w.val < U64.max := by
+  have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
   rw [r.deferred hz hl]
   unfold deferredNext; split_ifs <;> omega
 
