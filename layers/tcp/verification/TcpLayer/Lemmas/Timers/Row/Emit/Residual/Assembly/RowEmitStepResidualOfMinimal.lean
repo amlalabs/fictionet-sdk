@@ -1159,7 +1159,7 @@ theorem rowEmitStepResidual_of_minimal
   have hecn : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
-      hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hack_bit hreads.first_syn_ack
+      hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hreads.first_syn_ack
       hreads.fin_past_iss hno_rst rfl htr0
       hsendP hend_span hbuf_lt hcnq hfin_cursor hfin_resent_at
   have hsyn_sack : seg.isSyn = true → row.agreed.sack = conn.Sack.On →

@@ -107,7 +107,6 @@ theorem row_ecn_after_emit_of_prepared
     (textEq : tx.seg.data.length = s'.built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (finBit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-    (ackBit : tx.seg.header.flags.ack = s'.built.plan.flags.val.testBit 4)
     (first : TcpLayerTopRowReads.FirstSynAckOwed row inc)
     (finPast : TcpLayerTopRowReads.FinPastIss row)
     (noRst : tx.seg.header.flags.rst = false)
@@ -132,6 +131,11 @@ theorem row_ecn_after_emit_of_prepared
     Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   have four : HasFourTuple row.state := ready.live
+  obtain ⟨_, _, _, ackBit⟩ := emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len out out' tx.seg
+    (endsToPair row.ends) ready span ⟨_, (bufLaw laws).as_ref row.send_buffer.storage⟩ rfl
+    write encoded
   have flight := ((rows.slot_wf at_ row slot).connected four).send_room
   have finPosition := ((rows.slot_wf at_ row slot).connected four).fin_sent
   have events := trace.events_ok
