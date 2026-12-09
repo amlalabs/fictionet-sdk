@@ -1,5 +1,6 @@
 import Library
 import FictionetLayerTcp
+import TcpLayer.Effect.Result.BindCongrOk
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
 
@@ -7,7 +8,12 @@ import TcpLayer.Effect.Tcp.TimeWaitHandoff
 
 `take_general` is the general arrival path: it steps the host clock, decodes
 the segment, drops a SYN the host ignores, finds the row the segment is for
-(ticking that row's timers first, and finding again if the tick closed it),
+(ticking that row's timers first, and finding again if the tick closed it).
+With no row, a port kept by SYN cookies answers first (`cookie_overflow`: a
+cookie SYN,ACK queued, a confirmation held, or the owed ring full); when that
+gives no answer the segment is `Untaken` or owed a reset. With a row, a cookie
+confirmation for a listening row is seated on it first
+(`open_cookie_listener`); then the call
 checks for a TIME-WAIT hand-off to a listener (`time_wait_handoff`), refuses
 the segment when the reset ring is full and the target row (or listener SYN)
 would owe a reset, closes a handing-off TIME-WAIT row (`end_time_wait`), then
@@ -156,68 +162,97 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         twOffers prevMax h') :
       AtRow h at_ network bytes decoded sg ce eff (.Row (handoffSlot handed at_)) h'
 
-/-- The decoded segment on the host `s1` (clock stepped to `eff`): no row,
-so `Untaken` or a reset owed; or the row `find_for` names, after its tick,
-or the row found again when the tick closed it. -/
+/-- The decoded segment on the host `s1` (clock stepped to `eff`). No row:
+what `cookie_overflow` answered (`cookie`), or with no answer from it
+`Untaken` or a reset owed. A row `find_for` names, after its tick, or the row
+found again when the tick closed it: `open_cookie_listener` first, then
+`AtRow` on the host it left. -/
 inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (ce : Bool) (eff : U64) : Arrived → Tcp M Bf Rn Rw Ow → Prop
-  | untaken {owed : Slice Owed}
+  | untaken {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
         decoded.fields.destination_port = ok none)
-      (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s1.owed = ok owed)
-      (full : s1.owed_len = Slice.len owed) :
-      Found s1 network bytes decoded sg ce eff .Untaken s1
-  | closed {owed : Slice Owed} {ends : conn.Ends} {reply : arrive.Reply} {s2 : Tcp M Bf Rn Rw Ow}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok none)
-      (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s1.owed = ok owed)
-      (room : s1.owed_len ≠ Slice.len owed)
-      (readEnds : ends_of network decoded.fields.source_port
-        decoded.fields.destination_port = ok ends)
-      (resetFor : arrive.reset_for sg = ok reply)
-      (owe : Tcp.owe_with_ts mem s1 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
-        ok s2) :
-      Found s1 network bytes decoded sg ce eff .Closed s2
-  | row {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
-      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-      (atRow : AtRow mem s2 at_ network bytes decoded sg ce eff r s') :
-      Found s1 network bytes decoded sg ce eff r s'
-  | gone {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
-      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
-      (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
-        decoded.fields.destination_port = ok none)
+      (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff 0#u32 = ok (none, s2))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
-      (readRst : arrive.has sg.flags arrive.RST = ok rst)
-      (full : s2.owed_len = Slice.len owed) (noRst : rst = false) :
+      (full : s2.owed_len = Slice.len owed) :
       Found s1 network bytes decoded sg ce eff .Untaken s2
-  | goneClosed {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
-      {ends : conn.Ends} {reply : arrive.Reply} {s3 : Tcp M Bf Rn Rw Ow}
+  | closed {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {ends : conn.Ends} {reply : arrive.Reply}
+      {s3 : Tcp M Bf Rn Rw Ow}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
-      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
-      (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok none)
+      (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff 0#u32 = ok (none, s2))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
-      (readRst : arrive.has sg.flags arrive.RST = ok rst)
-      (room : ¬ (s2.owed_len = Slice.len owed ∧ rst = false))
+      (room : s2.owed_len ≠ Slice.len owed)
       (readEnds : ends_of network decoded.fields.source_port
         decoded.fields.destination_port = ok ends)
       (resetFor : arrive.reset_for sg = ok reply)
       (owe : Tcp.owe_with_ts mem s2 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s3) :
       Found s1 network bytes decoded sg ce eff .Closed s3
-  | moved {at_ at2 : Usize} {s2 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+  /-- No row, and the port is kept by SYN cookies: the call answers what
+  `cookie_overflow` answered (`Cookie`: a cookie SYN,ACK queued; `Dropped`: a
+  confirmation held; `Untaken`: the owed ring full at a cookie). -/
+  | cookie {s2 : Tcp M Bf Rn Rw Ow} {answer : Arrived}
+      (find : Tcp.find_for mem s1 network decoded.fields.source_port
+        decoded.fields.destination_port = ok none)
+      (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff 0#u32 =
+        ok (some answer, s2)) :
+      Found s1 network bytes decoded sg ce eff answer s2
+  | row {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+      (find : Tcp.find_for mem s1 network decoded.fields.source_port
+        decoded.fields.destination_port = ok (some at_))
+      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
+      (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg eff 0#u32 = ok s3)
+      (atRow : AtRow mem s3 at_ network bytes decoded sg ce eff r s') :
+      Found s1 network bytes decoded sg ce eff r s'
+  | gone {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
+      (find : Tcp.find_for mem s1 network decoded.fields.source_port
+        decoded.fields.destination_port = ok (some at_))
+      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
+      (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
+        decoded.fields.destination_port = ok none)
+      (overflow : cookie.Tcp.cookie_overflow mem s2 network decoded sg eff 0#u32 = ok (none, s3))
+      (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
+      (readRst : arrive.has sg.flags arrive.RST = ok rst)
+      (full : s3.owed_len = Slice.len owed) (noRst : rst = false) :
+      Found s1 network bytes decoded sg ce eff .Untaken s3
+  | goneClosed {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
+      {ends : conn.Ends} {reply : arrive.Reply} {s4 : Tcp M Bf Rn Rw Ow}
+      (find : Tcp.find_for mem s1 network decoded.fields.source_port
+        decoded.fields.destination_port = ok (some at_))
+      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
+      (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
+        decoded.fields.destination_port = ok none)
+      (overflow : cookie.Tcp.cookie_overflow mem s2 network decoded sg eff 0#u32 = ok (none, s3))
+      (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
+      (readRst : arrive.has sg.flags arrive.RST = ok rst)
+      (room : ¬ (s3.owed_len = Slice.len owed ∧ rst = false))
+      (readEnds : ends_of network decoded.fields.source_port
+        decoded.fields.destination_port = ok ends)
+      (resetFor : arrive.reset_for sg = ok reply)
+      (owe : Tcp.owe_with_ts mem s3 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
+        ok s4) :
+      Found s1 network bytes decoded sg ce eff .Closed s4
+  /-- The tick closed the found row, no row matches after it, and the port is
+  kept by SYN cookies: the call answers what `cookie_overflow` answered. -/
+  | goneCookie {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {answer : Arrived}
+      (find : Tcp.find_for mem s1 network decoded.fields.source_port
+        decoded.fields.destination_port = ok (some at_))
+      (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
+      (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
+        decoded.fields.destination_port = ok none)
+      (overflow : cookie.Tcp.cookie_overflow mem s2 network decoded sg eff 0#u32 =
+        ok (some answer, s3)) :
+      Found s1 network bytes decoded sg ce eff answer s3
+  | moved {at_ at2 : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at2))
-      (atRow : AtRow mem s2 at2 network bytes decoded sg ce eff r s') :
+      (confirm : cookie.Tcp.open_cookie_listener mem s2 at2 network decoded sg eff 0#u32 = ok s3)
+      (atRow : AtRow mem s3 at2 network bytes decoded sg ce eff r s') :
       Found s1 network bytes decoded sg ce eff r s'
 
 /-- What a run of `take_general` on the host `s` at `now` answered: the host
@@ -395,37 +430,49 @@ set_option hygiene false in
 /-- From a `Found`, the translation past the segment's timestamps answers. -/
 local macro "found_mpr" : tactic => `(tactic| (
     cases found with
-    | untaken find view full =>
-      rw [find, bind_ok]; simp only []; rw [view, bind_ok]; simp only [eq_true full, ↓reduceIte]
-    | closed find view room readEnds resetFor owe =>
-      rw [find, bind_ok]; simp only []; rw [view, bind_ok]
+    | untaken find overflow view full =>
+      rw [find, bind_ok]; simp only []; rw [overflow, bind_ok]; simp only [uncurry_apply_pair]
+      rw [view, bind_ok]; simp only [eq_true full, ↓reduceIte]
+    | closed find overflow view room readEnds resetFor owe =>
+      rw [find, bind_ok]; simp only []; rw [overflow, bind_ok]; simp only [uncurry_apply_pair]
+      rw [view, bind_ok]
       simp only [eq_false room, ↓reduceIte]
       simp only [stampEcr, Option.isSome_none, Option.isSome_some] at owe
       rw [readEnds, bind_ok, resetFor, bind_ok, owe, bind_ok]
-    | @row at_ s2 r s' find tick atRow =>
+    | cookie find overflow =>
+      rw [find, bind_ok]; simp only []; rw [overflow, bind_ok] <;> rfl
+    | @row at_ t2 s2 r s' find tick confirm atRow =>
       rw [find, bind_ok]; simp only []; rw [tick, bind_ok]
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+      rw [confirm, bind_ok]
       at_row_mpr
-    | gone find tick findAgain view readRst full noRst =>
+    | gone find tick findAgain overflow view readRst full noRst =>
       subst noRst
       rw [find, bind_ok]; simp only []; rw [tick, bind_ok]
       simp only [uncurry_apply_pair, ↓reduceIte]
-      rw [findAgain, bind_ok]; simp only []; rw [view, bind_ok, readRst, bind_ok]
+      rw [findAgain, bind_ok]; simp only []; rw [overflow, bind_ok]; simp only [uncurry_apply_pair]
+      rw [view, bind_ok, readRst, bind_ok]
       simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and, Bool.false_eq_true,
         not_false_eq_true, decide_not, ↓reduceIte]
-    | @goneClosed at_ s2 owed rst ends reply s3 find tick findAgain view readRst room readEnds resetFor owe =>
+    | @goneClosed at_ t2 s2 owed rst ends reply s3 find tick findAgain overflow view readRst room readEnds resetFor owe =>
       rw [find, bind_ok]; simp only []; rw [tick, bind_ok]
       simp only [uncurry_apply_pair, ↓reduceIte]
-      rw [findAgain, bind_ok]; simp only []; rw [view, bind_ok, readRst, bind_ok]
+      rw [findAgain, bind_ok]; simp only []; rw [overflow, bind_ok]; simp only [uncurry_apply_pair]
+      rw [view, bind_ok, readRst, bind_ok]
       have refuse : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
         revert room; cases rst <;> by_cases h : s2.owed_len = Slice.len owed <;> simp [h]
       simp only [refuse, Bool.false_eq_true, ↓reduceIte]
       simp only [stampEcr, Option.isSome_none, Option.isSome_some] at owe
       rw [readEnds, bind_ok, resetFor, bind_ok, owe, bind_ok]
-    | @moved at_ at2 s2 r s' find tick findAgain atRow =>
+    | goneCookie find tick findAgain overflow =>
+      rw [find, bind_ok]; simp only []; rw [tick, bind_ok]
+      simp only [uncurry_apply_pair, ↓reduceIte]
+      rw [findAgain, bind_ok]; simp only []; rw [overflow, bind_ok] <;> rfl
+    | @moved at_ at2 t2 s2 r s' find tick findAgain confirm atRow =>
       rw [find, bind_ok]; simp only []; rw [tick, bind_ok]
       simp only [uncurry_apply_pair, ↓reduceIte]
       rw [findAgain, bind_ok]; simp only []
+      rw [confirm, bind_ok]
       at_row_mpr))
 
 /-- A `Run` is a run of `take_general`. -/
@@ -593,25 +640,35 @@ local macro "found_mp" : tactic => `(tactic| (
     cases o1 with
     | none =>
       try simp only [] at h
-      obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-      by_cases full : s1.owed_len = Slice.len owed
-      · try simp only [eq_true full, ↓reduceIte] at h
+      obtain ⟨⟨cookieAnswer, s2⟩, overflow, h⟩ := Library.bind_ok_inv h
+      try simp only [uncurry_apply_pair] at h
+      cases cookieAnswer with
+      | some answer =>
+        try simp only [] at h
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .untaken find view full
-      · try simp only [eq_false full, ↓reduceIte] at h
-        obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-        obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-        obtain ⟨s2, oweRun, h⟩ := Library.bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .closed find view full readEnds resetFor (by simpa [stampEcr] using oweRun)
+        exact .cookie find overflow
+      | none =>
+        try simp only [] at h
+        obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+        by_cases full : s2.owed_len = Slice.len owed
+        · try simp only [eq_true full, ↓reduceIte] at h
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+          exact .untaken find overflow view full
+        · try simp only [eq_false full, ↓reduceIte] at h
+          obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
+          obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
+          obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+          exact .closed find overflow view full readEnds resetFor (by simpa [stampEcr] using oweRun)
     | some atCur =>
       try simp only [] at h
-      obtain ⟨⟨closed, s2⟩, tick, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨closed, t2⟩, tick, h⟩ := Library.bind_ok_inv h
       try simp only [uncurry_apply_pair] at h
       cases closed with
       | false =>
         try simp only [Bool.false_eq_true, ↓reduceIte] at h
-        refine .row find tick ?_
+        obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
+        refine .row find tick confirm ?_
         at_row_mp atCur
       | true =>
         try simp only [↓reduceIte] at h
@@ -619,27 +676,37 @@ local macro "found_mp" : tactic => `(tactic| (
         cases o2 with
         | none =>
           try simp only [] at h
-          obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-          obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
-          by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
-          · obtain ⟨full, noRst⟩ := refuse
-            subst noRst
-            try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
-              Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
+          obtain ⟨⟨cookieAnswer, s2⟩, overflow, h⟩ := Library.bind_ok_inv h
+          try simp only [uncurry_apply_pair] at h
+          cases cookieAnswer with
+          | some answer =>
+            try simp only [] at h
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-            exact .gone find tick findAgain view readRst full rfl
-          · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
-              revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
-            try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
-            obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-            obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-            obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-            exact .goneClosed find tick findAgain view readRst refuse readEnds resetFor
-              (by simpa [stampEcr] using oweRun)
+            exact .goneCookie find tick findAgain overflow
+          | none =>
+            try simp only [] at h
+            obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+            obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
+            by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
+            · obtain ⟨full, noRst⟩ := refuse
+              subst noRst
+              try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
+                Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
+              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+              exact .gone find tick findAgain overflow view readRst full rfl
+            · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
+                revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
+              try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
+              obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
+              obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
+              obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
+              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+              exact .goneClosed find tick findAgain overflow view readRst refuse readEnds resetFor
+                (by simpa [stampEcr] using oweRun)
         | some at2 =>
           try simp only [] at h
-          refine .moved find tick findAgain ?_
+          obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
+          refine .moved find tick findAgain confirm ?_
           at_row_mp at2))
 
 /-- A run of `take_general` is a `Run`. -/
@@ -687,7 +754,7 @@ theorem take_general_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
   ⟨to_run mem, of_run mem⟩
 
 /-- Reassemble a live row's decision with the packet's earlier reads. -/
-theorem take_general_of_live_row {s clocked ticked final : Tcp M Bf Rn Rw Ow}
+theorem take_general_of_live_row {s clocked ticked confirmed final : Tcp M Bf Rn Rw Ow}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {at_ : Usize} {answer : Arrived}
@@ -698,9 +765,11 @@ theorem take_general_of_live_row {s clocked ticked final : Tcp M Bf Rn Rw Ow}
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
       ok (some at_))
     (tick : Tcp.tick_row_for_take mem clocked at_ clock = ok (false, ticked))
-    (atRow : AtRow mem ticked at_ net bytes decoded seg ce clock answer final) :
+    (confirm : cookie.Tcp.open_cookie_listener mem ticked at_ net decoded seg clock 0#u32 =
+      ok confirmed)
+    (atRow : AtRow mem confirmed at_ net bytes decoded seg ce clock answer final) :
     Tcp.take_general mem s net bytes syns ce now = ok (answer, final) :=
-  of_run mem (.kept clockRead decode segment keep (.row find tick atRow))
+  of_run mem (.kept clockRead decode segment keep (.row find tick confirm atRow))
 
 /-- `take_general` reads `now` only through its first `step_clock`: a call at `now` is the call
 at the clock that step answers, on the host that step leaves. -/
@@ -713,10 +782,29 @@ theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp
   simp only [↓reduceIte]
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.step_clock_stepped_eff]
 
+set_option hygiene false in
+/-- The tail of `take_general_after_tick_no_match_eq`, with or without
+timestamps on the segment: both sides ask `cookie_overflow` on the ticked
+host, and agree on whatever it answers. -/
+local macro "after_tick_tail" : tactic => `(tactic| (
+    simp only [bind_ok, uncurry_apply_pair, selected, tick, noMatch, ↓reduceIte]
+    refine TcpEffect.bind_congr_of_ok _ _ _ fun answered overflow => ?_
+    obtain ⟨cookieAnswer, left⟩ := answered
+    cases cookieAnswer with
+    | some answer => rfl
+    | none =>
+      obtain rfl := overflowNone left overflow
+      simp only [view, readRst, bind_ok, uncurry_apply_pair]
+      rcases guard with hRst | hSpace
+      · simp [hRst]
+      · simp [hSpace]))
+
 /-- After the found row's tick closes it and the second lookup finds none, a
 take of a segment that is not a RST, or with room in the reset ring, is the
-take on the ticked host at the clock the first step answered:
-both answer the closed port the same way, failures included. -/
+take on the ticked host at the clock the first step answered: both ask
+`cookie_overflow` on the ticked host and answer what it answers, and when it
+gives no answer (leaving the host, `overflowNone`) both answer the closed
+port the same way, failures included. -/
 theorem take_general_after_tick_no_match_eq
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -733,6 +821,9 @@ theorem take_general_after_tick_no_match_eq
     (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
       decoded.fields.destination_port = ok none)
+    (overflowNone : ∀ left : Tcp M Bf Rn Rw Ow,
+      cookie.Tcp.cookie_overflow mem ticked net decoded seg eff 0#u32 = ok (none, left) →
+        left = ticked)
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref ticked.owed = ok owed)
     (readRst : arrive.has seg.flags arrive.RST = ok rst)
     (guard : rst = false ∨ ticked.owed_len ≠ Slice.len owed) :
@@ -741,21 +832,24 @@ theorem take_general_after_tick_no_match_eq
   unfold Tcp.take_general Tcp.take_general_with_mtu
   simp only [↓reduceIte]
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
-    Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch, view, readRst]
-  rcases guard with hRst | hSpace
-  · simp [hRst]
-  · simp [hSpace]
+    Bool.false_eq_true, ↓reduceIte]
+  obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := seg
+  cases sst with
+  | none => after_tick_tail
+  | some p =>
+    obtain ⟨v, e⟩ := p
+    after_tick_tail
 
 /-- The host after the target row's arrival is written back and its report flag raised. -/
-def written (s2 : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw) (row' : conn.Conn Bf Rn) :
+def written (host : Tcp M Bf Rn Rw Ow) (back : Option (conn.Conn Bf Rn) → Rw) (row' : conn.Conn Bf Rn) :
     Tcp M Bf Rn Rw Ow :=
-  if row'.reports.pending then { s2 with rows := back (some row'), reports_owed := true }
-  else { s2 with rows := back (some row') }
+  if row'.reports.pending then { host with rows := back (some row'), reports_owed := true }
+  else { host with rows := back (some row') }
 
 set_option hygiene false in
 /-- The row arrival's tail in `take_general_row_eq`: the report flag, then the reply owed. -/
 local macro "row_eq_owe" : tactic => `(tactic| (
-    cases pending : row'.reports.pending <;> cases repOwed : s2.reports_owed <;> cases reply <;>
+    cases pending : row'.reports.pending <;> cases repOwed : s3.reports_owed <;> cases reply <;>
       simp only [written, pending, repOwed, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
         Option.isSome_none, Option.isSome_some] <;>
       rfl))
@@ -783,10 +877,11 @@ local macro "row_eq_tail" : tactic => `(tactic| (
            row_eq_owe)))
 
 /-- A take without TIME-WAIT hand-off whose found row stays after its tick and
-takes the segment (no reset refused): the whole result, failures included, is
-the row written back, its report flag raised, then its reply owed. -/
+takes the segment (no reset refused) on the host `s3` that
+`open_cookie_listener` left: the whole result, failures included, is the row
+written back, its report flag raised, then its reply owed. -/
 theorem take_general_row_eq
-    (s s1 s2 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
+    (s s1 s2 s3 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now eff : U64)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (at_ : Usize)
     (twOffers : Bool) (owed : Slice Owed)
@@ -799,28 +894,29 @@ theorem take_general_row_eq
     (find : Tcp.find_for mem s1 network decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-    (handoff : Tcp.time_wait_handoff mem s2 at_ network decoded.fields.source_port
+    (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg eff 0#u32 = ok s3)
+    (handoff : Tcp.time_wait_handoff mem s3 at_ network decoded.fields.source_port
       decoded.fields.destination_port sg decoded.options.mss 0#u32 =
         ok (twOffers, none))
-    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
-    (room : s2.owed_len = Slice.len owed →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
-    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
+    (room : s3.owed_len = Slice.len owed →
+      Tcp.row_would_owe_reset mem s3 at_ sg = ok false ∧
+      Tcp.listen_syn_would_owe_reset mem s3 at_ sg decoded.options.mss = ok false)
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s3.rows at_ =
       ok (some row, back))
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s3.key decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row'))
     (fields : ResetFields mem row' tos hop tsVal) :
     Tcp.take_general mem s network bytes syns ce now =
       (match reply with
       | .None =>
-        ok (.Row at_, written s2 back row')
+        ok (.Row at_, written s3 back row')
       | _ => do
         let ends : conn.Ends ← ends_of network decoded.fields.source_port
           decoded.fields.destination_port
-        let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s2 back row')
+        let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s3 back row')
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
   unfold Tcp.take_general Tcp.take_general_with_mtu
@@ -830,8 +926,9 @@ theorem take_general_row_eq
   cases sst
   case' some p => obtain ⟨v, e⟩ := p
   all_goals
-    simp only [bind_ok, uncurry_apply_pair, find, tick, handoff, view, Bool.false_eq_true, ↓reduceIte]
-    by_cases full : s2.owed_len = Slice.len owed
+    simp only [bind_ok, uncurry_apply_pair, find, tick, confirm, handoff, view, Bool.false_eq_true,
+      ↓reduceIte]
+    by_cases full : s3.owed_len = Slice.len owed
     · obtain ⟨noRow, noSyn⟩ := room full
       simp only [eq_true full, ↓reduceIte]; rw [noRow, bind_ok]
       simp only [Bool.false_eq_true, ↓reduceIte]; rw [noSyn, bind_ok]
