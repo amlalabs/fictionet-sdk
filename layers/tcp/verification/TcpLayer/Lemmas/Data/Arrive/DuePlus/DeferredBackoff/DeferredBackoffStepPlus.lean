@@ -19,7 +19,6 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.DeferredBackoff.RowRecordsOpenDeferredBackoff
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.Helpers
 import TcpLayer.Lemmas.Data.General.Env.Trace
@@ -109,7 +108,6 @@ open TcpLayerTopTimersTickDeferredReceipt
 open TcpLayerTopTimersTickResidual
 open TcpLayerTopTimersTickCloseLog
 open TcpLayerTopCloseArriveCommon
-open TcpLayerTopDataArriveDueKeep
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
@@ -178,7 +176,8 @@ theorem deferred_backoff_step_plus
   have hRows := hRowsPlus.1
   have hRecs := hRowsPlus.2
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
-  have hft : HasFourTuple row.state := open_four hopen
+  have hft : HasFourTuple row.state := by
+    cases hs : row.state <;> simp [hs, IsOpenDataState, HasFourTuple] at hopen ⊢
   have hntw : row.state ≠ .TimeWait := isOpenDataState_ne_timeWait hopen
   have hlive : row.state ≠ .Closed := ne_closed_of_ft hft
   have horig : DeferredOriginFacts row inc :=
@@ -540,7 +539,8 @@ theorem deferred_backoff_step_plus
   have hci := hRel.clock_inv
   have hle : row.now.val ≤ clk.val := hci.row_now_le at_ row hslot
   have hmem : inc ∈ cs nm := by rw [hcs]; simp
-  have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+  have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
     (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
   have ⟨_, _, _, htr0⟩ := hok
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ clk.val := hci.host_time_le
@@ -559,7 +559,7 @@ theorem deferred_backoff_step_plus
       (toHostLog (l ++ es)) cs' := by
     rw [toHostLog_append, toHostLog_closeEvs]
     refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens hR hnm hcs hpair entriesB
-      hhost_t ?_ ?_ ?_ ?_ hok'
+      hhost_t ?_ ?_ ?_ ?_ hRows.handOffs_complete ?_ hok'
     · intro e he; rw [hentriesB] at he
       rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
     · intro e he; rw [hentriesB] at he
@@ -568,6 +568,8 @@ theorem deferred_backoff_step_plus
       rcases mem_backoff ht0 with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
     · intro hend; change ended inc'.proto = true at hend
       rw [hproto', hm0.not_ended] at hend; cases hend
+    · intro u member; rw [hentriesB] at member
+      rcases mem_backoff member with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
   have hcongClean := cong_clean_of_row hm0 hiss huna h8 htr0
   have hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val := by
     rw [hwf.keep_alive_from]
@@ -958,13 +960,9 @@ theorem deferred_backoff_step_plus
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'
-        obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
-        have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
-        refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
-          by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-            TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
-        rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
-        exact reopenBody_now_mono (reopenBody_backoff clk.val none false na rep hb) hle
+        obtain ⟨b1, b2, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
+        exact ⟨hwf.state.trans b1, hwf.opened.trans b2,
+          TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
       rto_floor := fun _ _ hne => hrtoFloor hne
       persist_floor := fun _ _ hne => hpersFloor hne
       persist_at_una := fun _ _ => hpersAtUna
@@ -1043,7 +1041,7 @@ theorem deferred_backoff_step_plus
       intro _
       refine ⟨cs', inc', hR',
         (fun n hn => by simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn),
-        ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc'],
+        ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc']; rfl,
           rfl, rfl, rfl, rfl⟩,
         hRows.reopen_no_syn_data nm hnm inc hmem,
         (fun hli => by
@@ -1085,7 +1083,10 @@ theorem deferred_backoff_step_plus
         obtain ⟨x, _, rfl⟩ := List.mem_map.1 found
         cases x <;> simp [closeEv] at same)).2.2
   have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
-    rw [hwf.state]; rcases open_cases hopen with hs | hs | hs | hs <;>
+    have casesOpen : row.state = .Established ∨ row.state = .FinWait1 ∨
+        row.state = .FinWait2 ∨ row.state = .CloseWait := by
+      cases hs : row.state <;> simp [hs, IsOpenDataState] at hopen ⊢
+    rw [hwf.state]; rcases casesOpen with hs | hs | hs | hs <;>
       simp [TcpLayerTickRowForTake.stateClosed, hs]
   have selected := tick_row_for_take_spec mem s at_ clk row row1 back hmut hdispatch
   rw [hclF_st] at selected
@@ -1211,8 +1212,7 @@ theorem deferred_backoff_step_plus
       refine ⟨(fun c hc => by
         rw [hid, hlast_nm] at hc
         obtain rfl := Option.some.inj hc
-        exact hrowRec1),
-        SavedEst.of_not_synReceived (hwf.state ▸ isOpenDataState_ne_synReceived hopen), ?_⟩
+        exact hrowRec1), ?_⟩
       intro current latest released waiting
       rw [hid, hlast_nm] at latest
       obtain rfl := Option.some.inj latest
