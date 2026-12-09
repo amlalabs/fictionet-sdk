@@ -8193,3 +8193,43 @@ fn a_deferred_first_syn_retains_its_selection_clock() {
     assert_ne!(sequence, fictionet_layer_tcp::isn(&key, &ends, sent_at));
     assert_eq!(host.rows[0].incarnation.isn_chosen_at, selected_at);
 }
+
+/// A passive row RELEASEd in SYN-RECEIVED (CLOSE queues its FIN) that then
+/// gets a reset goes to CLOSED, not back to LISTEN: no listener nobody can
+/// name is left on the port, and the next SYN gets the CLOSED reset.
+#[test]
+fn released_syn_received_row_reset_closes() {
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
+    let (mut srv, net_ba) = syn_received_with_second_listener(301, false);
+    let name = TcpName {
+        row: 0,
+        generation: srv.rows[0].generation,
+    };
+    assert_eq!(
+        srv.host_call(20, TcpHostCall::Release { name }),
+        TcpHostAnswer::Taken
+    );
+    assert_eq!(srv.rows[0].incarnation.state, State::SynReceived);
+    assert!(srv.rows[0].orphaned);
+    let rst = build_seg(
+        &net_ba,
+        19103,
+        80,
+        wire(srv.rows[0].incarnation.recv.next),
+        0,
+        fictionet_layer_tcp::RST,
+        0,
+        &[],
+    );
+    assert_eq!(
+        srv.take(&net_ba, &rst, Syns::Taken, 21),
+        fictionet_layer_tcp::Arrived::Row(0)
+    );
+    assert_eq!(srv.rows[0].incarnation.state, State::Closed);
+    let syn = build_seg(&net_ba, 19200, 80, 9000, 0, SYN, 4096, &[]);
+    assert_eq!(
+        srv.take(&net_ba, &syn, Syns::Taken, 22),
+        fictionet_layer_tcp::Arrived::Closed
+    );
+    assert_eq!(srv.exhausted_listener_slot(&net_ba, 19300, 80), None);
+}
