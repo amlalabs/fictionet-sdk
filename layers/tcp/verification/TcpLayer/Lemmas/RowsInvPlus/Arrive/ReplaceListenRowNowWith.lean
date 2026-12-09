@@ -180,7 +180,9 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
         timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
   · exact
-      { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha)
+      { owed_conn_replies := fun i r inc ha hne =>
+          owedHeld_mono (hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha) hne)
+            (Nat.le_of_eq (by rw [hclk]))
         active_open_syn_due := fun i r inc ha => by
           rw [hclk]; exact hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
         ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
@@ -289,7 +291,9 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         rtt_min_floor := hnb.rtt_min_floor
         timers_wake_eq := hnb.timers_wake_eq }
   · exact
-      { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
+      { owed_conn_replies := fun i row inc ha hne =>
+          owedHeld_mono (hdue.owed_conn_replies i row inc (hact_mp i row inc ha) hne)
+            (by show s.clock.val ≤ eff.val; rw [heff]; exact Nat.le_max_left _ _)
         active_open_syn_due := fun i row inc ha hss hnx =>
           (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id
             (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s1]; omega)⟩)
@@ -428,7 +432,9 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
       idle_deadlines_exact := ⟨hinv.idle_deadlines_exact.1, hinv.idle_deadlines_exact.2.1,
         hinv.idle_deadlines_exact.2.2.1, hinv.idle_deadlines_exact.2.2.2.1,
         KaOwedDue.frame hinv.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl hnow_le⟩
-      owed_conn_replies := fun inc ha => hinv.owed_conn_replies inc ((hact_iff inc).mp ha)
+      owed_conn_replies := fun inc ha hne =>
+        owedHeld_frame (hinv.owed_conn_replies inc ((hact_iff inc).mp ha) hne) id (Nat.le_refl _)
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl
       active_open_syn_due := fun _ _ hss => by change row.state = .SynSent at hss; rw [hlis] at hss; cases hss
       ack_deadline_armed := fun inc idx rx ha => by
         have h := hinv.ack_deadline_armed inc idx rx ((hact_iff inc).mp ha)
