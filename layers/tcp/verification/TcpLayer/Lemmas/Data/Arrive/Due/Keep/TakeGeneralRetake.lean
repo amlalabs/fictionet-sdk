@@ -43,6 +43,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.MatchesPeer
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -431,7 +432,8 @@ theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
-    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends false present ecr := by
   have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨opt, back', read, write⟩ := laws.rows.1 s2.rows at_
