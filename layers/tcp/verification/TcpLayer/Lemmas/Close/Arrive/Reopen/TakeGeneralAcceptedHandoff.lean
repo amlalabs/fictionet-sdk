@@ -194,16 +194,8 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     reopen := { from_tw := true, prev_max := previous.incarnation.send.max }
     incarnation.cold_mask := mask }
   have receiverState : receiver.incarnation.state = .SynReceived := acceptedState
-  have tosRead : conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst receiver 0#u64 0#u64 arrive.RST =
-      ok (receiver.settings.tos &&& 252#u8) := by
-    rw [conn.Conn.tx_tos_eq]
-    cases receiver.incarnation.agreed.ecn <;> simp [bind_ok, lift]
-  have fields : TcpLayerTakeGeneral.ResetFields mem receiver
-      (receiver.settings.tos &&& 252#u8) receiver.settings.hop_limit _ :=
-    .live (by rw [receiverState]; nofun) (by rw [receiverState]; nofun) tosRead
-      (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ receiver)
+  have fields : TcpLayerTakeGeneral.ResetFields mem receiver .None 0#u8 none 0#u32 :=
+    .quiet (Or.inl rfl)
   let final := TcpLayerTakeGeneral.written afterDonor putListener receiver
   have finalRows : final.rows = putListener (some receiver) := by
     simp only [final, TcpLayerTakeGeneral.written]

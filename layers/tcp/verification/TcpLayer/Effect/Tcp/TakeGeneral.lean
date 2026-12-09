@@ -42,12 +42,25 @@ def handoffSlot (handed : Option Usize) (at_ : Usize) : Usize :=
   | none => at_
   | some listener => listener
 
-/-- The marks of the reset a row owes after an arrival: none for a row left
-`CLOSED` or `LISTEN`, else the row's TOS, hop limit and TSval. -/
-inductive ResetFields (row : conn.Conn Bf Rn) : U8 → Option U8 → U32 → Prop
-  | quiet (state : row.incarnation.state = .Closed ∨ row.incarnation.state = .Listen) :
-      ResetFields row 0#u8 none 0#u32
-  | live {tos : U8} {tsVal : U32}
+/-- The arrival gave no reply. -/
+def replyNone : arrive.Reply → Bool
+  | .None => true
+  | _ => false
+
+/-- The row is left `CLOSED` or `LISTEN`. -/
+def stateQuiet (row : conn.Conn Bf Rn) : Bool :=
+  match row.incarnation.state with
+  | .Closed | .Listen => true
+  | _ => false
+
+/-- The marks of the reset a row owes after an arrival that gave `reply`: none
+when the arrival gave no reply or left the row `CLOSED` or `LISTEN`, else the
+row's TOS, hop limit and TSval. -/
+inductive ResetFields (row : conn.Conn Bf Rn) (reply : arrive.Reply) : U8 → Option U8 → U32 → Prop
+  | quiet (state : reply = .None ∨ row.incarnation.state = .Closed ∨
+        row.incarnation.state = .Listen) :
+      ResetFields row reply 0#u8 none 0#u32
+  | live {tos : U8} {tsVal : U32} (replied : reply ≠ .None)
       (closed : row.incarnation.state ≠ .Closed) (listen : row.incarnation.state ≠ .Listen)
       (readTos : conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -55,7 +68,14 @@ inductive ResetFields (row : conn.Conn Bf Rn) : U8 → Option U8 → U32 → Pro
       (readTsVal : conn.Conn.reset_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok tsVal) :
-      ResetFields row tos row.settings.hop_limit tsVal
+      ResetFields row reply tos row.settings.hop_limit tsVal
+
+/-- Whether the reset marks are left out, as the translation reads it. -/
+theorem resetFields_quiet_iff (row : conn.Conn Bf Rn) (reply : arrive.Reply) :
+    (replyNone reply || stateQuiet row) = true ↔
+      (reply = .None ∨ row.incarnation.state = .Closed ∨ row.incarnation.state = .Listen) := by
+  unfold replyNone stateQuiet
+  cases reply <;> cases row.incarnation.state <;> simp
 
 /-- Closing the matched TIME-WAIT row on hand-off (`end_time_wait`), or writing
 it back unchanged when no hand-off happens (or the slot is empty). -/
@@ -109,7 +129,7 @@ inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key decoded sg bytes network
         decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row1))
       (finish : FinishHandoff mem prevMax row1 row2)
-      (fields : ResetFields mem row2 tos hop tsVal)
+      (fields : ResetFields mem row2 reply tos hop tsVal)
       (owe : Owe mem (if row2.reports.pending
           then { h with rows := back (some row2), reports_owed := true }
           else { h with rows := back (some row2) })
@@ -286,20 +306,31 @@ local macro "owe_mpr" curRow:ident : tactic => `(tactic| (
 set_option hygiene false in
 /-- From `Fields` and `Owe`, the row arrival tail answers its host. -/
 local macro "arrive_fields_tail" curRow:ident : tactic => `(tactic| (
+    rw [Std.bind_assoc]
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (replyNone reply))).trans ?_
+    · cases reply <;> rfl
+    rw [bind_ok, Std.bind_assoc]
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet $curRow))).trans ?_
+    · unfold stateQuiet; cases (conn.Conn.incarnation $curRow).state <;> rfl
+    rw [bind_ok]
     cases fields with
     | quiet state =>
-      rcases state with state | state <;>
-        (try simp only [state, bind_ok, ↓reduceIte, uncurry_apply_pair]) <;>
-        owe_mpr $curRow
-    | live closed listen readTos readTsVal =>
-      cases hst : (conn.Conn.incarnation $curRow).state <;> rw [hst] at closed listen
-      all_goals first
-        | exact absurd rfl closed
-        | exact absurd rfl listen
-        | (try simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-           rw [readTos, bind_ok, readTsVal, bind_ok]
-           try simp only [uncurry_apply_pair, bind_ok]
-           owe_mpr $curRow)))
+      rw [(resetFields_quiet_iff $curRow reply).mpr state]
+      simp only [↓reduceIte, uncurry_apply_pair, bind_ok]
+      owe_mpr $curRow
+    | live replied closed listen readTos readTsVal =>
+      have loud : (replyNone reply || stateQuiet $curRow) = false := by
+        cases quiet : (replyNone reply || stateQuiet $curRow)
+        · rfl
+        · rcases (resetFields_quiet_iff $curRow reply).mp quiet with q | q | q
+          · exact absurd q replied
+          · exact absurd q closed
+          · exact absurd q listen
+      rw [loud]
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+      rw [readTos, bind_ok, readTsVal, bind_ok]
+      try simp only [uncurry_apply_pair, bind_ok]
+      owe_mpr $curRow))
 
 set_option hygiene false in
 /-- From an `Arrive`, the translation's row arrival answers its host. -/
@@ -535,22 +566,33 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       rw [← h1_key] at arrived
       try simp only [uncurry_apply_pair] at inner
       finish_mp
+      obtain ⟨noReply, replyRun, inner⟩ := Library.bind_ok_inv inner
+      have noReplyEq : noReply = replyNone r1 := by
+        revert replyRun; cases r1 <;> intro replyRun <;> exact (Result.ok_injective replyRun).symm
+      subst noReplyEq
       obtain ⟨quiet, quietRun, inner⟩ := Library.bind_ok_inv inner
+      have quietEq : quiet = stateQuiet row2 := by
+        revert quietRun; unfold stateQuiet
+        cases row2.incarnation.state <;> intro quietRun <;> exact (Result.ok_injective quietRun).symm
+      subst quietEq
       obtain ⟨⟨t2, tos', hop', tsVal'⟩, marks, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple6 inner
-      cases quiet
-      · try simp only [Bool.false_eq_true, ↓reduceIte] at marks
+      cases quiet : (replyNone r1 || stateQuiet row2)
+      · try simp only [quiet, Bool.false_eq_true, ↓reduceIte] at marks
         obtain ⟨i2, readTos, marks⟩ := Library.bind_ok_inv marks
         obtain ⟨i3, readTsVal, marks⟩ := Library.bind_ok_inv marks
         obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple4 marks
-        have fields := ResetFields.live (mem := mem) (row := row2)
-          (fun e => by rw [e] at quietRun; simp at quietRun)
-          (fun e => by rw [e] at quietRun; simp at quietRun) readTos readTsVal
+        have loud : ¬ (r1 = .None ∨ row2.incarnation.state = .Closed ∨
+            row2.incarnation.state = .Listen) := fun q => by
+          rw [(resetFields_quiet_iff row2 r1).mpr q] at quiet; cases quiet
+        have fields := ResetFields.live (mem := mem) (row := row2) (reply := r1)
+          (fun e => loud (Or.inl e)) (fun e => loud (Or.inr (Or.inl e)))
+          (fun e => loud (Or.inr (Or.inr e))) readTos readTsVal
         owe_mp $targetSlot
-      · try simp only [↓reduceIte] at marks
+      · try simp only [quiet, ↓reduceIte] at marks
         obtain ⟨rfl, rfl, rfl, rfl⟩ := tuple4 marks
-        have fields := ResetFields.quiet (mem := mem) (row := row2) (by
-          cases hs : row2.incarnation.state <;> rw [hs] at quietRun <;> simp at quietRun ⊢)
+        have fields := ResetFields.quiet (mem := mem) (row := row2) (reply := r1)
+          ((resetFields_quiet_iff row2 r1).mp quiet)
         owe_mp $targetSlot))
 
 set_option hygiene false in
@@ -767,20 +809,31 @@ local macro "row_eq_tail" : tactic => `(tactic| (
     try simp only [uncurry_apply_pair, bind_ok]
     conv_lhs => rw [arrived, bind_ok]
     try simp only [uncurry_apply_pair, bind_ok]
+    rw [Std.bind_assoc]
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (replyNone reply))).trans ?_
+    · cases reply <;> rfl
+    rw [bind_ok, Std.bind_assoc]
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (stateQuiet row'))).trans ?_
+    · unfold stateQuiet; cases row'.incarnation.state <;> rfl
+    rw [bind_ok]
     cases fields with
     | quiet state =>
-      rcases state with state | state <;>
-        simp only [state, bind_ok, ↓reduceIte, uncurry_apply_pair] <;>
-        row_eq_owe
-    | live closed listen readTos readTsVal =>
-      cases hst : row'.incarnation.state <;> rw [hst] at closed listen
-      all_goals first
-        | exact absurd rfl closed
-        | exact absurd rfl listen
-        | (simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-           rw [readTos, bind_ok, readTsVal, bind_ok]
-           simp only [uncurry_apply_pair, bind_ok]
-           row_eq_owe)))
+      rw [(resetFields_quiet_iff row' reply).mpr state]
+      simp only [bind_ok, ↓reduceIte, uncurry_apply_pair]
+      row_eq_owe
+    | live replied closed listen readTos readTsVal =>
+      have loud : (replyNone reply || stateQuiet row') = false := by
+        cases quiet : (replyNone reply || stateQuiet row')
+        · rfl
+        · rcases (resetFields_quiet_iff row' reply).mp quiet with q | q | q
+          · exact absurd q replied
+          · exact absurd q closed
+          · exact absurd q listen
+      rw [loud]
+      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+      rw [readTos, bind_ok, readTsVal, bind_ok]
+      simp only [uncurry_apply_pair, bind_ok]
+      row_eq_owe))
 
 /-- A take without TIME-WAIT hand-off whose found row stays after its tick and
 takes the segment (no reset refused): the whole result, failures included, is
@@ -812,7 +865,7 @@ theorem take_general_row_eq
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row'))
-    (fields : ResetFields mem row' tos hop tsVal) :
+    (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general mem s network bytes syns ce now =
       (match reply with
       | .None =>
