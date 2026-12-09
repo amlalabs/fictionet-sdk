@@ -75,6 +75,7 @@ theorem ip_progress_aux
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
     have hww_wt := hp.want_weight
     have hact := hp.active_eq
+    have hlen := hp.owed_len_le
     unfold ipRank; omega
   · -- (3) finite wake `w ≠ U64.max` with `r.clock l now < U64.max / 2`
     intro s l h now s' s'' w hrel hprep _ hwake hw_ne_max hclk_half
@@ -100,17 +101,6 @@ theorem ip_progress_aux
     have hearl1 := hp.earliest_gt
     have hruns1 := hp.runs
     have hio1 := hp.silent
-    have hq1_nil : q1.owed = [] := hp.none_owed_nil rfl
-    have hww1_lt : r.clock l now < s'.host.want_wake.val := by
-      rw [hclk]; exact hww1_gt hclk_lt_m1
-    have hearl1_lt : r.clock l now < s'.reasm.earliest.val := by
-      rw [hclk]; exact hearl1 hclk_lt_m1
-    obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s' q1 hinv1
-    have hw0_ok := hwk.wake_eq
-    have hw0_min := hwk.min_eq
-    rw [hwake, Result.ok.injEq] at hw0_ok; subst hw0_ok
-    have hw_gt : r.clock l now < w.val := by
-      rw [hw0_min hq1_nil]; exact Nat.lt_min.mpr ⟨hww1_lt, hearl1_lt⟩
     have hs'_now_le : s'.host.now.val ≤ r.clock l now := by
       by_cases hde : ds = [] ∧ es = []
       · rw [hnow_nil hde.1 hde.2, hclk]; exact Nat.le_max_right _ _
@@ -118,6 +108,43 @@ theorem ip_progress_aux
           by_cases h1 : ds = []
           · exact Or.inr (fun h2 => hde ⟨h1, h2⟩)
           · exact Or.inl h1), hclk]
+    have hs_now_le : s.host.now.val ≤ s'.host.now.val := by
+      by_cases hde : ds = [] ∧ es = []
+      · rw [hnow_nil hde.1 hde.2]
+      · rw [hnow_cons (by
+          by_cases h1 : ds = []
+          · exact Or.inr (fun h2 => hde ⟨h1, h2⟩)
+          · exact Or.inl h1)]
+        exact Nat.le_max_right _ _
+    have hww1_lt : r.clock l now < s'.host.want_wake.val := by
+      rw [hclk]; exact hww1_gt hclk_lt_m1
+    have hearl1_lt : r.clock l now < s'.reasm.earliest.val := by
+      rw [hclk]; exact hearl1 hclk_lt_m1
+    have hlen1_iff : q1.owed = [] ↔ s'.host.icmp.len.val = 0 := by
+      have := hinv1.owed.frames_len; rw [← this]; exact List.length_eq_zero_iff.symm
+    -- Owed after a `none`: the front message was deferred at this call's clock.
+    have hdef_clock : q1.owed ≠ [] → s'.deferred_at.val = r.clock l now := by
+      intro hne
+      have hdn : DeferredNow s' now := by
+        by_contra hd; exact hne (hp.none_owed_nil rfl hd)
+      unfold DeferredNow at hdn
+      rw [hdn, callNow_val, hclk]
+      omega
+    obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s' q1 hinv1
+    have hw0_ok := hwk.wake_eq
+    have hw0_min := hwk.min_eq
+    rw [hwake, Result.ok.injEq] at hw0_ok; subst hw0_ok
+    have hw_gt : r.clock l now < w.val := by
+      by_cases hq1_nil : q1.owed = []
+      · rw [hw0_min hq1_nil]; exact Nat.lt_min.mpr ⟨hww1_lt, hearl1_lt⟩
+      · have hd := hdef_clock hq1_nil
+        have hlive : IpEffect.DeferredLive s' := by
+          refine ⟨by omega, by omega⟩
+        have hlen0 : s'.host.icmp.len.val ≠ 0 := fun h => hq1_nil (hlen1_iff.mpr h)
+        rw [hwk.effect.deferred hlen0 hlive]
+        have hnext : r.clock l now < IpEffect.deferredNext s' := by
+          unfold IpEffect.deferredNext; split_ifs <;> omega
+        exact Nat.lt_min.mpr ⟨Nat.lt_min.mpr ⟨hnext, hearl1_lt⟩, hww1_lt⟩
     have hmax_w : max (min w.val (U64.max - 1)) s'.host.now.val = w.val := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
@@ -154,24 +181,41 @@ theorem ip_progress_aux
     have hww3_clr := P.post.want_clear
     have hact3 := P.post.active_eq
     have hprog3 := P.post.progress
+    have hlen3 := P.post.owed_len_le
+    cases ho : P.o with
+    | some hd =>
+      exact ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inl (by rw [ho]; rfl)⟩
+    | none =>
     refine ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inr (Or.inr (Or.inr ?_))⟩
-    have hs'_len0 : s'.host.icmp.len.val = 0 := by
-      have := hinv1.owed.frames_len; rw [hq1_nil] at this; simpa using this.symm
-    by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
-    · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
-        hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
-          hdl_lt
-      unfold ipRank; omega
-    · have hww_eq_w : s'.host.want_wake.val = w.val := by
-        have := hw0_min hq1_nil; omega
-      have hww_ne_max : s'.host.want_wake ≠ core.num.U64.MAX := by
-        intro h; have := congrArg UScalar.val h; rw [hmax64] at this; omega
-      have hs3_max : P.s'.host.want_wake = core.num.U64.MAX :=
-        hww3_clr hww1_ne0 hww_ne_max (by rw [hmax_w, hww_eq_w])
-      have hwt_lt : wantWeight P.s'.host.want_wake < wantWeight s'.host.want_wake := by
-        unfold wantWeight
-        have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
-        simp [hs3_max, hmax_ne0, hww1_ne0, hww_ne_max]
+    by_cases hq1_nil : q1.owed = []
+    · have hs'_len0 : s'.host.icmp.len.val = 0 := hlen1_iff.mp hq1_nil
+      by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
+      · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
+          hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
+            hdl_lt
+        unfold ipRank; omega
+      · have hww_eq_w : s'.host.want_wake.val = w.val := by
+          have := hw0_min hq1_nil; omega
+        have hww_ne_max : s'.host.want_wake ≠ core.num.U64.MAX := by
+          intro h; have := congrArg UScalar.val h; rw [hmax64] at this; omega
+        have hs3_max : P.s'.host.want_wake = core.num.U64.MAX :=
+          hww3_clr hww1_ne0 hww_ne_max (by rw [hmax_w, hww_eq_w])
+        have hwt_lt : wantWeight P.s'.host.want_wake < wantWeight s'.host.want_wake := by
+          unfold wantWeight
+          have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
+          simp [hs3_max, hmax_ne0, hww1_ne0, hww_ne_max]
+        unfold ipRank; omega
+    · -- Deferred at `now`'s clock; at the later `w` nothing is deferred, so a
+      -- `none` there left nothing owed.
+      have hd := hdef_clock hq1_nil
+      have hnd : ¬ DeferredNow P.s' w := by
+        unfold DeferredNow
+        rw [P.post.deferred_eq, hd, callNow_val]
+        omega
+      have hq3 : P.q'.owed = [] := P.post.none_owed_nil ho hnd
+      have hlen3z : P.s'.host.icmp.len.val = 0 := by
+        have := P.post.inv.owed.frames_len; rw [hq3] at this; simpa using this.symm
+      have hlen0 : s'.host.icmp.len.val ≠ 0 := fun h => hq1_nil (hlen1_iff.mpr h)
       unfold ipRank; omega
   · -- (4a) `emit` strictly decreases `ipBurst`
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
@@ -188,7 +232,8 @@ theorem ip_progress_aux
     cases hq1 : q1.owed with
     | nil => have := hp.owed_nil_none hq1; cases this
     | cons f rest =>
-      obtain ⟨hd0, hsome, hlen_f, _, _, _, _, _, hfit_f⟩ := hp.front f rest hq1
+      obtain ⟨hd0, hsome, hlen_f, _, _, _, _, _, hfit_f⟩ :=
+        hp.front f rest hq1 (fun hdn => by cases hp.deferred_none hdn)
       rw [Option.some.injEq] at hsome; subst hsome
       obtain ⟨s2, out2, q2, hem⟩ :=
         emit_spec mem c e4 e6 g4 g6 s' q1 now 0 f rest out hinv1 hq1 (by omega) hfit_f

@@ -21,7 +21,7 @@ private theorem reasm_step_bind {α β : Type} {x : Result α} {a : α} {f : α 
 noncomputable def ipRank
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
-  2 * activeSlots mem s + wantWeight s.host.want_wake
+  2 * activeSlots mem s + wantWeight s.host.want_wake + s.host.icmp.len.val
 
 /-- Per-instant burst measure for `MeetsRfc.progress` (`emit`/`unsent`). -/
 noncomputable def ipBurst

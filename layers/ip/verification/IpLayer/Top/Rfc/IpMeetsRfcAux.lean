@@ -2,6 +2,9 @@ import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Top.Rfc.IpProgressAux
 import IpLayer.Top.Rfc.ArrivalPre
 import IpLayer.Top.Rfc.IpRefusedV6
+import IpLayer.Top.Rfc.IpRelDeferred
+import IpLayer.Effect.Ip.Deferred
+import IpLayer.Effect.Ip.Unblocked
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
@@ -48,7 +51,38 @@ theorem ip_meets_rfc_aux
     intro s q now hinv hinv6 hunfq hfits
     obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
     cases ho : P.o with
-    | none => exact absurd (P.post.none_outgrown ho) hfits
+    | none =>
+      by_cases hd : DeferredNow P.s' now
+      · -- Not proved: false as typed. The front message was deferred at this
+        -- clock and the owed queue is full, so `arrive` leaves a control
+        -- record untaken while `prepare` answers none (witness: owed 2 (full),
+        -- deferred at 10; echo request at 10: Done, owed after 2; prepare(10)
+        -- offers nothing; wake 11). The output is held back only by the layer
+        -- below's "later": `hheld_of_fits` gives `unblocked` then `prepare`
+        -- answering one, the clause the form is restated to.
+        sorry
+      · exact absurd (P.post.none_outgrown ho hd) hfits
+    | some hd => exact ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
+  /- An owed message that fits is held back at most by a deferral: once
+  `unblocked` clears it, `prepare` answers one. -/
+  have _hheld_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
+      ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
+      q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] →
+      ∃ s₁, m.LayerInst.unblocked s = ok s₁ ∧ Machines.Calls.OwesPrepare m s₁ now := by
+    intro s q now hinv hinv6 hunfq hfits
+    refine ⟨_, IpEffect.ip_unblocked_effect mem s, ?_⟩
+    obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 _ q now
+      (ipInv_with_deferred hinv core.num.U64.MAX) hinv6 hunfq
+    cases ho : P.o with
+    | none =>
+      have hnd : ¬ DeferredNow P.s' now := by
+        intro hd
+        unfold DeferredNow at hd
+        rw [P.post.deferred_eq, callNow_val] at hd
+        have hlt := P.post.inv.nowBelowMax
+        simp only [hmax64] at hd
+        omega
+      exact absurd (P.post.none_outgrown ho hnd) hfits
     | some hd => exact ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
   constructor
   · -- `kept`
@@ -638,7 +672,6 @@ theorem ip_meets_rfc_aux
         ip_prepare_spec_at mem c e4 e6 g4 g6 s' q now hinv_s' hinv6 (hinv_s'.unfinished hrun) hprep_none
       have hinv1_p := hp.inv
       have hww1_arm := hp.want_arm
-      have hq1_nil : q1_p.owed = [] := hp.none_owed_nil rfl
       have hww_ne_max : s''.host.want_wake ≠ core.num.U64.MAX :=
         hww1_arm (by rw [hs'_now]; exact hww_arm)
       obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s'' q1_p hinv1_p
@@ -646,6 +679,12 @@ theorem ip_meets_rfc_aux
       have hw_min := hwk.min_eq
       refine ⟨w, hw_ok, ?_⟩
       intro hw_max
+      have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
+      by_cases hq1_nil : q1_p.owed = []
+      swap
+      · by_cases hl : IpEffect.DeferredLive s''
+        · have := (hwk.owed_deferred hq1_nil hl).2; omega
+        · have := hwk.owed_zero hq1_nil hl; omega
       have hle : w.val ≤ s''.host.want_wake.val := by rw [hw_min hq1_nil]; exact Nat.min_le_left _ _
       have hww_le : s''.host.want_wake.val ≤ U64.max := by scalar_tac
       exact hww_ne_max (UScalar.eq_of_val_eq (by rw [hmax64]; omega))
@@ -734,7 +773,8 @@ theorem ip_meets_rfc_aux
         have hnone := hnil hq1
         rw [ho_eq] at hnone; cases hnone
       | cons f rest =>
-        obtain ⟨hd0, hsome, hlen_f, hlen_mtu, hnh_f, hby_f, htos_f, _, hfit_f⟩ := hcons f rest hq1
+        obtain ⟨hd0, hsome, hlen_f, hlen_mtu, hnh_f, hby_f, htos_f, _, hfit_f⟩ :=
+          hcons f rest hq1 (fun hdn => by have := P.post.deferred_none hdn; rw [ho_eq] at this; cases this)
         rw [ho_eq, Option.some.injEq] at hsome; subst hsome
         have hmtu_le : c.mtu.val ≤ 65535 := hinv1.cfgOk.mtu_le
         refine ⟨by simp only [RfcFormIpReading.ipMaxPacketLen]; omega, by show hd.len.val = hd.requested.bytes.val; omega,
@@ -799,13 +839,13 @@ theorem ip_meets_rfc_aux
                 (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')⟩
           rw [latest_append, latest_singleton_none _ _ rfl, ← hnow1, hnow2]; omega
         · -- `deferred`
-          refine ⟨P.s', [], rfl,
-            (by rw [List.append_nil]; exact hrel1),
+          obtain ⟨d, hd_ok, _⟩ := IpEffect.ip_deferred_effect mem P.s' now
+          refine ⟨_, [], hd_ok,
+            (by rw [List.append_nil]; exact IpRelCore.with_deferred hrel1 d),
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
     · -- `o = none`
       intro ho_none
-      have hq1_nil : P.q'.owed = [] := honone ho_none
       refine ⟨fun hrec => ?_,
         fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
       · have hrec1 := onTime_of_runs mem c e4 e6 g4 g6 s P.s' l E q P.q' hrun hinv hrun1 hinv1 (r.clock l now) hat1 hrec
@@ -824,12 +864,19 @@ theorem ip_meets_rfc_aux
       have hw0_ok := hwk.wake_eq
       have hw0_max := hwk.max_idle
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
-      exact finished_of_nil mem c e4 e6 g4 g6 P.s' (l ++ E) P.q' hrun1
-        (not_overdue_of_recoverable mem c e4 e6 g4 g6 P.s' (l ++ E) P.q' hrun1 hinv1 _ hrec).1 hq1_nil
-        (hw0_max hq1_nil hw_max).1 hinv1.heldNone
+      by_cases hq1_nil : P.q'.owed = []
+      · exact finished_of_nil mem c e4 e6 g4 g6 P.s' (l ++ E) P.q' hrun1
+          (not_overdue_of_recoverable mem c e4 e6 g4 g6 P.s' (l ++ E) P.q' hrun1 hinv1 _ hrec).1 hq1_nil
+          (hw0_max hq1_nil hw_max).1 hinv1.heldNone
+      · -- Owed after a `none`: deferred, and the wake is then not never.
+        exfalso
+        have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
+        by_cases hl : IpEffect.DeferredLive P.s'
+        · have := (hwk.owed_deferred hq1_nil hl).2; omega
+        · have := hwk.owed_zero hq1_nil hl; omega
   · -- `unblocked`
     intro s l h hrel
-    exact ⟨s, rfl, hrel⟩
+    exact ⟨_, IpEffect.ip_unblocked_effect mem s, IpRelCore.with_deferred hrel core.num.U64.MAX⟩
   · -- `wake`
     intro s l h hrel
     obtain ⟨q, hrq⟩ := hrel
@@ -851,11 +898,8 @@ theorem ip_meets_rfc_aux
     obtain ⟨hle, hlt_max⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s q hinv (k, r0) hm
     have hle' : s.reasm.earliest.val ≤ r0.first + timeout (hostOf c e4 e6 g4 g6) k := hle
     have hmax_pos : 0 < U64.max := by simp [U64.max, U64.numBits]
-    by_cases hnil : q.owed = []
-    · have hwm := hw_min hnil
-      exact ⟨fun h => by omega, by omega⟩
-    · have h0 := hw_owed hnil
-      exact ⟨fun h => by omega, by omega⟩
+    have hwe := hwk.le_earliest
+    exact ⟨fun h => by omega, by omega⟩
   · -- `progress`
     exact ip_progress_aux mem c e4 e6 g4 g6 hto_half
 

@@ -397,7 +397,7 @@ theorem ip_starts_net_default :
       path_mtu_entries := need.path_mtu_entries
       address_limits := (need.addresses4, need.addresses6)
       route_limits := (need.routes4, need.routes6) }
-    exact ⟨{ host, reasm := r0 }, rfl, hcfg0, ⟨hv4l0, hv4len0⟩, ⟨hv6l0, hv6len0⟩, hlink0, rfl⟩
+    exact ⟨{ host, reasm := r0, deferred_at := core.num.U64.MAX }, rfl, hcfg0, ⟨hv4l0, hv4len0⟩, ⟨hv6l0, hv6len0⟩, hlink0, rfl⟩
   obtain ⟨ip0, hip0, hcfg0, ⟨hv4l0, hv4len0⟩, ⟨hv6l0, hv6len0⟩, hlink0, addressLimits0⟩ := hnew
   rw [hip0, bind_ok]
   -- Loop 0: add `hostV4`
@@ -1355,7 +1355,7 @@ private theorem reasmV4_witness :
         (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6)),
       Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 = ok (some s₀) ∧
       let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV4Obj }
+          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { s₀ with reasm := reasmV4Obj }
       s.reasm.data_max.val ≤ U16.max - 63 ∧
       s.reasm.data_max.val % 8 = 0 ∧
       s.reasm.holding = s.reasm.count ∧
@@ -1499,7 +1499,7 @@ private theorem reasmV4_witness :
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
-      { host := s₀.host, reasm := reasmV4Obj }, rfl, 0#u64, 0#usize, reasmV4Slots, reasmV4Mem,
+      { s₀ with reasm := reasmV4Obj }, rfl, 0#u64, 0#usize, reasmV4Slots, reasmV4Mem,
       [reasmV4Frag1Dg, reasmV4Frag2Dg], reasmV4Frag1Dg, reasmV4Frag2Dg,
       RfcFormIpReading.ipWire reasmV4Frag1HdrU8,
       hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl,
@@ -1511,7 +1511,7 @@ private theorem reasmV4_witness :
       _, hv4, htot, htle, h20, h60, hhdr, hihl, hecn, hnmix, hval, hsame,
       hf1, hf0, hfm, hl1, hlmf, hlend, hcov, hdel⟩ := reasmV4_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV4Obj }
+        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { s₀ with reasm := reasmV4Obj }
     obtain ⟨s', _, _, _, hrun, _, _, _⟩ :=
       claim testMem
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
@@ -1611,7 +1611,7 @@ private theorem reasmV6_witness :
         (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6)),
       Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 = ok (some s₀) ∧
       let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV6Obj }
+          (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { s₀ with reasm := reasmV6Obj }
       s.reasm.data_max.val ≤ U16.max - 63 ∧
       s.reasm.data_max.val % 8 = 0 ∧
       s.reasm.holding = s.reasm.count ∧
@@ -1737,7 +1737,7 @@ private theorem reasmV6_witness :
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
-      { host := s₀.host, reasm := reasmV6Obj }, 0#u64, 0#usize, reasmV6Slots, reasmV6Mem,
+      { s₀ with reasm := reasmV6Obj }, 0#u64, 0#usize, reasmV6Slots, reasmV6Mem,
       [reasmV6Frag1, reasmV6Frag2], reasmV6Frag1, reasmV6Frag2,
       hdm, hmod, hhold, hat, hss, hbs, hcnt, hblen, hvl, hv6, htot, hhd, htle, h40, hhead, hhdr,
       hfld, hfpos, hnxt, hpl, hecn, hnmix, hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov,
@@ -1748,7 +1748,7 @@ private theorem reasmV6_witness :
       _, hv6, htot, hhd, htle, h40, hhead, hhdr, hfld, hfpos, hnxt, hpl, hecn, hnmix,
       hf1, hf0, hl1, hlm, hls, hsame, hnoov, hle, hleq, hcov, hwin, hbm, hdel⟩ := reasmV6_witness
     let s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
-        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { host := s₀.host, reasm := reasmV6Obj }
+        (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6) := { s₀ with reasm := reasmV6Obj }
     obtain ⟨s', _, _, hrun, _, _⟩ :=
       claim testMem
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
