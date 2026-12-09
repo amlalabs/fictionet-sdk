@@ -18,7 +18,9 @@
 //!   link, by the link's `Takes::arrive`, `Layer::header` and
 //!   `Layer::wrap` (bridge L5);
 //! * the stack's cached link deadline by `min(link.due, link.arp_due)`
-//!   read after every call (`StackDriven.Own.link_due`).
+//!   read after every call (`StackDriven.Own.link_due`);
+//! * the family check `tx_ip_header` makes before asking IP by IP's
+//!   `header` first and then the link's, the joined order.
 //!
 //! After every call both copies must answer the same, write the same
 //! octets and give the same answer to every read `net` makes. A peer
@@ -642,15 +644,13 @@ impl Layers {
         out[plan.total..plan.frame_len].fill(0);
     }
 
-    /// IP's header for a transport's unit, asked only when the link
-    /// carries its family (`tx_ip_header`).
+    /// IP's header for a transport's unit: the joined order, IP's
+    /// `header` first and the link's after it, whatever the fused code
+    /// asks first.
     fn ip_header(
         &self,
         request: &fictionet_layer_ip::Send,
     ) -> Sending<Frame<u32>, fictionet_interface_datagrams::SendRefusal> {
-        if !self.link.supports_family(&request.destination) {
-            return Sending::Never(fictionet_interface_datagrams::SendRefusal::LocalNetwork);
-        }
         Layer::header(&self.ip, request)
     }
 
@@ -2231,4 +2231,76 @@ fn a_datagram_to_a_stale_ipv6_neighbour() {
             .unwrap_or(0)
             >= 7
     );
+}
+
+/// A bare IP link below 1280 octets (IPv6 off), seed 0, settled.
+fn bare_ip_without_ipv6() -> World {
+    let shape = Shape {
+        medium: LinkMedium::Ip,
+        mtu: 1000,
+        ipv6: true,
+        drop: 0,
+        cut: 0,
+        unplug: false,
+    };
+    let mut w = World::new(shape, 0);
+    w.settle(10);
+    w
+}
+
+/// A UDP datagram to an IPv6 address over a bare IP link without IPv6.
+/// The layers answer in the joined order, IP's header first (IP may
+/// answer `Later` or refuse for its own reason) and only then the
+/// link's; the fused path must answer the same.
+#[test]
+fn a_udp_datagram_to_ipv6_over_a_bare_ip_link_without_ipv6() {
+    let mut w = bare_ip_without_ipv6();
+    let _ = w.a.api(|up, now| {
+        let mut scratch = [0u8; 16];
+        up.udp
+            .call(
+                now,
+                ToUdp::Send(SendRequest {
+                    src_port: UDP_PORT,
+                    source: None,
+                    destination: Address::v6(v6(2)),
+                    dst_port: UDP_PORT,
+                    data: &[1; 100],
+                    options: &[],
+                    ttl: None,
+                    tos: None,
+                    dont_fragment: false,
+                    checksum_off: false,
+                }),
+                &mut scratch,
+            )
+            .map(|x| format!("{x:?}"))
+    });
+    for _ in 0..5 {
+        w.now += 1000;
+        w.settle(10);
+    }
+}
+
+/// A TCP SYN to an IPv6 address over a bare IP link without IPv6, as
+/// above.
+#[test]
+fn a_tcp_syn_to_ipv6_over_a_bare_ip_link_without_ipv6() {
+    let mut w = bare_ip_without_ipv6();
+    let _ = w.a.api(|up, now| {
+        up.tcp.host_call(
+            now,
+            TcpHostCall::OpenActive {
+                row: 0,
+                local_address: Address::v6(v6(1)),
+                local_port: 40000,
+                remote_address: Address::v6(v6(2)),
+                remote_port: 80,
+            },
+        )
+    });
+    for _ in 0..5 {
+        w.now += 1000;
+        w.settle(10);
+    }
 }
