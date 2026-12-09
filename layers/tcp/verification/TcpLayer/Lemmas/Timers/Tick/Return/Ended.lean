@@ -233,8 +233,9 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
     (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hnet : network inc.pair = some net)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
+      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened offer handed)
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
     (hlsc : TcpProtoSpec.nextStart (endIncListen inc t fresh abandoned).toConn = .listen →
@@ -242,7 +243,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
         (TcpProtoSpec.startPrefix (endIncListen inc t fresh abandoned).agreed
           (endIncListen inc t fresh abandoned).log)) = []) :
     (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig ∧
+      tcpEndpointConfig offer handed ∧
     ClosedIncOk config key (l ++ (retListenAll t fresh abandoned).map (closeEv nm p)) nm
       (endIncListen inc t fresh abandoned) ∧
     IncFacts (endIncListen inc t fresh abandoned) := by
@@ -257,7 +258,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
   have hended : ended (endIncListen inc t fresh abandoned).proto = true := by
     rw [hproto]; exact ended_snoc_closed _ _ _
   have hok : (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig := by
+      tcpEndpointConfig offer handed := by
     refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
