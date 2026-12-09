@@ -1636,8 +1636,9 @@ theorem rowMatchesInc_after_emit_of_minimal
     cases htf : f.Touched emitRealChangedParts emitAllKeptObs with
     | true => exact hrest f htf
     | false =>
-      -- the fields that read the congestion state and no other part `sent` changes
-      cases f <;> first | exact absurd touched (by decide) | exact absurd htf (by decide) | skip
+      -- every field that reads the congestion state also reads a part `sent` changes for
+      -- any segment, so `hrest` already covers it
+      cases f <;> first | exact absurd touched (by decide) | exact absurd htf (by decide)
   · exact rowMatchesInc_frame hrm0 (rowBounds_of_rowsInv hRows hslot)
       emitRealChangedParts (emitRealChangedParts_same hcore hpost repeated) emitAllKeptObs hobs' hrest
 
