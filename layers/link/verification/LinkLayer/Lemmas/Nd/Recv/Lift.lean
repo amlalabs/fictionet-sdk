@@ -422,7 +422,7 @@ theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
     (d : _root_.Link.Nd.Host.DestinationCache)
     (hrun : Machines.Rfc.Runs (fun x => x = q₁) (_root_.Link.Calls.Step c) es q₂)
     (hkind : ∀ e ∈ es, (∃ cl a, e = .evict t cl a) ∨
-      (∃ a act, e = .nsUnsendable t a act) ∨ (∃ sol mac, e = .retargetNa t sol mac)) :
+      (∃ a act, e = .nsUnsendable t a act) ∨ (∃ sol mac, e = .retargetNa sol mac)) :
     Machines.Rfc.Runs
       (fun x => x = { q₁ with nd := { q₁.nd with dest := d } })
       (_root_.Link.Calls.Step c) es
@@ -452,7 +452,7 @@ theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
       refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hmiss
       · subst hq'; rfl
-    · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, m, hstep⟩ := hstep
+    · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
       refine LinkStep.retargetNa_iff.mpr ⟨pre, post, m, { clock_le := hstep.clock_le, known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := hstep.owed_split, missed := by simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hstep.missed, specified := hstep.specified, resolved := hstep.resolved, next := by have hq' := hstep.next; subst hq'; rfl }⟩
 
 /-- Lift a run of `evict` / `nsUnsendable` / `retargetNa`
@@ -465,7 +465,7 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
     (hkind : ∀ e ∈ es,
       (∃ cl a, e = .evict t cl a) ∨
       (∃ a act, e = .nsUnsendable t a act) ∨
-      (∃ s0 mac, e = .retargetNa t s0 mac)) :
+      (∃ s0 mac, e = .retargetNa s0 mac)) :
     Machines.Rfc.Runs
       (fun x => x = { q₁ with nd := { q₁.nd with owedNa := q₁.nd.owedNa ++ [sol] } })
       (_root_.Link.Calls.Step c) es
@@ -495,7 +495,7 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
       refine LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := ?_, next := ?_ }⟩
       · simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hmiss
       · subst hq'; rfl
-    · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, m, hstep⟩ := hstep
+    · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
       rename_i qm qn
       refine LinkStep.retargetNa_iff.mpr ⟨pre, post ++ [sol], m, { clock_le := hstep.clock_le, known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := by simp [hstep.owed_split, List.append_assoc], missed := by simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hstep.missed, specified := hstep.specified, resolved := hstep.resolved, next := ?_ }⟩
       have hq' := hstep.next; subst hq'; rcases qm with ⟨⟨_, _, _, _⟩, _, _, _⟩; simp [_root_.Link.Calls.State.at, List.append_assoc]
@@ -926,7 +926,7 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     (hov1 : q₁.nd.Overdue c t → q₁.nd.missedDeadline = true ∨ OverdueAnycastNa q₁.nd t)
     (hrun : Machines.Rfc.Runs (fun x => x = q₁) (_root_.Link.Calls.Step c) es q₂)
     (hkind : ∀ e ∈ es, (∃ a act, e = .nsUnsendable t a act) ∨
-      (∃ sol mac, e = .retargetNa t sol mac)) :
+      (∃ sol mac, e = .retargetNa sol mac)) :
     ∃ m2 : Bool, (q₂.nd.missedDeadline = true → m2 = true) ∧
       (q₂.nd.Overdue c t → q₂.nd.missedDeadline = true ∨ OverdueAnycastNa q₂.nd t) ∧
       Machines.Rfc.Runs
@@ -964,7 +964,7 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
         left
         exact hmiss.mpr (Or.inr (overdue_after_nsUnsendable hovn))
       · subst hq'; rfl
-    · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, m, hstep⟩ := hstep
+    · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
         vars := vars', routers := routers', dest := dest',

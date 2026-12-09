@@ -824,7 +824,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
           rwa [overdue_with_owedUp_iff] at hov), hset_match⟩
       · exact ⟨hm_f, hset_nod, hset_match⟩
       · exact ⟨hm_f, hnod, hmatch⟩
-  | retargetNa t' sol mac =>
+  | retargetNa sol mac =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     replace hstep := LinkStep.retargetNa_iff.mp hstep
     obtain ⟨pre, post, m, hstep⟩ := hstep

@@ -202,7 +202,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     exact silentAt_step_preserves_not_overdue_collect hstep hsil hnm hnod hnd_own hmatch
   | evict t0 cl a =>
     exact silentAt_step_preserves_not_overdue_evict hstep hsil hnm hnod hnd_own hmatch
-  | retargetNa t0 sol mac =>
+  | retargetNa sol mac =>
     exact silentAt_step_preserves_not_overdue_retargetNa hstep hsil hnm hnod hnd_own hmatch
   | collectRouter t0 a =>
     exact silentAt_step_preserves_not_overdue_collectRouter hstep hsil hnm hnod hnd_own hmatch

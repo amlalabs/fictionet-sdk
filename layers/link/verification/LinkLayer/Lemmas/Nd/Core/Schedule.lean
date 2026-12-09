@@ -223,8 +223,8 @@ theorem retarget_na_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
     (hspec : _root_.Link.Nd.isUnspecified sol.ip.src = false)
     (hres : ∃ en, q.nd.cache sol.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac) :
     ∃ q' m,
-      _root_.Link.Calls.Step c q (.retargetNa now sol mac) q' ∧
-      LinkSilentAt c now (.retargetNa now sol mac) ∧
+      _root_.Link.Calls.Step c q (.retargetNa sol mac) q' ∧
+      LinkSilentAt c now (.retargetNa sol mac) ∧
       _root_.Link.Calls.missedAt c q.nd now m ∧
       q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa, missedDeadline := m } } ∧
       q'.nd.owedNa.Perm (dropped ++ (l1 ++ { sol with replyMac := some mac } :: l2)) := by
@@ -239,7 +239,7 @@ theorem retarget_na_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
   have hqat : q.at now = q := by
     cases q with | mk arp a4 dups nd f4 =>
       cases arp; simp only [_root_.Link.Calls.State.at] at hclk ⊢; simp [hclk]
-  have hstep : _root_.Link.Calls.Step c q (.retargetNa now sol mac) q' :=
+  have hstep : _root_.Link.Calls.Step c q (.retargetNa sol mac) q' :=
     LinkStep.retargetNa_iff.mpr ⟨pre, post, m, {
       clock_le := Nat.le_of_eq hclk
       known_only := hknown
@@ -249,7 +249,7 @@ theorem retarget_na_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.S
       specified := hspec
       resolved := hres
       next := rfl }⟩
-  have hsil : LinkSilentAt c now (.retargetNa now sol mac) :=
+  have hsil : LinkSilentAt c now (.retargetNa sol mac) :=
     { below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_eq := Or.inr rfl }
   have hperm' : q'.nd.owedNa.Perm (dropped ++ (l1 ++ { sol with replyMac := some mac } :: l2)) := by
     have hperm_assoc : q.nd.owedNa.Perm ((dropped ++ l1) ++ sol :: l2) := by

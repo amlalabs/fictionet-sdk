@@ -632,8 +632,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
   | evict _ _ _ =>
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hstep
     intro a v hv; exact hb a v (read.frame.2.2.1 ▸ hv)
-  | retargetNa _ _ _ =>
-    obtain ⟨_, _, _, read⟩ := LinkStep.retargetNa_iff.mp hstep
+  | retargetNa _ _ =>
+    obtain ⟨_, _, read⟩ := LinkStep.retargetNa_iff.mp hstep
     obtain rfl := read.next; exact hb
   | collectDest _ =>
     subst hstep; exact hb

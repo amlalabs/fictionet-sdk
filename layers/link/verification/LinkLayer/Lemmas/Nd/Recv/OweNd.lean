@@ -71,7 +71,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       · refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · exact ⟨hmf, hnod, hcomp, hnoexp⟩
-  | retargetNa t' sol mac =>
+  | retargetNa sol mac =>
     subst he
     replace hstep := LinkStep.retargetNa_iff.mp hstep
     obtain ⟨pre, post, m, hstep⟩ := hstep

@@ -153,7 +153,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
           (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac)) ∧
+          (∃ sol mac, e = .retargetNa sol mac)) ∧
         (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
         (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
             q'.nd.cache (ip6Of addr) = after.map readEntry) ∧
@@ -232,7 +232,7 @@ theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
 def IsRecvCleanEv (t : Nat) : _root_.Link.Calls.Ev → Prop
   | .nd _ _ t' _ _ _ _ _ => t' = t
   | .evict t' _ _ => t' = t
-  | .retargetNa t' _ _ => t' = t
+  | .retargetNa _ _ => t' = t
   | .nsUnsendable t' _ _ => t' = t
   | .collectRouter t' _ => t' = t
   | .resolve t' _ => t' = t

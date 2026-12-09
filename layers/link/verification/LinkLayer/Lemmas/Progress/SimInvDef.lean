@@ -345,7 +345,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             let s1 : _root_.Link.Calls.Solicited := { s with replyMac := some m }
             let q_mid : _root_.Link.Calls.State :=
               { q.at cur_t with nd := { q.nd with owedNa := pre ++ s1 :: post, missedDeadline := false } }
-            have hstep_rt : _root_.Link.Calls.Step c q (.retargetNa cur_t s m) q_mid :=
+            have hstep_rt : _root_.Link.Calls.Step c q (.retargetNa s m) q_mid :=
               LinkStep.retargetNa_iff.mpr ⟨pre, post, false,
                 { clock_le := si.clock_le, known_only := hkn, ipv6_on := si.ipv6_enabled,
                   owed_split := hsplit,
@@ -366,7 +366,7 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                       ⟨s', by rw [hsplit]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hpost),
                         hany', hready', hlt'⟩)))⟩
               · exact si.not_overdue ⟨si.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
-            refine ⟨m, s1, [.retargetNa cur_t s m], q_mid, rfl, rfl, rfl, rfl, runs_single_step hstep_rt,
+            refine ⟨m, s1, [.retargetNa s m], q_mid, rfl, rfl, rfl, rfl, runs_single_step hstep_rt,
               (fun e he => by simp at he; subst he; exact ⟨rfl, rfl⟩),
               (fun e he t' ht => by
                 simp only [List.mem_singleton] at he; subst he

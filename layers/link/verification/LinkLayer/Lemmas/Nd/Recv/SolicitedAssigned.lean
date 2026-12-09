@@ -178,7 +178,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of env.source ∧ e = .evict s.now.val cl a) ∨
           (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac)) →
+          (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.own = qa.nd.own := by
       intro qa qb es hr hk
       induction hr with
@@ -193,13 +193,13 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
           | send => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ <;> (subst hq'; exact hp)
           | router => rcases hb with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
         · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-        · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+        · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     cases declined <;> simpa [_root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry,
       _root_.Link.Calls.NdState.setEntry] using haux observationRun hkind1
   have hkind1' : ∀ e ∈ es1,
       (∃ cl a, e = .evict s.now.val cl a) ∨
       (∃ a act, e = .nsUnsendable s.now.val a act) ∨
-      (∃ s0 mac, e = .retargetNa s.now.val s0 mac) := by
+      (∃ s0 mac, e = .retargetNa s0 mac) := by
     intro e he
     rcases hkind1 e he with ⟨cl, a, _, rfl⟩ | ⟨act, rfl⟩ | ⟨s0, mac, rfl⟩
     · exact Or.inl ⟨cl, a, rfl⟩

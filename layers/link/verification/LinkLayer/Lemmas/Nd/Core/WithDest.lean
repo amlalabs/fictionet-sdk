@@ -328,7 +328,7 @@ leave it as it was. -/
 def DestFreeEv (e : _root_.Link.Calls.Ev) : Prop :=
   (∃ t a, e = .nud t a .reachableTimeout) ∨ (∃ t a, e = .collect t a) ∨
     (∃ t a act, e = .nsUnsendable t a act) ∨
-    (∃ t cl a, e = .evict t cl a) ∨ (∃ t s mac, e = .retargetNa t s mac)
+    (∃ t cl a, e = .evict t cl a) ∨ (∃ s mac, e = .retargetNa s mac)
 
 theorem nudStep_reachableTimeout_actions (o : Option _root_.Link.Nd.Host.Entry) :
     (_root_.Link.Nd.Host.nudStep o .reachableTimeout).2 = [] := by
@@ -354,7 +354,7 @@ theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.St
       rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
     | router =>
       rcases h.body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next
+  · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next
     rfl
 
 theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
@@ -385,7 +385,7 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
       · exact Or.inl ⟨en, hc, hr, hcap, rfl⟩
       · exact Or.inr (Or.inl ⟨en, hc, hr, rfl⟩)
       · exact Or.inr (Or.inr ⟨hc, hfu, rfl⟩)
-  · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨pre, post, m, h⟩ := h; obtain rfl := h.next
+  · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨pre, post, h⟩ := h; obtain rfl := h.next
     exact LinkStep.retargetNa_iff.mpr ⟨pre, post, m, {
       clock_le := h.clock_le, known_only := h.known_only, ipv6_on := h.ipv6_on,
       owed_split := h.owed_split, missed := h.missed, specified := h.specified,

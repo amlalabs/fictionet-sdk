@@ -346,7 +346,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
       · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
-  | retargetNa t s mac =>
+  | retargetNa s mac =>
     replace h1 := LinkStep.retargetNa_iff.mp h1
     obtain ⟨pre1, post1, m₁, h1⟩ := h1
     replace h2 := LinkStep.retargetNa_iff.mp h2
@@ -714,7 +714,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | evict t _ _ =>
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp h
     exact read.frame.1
-  | retargetNa t _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
+  | retargetNa _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | collectDest _ => subst h; rfl
   | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl

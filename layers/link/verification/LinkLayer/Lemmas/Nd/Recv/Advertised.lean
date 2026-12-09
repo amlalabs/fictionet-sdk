@@ -333,7 +333,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of target ∧ e = .evict s.now.val cl a) ∨
           (∃ act, e = .nsUnsendable s.now.val (ip6Of target) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac)) →
+          (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.dest = qa.nd.dest := by
       intro qa qb es hr hk
       induction hr with
@@ -348,7 +348,7 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           | send => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ <;> (subst hq'; exact hprev)
           | router => rcases hb with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hprev)
         · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
-        · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
+        · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hprev
     cases declined <;> simpa [_root_.Link.Calls.NdState.observe,
       _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux observationRun hkind2
   obtain ⟨nd', at2, hset_ok, hat2, hnd'_eq, hnext', hdests', hother, hcase⟩ :=

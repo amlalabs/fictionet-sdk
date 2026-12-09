@@ -143,8 +143,8 @@ theorem silentAt_step_preserves_not_overdue_evict {c : _root_.Link.Calls.Config}
 /-- Refreshing the queued link-layer address of a solicited reply. -/
 theorem silentAt_step_preserves_not_overdue_retargetNa {c : _root_.Link.Calls.Config} {t : Nat}
     {q q' : _root_.Link.Calls.State} {t0 : Nat} {sol : _root_.Link.Calls.Solicited} {mac : Mac}
-    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.retargetNa t0 sol mac) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.retargetNa t0 sol mac))
+    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.retargetNa sol mac) q')
+    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.retargetNa sol mac))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :

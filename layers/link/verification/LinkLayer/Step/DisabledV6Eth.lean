@@ -473,8 +473,8 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     obtain ⟨_, _, step⟩ := LinkStep.collect_iff.mp hst
     rw [step.next]
     exact ⟨[], by simp [_root_.Link.Calls.NdState.setEntry]⟩
-  | retargetNa _ _ _ =>
-    obtain ⟨_, _, _, step⟩ := LinkStep.retargetNa_iff.mp hst
+  | retargetNa _ _ =>
+    obtain ⟨_, _, step⟩ := LinkStep.retargetNa_iff.mp hst
     rw [step.next]
     exact ⟨[], by simp⟩
   | evict _ _ a =>
@@ -743,8 +743,8 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         obtain ⟨_, _, step⟩ := LinkStep.collect_iff.mp hst
         obtain rfl := step.next
         exact htick_proj t rfl rfl rfl step.clock_le rfl rfl rfl rfl rfl
-      | retargetNa t _ _ =>
-        obtain ⟨_, _, _, step⟩ := LinkStep.retargetNa_iff.mp hst
+      | retargetNa _ _ =>
+        obtain ⟨_, _, step⟩ := LinkStep.retargetNa_iff.mp hst
         have next := step.next
         subst next
         exact htick_proj t rfl rfl rfl step.clock_le rfl rfl rfl rfl rfl

@@ -81,7 +81,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
             s'.upward_notices,
             s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, SilentAt c s.now.val e ∧ ∃ sol mac, e = .retargetNa s.now.val sol mac) ∧
+        (∀ e ∈ es, SilentAt c s.now.val e ∧ ∃ sol mac, e = .retargetNa sol mac) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa, missedDeadline := q'.nd.missedDeadline } } ∧
         (q.nd.missedDeadline = true → q'.nd.missedDeadline = true) ∧
@@ -384,7 +384,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                 (by rw [show q1.nd.deferrals = q.nd.deferrals by rw [hq1_eq]]; exact hdrel) hlast hprior
             have hq'_q : q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa, missedDeadline := q'.nd.missedDeadline } } := by
               rw [hq'_eq, hq1_eq]
-            refine ⟨s', .retargetNa s.now.val sol (macOf en.link) :: es, q', ?_,
+            refine ⟨s', .retargetNa sol (macOf en.link) :: es, q', ?_,
               runs_append (runs_single_step hstep1) hruns, ?_, by rw [hs'_eq], hq'_q,
               fun h => hmd' (hmd1 h), hst', ⟨hlen'.1, by rw [← hs1_len_eq]; exact hlen'.2⟩, harp', hnd', hdnf'⟩
             · refine Eq.trans (congrArg (· >>= _) hexp_eq) ?_
@@ -427,7 +427,7 @@ structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : ArrayL
     (dst : U128) (en : nd.Entry) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.resolve_owed_na Mem s s.now dst en = ok s'
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : ∀ e ∈ es, SilentAt c s.now.val e ∧ ∃ sol mac, e = .retargetNa s.now.val sol mac
+  silent : ∀ e ∈ es, SilentAt c s.now.val e ∧ ∃ sol mac, e = .retargetNa sol mac
   incomplete_nil : en.reach = .Incomplete → es = []
   frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
   model_frame : q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa, missedDeadline := q'.nd.missedDeadline } }
@@ -844,9 +844,9 @@ theorem step_evict_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Lin
 
 theorem step_retargetNa_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
-    (h : _root_.Link.Calls.Step c q (.retargetNa t sol mac) q'') :
+    (h : _root_.Link.Calls.Step c q (.retargetNa sol mac) q'') :
     q''.nd.dadRefused = q.nd.dadRefused := by
-  replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
+  replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
 
 /-- A run whose every step keeps the IPv4 cooldowns ends with them as it started. -/
 theorem runs_preserve_failed4 {c : _root_.Link.Calls.Config} {q0 q' : _root_.Link.Calls.State}
@@ -876,9 +876,9 @@ theorem step_evict_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.C
 
 theorem step_retargetNa_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
-    (h : _root_.Link.Calls.Step c q (.retargetNa t sol mac) q'') :
+    (h : _root_.Link.Calls.Step c q (.retargetNa sol mac) q'') :
     q''.failed4 = q.failed4 := by
-  replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
+  replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
 
 structure Apply6PlacementFields (before routed queued placed : ArrayLink) : Prop where
   nd_own : placed.nd.own = before.nd.own

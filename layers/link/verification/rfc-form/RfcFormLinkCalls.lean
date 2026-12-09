@@ -736,8 +736,10 @@ inductive Ev where
   resolution completed, at `t` (RFC 4861 section 7.2.4). -/
   | expireUnresolvedAnycastNa (t : Nat) (s : Solicited)
   /-- Refreshing a queued unicast solicited Neighbor Advertisement's link-layer
-  destination from a resolved Neighbor Cache entry at `t`. -/
-  | retargetNa (t : Nat) (s : Solicited) (m : Mac)
+  destination from a resolved Neighbor Cache entry. Untimed: it is the host's
+  own bookkeeping and puts nothing on the wire, so an advertisement a deferral
+  moved may be retargeted before it goes (`Rfc.Worth`). -/
+  | retargetNa (s : Solicited) (m : Mac)
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
@@ -1229,13 +1231,12 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       s.received + maxAnycastDelayTime < t ∧
       isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
-  | .retargetNa t s mac, q' => q.arp.clock ≤ t ∧ c.answerOnlyKnownNs = true ∧ q.nd.ipv6Disabled = false ∧
-      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
+  | .retargetNa s mac, q' => c.answerOnlyKnownNs = true ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post, q.nd.owedNa = pre ++ s :: post ∧
       isUnspecified s.ip.src = false ∧
       (∃ en, q.nd.cache s.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac) ∧
-      q' = { q.at t with nd := { q.nd with
-        owedNa := pre ++ { s with replyMac := some mac } :: post
-        missedDeadline := m } }
+      q' = { q with nd := { q.nd with
+        owedNa := pre ++ { s with replyMac := some mac } :: post } }
   | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
@@ -1558,7 +1559,6 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
       | .tick t | .nd _ _ t _ _ _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
-      | .retargetNa t _ _
       | .ns t .. | .nsUnsendable t .. | .dadNs t ..
       | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
       | .collect t _ | .evict t _ _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _

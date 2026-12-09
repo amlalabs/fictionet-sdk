@@ -387,7 +387,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of env.source ∧ e = .evict s.now.val cl a) ∨
           (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac)) →
+          (∃ sol mac, e = .retargetNa sol mac)) →
         qb.nd.routers = qa.nd.routers ∧ qb.nd.dest = qa.nd.dest ∧ qb.nd.vars = qa.nd.vars ∧
         qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt := by
       intro qa qb es hr hk
@@ -403,7 +403,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           | send => rcases hb with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ <;> (subst hq'; exact hp)
           | router => rcases hb with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩ <;> (subst hq'; exact hp)
         · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-        · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+        · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
     cases declined <;> simpa [q_app0, _root_.Link.Calls.NdState.observe,
       _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux hrun1' hkind1
   have hfull_q : fullOmit = true ↔
@@ -474,7 +474,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
       (∀ e ∈ es,
         (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
-        (∃ sol mac, e = .retargetNa s.now.val sol mac)) →
+        (∃ sol mac, e = .retargetNa sol mac)) →
       qb.nd.owedUp = qa.nd.owedUp := by
     intro qa qb es hr hk
     induction hr with
@@ -484,7 +484,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with
         ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩
       · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-      · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+      · replace hst := LinkStep.retargetNa_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
   have hruns_cons : ∀ {qa qb : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {es : List _root_.Link.Calls.Ev},
       Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) (e :: es) qb →
       ∃ qm, _root_.Link.Calls.Step c qa e qm ∧ Machines.Rfc.Runs (fun x => x = qm) (_root_.Link.Calls.Step c) es qb := by
@@ -527,7 +527,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         (∀ e ∈ es_pre, IsRecvCleanEv s.now.val e) := by
     have hno_ev_branch : (∀ e ∈ es1,
           (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac)) →
+          (∃ sol mac, e = .retargetNa sol mac)) →
         ∃ es_pre m1_ra,
           (q1.nd.missedDeadline = true → m1_ra = true) ∧
           (q1.nd.Overdue c s.now.val → q1.nd.missedDeadline = true ∨ OverdueAnycastNa q1.nd s.now.val) ∧
@@ -609,7 +609,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       have hk0 := hkind1 e0 (by rw [hes1]; exact List.mem_cons_self)
       have hrest_noev : ∀ e ∈ es_rest,
           (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac) := by
+          (∃ sol mac, e = .retargetNa sol mac) := by
         intro e he
         rcases hkind1 e (by rw [hes1]; exact List.mem_cons_of_mem _ he) with ⟨cl, a, _, evict⟩ | rest
         · exact absurd ⟨cl, a, evict⟩ (htail1 e (by rw [hes1]; exact he))

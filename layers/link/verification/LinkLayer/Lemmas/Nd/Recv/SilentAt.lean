@@ -226,8 +226,8 @@ theorem nd_step_silent_of_evict {c : _root_.Link.Calls.Config} {t : Nat}
 
 theorem nd_step_silent_of_retargetNa {c : _root_.Link.Calls.Config} {t : Nat}
     {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac} :
-    SilentAt c t (.retargetNa t sol mac) :=
-  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+    SilentAt c t (.retargetNa sol mac) :=
+  ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
 
 /-! ### `nd.redirect_learn` vs `Link.Nd.Host.redirectLearn` (RFC 4861 §8.3) -/
 

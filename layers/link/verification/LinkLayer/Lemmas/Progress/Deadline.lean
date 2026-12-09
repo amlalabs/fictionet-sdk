@@ -182,7 +182,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact hmiss.mpr (Or.inl hm)
     | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
-  | retargetNa t _ _ =>
+  | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep
     obtain ⟨_, _, m, hstep⟩ := hstep
     have hmiss := hstep.missed
@@ -351,7 +351,7 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
   | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
-  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ _ | collectRouter _ _ | routerExpires _ _
+  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
 
@@ -396,7 +396,7 @@ theorem untimed_own_keeps_deferrals {c : _root_.Link.Calls.Config}
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
   | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
-  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ _ | collectRouter _ _ | routerExpires _ _
+  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
 
@@ -588,7 +588,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact hmiss.mpr (Or.inr hod)
     | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
-  | retargetNa t _ _ =>
+  | retargetNa _ _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht
     replace hstep := LinkStep.retargetNa_iff.mp hstep

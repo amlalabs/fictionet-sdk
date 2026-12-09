@@ -405,26 +405,23 @@ theorem collect_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} 
     exact ⟨h0, hRouter, en, m, h1, h2, h3, h4⟩
 
 /-- The facts of `Link.Calls.Step` at `.retargetNa`, by name. -/
-structure RetargetNa (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solicited) (mac : Mac)
-    (pre post : List Solicited) (m : Bool) (q' : Link.Calls.State) : Prop where
-  clock_le : q.arp.clock ≤ t
+structure RetargetNa (c : Link.Calls.Config) (q : Link.Calls.State) (s : Solicited) (mac : Mac)
+    (pre post : List Solicited) (q' : Link.Calls.State) : Prop where
   known_only : c.answerOnlyKnownNs = true
   ipv6_on : q.nd.ipv6Disabled = false
   owed_split : q.nd.owedNa = pre ++ s :: post
-  missed : missedAt c q.nd t m
   specified : isUnspecified s.ip.src = false
   resolved : ∃ en, q.nd.cache s.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac
-  next : q' = { q.at t with nd := { q.nd with
-      owedNa := pre ++ { s with replyMac := some mac } :: post
-      missedDeadline := m } }
+  next : q' = { q with nd := { q.nd with
+      owedNa := pre ++ { s with replyMac := some mac } :: post } }
 
-theorem retargetNa_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {s : Solicited} {mac : Mac} :
-    Link.Calls.Step c q (.retargetNa t s mac) q' ↔ ∃ pre post m, RetargetNa c q t s mac pre post m q' := by
+theorem retargetNa_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {s : Solicited} {mac : Mac} :
+    Link.Calls.Step c q (.retargetNa s mac) q' ↔ ∃ pre post, RetargetNa c q s mac pre post q' := by
   constructor
-  · rintro ⟨h0, h1, h2, pre, post, m, h3, h4, h5, h6, h7⟩
-    exact ⟨pre, post, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩⟩
-  · rintro ⟨pre, post, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩⟩
-    exact ⟨h0, h1, h2, pre, post, m, h3, h4, h5, h6, h7⟩
+  · rintro ⟨h1, h2, pre, post, h3, h5, h6, h7⟩
+    exact ⟨pre, post, ⟨h1, h2, h3, h5, h6, h7⟩⟩
+  · rintro ⟨pre, post, ⟨h1, h2, h3, h5, h6, h7⟩⟩
+    exact ⟨h1, h2, pre, post, h3, h5, h6, h7⟩
 
 /-- The facts of `Link.Calls.Step` at `.evict`, by name. -/
 structure Evict (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (claim : EvictClaim) (a : Ip6)

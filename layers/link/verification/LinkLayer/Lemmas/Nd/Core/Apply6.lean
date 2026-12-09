@@ -53,7 +53,7 @@ def Apply6SilentEvent (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_
     (address : U128) (e : _root_.Link.Calls.Ev) : Prop :=
   SilentAt c s.now.val e ∧
   ((∃ cl a, a ≠ ip6Of address ∧ e = .evict s.now.val cl a) ∨
-   (∃ sol mac, e = .retargetNa s.now.val sol mac) ∨
+   (∃ sol mac, e = .retargetNa sol mac) ∨
    ((∃ act, e = .nsUnsendable s.now.val (ip6Of address) act) ∧
      ¬ ∃ a, q.nd.assigned a = true))
 
