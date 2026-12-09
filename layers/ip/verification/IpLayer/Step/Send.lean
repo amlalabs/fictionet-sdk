@@ -131,7 +131,7 @@ structure WakePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64) : Prop where
   wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w
-  run : IpEffect.IpWakeRun s w
+  effect : IpEffect.IpWakeRun s w
   owed_zero : q.owed ≠ [] → ¬ IpEffect.DeferredLive s → w.val = 0
   /-- Owed and deferred: never after the time after the deferral, and not never. -/
   owed_deferred : q.owed ≠ [] → IpEffect.DeferredLive s →
@@ -163,7 +163,7 @@ theorem wake_spec
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] → w.val = min s.host.want_wake.val s.reasm.earliest.val :=
     fun h => hrun.quiet (hnil_iff.mp h)
-  refine ⟨w, { wake_eq := hw_ok, run := hrun,
+  refine ⟨w, { wake_eq := hw_ok, effect := hrun,
       owed_zero := fun h hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) hl,
       owed_deferred := fun h hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) hl,
       want_zero := ?_, le_earliest := hrun.le_earliest, min_eq := hmin,
