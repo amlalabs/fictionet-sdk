@@ -213,7 +213,8 @@ pub(crate) mod laws {
 
     /// What `rows` shows at `at`.
     pub(crate) fn look<T, K, R: Rows<T>>(rows: &R, at: usize, key: fn(&T) -> K) -> Seen<K> {
-        rows.row(at).map(|row| (core::ptr::from_ref(row).addr(), key(row)))
+        rows.row(at)
+            .map(|row| (core::ptr::from_ref(row).addr(), key(row)))
     }
 
     /// Whether the row at `a` and the row at `b` share no octet.
@@ -272,13 +273,19 @@ pub(crate) mod laws {
         if let Some(row) = rows.row_mut(at) {
             *row = new;
             let place = core::ptr::from_mut(row).addr();
-            kani::cover!(other != at && seen.is_some(), "another row is read after the write");
+            kani::cover!(
+                other != at && seen.is_some(),
+                "another row is read after the write"
+            );
             assert!(rows.count() == count);
             if other == at {
                 assert!(look(rows, at, key) == Some((place, written)));
             } else {
                 assert!(look(rows, other, key) == seen);
-                assert!(seen.as_ref().is_none_or(|(there, _)| apart::<T>(place, *there)));
+                assert!(
+                    seen.as_ref()
+                        .is_none_or(|(there, _)| apart::<T>(place, *there))
+                );
             }
         }
     }
@@ -315,7 +322,10 @@ pub(crate) mod laws {
         let seen = look(rows, other, key);
         let placed = key(&row);
         if rows.place(at, row).is_ok() {
-            kani::cover!(other != at && seen.is_some(), "another row is read after the place");
+            kani::cover!(
+                other != at && seen.is_some(),
+                "another row is read after the place"
+            );
             assert!(empty);
             let now = rows.count();
             assert!(count <= now && at < now);
@@ -356,7 +366,10 @@ pub(crate) mod laws {
         let there = look(rows, at, key);
         let seen = look(rows, other, key);
         if let Some(row) = rows.take(at) {
-            kani::cover!(other != at && seen.is_some(), "another row is read after the take");
+            kani::cover!(
+                other != at && seen.is_some(),
+                "another row is read after the take"
+            );
             assert!(there.as_ref().is_some_and(|(_, k)| *k == key(&row)));
             assert!(rows.count() == count);
             if other == at {

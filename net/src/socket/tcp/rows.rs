@@ -145,7 +145,7 @@ pub fn host_on<'a>(storage: ManagedSlice<'a, SocketStorage<'a>>, key: [u8; 32]) 
 mod kani_proofs {
     use core::mem::ManuallyDrop;
 
-    use fictionet_core::layer::{Places, Rows};
+    use fictionet_core::layer::Rows;
 
     use super::super::{Seat, Settings, Shell, Socket as TcpSocket};
     use super::{Row, RunTable, SocketRows};
@@ -172,7 +172,9 @@ mod kani_proofs {
                 Seat::Seated(row, _) => (2, core::ptr::from_ref(row).addr(), 0),
                 Seat::Vacant(_) => (3, 0, 0),
             },
-            Some(Socket::Udp(socket)) => (4, core::ptr::from_ref(&socket.row).addr(), socket.row.port),
+            Some(Socket::Udp(socket)) => {
+                (4, core::ptr::from_ref(&socket.row).addr(), socket.row.port)
+            }
             Some(_) => (5, 0, 0),
         }
     }
@@ -284,7 +286,8 @@ mod kani_proofs {
                     });
                     let mut b0 = Bufs::NEW;
                     let mut b1 = Bufs::NEW;
-                    let mut storage = ManuallyDrop::new([slot_of(k0, &mut b0), slot_of(k1, &mut b1)]);
+                    let mut storage =
+                        ManuallyDrop::new([slot_of(k0, &mut b0), slot_of(k1, &mut b1)]);
                     #[allow(unused_mut, reason = "some clauses only read the rows")]
                     let mut $rows = SocketRows {
                         storage: ManagedSlice::from(&mut storage[..]),

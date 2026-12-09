@@ -110,6 +110,32 @@ fn check_set_invariants(set: &SocketSet<'_>) {
     }
 }
 
+/// Places in the early-run table of the socket-set harnesses' TCP sockets.
+/// `tcp::Socket::new` gives `EARLY_RUNS` (256) and fills them one by one, a
+/// loop past the harnesses' unwind bound; the harnesses hold no early text,
+/// so the table's size changes nothing they check.
+#[cfg(feature = "alloc")]
+const SET_EARLY_RUNS: usize = 2;
+
+/// A closed TCP socket on `rx` and `tx`, as `tcp::Socket::new` makes it but
+/// with an early-run table of `SET_EARLY_RUNS` places.
+#[cfg(feature = "alloc")]
+fn small_tcp_socket<'a>(rx: &'a mut [u8], tx: &'a mut [u8]) -> tcp::Socket<'a> {
+    tcp::Socket::with_early(
+        tcp::SocketBuffer::new(rx),
+        tcp::SocketBuffer::new(tx),
+        alloc::vec![Run::EMPTY; SET_EARLY_RUNS],
+    )
+}
+
+/// A closed TCP socket on `rx` and `tx`: without the `alloc` feature
+/// `tcp::Socket::new`'s early-run table is already the few places kept in
+/// the socket.
+#[cfg(not(feature = "alloc"))]
+fn small_tcp_socket<'a>(rx: &'a mut [u8], tx: &'a mut [u8]) -> tcp::Socket<'a> {
+    tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx))
+}
+
 fn verify_socket_set_order(first_udp: bool) {
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let mut set = SocketSet::new(&mut storage[..]);
@@ -122,10 +148,7 @@ fn verify_socket_set_order(first_udp: bool) {
     let mut um1 = [udp::PacketMetadata::EMPTY; 1];
     let mut up1 = [0u8; 4];
 
-    let s0 = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx0[..]),
-        tcp::SocketBuffer::new(&mut tx0[..]),
-    );
+    let s0 = small_tcp_socket(&mut rx0[..], &mut tx0[..]);
     let u0 = udp::Socket::new(
         udp::PacketBuffer::new(&mut um0[..], &mut up0[..]),
         udp::PacketBuffer::new(&mut um1[..], &mut up1[..]),
@@ -235,10 +258,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
     let mut um3 = [udp::PacketMetadata::EMPTY; 1];
     let mut up3 = [0u8; 4];
 
-    let s0 = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx0[..]),
-        tcp::SocketBuffer::new(&mut tx0[..]),
-    );
+    let s0 = small_tcp_socket(&mut rx0[..], &mut tx0[..]);
     let mut u0 = udp::Socket::new(
         udp::PacketBuffer::new(&mut um0[..], &mut up0[..]),
         udp::PacketBuffer::new(&mut um1[..], &mut up1[..]),
@@ -588,7 +608,10 @@ fn udp_socket(bufs: &mut Bufs) -> udp::Socket<'_> {
 // ---- `RunTable`: a TCP row's run tables ----
 
 /// A run of symbolic positions.
-#[allow(unsafe_code, reason = "a run is two u64 positions; every pair of octet patterns is one")]
+#[allow(
+    unsafe_code,
+    reason = "a run is two u64 positions; every pair of octet patterns is one"
+)]
 fn any_run() -> Run {
     let positions: [u64; 2] = kani::any();
     // SAFETY: `Run` is two `u64` fields, so the octets of any two `u64`s
