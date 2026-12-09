@@ -66,7 +66,7 @@ Completes the `retryBurst` termination measure for `Phase4Timers.progress_step`.
   length `≤ 65535`.
 - `offer_burst_le`, `choose_rows_cold_burst_le`, `choose_len_retryBurst_le`: host `retryBurst`
   never increases across `Tcp.choose_len`, and whenever `s'.prepared = .Row at_`, the
-  prepared row `c` is ready for `write_ok_of_built` and `sent_burst_lt`.
+  prepared row `c` is ready for `write_ok_of_built` and `sent_row_progress`.
 - `prepare_emit_burst_lt` (Clause 5) and `prepare_unsent_burst_lt` (Clause 6).
 -/
 
