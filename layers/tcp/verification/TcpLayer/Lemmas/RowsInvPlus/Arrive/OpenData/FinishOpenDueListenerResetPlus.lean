@@ -218,7 +218,7 @@ theorem finish_open_due_listener_reset_ack_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -403,7 +403,7 @@ theorem finish_open_due_listener_zero_mss_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=

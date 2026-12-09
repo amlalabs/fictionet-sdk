@@ -1876,7 +1876,8 @@ fn test_tsval_disabled_in_local_client() {
 /// answers `InvalidState` (smoltcp 0.14 `may_recv` is false there).
 #[test]
 fn test_recv_before_established_is_invalid_state() {
-    for mut s in [socket_listen(), socket_syn_sent(), socket_syn_received()] {
+    for open in [socket_listen, socket_syn_sent, socket_syn_received] {
+        let mut s = open();
         let state = s.state();
         assert_eq!(
             s.recv(|_| (0, ())),

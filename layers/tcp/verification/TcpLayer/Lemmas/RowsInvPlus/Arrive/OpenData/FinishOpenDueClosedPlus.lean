@@ -211,7 +211,7 @@ theorem finish_open_due_closed_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf next) :
+        TcpObsEq mem { sf with flows := next.flows } next) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', sy', _, input, addresses', network', data', syns', _,
     inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
@@ -373,7 +373,8 @@ theorem finish_open_due_closed_rst_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     {sf : Tcp M Bf Rn Rw Ow}
     (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf))
-    (obs : TcpObsEq mem sf { after with owed := owed }) :
+    (obs : TcpObsEq mem { sf with flows := ({ after with owed := owed } : Tcp M Bf Rn Rw Ow).flows }
+      { after with owed := owed }) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
@@ -482,7 +483,7 @@ theorem finish_open_due_listener_ignored_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=

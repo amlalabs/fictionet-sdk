@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Flow.WithFlowsPlus
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -727,14 +728,15 @@ theorem compose_arriveOblPlus_after_events
     (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
-    (obs : TcpObsEq mem sf sg)
+    {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
     (related : TcpTopInvPlus mem laws config key sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
     (atTime : (tcpHostForm config.receive_bytes key).At clock.val suffix)
     (onTime : OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val) :
     ArriveOblPlus mem laws config key s l h now b := by
   have relatedSf : TcpTopInvPlus mem laws config key sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
-    simpa only [List.append_assoc] using tcpTopInvPlus_of_obsEq obs related
+    simpa only [List.append_assoc] using
+      TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
   refine ⟨.Done, sf, arrived, trivial, .inl ⟨events ++ suffix, relatedSf, ?_, ?_, ?_, ?_⟩⟩
   · rw [← clockBefore]
     intro event member time recorded
@@ -757,7 +759,7 @@ theorem finish_open_due_untaken_plus
     (control : (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record b)))
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
-    (obs : TcpObsEq mem sf after)
+    {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } after)
     (kept : TcpTopInvPlus mem laws config key after (l ++ events) h)
     (atTime : (tcpHostForm config.receive_bytes key).At
       ((tcpHostForm config.receive_bytes key).clock l now) events)
@@ -778,7 +780,8 @@ theorem finish_open_due_untaken_plus
       · rw [downs_append]; change List.Forall₂ tcpReading.down (downs h ++ []) _; rw [List.append_nil]; exact kept.kept.down
     exact ⟨hKept, kept.clock_inv, kept.host_queue, kept.witness, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
   exact ⟨.Done, sf, arrived, trivial,
-    Or.inr ⟨rfl, prepare positive, control, events, tcpTopInvPlus_of_obsEq obs offered, atTime, onTime⟩⟩
+    Or.inr ⟨rfl, prepare positive, control, events,
+      TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs offered) sf.flows, atTime, onTime⟩⟩
 
 end ClosingTickSecondLookup
 

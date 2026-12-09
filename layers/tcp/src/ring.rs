@@ -190,7 +190,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     /// Used by speculative fused RX checksum verification: the caller checks
     /// `data.len() <= self.room()` and `early.len == 0` beforehand, and
     /// advances `self.len` only if the segment checksum verifies to zero.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "one caller, the header-predicted branch, which is inlined at two sites"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "small", inline)]
     pub(crate) fn copy_into_free(&mut self, sum: &mut Internet, data: &[u8]) {
         let capacity = self.storage.as_ref().len();
         let count = data.len();

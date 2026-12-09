@@ -1,0 +1,302 @@
+import TcpLayer.Lemmas.Flow.FindFor
+import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Effect.Tcp.TakeFast
+import TcpLayer.Effect.Tcp.File
+import TcpLayer.Effect.Tcp.StepClock
+
+/-! # `take` through the scan
+
+`Tcp::take` looks a header-predicted segment's row up in the flow table
+(`find_filed`) and, when the table names none, by the scan (`take_scanned`),
+filing the row when the fast path took the segment. With one connection per
+segment the table names the row the scan names (`find_filed_find_for`), so
+`take` is: step the clock, read the header words, and for a predicted header
+look the row up with `find_for`, run `take_fast` on it, and hand everything
+it declines to `take_general`, as before the table. The one difference is
+the host's table after a fast-path answer (`afterFast`), which `file` alone
+writes (`file_flows`).
+
+* `takeWith fast`: `take` with its header-predicted branch given as `fast`;
+  `takeAfterClock` is the part after the clock step (`takeWith_of_clock`).
+* `take_eq_takeWith`: `take` is `takeWith filedFast` (no premise).
+* `take_by_find_for`: under one connection per segment, over lawful rows with
+  a count, `take` is `takeWith scanFast`.
+* `afterFast_flows`: `afterFast` changes the table and nothing else. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerFindFor (Answers)
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerFlow
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The header-predicted branch of `take`, given the clock-stepped host, the
+clock, and the header words. -/
+abbrev FastBranch (M Bf Rn Rw Ow : Type) : Type :=
+  Tcp M Bf Rn Rw Ow → U64 → U16 → U16 → U32 → U32 → U32 → U32 → Usize → Usize → U8 → U16 →
+    Result (Arrived × Tcp M Bf Rn Rw Ow)
+
+/-- `take` after its clock step: the header words, then `fast` for a
+header-predicted segment, `take_general` otherwise. -/
+def takeAfterClock (fast : FastBranch M Bf Rn Rw Ow) (mem : memory.Memory M Bf Rn Rw Ow)
+    (self1 : Tcp M Bf Rn Rw Ow) (now1 : U64) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) : Result (Arrived × Tcp M Bf Rn Rw Ow) := do
+  let i := Slice.len bytes
+  if i >= 20#usize
+  then
+    let w0 ← be32 bytes 0#usize
+    let i1 ← w0 >>> 16#i32
+    let source_port ← lift (UScalar.cast .U16 i1)
+    let i2 ← lift (w0 &&& 65535#u32)
+    let destination_port ← lift (UScalar.cast .U16 i2)
+    let seq_wire ← be32 bytes 4#usize
+    let ack_wire ← be32 bytes 8#usize
+    let w3 ← be32 bytes 12#usize
+    let i3 ← w3 >>> 28#i32
+    let data_offset ← lift (UScalar.cast .Usize i3)
+    let i4 ← w3 >>> 16#i32
+    let i5 ← lift (i4 &&& 255#u32)
+    let flags ← lift (UScalar.cast .U8 i5)
+    let i6 ← lift (w3 &&& 65535#u32)
+    let window ← lift (UScalar.cast .U16 i6)
+    let w4 ← be32 bytes 16#usize
+    let header_len ← data_offset * 4#usize
+    let i7 := Slice.len bytes
+    let i8 ← lift (arrive.SYN ||| arrive.RST)
+    let i9 ← lift (i8 ||| arrive.FIN)
+    let i10 ← lift (i9 ||| arrive.URG)
+    let i11 ← lift (i10 ||| arrive.ECE)
+    let i12 ← lift (i11 ||| arrive.CWR)
+    let i13 ← lift (i12 ||| arrive.ACK)
+    let i14 ← lift (flags &&& i13)
+    if (((data_offset = 5#usize) || (data_offset = 8#usize)) && (header_len <=
+      i7)) && (i14 = arrive.ACK)
+    then
+      fast self1 now1 source_port destination_port seq_wire ack_wire w3 w4 data_offset
+        header_len flags window
+    else Tcp.take_general mem self1 net bytes syns false now1
+  else Tcp.take_general mem self1 net bytes syns false now1
+
+/-- `take`, with its header-predicted branch `fast`. -/
+def takeWith (fast : FastBranch M Bf Rn Rw Ow) (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (now : U64) : Result (Arrived × Tcp M Bf Rn Rw Ow) := do
+  let stepped ← Tcp.step_clock mem s now
+  takeAfterClock fast mem stepped.2 stepped.1 net bytes syns
+
+/-- The native header-predicted branch: the table, then the scan. -/
+def filedFast (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) : FastBranch M Bf Rn Rw Ow :=
+  fun self1 now1 source_port destination_port seq_wire ack_wire w3 w4 data_offset header_len
+      flags window => do
+    let o ← Tcp.find_filed mem self1 net source_port destination_port
+    match o with
+    | none =>
+      Tcp.take_scanned mem self1 net bytes syns source_port destination_port seq_wire ack_wire
+        w3 w4 data_offset header_len flags window now1
+    | some «at» =>
+      let (o1, self2) ←
+        Tcp.take_fast mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
+          window now1
+      match o1 with
+      | none => Tcp.take_general mem self2 net bytes syns false now1
+      | some taken => ok (taken, self2)
+
+/-- The host after the fast path answered `taken` on the row at `at_`: the
+row is filed when the table had not named it and the answer is `Row`. -/
+def afterFast (mem : memory.Memory M Bf Rn Rw Ow) (self1 : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (at_ : Usize) (taken : Arrived)
+    (self2 : Tcp M Bf Rn Rw Ow) : Result (Tcp M Bf Rn Rw Ow) := do
+  let o ← Tcp.find_filed mem self1 net sp dp
+  match o with
+  | some _ => ok self2
+  | none =>
+    match taken with
+    | .Row _ => do
+      let bucket ← flow_of dp sp
+      Tcp.file mem self2 at_ bucket
+    | _ => ok self2
+
+/-- The header-predicted branch read through the scan: `find_for`, then
+`take_fast` on the row it names, everything declined to `take_general`. -/
+def scanFast (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) : FastBranch M Bf Rn Rw Ow :=
+  fun self1 now1 source_port destination_port seq_wire ack_wire w3 w4 data_offset header_len
+      flags window => do
+    let o ← Tcp.find_for mem self1 net source_port destination_port
+    match o with
+    | none => Tcp.take_general mem self1 net bytes syns false now1
+    | some «at» =>
+      let (o1, self2) ←
+        Tcp.take_fast mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
+          window now1
+      match o1 with
+      | none => Tcp.take_general mem self2 net bytes syns false now1
+      | some taken =>
+        let self3 ← afterFast mem self1 net source_port destination_port «at» taken self2
+        ok (taken, self3)
+
+/-- `take` is `takeWith` of its own header-predicted branch. -/
+theorem take_eq_takeWith (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64) :
+    Tcp.take mem s net bytes syns now = takeWith (filedFast mem net bytes syns) mem s net bytes syns now := by
+  rw [TcpEffect.Tcp.take_eq]
+  rfl
+
+/-- `takeWith` once the clock has stepped. -/
+theorem takeWith_of_clock {mem : memory.Memory M Bf Rn Rw Ow} {s s1 : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now now1 : U64}
+    (fast : FastBranch M Bf Rn Rw Ow) (stepped : Tcp.step_clock mem s now = ok (now1, s1)) :
+    takeWith fast mem s net bytes syns now = takeAfterClock fast mem s1 now1 net bytes syns := by
+  unfold takeWith
+  rw [stepped, bind_ok]
+
+/-- Two branches that agree on the clock-stepped host give the same `takeAfterClock`. -/
+theorem takeAfterClock_congr {mem : memory.Memory M Bf Rn Rw Ow} {s1 : Tcp M Bf Rn Rw Ow}
+    {now1 : U64} {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+    {f g : FastBranch M Bf Rn Rw Ow} (same : f s1 now1 = g s1 now1) :
+    takeAfterClock f mem s1 now1 net bytes syns = takeAfterClock g mem s1 now1 net bytes syns := by
+  unfold takeAfterClock
+  rw [same]
+
+/-- Over lawful rows with a count, `find_filed` answers. -/
+theorem find_filed_ok {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {count : Usize}
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
+    ∃ o, Tcp.find_filed mem s net sp dp = ok o := by
+  obtain ⟨o, lookup⟩ := TcpEffect.find_in_flows_ok mem s count net sp dp laws
+  by_cases nonempty : 0#usize < count
+  · obtain ⟨read, _, hread, _⟩ := laws.1 s.rows 0#usize
+    have answers : ∃ m, Answers mem s.rows net sp dp 0#usize m := by
+      cases read with
+      | none => exact ⟨.No, .inl ⟨hread, rfl⟩⟩
+      | some row =>
+        obtain ⟨m, hm⟩ := TcpLayerFindFor.matches_peer_ok row net sp dp
+        exact ⟨m, .inr ⟨row, hread, hm⟩⟩
+    obtain ⟨m, answer⟩ := answers
+    cases m with
+    | Connection =>
+      exact ⟨_, (TcpEffect.find_filed_effect mem s net sp dp).mpr (.first count counted nonempty answer)⟩
+    | Listener =>
+      exact ⟨o, (TcpEffect.find_filed_effect mem s net sp dp).mpr
+        (.table count o counted (Or.inr ⟨nonempty, .Listener, answer, nofun⟩) lookup)⟩
+    | No =>
+      exact ⟨o, (TcpEffect.find_filed_effect mem s net sp dp).mpr
+        (.table count o counted (Or.inr ⟨nonempty, .No, answer, nofun⟩) lookup)⟩
+  · exact ⟨o, (TcpEffect.find_filed_effect mem s net sp dp).mpr
+      (.table count o counted (Or.inl nonempty) lookup)⟩
+
+/-- With one connection per segment, over lawful rows with a count, the
+native branch is the branch through the scan. -/
+theorem filedFast_eq_scanFast {mem : memory.Memory M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+    {s1 : Tcp M Bf Rn Rw Ow} {now1 : U64}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
+    (one : ∀ sp dp, OneConnection mem s1.rows net sp dp) :
+    filedFast mem net bytes syns s1 now1 = scanFast mem net bytes syns s1 now1 := by
+  obtain ⟨n, counted⟩ := counted
+  funext sp dp seq_wire ack_wire w3 w4 data_offset header_len flags window
+  obtain ⟨o, filed⟩ := find_filed_ok laws counted net sp dp
+  simp only [filedFast, scanFast]
+  cases o with
+  | some at_ =>
+    simp only [filed, bind_ok, find_filed_find_for laws (one sp dp) filed]
+    congr 1
+    funext p
+    obtain ⟨o1, self2⟩ := p
+    cases o1 with
+    | none => rfl
+    | some taken => simp [uncurry_apply_pair, afterFast, filed]
+  | none =>
+    simp only [filed, bind_ok, TcpEffect.Tcp.take_scanned_eq]
+    congr 1
+    funext o
+    cases o with
+    | none => rfl
+    | some at_ =>
+      try dsimp only
+      congr 1
+      funext p
+      obtain ⟨o1, self2⟩ := p
+      cases o1 with
+      | none => rfl
+      | some taken =>
+        cases taken <;> simp [uncurry_apply_pair, afterFast, filed, TcpEffect.flow_of_eq]
+
+/-- `take` through the scan: with one connection per segment, over lawful
+rows with a count, `take` is `takeWith scanFast`. -/
+theorem take_by_find_for {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (net : fictionet_proto_tcp.segment.Network)
+    (one : ∀ sp dp, OneConnection mem s.rows net sp dp)
+    (bytes : Slice U8) (syns : Syns) (now : U64) :
+    Tcp.take mem s net bytes syns now = takeWith (scanFast mem net bytes syns) mem s net bytes syns now := by
+  obtain ⟨eff, stepped, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
+  rw [take_eq_takeWith, takeWith_of_clock _ stepped, takeWith_of_clock _ stepped]
+  exact takeAfterClock_congr (filedFast_eq_scanFast laws counted one)
+
+/-- `afterFast` writes the table and nothing else. -/
+theorem afterFast_flows {mem : memory.Memory M Bf Rn Rw Ow} {self1 self2 self3 : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {at_ : Usize} {taken : Arrived}
+    (after : afterFast mem self1 net sp dp at_ taken self2 = ok self3) :
+    self3 = { self2 with flows := self3.flows } := by
+  unfold afterFast at after
+  obtain ⟨o, _, after⟩ := Library.bind_ok_inv after
+  cases o with
+  | some _ => cases Result.ok_injective after; rfl
+  | none =>
+    cases taken with
+    | Row _ =>
+      obtain ⟨bucket, _, filed⟩ := Library.bind_ok_inv after
+      exact TcpEffect.file_flows_of_run mem self2 at_ bucket filed
+    | _ => cases Result.ok_injective after; rfl
+
+/-- Over lawful rows with a count, `afterFast` answers. -/
+theorem afterFast_ok {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {self1 : Tcp M Bf Rn Rw Ow} {count : Usize}
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows = ok count)
+    (self2 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    (at_ : Usize) (taken : Arrived) :
+    ∃ self3, afterFast mem self1 net sp dp at_ taken self2 = ok self3 := by
+  obtain ⟨o, filed⟩ := find_filed_ok laws counted net sp dp
+  unfold afterFast
+  rw [filed, bind_ok]
+  cases o with
+  | some _ => exact ⟨_, rfl⟩
+  | none =>
+    cases taken with
+    | Row _ =>
+      simp only [TcpEffect.flow_of_eq, bind_ok]
+      exact TcpEffect.file_ok mem self2 at_ _ laws (TcpEffect.flowOf_lt dp sp)
+    | _ => exact ⟨_, rfl⟩
+
+/-- Over lawful rows with a count, a fast-path answer other than `Row` files
+nothing: `afterFast` gives the host back. -/
+theorem afterFast_of_not_row {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {self1 : Tcp M Bf Rn Rw Ow} {count : Usize}
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows = ok count)
+    {taken : Arrived} (notRow : ∀ i, taken ≠ .Row i)
+    (self2 : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (at_ : Usize) :
+    afterFast mem self1 net sp dp at_ taken self2 = ok self2 := by
+  obtain ⟨o, filed⟩ := find_filed_ok laws counted net sp dp
+  unfold afterFast
+  rw [filed, bind_ok]
+  cases o with
+  | some _ => rfl
+  | none =>
+    cases taken with
+    | Row i => exact absurd rfl (notRow i)
+    | _ => rfl
+
+end TcpLayerFlow

@@ -270,7 +270,7 @@ theorem openData_due_arrive_plus
         r.At t prelude ∧
         OnTime r l prelude t t ∧
         (∀ res final, Tcp.take_general mem start net bytes sy ce startNow = ok (res, final) →
-          ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem sf final) := by
+          ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final) := by
     cases hce_val : ce with
     | true =>
       have hce_true : ce_of net dg = ok true := by rw [← hce_val]; exact hce
@@ -566,7 +566,7 @@ theorem openData_due_arrive_plus
       · subst hj; rw [hrow_t, hat_f]
       · rw [hother_t j hj, hother_f j hj]
     obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htake
-    have obsTotal : TcpObsEq mem sf s' :=
+    have obsTotal :=
       tcpObsEq_trans obsSf hobs'
     have hplusS' : TcpTopInvPlus mem laws config key s' ((l ++ fullEvents) ++ es)
         (h ++ .below b :: answer .Done) :=

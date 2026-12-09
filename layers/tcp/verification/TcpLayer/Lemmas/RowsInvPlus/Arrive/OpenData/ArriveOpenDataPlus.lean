@@ -130,6 +130,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataQuietArrivePlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataDueArrivePlus
 
