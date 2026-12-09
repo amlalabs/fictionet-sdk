@@ -1268,7 +1268,7 @@ theorem sent_post_spec {B E : Type}
   match (TcpEffect.sent_effect bR bM eR eM c b now c1).mp hrun with
   | .mk (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
       (self6 := self6_in) (self7 := self6_fin) (endSeq := end1) (idle := idle)
-      (timerChanged1 := tc0) (timerChanged2 := tc_in) (f0 := f0) (f1 := f1)
+      (timerChanged1 := tc0) (timerChanged2 := tc_in) (f0 := f0) (f1 := f1) (dataEnd := i3)
       (repair_run := _hrepair_run) (flight_record_run := _hrecord_run)
       (resend_run := hresend_run) (idle_run := hidle_run) (end_run := hend_run)
       (karn_run := hkarn_run) (ack_run := hack_run) (retrans_run := hretrans_run)
@@ -1544,7 +1544,7 @@ theorem sent_post_spec {B E : Type}
           by rw [hs2_snd], by rw [hs2_snd], by rw [hs2_snd], hs2_rcv, hs2_ag, hs2_cg, hs2_cc,
           hs2_ecn, hs2_rtt, hs2_tm, hs2_ret, hs2_idl, hs2_ao, hs2_las, hs2_pa, True.intro, True.intro, True.intro, True.intro,
           hs2_kaa, hs2_uta, hs2_tso, hs2_pm, hs2_set, hs2_ow, hs2_rst, hs2_sb, hs2_rb⟩
-      | @with_fin i3 _ _ _ _ _ _ hfn hi3 _ _ hs4 _ _ =>
+      | with_fin _ hfn hi3 _ _ hs4 _ _ =>
         have hfin : ((syn_fin &&& arrive.FIN) != 0#u8) = true := by
           cases hb : ((syn_fin &&& arrive.FIN) != 0#u8)
           · unfold TcpEffect.sentHasFin TcpEffect.sentSynFin at hfn
