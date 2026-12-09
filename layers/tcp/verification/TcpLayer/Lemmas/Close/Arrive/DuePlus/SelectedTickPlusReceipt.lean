@@ -399,9 +399,10 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
     LastRecords lwE row1 L := by
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
-  exact ⟨fun inc hlast => rowRecords_close_open_calm_tick (old.last inc hlast) hco hle_now hk hack_s hrow1,
-    old.orphan_deadline.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
-      (by rw [hrow1, idle])⟩
+  exact LastRecords.of_kept old
+    (fun _ _ records => rowRecords_close_open_calm_tick records hco hle_now hk hack_s hrow1)
+    (fun read => read.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
+      (by rw [hrow1, idle]))
 
 /-- **`RowRecords` across a legacy ECN timer-hold release (`first_handoff = .None`,
 `SND.UNA = SND.MAX`, logging `.timerExpired now`) on any `IsCloseOrOpenState` row.** -/
