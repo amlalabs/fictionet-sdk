@@ -163,7 +163,8 @@ theorem wake_spec
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] → w.val = min s.host.want_wake.val s.reasm.earliest.val :=
     fun h => hrun.quiet (hnil_iff.mp h)
-  refine ⟨w, { wake_eq := hw_ok, effect := hrun,
+  refine ⟨w,
+    { wake_eq := hw_ok, effect := hrun,
       owed_zero := fun h hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) hl,
       owed_deferred := fun h hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) hl,
       want_zero := ?_, le_earliest := hrun.le_earliest, min_eq := hmin,
