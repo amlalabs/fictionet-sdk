@@ -103,7 +103,8 @@ theorem ip_meets_rfc_aux
             · exact Or.inl h1
             · exact Or.inr h1
           have hq0 := haged_pre
-          omega
+          rcases haged with rfl | rfl <;> rcases hn with rfl | rfl <;> rcases hs1 with h1 | h1 <;>
+            rcases hq0 with h2 | h2 <;> omega
         rcases hres with ⟨rfl, hs_eq, hp1, hfits⟩ |
           ⟨ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
@@ -286,8 +287,8 @@ theorem ip_meets_rfc_aux
           ⟨s1, q0, pre, hpre, hinv1, hinv6_pre, hs4x, ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
           refine ⟨rfl, howes_of_fits now hinv hinv6 (hinv.unfinished hrun) hfits, hctrl6, [],
-            ⟨q, { runs := by simpa using hrun, inv := hinv, v6_entries := hinv6, kept := by simpa using kept_offered _ hkept, now_eq := by simpa using hnow_eq,
-              aged := by simpa using hrq.aged }⟩,
+            ⟨q, { aged := by simpa using hrq.aged, runs := by simpa using hrun, inv := hinv, v6_entries := hinv6,
+              kept := by simpa using kept_offered _ hkept, now_eq := by simpa using hnow_eq }⟩,
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
         · left
@@ -312,7 +313,8 @@ theorem ip_meets_rfc_aux
               · exact Or.inl h1
               · exact Or.inr h1
             have hq0 := haged_pre
-            omega
+            rcases haged with rfl | rfl <;> rcases hn with rfl | rfl <;> rcases hs1 with h1 | h1 <;>
+              rcases hq0 with h2 | h2 <;> omega
           rw [← hclk_pre] at htm hbody
           refine (arrive_goal_of_pre m r RfcFormIpReading.ipBackUp (IpRelCore mem c e4 e6 g4 g6) s' a
             (.Packet (.Ipv6 p mc)) now l pre h hclk_pre hat_pre hont_pre ?_).elim
@@ -743,8 +745,8 @@ theorem ip_meets_rfc_aux
     have hnow' := hwt.now_eq
     have hinv' := hwt.inv
     refine ⟨s', [], hwant_ok,
-      ⟨q, { runs := by simpa using hrun, inv := hinv', v6_entries := hinv6, kept := by simpa using hkept, now_eq := by rw [hnow']; simpa using hnow_eq,
-        aged := by rw [hnow']; exact hrq.aged }⟩,
+      ⟨q, { runs := by simpa using hrun, inv := hinv', v6_entries := hinv6, kept := by simpa using hkept, aged := by rw [hnow']; exact hrq.aged,
+        now_eq := by rw [hnow']; simpa using hnow_eq }⟩,
       (fun _ h => by cases h),
       fun hrec => by simpa using hrec⟩
   · -- `prepare`
