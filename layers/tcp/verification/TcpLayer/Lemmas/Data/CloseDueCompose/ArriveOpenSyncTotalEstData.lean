@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,7 +165,8 @@ theorem take_general_open_fixed_row
       mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
+    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen)
+    (noKey : base.cookies = none := by cookie_none) :
     ∃ rows_final, Tcp.take_general mem base net bytes sy ce effective =
         ok (.Row at_, { base with
           clock := effective
@@ -239,7 +241,8 @@ theorem take_general_open_fixed_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed) :
+    (hfinal : final.state = .Closed)
+    (noKey : base.cookies = none := by cookie_none) :
     ∃ rows_final, Tcp.take_general mem base net bytes sy ce effective =
         ok (.Row at_, { base with
           clock := effective
