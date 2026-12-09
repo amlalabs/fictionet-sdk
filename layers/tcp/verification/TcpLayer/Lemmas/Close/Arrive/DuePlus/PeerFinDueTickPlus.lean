@@ -239,8 +239,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       · by_cases hr2 : RtoR2Hit row s0.clock
         · -- Branch 2: outstanding R2 abort (`closed = true`).
           have hnsr : ¬ (row.state = .SynReceived ∧
-              ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                TcpLayerReturnsToListen.returnsToListen row = true)) :=
+              TcpLayerReturnsToListen.returnsToListen row = true) :=
             fun hsr => hco.ne_synReceived hsr.1
           obtain ⟨out, events, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
             TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs

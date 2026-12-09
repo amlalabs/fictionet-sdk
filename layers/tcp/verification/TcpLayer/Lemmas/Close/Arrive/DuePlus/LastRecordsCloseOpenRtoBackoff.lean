@@ -516,7 +516,6 @@ theorem lastRecords_close_open_rto_backoff
     LastRecords (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
   LastRecords.snoc
     (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter shape)
-    (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
     (fun _ waiting => by
       have flight := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max_of_wf
         record hinv.slot_wf hinv.toRowClauses matched (hst1 ▸ waiting)

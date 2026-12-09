@@ -805,8 +805,7 @@ theorem synSent_arrival_due_tick
     · by_cases hr2 : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
       · -- Branch 2: R2 active abort (`closed = true`).
         have hnsr : ¬ (row.state = .SynReceived ∧
-            ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-              TcpLayerReturnsToListen.returnsToListen row = true)) := by
+            TcpLayerReturnsToListen.returnsToListen row = true) := by
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing

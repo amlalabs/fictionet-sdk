@@ -30,7 +30,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Item
@@ -317,13 +316,6 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hpassive hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
       (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
-  | toListenRestore hnone hrecv hreopen hrow =>
-    subst hnone
-    exact TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore_taken F hRel hR hRows hNB hDue
-      hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-      (x := openRx { row with now := eff } eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none)
-      rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) hrow
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply; subst hrow
     have hflags := hsegrel.flags

@@ -411,8 +411,7 @@ theorem synRecv_due_tick_plus_branch
                 fun _ => Or.inr (Or.inr ⟨hlis, hsaved, hpassive⟩)⟩
           · -- Branch 4: R2 active abort (`closed = true`).
             have hnsr : ¬ (row.state = .SynReceived ∧
-                ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                  TcpLayerReturnsToListen.returnsToListen row = true)) := by
+                TcpLayerReturnsToListen.returnsToListen row = true) := by
               rintro ⟨_, hsp⟩; exact hsp.elim hsaved hpassive
             obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
               TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs

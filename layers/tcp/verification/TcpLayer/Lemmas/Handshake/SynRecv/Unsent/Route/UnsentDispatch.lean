@@ -27,7 +27,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
@@ -223,13 +222,6 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
       (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
       (hrecvAll hrecv) (by exact hrow))
-  | toListenRestore hnone hrecv hreopen hrow =>
-    subst hnone
-    exact Or.inl (TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore_taken F hRel hR hRows hNB hDue
-      hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-      (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
-      (hrecvAll hrecv) hrow)
   | replyRst0 hreply hrecv hrow hack hrst0 hack0 =>
     subst hreply
     subst hrow

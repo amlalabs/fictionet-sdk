@@ -30,7 +30,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Backoff.TickRowOutBackoffPlus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Calm
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Tick.Ecn
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
-import TcpLayer.Lemmas.RowsInvPlus.Returns.RowRecordsReturnTwOfRun
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
 import TcpLayer.Lemmas.Scoreboard
@@ -172,11 +171,10 @@ private theorem tick_r2_post_state
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst r now = ok row) :
-    (r.state = .SynReceived → ¬ (r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true) →
+    (r.state = .SynReceived →
       TcpLayerReturnsToListen.returnsToListen r = true → row.state = .Listen) ∧
     (¬ (r.state = .SynReceived ∧
-        ((r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true) ∨
-          TcpLayerReturnsToListen.returnsToListen r = true)) →
+        TcpLayerReturnsToListen.returnsToListen r = true) →
       row.state = .Closed) := by
   obtain ⟨_, p2, p3, p4, p5, p6, p7, p8, p9, _⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises inv four
@@ -199,27 +197,21 @@ private theorem tick_r2_post_state
       TcpLayerReturnsToListen.returnsToListen r :=
     TcpLayerReturnsToListen.returnsToListen_congr keptIdleFields.opened
       (congrArg (fun send : conn.Sending => send.fin) keptIdleFields.send)
-  have hreopI : rowI.reopen = r.reopen := keptIdleFields.reopen
-  refine ⟨fun hsr hns hp => ?_, fun hnot => ?_⟩
-  · have hlisten := (hr2_hit hitI).2.1 ⟨keptIdleFields.state.trans hsr, by rw [hreopI]; exact hns,
-      by rw [hopI]; exact hp⟩
+  refine ⟨fun hsr hp => ?_, fun hnot => ?_⟩
+  · have hlisten := (hr2_hit hitI).1 ⟨keptIdleFields.state.trans hsr, by rw [hopI]; exact hp⟩
     obtain ⟨_, rowL, _, hla', hrowL, _⟩ :=
       TcpLayerTopTimersTickRto.passive_back_to_listen_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst _
     have hr2'_eq : r2' = rowL := ok_inj (hlisten.symm.trans hla')
     rw [hrow_st_eq, hr2_eq', hr2'_eq, hrowL]
-  · obtain ⟨_, _, hr2_cl⟩ := (hr2_hit hitI).2.2 (by
-      rintro ⟨hsrI, hsp⟩
-      apply hnot
-      refine ⟨keptIdleFields.state.symm.trans hsrI, ?_⟩
-      rcases hsp with hs | hp
-      · rw [hreopI] at hs; exact Or.inl hs
-      · rw [hopI] at hp; exact Or.inr hp)
+  · obtain ⟨_, _, hr2_cl⟩ := (hr2_hit hitI).2 (by
+      rintro ⟨hsrI, hp⟩
+      exact hnot ⟨keptIdleFields.state.symm.trans hsrI, by rw [hopI] at hp; exact hp⟩)
     rw [hrow_st_eq, hr2_eq', hr2_cl]
 
-/-- Full 8-way due-tick `RowsInvPlus` dispatch mirroring `tick_row_due_records`:
-covers `TwDue`, `IdleUt`, `ReturnTw`, `ReturnListen`, `CloseR2`, `TickRtoBackoff`,
+/-- Full due-tick `RowsInvPlus` dispatch mirroring `tick_row_due_records`:
+covers `TwDue`, `IdleUt`, `ReturnListen`, `CloseR2`, `TickRtoBackoff`,
 `TickEcnRelease` (`.None` and `.Deferred`), and `TickCalm`. -/
 theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -289,87 +281,58 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
             · have returnDue : TcpLayerTopTimersTickReturnRun.ReturnDue r s.clock :=
                 { syn_received := synReceived, wake_due := wake, idle_kept := noIdle,
                   retransmit_due := retransmit, outstanding := outstanding, r2_hit := hit }
-              by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true
-              · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing_records
-                  rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, saved⟩
+              by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
+              · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
+                  rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, passive⟩
                   (inputs.2.1 four outstanding hit).1 tick
-                obtain ⟨out, es, kept, atNow, own, _, cs', postReads, postReadsRows, postNb, postDue,
-                  off, _, timed⟩ :=
-                  TcpLayerTopRowsInvPlusReturns.tick_row_out_return_tw_with_timing_plus
-                    present hH rows.2 (fun r' _ _ _ hr' tw' hL _ savedEst => by
-                      have hrunT : TcpLayerTickRowForTake.TickRun
-                          mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                          mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                          mem.coreconvertAsRefSelf_RunsSliceRunInst
-                          mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                        unfold TcpLayerTickRowForTake.TickRun
-                        simp only [Or.inl wake, ↓reduceIte]
-                        exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-                      have hpre := TcpLayerTopRowsInvPlusReturns.runPre_of_slotInv inv four
-                      have ht_eq := tick
-                      rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back
-                        mutable hrunT] at ht_eq
-                      obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
-                      have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row)
-                        mutable
-                      obtain ⟨_, _, _, hr0⟩ := hr'
-                      rw [← hs'_eq] at hr0
-                      obtain rfl := Option.some.inj (ok_inj (hup.at_row.symm.trans hr0))
-                      exact TcpLayerTopRowsInvPlusReturns.rowRecords_return_tw_of_run rows.1 inv present
-                        inv.row_now_le ⟨returnDue, saved⟩ run tw' hL savedEst)
-                exact ⟨out, es, kept, atNow, own, cs', postReads, postReadsRows, postNb, postDue, off, timed⟩
-              · by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
-                · have hH := TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
-                    rel reads rows.1 notBefore dueBefore rfl present ⟨returnDue, saved, passive⟩
-                    (inputs.2.1 four outstanding hit).1 tick
-                  have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
-                    intro r' hslot'
-                    have hrow_st : row.state = .Listen := hr2_listen_st synReceived saved passive
-                    have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                        mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                      unfold TcpLayerTickRowForTake.TickRun
-                      simp only [Or.inl wake, ↓reduceIte]
-                      exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-                    have ht_eq := tick
-                    rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT]
-                      at ht_eq
-                    obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
-                    obtain ⟨_, readBackB⟩ := laws.rows.2.1 s.rows i r back mutable row
-                    obtain ⟨_, _, _, hr'⟩ := hslot'
-                    rw [← hs'_eq] at hr'
-                    change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _ at hr'
-                    rw [readBackB] at hr'; simp at hr'
-                    subst hr'
-                    rw [hrow_st]; exact id
-                  obtain ⟨out, es, kept, atNow, own, _, rest⟩ :=
-                    TcpLayerTopRowsInvPlusTimers.tick_row_out_return_listen_with_timing_plus
-                      present hH rows.2 hgone
-                  exact ⟨out, es, kept, atNow, own, rest⟩
-                · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
-                    reads rows.1 notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
-                    (inputs.2.1 four outstanding hit).2
-                    (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive) tick
-                  have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
-                    intro r' hslot'
-                    have hrow_st : row.state = .Closed := hr2_close_st
-                      (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive)
-                    have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-                        mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-                      unfold TcpLayerTickRowForTake.TickRun
-                      simp only [Or.inl wake, ↓reduceIte]
-                      exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-                    have ht_eq := tick
-                    rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
-                    obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
-                    have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
-                    obtain ⟨_, _, _, hr'⟩ := hslot'
-                    rw [← hs'_eq] at hr'
-                    obtain rfl := Option.some.inj (ok_inj (hup.at_row.symm.trans hr'))
-                    rw [hrow_st]; exact id
-                  exact TcpLayerTopRowsInvPlusTimers.tick_row_out_r2_with_timing_plus
+                have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
+                  intro r' hslot'
+                  have hrow_st : row.state = .Listen := hr2_listen_st synReceived passive
+                  have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                      mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
+                    unfold TcpLayerTickRowForTake.TickRun
+                    simp only [Or.inl wake, ↓reduceIte]
+                    exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
+                  have ht_eq := tick
+                  rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT]
+                    at ht_eq
+                  obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
+                  obtain ⟨_, readBackB⟩ := laws.rows.2.1 s.rows i r back mutable row
+                  obtain ⟨_, _, _, hr'⟩ := hslot'
+                  rw [← hs'_eq] at hr'
+                  change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) i = _ at hr'
+                  rw [readBackB] at hr'; simp at hr'
+                  subst hr'
+                  rw [hrow_st]; exact id
+                obtain ⟨out, es, kept, atNow, own, _, rest⟩ :=
+                  TcpLayerTopRowsInvPlusTimers.tick_row_out_return_listen_with_timing_plus
                     present hH rows.2 hgone
+                exact ⟨out, es, kept, atNow, own, rest⟩
+              · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
+                  reads rows.1 notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
+                  (inputs.2.1 four outstanding hit).2
+                  (by rintro ⟨_, back⟩; exact passive back) tick
+                have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
+                  intro r' hslot'
+                  have hrow_st : row.state = .Closed := hr2_close_st
+                    (by rintro ⟨_, back⟩; exact passive back)
+                  have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                      mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
+                    unfold TcpLayerTickRowForTake.TickRun
+                    simp only [Or.inl wake, ↓reduceIte]
+                    exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
+                  have ht_eq := tick
+                  rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
+                  obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
+                  have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
+                  obtain ⟨_, _, _, hr'⟩ := hslot'
+                  rw [← hs'_eq] at hr'
+                  obtain rfl := Option.some.inj (ok_inj (hup.at_row.symm.trans hr'))
+                  rw [hrow_st]; exact id
+                exact TcpLayerTopRowsInvPlusTimers.tick_row_out_r2_with_timing_plus
+                  present hH rows.2 hgone
             · have hH := TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                 reads rows.1 notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
                 (inputs.2.1 four outstanding hit).2

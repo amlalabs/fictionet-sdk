@@ -24,7 +24,6 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.NonProc
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Reset
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
@@ -49,8 +48,6 @@ as `Outcome`, meets `ArriveObl`, each outcome by its arm:
 * `nonProc` (dropped, or an ACK owed): `synRecv_arm_nonProc`;
 * `reset` (an <RST> at RCV.NXT, active open): `synRecv_arm_reset`;
 * `toListenPassive` (an <RST> or a SYN, passive open): `arm_toListen_passive`;
-* `toListenRestore` (an <RST> or a SYN, reopened from TIME-WAIT):
-  `arm_toListen_restore`, using the saved TIME-WAIT incarnation;
 * `replyRst` (an <ACK> at or below SND.UNA): `arrive_replyRst_synRecv_arm`,
   the ring's room from `room_of_replyRst`;
 * `process`: the premise `SynRecvProcArm`.
@@ -205,12 +202,6 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) (by exact hrow)
-  | toListenRestore hnone hrecv hreopen hrow _ =>
-    subst hnone
-    exact TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore F hRel hR hRows hNB hDue
-      hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-      (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) hrow
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply
     subst hrow

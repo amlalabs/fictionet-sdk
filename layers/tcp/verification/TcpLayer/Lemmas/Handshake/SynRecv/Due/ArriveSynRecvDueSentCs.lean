@@ -65,7 +65,6 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
@@ -1024,8 +1023,7 @@ theorem synRecv_arrival_due_tick_cs
                   ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hpassive).1 hnotTwRow⟩
           · -- Branch 4: R2 active abort (`closed = true`).
             have hnsr : ¬ (row.state = .SynReceived ∧
-                ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-                  TcpLayerReturnsToListen.returnsToListen row = true)) := by
+                TcpLayerReturnsToListen.returnsToListen row = true) := by
               rintro ⟨_, hsp⟩; exact hsp.elim hsaved hpassive
             obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
               TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
@@ -1846,13 +1844,6 @@ theorem synRecv_of_outcome_taken {mem : memory.Memory M Bf Rn Rw Ow}
       (x := x) F hRel hR hRows hNB hDue hslot hsr sendMax hpassive hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
       (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
-  | toListenRestore hnone hrecv hreopen hrow =>
-    subst hnone
-    exact TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore_taken F hRel hR hRows hNB hDue
-      hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-      (x := openRx { row with now := eff } eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none)
-      rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) hrow
   | replyRst hreply hrecv _ hrow hack hrst0 hrange =>
     subst hreply; subst hrow
     have hflags := hsegrel.flags

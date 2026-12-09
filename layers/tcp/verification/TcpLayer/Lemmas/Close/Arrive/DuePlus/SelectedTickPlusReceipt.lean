@@ -398,7 +398,6 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
     LastRecords lwE row1 L := by
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact ⟨fun inc hlast => rowRecords_close_open_calm_tick (old.last inc hlast) hco hle_now hk hack_s hrow1,
-    SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived),
     old.orphan_deadline.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
       (by rw [hrow1, idle])⟩
 
@@ -739,8 +738,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
   have last : (pre ++ [inc]).getLast? = some inc := by simp
   refine LastRecords.snoc
     (rowRecords_close_open_ecn_release matched (old.last inc last) hco hiss huna hsynSent hnoHandoff
-      hsackInv hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw)
-    (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived)) ?_
+      hsackInv hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw) ?_
   have interval := old.orphan_deadline inc last
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet
