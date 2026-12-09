@@ -8,8 +8,7 @@ import Library
 unconnected sockets match any destination, while connected sockets require
 port equality and `bound_to (some addr) dest`.
 
-`matches_remote_effect` states its run as `MatchesRemoteRun`, summing the call
-step with `bound_to` when connected. This is the only file that unfolds
+`matches_remote_effect` states its run as `MatchesRemoteRun`. This is the only file that unfolds
 `matches_remote`. -/
 
 open Aeneas Aeneas.Std Result
@@ -19,45 +18,23 @@ set_option autoImplicit false
 
 namespace UdpEffect
 
-/-- What a run of `matches_remote` answers and the steps it takes. -/
+/-- What a run of `matches_remote` answers. -/
 inductive MatchesRemoteRun : Option (fictionet_core.addresses.Address × U16) →
-    fictionet_core.addresses.Address → U16 → Bool → Nat → Prop
+    fictionet_core.addresses.Address → U16 → Bool → Prop
   /-- Unconnected socket matches any destination. -/
   | unconnected {dest : fictionet_core.addresses.Address} {dst_port : U16} :
-      MatchesRemoteRun none dest dst_port true 1
+      MatchesRemoteRun none dest dst_port true
   /-- Connected socket checks port equality and `bound_to`. -/
   | connected {a dest : fictionet_core.addresses.Address} {port dst_port : U16}
       {matched : Bool}
       (bound : bound_to (some a) dest = ok matched) :
       MatchesRemoteRun (some (a, port)) dest dst_port
-        ((port = dst_port) && matched) (1 + 1)
-
-/-- Every run of `matches_remote` produces the same boolean and step count. -/
-theorem MatchesRemoteRun.det {remote : Option (fictionet_core.addresses.Address × U16)}
-    {dest : fictionet_core.addresses.Address} {dst_port : U16}
-    {b1 b2 : Bool} {s1 s2 : Nat}
-    (r1 : MatchesRemoteRun remote dest dst_port b1 s1)
-    (r2 : MatchesRemoteRun remote dest dst_port b2 s2) :
-    b1 = b2 ∧ s1 = s2 := by
-  match r1 with
-  | .unconnected => cases r2; exact ⟨rfl, rfl⟩
-  | .connected (bound := hb1) =>
-    match r2 with
-    | .connected (bound := hb2) =>
-      rw [hb1, Result.ok.injEq] at hb2
-      subst hb2
-      exact ⟨rfl, rfl⟩
-
-/-- Exact step count of `matches_remote` on `remote`. -/
-def matchesRemoteSteps (remote : Option (fictionet_core.addresses.Address × U16)) : Nat :=
-  match remote with
-  | none => 1
-  | some _ => 1 + 1
+        ((port = dst_port) && matched)
 
 theorem matches_remote_to_run {remote : Option (fictionet_core.addresses.Address × U16)}
     {dest : fictionet_core.addresses.Address} {dst_port : U16} {out : Bool}
     (h : matches_remote remote dest dst_port = ok out) :
-    MatchesRemoteRun remote dest dst_port out (matchesRemoteSteps remote) := by
+    MatchesRemoteRun remote dest dst_port out := by
   unfold matches_remote at h
   cases remote with
   | none =>
@@ -73,8 +50,8 @@ theorem matches_remote_to_run {remote : Option (fictionet_core.addresses.Address
     exact .connected hb
 
 theorem matches_remote_of_run {remote : Option (fictionet_core.addresses.Address × U16)}
-    {dest : fictionet_core.addresses.Address} {dst_port : U16} {out : Bool} {steps : Nat}
-    (run : MatchesRemoteRun remote dest dst_port out steps) :
+    {dest : fictionet_core.addresses.Address} {dst_port : U16} {out : Bool}
+    (run : MatchesRemoteRun remote dest dst_port out) :
     matches_remote remote dest dst_port = ok out := by
   unfold matches_remote
   match run with
@@ -87,7 +64,7 @@ theorem matches_remote_of_run {remote : Option (fictionet_core.addresses.Address
 theorem matches_remote_effect (remote : Option (fictionet_core.addresses.Address × U16))
     (dest : fictionet_core.addresses.Address) (dst_port : U16) (out : Bool) :
     matches_remote remote dest dst_port = ok out ↔
-      MatchesRemoteRun remote dest dst_port out (matchesRemoteSteps remote) :=
+      MatchesRemoteRun remote dest dst_port out :=
   ⟨matches_remote_to_run, matches_remote_of_run⟩
 
 end UdpEffect

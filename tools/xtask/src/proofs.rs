@@ -201,9 +201,11 @@ fn env_lint_source(modules: &[String], generated: &[String]) -> io::Result<Strin
     tops.sort_unstable();
     tops.dedup();
     if let Some(top) = tops.iter().find(|top| {
-        generated
-            .iter()
-            .any(|module| **top == *module || **top == format!("{module}Pz"))
+        generated.iter().any(|module| {
+            **top == *module
+                || **top == format!("{module}Pz")
+                || **top == format!("{module}Counted")
+        })
     }) {
         return Err(Error::other(format!(
             "hand-written modules start with {top}, a generated module's name; rename them"

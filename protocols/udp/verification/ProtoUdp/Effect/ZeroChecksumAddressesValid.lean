@@ -8,8 +8,8 @@ public import FictionetProtoUdp.Groups.datagram_zero_checksum_addresses_valid
 to `ReceiveTunnels::addresses_valid` for IPv6 addresses.
 
 `zero_checksum_addresses_valid_effect` states both address-family outcomes as
-`ZeroChecksumAddressesValidRun`, carrying the one step the call takes. This is
-the only file that unfolds `datagram.zero_checksum_addresses_valid`. -/
+`ZeroChecksumAddressesValidRun`. This is the only file that unfolds
+`datagram.zero_checksum_addresses_valid`. -/
 
 @[expose] public section
 
@@ -20,33 +20,20 @@ set_option autoImplicit false
 
 namespace ProtoUdpEffect
 
-/-- What a run of `datagram::zero_checksum_addresses_valid` answers and the step it takes. -/
+/-- What a run of `datagram::zero_checksum_addresses_valid` answers. -/
 inductive ZeroChecksumAddressesValidRun {T : Type} (inst : datagram.ReceiveTunnels T) :
-    datagram.Addresses → Std.U16 → T → Bool → Nat → Prop
+    datagram.Addresses → Std.U16 → T → Bool → Prop
   | v4 {source destination : Std.Array U8 4#usize} {dst_port : Std.U16} {tunnels : T} :
-      ZeroChecksumAddressesValidRun inst (.V4 source destination) dst_port tunnels true 1
+      ZeroChecksumAddressesValidRun inst (.V4 source destination) dst_port tunnels true
   | v6 {source destination : Std.Array U8 16#usize} {dst_port : Std.U16} {tunnels : T}
       {out : Bool}
       (valid : inst.addresses_valid tunnels dst_port (.V6 source destination) = ok out) :
-      ZeroChecksumAddressesValidRun inst (.V6 source destination) dst_port tunnels out 1
-
-/-- Every run of `datagram::zero_checksum_addresses_valid` produces the same result and step count. -/
-theorem ZeroChecksumAddressesValidRun.det {T : Type} {inst : datagram.ReceiveTunnels T}
-    {addresses : datagram.Addresses} {dst_port : Std.U16} {tunnels : T}
-    {out1 out2 : Bool} {s1 s2 : Nat}
-    (r1 : ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out1 s1)
-    (r2 : ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out2 s2) :
-    out1 = out2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .v4, .v4 => exact ⟨rfl, rfl⟩
-  | .v6 (valid := h1), .v6 (valid := h2) =>
-    rw [h1, Result.ok.injEq] at h2
-    exact ⟨h2, rfl⟩
+      ZeroChecksumAddressesValidRun inst (.V6 source destination) dst_port tunnels out
 
 theorem zero_checksum_addresses_valid_to_run {T : Type} {inst : datagram.ReceiveTunnels T}
     {addresses : datagram.Addresses} {dst_port : Std.U16} {tunnels : T} {out : Bool}
     (h : datagram.zero_checksum_addresses_valid inst addresses dst_port tunnels = ok out) :
-    ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out 1 := by
+    ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out := by
   unfold datagram.zero_checksum_addresses_valid at h
   cases addresses with
   | V4 _ _ =>
@@ -58,8 +45,8 @@ theorem zero_checksum_addresses_valid_to_run {T : Type} {inst : datagram.Receive
 
 theorem zero_checksum_addresses_valid_of_run {T : Type} {inst : datagram.ReceiveTunnels T}
     {addresses : datagram.Addresses} {dst_port : Std.U16} {tunnels : T}
-    {out : Bool} {steps : Nat}
-    (run : ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out steps) :
+    {out : Bool}
+    (run : ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out) :
     datagram.zero_checksum_addresses_valid inst addresses dst_port tunnels = ok out := by
   unfold datagram.zero_checksum_addresses_valid
   match run with
@@ -71,7 +58,7 @@ theorem zero_checksum_addresses_valid_of_run {T : Type} {inst : datagram.Receive
 theorem zero_checksum_addresses_valid_effect {T : Type} (inst : datagram.ReceiveTunnels T)
     (addresses : datagram.Addresses) (dst_port : Std.U16) (tunnels : T) (out : Bool) :
     datagram.zero_checksum_addresses_valid inst addresses dst_port tunnels = ok out ↔
-      ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out 1 :=
+      ZeroChecksumAddressesValidRun inst addresses dst_port tunnels out :=
   ⟨zero_checksum_addresses_valid_to_run, zero_checksum_addresses_valid_of_run⟩
 
 end ProtoUdpEffect

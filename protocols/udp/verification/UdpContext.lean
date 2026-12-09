@@ -147,7 +147,7 @@ private theorem contains_v4_spec (addrs : Slice datagram.IpAddress) (target : St
     datagram.contains_v4 addrs target ⦃ b =>
       b = true ↔ octs target.val ∈
         addrs.val.map (fun x => match x with | .V4 a => octs a.val | .V6 a => octs a.val) ⦄ := by
-  obtain ⟨b, _, hrun, hiff⟩ := contains_v4_run_spec addrs target
+  obtain ⟨b, hrun, hiff⟩ := contains_v4_run_spec addrs target
   rw [ProtoUdpEffect.contains_v4_of_run hrun, WP.spec_ok]
   exact hiff
 
