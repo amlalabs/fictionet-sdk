@@ -96,10 +96,9 @@ theorem PlanningFlightWf.buffer_grows
   have una := congrArg conn.Sending.una send
   refine ⟨?_, EmptyFlightBeforeSyn.of_frame wf.beforeSyn max iss
     (congrArg flight.Flight.len tracked) (by rw [tracked])⟩
-  obtain ⟨textStartLe, _⟩ := textStart_bounds_of_ack iss (congrArg UScalar.val una.symm).le
   change FlightWf law after.flight after.send.iss.val after.send.una.val after.send.max.val _
   rw [tracked, iss, una, max]
-  exact wf.bounds.mono (Nat.le_refl _) (Nat.add_le_add textStartLe length) id
+  exact wf.bounds.mono (Nat.le_refl _) (Nat.add_le_add (Nat.le_refl _) length) id
 
 theorem PlanningFlightWf.kept
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
