@@ -81,11 +81,9 @@ not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK: its log's
 `peerSyns` holds one) and `hproc` for the process arm. On an awaited row:
 `hagree` (the log's first processed initial SYN of the peer carries the row's
 IRS and our first initial SYN its ISS, so a crossing SYN,ACK of the log meets
-the native marking tests, `native_tests_of_crossingSynAck`), `hreopened` (a row reopened from
-TIME-WAIT awaits no crossing SYN,ACK), `hkeeps` (`GeneralKeepsAwaited`) and
+the native marking tests, `native_tests_of_crossingSynAck`), `hkeeps` (`GeneralKeepsAwaited`) and
 `hcrossing` (the marked arm). The selected row and decoder give the native receive
-result. The saved incarnation supplies the path MTU bounds for TIME-WAIT
-restoration.
+result.
 
 The segment the host form reads is the one `decode_received_rfc_with_options`
 names for the octets (`takeSeg`): it is accepted, its header is the decoded
@@ -183,7 +181,6 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       passiveOpen inc.proto = false →
       TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row inc.proto ∧
       TcpLayerTopHandshakeSynRecvAwaitedAgree.OurSynIss row inc.proto)
-    (hreopened : row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited)
     (hkeeps : row.incarnation.send_cold.crossing = .Awaited →
       TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (hcrossing : row.incarnation.send_cold.crossing = .Awaited → SynRecvCrossingArm)
@@ -263,7 +260,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-        { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 timedSlot F.text_fit F.text_limit
     obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hrep := (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
@@ -286,7 +283,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopHandshakeSynRecvAwaited.arrive_open_with_awaited_run
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst) (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
           (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst) (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-          { row with now := eff } decoded sg bytes ends ce eff hsr1 pending
+          { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 pending
       have hsplit := hopen
       rw [hrun] at hsplit
       obtain ⟨c1, hgen, hfin⟩ := TcpLayerTopHandshakeSynRecvAwaited.awaited_split hsplit
@@ -323,7 +320,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       · -- Not marked: `crossing_syn_ack` gives the row back.
         have unmarked := TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
           (arv := (arrOf srcA dstA segIn seg).arrival) hseg hsr1 pending
-          hreopened (hkeeps pending) hgen classified
+          (hkeeps pending) hgen classified
         have final := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final hfin unmarked
         rw [final] at hopen
         exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
@@ -339,7 +336,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with now := eff } decoded sg bytes ends ce eff hsr1 pending
+          { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 pending
       have hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =

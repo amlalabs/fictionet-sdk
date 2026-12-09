@@ -248,7 +248,7 @@ theorem classS_rows (H : CTX) (hS : ClassS c c2 sg ack) :
     hlast H.match0
   have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.iss_max_le_of_no_text H.rows H.slot hft
     (H.recs.2.1.closing_no_text hcl hS) hS
-  refine ⟨hcong, fun hl => hlost (Or.inl hl), hiss_max, hmax2, fun at' hs => ?_⟩
+  refine ⟨hcong, fun hl => hlost hl, hiss_max, hmax2, fun at' hs => ?_⟩
   have := (TcpLayerTopDataGeneralGoTakesText.close_fin_flight H.reads H.rows H.slot H.cs_nm
     H.match0 (Or.inl hcl) at' hs).2
   omega

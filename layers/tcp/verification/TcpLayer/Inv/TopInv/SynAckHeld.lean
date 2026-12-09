@@ -9,10 +9,13 @@ for the SYN,ACK and the retransmission timer has not yet expired, `plan_row`
 denies the repeat (`retransmission_allowed`), no acknowledgment is owed, and
 the row sends nothing: it is neither ready nor deferred while the log still
 owes the SYN,ACK. The debt ends at the timer, which closes the row under R2,
-or at an earlier SYN,ACK (ruling C, ruling O).
+or at an earlier SYN,ACK (ruling C, ruling O). Near the limit of the host
+clock the deadline `now + RTO` saturates and the timer is not armed
+(`RtoProgressClock`), as for every other retransmission clause.
 
 `DueInv.owed_conn_replies` reads this as its second alternative. The native
-run is `suite::connection_setup::held_passive_retry_sends_nothing_and_is_not_ready`.
+runs are `suite::connection_setup::held_passive_retry_sends_nothing_and_is_not_ready`
+and `held_passive_retry_near_the_clock_limit_has_no_deadline`.
 
 * `R2Blocked.mono`: the limit, once reached, stays reached as the clock advances.
 * `SynAckHeld.mono`: so does the held state of an unchanged row and log.
@@ -71,23 +74,25 @@ variable {Bf Rn : Type}
 /-- The row holds a SYN,ACK retry: the log owes exactly the SYN,ACK, the row is in
 SYN-RECEIVED with its SYN,ACK sent and unacknowledged and the cursor back at ISS, no
 acknowledgment is owed, R2 denies the repeat at `clock`, and the retransmission timer that
-ends the wait is armed. -/
+ends the wait is armed, or its deadline lay past the limit of the clock. -/
 def SynAckHeld (row : conn.Conn Bf Rn) (inc : Inc Msg) (clock : U64) : Prop :=
   owedReplies inc.agreed inc.proto = [.synAck] ∧ row.state = .SynReceived ∧
     row.send.una = row.send.iss ∧ row.send.next = row.send.iss ∧
     row.send.iss.val < row.send.max.val ∧
     row.send_cold.first_syn_ack = .Gone ∧ row.ack_owed = false ∧
-    R2Blocked row clock ∧ row.timers.retransmit ≠ seq.FAR
+    R2Blocked row clock ∧ (row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row clock)
 
 /-- An unchanged row and log stay held as the clock advances. -/
 theorem SynAckHeld.mono {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock later : U64}
     (held : SynAckHeld row inc clock) (le : clock.val ≤ later.val) : SynAckHeld row inc later := by
   obtain ⟨owed, state, una, next, max, first, ack, blocked, timer⟩ := held
-  exact ⟨owed, state, una, next, max, first, ack, blocked.mono le, timer⟩
+  exact ⟨owed, state, una, next, max, first, ack, blocked.mono le,
+    timer.imp_right (fun saturated => saturated.clock_mono le)⟩
 
 /-- A step that keeps what the held state reads keeps it: the owed replies of the log, and
 the row's state, send sequence state, first-SYN,ACK mark, owed acknowledgment, probe answer,
-retransmission limits, R2 setting and retransmission timer. The clock may advance. -/
+retransmission limits, R2 setting, retransmission timer, RTO and ECN timer hold. The clock
+may advance. -/
 theorem SynAckHeld.frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {clock later : U64}
     (held : SynAckHeld row inc clock) (le : clock.val ≤ later.val)
     (owed : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto)
@@ -98,7 +103,10 @@ theorem SynAckHeld.frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {cloc
     (answered : row'.incarnation.probe_answered = row.incarnation.probe_answered)
     (retrans : row'.incarnation.retrans = row.incarnation.retrans)
     (r2 : row'.settings.r2_ms = row.settings.r2_ms)
-    (timer : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit) :
+    (timer : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+    (rto : row'.incarnation.rtt.rto = row.incarnation.rtt.rto := by first | rfl | assumption)
+    (hold : row.incarnation.ecn.timer_hold = true → row'.incarnation.ecn.timer_hold = true := by
+      first | exact id | assumption) :
     SynAckHeld row' inc' later := by
   obtain ⟨owed0, state0, una0, next0, max0, first0, ack0, blocked0, timer0⟩ := held
   refine ⟨owed.trans owed0, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -115,9 +123,10 @@ theorem SynAckHeld.frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {cloc
   · exact first.trans first0
   · exact ack.trans ack0
   · exact (blocked0.frame send answered retrans r2).mono le
-  · change row'.incarnation.timers.retransmit ≠ seq.FAR
+  · change row'.incarnation.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' later
     rw [timer]
-    exact timer0
+    exact timer0.imp_right (fun saturated =>
+      saturated.of_frame (Nat.le_of_eq (congrArg UScalar.val rto.symm)) hold le)
 
 /-- The two alternatives of `DueInv.owed_conn_replies` across a step that keeps what the held
 state reads and keeps a ready or deferred row ready or deferred. -/
@@ -133,9 +142,13 @@ theorem owedHeld_frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {clock 
     (answered : row'.incarnation.probe_answered = row.incarnation.probe_answered)
     (retrans : row'.incarnation.retrans = row.incarnation.retrans)
     (r2 : row'.settings.r2_ms = row.settings.r2_ms)
-    (timer : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit) :
+    (timer : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit)
+    (rto : row'.incarnation.rtt.rto = row.incarnation.rtt.rto := by first | rfl | assumption)
+    (hold : row.incarnation.ecn.timer_hold = true → row'.incarnation.ecn.timer_hold = true := by
+      first | exact id | assumption) :
     RowReadyOrDeferred row' ∨ SynAckHeld row' inc' later :=
-  old.imp ready (fun held => held.frame le owed state send first ack answered retrans r2 timer)
+  old.imp ready (fun held =>
+    held.frame le owed state send first ack answered retrans r2 timer rto hold)
 
 /-- The same row and record at a later clock: the form most read sites need. -/
 theorem owedHeld_mono {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock later : U64}

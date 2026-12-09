@@ -96,7 +96,8 @@ theorem noSynAck_of_head {Secret : Type} {cfgOf : Secret → LocalConfig} {secre
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  have hnone : ourFinSeq inc.proto = none := (hhead h).1
+  have hnone : ourFinSeq inc.proto = none :=
+    TcpLayerTopRowSynUnacked.SynAckHeadLog.before_fin hhead h
   cases hf : c.send.fin with
   | None =>
     rcases hst with h0 | h0 | h0

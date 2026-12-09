@@ -316,15 +316,14 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       · rw [hsc]; exact h0.prev_loss_zero
       · rw [hm]; exact Nat.le_trans hc h0.iw_cap
       · rw [hrest_eq]; exact h0.early_far
-      · intro hm' hd
+      · intro hd
         have hrv : restarted.congestion.recover = row.congestion.recover := by
           rw [hrest_eq]; exact hrv_eq
         have hsd : restarted.send = row.send := by rw [hrest_eq]
         have hid : restarted.isn = row.isn := by rw [hrest_eq]
-        rw [hsd] at hm'
-        rw [hid] at hd
+        rw [hid, hsd] at hd
         rw [hrv, hsd]
-        exact h0.recover_unsent hm' hd
+        exact h0.recover_iss hd
     case syn_recv_lost =>
       have hold := hrd0.syn_recv_lost
       intro st

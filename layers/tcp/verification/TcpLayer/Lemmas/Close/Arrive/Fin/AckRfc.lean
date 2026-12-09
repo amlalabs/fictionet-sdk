@@ -20,7 +20,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ArriveFinToTimeWait
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Scoreboard
 

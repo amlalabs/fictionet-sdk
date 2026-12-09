@@ -519,9 +519,11 @@ Instance: `DnsEngine/Effect/Tick/Unreachable.lean:47`.
 `base/core/verification/LayerNoHangs.lean` states what no-hang means for a
 layer (`NoHangs`: the moves keep a predicate, no more than `ticks` silent
 moves in a row, a measure of work that each move lowers, a rank that wakes
-do not raise). No package proves it or a work bound yet. When one does, it
-takes the shape of 9.3: one lemma per call, read through the call's effect
-lemma, over a state the invariant holds of.
+do not raise). UDP proves it (`layers/udp/verification/UdpLayer/Top/NoHangs.lean`,
+measures in `Lemmas/NoHangs/`, one lemma per move in `Step/NoHangs/`); no
+package proves a work bound yet. A proof takes the shape of 9.3: one lemma
+per call, read through the call's effect lemma, over a state the invariant
+holds of.
 
 ```lean
 -- a move lowers the measure

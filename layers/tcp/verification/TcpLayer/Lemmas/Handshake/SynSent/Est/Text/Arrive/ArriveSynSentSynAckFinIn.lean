@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec

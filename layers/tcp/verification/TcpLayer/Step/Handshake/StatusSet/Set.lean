@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.StatusSet.Setting
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn
 import TcpLayer.Lemmas.Handshake.StatusSet.StepLocal.StepLocalSetting
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
+import TcpLayer.Lemmas.RowsInvPlus.Host.Setting.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 
@@ -154,6 +155,18 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
       have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
       have hr2s_fix : row1.retrans.r2_syn_ms = row.retrans.r2_syn_ms :=
         hwf1.preserves.retrans_r2_syn
+      have hkept1 := TcpLayerTopRowsInvPlusHost.apply_setting_records_fields
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row_now row1 setting
+        (fun hft => by
+          rcases hwf_i.connected hft with ⟨_, a2, _⟩
+          exact a2)
+        happly
+      have hretry2 : row2.retrans.retry_since = row.retrans.retry_since := by
+        obtain ⟨_, same⟩ := stamped.rest
+        rw [same]
+        exact hkept1.retry_since
       have hstep1 : RowStepOk row row1 ((tcpHostForm config.receive_bytes key).clock l now) :=
         rowStepOk_of_settingWf (by simpa [row_now, hrow1_now] using hwf1)
           (by rw [ht_eq_eff, hrow1_now]; exact heff_le_now)
@@ -191,7 +204,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             rw [hup_uc]
             simp only [ups, tcpReading]
             exact .cons ⟨_, rfl⟩ .nil)
-          (by simp [downs]) (fun eq => (notRelease eq).elim)
+          (by simp [downs]) (fun eq => (notRelease eq).elim) hretry2
         exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hRel', hAt, hOT⟩
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
@@ -231,6 +244,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           hask (by rw [kept, shape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
           (by rw [kept]; exact hr2s_fix)
           (by rw [kept]; exact settingReadsStep_local hreads1 hask)
+          hretry2
         exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hRel', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with

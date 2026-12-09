@@ -96,7 +96,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords SavedEst LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
@@ -403,8 +403,7 @@ theorem est_adv_cong_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     exact (hkiss.not_una_iss (fun he => by rcases hne heq with h0 | h0 | h0 | h0 <;> rw [he] at h0 <;> cases h0) heq).elim
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  have valid := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
   exact TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_slice_any
     (l' := l') (nm' := slotRecordId at_ c') (m := m) (t := t) (optRtt := optRtt)
     (optUrg := optUrg) (reduced := reduced)

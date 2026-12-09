@@ -471,6 +471,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
       (by rw [ho0, hol0]; exact hlt_cap)
       ends rep 0#u8 none sg.stamps.isSome 0#u32 (TcpLayerTakeGeneral.stampEcr sg)
+      (TcpEffect.reset_for_not_advise hrep)
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
   have hs2_gen : s2.generation = s.generation :=
     (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0

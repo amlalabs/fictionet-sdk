@@ -103,6 +103,13 @@ theorem reset_for_effect (seg : arrive.Seg) (out : arrive.Reply) :
       simp only [hnr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
         bind_ok, hna, lift, hlen, hsum, hw]
 
+/-- `arrive.reset_for` never answers `Advise`. -/
+theorem reset_for_not_advise {seg : arrive.Seg} {out : arrive.Reply}
+    (run : arrive.reset_for seg = ok out) : out ≠ .Advise := by
+  intro advised
+  subst advised
+  cases (reset_for_effect seg _).mp run
+
 /-- On a segment with RST set, `arrive.reset_for` answers `Reply.None`. -/
 theorem reset_for_rst {seg : arrive.Seg} (hrst : (seg.flags &&& arrive.RST) ≠ 0#u8) :
     arrive.reset_for seg = ok arrive.Reply.None :=

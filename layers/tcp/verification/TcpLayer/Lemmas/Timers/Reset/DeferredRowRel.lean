@@ -611,8 +611,9 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     { owed_conn_replies := fun j r' inc ha hne => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
-        · exact hdue.owed_conn_replies j r0 inc ha0 hne
-        · exact hready_defer armed
+        · exact owedHeld_mono (hdue.owed_conn_replies j r0 inc ha0 hne)
+            (by change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le)
+        · exact Or.inl (hready_defer armed)
       active_open_syn_due := fun j r' inc ha hst hnx => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

@@ -1,6 +1,7 @@
 import FictionetLayerIp
 
-/-! Insertion checks both the address or route limit and the arena length. -/
+/-! Insertion checks the address limit, the arena length and `Ip.addrs_valid` on the addresses held
+with the new one after them. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -18,10 +19,19 @@ theorem add4_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       if (host.v4_len >= Slice.len places) || (host.v4_len >= host.address_limits.fst) then
         ok (false, { host with v4 := back places })
       else
+        let kept ← Slice.index_usize places host.v4_len
         let updated ← Slice.update places host.v4_len entry
-        let count ← host.v4_len + 1#usize
-        ok (true, { host with v4 := back updated, v4_len := count })) := by
+        let after ← host.v4_len + 1#usize
+        let held ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)
+          updated { «end» := after }
+        let valid ← Ip.addrs_valid mem held (Array.to_slice (Std.Array.empty Cidr6))
+        if valid then
+          ok (true, { host with v4 := back updated, v4_len := after })
+        else
+          let restored ← Slice.update updated host.v4_len kept
+          ok (false, { host with v4 := back restored })) := by
   unfold Host.add4
-  rfl
+  simp only [lift, bind_ok]
+  try rfl
 
 end IpEffect

@@ -146,7 +146,8 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
     (h : Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s')
     (hq : HostOk lw s) : HostOk lw s' := by
   rcases (TcpEffect.owe_with_ts_effect mem s ends reply tos hop ts_present ts_val ts_ecr s').mp h with
-    _ | ⟨_, q⟩ | ⟨_, q⟩
+    _ | _ | ⟨_, q⟩ | ⟨_, q⟩
+  · exact hq
   · exact hq
   all_goals exact queue_owed_queue lw _ _ _ ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) hq
 

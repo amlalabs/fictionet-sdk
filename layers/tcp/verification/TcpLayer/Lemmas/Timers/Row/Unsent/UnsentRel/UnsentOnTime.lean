@@ -268,7 +268,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
   exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent
     cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
     tx more endpoint noPending entryTime (fun h => by rw [noReset] at h; cases h)
-    notEnded noAbort valid sent
+    notEnded noAbort valid (sent.handed handedOff)
     (fun hsyn hpassive => timestamp hsyn (by
       change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
       simpa using hpassive)) opened

@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 /-! # TcpLayerTopRowsInvPlusHost: the STATUS or setting step on one connection -/
 
@@ -113,7 +114,7 @@ theorem step_status_or_setting_conn_plus
     (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
     hstep hts hnow_ge hnow_le
     (Or.inl huc) (fun _ => hsettings_new) (fun _ => hreads_new) hbelow habove hup hdown
-    (fun eq => (notRelease eq).elim)
+    (fun eq => (notRelease eq).elim) hkept.retry_since
   simp only [notRelease, ↓reduceIte] at hRel' hAt hOT
   refine ⟨?_, hAt, hOT⟩
   have hpres := hstep.preserves
@@ -403,10 +404,19 @@ theorem step_status_or_setting_conn_plus
     { owed_conn_replies := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rw [hinc'_proto] at hne
-          rcases hDue.owed_conn_replies i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne with d1 | d2
-          · exact Or.inl (hpres.owes_mono d1)
-          · exact Or.inr (by rw [hpres.cold_deferred]; exact d2)
-        · exact hDue.owed_conn_replies j rj c0 ha0 hne
+          rcases hDue.owed_conn_replies i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne with
+            (d1 | d2) | held
+          · exact Or.inl (Or.inl (hpres.owes_mono d1))
+          · exact Or.inl (Or.inr (by rw [hpres.cold_deferred]; exact d2))
+          · exact Or.inr (held.frame_reads (by rw [hf_clk]; exact hclk_le)
+              (by rw [hinc'_proto]) hpres.state (congrArg (·.iss) hpres.send)
+              (congrArg (·.una) hpres.send) (congrArg (·.next) hpres.send)
+              (congrArg (·.max) hpres.send) (congrArg (·.first_syn_ack) hpres.send_cold)
+              hpres.ack_owed hkept.retry_since hpres.retrans_r2_syn hpres.retrans_count
+              hpres.timer_retx (congrArg (·.rto) hpres.rtt)
+              (fun held => hpres.ecn_hold.trans held))
+        · exact owedHeld_mono (hDue.owed_conn_replies j rj c0 ha0 hne)
+            (by rw [hf_clk]; exact hclk_le)
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩

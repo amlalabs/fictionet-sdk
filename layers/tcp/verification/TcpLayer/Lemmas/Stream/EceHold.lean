@@ -322,9 +322,10 @@ theorem emit_new_count
     (textEq : tx.seg.data.length = built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (noRst : tx.seg.header.flags.rst = false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff)
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
     newOctets inc.agreed inc.proto tx.seg =
@@ -417,9 +418,10 @@ theorem emit_eceTim_new
     (textEq : tx.seg.data.length = built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (noRst : tx.seg.header.flags.rst = false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff)
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
     let tr := entries inc.log

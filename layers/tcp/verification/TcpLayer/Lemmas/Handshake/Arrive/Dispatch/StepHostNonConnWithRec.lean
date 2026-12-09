@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Frame.Rows.Same
 
@@ -215,58 +216,10 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
           timers_wake_eq := fun i row hslot =>
             hnb.timers_wake_eq i row ((hslot_iff i row).mp hslot) }
     · exact
-        { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
-          active_open_syn_due := fun i row inc ha hss hnx =>
-            (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hs'_clk]; omega)⟩)
-          ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
-            obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
-            refine ⟨h1, h2, h3, ?_⟩
-            rcases hdisj with ha1 | ⟨ha2a, ha2b, hdef⟩ | ha3
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl ⟨ha2a, ha2b,
-                hdef.imp (ackDeferredBelow_mono (fun e he' => List.mem_append_left _ he'))
-                  (fun hle => by rw [hs'_clk]; omega)⟩)
-            · exact Or.inr (Or.inr ha3)
-          unacked_rto_armed := fun i row inc t0 ha heo => by
-            obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed i row inc t0 (hact_mp i row inc ha) heo
-            refine ⟨hlt, ?_⟩
-            rcases hdisj with h1 | h2 | h3
-            · exact Or.inl h1
-            · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
-          unacked_retransmit_armed := fun i row inc ha hlt => by
-            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
-            · exact Or.inl h1
-            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
-            · exact Or.inr (Or.inr h3)
-          zwp_armed := fun i row inc b ha hpw hlen => by
-            obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
-            refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with a1 | a2 | hrt_zwp | a3
-              · exact Or.inl a1
-              · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id (by rw [hs'_clk]; omega))))
-            · rcases h2 hlt with a1 | a2 | a3
-              · exact Or.inl a1
-              · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id (by rw [hs'_clk]; omega)))
-          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
-          fin_queued_progress := fun i row inc ha hq => by
-            rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
-            · exact Or.inl a1
-            · exact Or.inr (Or.inl a2)
-            · exact Or.inr (Or.inr (Or.inl a3))
-            · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
-          unsent_progress := fun i row inc ha hft hns hlen hum => by
-            rcases hdue.unsent_progress i row inc (hact_mp i row inc ha) hft hns hlen hum with a1 | a2 | a3
-            · exact Or.inl a1
-            · exact Or.inr (Or.inl a2)
-            · exact Or.inr (Or.inr (by rw [hs'_clk]; omega))
-          pending_reset_tracked := fun i row hslot =>
-            hdue.pending_reset_tracked i row ((hslot_iff i row).mp hslot)
-          pending_report_pullable := fun i row inc ha => by
-            rw [hs'_rep]; exact hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
+        TcpLayerTopFrameHostDue.due_after_slots (by rw [hs'_clk]; exact hclk_le)
+          (fun _ h => List.mem_append_left _ h) hdue
+          (fun i r inc ha => Or.inr (hact_mp i r inc ha))
+          (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
   have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
@@ -471,56 +424,10 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
           rtt_min_floor := hnb.rtt_min_floor
           timers_wake_eq := hnb.timers_wake_eq }
     · exact
-        { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
-          active_open_syn_due := fun i row inc ha hss hnx =>
-            (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s1]; omega)⟩)
-          ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
-            obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
-            refine ⟨h1, h2, h3, ?_⟩
-            rcases hdisj with ha1 | ⟨ha2a, ha2b, hdef⟩ | ha3
-            · exact Or.inl ha1
-            · exact Or.inr (Or.inl ⟨ha2a, ha2b,
-                hdef.imp (ackDeferredBelow_mono (fun e he' => List.mem_append_left _ he'))
-                  (fun hle => by dsimp only [s1]; omega)⟩)
-            · exact Or.inr (Or.inr ha3)
-          unacked_rto_armed := fun i row inc t0 ha heo => by
-            obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed i row inc t0 (hact_mp i row inc ha) heo
-            refine ⟨hlt, ?_⟩
-            rcases hdisj with h1 | h2 | h3
-            · exact Or.inl h1
-            · exact Or.inr (Or.inl h2)
-            · exact Or.inr (Or.inr (h3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
-          unacked_retransmit_armed := fun i row inc ha hlt => by
-            rcases hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt with h1 | h2 | h3
-            · exact Or.inl h1
-            · exact Or.inr (Or.inl (h2.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
-            · exact Or.inr (Or.inr h3)
-          zwp_armed := fun i row inc b ha hpw hlen => by
-            obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
-            refine ⟨fun heq => ?_, fun hlt => ?_⟩
-            · rcases h1 heq with a1 | a2 | hrt_zwp | a3
-              · exact Or.inl a1
-              · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-              · exact Or.inr (Or.inr (Or.inr (a3.of_frame (le_refl _) id (by dsimp only [s1]; omega))))
-            · rcases h2 hlt with a1 | a2 | a3
-              · exact Or.inl a1
-              · exact Or.inr (Or.inl a2)
-              · exact Or.inr (Or.inr (a3.of_frame (le_refl _) id (by dsimp only [s1]; omega)))
-          fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
-          fin_queued_progress := fun i row inc ha hq => by
-            rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
-            · exact Or.inl a1
-            · exact Or.inr (Or.inl a2)
-            · exact Or.inr (Or.inr (Or.inl a3))
-            · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; omega)))
-          unsent_progress := fun i row inc ha hft hns hlen hum => by
-            rcases hdue.unsent_progress i row inc (hact_mp i row inc ha) hft hns hlen hum with a1 | a2 | a3
-            · exact Or.inl a1
-            · exact Or.inr (Or.inl a2)
-            · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
-          pending_reset_tracked := hdue.pending_reset_tracked
-          pending_report_pullable := fun i row inc ha => hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
+        TcpLayerTopFrameHostDue.due_after_slots hclk_le
+          (fun _ h => List.mem_append_left _ h) hdue
+          (fun i r inc ha => Or.inr (hact_mp i r inc ha))
+          (fun _ _ hs => Or.inr hs)
   have hRel1 : TcpTopRel mem laws config key s1 (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'

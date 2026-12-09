@@ -537,7 +537,9 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact hnb.timers_wake_eq j r0 hs0 }
   have hdue' : DueInv mem laws s' cs (l ++ [ev]) :=
-    { owed_conn_replies := fun j r' inc ha => hdue.owed_conn_replies j r' inc (hact_back j r' inc ha)
+    { owed_conn_replies := fun j r' inc ha owed =>
+        owedHeld_mono (hdue.owed_conn_replies j r' inc (hact_back j r' inc ha) owed)
+          (by change s.clock.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]; exact hclk_le)
       active_open_syn_due := fun j r' inc ha hss hnx =>
         (hdue.active_open_syn_due j r' inc (hact_back j r' inc ha) hss hnx).imp id
           (fun h => ⟨h.1, h.2.imp id (fun hf => by show seq.FAR.val ≤ s2.clock.val + _; rw [h2_clk, hs1_clk]; omega)⟩)

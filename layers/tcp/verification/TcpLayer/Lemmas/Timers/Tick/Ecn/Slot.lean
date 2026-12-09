@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnSlot`): the slot facts after an ECN timer-hold release
 
@@ -198,7 +199,9 @@ theorem slotInv_ecn_release
       owed_conn_replies := fun inc0 ha hne0 => by
         obtain rfl := hinc inc0 ha
         rw [hag, hpr] at hne0
-        exact hrd (h.owed_conn_replies inc hact0 hne0)
+        rcases h.owed_conn_replies inc hact0 hne0 with ready | held
+        · exact Or.inl (hrd ready)
+        · exact absurd held.una_lt_max hnlt
       active_open_syn_due := fun _ _ hs hn => (h.active_open_syn_due inc hact0 hs hn).elim
         (fun r => Or.inl (hrd r)) (fun flight => absurd flight.1 hnlt)
       ack_deadline_armed := fun inc0 idx rx ha hrx hn hno => by

@@ -357,8 +357,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
           hnb.rtt_min_floor i r ((hslotIff i r).mp hsl)
         timers_wake_eq := fun i r hsl => hnb.timers_wake_eq i r ((hslotIff i r).mp hsl) }
   · refine
-      { owed_conn_replies := fun i r inc ha =>
-          hdue.owed_conn_replies i r inc ((hactIff i r inc).mp ha)
+      { owed_conn_replies := fun i r inc ha owed =>
+          owedHeld_mono (hdue.owed_conn_replies i r inc ((hactIff i r inc).mp ha) owed) hnow
         active_open_syn_due := fun i r inc ha hss hnx =>
           (hdue.active_open_syn_due i r inc ((hactIff i r inc).mp ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right hnow _))⟩)
         ack_deadline_armed := fun i r inc idx rx ha hrx hneed hnot => by

@@ -66,9 +66,10 @@ of the processed row (`SynRecvGoRowRecords`, `TcpLayerTopRowsInvPlusArriveSynRec
 Route split (as in `connected_synRecv_crossing_plus_joined`):
 * SYN,ACK unsent (`SND.MAX <= ISS`), wake due: `paced`, `held_future`, `r2`,
   `deferred_waiting`, `calm`; wake not due: `unsent_quiet`.
-* SYN,ACK sent, wake due: the six branches of `Tcp.tick_row_for_take`
-  (`synRecv_due_tick_plus`): idle close, R2 return to TIME-WAIT, R2 passive return to
-  LISTEN, R2 active abort, RTO backoff, calm.
+* SYN,ACK sent, wake due: the branches of `Tcp.tick_row_for_take`
+  (`synRecv_due_tick_plus`; route 9, the return to a saved TIME-WAIT, is gone with the
+  same-slot reopen): idle close, R2 passive return to LISTEN, R2 active abort,
+  RTO backoff, calm.
 * SYN,ACK sent, wake not due (`synRecv_dispatch_crossing`): `quiet` (crossing not
   awaited), `crossing` (awaited).
 -/
@@ -136,8 +137,8 @@ def SynRecvGoRowRecords : Prop :=
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-        ok (reply, c') →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
+      (TcpEffect.rowSynOffer row sg) = ok (reply, c') →
     -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
     -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
     (ce' = true → ce = true) →
@@ -385,7 +386,7 @@ theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     find selected state quiet).elim TcpLayerTopRowsInvPlusArriveSynRecv.TakenArriveOblPlus.toArriveOblPlus
     (fun offered => offered.2.2.2)
 
-/-! ## SYN,ACK sent, wake due: the six branches of `Tcp.tick_row_for_take` -/
+/-! ## SYN,ACK sent, wake due: the branches of `Tcp.tick_row_for_take` -/
 
 /-- The tick's idle / user-timeout close test at `eff` (`synRecv_due_tick_plus`, branch 1). -/
 def IdleCloseDue (row : conn.Conn Bf Rn) (eff : U64) : Prop :=
@@ -409,17 +410,6 @@ theorem synRecv_due_idle_close_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (fun row => SentDue s now row ∧ IdleCloseDue row (effNow s now)) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal
 
-/-- Route 9 (sent, due, branch 2): R2 return to the saved TIME-WAIT. -/
-theorem synRecv_due_r2_time_wait_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
-    (prepareTotal : PrepareTotalPlus mem laws config key) :
-    SynRecvRoutePlus mem laws config key s l h now
-      (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
-        RetransmitDue row (effNow s now) ∧
-        TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
-        (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true)) :=
-  TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_time_wait_plus H prepareTotal
-
 /-- Route 10 (sent, due, branch 3): R2 passive return to LISTEN. -/
 theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key s l h)
@@ -428,7 +418,6 @@ theorem synRecv_due_r2_listen_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
-        ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
         TcpLayerReturnsToListen.returnsToListen row = true) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
 
@@ -440,7 +429,6 @@ theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
-        ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
         ¬ TcpLayerReturnsToListen.returnsToListen row = true) :=
   TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_abort_plus H prepareTotal
 
@@ -610,16 +598,12 @@ theorem synRecv_matched_plus
     exact synRecv_due_backoff_carried H prepareTotal goRecords proto dg src dst
       net bytes decoded sy slot row addresses network datagram decode unicast syns ignore find
       selected state ⟨due, idle, ret, r2⟩
-  by_cases saved : row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
-  · exact synRecv_due_r2_time_wait_carried H prepareTotal proto dg src dst net bytes decoded sy
-      slot row addresses network datagram decode unicast syns ignore find selected state
-      ⟨due, idle, ret, r2, saved⟩
   by_cases passive : TcpLayerReturnsToListen.returnsToListen row = true
   · exact synRecv_due_r2_listen_carried H prepareTotal proto dg src dst net bytes decoded sy slot
       row addresses network datagram decode unicast syns ignore find selected state
-      ⟨due, idle, ret, r2, saved, passive⟩
+      ⟨due, idle, ret, r2, passive⟩
   · exact synRecv_due_r2_abort_carried H prepareTotal proto dg src dst net bytes decoded sy slot
       row addresses network datagram decode unicast syns ignore find selected state
-      ⟨due, idle, ret, r2, saved, passive⟩
+      ⟨due, idle, ret, r2, passive⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvJoin

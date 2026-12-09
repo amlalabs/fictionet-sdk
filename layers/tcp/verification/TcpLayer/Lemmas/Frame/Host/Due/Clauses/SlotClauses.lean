@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -390,7 +391,7 @@ def DClause.holds (act : Prop) (clock : U64) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) (inc : Inc Msg) : DClause → Prop
   | .owed_conn_replies => act →
     TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨ SynAckHeld row inc clock
   | .active_open_syn_due => act →
     row.state = .SynSent → row.send.next = row.send.iss →
     RowReadyOrDeferred row ∨
@@ -447,9 +448,13 @@ def DClause.holds (act : Prop) (clock : U64) (l : List (CallsEv Msg)) (nm : Nat)
   | .pending_reset_tracked =>
     row.reset ≠ conn.Reset.None → row.owes = true
 
-/-- The `Part`s clause `c` reads. -/
+/-- The `Part`s clause `c` reads. `owed_conn_replies` reads what its held
+alternative reads (`SynAckHeld.frame_reads`): the state, the send positions,
+the owed acknowledgment, the retransmission timer and the RTO here, the
+first-SYN,ACK mark, the retry limits and the ECN hold in `DClause.treads`. -/
 def DClause.reads : DClause → List Part
-  | .owed_conn_replies => []
+  | .owed_conn_replies =>
+    [.state, .sendIss, .sendUna, .sendNext, .sendMax, .ackOwed, .timersRetransmit, .rtt]
   | .active_open_syn_due => [.state, .sendNext, .sendIss, .sendUna, .sendMax, .timersRetransmit, .rtt]
   | .ack_deadline_armed => [.state, .ackOwed, .timersAck]
   | .unacked_rto_armed => [.sendUna, .sendMax, .timersRetransmit, .rtt]
@@ -462,7 +467,8 @@ def DClause.reads : DClause → List Part
 
 /-- The `TPart`s clause `c` reads. -/
 def DClause.treads : DClause → List TPart
-  | .owed_conn_replies | .active_open_syn_due | .ack_deadline_armed =>
+  | .owed_conn_replies => [.owes, .coldDeferred, .firstSynAck, .synRetry, .ecnHold]
+  | .active_open_syn_due | .ack_deadline_armed =>
     [.owes, .coldDeferred]
   | .unacked_rto_armed | .fin_queued_ready =>
     [.owes, .coldDeferred, .ecnHold]
@@ -504,9 +510,18 @@ theorem DClause.frame (c : DClause) {act act' : Prop} {clock clock' : U64}
   case owed_conn_replies =>
     have ho : TcpProtoSpec.owedReplies inc'.agreed inc'.proto =
         TcpProtoSpec.owedReplies inc.agreed inc.proto := hl .owed (by decide)
+    have retry : row'.retrans.retry_since = row.retrans.retry_since ∧
+        row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms ∧
+        row'.retrans.retransmissions = row.retrans.retransmissions := ht .synRetry (by decide)
     intro a hne
     rw [ho] at hne
-    exact ready_frame (ht .owes (by decide)) (ht .coldDeferred (by decide)) (h (ha a) hne)
+    exact owedHeld_frame_reads (h (ha a) hne)
+      (ready_frame (ht .owes (by decide)) (ht .coldDeferred (by decide))) hc ho
+      (hr .state (by decide)) (hr .sendIss (by decide)) (hr .sendUna (by decide))
+      (hr .sendNext (by decide)) (hr .sendMax (by decide)) (ht .firstSynAck (by decide))
+      (hr .ackOwed (by decide)) retry.1 retry.2.1 retry.2.2 (hr .timersRetransmit (by decide))
+      (congrArg (·.rto) (show row'.rtt = row.rtt from hr .rtt (by decide)))
+      (ht .ecnHold (by decide))
   case active_open_syn_due =>
     have e1 : row'.state = row.state := hr .state (by decide)
     have e2 : row'.send.next = row.send.next := hr .sendNext (by decide)

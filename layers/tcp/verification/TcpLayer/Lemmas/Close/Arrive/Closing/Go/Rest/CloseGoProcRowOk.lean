@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Log.LastCallAppendNoUser
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1062,14 +1063,16 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hph : phase inc.agreed inc.proto = .synchronized := by
         rw [hmatch0.phase_eq]; unfold rowPhase; rw [hcw]
       rcases hverd with hv | ⟨hv, -⟩
-      · apply hr
-        apply hDue.owed_conn_replies at_ c inc hactive
-        have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
-        obtain ⟨-, -, -, howed⟩ :=
-          TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-            hact (hacc.trans hv) hph hmatch0.not_ended
-        rwa [hagrI, proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws,
-          howed] at hne
+      · have owedBefore : owedReplies inc.agreed inc.proto ≠ [] := by
+          have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
+          obtain ⟨-, -, -, howed⟩ :=
+            TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
+              hact (hacc.trans hv) hph hmatch0.not_ended
+          rwa [hagrI, proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws,
+            howed] at hne
+        rcases hDue.owed_conn_replies at_ c inc hactive owedBefore with ready | held
+        · exact hr ready
+        · exact absurd held.state_eq (by rw [hcw]; nofun)
       · exact Or.inl (hout (rxInWin_of_outside hv))
     · exact rc.owed_conn_replies hcw
   refine
@@ -1123,7 +1126,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       idle_deadlines_exact := ⟨t_ide.1, t_ide.2.1, t_ide.2.2.1, t_ide.2.2.2, KaOwedDue.of_no hkao0⟩
       rtt_min_floor := rc.rtt_min_floor
       timers_wake_eq := t_wake
-      owed_conn_replies := h_ocr
+      owed_conn_replies := fun owed => Or.inl (h_ocr owed)
       active_open_syn_due := fun state next => Or.inl (rc.active_open_syn_due state next)
       ack_deadline_armed := by rw [hrid]; exact hreact
       unacked_rto_armed := fun t0 ht0 => ?_

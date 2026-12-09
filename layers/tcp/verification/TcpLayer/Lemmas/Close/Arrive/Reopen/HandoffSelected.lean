@@ -200,6 +200,10 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   start : Tcp M B E R O
   stepped : Tcp M B E R O
   ticked : conn.Conn B E
+  proto : U8
+  datagram : fictionet_interface_datagrams.Datagram (Slice U8)
+  src : fictionet_core.addresses.Address
+  dst : fictionet_core.addresses.Address
   net : fictionet_proto_tcp.segment.Network
   bytes : Slice U8
   syns : Syns
@@ -208,6 +212,16 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   seg : arrive.Seg
   offers : Bool
   events : List (CallsEv Msg)
+  transport : input = .Upward (.Transport proto datagram)
+  addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses datagram = ok (src, dst)
+  network : network_of src dst = ok (some net)
+  payload : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram datagram = ok bytes
+  readSyns : syns_of datagram = ok syns
+  readCe : ce_of net datagram = ok ce
+  startHost : start = { s with rows := start.rows }
+  sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem start.rows s.rows
+  startSlot : SlotSome mem start i row
+  quietEvents : toHostLog (l ++ events) = toHostLog l
   decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
   segment : arrive.seg_of decoded (Slice.len bytes) = ok seg
   keep : syn_ignored seg.flags syns net = ok false
@@ -259,7 +273,7 @@ theorem public_time_wait_handoff_or_donor
   obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRun⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now input rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, inputIsTransport, addresses, network, datagram, decode, readSyns,
-    keep, find, startSlot, _⟩ := observed
+    keep, find, startSlot, readCe⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
   have observedHost : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl⟩
@@ -308,6 +322,20 @@ theorem public_time_wait_handoff_or_donor
       start := start
       stepped := stepped
       ticked := ticked
+      proto := proto
+      datagram := dg
+      src := src
+      dst := dst
+      transport := inputIsTransport
+      addresses := addresses
+      network := network
+      payload := datagram
+      readSyns := readSyns
+      readCe := readCe
+      startHost := rfl
+      sameRows := sameRows
+      startSlot := startSlot
+      quietEvents := by rw [toHostLog_append]; exact List.append_nil _
       net := net
       bytes := bytes
       syns := syns

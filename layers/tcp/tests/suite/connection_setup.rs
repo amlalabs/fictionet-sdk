@@ -886,6 +886,88 @@ fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
     assert_eq!(listener.rows[0].incarnation.state, State::Listen);
 }
 
+/// A duplicate SYN after R2 has passed, before the next timer expiry: the
+/// SYN,ACK it asks for is held by the retransmission limit, no acknowledgment
+/// is owed, so the pull sends nothing and clears `owes`. The row stays in
+/// SYN-RECEIVED with SND.NXT at ISS below SND.MAX until the timer closes it.
+#[test]
+fn held_passive_retry_sends_nothing_and_is_not_ready() {
+    let mut listener = passive_b();
+    let syn = from_a(7000, 0, F_SYN, Summary::absent());
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 1);
+    let first = drain(&mut listener, 1);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].0.fields.flags, F_SYN | F_ACK);
+    let retry = listener.rows[0].incarnation.retrans;
+    let cutoff = retry.retry_since + retry.r2_syn_ms;
+    let deadline = loop {
+        let due = listener.rows[0].incarnation.timers.retransmit;
+        if due >= cutoff {
+            break due;
+        }
+        assert_eq!(drain(&mut listener, due).len(), 1);
+    };
+    assert!(cutoff < deadline);
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, cutoff);
+    let asked = &listener.rows[0];
+    assert!(asked.owes, "the duplicate SYN asks for the SYN,ACK again");
+    assert_eq!(asked.incarnation.send.next, asked.incarnation.send.iss);
+    assert!(!asked.incarnation.ack_owed);
+    assert!(drain(&mut listener, cutoff).is_empty());
+    let held = &listener.rows[0];
+    assert_eq!(held.incarnation.state, State::SynReceived);
+    assert!(!held.owes, "nothing is ready to send");
+    assert_eq!(
+        held.incarnation.cold_mask & 0x04,
+        0,
+        "and nothing is deferred"
+    );
+    assert_eq!(held.incarnation.send.una, held.incarnation.send.iss);
+    assert_eq!(held.incarnation.send.next, held.incarnation.send.iss);
+    assert!(held.incarnation.send.iss < held.incarnation.send.max);
+    assert!(!held.incarnation.ack_owed);
+    assert!(matches!(
+        held.incarnation.send_cold.first_syn_ack,
+        fictionet_layer_tcp::FirstSynAck::Gone
+    ));
+    assert_eq!(held.incarnation.timers.retransmit, deadline);
+    // Later pulls before the deadline send nothing either.
+    assert!(drain(&mut listener, deadline - 1).is_empty());
+    assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
+    assert!(drain(&mut listener, deadline).is_empty());
+    assert_eq!(listener.rows[0].incarnation.state, State::Listen);
+}
+
+/// `sent` for a SYN,ACK that repeats one already on the wire changes the
+/// congestion state: the window drops to one SMSS and the ECN boundary moves
+/// to the data end. The first SYN,ACK changes neither.
+#[test]
+fn repeated_syn_ack_send_caps_the_window_and_moves_the_ecn_boundary() {
+    let syn = from_a(7000, 0, F_SYN, Summary::absent());
+    let mut listener = passive_b();
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0);
+    let before_first = listener.rows[0].incarnation;
+    assert_eq!(drain(&mut listener, 0).len(), 1);
+    let initial = listener.rows[0].incarnation;
+    assert_eq!(initial.congestion.cwnd, before_first.congestion.cwnd);
+    assert_eq!(initial.ecn.reduced_until, before_first.ecn.reduced_until);
+    assert!(initial.congestion.cwnd > initial.congestion.mss);
+
+    let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 100);
+    let pending = listener.rows[0].incarnation;
+    assert_eq!(pending.congestion, initial.congestion);
+    assert_eq!(pending.ecn.reduced_until, initial.ecn.reduced_until);
+    let retry = drain(&mut listener, 100);
+    assert_eq!(retry.len(), 1);
+    assert_eq!(retry[0].0.fields.flags, F_SYN | F_ACK);
+    let after = listener.rows[0].incarnation;
+    assert_eq!(after.congestion.cwnd, pending.congestion.mss);
+    assert!(after.congestion.cwnd < pending.congestion.cwnd);
+    assert_eq!(after.congestion.mss, pending.congestion.mss);
+    assert!(after.ecn.reduced_until > pending.ecn.reduced_until);
+    assert_eq!(after.ecn.reduced_until, after.send.max);
+}
+
 fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 70000];
     for _ in 0..1000 {
@@ -947,8 +1029,17 @@ fn time_wait_reopen_by_syn_without_timestamps() {
         urgent: 0,
         options: Summary::absent(),
     };
+    let donor_advice = b.rows[0].incarnation.retrans.negative_advice_owed;
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
     assert!(handed(&b));
+    assert_eq!(
+        b.rows[0].incarnation.retrans.negative_advice_owed, donor_advice,
+        "the TIME-WAIT donor's advice bit is unchanged by the arrival"
+    );
+    assert!(
+        !b.rows[1].incarnation.retrans.negative_advice_owed,
+        "the seated SYN-RECEIVED row owes no advice"
+    );
     let got = drain(&mut b, 1_000);
     assert!(
         got.iter()
@@ -3303,4 +3394,46 @@ fn time_wait_syn_with_no_listener_is_answered_with_an_ack() {
     let out = drain(&mut b, 1_000);
     assert_eq!(out.len(), 1, "one answer");
     assert_eq!(out[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_ACK);
+}
+
+/// A passive SYN retry after R1 SYN,ACK timeouts sends the SYN,ACK
+/// again; RFC 9293 section 3.8.3 (b) asks for negative advice before that
+/// transmission of the same segment.
+#[test]
+fn passive_retry_after_r1_owes_negative_advice() {
+    let mut b = passive_b();
+    let syn = from_a(7000, 0, F_SYN, Summary::absent());
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
+    assert!(
+        !b.rows[0].incarnation.retrans.negative_advice_owed,
+        "a passive accept seats a row that owes no advice"
+    );
+    assert_eq!(drain(&mut b, 0).len(), 1);
+    for k in 1..=fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = b.rows[0].incarnation.timers.retransmit;
+        let again = drain(&mut b, at);
+        assert_eq!(again.len(), 1, "SYN,ACK again at timeout {k}");
+        assert_eq!(b.rows[0].incarnation.retrans.retransmissions, k);
+        assert_eq!(
+            crate::common::take_advice(&mut b),
+            k == fictionet_layer_tcp::R1_RETRANSMISSIONS,
+            "advice at R1, timeout {k}"
+        );
+    }
+    let now = b.rows[0].now + 1;
+    let _ = b.take(&A_TO_B, &syn, Syns::Taken, now);
+    let pending = b.rows[0].incarnation;
+    assert_eq!(pending.state, State::SynReceived);
+    assert_eq!(
+        pending.send.next, pending.send.iss,
+        "the retry rewound SND.NXT"
+    );
+    let retry = drain(&mut b, now);
+    assert_eq!(retry.len(), 1, "the SYN,ACK goes again");
+    assert_eq!(retry[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
+    assert!(
+        crate::common::take_advice(&mut b),
+        "no negative advice for the SYN,ACK sent again after R1"
+    );
 }

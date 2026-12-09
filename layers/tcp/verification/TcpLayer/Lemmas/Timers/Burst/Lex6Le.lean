@@ -484,7 +484,8 @@ theorem owe_with_burst_fields
     s1.deferred_mask = s.deferred_mask ∧ s1.deferred_at = s.deferred_at ∧
     s1.owed_len.val ≤ s.owed_len.val + 1 := by
   rcases (TcpEffect.owe_with_ts_effect mem s ends rep tos hop ts_p ts_v ts_e s1).mp h with
-    _ | ⟨_, q⟩ | ⟨_, q⟩
+    _ | _ | ⟨_, q⟩ | ⟨_, q⟩
+  · exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
   · exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
   all_goals
     cases q with

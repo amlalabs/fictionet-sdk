@@ -697,8 +697,13 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
   have hDue' : DueInv mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · rw [hinc'_proto] at hne; exact hdue.owed_conn_replies at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
-        · exact hdue.owed_conn_replies j rj c0 ha0 hne
+        · rw [hinc'_proto] at hne
+          exact owedHeld_frame
+            (hdue.owed_conn_replies at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne) id
+            (by rw [hf_clk]; exact hclk_le) (by rw [hinc'_proto])
+            rfl rfl rfl rfl rfl rfl rfl rfl
+        · exact owedHeld_mono (hdue.owed_conn_replies j rj c0 ha0 hne)
+            (by rw [hf_clk]; exact hclk_le)
       active_open_syn_due := fun j rj c0 ha hss hnx => by
         rw [hf_clk]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

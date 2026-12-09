@@ -136,7 +136,7 @@ private theorem owe_with_rows_clock
     (ts_p : Bool) (ts_v ts_e : U32)
     (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock := by
-  obtain ⟨_, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem h
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem h
   exact ⟨rfl, rfl⟩
 
 /-- Structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through

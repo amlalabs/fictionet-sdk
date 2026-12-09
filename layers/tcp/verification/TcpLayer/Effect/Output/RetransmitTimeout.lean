@@ -14,10 +14,9 @@ reaches R1 the row owes negative advice, and the first time it reaches R1
 it marks `COLD_RX` and, with reports on, reports R1 (`advised`).
 
 When the count is past R1 and the R2 time has passed (`r2Due`), the row
-ends. A SYN-RECEIVED row reopened from TIME-WAIT with the old incarnation
-saved goes back to it (`restore_time_wait_at`). A SYN-RECEIVED row that
-`returns_to_listen` goes back to LISTEN (`passive_back_to_listen`). Any other
-row is closed with the report `Aborted`, its buffers cleared (`close_row`).
+ends. A SYN-RECEIVED row that `returns_to_listen` goes back to LISTEN
+(`passive_back_to_listen`). Any other row is closed with the report `Aborted`,
+its buffers cleared (`close_row`).
 
 Otherwise, with no data outstanding (SND.MAX = SND.UNA), the RTO backs off
 for the first segment still waiting (`backoff_waiting_first`). With data

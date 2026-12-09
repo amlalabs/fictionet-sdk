@@ -24,6 +24,7 @@ namespace fictionet_layer_tcp
 @[discriminant isize]
 inductive arrive.Reply where
 | None : arrive.Reply
+| Advise : arrive.Reply
 | Reset : Std.U32 → arrive.Reply
 | ResetAck : Std.U32 → arrive.Reply
 
@@ -66,15 +67,18 @@ def arrive.Reply.Insts.CoreCmpPartialEqReply.eq
   then
     match self with
     | arrive.Reply.None => ok true
+    | arrive.Reply.Advise => ok true
     | arrive.Reply.Reset __self_0 =>
       match other with
       | arrive.Reply.None => ok true
+      | arrive.Reply.Advise => ok true
       | arrive.Reply.Reset __arg1_0 =>
         lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
       | arrive.Reply.ResetAck _ => ok true
     | arrive.Reply.ResetAck __self_0 =>
       match other with
       | arrive.Reply.None => ok true
+      | arrive.Reply.Advise => ok true
       | arrive.Reply.Reset _ => ok true
       | arrive.Reply.ResetAck __arg1_0 =>
         lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)

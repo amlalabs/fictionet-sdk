@@ -110,6 +110,7 @@ theorem slotInv_host_mono {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       row_ecn_hold_clock := h.row_ecn_hold_clock.clock_mono hclk
       row_fresh_isn := h.row_fresh_isn.clock_mono hclk
       persist_at_una := fun inc active => (h.persist_at_una inc active).clock_mono hclk
+      owed_conn_replies := fun inc active owed => owedHeld_mono (h.owed_conn_replies inc active owed) hclk
       active_open_syn_due := fun inc active ss nx =>
         (h.active_open_syn_due inc active ss nx).imp_right fun ⟨flight, armed⟩ =>
           ⟨flight, armed.imp_right floor⟩

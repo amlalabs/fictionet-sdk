@@ -164,7 +164,8 @@ structure RowEmitInputs
         ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
           (proj (entries inc.log ++ [Entry.sent tx more])) ∧
         SentEndpointObl net (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
-          inc.agreed (entries inc.log) tx more inc.start.isReopened ∧
+          inc.agreed (entries inc.log) tx more
+          (hostHandedOff (toHostLog l) cs nm inc || inc.start.isReopened) ∧
         (tx.seg.isSynAck = true → !(ourSyns inc.proto).any (·.isInitialSyn) = true →
           ∀ syn, peerInitialSyn inc.proto = some syn →
             (!tx.seg.tsValues.isEmpty) =

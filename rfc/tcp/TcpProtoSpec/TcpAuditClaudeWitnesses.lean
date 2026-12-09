@@ -544,7 +544,7 @@ theorem claude_c2_neg :
   · have h1 := h (c2NegDoubleRetx.take 12, .sent c2Retx1Again (sMore)) (mem_prefixes_last _ _)
     rcases h1 (by decide +kernel) 1001 (by decide +kernel) with
       ⟨_, ⟨hnot, _⟩ | ⟨_, j0, r0', m0, hj0, hg0, hep0, _⟩⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, tj, nj, hj, _⟩ |
-      ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+      ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
     · exact absurd hnot (by decide +kernel)
     · -- no ACK was received while the episode was open
       have key : ∀ j, j < 12 →
@@ -566,6 +566,7 @@ theorem claude_c2_neg :
       decide +kernel
     · exact absurd hj (getElem?_ne_pathMtuReduced (by decide +kernel) _ _ _)
     · exact absurd hsa (by decide +kernel)
+    · exact absurd hsr (by decide +kernel)
     · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-! ## Fresh log without OPEN cannot take SYN or become live -/
@@ -1096,7 +1097,7 @@ next probe is ALLOWED under `R2Ok` (RFC 9293 §3.8.6.1 MUST-37). -/
 theorem claude_m13_pos :
     (effectiveTransmissions agreed (m13PosTr.take 11) 1001).1 = 1 ∧
     R2Ok ecfgR2Count3 agreed m13PosTr := by
-  refine ⟨by decide +kernel, ?_, ?_⟩
+  refine ⟨by decide +kernel, ?_, ?_, ?_⟩
   · intro j z n hz _ y hoz hout _ r2 hr2
     have hltj : j < 12 := (List.getElem?_eq_some_iff.1 hz).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
@@ -1126,6 +1127,17 @@ theorem claude_m13_pos :
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
                  i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hi
+  · have none : (prefixes m13PosTr).all (fun pe => match pe.2 with
+        | .sent x _ => !retryAckForm agreed (proj pe.1) x.seg (owedReplies agreed (proj pe.1))
+        | _ => true) = true := by decide +kernel
+    intro pe member
+    have each := List.all_eq_true.mp none pe member
+    split
+    · rename_i x _ event
+      rw [event] at each
+      intro form
+      simp [form] at each
+    · trivial
 
 /-- **Negative:** 3 consecutive UNANSWERED probes reach `r2 = .count 3`, so
 sending a 4th unanswered probe violates `R2Ok`. -/

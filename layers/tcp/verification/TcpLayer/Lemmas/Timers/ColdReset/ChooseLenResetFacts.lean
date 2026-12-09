@@ -114,7 +114,8 @@ private theorem owe_with_ts_reset_some
     s2.deferred_at = s.deferred_at := by
   obtain ⟨_, hm0, _⟩ := (owedLaw laws).as_mut s.owed
   rcases (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_p ts_v ts_e s2).mp h with
-    reply_eq | ⟨reply_eq, q⟩ | ⟨reply_eq, q⟩
+    reply_eq | reply_eq | ⟨reply_eq, q⟩ | ⟨reply_eq, q⟩
+  · cases reply_eq
   · cases reply_eq
   · cases q with
     | full asMut noRoom =>

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Tail.SlotInvTickTail
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,7 +145,8 @@ theorem slotInv_ecn_hold_clear
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := hw'
       owed_conn_replies := fun inc ha hne =>
-        hrd (h.owed_conn_replies inc (activeAt_back' h ha rfl rfl) hne)
+        (h.owed_conn_replies inc (activeAt_back' h ha rfl rfl) hne).elim (fun r => Or.inl (hrd r))
+          (fun held => absurd held.una_lt_max hnlt)
       active_open_syn_due := fun inc ha hs hn =>
         (h.active_open_syn_due inc (activeAt_back' h ha rfl rfl) hs hn).elim (fun r => Or.inl (hrd r))
           (fun flight => absurd flight.1 hnlt)

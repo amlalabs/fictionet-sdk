@@ -196,8 +196,7 @@ theorem arrive_closing_due_r2_close
     rw [sameClock, effEq]
     exact r2RetryMatches_of_same_host sameHost retry
   have notSynRecv : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)) := by
+      TcpLayerReturnsToListen.returnsToListen row = true) := by
     rintro ⟨hsr, _⟩
     rcases state with h0 | h0 <;> rw [h0] at hsr <;> cases hsr
   have wakeClock : row.timers.wake.val ≤ (stepped start now).clock.val ∧

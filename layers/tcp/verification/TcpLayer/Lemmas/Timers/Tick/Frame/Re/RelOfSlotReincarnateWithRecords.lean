@@ -51,8 +51,7 @@ namespace TcpLayerTopTimersTickFrameRe
 
 `rel_of_slot_reincarnate` (Frame D): as Frame B, but the row was SYN-RECEIVED and its
 record's log ends (R2 timeout, `toListenTimeout`) and a next log starts: the row
-returns to LISTEN (`listen_again`, next log `.listen`) or to its saved TIME-WAIT
-(`restore_time_wait`, next log `.resumed`). The record's reading gains the ended log
+returns to LISTEN (`listen_again`, next log `.listen`). The record's reading gains the ended log
 `ie` and the new log `cn`; the row owns `cn`.
 -/
 

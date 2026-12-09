@@ -334,9 +334,9 @@ def restoredTimeWaitState (saved : conn.Incarnation) (now : U64) : conn.State :=
 
 /-- The current offer the row reads at an arrival in TIME-WAIT (RFC 6191 §2: "the
 SYN/ACK segment that would be sent in response to it would also contain a
-Timestamps option"): the row's Timestamps offer, `offer_timestamps`, which a
-reopen from TIME-WAIT keeps for the SYN,ACK it sends (`reopen_from_time_wait`),
-whoever opened the row. -/
+Timestamps option"): the row's own Timestamps offer, `offer_timestamps`. It is what
+`Tcp::time_wait_handoff` reads when no listener takes the SYN; with a listener it
+reads the listener's offer. -/
 def rowTsForNew {B E : Type} (c : conn.Conn B E) : Bool := c.settings.offer_timestamps
 
 variable {M Bf Rn Rw Ow : Type}

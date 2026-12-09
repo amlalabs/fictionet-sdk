@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.SynAckHeld
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
@@ -434,7 +435,7 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
   owed_conn_replies : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨ SynAckHeld row inc s.clock
   active_open_syn_due : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.state = .SynSent → row.send.next = row.send.iss →
     RowReadyOrDeferred row ∨

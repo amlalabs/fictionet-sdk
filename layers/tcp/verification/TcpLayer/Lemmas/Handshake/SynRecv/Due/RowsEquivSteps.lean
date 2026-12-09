@@ -159,6 +159,9 @@ theorem owe_with_ts_equiv
   | none reply_eq =>
     exact ⟨a, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e a).mpr
       (.none reply_eq), ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
+  | advise reply_eq =>
+    exact ⟨_, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e _).mpr
+      (.advise reply_eq), ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, rfl, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
   | reset reply_eq q =>
     obtain ⟨r', q', equiv⟩ := queue q
     exact ⟨r'.2, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e r'.2).mpr
@@ -241,16 +244,6 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
       (hbound : current.bound = row.bound)
       (hpassive : row.opened = conn.Opened.Passive)
       (hnotTw : current.reopen.from_tw = false) :
-      SynRecvDueTickOutcome row eff false current
-  | timeWait (current : conn.Conn Bf Rn)
-      (hst : current.state = .TimeWait)
-      (hnow : current.now = eff)
-      (hnotTw : TcpLayerTopCloseSpec.isTimeWaitDue current eff = false)
-      (hrtoFar : current.incarnation.timers.retransmit = seq.FAR)
-      (hutFar : current.user_timeout_at = seq.FAR)
-      (hends : current.ends = row.ends)
-      (hnotWake : ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake.val < seq.FAR.val))
-      (hnotFar : ¬ (eff = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
       SynRecvDueTickOutcome row eff false current
   | synRecv (current : conn.Conn Bf Rn)
       (hst : current.state = .SynReceived)

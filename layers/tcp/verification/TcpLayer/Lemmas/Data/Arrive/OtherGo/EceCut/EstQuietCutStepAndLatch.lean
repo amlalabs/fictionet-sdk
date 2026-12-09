@@ -210,6 +210,7 @@ theorem quiet_cut_step_and_latch_tail
             [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process
               (ce && ecnOn c) q none) m]) := by
       simpa [headEs, optEntry] using hrb.smss_cap hestL hrr (ce && ecnOn c) none none none q
+    intro offer handed
     refine TcpLayerTopDataGeneralGoReactCong.same_ack_record_step config.receive_bytes key net
       (optUrg := optUrg) (reduced := true)
       (bufLaw laws) (runsLaw laws) env hmatch0 hiu hgo hseg rfl hack hsyn

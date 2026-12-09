@@ -241,7 +241,11 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   have hDue' : DueInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { owed_conn_replies := fun i row' inc ha hne => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
-        exact hready i row ha0.1 ha0.2.1 (hDue.owed_conn_replies i row inc ha0 hne)
+        refine (hDue.owed_conn_replies i row inc ha0 hne).imp (hready i row ha0.1 ha0.2.1) ?_
+        intro held
+        obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
+        rw [heq]
+        exact held
       active_open_syn_due := fun i row' inc ha hst hnx => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row

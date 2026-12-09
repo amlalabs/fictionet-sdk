@@ -416,7 +416,7 @@ theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
-  obtain ⟨_, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
   rfl
 
 end TcpLayerTopHandshakeArriveBase

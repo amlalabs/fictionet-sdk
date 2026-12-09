@@ -206,7 +206,8 @@ theorem dispatch_listener_after_timeout
       have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
         start net bytes sy ce now clock decoded seg i index clocked after
         listener back ends present echo step decode segment keepSeg stamps findStepped tick found
-        mutate readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
+        mutate (by rw [show listener.incarnation.state = .Listen from listening]; exact conn.State.noConfusion)
+        readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
       exact onOffered noRst offered.1 take
     · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :

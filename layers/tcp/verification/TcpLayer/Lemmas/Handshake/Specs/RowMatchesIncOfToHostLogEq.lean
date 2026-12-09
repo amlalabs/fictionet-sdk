@@ -301,7 +301,8 @@ theorem owe_with_ts_spec_full {mem : memory.Memory M Bf Rn Rw Ow}
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
-    (ts_present : Bool) (ts_val ts_ecr : U32) :
+    (ts_present : Bool) (ts_val ts_ecr : U32)
+    (quiet : reply ≠ .Advise := by nofun) :
     ∃ s', Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s' ∧
       s'.rows = s.rows ∧ s'.key = s.key ∧ s'.turn = s.turn ∧
       s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -324,6 +325,7 @@ theorem owe_with_ts_spec_full {mem : memory.Memory M Bf Rn Rw Ow}
           item.syn_mss = 0#u16 ∧
           (match reply with
            | .None => False
+           | .Advise => False
            | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
            | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
@@ -338,6 +340,7 @@ theorem owe_with_ts_spec_full {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨s, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr s).mpr
         (.none rfl), rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, (fun _ => ⟨rfl, rfl⟩), (fun h => absurd rfl h)⟩
+  | Advise => exact absurd rfl quiet
   | Reset sq =>
     dsimp only
     obtain ⟨at0, hat0, hat0v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := s.owed_len)

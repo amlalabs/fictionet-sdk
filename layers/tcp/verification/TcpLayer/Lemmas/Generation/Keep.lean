@@ -29,22 +29,8 @@ theorem owe_with_ts_generation
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.generation = s.generation := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
-  have gen : ∀ (o : Owed) (r : Bool × Tcp M Bf Rn Rw Ow), Tcp.queue_owed mem s o = ok r →
-      r.2.generation = s.generation := by
-    intro o r h
-    cases (TcpEffect.queue_owed_effect mem s o r).mp h <;> rfl
-  cases reply with
-  | None => rw [← ok_inj howe]
-  | Reset sq =>
-    obtain ⟨⟨_, s1⟩, hq, howe⟩ := bind_ok_inv howe
-    cases ok_inj howe
-    exact gen _ _ hq
-  | ResetAck ak =>
-    simp only [lift, bind_ok] at howe
-    obtain ⟨⟨_, s1⟩, hq, howe⟩ := bind_ok_inv howe
-    cases ok_inj howe
-    exact gen _ _ hq
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+  rfl
 
 theorem flush_row_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (h : Tcp.flush_row_reset mem s at_ = ok s') : s'.generation = s.generation := by

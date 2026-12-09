@@ -31,7 +31,8 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -54,9 +55,13 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
     (hnabort : tr.any Entry.abortCall = false)
     (hm_loc : m.localAddress = net.localAddress)
     (hm_rr : x.arrival.returnRoute = none)
-    (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
+    (offer : if isTwSynDrop a (proj tr) x then
+        match staleOffer tr.length with
+        | [] => x.d.timestampOffer = tsOfferSetting a tr reopened
+        | opts => ∀ o ∈ opts, x.d.timestampOffer = o.getD (tsOfferSetting a tr reopened)
+      else x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
   have het' := endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
     hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt hnsyn hCap' hAg' hrecv hnabort hm_loc hm_rr offer challenge

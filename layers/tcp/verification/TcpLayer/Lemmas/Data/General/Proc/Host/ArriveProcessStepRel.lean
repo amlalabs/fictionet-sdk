@@ -761,7 +761,8 @@ theorem arrive_process_step_rel_with
     · intro i r0 inc0 hact_i how_ne
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.owed_conn_replies how_ne
-      · exact hDue.owed_conn_replies i r0 inc0 hact0 how_ne
+      · exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 hact0 how_ne)
+          (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i hss_i hnx
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0; exact hok.active_open_syn_due hss_i hnx

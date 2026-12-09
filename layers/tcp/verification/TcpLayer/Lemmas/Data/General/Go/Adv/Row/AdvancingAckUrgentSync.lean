@@ -162,8 +162,9 @@ theorem advancing_ack_urgent_sync {Bf Rn : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hft : HasFourTuple c.state)
     (hfin : c.send.fin = .None ∨ c.send.fin = .Queued)

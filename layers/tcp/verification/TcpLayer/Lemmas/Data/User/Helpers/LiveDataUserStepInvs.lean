@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -174,7 +175,11 @@ theorem live_dataUser_step_invs
       RowSlotWfWith laws config (row'.generation.val > 0) row')
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hr_first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
+      first | rfl | assumption)
+    (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by
+      first | exact fun _ => rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
@@ -740,8 +745,15 @@ theorem live_dataUser_step_invs
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact how
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
-      · rw [hproto_last'] at how; exact hr_rod (hdue.owed_conn_replies nm.row row last hact0 how)
-      · exact hdue.owed_conn_replies i r0 inc' hact0 how
+      · rw [hproto_last'] at how
+        rcases hdue.owed_conn_replies nm.row row last hact0 how with ready | held
+        · exact Or.inl (hr_rod ready)
+        · exact Or.inr (held.frame_reads clockLe (by rw [hproto_last']) hr_state hr_iss hr_una
+            hr_next hr_max hr_first (hr_ack_syn held.2.1)
+            (congrArg (·.retry_since) hr_retrans) (congrArg (·.r2_syn_ms) hr_retrans)
+            (congrArg (·.retransmissions) hr_retrans) (congrArg (·.retransmit) hr_timers)
+            hr_rto (fun held => hr_hold.trans held))
+      · exact owedHeld_mono (hdue.owed_conn_replies i r0 inc' hact0 how) clockLe
     · intro i r0 inc' hact hst hnx
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
       · have hss : row.send.next = row.send.iss := by

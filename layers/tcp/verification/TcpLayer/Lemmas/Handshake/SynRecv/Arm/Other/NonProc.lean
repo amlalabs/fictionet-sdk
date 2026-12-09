@@ -120,6 +120,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     (hrow : NonProcRow { row with now := eff } c')
     (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || ceHon))
     (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+    (hsilent : act = .dropSilent → c'.ack_owed = true → row.ack_owed = true)
     (hnc : crossingSynAck inc.proto
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         act ceHon rs.queued none throttled) = false)
@@ -158,6 +159,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
   have hF_gen := F.generation
   have hF_ck := F.cookies2
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
+    (hdrop_ack := fun drop _ _ flag => hsilent drop flag)
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
       rs.queued none throttled)
     (m := segIn.ip)

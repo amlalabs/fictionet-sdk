@@ -387,7 +387,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     idle_deadlines_exact := hidle.2.2.2.1
     rtt_min_floor := by rw [n_cfg.1]; exact hNB.rtt_min_floor at_ row hslot
     timers_wake_eq := hidle.2.2.2.2
-    owed_conn_replies := fun _ => Or.inl hA_owes
+    owed_conn_replies := fun _ => Or.inl (Or.inl hA_owes)
     active_open_syn_due := fun hh => by rw [hA_st] at hh; cases hh
     ack_deadline_armed := fun _ _ _ _ _ =>
       ⟨(by rw [hA_st]; intro hc; cases hc), (by rw [hA_st]; intro hc; cases hc),
@@ -693,7 +693,7 @@ theorem crossing_row_reads_unsent {B E : Type}
         prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
         iw_cap := opened.2.2.1
         early_far := earlyFar
-        recover_unsent := fun _ _ => by rw [hrecIss, iss] }
+        recover_iss := fun _ => by rw [hrecIss, iss] }
   case rto_armed =>
     exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
       (by rw [una, maxRead, unaIss, maxIss])

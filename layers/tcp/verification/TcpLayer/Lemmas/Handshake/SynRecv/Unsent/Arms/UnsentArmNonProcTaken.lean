@@ -162,6 +162,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair act false rs.queued none
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_gen := F.generation) (hs'_ck := F.cookies2)
+    (hdrop_ack := fun _ _ sent => absurd (congrArg (fun q => q.val) uenv.max_iss) (Nat.ne_of_gt sent))
     (x := openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled)
     (m := segIn.ip)

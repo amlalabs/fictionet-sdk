@@ -57,7 +57,7 @@ theorem step_local_setting_bump_plus
       H.toRel (cs := cs) ⟨reads, rows, notBefore, due⟩ heff hslot hgen hne_cl hfields
       hcnt_eq hrow_eq hwf offset hnow_ge hnow_le hask
       (by rw [shape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-      (by rw [shape]) (by rw [shape]; exact ⟨rfl, rfl, rfl, rfl⟩) hhost_gen
+      (by rw [shape]) (by rw [shape]; exact ⟨rfl, rfl, rfl, rfl⟩) (by rw [shape]) hhost_gen
   refine ⟨?_, atTime, onTime⟩
   apply TcpTopInvPlus.of_step rel _ records
   refine ⟨cs, newReads, newRows, newNotBefore, newDue, fun records => ?_⟩

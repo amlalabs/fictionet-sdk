@@ -697,7 +697,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rtt_min_floor := hnb.rtt_min_floor
           timers_wake_eq := hnb.timers_wake_eq }
     · exact
-        { owed_conn_replies := fun i row inc ha => hdue.owed_conn_replies i row inc (hact_mp i row inc ha)
+        { owed_conn_replies := fun i row inc ha hne =>
+            owedHeld_mono (hdue.owed_conn_replies i row inc (hact_mp i row inc ha) hne) hclk_le
           active_open_syn_due := fun i row inc ha hss hnx =>
             (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s']; omega)⟩)
           ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by

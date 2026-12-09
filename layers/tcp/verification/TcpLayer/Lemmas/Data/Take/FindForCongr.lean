@@ -187,7 +187,8 @@ theorem tcp_owe_with_ts_spec
     (_hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hlen_le : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)
-    (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length) :
+    (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (quiet : reply ≠ .Advise := by nofun) :
     ∃ s', Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length ∧
@@ -203,6 +204,7 @@ theorem tcp_owe_with_ts_spec
     | None =>
       exact ⟨s, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr s).mpr
           (.none rfl), rfl, rfl, hlen_le, fun _ => ⟨rfl, rfl⟩, fun _ hne => absurd rfl hne⟩
+    | Advise => exact absurd rfl quiet
     | Reset seqNo =>
       by_cases hfull : s.owed_len >= size
       · have hfv : places.length ≤ s.owed_len.val := by rw [← hszv]; exact hfull

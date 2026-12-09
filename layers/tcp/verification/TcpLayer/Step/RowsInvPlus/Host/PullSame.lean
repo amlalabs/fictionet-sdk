@@ -261,8 +261,9 @@ theorem pull_of_same_hostLog
       · exact
           { owed_conn_replies := fun j r' inc ha hne => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
-              · exact hDue.owed_conn_replies j r0 inc ha0 hne
-              · exact hDue.owed_conn_replies j r' inc ha0 hne
+              · exact owedHeld_frame (hDue.owed_conn_replies j r0 inc ha0 hne) id hnowLe
+                  rfl rfl rfl rfl rfl rfl rfl rfl rfl
+              · exact owedHeld_mono (hDue.owed_conn_replies j r' inc ha0 hne) hnowLe
             active_open_syn_due := fun j r' inc ha hst hnx => by
               rcases hactBack j r' inc ha with ⟨rfl, rfl, ha0⟩ | ⟨_, ha0⟩
               · exact (hDue.active_open_syn_due j r0 inc ha0 hst hnx).imp id

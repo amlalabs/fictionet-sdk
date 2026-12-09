@@ -101,6 +101,7 @@ theorem rstFormOk_of_reset_for (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     (hrep : arrive.reset_for sg = ok rep)
     (hitem : match rep with
       | .None => False
+      | .Advise => False
       | .Reset q => item.seq = q ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
       | .ResetAck a => item.seq = 0#u32 ∧ item.ack = a ∧ item.flags = (arrive.RST ||| arrive.ACK))
     (hsp : r.header.srcPort = s_in.header.dstPort)
@@ -140,7 +141,7 @@ private theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
-  obtain ⟨_, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
   rfl
 
 /-! ## Complete `ArriveObl` for `Closed` (unmatched port, `s.owed_len < cap`) -/
@@ -257,6 +258,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
       (by rw [ho0, hol0]; exact hlt_cap)
       ends rep 0#u8 none sg.stamps.isSome 0#u32 (TcpLayerTakeGeneral.stampEcr sg)
+      (TcpEffect.reset_for_not_advise hrep)
   have hs2_gen : s2.generation = s.generation :=
     (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
   have hs2_ck : s2.cookies = s.cookies := by

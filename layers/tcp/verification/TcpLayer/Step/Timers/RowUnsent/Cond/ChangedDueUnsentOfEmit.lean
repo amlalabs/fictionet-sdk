@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Data.Send.SendRoomSpec
 import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -287,7 +288,8 @@ theorem changedDue_unsent_of_emit {occ : Bool}
       at_ after inc2)
     (hCDue : ChangedDue mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
-      at_ after inc2) :
+      at_ after inc2)
+    (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     let row' : conn.Conn Bf Rn :=
       (unsentAfterSent occ after)
     ChangedDue mem laws s'' cs'
@@ -310,7 +312,15 @@ theorem changedDue_unsent_of_emit {occ : Bool}
     · exact kept
     · exact (Nat.not_lt_of_ge hle advanced).elim
   refine
-    { owed_conn_replies := fun _ => hCDue.owed_conn_replies hact_emit
+    { owed_conn_replies := fun _ owed => by
+        rcases hCDue.owed_conn_replies hact_emit owed with ready | held
+        · exact Or.inl ready
+        · cases occupied : occ with
+          | false =>
+            rw [hclk_eq]
+            exact Or.inr held
+          | true =>
+            exact absurd held.2.2.2.1 (cursor occupied (by rw [held.state_eq]; nofun))
       active_open_syn_due := fun _ syn nextIss => by
         rw [hclk_eq]
         apply hCDue.active_open_syn_due hact_emit syn
@@ -430,7 +440,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
           simp only [refusedRow, conn.Conn.send, hrec]; exact Nat.le_refl _)
       | None | Fast =>
         exact h.1.go_back_pending.of_same id (by simp only [refusedRow, conn.Conn.send, hrec])
-          rfl [] (by simp) (by simp) rfl),
+          rfl [] (by simp) (by simp) rfl (.of_eq rfl rfl)),
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [.persist] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)

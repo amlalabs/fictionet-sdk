@@ -289,8 +289,15 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
+  have notTimeWait : stepped.incarnation.state ≠ .TimeWait := by
+    change row.state ≠ .TimeWait
+    rw [state]
+    exact conn.State.noConfusion
+  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
+    decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
+    (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext false legacyFalse (fun _ => coldTrue)
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock l now)
@@ -600,14 +607,6 @@ private theorem arrive_synSent_unsent_due_plus
           hAt hOT hpublic
       | listen _ _ _ _ _ _ passive _ =>
         rw [fresh_s.active] at passive; cases passive
-      | timeWait currentSlot stateTw _ _ _ _ _ _ _ =>
-        exfalso
-        obtain ⟨_, _, _, _, _, _, r0, slot0, _, stateCases⟩ := out
-        obtain rfl := slot_row_eq slot0 currentSlot
-        rcases stateCases with heq | hcl | ⟨hsr, _⟩
-        · rw [stateTw, hss] at heq; cases heq
-        · rw [stateTw] at hcl; cases hcl
-        · rw [hss] at hsr; cases hsr
     · obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq, _,
           hnotWake0, htwFar1⟩ :=
         synSent_unsent_after_quiet_native_tick (extra := fun _ => True)

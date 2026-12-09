@@ -192,6 +192,7 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       let o := (lw.view s.owed).val[s.owed_start.val]'hstart
       match rep with
       | .None => False
+      | .Advise => False
       | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
       | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
@@ -258,6 +259,7 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           (let o := (lw.view s.owed).val[s.owed_start.val]'hstart
            match rep with
            | .None => False
+           | .Advise => False
            | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
            | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
           ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),

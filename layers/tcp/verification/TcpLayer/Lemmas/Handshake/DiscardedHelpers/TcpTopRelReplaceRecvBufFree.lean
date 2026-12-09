@@ -383,6 +383,7 @@ theorem tcpTopRel_replace_recv_buf_free
           · exact hnb.timers_wake_eq j r hsb }
   · exact
       { owed_conn_replies := fun j r inc ⟨hs, hne, hlast, hrm⟩ => by
+          rw [h_clk]
           rcases hslot_cases j r hs with ⟨hja, hr2e, hsb⟩ | ⟨-, hsb⟩
           · subst j; subst r; exact hdue.owed_conn_replies at_ row inc ⟨hsb, hne, hlast, (hrm_iff inc).mp hrm⟩
           · exact hdue.owed_conn_replies j r inc ⟨hsb, hne, hlast, hrm⟩

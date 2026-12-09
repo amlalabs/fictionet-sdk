@@ -197,7 +197,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-        { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 timedSlot F.text_fit F.text_limit
     obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hrep := (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
@@ -220,7 +220,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
         (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-        { row with now := eff } decoded sg bytes ends ce eff hsr1 hawaited
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 hawaited
     have splitRun := hopen
     rw [run] at splitRun
     obtain ⟨c1, general, final⟩ := TcpLayerTopHandshakeSynRecvAwaited.awaited_split splitRun
@@ -254,10 +254,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
         mark general
         (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with ⟨classified, notCross⟩ | crossing
-    · have noReopen : row.reopen.from_tw = true →
-          row.incarnation.send_cold.crossing ≠ .Awaited :=
-        (hRowsPlus.reads hslot hgl).reopened_settled hsr1
-      have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
+    · have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
         TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -268,7 +265,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
           (a := inc.agreed) (p := inc.proto) (rs := rs) (t := eff.val)
           (bts := segIn.bytes) (arv := (arrOf srcA dstA segIn seg).arrival)
           (sg := sg) (bytes := bytes) (sack := sack) (sack_len := sackLen)
-          (ce := ce') (reply := reply) hseg hsr1 hawaited noReopen
+          (ce := ce') (reply := reply) hseg hsr1 hawaited
           TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited general classified
       have rowEq := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final final unmarked
       rw [rowEq] at hopen

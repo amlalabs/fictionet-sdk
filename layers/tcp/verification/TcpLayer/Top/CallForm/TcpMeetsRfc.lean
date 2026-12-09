@@ -152,6 +152,7 @@ private theorem owed_rstFormOk (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (
       UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort)
     (howed : match rep with
       | .None => False
+      | .Advise => False
       | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
       | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
     TcpProtoSpec.RstFormOk s_in (owedSentSeg o) := by
@@ -198,12 +199,14 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (ts_present : Bool) (ts_val ts_ecr : U32)
     (arr : TcpProtoSpec.HostForm.Arriving)
     (hdest : arr.destination = localAddrOf ends.network)
-    (hsrc : arr.source = remoteAddrOf ends.network) :
+    (hsrc : arr.source = remoteAddrOf ends.network)
+    (quiet : rep ≠ .Advise := by nofun) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (o : Owed),
       Tcp.owe_with_ts mem s ends rep 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
       o.ends = ends ∧
       (match rep with
         | .None => False
+        | .Advise => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) ∧
       QueueMatch lw cap s' (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) ∧
@@ -244,6 +247,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
       o.ends = ends →
       (match rep with
         | .None => False
+        | .Advise => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
       o.syn_mss = 0#u16 →
@@ -307,6 +311,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         exact ho_mss
   cases rep with
   | None => exact absurd rfl hne
+  | Advise => exact absurd rfl quiet
   | Reset sq =>
     dsimp only
     let o : Owed :=
@@ -1120,6 +1125,7 @@ theorem tcp_meets_rfc {Secret : Type}
                     | true => exact absurd (hrf_rst hr) hrep_none
                   obtain ⟨s', o, howe, ho_ends, ho_rep, hqm', hrows', hrep', hdef'⟩ :=
                     owe_push_spec lw hqm_clk hlt_cap ends rep hrep_none ts_p 0#u32 ts_e arr hends_dest hends_src
+                      (TcpEffect.reset_for_not_advise hrep_fn)
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
                       (.closed hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))

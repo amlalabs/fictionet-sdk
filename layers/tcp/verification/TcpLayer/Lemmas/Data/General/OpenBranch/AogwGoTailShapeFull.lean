@@ -209,7 +209,7 @@ def OrdinaryChecks {B E : Type}
   (pawsRejects c sg = true → reply = .None ∧ c' = challenge) ∧
   (pawsRejects c sg = false → r.acceptable = false →
     zeroWindowAllow c sg r.window r.lifted = false →
-    reply = .None ∧ arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted false false = ok (false, c) ∧
+    reply = .None ∧ arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted false false = ok (none, c) ∧
       ∃ crossed,
       (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
@@ -227,8 +227,8 @@ theorem aogw_checks_or_retry {B E : Type}
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false) :
     ∃ r, TcpEffect.OpenChecks iR iM eR eM c sg r ∧
-      ((reply = .None ∧ r.rejected c.recv.next = true ∧
-        arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent = ok (true, c')) ∨
+      ((r.rejected c.recv.next = true ∧
+        arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent = ok (some reply, c')) ∨
        OrdinaryChecks iR iM eR eM c sg r reply c') := by
   -- A run past the checks that did not turn the segment away meets neither clause.
   have passed {r : TcpEffect.OpenReads} (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
@@ -275,7 +275,7 @@ theorem aogw_checks_or_retry {B E : Type}
         refine ⟨rfl, retry, _, ?_, timeWait⟩
         rw [ite_eq_right notSynAck]
   | .passiveRetry (checks := checks) (rejected := rejected) (retry := retry) .. =>
-    exact ⟨_, checks, Or.inl ⟨rfl, rejected, retry⟩⟩
+    exact ⟨_, checks, Or.inl ⟨rejected, retry⟩⟩
   | .syn (checks := checks) (accepted := accepted) .. =>
     exact ⟨_, checks, Or.inr (passed checks accepted)⟩
   | .noAck (checks := checks) (accepted := accepted) .. =>
@@ -298,7 +298,7 @@ theorem aogw_checks {B E : Type}
     (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hunsent : user.Conn.syn_ack_unsent iR iM eR eM c = ok false)
     (noRetry : ∀ r, TcpEffect.OpenChecks iR iM eR eM c sg r →
-      arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent ≠ ok (true, c')) :
+      arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent ≠ ok (some reply, c')) :
     ∃ L W isAcc ls,
       arrive.segment_length sg = ok L ∧
       conn.Conn.receive_window iR iM eR eM c = ok W ∧
@@ -317,7 +317,7 @@ theorem aogw_checks {B E : Type}
           arrive.Conn.time_wait_again iR iM eR eM crossed sg.flags sg.seq sg.text = ok c') := by
   obtain ⟨r, checks, retry | ordinary⟩ :=
     aogw_checks_or_retry iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hunsent
-  · exact (noRetry r checks retry.2.2).elim
+  · exact (noRetry r checks retry.2).elim
   · refine ⟨_, _, _, _, checks.segmentLength, checks.receiveWindow, checks.acceptable,
       checks.liftSeq, ordinary.1, fun hp hna hnz => ?_⟩
     obtain ⟨none, _, crossed⟩ := ordinary.2 hp hna hnz

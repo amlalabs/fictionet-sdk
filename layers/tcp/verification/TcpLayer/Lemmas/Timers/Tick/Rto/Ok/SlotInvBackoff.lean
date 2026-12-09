@@ -317,7 +317,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     idle_deadlines_exact := idleDeadlines
     rtt_min_floor := by simpa only [fields.rtt_config_eq] using slot.rtt_min_floor
     timers_wake_eq := fields.wake_eq
-    owed_conn_replies := fun _ _ _ => owed
+    owed_conn_replies := fun _ _ _ => Or.inl owed
     active_open_syn_due := fun _ _ _ _ => Or.inl owed
     ack_deadline_armed := ?_
     unacked_rto_armed := fun _ _ _ _ =>
