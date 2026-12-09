@@ -80,7 +80,8 @@ theorem configured_link
   have len4v : len4.val = min n4.val 8 := StackEffect.address_count_val count4
   have held0 : Held4 (Rel []) st₀.link := ⟨⟨[], [], init, fun _ hx => by cases hx⟩, used, linkNow, room⟩
   obtain ⟨taken, bs, took, dir, ⟨⟨l1, h1, rel1, calls1⟩, used1, now1, room1⟩, cntLe, slice⟩ :=
-    loop4_link (R := Rel []) (meets []) addrs4 len4 (by omega) _ _ _ _ _ _ _ _ _ _ rfl (by simp) (by simp)
+    loop4_link (P := Held4 (Rel [])) (fun held run => held4_address4 (meets []) held run) addrs4 len4
+      (by omega) _ _ _ _ _ _ _ _ _ _ rfl (by simp) (by simp)
       loop1 held0
   have took0 : Took { st₀.ip.host with v4_len := 0#usize } (addrs4.val.take (min n4.val 8)) host
       taken := by
@@ -112,9 +113,10 @@ theorem configured_link
     exact now1
   -- The IPv6 loops.
   obtain ⟨link3, loop2, c10⟩ := Library.bind_ok_inv c9
-  have held3 := loop6_install (R := Rel ((bs.take 4).map LinkLayerState.bytes4))
-    (meets ((bs.take 4).map LinkLayerState.bytes4)) addrs6 st₀.last_now len6 _ link2 link3 0#usize rfl
-    ⟨⟨l1, h1, rel2, calls1⟩, now2⟩ loop2
+  have held3 := loop6_install
+    (P := fun s => Held (Rel ((bs.take 4).map LinkLayerState.bytes4)) s ∧ s.now = st₀.last_now)
+    (fun held run => held_request_at (meets ((bs.take 4).map LinkLayerState.bytes4)) held run)
+    addrs6 len6 _ link2 link3 0#usize rfl ⟨⟨l1, h1, rel2, calls1⟩, now2⟩ loop2
   obtain ⟨t3, loop3, c11⟩ := Library.bind_ok_inv c10
   obtain ⟨link4, ⟨held4, -⟩, rfl⟩ := loop6_withdraw (meets ((bs.take 4).map LinkLayerState.bytes4)) addrs6 st₀.last_now len6 link3 0#usize
     loop3 held3

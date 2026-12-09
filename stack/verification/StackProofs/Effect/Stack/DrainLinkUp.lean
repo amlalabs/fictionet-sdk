@@ -68,7 +68,9 @@ private theorem drain_link_up_loop_step_nothing
   simp only [Bool.false_eq_true, ↓reduceIte, hpull, Std.bind_ok]
   exact drain_link_up_loop_true l1 ip failed now
 
-private theorem drain_link_up_empty_before_due
+/-- With nothing owed up and no timer due, the drain pulls nothing and
+leaves the link and IP as they are. -/
+theorem drain_link_up_empty_before_due
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64)
     (hzero : l.owed_up_len = 0#usize) (hnow : now.val < l.due.val) :
     Stack.drain_link_up_loop l ip failed now false = ok (l, ip, failed) := by
@@ -79,7 +81,9 @@ private theorem drain_link_up_empty_before_due
     simp only [hzero, hlt, decide_true, Bool.and_self, ↓reduceIte]
   exact drain_link_up_loop_step_nothing l l ip failed now hpull
 
-private theorem drain_link_up_loop_step_up_to
+/-- A pull that hands a notice up, which IP takes, is one step of the
+drain. -/
+theorem drain_link_up_loop_step_up_to
     (l l1 : LinkLayerState.ArrayLink) (ip ip1 : StackIp) (failed raised : Bool)
     (now : U64) (rec : fictionet_interface_packets.ToIp (Slice U8))
     (hpull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull

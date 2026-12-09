@@ -57,17 +57,21 @@ private theorem take_set_succ (l : List U32) (n : Nat) (x : U32) (lt : n < l.len
 
 /-- The IPv4 loop from `i`: IP takes the rest of the addresses by `Took`,
 the broadcasts kept are the first four of what was kept so far followed by
-the `Directed` broadcasts of what IP took, and the link stays `Held4`. -/
-theorem loop4_link (meets : Meets R) (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize)
+the `Directed` broadcasts of what IP took, and a property of the link that
+every `address4` keeps (`Held4`, for one) still holds. -/
+theorem loop4_link {P : LinkLayerState.ArrayLink → Prop}
+    (step : ∀ {s s' : LinkLayerState.ArrayLink} {rq : fictionet_interface_packets.Address4Request},
+      P s → fictionet_layer_link.Link.address4 LinkLayerState.Mem s rq = ok s' → P s')
+    (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize)
     (len4 : Usize) (len8 : len4.val ≤ 8) :
     ∀ (k : Nat) (host : StackHost) (link : LinkLayerState.ArrayLink) (bc : Std.Array U32 4#usize)
       (cnt i : Usize) (hf : StackHost) (link' : LinkLayerState.ArrayLink) (bc' : Std.Array U32 4#usize)
       (cnt' : Usize),
       len4.val - i.val = k → i.val ≤ len4.val → cnt.val ≤ 4 →
       Stack.configure_loop1 addrs4 len4 host link bc cnt i = ok (hf, link', bc', cnt') →
-      Held4 R link →
+      P link →
       ∃ taken bs, Took host ((addrs4.val.take len4.val).drop i.val) hf taken ∧ Directed taken bs ∧
-        Held4 R link' ∧ cnt'.val ≤ 4 ∧
+        P link' ∧ cnt'.val ≤ 4 ∧
         bc'.val.take cnt'.val = (bc.val.take cnt.val ++ bs).take 4 := by
   have addrs8 : addrs4.val.length = 8 := by simp
   have bc4 : ∀ bc : Std.Array U32 4#usize, bc.val.length = 4 := fun bc => by simp
@@ -205,7 +209,7 @@ theorem loop4_link (meets : Meets R) (addrs4 : Std.Array fictionet_layer_ip.Cidr
     obtain ⟨rfl, rfl, hc1, lift1⟩ := step
     obtain ⟨taken, bs, took, dir, held', hc', slice⟩ :=
       ih _ _ _ _ _ _ _ _ _ (by omega) (by omega) hc1 run5
-        (held4_address4 meets held installed)
+        (step held installed)
     obtain ⟨taken', bs', took', dir', same⟩ := lift1 _ hf taken bs took dir
     refine ⟨taken', bs', ?_, dir', held', hc', slice.trans same⟩
     rw [rest]

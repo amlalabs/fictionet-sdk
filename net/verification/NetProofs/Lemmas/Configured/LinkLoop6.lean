@@ -32,12 +32,15 @@ theorem held_request_at (meets : Meets R) {s s' : LinkLayerState.ArrayLink} {now
   subst clock
   exact ⟨held_request meets held run, LinkEffect.request_now run⟩
 
-/-- The IPv6 install loop from `j` keeps `Held` and the clock. -/
-theorem loop6_install (meets : Meets R) (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize)
-    (now : U64) (len6 : Usize) :
+/-- The IPv6 install loop from `j` keeps a property of the link that every
+unicast install at `now` keeps (`Held` and the clock, for one). -/
+theorem loop6_install {P : LinkLayerState.ArrayLink → Prop} {now : U64}
+    (step : ∀ {s s' : LinkLayerState.ArrayLink} {a : U128}, P s →
+      fictionet_layer_link.discovery.Link.request LinkLayerState.Mem s now
+        (.Install a false none none) = ok s' → P s')
+    (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) :
     ∀ (k : Nat) (link link' : LinkLayerState.ArrayLink) (j : Usize), len6.val - j.val = k →
-      Held R link ∧ link.now = now →
-      Stack.configure_loop2 addrs6 now len6 link j = ok link' → Held R link' ∧ link'.now = now := by
+      P link → Stack.configure_loop2 addrs6 now len6 link j = ok link' → P link' := by
   intro k
   induction k with
   | zero =>
@@ -63,7 +66,7 @@ theorem loop6_install (meets : Meets R) (addrs6 : Std.Array fictionet_layer_ip.C
       rw [hn] at inc
       cases Library.ok_inj inc
       simpa using hnv
-    exact ih link1 link' j1 (by omega) (held_request_at meets held installed) run
+    exact ih link1 link' j1 (by omega) (step held installed) run
 
 /-- The IPv6 withdrawal loop keeps `Held` and the clock. -/
 theorem loop6_withdraw (meets : Meets R) (addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize)

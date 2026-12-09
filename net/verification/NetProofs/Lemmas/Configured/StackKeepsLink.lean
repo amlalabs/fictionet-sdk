@@ -15,8 +15,9 @@ set_option autoImplicit false
 
 namespace NetConfigured
 
-/-- `configure6` keeps the link. -/
-theorem configure6_link {s s' : Stack} (run : Stack.configure6 s = ok s') : s'.link = s.link := by
+/-- `configure6` keeps the link and the clock. -/
+theorem configure6_keeps {s s' : Stack} (run : Stack.configure6 s = ok s') :
+    s'.link = s.link ∧ s'.last_now = s.last_now := by
   rw [StackEffect.configure6_eq] at run
   obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨lk, _⟩, pair, run⟩ := Library.bind_ok_inv run
@@ -30,10 +31,19 @@ theorem configure6_link {s s' : Stack} (run : Stack.configure6 s = ok s') : s'.l
   obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
   iterate 23 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  exact same
+  exact ⟨same, rfl⟩
+
+/-- `configure6` keeps the link. -/
+theorem configure6_link {s s' : Stack} (run : Stack.configure6 s = ok s') : s'.link = s.link :=
+  (configure6_keeps run).1
 
 /-- `sync_link_due` keeps the link. -/
 theorem sync_link_due_link {s s' : Stack} (run : Stack.sync_link_due s = ok s') : s'.link = s.link := by
+  rw [StackEffect.sync_link_due_eq] at run
+  split at run <;> (cases Library.ok_inj run; rfl)
+
+/-- `sync_link_due` keeps IP. -/
+theorem sync_link_due_ip {s s' : Stack} (run : Stack.sync_link_due s = ok s') : s'.ip = s.ip := by
   rw [StackEffect.sync_link_due_eq] at run
   split at run <;> (cases Library.ok_inj run; rfl)
 
