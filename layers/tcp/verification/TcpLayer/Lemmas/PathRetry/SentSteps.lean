@@ -187,7 +187,8 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
       intro stopped
       rw [stopped] at active
       exact active rfl
-    obtain ⟨keeps, pendingAfter⟩ := RepairedCut.sentKeeps cut wf pending (by omega) (by omega) running
+    obtain ⟨keeps, pendingAfter⟩ := RepairedCut.sentKeeps (una := row.incarnation.send.una.val)
+      (mss := row.incarnation.agreed.send_mss.val) cut wf pending (by omega) (by omega) running
       ⟨i, present, groupStart, by omega, by rw [dataValue]; exact why⟩
     exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf⟩
   | .retransmitted (repEnd := repEnd) (retxEnd := retxEnd) (before_max := beforeMax)
@@ -209,7 +210,9 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     have sameTable : stored = result := Library.ok_inj (resent.symm.trans actual)
     subst sameTable
     have cut := cutOf (by omega)
-    obtain ⟨keeps, pendingAfter⟩ := RetransmittedCut.sentKeeps cut pending (by omega) marked
+    obtain ⟨keeps, pendingAfter⟩ := RetransmittedCut.sentKeeps
+      (una := row.incarnation.send.una.val) (mss := row.incarnation.agreed.send_mss.val) cut
+      pending (by omega) marked
     exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf⟩
 
 /-- **The FIN stage.** `at_` is any position: the stage writes no data. With
