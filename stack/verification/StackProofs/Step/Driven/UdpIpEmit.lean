@@ -111,7 +111,8 @@ theorem udp_ip_emit_keeps
   obtain ⟨a, ha, cases⟩ := tx_ip_header_cases hr'
   obtain ⟨o₂, ho₂, nowC, -, -⟩ := m₂.header hd.requested i₂
   rw [ha] at ho₂
-  obtain rfl := (Result.ok_injective ho₂).symm
+  have eo : a = o₂ := Result.ok_injective ho₂
+  subst eo
   -- only IP's `Now` to a family the link carries plans an emit
   obtain ⟨ipHd, rfl, carried⟩ : ∃ ipHd, a = .Now ipHd ∧
       fictionet_layer_link.Link.supports_family
