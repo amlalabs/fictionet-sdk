@@ -542,7 +542,6 @@ theorem timer_row_emit_plus
           (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected
             hslot).1
           ready0 hfinOk0 hspan0 hsent
-          (hRows.slot_wf at_ row hslot).flight.bounds.groups_past_iss
           hrm' newFour bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
           hno_rst hseq hdlen hsyn hfin
           (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out out'

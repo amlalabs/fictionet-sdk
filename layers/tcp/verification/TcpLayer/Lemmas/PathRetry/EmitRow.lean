@@ -29,8 +29,10 @@ an emit:
 * the log's send state before (`snd_sync`, `unsent_syn_no_syns`) and after
   (`snd_sync` of the emitted row).
 
-`issClear`, no stored group at or below ISS, is left to the caller: it is
-the flight clause `FlightWf.groups_past_iss`. -/
+* text only after our SYN is acknowledged (`syn_una_iss_sync`,
+  `PlanFlagFacts`, `RowMatchesInc.syn_unacked_no_text`,
+  `RowReads.closing_no_text`), which with `FlightWf.groups_past_iss` keeps
+  every stored group past ISS. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,8 +85,6 @@ theorem RowRetry.after_emit_row
     (run : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built now = ok after)
-    (issClear : ∀ i, i < row.flight.len.val →
-      row.send.iss.val < (flightGroupAt (runsLaw laws) row.flight i).1)
     (matchedAfter : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' after
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)]))
     (afterFour : HasFourTuple after.state)
@@ -108,6 +108,23 @@ theorem RowRetry.after_emit_row
   have connected := (rows.slot_wf at_ row slot).connected four
   have issUna := connected.iss_le_una
   have unaNext := connected.una_le_next
+  -- Text goes only after our SYN is acknowledged.
+  have textAcked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val := by
+    intro hpos
+    by_contra hle
+    have hu : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by omega)
+    obtain ⟨hsu, hse, _⟩ := span hpos
+    have hlen0 : row.send_buffer.len.val = 0 := by
+      rcases (rows.syn_una_iss_sync at_ row slot four).2 hu with h | h | h | h
+      · have h0 := (flags.synSent_only h).1
+        rw [h0] at hpos
+        simp at hpos
+      · have h0 := flags.synRecv_no_text h
+        rw [h0] at hpos
+        simp at hpos
+      · rw [matched.syn_unacked_no_text four hu h]; rfl
+      · rw [reads.closing_no_text h hu]; rfl
+    omega
   have log : entries (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)]).log =
       entries inc.log ++ [.sent tx more] := by
     rw [TcpLayerTopFrame.appendOwn_entries]
@@ -278,7 +295,7 @@ theorem RowRetry.after_emit_row
     obtain ⟨iss, una, nxt, _⟩ := state
     exact TcpLayerTopDataProcPos.outstanding_of_lifted iss una nxt (by omega) low high
   rw [log]
-  exact old.after_emit wf ready span room roomAfter textLimit fits seqLo synAt issClear finQueued
+  exact old.after_emit wf ready span room roomAfter textLimit fits seqLo synAt textAcked finQueued
     finSent run rst seqEq dataLen synBit finBit bytes header sync unsentSyn outstanding
 
 end TcpLayerPathRetry
