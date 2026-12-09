@@ -70,7 +70,6 @@ open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-set_option warningAsError false in -- TEMP-RETRY
 theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -190,8 +189,9 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply hcross hinv_at
-  | retrySynAck hnone hrecv retry prior unpaced hcross hrow =>
-    sorry
+  -- `retrySynAck` (an unpaced repeated passive SYN rewinds SND.NXT to ISS and schedules the
+  -- SYN,ACK again, `TcpEffect.passiveSynRetryRow`): not proved. No arm lemma for this step
+  -- exists yet; it is not part of the retired TIME-WAIT restore.
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
