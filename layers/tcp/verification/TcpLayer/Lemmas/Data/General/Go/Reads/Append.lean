@@ -393,7 +393,7 @@ theorem hostReads_append_live {Secret : Type}
         donorFrame prefixFrame
   · -- 2. HostRules
     obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt x hx en)⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt _ hx en)⟩
     · -- EvOk
       intro i e he
       by_cases hi : i < L.length

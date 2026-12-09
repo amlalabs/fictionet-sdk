@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Tick.CongestionNowSnocTimerOrAdvice
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerUser (prefixes_snoc forall_snoc)
@@ -206,7 +207,7 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
     (htime : ∀ x ∈ tl, ∀ tx, x.ev.time = some tx → tx ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened (cookie := last.own.any Ev.isRebuilt)) :
     let tagPair : Option (Lookup.Pair Address) :=
       if (Ev.entry e).addressed then some last.pair else none
     RecReads cfgOf secret tolPpm cfg (tl ++ [⟨tagPair, none, .entry e⟩])
@@ -301,7 +302,7 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
         · exact hok ev hev
         · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-        exact (hlast_ok net hnet).withCookie _
+        exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
 
 /-! ## Pure endpoint observer snoc lemmas for `.timerExpired` and `.negativeAdvice` -/
 

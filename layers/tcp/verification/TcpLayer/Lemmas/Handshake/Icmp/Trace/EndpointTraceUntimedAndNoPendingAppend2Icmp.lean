@@ -170,7 +170,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       rw [take_append2_le tr e1 e2 (by omega)] at honce
       rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e1, e2] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
         by rwa [getElem?_append2_lt hklt]⟩

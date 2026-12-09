@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std
 open Machines Machines.Calls
@@ -32,12 +33,13 @@ variable {Message : Type}
 theorem inc_ok_snoc_entry {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {last : Inc Message} {e : Entry Message}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (hok : last.Ok cfgOf secret tolPpm cfg offer handed)
     (hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net)
     (htr' : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened offer handed cookie) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened offer handed
+        (last.own.any Ev.isRebuilt)) :
     ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg offer handed := by
   rcases hok with ⟨net, hnet, hown, _⟩
   refine ⟨net, hnet, ?_, ?_⟩
@@ -47,7 +49,7 @@ theorem inc_ok_snoc_entry {Secret : Type}
     · exact hown ev hev
     · exact hev_ok net hnet
   · simp only [Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-    exact (htr' net hnet).withCookie _
+    exact (htr' net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
 
 /-! ## `CallsEv` queue, report, timestamp, and `Kept` helpers for internal burst events -/
 

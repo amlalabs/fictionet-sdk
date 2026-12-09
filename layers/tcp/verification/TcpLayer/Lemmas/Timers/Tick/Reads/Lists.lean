@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Appending several events of one record: list facts
 
@@ -250,30 +251,34 @@ theorem mem_entries {e : Entry Message} :
 /-- The latest OPEN call of a log is unchanged by events that open nothing. -/
 theorem lastCall_append_noOpen {α : Type} (l es : List (Ev Message)) (f : UserCall → Option α)
     (hf : ∀ t c, (Ev.entry (Message := Message) (.user t c)).isOpen = false → f c = none)
-    (hno : ∀ e ∈ es, e.isOpen = false) :
+    (hno : ∀ e ∈ es, e.isOpen = false)
+    (hnoR : ∀ e ∈ es, ∀ en, e ≠ .rebuilt en := by no_rebuilt_evs) :
     lastCall (entries (l ++ es)) f = lastCall (entries l) f := by
   unfold lastCall
   rw [TcpLayerTopRecoverable.entries_append, List.reverse_append, List.filterMap_append]
   rw [(List.filterMap_eq_nil_iff (l := (entries es).reverse)).2, List.nil_append]
   intro e he
   rw [List.mem_reverse] at he
-  rcases mem_entries he with h | ⟨t, b, d, rfl⟩
+  rcases mem_entries he with h | h | ⟨t, b, d, rfl⟩
   · cases e with
     | user t c => exact hf t c (hno _ h)
     | _ => rfl
+  · exact absurd rfl (hnoR _ h e)
   · rfl
 
-theorem listens_append_noOpen (l es : List (Ev Message)) (hno : ∀ e ∈ es, e.isOpen = false) :
+theorem listens_append_noOpen (l es : List (Ev Message)) (hno : ∀ e ∈ es, e.isOpen = false)
+    (hnoR : ∀ e ∈ es, ∀ en, e ≠ .rebuilt en := by no_rebuilt_evs) :
     listens (l ++ es) = listens l := by
   unfold listens
-  rw [lastCall_append_noOpen l es _ _ hno]
+  rw [lastCall_append_noOpen l es _ _ hno hnoR]
   intro t c hc
   cases c <;> simp_all [Ev.isOpen]
 
-theorem activeOpen_append_noOpen (l es : List (Ev Message)) (hno : ∀ e ∈ es, e.isOpen = false) :
+theorem activeOpen_append_noOpen (l es : List (Ev Message)) (hno : ∀ e ∈ es, e.isOpen = false)
+    (hnoR : ∀ e ∈ es, ∀ en, e ≠ .rebuilt en := by no_rebuilt_evs) :
     activeOpen (l ++ es) = activeOpen l := by
   unfold activeOpen
-  rw [lastCall_append_noOpen l es _ _ hno]
+  rw [lastCall_append_noOpen l es _ _ hno hnoR]
   intro t c hc
   cases c <;> simp_all [Ev.isOpen]
 
@@ -281,7 +286,7 @@ theorem activeOpen_append_noOpen (l es : List (Ev Message)) (hno : ∀ e ∈ es,
 in LISTEN on a binding it did not await before. -/
 theorem listening_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
     (es : List (Ev Message)) (aw : Option (Awaits Address)) (hno : ∀ e ∈ es, e.isOpen = false)
-    (w : Awaits Address)
+    (w : Awaits Address) (hnoR : ∀ e ∈ es, ∀ en, e ≠ .rebuilt en )
     (hw : w ∈ (stateOf (pre ++ [extendMany c es]) (total pre + c.own.length + es.length) aw).listening) :
     w ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) aw).listening := by
   rw [Nat.add_assoc, ← extendMany_own_length c es] at hw
@@ -295,7 +300,7 @@ theorem listening_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
   have hag : (extendMany c es).agreed = c.agreed := rfl
   have hpr : proj (entries (c.log ++ es)) = proj (entries c.log) ++ proj (entries es) := by
     rw [TcpLayerTopRecoverable.entries_append]; exact List.filterMap_append
-  rw [hag, hpr, listens_append_noOpen c.log es hno] at hw
+  rw [hag, hpr, listens_append_noOpen c.log es hno hnoR] at hw
   cases hend' : ended (proj (entries c.log) ++ proj (entries es))
   · rw [hend'] at hw
     rw [ended_of_ended_append_false hend']

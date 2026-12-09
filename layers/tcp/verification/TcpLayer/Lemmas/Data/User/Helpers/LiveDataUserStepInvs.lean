@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,7 +165,7 @@ theorem live_dataUser_step_invs
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
-        (hostHandedOff (toHostLog l) cs (tcpNameId nm) last))
+        (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (cookie := last.own.any Ev.isRebuilt))
     (hr_match' :
       let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
@@ -222,7 +223,7 @@ theorem live_dataUser_step_invs
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last)
         rw [← List.append_assoc, entries_snoc_entry]
-        exact hlast_ok net hnet
+        exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
     refine hostReads_snoc_conn_dataUser he hreads hmatch0.in_names hcs_nm ?_ ?_ hlast_inc_ok hrows.handOffs_complete
     · intro e0 he0 te hte
       have h1 := hclock.host_time_le e0 he0 te hte

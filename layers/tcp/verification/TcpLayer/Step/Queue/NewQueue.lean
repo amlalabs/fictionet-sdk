@@ -14,6 +14,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,18 +35,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_reset mem s out = ok (s', out')) : HostOk lw s' := by
-  unfold Tcp.write_reset at h
+  simp only [TcpEffect.Tcp.write_reset_eq] at h
   obtain ⟨⟨o, s1⟩, h1, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  have e := (Prod.mk.inj (ok_inj h)).1
-  subst e
-  exact take_owed_queue lw s s1 o hq h1
+  have hq1 := take_owed_queue lw s s1 o hq h1
+  -- Every later step keeps the queue: it writes only `cookie_sent_at`.
+  iterate 24 (all_goals (try (first
+    | (split at h)
+    | (simp only [uncurry_apply_pair] at h)
+    | (simp only [bind_ok] at h)
+    | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at h)
+    | (obtain ⟨_, -, h⟩ := bind_ok_inv h))))
+  all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); exact hq1)
 
 theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_chosen mem s now out = ok (s', out')) : HostOk lw s' := by
@@ -132,6 +132,23 @@ theorem at_row_queue {h h' : Tcp M Bf Rn Rw Ow} {at' : Usize}
       | none => exact hp
       | reset _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hp
 
+/-- `cookie_overflow` keeps the queue: its one write is `queue_owed`. -/
+theorem cookie_overflow_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (now : U64) (mtu : U32)
+    (r : Option Arrived × Tcp M Bf Rn Rw Ow)
+    (h : cookie.Tcp.cookie_overflow mem s n d sg now mtu = ok r) (hq : HostOk lw s) : HostOk lw r.2 := by
+  cases (TcpEffect.Cookie.cookie_overflow_effect mem s n d sg now mtu r).mp h with
+  | queued _ _ _ _ _ _ _ queue => exact queue_owed_queue lw _ _ _ queue hq
+  | full _ _ _ _ _ _ _ queue => exact queue_owed_queue lw _ _ _ queue hq
+  | _ => exact hq
+
+/-- `open_cookie_listener` keeps the queue: it writes one row. -/
+theorem open_cookie_listener_queue {s s' : Tcp M Bf Rn Rw Ow} {at' : Usize}
+    {n : fictionet_proto_tcp.segment.Network} {d : fictionet_proto_tcp.segment.Decoded}
+    {sg : arrive.Seg} {now : U64} {mtu : U32} (hq : HostOk lw s)
+    (h : cookie.Tcp.open_cookie_listener mem s at' n d sg now mtu = ok s') : HostOk lw s' := by
+  cases (TcpEffect.open_cookie_listener_effect mem s at' n d sg now mtu s').mp h <;> exact hq
+
 theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take_general mem s n bytes syns ce now = ok (a, s')) : HostOk lw s' := by
@@ -141,15 +158,23 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
   | kept clock _ _ _ found =>
     have hq := step_clock_queue lw s _ _ _ hq clock
     cases found with
-    | untaken => exact hq
-    | closed _ _ _ _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hq
-    | row _ tick atRow =>
-      exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
-    | gone _ tick => exact tick_row_for_take_queue lw _ _ _ _ _ hq tick
-    | goneClosed _ tick _ _ _ _ _ _ owe =>
-      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
-    | moved _ tick _ atRow =>
-      exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
+    | untaken _ overflow => exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq
+    | closed _ overflow _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe (cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq)
+    | cookie _ overflow => exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq
+    | row _ tick confirm atRow =>
+      exact at_row_queue lw
+        (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
+    | gone _ tick _ overflow =>
+      exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | goneClosed _ tick _ overflow _ _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe
+        (cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick))
+    | goneCookie _ tick _ overflow =>
+      exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | moved _ tick _ confirm atRow =>
+      exact at_row_queue lw
+        (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
 
 theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) a s'

@@ -40,4 +40,17 @@ theorem wireLen_val (o : Owed) :
   · rfl
   · split <;> rfl
 
+/-- The wire length of a reset (`syn_mss` zero) as the code computed it before
+cookies: the fixed header, plus 12 octets with a Timestamps option. -/
+theorem owed_wire_len_reset_eq {o : Owed} (reset : o.syn_mss = 0#u16) :
+    Owed.wire_len o =
+      (if o.ts_present then fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
+       else ok fictionet_proto_tcp.segment.FIXED_LEN) := by
+  rw [owed_wire_len_eq]
+  unfold wireLen fictionet_proto_tcp.segment.FIXED_LEN
+  by_cases ts : o.ts_present
+  · simp only [ts, ↓reduceIte]
+    exact ((Library.add_iff _ _ _).mpr (by simp)).symm
+  · simp only [ts, reset, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+
 end TcpEffect

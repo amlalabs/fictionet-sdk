@@ -125,4 +125,18 @@ theorem owe_with_ts_effect {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
       cases r
       rfl
 
+/-- `owe_with_ts` writes only the owed ring and its length. -/
+theorem owe_with_ts_frame {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+    {s s' : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {reply : arrive.Reply} {tos : Std.U8}
+    {hop_limit : Option Std.U8} {ts_present : Bool} {ts_val ts_ecr : Std.U32}
+    (h : Tcp.owe_with_ts mem s ends reply tos hop_limit ts_present ts_val ts_ecr = ok s') :
+    ∃ owed len, s' = { s with owed := owed, owed_len := len } := by
+  rcases (owe_with_ts_effect mem s ends reply tos hop_limit ts_present ts_val ts_ecr s').mp h with
+    _ | ⟨_, q⟩ | ⟨_, q⟩
+  · exact ⟨s.owed, s.owed_len, rfl⟩
+  all_goals
+    cases q with
+    | full => exact ⟨_, s.owed_len, rfl⟩
+    | queued => exact ⟨_, _, rfl⟩
+
 end TcpEffect

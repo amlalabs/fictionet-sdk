@@ -373,14 +373,8 @@ theorem offer_reset_burst_and_retry_le
             obtain ⟨_, _, h⟩ := bind_ok_inv h
             obtain ⟨o1, _, h⟩ := bind_ok_inv h
             have hs1_eq : s1 = { s2 with prepared := Prepared.Reset } := by
-              cases hts : o1.ts_present with
-              | false =>
-                simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
-                exact (Prod.mk.inj (ok_inj h)).2.symm
-              | true =>
-                simp only [hts, ↓reduceIte] at h
-                obtain ⟨_, _, h⟩ := bind_ok_inv h
-                exact (Prod.mk.inj (ok_inj h)).2.symm
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              exact (Prod.mk.inj (ok_inj h)).2.symm
             subst hs1_eq
             obtain ⟨_, hclk2, _, _, _⟩ := owe_with_burst_fields mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
             change s2.clock.val = Machines.callTime now; rw [hclk2]; exact hst_clk
@@ -428,14 +422,8 @@ theorem offer_reset_burst_and_retry_le
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨o1, _, h⟩ := bind_ok_inv h
           have hs1_eq : s1 = { s2 with prepared := Prepared.Reset } := by
-            cases hts : o1.ts_present with
-            | false =>
-              simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
-              exact (Prod.mk.inj (ok_inj h)).2.symm
-            | true =>
-              simp only [hts, ↓reduceIte] at h
-              obtain ⟨_, _, h⟩ := bind_ok_inv h
-              exact (Prod.mk.inj (ok_inj h)).2.symm
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            exact (Prod.mk.inj (ok_inj h)).2.symm
           subst hs1_eq
           have hst_eq : st' = row.incarnation.state := by
             cases hs : row.incarnation.state <;> rw [hs] at hst' <;> exact (Prod.mk.inj (ok_inj hst')).1.symm

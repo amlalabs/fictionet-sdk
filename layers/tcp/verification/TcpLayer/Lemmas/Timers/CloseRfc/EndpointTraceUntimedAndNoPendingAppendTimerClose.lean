@@ -198,7 +198,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr es i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok

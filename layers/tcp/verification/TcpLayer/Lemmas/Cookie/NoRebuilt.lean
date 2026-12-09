@@ -24,6 +24,11 @@ macro "no_rebuilt_tags" : tactic =>
              | (simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
                 rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;> cases h)))
 
+/-- Closes `∀ e ∈ es, ∀ en, e ≠ .rebuilt en` for events written out or mapped
+from entries: none of them is rebuilt. -/
+macro "no_rebuilt_evs" : tactic =>
+  `(tactic| (intro _ he _ h; subst h; simp at he))
+
 namespace TcpLayerCookie
 
 variable {Message : Type}

@@ -113,10 +113,9 @@ theorem ite_ok {α : Type} {P : Prop} {p : Prop} [Decidable p] {a b : Result α}
   · exact ha h
   · exact hb h
 
-theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
-    (tos : U8) (hop : Option U8) (ts_present : Bool) (ts_val ts_ecr : U32)
-    (h : Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s')
-    (hq : HostOk lw s) : HostOk lw s' := by
+/-- Queuing an owed segment (`Tcp::queue_owed`) keeps the ring in its arena. -/
+theorem queue_owed_queue (s : Tcp M Bf Rn Rw Ow) (o : Owed) (r : Bool × Tcp M Bf Rn Rw Ow)
+    (h : Tcp.queue_owed mem s o = ok r) (hq : HostOk lw s) : HostOk lw r.2 := by
   obtain ⟨back, hm, hback⟩ := lw.as_mut s.owed
   have keep : ∀ x : Slice Owed, x.length = (lw.view s.owed).length → ∀ n : Usize,
       n.val ≤ (lw.view s.owed).length →
@@ -125,26 +124,31 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
     unfold QueueOk
     rw [hback x hx, hx]
     exact ⟨hq.1, hn⟩
+  cases (TcpEffect.queue_owed_effect mem s o r).mp h with
+  | full asMut _ =>
+    rw [hm] at asMut
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj asMut)
+    subst e1 e2
+    exact keep _ rfl _ hq.2
+  | queued asMut room _ _ write grow =>
+    rw [hm] at asMut
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj asMut)
+    subst e1 e2
+    have hlt : s.owed_len.val < (lw.view s.owed).length := by
+      have : s.owed_len.val < (Slice.len (lw.view s.owed)).val := room
+      rw [Slice.len_val] at this
+      exact this
+    have := add_ok _ _ _ grow
+    exact keep _ (update_len write) _ (by simp only [this]; simp; omega)
+
+theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply : arrive.Reply)
+    (tos : U8) (hop : Option U8) (ts_present : Bool) (ts_val ts_ecr : U32)
+    (h : Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s')
+    (hq : HostOk lw s) : HostOk lw s' := by
   rcases (TcpEffect.owe_with_ts_effect mem s ends reply tos hop ts_present ts_val ts_ecr s').mp h with
     _ | ⟨_, q⟩ | ⟨_, q⟩
   · exact hq
-  all_goals
-    cases q with
-    | full asMut _ =>
-      rw [hm] at asMut
-      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj asMut)
-      subst e1 e2
-      exact keep _ rfl _ hq.2
-    | queued asMut room _ _ write grow =>
-      rw [hm] at asMut
-      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj asMut)
-      subst e1 e2
-      have hlt : s.owed_len.val < (lw.view s.owed).length := by
-        have : s.owed_len.val < (Slice.len (lw.view s.owed)).val := room
-        rw [Slice.len_val] at this
-        exact this
-      have := add_ok _ _ _ grow
-      exact keep _ (update_len write) _ (by simp only [this]; simp; omega)
+  all_goals exact queue_owed_queue lw _ _ _ ((TcpEffect.queue_owed_effect mem _ _ _).mpr q) hq
 
 theorem take_owed_queue (s s' : Tcp M Bf Rn Rw Ow) (o : Owed)
     (hq : HostOk lw s) (h : Tcp.take_owed mem s = ok (o, s')) : HostOk lw s' := by

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Rfc.Loss.Host.HostReadsSnocConnCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.Loss.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.React.HostReadsSnocConnNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.React.RecReadsSnocLastNonWireReact
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std
 open Machines Machines.Calls
@@ -78,7 +79,7 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt))
     (hno_listen : nextStart last.toConn ≠ .listen)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
@@ -154,7 +155,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.wire (.cwndReduced t))⟩
     let cs' : Nat → List (Inc Message) := fun n =>

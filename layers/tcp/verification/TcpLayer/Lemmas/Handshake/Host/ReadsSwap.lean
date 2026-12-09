@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # `HostReads` when a record's live log is read under another `Agreed`
 
@@ -237,6 +238,7 @@ theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (Hos
       cases xp with
       | none => exact hev
       | some p => unfold Holds at hev ⊢; rwa [← hr]
+    | rebuilt _ => exact hev
   | closed t a r =>
     unfold EvOk at hev ⊢
     rwa [← hheld]
@@ -250,6 +252,8 @@ theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (Hos
     rwa [← hheld]
   | discarded t src dst s e' => exact hev
   | refused t l la why => exact hev
+  | cookie t a r => exact (evOk_cookie_none _ _ t a r _ hev).elim
+  | cookieHeld t a => exact (evOk_cookieHeld_none _ _ t a _ hev).elim
 
 /-! ## The record's log list with the last log swapped -/
 
@@ -357,7 +361,7 @@ theorem hostReads_agreed_swap {Secret : Type}
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
   have hwhole := hreads
-  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw, -⟩ := hreads
+  obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw, -, cookieOpens⟩ := hreads
   have hrec := recordAt_swap a' hcs_nm hnp
   have hheld := held_swap a' hcs_nm hnp
   have hts := tsForNewAt_swap (L := last) a' hcs_nm
@@ -370,7 +374,8 @@ theorem hostReads_agreed_swap {Secret : Type}
   have hotherReads := fun n (hne : n ≠ nm) (hn : n ∈ names log) =>
     TcpLayerTopFrameHostNoProcAgreed.recReads_other hwhole hmem hcs_nm hcsn hcso hnp hrec hts hne hn
   refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw,
-    TcpLayerTopFrameHostNoProcAgreed.handOffsOk_swapped hwhole hmem hcs_nm hcsn hcso hnp hrec⟩
+    TcpLayerTopFrameHostNoProcAgreed.handOffsOk_swapped hwhole hmem hcs_nm hcsn hcso hnp hrec,
+    TcpLayerCookie.cookieOpensOk_none_congr cookieOpens⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm

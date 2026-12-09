@@ -58,7 +58,8 @@ theorem hostReads_snoc_conn_received {Secret Message : Type}
         (TcpLayerTopRecoverable.extendLast c x.ev))
       (hostHandedOff (L ++ [HostEv.conn nm x]) (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) nm
         (TcpLayerTopRecoverable.extendLast c x.ev)))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c x.ev])) :
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c x.ev]))
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
       (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) := by
   have hlen : (subLog nm L).length = total pre + c.own.length := by
@@ -87,7 +88,7 @@ theorem hostReads_snoc_conn_received {Secret Message : Type}
     (fun t0 la same => by rw [same] at hcall; simp [Ev.openCall] at hcall)
     (fun a member ta tb hta htb => by rw [hxt] at htb; cases htb; exact ht a member ta hta)
     unique
-    (fun t0 l b r p same _ => by rw [same] at hcall; simp [Ev.openCall] at hcall)
+    (fun t0 l b r p same _ => by rw [same] at hcall; simp [Ev.openCall] at hcall) notRebuilt
 
 #print axioms hostReads_snoc_conn_received
 

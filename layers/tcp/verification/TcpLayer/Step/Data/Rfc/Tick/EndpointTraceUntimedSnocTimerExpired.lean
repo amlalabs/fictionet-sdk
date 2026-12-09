@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerUser (prefixes_snoc forall_snoc)
@@ -77,7 +78,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt)) :
     let tagPair : Option (Lookup.Pair Address) :=
       if (Ev.entry e).addressed then some last.pair else none
     let ev : HostEv Message := .conn nm ⟨tagPair, none, .entry e⟩
@@ -100,8 +101,9 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
+        ((last.own ++ [.entry e]).any Ev.isRebuilt)
       rw [← List.append_assoc, entries_snoc_entry]
-      exact hlast_ok net hn
+      exact (hlast_ok net hn).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have proto : (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).proto = last.proto := by
     show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = _
     rw [← List.append_assoc, entries_snoc_entry]
@@ -143,7 +145,7 @@ theorem hostReads_snoc_conn_timerExpired {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.timerExpired t]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt)) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.timerExpired t)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.timerExpired t)] }]
@@ -164,7 +166,7 @@ theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.negativeAdvice t]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)) :
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt)) :
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.negativeAdvice t)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.negativeAdvice t)] }]

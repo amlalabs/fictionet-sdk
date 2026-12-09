@@ -133,7 +133,8 @@ theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
     (es : List (Ev Message)) (aw : Option (Awaits Address)) (hno : ∀ e ∈ es, e.isOpen = false)
     (hnt : ∀ ev ∈ proj (entries es), (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
     (q : Pair Address)
-    (hq : q ∈ (stateOf (pre ++ [extendMany c es]) (total pre + c.own.length + es.length) aw).tcbs) :
+    (hq : q ∈ (stateOf (pre ++ [extendMany c es]) (total pre + c.own.length + es.length) aw).tcbs)
+    (hnoR : ∀ e ∈ es, ∀ en, e ≠ .rebuilt en := by no_rebuilt_evs) :
     q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) aw).tcbs := by
   rw [Nat.add_assoc, ← extendMany_own_length c es] at hq
   unfold stateOf at hq ⊢
@@ -147,7 +148,7 @@ theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
   have hpair : (extendMany c es).pair = c.pair := rfl
   have hpr : proj (entries (c.log ++ es)) = proj (entries c.log) ++ proj (entries es) := by
     rw [TcpLayerTopRecoverable.entries_append]; exact List.filterMap_append
-  rw [hag, hpair, hpr, listens_append_noOpen c.log es hno, activeOpen_append_noOpen c.log es hno,
+  rw [hag, hpair, hpr, listens_append_noOpen c.log es hno hnoR, activeOpen_append_noOpen c.log es hno hnoR,
     phase_append_nonTxRx c.agreed _ _ hnt] at hq
   cases hend' : ended (proj (entries c.log) ++ proj (entries es))
   · rw [hend'] at hq

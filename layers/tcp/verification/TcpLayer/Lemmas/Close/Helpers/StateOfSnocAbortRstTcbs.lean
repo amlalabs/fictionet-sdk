@@ -491,7 +491,8 @@ theorem stateOf_same_phase_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (hne' : ended (TcpLayerTopRecoverable.extendLast c e).proto = false)
     (hne : ended c.proto = false)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
-    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
+    (hnoR : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs := by
@@ -509,7 +510,7 @@ theorem stateOf_same_phase_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
   have hcur0 : current (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) =
       some (c, c.log) :=
     TcpLayerTopRecoverable.current_last c pre
-  obtain ⟨hl_eq, ha_eq⟩ := listens_extendLast_nonOpen c e hno hnp
+  obtain ⟨hl_eq, ha_eq⟩ := listens_extendLast_nonOpen c e hno hnp hnoR
   intro p hp
   unfold stateOf at hp ⊢
   rw [hcur1] at hp; rw [hcur0]
@@ -528,11 +529,12 @@ theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (hproto : (TcpLayerTopRecoverable.extendLast c e).proto = c.proto)
     (hne : ended c.proto = false)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
-    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
+    (hnoR : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs :=
-  stateOf_same_phase_tcbs pre c e aw (by rw [hproto]) (by rw [hproto]; exact hne) hne hno hnp
+  stateOf_same_phase_tcbs pre c e aw (by rw [hproto]) (by rw [hproto]; exact hne) hne hno hnp hnoR
 
 theorem stateOf_snoc_abortRst_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (tx : Tx) (more : SendMore) (aw : Option (Lookup.Awaits AddressesRoutes.Address))

@@ -291,7 +291,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog
         (hcs'ne n hnn) donorFrame prefixFrame
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt x hx en)⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt _ hx en)⟩
     · -- `EvOk` of every event after the events before it
       intro i e he
       by_cases hi : i < L.length

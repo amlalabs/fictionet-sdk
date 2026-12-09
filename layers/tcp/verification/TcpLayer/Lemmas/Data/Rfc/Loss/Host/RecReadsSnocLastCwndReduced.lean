@@ -6,6 +6,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.Loss.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
@@ -225,7 +226,7 @@ theorem recReads_snoc_last_cwndReduced {Secret : Type}
           (proj (entries last.own) ++ [.cwndReduced t]))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened (cookie := last.own.any Ev.isRebuilt)) :
     RecReads cfgOf secret tolPpm cfg (tl ++ [⟨none, none, .entry (.wire (.cwndReduced t))⟩])
       (init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]) := by
   let last' : Inc Message := { last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }
@@ -307,7 +308,7 @@ theorem recReads_snoc_last_cwndReduced {Secret : Type}
         · exact hok ev hev
         · trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-        exact (hlast_ok net hnet).withCookie _
+        exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
 
 #print axioms recReads_snoc_last_cwndReduced
 end TcpLayerTopDataRfcLossHost

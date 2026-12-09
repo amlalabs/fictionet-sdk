@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.After
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 
@@ -64,19 +65,15 @@ private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
   simp only [TcpEffect.Tcp.write_reset_eq] at hw
   obtain ⟨⟨_, s_tk⟩, htk, hw⟩ := bind_ok_inv hw
-  simp only [uncurry_apply_pair] at hw
   obtain ⟨hr, hc, hro⟩ := take_owed_rows_and_ro s htk
-  obtain ⟨_, _, hw⟩ := bind_ok_inv hw
-  split at hw
-  · obtain ⟨_, _, hw⟩ := bind_ok_inv hw
-    simp only [lift, bind_ok] at hw
-    obtain ⟨_, _, hw⟩ := bind_ok_inv hw
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw)
-    exact ⟨hr, hc, hro⟩
-  · simp only [lift, bind_ok] at hw
-    obtain ⟨_, _, hw⟩ := bind_ok_inv hw
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw)
-    exact ⟨hr, hc, hro⟩
+  -- Every later step keeps the host but for `cookie_sent_at`.
+  iterate 24 (all_goals (try (first
+    | (split at hw)
+    | (simp only [uncurry_apply_pair] at hw)
+    | (simp only [bind_ok] at hw)
+    | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at hw)
+    | (obtain ⟨_, -, hw⟩ := bind_ok_inv hw))))
+  all_goals (obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw); exact ⟨hr, hc, hro⟩)
 
 theorem encode_eq_of_fields_local (net : TcpProtoSpec.Network)
     (r seg : TcpProtoSpec.Segment)
@@ -105,7 +102,8 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (hout : out.length =
       if (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).ts_present then 32 else 20)
-    (hw : Tcp.write_reset mem s out = ok (s2, out')) :
+    (hw : Tcp.write_reset mem s out = ok (s2, out'))
+    (reset : (((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16) :
     let o := ((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart
     let net := match o.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
@@ -142,6 +140,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     simp only [lift, bind_ok] at htk'
     split at htk' <;> (obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj htk'); exact hidx_v)
   rw [← ho_eq] at hout ⊢
+  have hmss : o.syn_mss = 0#u16 := by rw [ho_eq]; exact reset
   obtain ⟨ab, hab, hab_fields⟩ : ∃ ab, fictionet_proto_tcp.segment.Summary.absent = ok ab ∧
       ab.mss = none ∧ ab.window_scale = none ∧ ab.timestamps = none ∧
       ab.sack_permitted = .No ∧ ab.sack_len.val = 0 :=
@@ -179,7 +178,8 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
         ↓reduceIte] at hm
       have hwr_calc : Tcp.write_reset mem s out = ok (s_tk, out'') := by
         simp only [TcpEffect.Tcp.write_reset_eq]
-        simp [htk, hab, hts, lift, hw_rfc, outgoing]
+        simp [htk, hab, hts, lift, hw_rfc, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen,
+          hmss]
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hwr_calc.symm.trans hw))
       exact ⟨_, hm.2.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | true =>
@@ -224,7 +224,8 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
         Nat.lt_irrefl, ↓reduceIte] at hm
       have hwr_calc : Tcp.write_reset mem s out = ok (s_tk, out'') := by
         simp only [TcpEffect.Tcp.write_reset_eq]
-        simp [htk, hab, hts, hadd32, lift, hw_rfc, outgoing, ab_ts]
+        simp [htk, hab, hts, hadd32, lift, hw_rfc, outgoing, ab_ts, TcpEffect.owed_wire_len_eq,
+          TcpEffect.wireLen, hmss]
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hwr_calc.symm.trans hw))
       exact ⟨_, hm.2.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -250,7 +251,8 @@ theorem pop_owed_host_queue_and_clock
     (host_step : owedStep ost ev = some { ost with replies := rest })
     (hev_time : ev.time = some (effNow s now).val)
     (hev_host : toHostLog [ev] = [])
-    (hev_rep : ∀ prs, reportsStep prs ev = some prs) :
+    (hev_rep : ∀ prs, reportsStep prs ev = some prs)
+    (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption) :
     ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
   have hci := hRel.clock_inv
@@ -311,6 +313,7 @@ theorem pop_owed_host_queue_and_clock
     · clock_same
       case clockLe => rw [hs''_clk]; exact hclk_le
       case count => rw [hs''_rows]
+      case cookies => exact hs''_ck
     · clock_rest
       case owed_len_le => rw [hs''_ow, hdv]; have := hci.owed_len_le; omega
       case clock_lt_far => rw [hs''_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far

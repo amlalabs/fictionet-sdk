@@ -41,12 +41,12 @@ theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   rw [← take_owed_generation h1]
   -- Every later step keeps the host but for `cookie_sent_at`: split each
   -- condition as soon as it is not under a binder, then take the next bind.
-  iterate 16 (all_goals (try (first
+  iterate 24 (all_goals (try (first
     | (split at h)
     | (simp only [uncurry_apply_pair] at h)
     | (simp only [bind_ok] at h)
     | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at h)
-    | (rw [bind_eq_ok] at h; obtain ⟨_, -, h⟩ := h))))
+    | (obtain ⟨_, -, h⟩ := bind_ok_inv h))))
   all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); rfl)
 
 theorem write_chosen_generation {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
