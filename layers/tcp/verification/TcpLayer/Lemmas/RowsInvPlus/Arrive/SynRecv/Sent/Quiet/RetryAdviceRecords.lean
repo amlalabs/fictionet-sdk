@@ -48,8 +48,7 @@ theorem rowRecovery_synRecv_retry_advice {row : conn.Conn Bf Rn} {inc inc1 inc2 
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
     (owed : Reply.synAck ∈ owedReplies inc1.agreed inc1.proto)
     (notFast : row.congestion.recovery ≠ .Fast)
-    (recoverMax : row.congestion.recover.val + 1 = row.send.max.val)
-    (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) :
+    (recoverMax : row.congestion.recover.val + 1 = row.send.max.val) :
     RowRecovery (TcpEffect.passiveSynRetryRow { row with now := eff }) inc2 := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have answered := rowRecovery_synRecv_nonProc (inc' := inc1) (x := x) (m := m) eff row.ack_owed
@@ -125,8 +124,7 @@ theorem rowRecords_synRecv_retry_advice
     (maxOne : row.send.max.val ≤ row.send.iss.val + 1)
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
     (owed : Reply.synAck ∈ owedReplies inc1.agreed inc1.proto)
-    (noFin : ourFinSeq inc.proto = none)
-    (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) :
+    (noFin : ourFinSeq inc.proto = none) :
     RowRecords lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc2 := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   obtain ⟨recovery, reads, path, sack⟩ := old
@@ -141,7 +139,7 @@ theorem rowRecords_synRecv_retry_advice
     rw [hlog2, hlog, List.append_assoc]; rfl
   have reads1 := rowReads_synRecv_retry eff reads hsr hle hact hnc hag hlog una hsent sent noFin
   refine ⟨rowRecovery_synRecv_retry_advice eff recovery hact hag hlog hag2 hlog2 hnest una hsent
-      maxOne sent owed fresh.not_fast recoverMax reached, ?_, ?_, ?_⟩
+      maxOne sent owed fresh.not_fast recoverMax, ?_, ?_, ?_⟩
   · refine RowReads.frame reads1 [] (by parts_same) [] (by xparts_same) RObs.all
       (RObs.kept_of_quiet hag2 _ hlog2 hproto2 (fun e he => by
         rw [List.mem_singleton] at he; subst he; exact True.intro))
