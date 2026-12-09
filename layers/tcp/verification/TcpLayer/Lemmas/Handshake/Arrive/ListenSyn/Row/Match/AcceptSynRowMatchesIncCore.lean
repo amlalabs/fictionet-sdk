@@ -421,8 +421,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
       show releasedIn (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
       rw [← List.append_assoc]
       exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
-    rw [hl, TcpLayerLogReleased.releasedIn_false_of_listen_entries
-      (hrm.listen_sync hlis).2.2.2.2.1] at h
+    rw [hl, TcpLayerLogReleased.releasedIn_false_of_noRelease
+      (fun e he t h => by have hok := (hrm.listen_sync hlis).2.2.2.2.1 e he; subst h; simp [UserCall.isSetting] at hok)] at h
     cases h
   case passive_binding_sync =>
     -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens

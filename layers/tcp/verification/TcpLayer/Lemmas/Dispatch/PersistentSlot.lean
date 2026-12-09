@@ -136,8 +136,8 @@ theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       exact this
     show _ ∈ (stateOf (cs nm) (subLog nm (toHostLog l)).length (awaitsAt nm (toHostLog l))).listening
     unfold stateOf
-    rw [hcur]
-    simp [hnotEnded, hphase, hli, haw]
+    rw [hcur, haw]
+    simp [hnotEnded, hphase, hli]
   | SynSent =>
     have hft : HasFourTuple row.state := by rw [hst]; trivial
     have := (hm.live_sync hft).2 hst

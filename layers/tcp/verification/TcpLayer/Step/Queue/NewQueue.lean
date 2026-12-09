@@ -256,7 +256,7 @@ theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.seg
     {data_offset header_len : Usize} {flags : U8} {window : U16} {now : U64} {a : Arrived}
     {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
     (h : Tcp.take_scanned mem s0 n bytes syns sp dp seq_wire ack_wire w3 w4 data_offset header_len
-      flags window now = ok (a, s')) : HostOk lw s' := by
+      flags window now 0#u32 = ok (a, s')) : HostOk lw s' := by
   rw [TcpEffect.Tcp.take_scanned_eq] at h
   obtain ⟨o, _, h⟩ := bind_ok_inv h
   cases o with

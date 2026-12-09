@@ -232,7 +232,8 @@ theorem listenRow_match_of {Bf Rn : Type}
     -- The carried LISTEN log holds no RELEASE: its user calls are the passive OPEN, STATUS,
     -- empty RECEIVEs and settings.
     intro h
-    rw [hlog, TcpLayerLogReleased.releasedIn_false_of_listen_entries hall] at h
+    rw [hlog, TcpLayerLogReleased.releasedIn_false_of_noRelease
+      (fun e he t h => by have hok := hall e he; subst h; simp [UserCall.isSetting] at hok)] at h
     cases h
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the

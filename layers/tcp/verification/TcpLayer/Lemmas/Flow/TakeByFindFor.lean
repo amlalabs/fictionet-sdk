@@ -98,7 +98,7 @@ def filedFast (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.seg
     match o with
     | none =>
       Tcp.take_scanned mem self1 net bytes syns source_port destination_port seq_wire ack_wire
-        w3 w4 data_offset header_len flags window now1
+        w3 w4 data_offset header_len flags window now1 0#u32
     | some «at» =>
       let (o1, self2) ←
         Tcp.take_fast mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags

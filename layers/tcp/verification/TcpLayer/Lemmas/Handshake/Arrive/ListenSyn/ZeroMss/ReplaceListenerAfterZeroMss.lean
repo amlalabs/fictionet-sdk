@@ -498,7 +498,8 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
       (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
   case release_orphaned =>
     intro h
-    rw [TcpLayerLogReleased.releasedIn_false_of_listen_entries clean.2.2.2.2.1] at h
+    rw [TcpLayerLogReleased.releasedIn_false_of_noRelease
+      (fun e he t h => by have hok := clean.2.2.2.2.1 e he; subst h; simp [UserCall.isSetting] at hok)] at h
     cases h
 
 /-- The row from rejecting the provisional SYN meets the listener slot

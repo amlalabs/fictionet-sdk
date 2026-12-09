@@ -270,7 +270,7 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
     or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]

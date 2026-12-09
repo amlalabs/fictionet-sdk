@@ -96,31 +96,12 @@ theorem releasedIn_of_entries_noRelease {M : Type} {l l' : List (Ev M)} {es : Li
   rw [none]
   cases lastCall (entries l) releaseCall <;> rfl
 
-/-- A log whose user calls are those a record in LISTEN carries (the passive OPEN,
-STATUS, empty RECEIVEs and settings) released no name. -/
-theorem releasedIn_false_of_listen_entries {M : Type} {l : List (Ev M)}
-    {bnd : Option AddressesRoutes.Address}
-    (hall : ∀ e ∈ entries l,
-      match e with
-      | .user _ (.openPassive la) => la = bnd
-      | .user _ .status => True
-      | .user _ (.receive []) => True
-      | .user _ c => c.isSetting = true
-      | .refused _ (.openActive ..) _ => False
-      | .refused _ _ _ => True
-      | _ => False) :
+/-- A log with no RELEASE in its entries released no name. -/
+theorem releasedIn_false_of_noRelease {M : Type} {l : List (Ev M)}
+    (hall : ∀ e ∈ entries l, ∀ t, e ≠ .user t .release) :
     releasedIn l = false := by
-  rw [releasedIn_eq_lastCall]
-  have none : lastCall (entries l) releaseCall = none := by
-    unfold lastCall
-    rw [List.head?_eq_none_iff, List.filterMap_eq_nil_iff]
-    intro e member
-    have hok := hall e (List.mem_reverse.mp member)
-    cases e with
-    | user t c =>
-      cases c
-      all_goals first | rfl | simp [UserCall.isSetting] at hok
-    | _ => rfl
-  rw [none]; rfl
+  have h := releasedIn_append_of ([] : List (Ev M)) l hall
+  rw [List.nil_append] at h
+  rw [h]; rfl
 
 end TcpLayerLogReleased
