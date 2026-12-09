@@ -629,8 +629,8 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
     obtain ⟨port, bound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
     obtain ⟨owner, -⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
-      (l' := l') (nm' := slotRecordId at_ c') env hmatch0 hft hgo ackTail
-      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _)
+      (l' := l') (nm' := slotRecordId at_ c') (inc' := inc') env hmatch0 hft hgo ackTail
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es))
     obtain ⟨-, -, -, -, -, -, -, -, -, t_gen, -⟩ := TcpLayerTopDataGeneralGoHost.go_slice_tail_owes_general
       (config := config) (key := key) hRows hslot hmatch0 env hrecv hseg
       hdisc hce hrst hsyn hack hgo hrun hest.takesText
