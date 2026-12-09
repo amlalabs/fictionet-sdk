@@ -58,8 +58,8 @@ theorem PlanSource.active {row src : conn.Conn B E} {plan : output.Plan}
   rw [TcpEffect.flight_has_retry_eq, source.tracked] at running
   intro stopped
   rw [stopped] at running
-  have same := Result.ok.inj running
-  simp at same
+  rw [Result.ok.injEq] at running
+  exact absurd running (by decide)
 
 /-- Every position of the planned retry, data or FIN, meets the path-MTU arm
 against the row's log. -/
