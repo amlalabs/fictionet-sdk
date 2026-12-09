@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Arms.SynRecvArmNonProcTakenPlu
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Arms.UnsentArmNonProcTakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfUnsentRun
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.SynRecvArmProcessTakenPlus
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.SynRecvArmRetryTakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.Folds.SynRecvArmUntakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
@@ -213,11 +214,12 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply silent hcross hsent hgen hsegrel
       hnotCross hdisc hwithheld hinv_at
-  -- `retrySynAck` (the passive SYN retry) is not proved over the carried relation.
-  -- `TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step` gives the take, `TcpTopRel`,
-  -- `At`, `OnTime` and the witness with `RowsInv`, `NotBeforeInv` and `DueInv`. The row records
-  -- of the rewound row do not follow: `RowRecovery.go_back_pending` is false for it against a
-  -- log with no timer expiry (`GoBackPending.not_of_rewound_sent_synAck`).
+  | retrySynAck hnone hrecv retry prior unpaced hcross hrow =>
+    subst hnone
+    subst hrow
+    exact TcpLayerTopRowsInvPlusArriveSynRecvRetry.synRecv_arm_retry_taken_plus F H.toRel hR hRowsPlus
+      hNB hDue hslot hsr sendMax hsent hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw
+      hnot env hopen hrecv retry prior unpaced hcross
   | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
