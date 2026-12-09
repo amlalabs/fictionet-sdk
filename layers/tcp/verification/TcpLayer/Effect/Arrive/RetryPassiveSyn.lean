@@ -122,15 +122,25 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
         | false =>
           rw [invalidAckPacedRow_zero_unpaced row interval]
           refine ⟨(true, passiveSynRetryRow row), ?_, .rewound matched interval⟩
-          by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
-          · have h' : ({ row with incarnation.recv_cold.invalid_ack_at := row.now } :
-                conn.Conn B E).incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-            dsimp only
-            simp only [Bool.false_eq_true, ↓reduceIte, h', passiveSynRetryRow, h]
-          · have h' : ¬ ({ row with incarnation.recv_cold.invalid_ack_at := row.now } :
-                conn.Conn B E).incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-            dsimp only
-            simp only [Bool.false_eq_true, ↓reduceIte, h', passiveSynRetryRow, h]
+          let X : conn.Conn B E := { row with incarnation.recv_cold.invalid_ack_at := row.now }
+          calc _ = (if X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then
+                  ok (true, { X with
+                    owes := true
+                    incarnation.send.next := X.incarnation.send.iss
+                    incarnation.retrans.negative_advice_owed := true })
+                else ok (true, { X with
+                    owes := true
+                    incarnation.send.next := X.incarnation.send.iss })) := rfl
+            _ = _ := by
+              by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
+              · have h' : X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
+                rw [if_pos h']
+                unfold passiveSynRetryRow
+                rw [if_pos h]
+              · have h' : ¬ X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
+                rw [if_neg h']
+                unfold passiveSynRetryRow
+                rw [if_neg h]
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
     exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
