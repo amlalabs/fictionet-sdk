@@ -514,7 +514,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
     subst rflAt1
     cases pending : row2.reports.pending <;>
       (try simp only [pending, Bool.false_eq_true, ↓reduceIte, bind_ok, bind_ite_ok, ite_true_or,
-        h1_upd3, h1_adv] at h) <;>
+        h1_upd3, h1_adv, h1_upd] at h) <;>
       cases r1 with
       | None =>
         try simp only [bind_ok, ↓reduceIte] at h
