@@ -53,6 +53,10 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Data.General.Go.Adv.Tail
+import TcpLayer.Lemmas.Frame.BindingKept
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -549,6 +553,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
         f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
         f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
+        f ≠ .passive_binding_sync → f ≠ .release_orphaned →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         (TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
           TcpLayerTopDataGeneralGoAdvRow.IssAdvRow (bufLaw laws) (runsLaw laws) l'
@@ -610,6 +615,46 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     show burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs = _
     rw [burstEs_append, List.append_assoc]
     rfl
+  -- the arrival and its reactions are no user calls and open nothing; the run keeps the row's
+  -- generation, listener port, bound address and released flag
+  have advBinding :
+      Fld.passive_binding_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
+      Fld.release_orphaned.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    have hft := hest.hasFourTuple
+    have hwf := hRows.slot_wf at_ c hslot
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ackTail, _⟩ :=
+      TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0
+        hwf.recv_ring hwf.early_runs (hwf.connected hft).window_storage
+        (hwf.connected hft).next_le_edge (by have := (hwf.connected hft).edge_lt_limit; omega)
+        hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
+    obtain ⟨port, bound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
+    obtain ⟨owner, -⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
+      (l' := l') (nm' := slotRecordId at_ c') env hmatch0 hft hgo ackTail
+      (TcpLayerTopDataGeneralGoLog.procInc_entries inc _)
+    obtain ⟨-, -, -, -, -, -, -, -, -, t_gen, -⟩ := TcpLayerTopDataGeneralGoHost.go_slice_tail_owes_general
+      (config := config) (key := key) hRows hslot hmatch0 env hrecv hseg
+      hdisc hce hrst hsyn hack hgo hrun hest.takesText
+      hest.kept hrfin hgeometry history
+      hfin hverd hce_back hbytes hdata samp hsamp
+    have hid : slotRecordId at_ c' = slotRecordId at_ c := by
+      unfold slotRecordId
+      rw [t_gen]
+    have hnu : ∀ e ∈ Entry.received x m :: es, ∀ t c0, e ≠ Entry.user t c0 := by
+      intro e he t c0 h
+      subst h
+      rcases List.mem_cons.mp he with h | h
+      · cases h
+      · rcases adv_reactEntry x.t optRtt optUrg optCong emitCwndRed rs hrsx _ h with
+          ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
+    have haw : awaitsAt (slotRecordId at_ c') (toHostLog l') =
+        awaitsAt (slotRecordId at_ c) (toHostLog l) := by
+      rw [hid]
+      exact TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair x m x.t
+        optRtt optUrg optCong emitCwndRed rs (fun e he => (hrsx e he).1)
+    exact ⟨TcpLayerTopFrame.passive_binding_sync_kept hmatch0.passive_binding_sync
+        (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu port bound haw,
+      TcpLayerTopFrame.release_orphaned_kept hmatch0.release_orphaned
+        (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu owner⟩
   refine (TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
     hR hRows hNB hDue (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)
@@ -627,9 +672,15 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hnpo : f = .no_pending_obl
     · subst hnpo
       exact hnp
-    · exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
-        h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43
-        h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 hka_rxs h57
+    by_cases hpbs : f = .passive_binding_sync
+    · subst hpbs
+      exact advBinding.1
+    by_cases hro : f = .release_orphaned
+    · subst hro
+      exact advBinding.2
+    exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
+      h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43
+      h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 hka_rxs h57 hpbs hro
 
 #print axioms goStep_adv
 

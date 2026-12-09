@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # A listener left by the arrival's tick takes the segment, at a named witness
 
@@ -114,7 +115,8 @@ theorem listen_tick_records
     (hAt : (tcpHostForm config.receive_bytes key).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
+    (noKey : s0.cookies = none := by cookie_none) :
     ArriveOblOver mem config key
       (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧
         RecordsStep mem laws config key after cs s' l')

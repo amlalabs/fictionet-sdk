@@ -247,7 +247,9 @@ theorem finish_tw_reset
   -- `HostReads` step 1 (`cs1`) and step 2 (`cs'`)
   have hok1 : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) := by
-    refine ⟨net', hnet_pair, ?_, by rw [hinc1_ent]; exact het1⟩
+    refine ⟨net', hnet_pair, ?_, by
+      rw [hinc1_ent]
+      exact het1.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)).symm⟩
     intro ev hev; simp only [inc1, TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with h0 | rfl; exact hev_inc ev h0; trivial
   -- The received entry under the host readings of the log it extends.
@@ -265,8 +267,9 @@ theorem finish_tw_reset
     change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key _ 0 tcpEndpointConfig
       inc.agreed (entries inc1.log) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
-      (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) at trace
-    rwa [hinc1_ent] at trace
+      (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) (inc1.own.any Ev.isRebuilt) at trace
+    rw [hinc1_ent] at trace
+    exact trace.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem))
   have het2' :
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ [.received x m, .report x.t .aborted]) inc.start.isReopened
@@ -281,7 +284,10 @@ theorem finish_tw_reset
   have hok2 : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) := by
-    refine ⟨net', hnet_pair, ?_, by rw [hinc2_ent]; exact het2'⟩
+    refine ⟨net', hnet_pair, ?_, by
+      rw [hinc2_ent]
+      exact het2'.cookie_eq (((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
+        (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)).symm⟩
     intro ev hev; simp only [inc2, inc1, TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with (h0 | rfl) | rfl; exact hev_inc ev h0; trivial; trivial
   have hxs : x.seg = segSpec := by unfold Rx.seg; rw [hxarr]; rfl

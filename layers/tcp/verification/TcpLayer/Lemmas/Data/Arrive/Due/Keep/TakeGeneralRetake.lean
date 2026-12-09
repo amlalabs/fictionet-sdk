@@ -408,10 +408,18 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
     rw [TcpEffect.queue_owed_rows]
     simp only [Std.bind_assoc, Std.bind_ok]
+    congr 1
+    funext x
+    obtain ⟨b, t⟩ := x
+    simp only [Std.bind_ok]
   | ResetAck ak =>
     simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok]
     rw [TcpEffect.queue_owed_rows]
     simp only [Std.bind_assoc, Std.bind_ok]
+    congr 1
+    funext x
+    obtain ⟨b, t⟩ := x
+    simp only [Std.bind_ok]
 
 #print axioms owe_with_ts_rows
 
@@ -611,7 +619,8 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
     (hfind1 : Tcp.find_for mem s1 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     {arr : Arrived} {A' : Tcp M Bf Rn Rw Ow}
-    (h1 : Tcp.take_general mem s1 net bytes sy ce now1 = ok (arr, A')) :
+    (h1 : Tcp.take_general mem s1 net bytes sy ce now1 = ok (arr, A'))
+    (noKey0 : s0.cookies = none := by cookie_none) (noKey1 : s1.cookies = none := by cookie_none) :
     ∃ A, Tcp.take_general mem s0 net bytes sy ce now0 = ok (arr, A) ∧ TcpObsEq mem A A' := by
   have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow) = s1 := by
     rw [← hclk1]

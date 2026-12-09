@@ -155,7 +155,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     events, transport, addresses, network, payload, readSyns, readCe, startHost, sameRows, startSlot,
     quietEvents,
     decode, segment, keep, clockRead, find, tick, atClock, preserved, live, related, reads', rows',
-    timing', due', records, clockTime, atEvents, onTime, notDue', retained, publicRun⟩ := frame
+    timing', due', records, clockTime, atEvents, onTime, notDue', noKey, retained, publicRun⟩ := frame
   dsimp only
   obtain ⟨R0, rfl⟩ : ∃ R0, start = { s with rows := R0 } := ⟨start.rows, startHost⟩
   let clock : U64 := effNow s now

@@ -260,7 +260,9 @@ theorem finish_tw_stay
     cases closed
   have hbefore : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig arrivalOffer
       (hostHandedOff (toHostLog l) cs nmId inc) := by
-    refine ⟨net', hnet_pair, ?_, by rw [hinc'_ent]; exact het'⟩
+    refine ⟨net', hnet_pair, ?_, by
+      rw [hinc'_ent]
+      exact het'.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)).symm⟩
     intro ev hev
     simp only [inc', TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with h0 | rfl

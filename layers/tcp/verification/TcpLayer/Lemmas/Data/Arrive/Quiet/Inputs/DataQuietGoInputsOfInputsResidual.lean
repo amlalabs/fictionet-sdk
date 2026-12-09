@@ -115,6 +115,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Data.General.Go.SameAck.React.BindingQuiet
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,7 +281,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
+      f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .passive_binding_sync → f ≠ .ka_owed_rxs_due →
+      f ≠ .invalid_ack_sync →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
           ((match u with
@@ -507,8 +509,15 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     by_cases hsc : f = .stream_closed
     · subst f
       apply hfields u hu_none <;> intro impossible <;> cases impossible
+    by_cases hpbs : f = .passive_binding_sync
+    · subst f
+      rw [hsplit, hl1]
+      exact TcpLayerTopDataGeneralGoSameAckReact.passive_binding_sync_quiet
+        (by apply hfields1 <;> intro impossible <;> cases impossible) hesQ
+        (TcpLayerTopDataGeneralGoSameAckReact.nonOpen_urgent_react (slotRecordId at_ c) x.t u rs
+          (fun e he => Or.inl (hrs e he)))
     rw [hsplit, hl1]
-    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc o hor))
+    exact react_frame f h6 (fun o hor => hkept o (reads_kept f h1 h2 h7 h6 hls hlc ho hcubic hsc hpbs o hor))
       (hfields1 f hts hack_timer hsnd ho h1 h2 h3 h4 h5 h6 h7 h8 hcubic hsc hka_rxs)
   have h_pre_sync_clean : (c'.state = .Closed →
         c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
