@@ -153,6 +153,7 @@ def RetxTimingAtSend {M : Type} (rto : RtoProfile) (a : Agreed)
       inResponse tr j tr.length = true ∧
       ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
     (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+    (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ Reply.synAck ∈ owedReplies a q) ∨
     (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
       earliestOutstanding a (proj (tr.take k)) ≠ none ∧
       outstanding (sndState a (proj (tr.take k))) y = true ∧
