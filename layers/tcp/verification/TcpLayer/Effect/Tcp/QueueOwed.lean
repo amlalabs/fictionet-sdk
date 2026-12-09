@@ -80,32 +80,21 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
     Tcp.queue_owed mem { s with rows := R } owed =
       (do let r ← Tcp.queue_owed mem s owed; ok (r.1, { r.2 with rows := R })) := by
   unfold Tcp.queue_owed
-  cases mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed with
-  | ok pb =>
-    obtain ⟨places, back⟩ := pb
+  simp only [Std.bind_assoc]
+  congr 1
+  funext pb
+  obtain ⟨places, back⟩ := pb
+  dsimp only
+  by_cases full : s.owed_len >= Slice.len places
+  · simp only [full, ↓reduceIte, bind_ok]
+  · simp only [full, ↓reduceIte, Std.bind_assoc]
+    congr 1; funext tail
+    simp only [Std.bind_assoc]
+    congr 1; funext slot
+    simp only [Std.bind_assoc]
+    congr 1; funext p1
+    simp only [Std.bind_assoc]
+    congr 1; funext len
     simp only [bind_ok]
-    split
-    · rfl
-    · cases s.owed_start + s.owed_len with
-      | ok tail =>
-        simp only [bind_ok]
-        cases (if tail >= Slice.len places then tail - Slice.len places else ok tail) with
-        | ok slot =>
-          simp only [bind_ok]
-          cases Slice.update places slot owed with
-          | ok p1 =>
-            simp only [bind_ok]
-            cases s.owed_len + 1#usize with
-            | ok len => rfl
-            | fail e => rfl
-            | div => rfl
-          | fail e => rfl
-          | div => rfl
-        | fail e => rfl
-        | div => rfl
-      | fail e => rfl
-      | div => rfl
-  | fail e => rfl
-  | div => rfl
 
 end TcpEffect
