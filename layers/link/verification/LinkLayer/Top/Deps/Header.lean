@@ -618,7 +618,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
             (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl),
         NsLate.of_runs hrun_es inv hlate (le_refl _) hnodefF,
-        QuietNext.of_runs hrun_es inv invF hqn (le_refl _) hnodefF⟩,
+        QuietNext.of_runs hrun hrun_es inv invF hqn (le_refl _) hnodefF⟩,
         at_of_time_eq (fun e he => ?_), hon⟩
       rcases List.mem_append.mp he with h | h
       · exact Or.inl (hsilF e h).time_eq

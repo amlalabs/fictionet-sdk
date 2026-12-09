@@ -951,7 +951,7 @@ theorem finish_topRel {c : _root_.Link.Calls.Config}
   have lateF : NsLate s' qf :=
     NsLate.of_runs hrun_all inv late (by rw [hN]; exact le_max_left _ _) hnodef_all
   have qnextF : QuietNext c s' qf :=
-    QuietNext.of_runs hrun_all inv invf qnext (by rw [hN]; exact le_max_left _ _) hnodef_all
+    QuietNext.of_runs hrun hrun_all inv invf qnext (by rw [hN]; exact le_max_left _ _) hnodef_all
   exact ⟨es ++ esf, qf, { runs := hrun_all,
                           rel := ⟨qf, runs_append hrun hrun_all, hkept_all, invf, hsol', ⟨hcap', hfreshf⟩,
                             flush_expired_clean_post.quiet,

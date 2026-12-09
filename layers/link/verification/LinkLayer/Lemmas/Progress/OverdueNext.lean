@@ -17,10 +17,24 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
+/-- An owed solicitation matches its entry: multicast for INCOMPLETE, unicast
+for PROBE. -/
+def NsKind (n : _root_.Link.Calls.NdState) : Prop :=
+  ∀ a act, (a, act) ∈ n.owedNs →
+    (act = .multicastNs ∧ (n.cache a).any (·.reach == .incomplete)) ∨
+    (act = .unicastNs ∧ (n.cache a).any (·.reach == .probe))
+
+theorem runs_nsKind {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
+    {q : _root_.Link.Calls.State}
+    (hruns : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
+      (_root_.Link.Calls.Step c) l q) : NsKind q.nd := by
+  sorry
+
 theorem step_overdue_next_back {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hstep : _root_.Link.Calls.Step c q e q') (hne : ∀ t, e ≠ .deferred t)
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
+    (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
     (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
   sorry
 
@@ -29,6 +43,7 @@ theorem runs_overdue_next_back {c : _root_.Link.Calls.Config}
     (hruns : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
     (hne : ∀ e ∈ es, ∀ t, e ≠ .deferred t)
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
+    (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
     (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
   sorry
 
