@@ -103,16 +103,17 @@ fn matches(glob: &str, module: &str) -> bool {
 }
 
 impl Library {
-    /// Whether it is a library `cargo xtask aeneas` writes: a crate's
-    /// translation (the one root `<Module>`) or its `<Module>Pz`, given the
-    /// translations' modules.
+    /// Whether it is a library a tool writes: a crate's translation (the
+    /// one root `<Module>`) or its `<Module>Pz`, which `cargo xtask aeneas`
+    /// writes, or its counted twins `<Module>Counted`, which `cargo xtask
+    /// counted` writes, given the translations' modules.
     pub fn generated(&self, modules: &[String]) -> bool {
         let [root] = self.roots.as_slice() else {
             return false;
         };
-        modules
-            .iter()
-            .any(|module| root == module || *root == format!("{module}Pz"))
+        modules.iter().any(|module| {
+            root == module || *root == format!("{module}Pz") || *root == format!("{module}Counted")
+        })
     }
 
     /// Whether it sets the lint's `fragile.meta` (with or without `weak.`),
