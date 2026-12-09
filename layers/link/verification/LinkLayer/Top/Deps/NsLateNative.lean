@@ -58,6 +58,10 @@ theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hret_eq]
     have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=
       le_max_right _ _
+    have hmax2 : max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val ≤
+        max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) + s.nd.retrans_ms.val)
+          q.nd.retransChangedAt :=
+      le_max_left _ _
     omega
 
 end LinkLayerTop
