@@ -671,10 +671,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
               mark general
               (by have := TcpLayerStepClock.callTime_lt_far (effNow s now); have := hRel_after.clock_inv.clock_lt_far; show eff'.val < seq.FAR.val; rw [F.eff_eq]; omega) with ⟨classified, notCross⟩ | crossing
-          · have noReopen : current.reopen.from_tw = true →
-                current.incarnation.send_cold.crossing ≠ .Awaited :=
-              (hRowsPlus_after.reads hslot_after hgl').reopened_settled hsr1
-            have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
+          · have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
               TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
                 (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
                 (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -685,7 +682,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
                 (a := inc'.agreed) (p := inc'.proto) (rs := rs') (t := eff'.val)
                 (bts := input.bytes) (arv := (arrOf src dst input wireSeg).arrival)
                 (sg := sg') (bytes := bytes) (sack := sack) (sack_len := sackLen)
-                (ce := ce') (reply := reply') hsegRel' hsr1 hawaited noReopen
+                (ce := ce') (reply := reply') hsegRel' hsr1 hawaited
                 TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited general classified
             have rowEq := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final final unmarked
             rw [rowEq] at hopen'

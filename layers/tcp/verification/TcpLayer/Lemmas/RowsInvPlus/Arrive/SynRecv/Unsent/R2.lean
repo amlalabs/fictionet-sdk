@@ -478,8 +478,5 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     | listen sel st _ _ _ _ _ _ =>
       obtain rfl := slot_row_eq sel hslot_after
       rw [hsr1] at st; cases st
-    | closed sel st =>
-      obtain rfl := slot_row_eq sel hslot_after
-      rw [hsr1] at st; cases st
 
 end TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
