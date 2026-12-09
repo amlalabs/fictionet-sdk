@@ -124,29 +124,33 @@ theorem payload_max6_spec
     have hv := s.host.path_mtu_entries.2.hBounds
     rw [sameCount]
     cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits] <;> omega
-  have records' : q.paths.paths = IpLayerPmtu.pmtuPaths t := by simpa [t, sameCount] using records
+  let t' := IpLayerPmtu.held6 s.host.now s.host.config.path_mtu_expiry_ms.2 t
+  have size' : t'.length = q.pmtu6Slots := by simp [t', IpLayerPmtu.held6_length, size]
+  have records' : q.paths.paths = IpLayerPmtu.pmtuPaths t' := by simpa [t', t, sameCount] using records
   obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native mem s.host entries view d
   refine ⟨r, hr, ?_⟩
-  rw [sendLimit6_entry q size width records' rfl]
+  rw [sendLimit6_entry q size' width records' rfl]
   dsimp only at hrv ⊢
   have hslot := IpLayerPmtu.slotOf_natBytes q.pmtu6Slots d.val (by have := d.hmax; simpa using this)
-  rw [hslot, sameCount]
+  rw [hslot, sameCount, IpLayerPmtu.slot_held6]
   have hm2 := hinv.pmax.payload6
   have floor := hinv.pmax.mtu6_floor
-  have empty : (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val = 0 := by
-    unfold IpLayerPmtu.slot
-    rw [List.getD_eq_getElem?_getD]
-    cases h : t[d.val % s.host.path_mtu_entries.2.val]? with
-    | none => rfl
-    | some e =>
-      change e.mtu.val = 0
-      exact sorry
-      rfl
-  have hnotHolds : ¬ IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
-      s.host.now s.host.config.path_mtu_expiry_ms.2 := fun h => h.1 empty
-  rw [ite_eq_right hnotHolds] at hrv
-  rw [ite_eq_left empty]
-  omega
+  by_cases holds : IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
+      s.host.now s.host.config.path_mtu_expiry_ms.2
+  · have hin : d.val % s.host.path_mtu_entries.2.val < t.length := by
+      by_contra hout
+      have : IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val) = IpLayerPmtu.none6 := by
+        unfold IpLayerPmtu.slot; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+      rw [this] at holds; exact holds.1 rfl
+    have hbound := bounds _ (IpLayerPmtu.slot_mem hin) holds.1
+    rw [if_pos holds] at hrv ⊢
+    rw [if_neg holds.1]
+    have hlo' := hinv.cfgOk.mtu_ge
+    have hc := hinv.cfgEq
+    split at hlo' <;> omega
+  · rw [if_neg holds] at hrv ⊢
+    rw [if_pos (show IpLayerPmtu.none6.mtu.val = 0 from rfl)]
+    omega
 
 theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) :

@@ -36,6 +36,16 @@ def keep4At (entries : Slice PathMtu4) (now expiry : U64) (i : Nat) : Bool :=
 theorem held6_length (now expiry : U64) (t : List Pmtu6) : (held6 now expiry t).length = t.length := by
   simp [held6]
 
+/-- Slot `i` of the entries as they stand at `now`. -/
+theorem slot_held6 (now expiry : U64) (t : List Pmtu6) (i : Nat) :
+    slot (held6 now expiry t) i =
+      if holds6Spec (slot t i) now expiry then slot t i else none6 := by
+  unfold slot held6
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases t[i]? with
+  | none => simp [holds6Spec, none6]
+  | some e => simp only [Option.map_some, Option.getD_some]
+
 /-- With nothing learned, the entries read the same at every time. -/
 theorem pmtuPathsFrom_held6_of_unlearned {now expiry : U64} :
     ∀ (t : List Pmtu6) (j : Nat), (∀ e ∈ t, e.mtu.val = 0) →
