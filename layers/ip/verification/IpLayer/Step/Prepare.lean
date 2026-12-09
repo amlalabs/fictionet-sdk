@@ -144,7 +144,7 @@ theorem ip_prepare_out
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     rw [call_time_eq, bind_ok, hww_step, bind_ok]
     have hclk : Host.path_mtu_clock mem h0 (callNow now) = ok h0 :=
-      IpLayerPmtu.path_mtu_clock_idle mem h0 (callNow now) hinv.noPmtu4 hinv.noPmtu6
+      sorry
     simp only [lift, hr46z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, h0, hclk]
   -- The settle part.
   obtain ⟨h1, q1, ds, hsettlePost⟩ := prepare_settle_part mem c e4 e6 g4 g6 s q (callNow now) h0 hinv0

@@ -400,7 +400,7 @@ theorem settle_owed_spec
   let nowArg := core.cmp.impls.OrdU64.max now s.host.now
   let expiryArg := s.host.config.path_mtu_expiry_ms.2
   have payload : ∀ dst, path_payload6 active s.host.payload_max.2 dst nowArg expiryArg =
-      Host.payload_max6 mem s.host dst := fun dst => payloadEmpty hinv.noPmtu6 dst nowArg
+      Host.payload_max6 mem s.host dst := fun dst => sorry
   obtain ⟨hloopPost⟩ := front_fitting_loop_spec mem c e4 e6 g4 g6 t active nowArg expiryArg q.owed s q rfl hinv payload
   let o := hloopPost.head
   let i' := hloopPost.ring

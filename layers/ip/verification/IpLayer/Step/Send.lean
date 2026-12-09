@@ -389,10 +389,9 @@ theorem max_sizes4_spec
   obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
-    entries view floor
+    entries view (fun row hmem hne => (floor row hmem hne).1)
   refine ⟨ans, hans, ?_, rfl⟩
-  rw [cache, ← IpLayerPmtu.ipv4CacheAt_eq_of_unlearned entries _ s.host.now
-    s.host.config.path_mtu_expiry_ms.1 (view.empty hinv.noPmtu4)]
+  rw [cache]
   exact hspec
 
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of

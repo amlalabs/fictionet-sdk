@@ -477,8 +477,10 @@ theorem ip_build_spec
       anyIpOff := hany
       routes4Empty := hr4l_eq
       routes6Empty := hr6l_eq
-      noPmtu4 := rfl
-      noPmtu6 := keptFlag6
+      expiry6Min := by
+        have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
+        have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by unfold PATH_MTU_EXPIRY_MIN6_MS; rfl
+        omega
       slotsFrozen := rfl
       reassemblyData4 := rfl
       ringFrozen := rfl
@@ -500,7 +502,8 @@ theorem ip_build_spec
             have inArena := List.mem_of_mem_take present
             rw [empty6, List.mem_replicate] at inArena
             simp [inArena.2, NO_PMTU6]
-        · rw [empty6, List.take_replicate]
+        · rw [empty6, List.take_replicate, IpLayerPmtu.pmtuPaths_held6_of_unlearned _
+            (fun e he => by rw [List.mem_replicate] at he; rw [he.2]; simp [NO_PMTU6])]
           exact (pmtuPathsFrom_none _ 0).symm
         · rw [empty6, List.take_replicate]
           exact tableOk_none _ _

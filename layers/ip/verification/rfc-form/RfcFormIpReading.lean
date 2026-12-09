@@ -131,6 +131,28 @@ def ipHostChoices : Whole.Choices where
   jumbograms6 := false
   tickMs := 100
   transportValidatedPmtu := true
+  pmtuLowerOnly6 := true
+
+/-- A call of `layers/ip`'s own API: a `GET_MAXSIZES` query (RFC 1122 3.4,
+`Ip::max_sizes4`), or a transport's report of a path it validated
+(`Ip::path_too_big`). -/
+inductive IpCall where
+  | maxSizes (q : U32 × U32 × U8)
+  | pathTooBig (t : fictionet_interface_datagrams.TooBig)
+
+/-- The answer to an `IpCall`: the sizes, or that the report was taken. -/
+inductive IpAnswer where
+  | sizes (a : U32 × U32)
+  | taken
+
+/-- A translated `TooBig` read as `rfc/ip`'s `PathReport`. IPv4's Next-Hop
+MTU is a 16-bit field (RFC 1191 4), read as the low 16 bits the layer reads. -/
+def ipReportOf (t : fictionet_interface_datagrams.TooBig) : Whole.PathReport where
+  ipv6 := match t.destination with | .V6 _ => true | .V4 _ => false
+  destination := ipAddrOf t.destination
+  mtu := match t.destination with | .V6 _ => t.mtu.val | .V4 _ => t.mtu.val % 65536
+  total := t.quoted.1.val
+  header := t.quoted.2.val
 
 /-- A translated `IpSend` with payload octets, read as `rfc/ip`'s `Send`. -/
 def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) : Send where
@@ -242,7 +264,7 @@ def ipReading :
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))
-        (U32 × U32) fictionet_interface_datagrams.SendRefusal)
+        IpAnswer fictionet_interface_datagrams.SendRefusal)
       (Machines.Calls.Asked
         (fictionet_interface_datagrams.IpSend U32 Unit)
         (fictionet_core.layer.PairRefusal
@@ -251,7 +273,7 @@ def ipReading :
             (fictionet_interface_datagrams.Errored (Slice U8)))
           (fictionet_interface_datagrams.PortUnreachable
             (fictionet_interface_datagrams.Datagram (Slice U8))))
-        (U32 × U32 × U8))
+        IpCall)
       (Machines.Calls.Item (fictionet_interface_packets.Frame U32)
         fictionet_interface_packets.Taken) where
   below := fun _ x =>
@@ -280,7 +302,8 @@ def ipReading :
         | .Refused pu =>
             .handBack (ipWire pu.datagram.packet.val) (ipCastOf pu.datagram.link) .noPort
         | _ => .handBack [] .unicast .noTransport
-    | .call q => .maxSizes ⟨false, natBytes 4 q.1.val, natBytes 4 q.2.1.val, q.2.2.val⟩
+    | .call (.maxSizes q) => .maxSizes ⟨false, natBytes 4 q.1.val, natBytes 4 q.2.1.val, q.2.2.val⟩
+    | .call (.pathTooBig t) => .pathTooBig (ipReportOf t)
   up := fun t u =>
     match t, u with
     | .record (.Upward (.Transport pr d)), .upward (.transport pr' r) =>
@@ -288,7 +311,8 @@ def ipReading :
     | .record (.Upward (.Error pr e)), .upward (.error pr' r) =>
         pr.val = pr' ∧ (ipReadErr4 e r ∨ ipReadErr6 e r)
     | .never f, .refused f' => f' = ipSendRefusalOf f
-    | .answer ans, .maxSizes mmsR mmsS => ans.1.val = mmsR ∧ ans.2.val = mmsS
+    | .answer (.sizes ans), .maxSizes mmsR mmsS => ans.1.val = mmsR ∧ ans.2.val = mmsS
+    | .answer .taken, .pathTaken => True
     | _, _ => False
   down := fun d o =>
     match d, o with

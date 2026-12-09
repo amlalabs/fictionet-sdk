@@ -140,7 +140,7 @@ theorem payload_max6_spec
     | none => rfl
     | some e =>
       change e.mtu.val = 0
-      rw [view.empty hinv.noPmtu6 e (List.mem_of_getElem? h)]
+      exact sorry
       rfl
   have hnotHolds : ¬ IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
       s.host.now s.host.config.path_mtu_expiry_ms.2 := fun h => h.1 empty

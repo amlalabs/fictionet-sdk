@@ -1,0 +1,124 @@
+import IpLayer.Lemmas.Pmtu6Records
+import IpLayer.Lemmas.Pmtu4Cache
+
+/-! # The learned path MTUs as they stand at a time
+
+A learned estimate holds until its expiry (`holds4`, `holds6Spec`). The RFC
+state keeps the records that hold at the host's clock: `ipv4CacheAt` for IPv4,
+`pmtuPaths (held6 …)` for IPv6. When the clock moves on, the records that
+expired in between are the ones `Whole.Ev.age` forgets (`keep4At`, `keep6At`). -/
+
+open Aeneas Aeneas.Std
+open fictionet_layer_ip
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+
+set_option autoImplicit false
+
+namespace IpLayerPmtu
+
+/-- The IPv6 entries `t` as they stand at `now` under `expiry`: one that has
+expired reads as empty. -/
+def held6 (now expiry : U64) (t : List Pmtu6) : List Pmtu6 :=
+  t.map fun e => if holds6Spec e now expiry then e else none6
+
+/-- Whether an IPv6 record still holds at `now` under `expiry`. -/
+def keep6At (now expiry : U64) (e : PathEntry) : Bool :=
+  match e.tooBigAt with
+  | some x => decide (now.val - x < expiry.val)
+  | none => true
+
+/-- Whether IPv4 bucket `i` of `entries` still holds at `now` under `expiry`. -/
+def keep4At (entries : Slice PathMtu4) (now expiry : U64) (i : Nat) : Bool :=
+  match entries.val[i]? with
+  | some row => decide (now.val - row.set_at.val < expiry.val)
+  | none => true
+
+theorem held6_length (now expiry : U64) (t : List Pmtu6) : (held6 now expiry t).length = t.length := by
+  simp [held6]
+
+/-- With nothing learned, the entries read the same at every time. -/
+theorem pmtuPathsFrom_held6_of_unlearned {now expiry : U64} :
+    ∀ (t : List Pmtu6) (j : Nat), (∀ e ∈ t, e.mtu.val = 0) →
+      pmtuPathsFrom j (held6 now expiry t) = pmtuPathsFrom j t
+  | [], _, _ => by simp [held6, pmtuPathsFrom]
+  | e :: t, j, h => by
+    have he : e.mtu.val = 0 := h e (List.mem_cons_self ..)
+    have ih := pmtuPathsFrom_held6_of_unlearned t (j + 1) (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    simp only [held6, List.map_cons] at ih ⊢
+    have hn : ¬ holds6Spec e now expiry := fun hh => hh.1 he
+    simp only [pmtuPathsFrom, hn, ↓reduceIte, ih, entryOf, he, none6]
+    simp
+
+theorem pmtuPaths_held6_of_unlearned {now expiry : U64} (t : List Pmtu6) (h : ∀ e ∈ t, e.mtu.val = 0) :
+    pmtuPaths (held6 now expiry t) = pmtuPaths t :=
+  pmtuPathsFrom_held6_of_unlearned t 0 h
+
+/-- A record of `held6` at `a` that holds no longer at a later `b` is the one
+`keep6At b` drops, and the records of `held6` at `b` are the rest. -/
+theorem pmtuPathsFrom_held6_age {a b expiry : U64} (hab : a.val ≤ b.val) :
+    ∀ (t : List Pmtu6) (j : Nat),
+      pmtuPathsFrom j (held6 b expiry t) = (pmtuPathsFrom j (held6 a expiry t)).filter (keep6At b expiry)
+  | [], _ => by simp [held6, pmtuPathsFrom]
+  | e :: t, j => by
+    have ih := pmtuPathsFrom_held6_age hab t (j + 1)
+    simp only [held6, List.map_cons] at ih ⊢
+    simp only [pmtuPathsFrom, List.filter_append]
+    rw [← ih]
+    congr 1
+    by_cases hb : holds6Spec e b expiry
+    · have ha : holds6Spec e a expiry := ⟨hb.1, by have := hb.2; omega⟩
+      simp [ha, hb, entryOf, keep6At, hb.1, hb.2]
+    · by_cases ha : holds6Spec e a expiry
+      · have hlate : ¬ b.val - e.too_big_at.val < expiry.val := fun h => hb ⟨ha.1, h⟩
+        simp [ha, hb, entryOf, keep6At, ha.1, hlate, none6]
+      · simp [ha, hb, entryOf, none6]
+
+theorem pmtuPaths_held6_age {a b expiry : U64} (hab : a.val ≤ b.val) (t : List Pmtu6) :
+    pmtuPaths (held6 b expiry t) = (pmtuPaths (held6 a expiry t)).filter (keep6At b expiry) :=
+  pmtuPathsFrom_held6_age hab t 0
+
+/-- Every record `keep6At b` drops is an IPv6 one whose last Packet Too Big
+was at least `expiry` before `b`: with `expiry` at least five minutes, its
+path may increase (RFC 8201 4). -/
+theorem keep6At_dropped {now expiry : U64} (floor : 300000 ≤ expiry.val) :
+    ∀ (t : List Pmtu6) (j : Nat) (e : PathEntry), e ∈ pmtuPathsFrom j t →
+      keep6At now expiry e = false →
+      e.key.ipv6 = true ∧ Ipv6PmtuIncreaseAllowed now.val e.tooBigAt := by
+  intro t j e he hdrop
+  obtain ⟨i, -, -, hx⟩ := mem_pmtuPathsFrom t j he
+  unfold entryOf at hx
+  split at hx
+  · cases hx
+  · cases hx
+    refine ⟨rfl, ?_⟩
+    intro x hxe
+    simp only [Option.some.injEq] at hxe
+    subst hxe
+    simp only [keep6At, decide_eq_false_iff_not, Nat.not_lt] at hdrop
+    omega
+
+/-- The IPv4 cache at a later `b` is the cache at `a` with the buckets that
+expired in between emptied. -/
+theorem ipv4CacheAt_age {a b : U64} (hab : a.val ≤ b.val) (entries : Slice PathMtu4)
+    (count : Nat) (expiry : U64) :
+    ipv4CacheAt entries count b expiry =
+      (ipv4CacheAt entries count a expiry).keep (keep4At entries b expiry) := by
+  simp only [ipv4CacheAt, Whole.Pmtu4Cache.keep]
+  congr 1
+  funext i
+  by_cases hi : i < count
+  · rw [List.getElem?_take_of_lt hi]
+    cases hrow : entries.val[i]? with
+    | none => simp [keep4At, hrow]
+    | some row =>
+      by_cases hb : b.val - row.set_at.val < expiry.val
+      · have ha : a.val - row.set_at.val < expiry.val := by omega
+        simp [keep4At, hrow, ha, hb]
+      · simp [keep4At, hrow, hb]
+  · have hnone : (entries.val.take count)[i]? = none := by
+      apply List.getElem?_eq_none
+      rw [List.length_take]
+      omega
+    simp [hnone]
+
+end IpLayerPmtu

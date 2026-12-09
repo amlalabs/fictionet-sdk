@@ -4,6 +4,7 @@ import IpLayer.Inv.Reasm
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.Pmtu
+import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.Host.IsDirect4
 
 /-! # `IpInv0` and `IpInv`: what holds of IP's state after every call
@@ -69,19 +70,23 @@ theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : 
     mtu6_floor := by rw [mtu6]; exact h.mtu6_floor
     mtu6_le := by rw [mtu6]; exact h.mtu6_le }
 
-/-- The native IPv4 cache represents the abstract buckets and respects the IPv4 floor. -/
+/-- The native IPv4 cache represents the abstract buckets as they hold at the host's clock
+(an expired bucket is forgotten), and respects the IPv4 floor. -/
 abbrev Pmtu4Related (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cache : Whole.Pmtu4Cache) : Prop :=
   ∃ entries, IpLayerPmtu.Pmtu4View mem h entries ∧
-    cache = IpLayerPmtu.ipv4CacheOf entries h.path_mtu_entries.1.val ∧
-    ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val
+    cache = IpLayerPmtu.ipv4CacheAt entries h.path_mtu_entries.1.val h.now
+      h.config.path_mtu_expiry_ms.1 ∧
+    ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ h.config.mtu.val
 
-/-- The native IPv6 buckets represent the learned RFC path estimates. -/
+/-- The native IPv6 buckets represent the learned RFC path estimates that hold at the host's
+clock (an expired bucket is forgotten). -/
 abbrev Pmtu6Related (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (count link : Nat)
     (paths : List PathEntry) : Prop :=
   ∃ entries, IpLayerPmtu.Pmtu6View mem h entries ∧ count = h.path_mtu_entries.2.val ∧
-    paths = IpLayerPmtu.pmtuPaths (entries.val.take count) ∧
+    paths = IpLayerPmtu.pmtuPaths
+      (IpLayerPmtu.held6 h.now h.config.path_mtu_expiry_ms.2 (entries.val.take count)) ∧
     IpLayerPmtu.TableOk link (entries.val.take count)
 
 theorem Pmtu6Related.withPaths
@@ -148,10 +153,9 @@ structure IpInv0
   routes4Empty : s.host.routes4_len = 0#usize
   /-- No IPv6 route is installed. -/
   routes6Empty : s.host.routes6_len = 0#usize
-  /-- No IPv4 path MTU has been learned inside the IP-only layer machine. -/
-  noPmtu4 : s.host.has_pmtu4 = false
-  /-- No IPv6 path MTU has been learned inside the IP-only layer machine. -/
-  noPmtu6 : s.host.has_pmtu6 = false
+  /-- A learned IPv6 path MTU is kept at least five minutes (`Ip::build` refuses a shorter
+  expiry), the least RFC 8201 4 allows before a path's estimate may increase. -/
+  expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
   /-- `Ip::build` fixes it and no call changes it: the spec's reassembly slot count is the Rust's. -/
   slotsFrozen : q.slots = s.reasm.count.val
   /-- `Ip::build` fixes it and no call changes it: the spec's reply ring is the Rust's. -/

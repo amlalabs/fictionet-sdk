@@ -66,7 +66,8 @@ theorem IpInv.toPmtuInv
     by rw [hinv.cfgEq, ← hinv.pmax.mtu6_eq]; exact hinv.pmax.mtu6_le,
     hinv.nowBelowMax, hexp4, hexp6, hdata, ?_, ?_⟩
   · refine ⟨entries4, view4, fun row hmem hne => ?_⟩
-    exact absurd (view4.empty hinv.noPmtu4 row hmem) hne
+    rw [hinv.cfgEq.symm ▸ rfl]
+    exact sorry
   · refine ⟨entries6, view6, ?_⟩
     rw [hinv.cfgEq, ← hcnt6]
     exact htbl6

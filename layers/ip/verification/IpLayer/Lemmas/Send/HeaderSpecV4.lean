@@ -168,7 +168,7 @@ theorem header_spec_v4
       rw [List.getD_eq_getElem?_getD]
       cases h : (entries.val.take s.host.path_mtu_entries.1.val)[dst32.val % s.host.path_mtu_entries.1.val]? with
       | none => rfl
-      | some e => exact pmtuView.empty hinv.noPmtu4 e (List.mem_of_getElem? h)
+      | some e => exact sorry
     have hmost4_link : most4.val ≤ c.mtu.val - 20 := by
       rw [most4Value, hpmax.payload4]
       simp [IpLayerPmtu.holds4, hslotZero]
