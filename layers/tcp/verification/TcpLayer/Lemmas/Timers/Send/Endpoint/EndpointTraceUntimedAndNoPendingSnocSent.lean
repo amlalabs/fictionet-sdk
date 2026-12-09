@@ -36,7 +36,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hne : ended (proj tr) = false)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [Entry.sent x m])))
-    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m reopened)
+    (hobl : SentEndpointObl net (cfgOf secret) cfg a tr x m (handedOff || reopened))
     (timestamp : x.seg.isSynAck = true → !(ourSyns (proj tr)).any (·.isInitialSyn) = true →
       ∀ syn, peerInitialSyn (proj tr) = some syn →
         (!x.seg.tsValues.isEmpty) =
@@ -841,7 +841,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.take_append_of_le_length (Nat.le_of_lt before)] at waiting ⊢
         exact hTsOffer.2 i received more entry waiting
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact ⟨fun handed fresh => forall_prefixes_snoc (hIsn.1 handed fresh) (hobl.isn_new fresh),
+    · exact ⟨fun handed fresh => forall_prefixes_snoc (hIsn.1 handed fresh) (hobl.isn_new (by rw [handed, fresh]; rfl)),
         hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

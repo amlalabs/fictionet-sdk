@@ -112,8 +112,10 @@ theorem row_ecn_after_emit_of_prepared
     (finPast : TcpLayerTopRowReads.FinPastIss row)
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
-      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+      staleOffer handedOff)
     (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
