@@ -131,7 +131,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
         show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back2 (some row')) at_ = _
         rw [F.back_at, hrow] }
   have hro : s'.reports_owed = s1.reports_owed := by
-    show row'.reports.pending || s2.reports_owed = rw0.reports.pending || s2.reports_owed
+    show (row'.reports.pending || s2.reports_owed) = (rw0.reports.pending || s2.reports_owed)
     rw [hrow]; rfl
   have hao : s'.advice_owed = true := by
     show (row'.incarnation.retrans.negative_advice_owed ||
@@ -141,7 +141,8 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     show HasFourTuple row.state
     rw [hsr]; trivial
   have hcs1_nm : cs1 (slotRecordId at_ rw0) = init ++ [inc1] := by
-    rw [hcs1, if_pos rfl]
+    rw [hcs1]
+    exact ite_eq_left rfl
   have hproto1 : inc1.proto = inc.proto ++ [.received x] := by
     show proj (entries (inc.carried ++ (inc.own ++ [.entry (.received x segIn.ip)]))) =
       proj (entries (inc.carried ++ inc.own)) ++ [.received x]
@@ -167,16 +168,20 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hlog]
   refine ⟨harr, hRel2, ?_, ?_, cs2, fun n => ?_, hR2, hRows2, hNB2, hDue2⟩
   · intro e he
-    rcases List.mem_append.mp (by simpa using he) with he | he
-    · exact hAt1 e he
+    rcases List.mem_cons.mp he with he | he
+    · exact hAt1 e (List.mem_singleton.mpr he)
     · exact hAt2 e he
   · intro recoverable
     have later := hOT2 (hOT1 recoverable)
-    simpa only [List.append_assoc, List.singleton_append] using later
+    rw [hlog]
+    exact later
   · rw [hcs2 n]
+    show (if n = nm then init ++ [{ inc1 with own := inc1.own ++ [.entry (.negativeAdvice t)] }]
+      else cs1 n) = _
     by_cases hn : n = nm
-    · rw [if_pos hn, if_pos hn]
-    · rw [if_neg hn, if_neg hn, hcs1 n, if_neg hn]
+    · rw [ite_eq_left hn, ite_eq_left hn]
+    · rw [ite_eq_right hn, ite_eq_right hn, hcs1 n]
+      exact ite_eq_right hn
 
 #print axioms synRecv_arm_retry_r1_step
 
