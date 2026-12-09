@@ -51,7 +51,7 @@ structure GatherFinishStaticPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (eff : U64) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
-    (r_new : FictionetSpec.Ip.Host.Reassembly) (atIdx : Usize)
+    (r_new : FictionetSpec.Ip.Host.Reassembly) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (atIdx : Usize)
     (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
     (host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (a : fictionet_core.layer.Arrival
@@ -105,7 +105,7 @@ theorem v6_gather_finish_static_spec
         SlotMatches (hostOf c e4 e6 g4 g6) r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     ∃ a s',
-      GatherFinishStaticPost mem c e4 e6 g4 g6 q eff t k r_new atIdx r_cur q1 host_eff a s' := by
+      GatherFinishStaticPost mem c e4 e6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a s' := by
   intro host_eff
   subst hq1_eq
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
@@ -205,7 +205,7 @@ structure GatherFinishPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (live : Prop) (eff : U64) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
-    (r_new : FictionetSpec.Ip.Host.Reassembly) (atIdx : Usize)
+    (r_new : FictionetSpec.Ip.Host.Reassembly) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (atIdx : Usize)
     (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
     (host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (a : fictionet_core.layer.Arrival
@@ -258,7 +258,7 @@ theorem v6_gather_finish_spec
         SlotMatches (hostOf c e4 e6 g4 g6) r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     ∃ a s',
-      GatherFinishPost mem c e4 e6 g4 g6 q live eff t k r_new atIdx r_cur q1 host_eff a s' := by
+      GatherFinishPost mem c e4 e6 g4 g6 q live eff t k r_new s atIdx r_cur q1 host_eff a s' := by
   intro host_eff
   have carriedQ1 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q1.reasm := by
     rw [hq1_eq]

@@ -316,13 +316,13 @@ private theorem ip_expire_step
       have hlen_h1 := hend_post.icmp_len
       have hsz_owe := hend_post.owe_size
       have hslots1 := hend_post.slots_free
-      refine ⟨⟨h1, r1⟩, _, [.expireReasm4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe],
+      refine ⟨{ s with host := h1, reasm := r1 }, _, [.expireReasm4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe],
           { run := hbind _ hend, inv := hinv1, inv6 := reasmV6Inv_filter hinv6 _, count_eq := hcnt1,
             want_wake_eq := hww1, icmp_count_eq := hcnt_h1, now_le := (by simp [hnow1]),
             none_expired := (fun h => by cases h), now_eq := (fun _ => by simp [hnow1]),
-            active_slots := hact_dec ⟨h1, r1⟩ hcnt1 hinv1.reasm.wf hslots1, icmp_len_le := hlen_h1,
+            active_slots := hact_dec { s with host := h1, reasm := r1 } hcnt1 hinv1.reasm.wf hslots1, icmp_len_le := hlen_h1,
             reasm_sub := (fun kr hkr => (List.mem_filter.mp hkr).1),
-            scanned := hscan_after ⟨h1, r1⟩ hslots1,
+            scanned := hscan_after { s with host := h1, reasm := r1 } hslots1,
             runs := Machines.Rfc.Runs.snoc (Machines.Rfc.Runs.nil (init := (· = q)) rfl) hstep,
             io := (fun e he => by simp only [List.mem_singleton] at he; subst he; exact { below := rfl, above := rfl, up := rfl, down := rfl, time := rfl }),
             grows := ⟨⟨owe, rfl, hsz_owe⟩, rfl⟩ }⟩
@@ -331,13 +331,13 @@ private theorem ip_expire_step
         end_slot6_spec mem c e4 e6 g4 g6 s q hinv hinv6 atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv r_ent hmem
           hmatch hunf hexp_rfc
       have hnow1 := hes.core.now
-      refine ⟨⟨h1, r1⟩, _, [.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe],
+      refine ⟨{ s with host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe],
           { run := hbind _ hes.end_slot_ok, inv := hes.inv, inv6 := reasmV6Inv_filter hinv6 _, count_eq := hes.count,
             want_wake_eq := hes.core.want_wake, icmp_count_eq := hes.core.icmp_count, now_le := (by simp [hnow1]),
             none_expired := (fun h => by cases h), now_eq := (fun _ => by simp [hnow1]),
-            active_slots := hact_dec ⟨h1, r1⟩ hes.count hes.inv.reasm.wf hes.slots_freed, icmp_len_le := hes.icmp_len_le,
+            active_slots := hact_dec { s with host := h1, reasm := r1 } hes.count hes.inv.reasm.wf hes.slots_freed, icmp_len_le := hes.icmp_len_le,
             reasm_sub := (fun kr hkr => (List.mem_filter.mp hkr).1),
-            scanned := hscan_after ⟨h1, r1⟩ hes.slots_freed,
+            scanned := hscan_after { s with host := h1, reasm := r1 } hes.slots_freed,
             runs := Machines.Rfc.Runs.snoc (Machines.Rfc.Runs.nil (init := (· = q)) rfl) hes.step,
             io := (fun e he => by simp only [List.mem_singleton] at he; subst he; exact { below := rfl, above := rfl, up := rfl, down := rfl, time := rfl }),
             grows := ⟨⟨owe.toList, rfl, fun f hf => hes.owe_size f (by cases owe <;> simp_all)⟩, rfl⟩ }⟩
@@ -356,7 +356,8 @@ theorem runs_append {α β : Type} {S : α → β → α → Prop} {q0 q1 q2 : �
 
 /-- Exact 40-tuple representation returned by `Ip.expire_loop`. -/
 private def ipTuple (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  (s.host, s.reasm.memory, s.reasm.slots, s.reasm.count, s.reasm.data_max, s.reasm.holding, s.reasm.earliest)
+  (s.host, s.reasm.memory, s.reasm.slots, s.reasm.count, s.reasm.data_max, s.reasm.holding, s.reasm.earliest,
+    s.deferred_at)
 
 private theorem runs_nil_eq {α β : Type} {S : α → β → α → Prop} {q q1 : α} {es : List β}
     (h : Machines.Rfc.Runs (· = q) S es q1) (hnil : es = []) : q1 = q := by
