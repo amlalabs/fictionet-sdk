@@ -320,8 +320,8 @@ theorem adv_ecn_sync_slice (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     have hne1 : c.state ≠ .FinWait1 := by rw [hest]; intro hh; cases hh
     have hne2 : c.state ≠ .Closing := by rw [hest]; intro hh; cases hh
     have hne3 : c.state ≠ .LastAck := by rw [hest]; intro hh; cases hh
-    exact bool_cases' (fun h => (hF h).2.2.2.2.2.1)
-      (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.2.1)
+    exact bool_cases' (fun h => (hF h).2.2.2.2.1)
+      (fun h => ((hT h).2.2.2 hne1 hne2 hne3).2.2.2.2.1)
   have una2' : c2.send.una = ack := by rw [una2]; simp [hadv]
   obtain ⟨-, -, -, -, -, -, hecn2⟩ := adv_open_congestion (iR := iR) (iM := iM) lwE env.sacked
     hlim env.cong.1 hest hiu hgo hlift hadv range.2 hreno hnf hecn hprev quiet
