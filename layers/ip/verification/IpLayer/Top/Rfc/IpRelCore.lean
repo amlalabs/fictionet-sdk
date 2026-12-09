@@ -15,22 +15,6 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-! ## IP's own API -/
-
-/-- `layers/ip`'s own API: `GET_MAXSIZES` (RFC 1122 3.4, `Ip::max_sizes4`), which changes nothing, and
-a transport's report of a path it validated (`Ip::path_too_big`), taken. -/
-def ipApi (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-      RfcFormIpReading.IpAnswer where
-  call := fun s now qy => match qy with
-    | .maxSizes q => do
-        let x ← Ip.max_sizes4 mem s now q
-        ok (.sizes x, s)
-    | .pathTooBig t => do
-        let s' ← Ip.path_too_big mem s now t
-        ok (.taken, s')
-  admits := fun _ _ => True
-
 /-! ## Internal invariant relation `IpRelCore` -/
 
 /-- What a call's events leave, before the learned estimates are aged to the host clock: the log `l`
