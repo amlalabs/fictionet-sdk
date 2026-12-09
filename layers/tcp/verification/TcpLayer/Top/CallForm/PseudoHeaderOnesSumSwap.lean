@@ -439,7 +439,8 @@ theorem owed_wire_len_owedLen (o : Owed) (reset : o.syn_mss = 0#u16) :
   rw [TcpEffect.owed_wire_len_eq]
   unfold TcpEffect.wireLen owedLen
   cases hts : o.ts_present <;> simp only [hts, reset, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte] <;> rfl
+    ↓reduceIte]
+  exact congrArg ok (UScalar.eq_of_val_eq (by simp [fictionet_proto_tcp.segment.FIXED_LEN]))
 
 /-! ### Reset encoding and ring-buffer FIFO simulation -/
 

@@ -168,9 +168,8 @@ theorem offerTail_none_quiet
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨o1, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases (Prod.mk.inj (ok_inj h)).1
-        · cases (Prod.mk.inj (ok_inj h)).1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        cases (Prod.mk.inj (ok_inj h)).1
     | true =>
       simp only [↓reduceIte] at h
       have hrow1_id : ({ row1 with owes := true, reset := r_rst } : conn.Conn Bf Rn) = row1 := by

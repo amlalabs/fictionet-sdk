@@ -29,6 +29,20 @@ from entries: none of them is rebuilt. -/
 macro "no_rebuilt_evs" : tactic =>
   `(tactic| (intro _ he _ h; subst h; simp at he))
 
+namespace TcpProtoSpec
+
+/-- The cookie flag only relaxes the pending RTT rule: a log with no
+obligation pending without it has none pending with it. -/
+theorem NoPendingEndpointObligations.withCookie {Message : Type} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened : Bool}
+    (h : NoPendingEndpointObligations cfg a tr reopened) (cookie : Bool) :
+    NoPendingEndpointObligations cfg a tr reopened cookie := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9,
+    fun i j s n x m hij hs hx _ => h10 i j s n x m hij hs hx (Or.inl rfl), h11, h12⟩
+
+end TcpProtoSpec
+
 namespace TcpLayerCookie
 
 variable {Message : Type}

@@ -282,7 +282,7 @@ theorem subLog_append (nm : Nat) (l₁ l₂ : List (HostEv Msg)) :
     | conn n x =>
       simp only [List.cons_append, HostForm.subLog]
       split <;> simp [ih]
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ =>
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ =>
       simp [HostForm.subLog, ih]
 
 theorem names_snoc_non_conn (hl : List (HostEv Msg)) (he : HostEv Msg)
@@ -292,7 +292,7 @@ theorem names_snoc_non_conn (hl : List (HostEv Msg)) (he : HostEv Msg)
   have h1 : HostForm.names [he] = [] := by
     cases he with
     | conn nm x => exact False.elim (hnc nm x rfl)
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ => rfl
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ => rfl
   rw [h1, List.append_nil]
 
 theorem subLog_snoc_non_conn (nm : Nat) (hl : List (HostEv Msg)) (he : HostEv Msg)
@@ -302,7 +302,7 @@ theorem subLog_snoc_non_conn (nm : Nat) (hl : List (HostEv Msg)) (he : HostEv Ms
   have h1 : HostForm.subLog nm [he] = [] := by
     cases he with
     | conn n x => exact False.elim (hnc n x rfl)
-    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ => rfl
+    | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ => rfl
   rw [h1, List.append_nil]
 
 theorem awaitsAt_snoc_non_conn (nm : Nat) (hl : List (HostEv Msg)) (he : HostEv Msg)
@@ -366,7 +366,7 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
   | nil =>
     match he with
     | .conn n x => exact absurd rfl (hnc n x)
-    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. =>
       simp only [List.nil_append, List.singleton_append, List.length_nil, Nat.not_lt_zero,
         ↓reduceIte, hostIdxOfSub]
   | cons a rest ih =>
@@ -387,7 +387,7 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
       cases k <;> by_cases same : n = nm <;>
         simp only [List.cons_append, List.length_cons, hostIdxOfSub, same, ↓reduceIte,
           Option.map_some, Nat.zero_lt_succ] <;> apply next
-    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. =>
       simpa only [List.cons_append, List.length_cons, hostIdxOfSub] using next k
 
 theorem take_before_host_insert (pre post : List (HostEv Msg)) (he : HostEv Msg)
@@ -466,6 +466,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
       cases x.pair with
       | none => rfl
       | some p => exact holds_insert_non_conn cs pre post he hnc nm (.tcb p)
+    | rebuilt _ => cases x.pair <;> rfl
   | closed t a r =>
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | listen t nm a r =>
@@ -474,6 +475,7 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | discarded _ _ _ _ _ => rfl
   | refused _ _ _ _ => rfl
+  | cookie _ _ _ | cookieHeld _ _ => simp [HostForm.EvOk]
 
 theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize}
     {tail : List (CallsEv Msg)}
@@ -521,6 +523,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
       obtain ⟨ce, hce, htce⟩ := ih hrest_own hb
       exact ⟨ce, List.mem_cons_of_mem _ hce, htce⟩
     | closedOwe _ _ _ _ => exact False.elim (by cases he_own.1)
+    | cookieOwe _ _ _ _ => exact False.elim (by cases he_own.1)
     | listenOwe _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | connRstOwe _ _ _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unsentReply _ _ _ _ _ => exact False.elim (by cases he_own.1)

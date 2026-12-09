@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # Phase 1 (`Handshake`): a segment for a SYN-RECEIVED row, up to the row's own step
 
@@ -184,7 +185,8 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     (wr present : Bool) (ecr : U32)
     (hmarks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    (noKey : s0.cookies = none := by cookie_none) :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Untaken, s2)) ∧

@@ -338,7 +338,8 @@ theorem take_general_after_tick_listen_ignore
     (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
-      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) :
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows index =
         ok (some row, back) ∧
       Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
@@ -428,7 +429,8 @@ theorem take_general_synSent_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening
 
@@ -453,7 +455,8 @@ theorem take_general_lastAck_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hst2 : row2.state = .LastAck)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 

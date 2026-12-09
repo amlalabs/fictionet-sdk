@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Host.ReadsFinish
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.Recoverable.Tags
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRecoverable: finishing one live record -/
 
@@ -153,7 +154,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       · rw [h1]; exact pendingAbort_snoc_closed _ _ _ _
       · rw [h2, show c.proto ++ [.sent tx0, .closed t0 cl0] = (c.proto ++ [.sent tx0]) ++ [.closed t0 cl0] by simp]
         exact pendingAbort_snoc_closed _ _ _ _
-    exact ⟨net', hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno',
+    exact ⟨net', hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno'.withCookie _,
       fun _ => Or.inr hend', fun _ => hend', fun _ _ _ _ _ => Or.inr (Or.inr hend'),
       fun _ _ _ _ _ _ _ => Or.inr hend'⟩
   -- Helper for Cases 1 & 2 (`cause = .finished` or `cause = .timeWaitDone`)!
@@ -191,10 +192,11 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
-        t cause (hc.elim Or.inl (Or.inr ∘ Or.inl)) htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
+        t cause (hc.elim Or.inl (Or.inr ∘ Or.inl))
+        (htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hnm (by rw [hcs]; simp))) hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
     have oldRead : c1.Ok cfgOf secret tolPpm cfg
         (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
-      refine ⟨net, hnet, fun ev hev => ?_, htr1⟩
+      refine ⟨net, hnet, fun ev hev => ?_, htr1.withCookie _⟩
       simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
       rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
     have hre1 : IncReopens cfgOf secret tolPpm (pre ++ [c1]) := by
@@ -396,7 +398,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
           · simp only [c3, extendLast, List.mem_append, List.mem_singleton] at hev
             rcases hev with h1 | rfl; exact hown2 ev h1; trivial
-          · rw [hent3]; exact hstep3.1
+          · rw [hent3]; exact hstep3.1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry c2.own _).symm
         have hre3 : IncReopens cfgOf secret tolPpm (pre ++ [c3]) := by
           apply incReopens_extendLast (show network c2.pair = some net from hnet) hRec2.2.1 hRec2.2.2.1 hRec2.2.2.2.1
           · rw [hproto3]; exact hval3
@@ -532,7 +534,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
           · simp only [c2, extendLast, List.mem_append, List.mem_singleton] at hev
             rcases hev with h1 | rfl; exact hown1 ev h1; trivial
-          · rw [hent2]; exact hstep2.1
+          · rw [hent2]; exact hstep2.1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry c1.own _).symm
         have hre2 : IncReopens cfgOf secret tolPpm (pre ++ [c2]) := by
           apply incReopens_extendLast (show network c1.pair = some net from hnet) hRec1.2.1 hRec1.2.2.1 hRec1.2.2.2.1
           · rw [hproto2, ← hproto1]; exact hval2
