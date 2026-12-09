@@ -45,7 +45,8 @@ structure LowerPmtu4Post
     ¬ lower4Updated entries h.path_mtu_entries.1.val link h.now h.config.path_mtu_expiry_ms.1 dst mtu →
     out = h ∧ updated = entries
   /-- Every bucket but the destination's keeps its row. -/
-  rows_other : ∀ i, i ≠ dst.val % h.path_mtu_entries.1.val → updated.val[i]? = entries.val[i]?
+  rows_other : ∀ i, (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
+    updated.val[i]? = entries.val[i]?
 
 /-- A lower IPv4 estimate replaces the selected destination's bucket with
 `set_at := h.now`; an equal estimate renews `set_at` only when it is held and
@@ -167,13 +168,17 @@ theorem lower_pmtu4_observed
       exact Ne.symm hne
     simp only [pathSlot4, Slice.set_val_eq, List.take_set, List.getD_eq_getElem?_getD,
       List.getElem?_set_ne hne']
-  have hrowsOfSet : ∀ (row : PathMtu4) (i : Nat), i ≠ dst.val % h.path_mtu_entries.1.val →
+  have hrowsOfSet : ∀ (row : PathMtu4) (i : Nat),
+      (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
       (entries.set index row).val[i]? = entries.val[i]? := by
     intro row i hi
     have hne' : index.val ≠ i := by
       rw [amount] at hi
       rw [indexEq]
-      exact Ne.symm hi
+      rcases hi with hi | hi
+      · have := Nat.mod_lt dst.val positive
+        omega
+      · exact Ne.symm hi
     rw [Slice.set_val_eq, List.getElem?_set_ne hne']
   by_cases equal : mtu.val =
       (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv
@@ -476,7 +481,7 @@ theorem times4_lower_pmtu4
     have hrow0 : (entries.val.take h.path_mtu_entries.1.val)[i]? = some row := by
       by_cases hic : i < h.path_mtu_entries.1.val
       · rw [List.getElem?_take_of_lt hic] at hrow ⊢
-        rw [← post.rows_other i hi]
+        rw [← post.rows_other i (Or.inr hi)]
         exact hrow
       · rw [List.getElem?_eq_none (by rw [List.length_take]; omega)] at hrow
         cases hrow

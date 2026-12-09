@@ -708,7 +708,8 @@ theorem lower_path_observed
           (if dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
            then c.learnAt link dst.bv (t.mtu.val % 65536) t.quoted.1.val t.quoted.2.val h.now.val
            else c)) ∧
-      (∀ i, i ≠ dst.val % h.path_mtu_entries.1.val → updated.val[i]? = entries.val[i]?) := by
+      (∀ i, (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
+        updated.val[i]? = entries.val[i]?) := by
   have floor : ∀ row ∈ entries.val.take h.path_mtu_entries.1.val,
       row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val :=
     fun row hmem hne => (bounds row hmem hne).1
