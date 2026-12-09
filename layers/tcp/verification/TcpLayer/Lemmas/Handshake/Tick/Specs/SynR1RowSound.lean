@@ -216,10 +216,9 @@ theorem advised_syn {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (huna : c.incarnation.send.una = c.incarnation.send.iss) :
     TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = synR1Row c := by
-  have hL : limitedCleared (TcpLayerRetransmitTimeout.retransmitCancelled c) =
-      TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c) :=
-    Library.ok_inj ((clear_limited_spec bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)).symm.trans
-      (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)))
+  have hL : limitedCleared c = TcpLayerTopTimersTickRto.clearLimitedTransmit c :=
+    Library.ok_inj ((clear_limited_spec bR bM eR eM c).symm.trans
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM c))
   have hr1 := r1Reached_syn c huna
   have hmask : TcpLayerRetransmitTimeout.coldMask (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
       if synR1New c then
@@ -245,13 +244,8 @@ theorem advised_syn {B E : Type}
     rw [hr1]
     dsimp only [TcpLayerTopTimersTickRto.clearLimitedTransmit]
     cases synR1Fire c <;> cases c.incarnation.retrans.r1_advised <;> cases c.settings.reports <;> rfl
-  have hflight : limitedCleared (TcpLayerRetransmitTimeout.retransmitCancelled c) =
-      { limitedCleared c with flight := TcpEffect.flightCancelled c.flight } := by
-    unfold limitedCleared
-    split <;> split <;>
-      first | rfl | (rename_i h1 h2; first | exact absurd h1 h2 | exact absurd h2 h1)
   unfold TcpLayerRetransmitTimeout.advised synR1Row
-  rw [hmask, counted_syn c huna, hadvised, howed, hreports, ← hL, hflight]
+  rw [hmask, counted_syn c huna, hadvised, howed, hreports, hL]
   all_goals rfl
 
 /-! ## `output.Conn.retransmit_timeout` on `SynSent` / `SynReceived` -/

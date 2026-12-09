@@ -28,7 +28,7 @@ structure ResetChosenProgress (before after : Tcp M Bf Rn Rw Ow) : Prop where
 
 /-- Taking an owed reply off the queue keeps the row table. -/
 theorem take_owed_rows (s : Tcp M Bf Rn Rw Ow) {owed : Owed} {s2 : Tcp M Bf Rn Rw Ow}
-    (htake : Tcp.take_owed s = ok (owed, s2)) : s2.rows = s.rows := by
+    (htake : Tcp.take_owed mem s = ok (owed, s2)) : s2.rows = s.rows := by
   simp only [TcpEffect.Tcp.take_owed_eq] at htake
   obtain ⟨_, _, htake⟩ := bind_ok_inv htake
   obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -56,7 +56,7 @@ theorem write_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
   rcases Prod.mk.inj (ok_inj hwr) with ⟨hs2, _⟩; subst hs2
   have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
-  exact (take_owed_rows (stepped s now) htake).trans steppedRows
+  exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
 
 theorem unsent_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hp : s.prepared = Prepared.Reset)
@@ -70,6 +70,6 @@ theorem unsent_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
   obtain ⟨⟨owed, s2⟩, htake, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   obtain rfl := ok_inj h
   have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
-  exact (take_owed_rows (stepped s now) htake).trans steppedRows
+  exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
 
 end TcpLayerTopTimersBurst
