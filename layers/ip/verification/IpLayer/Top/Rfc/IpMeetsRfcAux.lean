@@ -801,7 +801,9 @@ theorem ip_meets_rfc_aux
       · have hr := hruns1
         rw [hE, hde.1, hde.2] at hr
         simp only [List.map_nil, List.append_nil] at hr
-        have hq' : P.q' = q := runs_nil_eq hr
+        have hq' : P.q' = q := by
+          have h0 := runs_nil_eq hr
+          exact h0
         rw [hq', hnow_nil hde.1 hde.2]
         exact hrq.aged
       · sorry
