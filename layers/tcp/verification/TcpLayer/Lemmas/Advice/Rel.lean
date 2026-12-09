@@ -159,12 +159,12 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (fun _ => ⟨cs', inc', hostRead, hcs'_other,
       ⟨init, inc, hcs, hcs'_nm, rfl, rfl, rfl, rfl⟩,
       hRows.reopen_no_syn_data nm named inc member,
-      fun listening => by
+      (fun listening => by
         have hend := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen inc'.toConn listening
         change ended inc'.proto = true at hend
         rw [proto_snoc_advice, matched.not_ended] at hend
-        cases hend,
-      by rw [proto_snoc_advice]; exact hRows.all_syns_ws nm named inc member,
+        cases hend),
+      (by rw [proto_snoc_advice]; exact hRows.all_syns_ws nm named inc member),
       slotAfter, fun hc => absurd hc live, fun _ => matchAfter, rfl⟩)
   obtain ⟨rel', cs2, reads', rows', nb', due', _, rfl⟩ := framed
   have atNow : r.At s.clock.val [ev] :=
@@ -188,7 +188,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     reports_owed := fun hr => by rw [hro]; exact hr }
   have onTime := (TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step (reduced := false) hRel hR hRows
     rel' reads' rows' step hup.clock live rfl (proto_snoc_advice inc t) atNow own
-    (fun _ hx _ _ same => by simp only [List.mem_singleton] at hx; subst hx; cases same)).2.2
+    (fun _ hx _ _ same => by simp only [List.mem_singleton] at hx; subst hx; simp [ev] at same)).2.2
   exact ⟨rel', atNow, onTime, cs', fun _ => rfl, reads', rows', nb', due'⟩
 
 #print axioms rel_snoc_advice
