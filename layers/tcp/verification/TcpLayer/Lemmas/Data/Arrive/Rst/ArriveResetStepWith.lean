@@ -794,7 +794,8 @@ theorem arrive_reset_step_with
   have hDue' : DueInv mem laws s' cs2 (l ++ [ev1, ev2]) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc0 hact_i how_ne
-      exact hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne
+      exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 how_ne)
+        (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i hss_i hnx
       exact (hDue.active_open_syn_due i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 hss_i hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hs'_clk]; omega)⟩)
     · intro i r0 inc0 idx rx hact_i hidx hneeds hno_ack
