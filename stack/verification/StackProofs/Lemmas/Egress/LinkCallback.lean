@@ -160,7 +160,8 @@ theorem native_link_quiet_rel {c : _root_.Link.Calls.Config}
   intro recoverable
   exact ((idle rfl).1 recoverable).mono (Nat.le_succ _)
 
-/-- A real quiet Link preparation removes the native outbound-ready guard.
+/-- A real quiet Link preparation, with no frame deferred at the call's time,
+removes the native outbound-ready guard.
 A positive retained IP queue sets the next native IP-drain guard. No token
 supply or termination of preceding Link callbacks follows from these facts. -/
 theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
@@ -169,12 +170,14 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (early : max s.last_now.val s.link.now.val < min s.link.due.val s.link.arp_due.val)
     (empty : s.link.owed_up_len = 0#usize)
     (owed : 0 < s.ip.host.icmp.len.val)
-    (quiet : tx.Stack.prepare_link s = ok (none, next)) :
+    (quiet : tx.Stack.prepare_link s = ok (none, next))
+    (undeferred : LinkLayerDeferred.Undeferred s.link (max s.link.now.val (min s.last_now.val (U64.max - 1)))) :
     next.ip = s.ip ∧ next.last_now = s.last_now ∧
       tx.Stack.has_link_owed next = ok false ∧ tx.Stack.needs_ip_drain next = ok true := by
   obtain ⟨prepared, ip, clock⟩ := native_link_quiet_source s next q inv early empty quiet
   have readyNext := LinkLayerNdCore.prepare_none_owed_len_before_due inv s.last_now
     (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) prepared
+    undeferred
   have positive : next.ip.host.icmp.len > 0#usize := by rw [ip]; exact owed
   refine ⟨ip, clock, ?_, ?_⟩
   · simp [StackEffect.Tx.has_link_owed_eq, readyNext]
@@ -189,12 +192,13 @@ theorem quiet_link_sync6_ip_reentry_guards {c : _root_.Link.Calls.Config}
     (empty : s.link.owed_up_len = 0#usize) (owed : 0 < s.ip.host.icmp.len.val)
     (quiet : tx.Stack.prepare_link s = ok (none, quietState))
     (synced : Stack.sync6 quietState = ok (changed, final))
-    (owedAfter : changed = true → 0 < final.ip.host.icmp.len.val) :
+    (owedAfter : changed = true → 0 < final.ip.host.icmp.len.val)
+    (undeferred : LinkLayerDeferred.Undeferred s.link (max s.link.now.val (min s.last_now.val (U64.max - 1)))) :
     (changed = false → final.ip.host.icmp = s.ip.host.icmp) ∧ final.ip.host.now = s.ip.host.now ∧
       tx.Stack.has_link_owed final = ok false ∧ tx.Stack.needs_ip_drain final = ok true ∧
       (changed = false → final.last_now = s.last_now) := by
   obtain ⟨sameIp, clock, noLink, _⟩ := quiet_link_ip_reentry_guards
-    s quietState q inv early empty owed quiet
+    s quietState q inv early empty owed quiet undeferred
   obtain ⟨hostClock, unchanged, _⟩ := sync6_queue_clock quietState final changed hlaws synced
   have sameLink := sync6_link_frame quietState final changed hlaws synced
   have sameIcmp (same : changed = false) : final.ip.host.icmp = s.ip.host.icmp := by
@@ -436,6 +440,8 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
             tx.Stack.emit_link selected plan out = ok (states (k + 1), written)) →
         max (states count).last_now.val (states count).link.now.val <
             min (states count).link.due.val (states count).link.arp_due.val →
+        LinkLayerDeferred.Undeferred (states count).link
+          (max (states count).link.now.val (min (states count).last_now.val (U64.max - 1))) →
         tx.Stack.prepare_link (states count) = ok (none, quietState) →
         Stack.sync6 quietState = ok (changed, synchronized) →
         (changed = true → 0 < synchronized.ip.host.icmp.len.val) →
@@ -464,7 +470,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
   obtain ⟨burst, prefixFacts⟩ := native_link_callback_prefix c
   refine ⟨burst, ?_⟩
   intro count states quietState synchronized changed ip ipHeader linkHeader l h initial empty owed laws
-    visits terminalEarly quiet synced owedAfter ipPrepared resolved sumFits
+    visits terminalEarly undeferred quiet synced owedAfter ipPrepared resolved sumFits
   obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, stamped, onTime⟩ :=
     prefixFacts count states initial empty visits
   obtain ⟨quietEvents, quietRelated, quietAt, quietOn⟩ :=
@@ -474,6 +480,7 @@ theorem native_link_prefix_ip_reentry (c : _root_.Link.Calls.Config) :
   have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
   obtain ⟨fifo, hostClock, noLink, ipNeeded, _⟩ := quiet_link_sync6_ip_reentry_guards
     (states count) quietState synchronized q changed laws inv terminalEarly noUp stillOwed quiet synced owedAfter
+    undeferred
   have sameLink := sync6_link_frame quietState synchronized changed laws synced
   obtain ⟨plan, final, ready, request, linkLen, total, frame, finalIp, finalLink, finalClock⟩ :=
     prepare_ip_ready_from_current_header synchronized ip ipHeader linkHeader ipPrepared resolved sumFits

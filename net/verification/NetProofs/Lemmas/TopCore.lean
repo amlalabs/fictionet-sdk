@@ -305,12 +305,13 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
       link.ipv4_broadcasts link.broadcasts_capacity 0#usize link.neighbours 0#usize
       link.neighbour_hint link.keep_ms link.unreachable_ms link.nd link.owed link.owed_start
       link.owed_len link.owed_up link.owed_up_start link.owed_up_len link.upward_notices
-      link.now link.due link.arp_due 0#usize =
+      link.now link.due link.arp_due link.deferred link.last_deferral link.prior_deferral 0#usize =
       ok (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses, link.addresses_len,
           link.ipv4_broadcasts, link.broadcasts_capacity, 0#usize, link.neighbours, 0#usize,
           link.neighbour_hint, link.keep_ms, link.unreachable_ms, link.nd, link.owed,
           link.owed_start, link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-          link.upward_notices, link.now, link.due, link.arp_due) := by
+          link.upward_notices, link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
+          link.prior_deferral) := by
     rw [fictionet_layer_link.Link.set_ipv4_broadcasts_loop1]
     simp
   have htrim : ∀ (l : ArrayLink), l.neighbours_used = 0#usize →
@@ -329,7 +330,8 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
         link.ipv4_broadcasts link.broadcasts_capacity 0#usize link.neighbours 0#usize
         link.neighbour_hint link.keep_ms link.unreachable_ms link.nd link.owed link.owed_start
         link.owed_len link.owed_up link.owed_up_start link.owed_up_len link.upward_notices
-        link.now link.due link.arp_due 8#usize core.num.U64.MAX idx = ok core.num.U64.MAX := by
+        link.now link.due link.arp_due link.deferred link.last_deferral link.prior_deferral 8#usize
+        core.num.U64.MAX idx = ok core.num.U64.MAX := by
     intro rem
     induction rem with
     | zero =>
@@ -836,10 +838,11 @@ theorem stack_new_parts
              link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
              link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms, link.unreachable_ms, link.nd,
              link.owed, link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
-             link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due) := by
+             link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
+             link.last_deferral, link.prior_deferral) := by
           rw [StackEffect.configure_loop0_eq]
           simp [hl_alen]
-        obtain ⟨⟨m0, rlim0, dmtu0, a0, a1, i0, a2, ibc0, ibl0, a3, nbu0, nbh0, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8⟩, hc0_call, hconf⟩ :=
+        obtain ⟨⟨m0, rlim0, dmtu0, a0, a1, i0, a2, ibc0, ibl0, a3, nbu0, nbh0, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8, d0, d1, d2⟩, hc0_call, hconf⟩ :=
           bind_eq_ok_elim hconf
         have hc1 : Stack.configure_loop1
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
@@ -849,7 +852,8 @@ theorem stack_new_parts
           simp
         obtain ⟨⟨host0, link0, bcast1, bcastCount⟩, hc1_call, hconf⟩ := bind_eq_ok_elim hconf
         rw [hc0, Result.ok.injEq] at hc0_call
-        rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl⟩
         rw [host_v4_zero_id ip.host hip_v4, hc1, Result.ok.injEq] at hc1_call
         rcases hc1_call with ⟨rfl, rfl, rfl, rfl⟩
         obtain ⟨bcastSlice, hbcast_slice, hconf⟩ := bind_eq_ok_elim hconf
@@ -892,12 +896,12 @@ theorem stack_new_parts
              link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld,
              link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
              link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
-             link.arp_due) := by
+             link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
           rw [StackEffect.configure_loop3_eq]
           simp [hl_own]
         obtain ⟨⟨m1, rlim1, dmtu1, a6, a7, i9, a8, ibc1, ibl1, a9, nbu1, nbh1, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
                  i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
-                 i26, a15, i27, i28, unot1, i29, i30, i31⟩, hc3_call, hconf⟩ :=
+                 i26, a15, i27, i28, unot1, i29, i30, i31, d3, d4, d5⟩, hc3_call, hconf⟩ :=
           bind_eq_ok_elim hconf
         have hip_gw4_id :
             ({ ip with host := { ip.host with config := { ip.host.config with gateway4 := 0#u32 } } } :
@@ -924,7 +928,7 @@ theorem stack_new_parts
         rw [hc3, Result.ok.injEq] at hc3_call
         rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         have hip_cfg_props :
             ip_cfg.host.v6_len = 0#usize ∧
             ip_cfg.host.icmp.len = 0#usize ∧

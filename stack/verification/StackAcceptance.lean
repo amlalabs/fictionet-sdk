@@ -297,7 +297,8 @@ theorem ready_owed_prepares :
           (s1.medium, s1.receive_limit, s1.device_mtu, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts,
            s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours, s1.neighbours_used, s1.neighbour_hint,
            s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed, s1.owed_start, s1.owed_len,
-           s1.owed_up, s1.owed_up_start, s1.owed_up_len, s1.upward_notices, s1.now, s1.due, s1.arp_due) := by
+           s1.owed_up, s1.owed_up_start, s1.owed_up_len, s1.upward_notices, s1.now, s1.due, s1.arp_due,
+           s1.deferred, s1.last_deferral, s1.prior_deferral) := by
         rw [fictionet_layer_link.discovery.Link.expire_anycast_owed_loop.eq_1,
           ite_eq_left (show 0#usize < s1.owed_len from hlt0), hr0, Std.bind_ok,
           LinkLayerState.mem_owed_ref, Std.bind_ok, hidx0, Std.bind_ok]
@@ -333,11 +334,12 @@ theorem ready_owed_prepares :
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
 #rfc_acceptance StackDifftest.needs_link_drain_complete_rfc
-  (witness := ⟨stackWithArpDue, by decide, rfl, by decide, trivial⟩)
+  (witness := ⟨stackWithArpDue, by decide, rfl, by simp only [stackWithArpDue, baseLink]; scalar_tac, trivial⟩)
   (mutant tx.Stack.needs_link_drain :=
     fun s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
   (refutes := fun claim => by
-    obtain ⟨hw, -⟩ := claim stackWithArpDue (by decide) rfl (by decide)
+    obtain ⟨hw, -⟩ := claim stackWithArpDue (by decide) rfl
+      (by simp only [stackWithArpDue, baseLink]; scalar_tac)
     have h := hw 1000#u64 arp_due_wake (by decide)
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
@@ -347,10 +349,10 @@ theorem ready_owed_prepares :
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
-  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, rfl, trivial⟩)
+  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, fun _ h => nomatch h, trivial⟩)
   (mutant tx.Stack.has_link_owed := fun _ => ok false)
   (refutes := fun claim => by
-    obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl rfl
+    obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl (fun _ h => nomatch h)
     have hcap : Link.Nd.Host.QueueCapacity stackWithReadyOwed.link.owed_len.val := by
       unfold Link.Nd.Host.QueueCapacity
       decide

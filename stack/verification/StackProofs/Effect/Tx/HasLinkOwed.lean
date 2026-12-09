@@ -58,7 +58,7 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     (hup : s.link.owed_up_len = 0#usize)
     (hdue : s.link.due = core.num.U64.MAX)
     (harp : s.link.arp_due = core.num.U64.MAX)
-    (hlive : LinkEffect.deferredAt s.link.deferred s.link.now = false) :
+    (hlive : ∀ t : U64, s.link.deferred = .At t → t ≠ s.link.now) :
     (tx.Stack.has_link_owed s = ok true ↔
       Link.Nd.Host.QueueCapacity s.link.owed_len.val) ∧
     (tx.Stack.has_link_owed s = ok true ↔
@@ -71,7 +71,11 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     constructor <;> intro h <;> scalar_tac
   · unfold tx.Stack.has_link_owed
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-    simp only [LinkEffect.deferred_now_eq, hlive, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+    have hlive' : LinkEffect.deferredAt s.link.deferred s.link.now = false := by
+      cases hd : s.link.deferred with
+      | Never => rfl
+      | At t => simpa [LinkEffect.deferredAt] using hlive t hd
+    simp only [LinkEffect.deferred_now_eq, hlive', Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hpos : s.link.owed_len > 0#usize
     · simp [hpos, hup]
     · have hne : core.num.U64.MAX ≠ 0#u64 := by decide

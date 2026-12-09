@@ -225,6 +225,8 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
             tx.Stack.emit_link selected plan out = ok (states (k + 1), written)) →
         max (states count).last_now.val (states count).link.now.val <
             min (states count).link.due.val (states count).link.arp_due.val →
+        LinkLayerDeferred.Undeferred (states count).link
+          (max (states count).link.now.val (min (states count).last_now.val (U64.max - 1))) →
         tx.Stack.prepare_link (states count) = ok (none, quietState) →
         Stack.sync6 quietState = ok (false, synchronized) →
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
@@ -263,7 +265,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   obtain ⟨burst, prefixFacts⟩ := native_link_callback_prefix linkConfig
   refine ⟨burst, ?_⟩
   intro count states quietState synchronized settled c e4 e6 g4 g6 q ipHeader linkHeader l h
-    initial empty owed inv inv6 unfinished visits terminalEarly quiet synced ipPrepared resolved sumFits
+    initial empty owed inv inv6 unfinished visits terminalEarly undeferred quiet synced ipPrepared resolved sumFits
   obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, stamped, onTime⟩ :=
     prefixFacts count states initial empty visits
   obtain ⟨quietEvents, quietRelated, quietAt, quietOn⟩ :=
@@ -287,7 +289,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
   obtain ⟨_, _, noLink, needed, _⟩ := quiet_link_sync6_ip_reentry_guards
     (states count) quietState synchronized linkState false inv.memLaws linkInv terminalEarly noUp
-      stillOwed quiet synced (fun h => Bool.noConfusion h)
+      stillOwed quiet synced (fun h => Bool.noConfusion h) undeferred
   have quietTick : (_root_.Link.Calls.rfc linkConfig).clock (l ++ events) (states count).last_now =
       (_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now := by
     rw [sameClock]
