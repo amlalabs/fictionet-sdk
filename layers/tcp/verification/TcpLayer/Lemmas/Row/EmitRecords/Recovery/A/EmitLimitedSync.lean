@@ -96,7 +96,8 @@ theorem emit_recover_unsent (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
   rcases emit_syn_unacked_state C hui with st | st | st | st
   · exact (hR.syn_sent st).recover_iss
-  · exact (hR.syn_recv_fresh st).recover_iss (fun hd => C.ready.syn_seated ⟨hd, Or.inr st, hmi⟩)
+  · exact (hR.syn_recv_fresh st).recover_iss
+      (Or.inl fun hd => C.ready.syn_seated ⟨hd, Or.inr st, hmi⟩)
   all_goals
     exfalso
     have hcl : row.state = .FinWait1 ∨ row.state = .Closing := by
