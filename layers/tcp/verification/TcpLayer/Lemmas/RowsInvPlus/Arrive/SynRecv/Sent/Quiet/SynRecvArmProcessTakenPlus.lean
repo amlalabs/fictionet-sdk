@@ -344,7 +344,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   -- The path retry: our SYN was not acknowledged before (SND.UNA = ISS, SND.MAX at most
   -- ISS + 1), so the table is empty and idle (`RowPathRetry.bare_of_unacked`), the ACK stage's
   -- `Flight::acknowledge` on it returns it unchanged (`acknowledge_idle`), and the receive tail
-  -- keeps it (`synRecv_go_flight`). The processed row's SND.UNA is past ISS and its SND.MAX is
+  -- keeps it (`synRecv_go_flight_post`). The processed row's SND.UNA is past ISS and its SND.MAX is
   -- the old one, so no position from SND.UNA to SND.MAX is left to be outstanding.
   have hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) c' (init ++ [inc']) := by
@@ -355,8 +355,8 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have una : row.send.una.val ≤ row.send.iss.val := le_of_eq unaIss
     have synMax : row.send.max.val ≤ row.send.iss.val + 1 := readsR.synrecv_max hsr
     obtain ⟨-, idle, -⟩ := (retry.last hft).bare_of_unacked wfF una synMax
-    obtain ⟨ackF, pendingF, ackRun⟩ :=
-      TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight
+    obtain ⟨⟨ackF, pendingF, ackRun⟩, -⟩ :=
+      TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight_post
         (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
         env.recv_win hwfR.early_runs hroomR
         (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))

@@ -551,6 +551,13 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have inRangeFacts := hin2 hrangeInside
+  -- The ACK stage leaves a well-formed flight table (`AcceptAckFlightPost.afterFin`) and the
+  -- receive tail keeps it (`FinTailKeep.flight`).
+  have hflight' : FlightSlotWf (runsLaw laws) c'.flight c'.send.iss c'.send.una c'.send.max
+      c'.send_buffer.len := by
+    obtain ⟨_, post, -⟩ := inRangeFacts.flight_stage
+    rw [htk.flight, htk.send, htk.send_buffer]
+    exact post.afterFin.slot
   have hcfg2 := inRangeFacts.rtt_config_kept
   have hreset2 := inRangeFacts.reset_kept
   have hr2s2 := inRangeFacts.r2_syn_ms_kept
@@ -609,14 +616,22 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             exact ⟨fun h => absurd h hncl', fun h => absurd h hnl', fun h => absurd h hnss'⟩
           case sendMaxLeBuf =>
             exact fun _ => f_smb)
-      slot_wf := ⟨hring'.2.1, g_sr,
-        hring'.2.2.1, g_sc, hearly_cap, g_kc, g_sb, hearly_runs,
-        g_ad, g_ch, hkam_wf, hutm_wf,
-        by rw [htk.settings, inRangeFacts.settings_kept]; exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
-        by rw [htk.settings, inRangeFacts.settings_kept]; exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
-        hidle_iff,
-        fun h => absurd h hncl', fun h => absurd h hnl',
-        fun _ => ⟨by rw [g_iss]; exact o_ci,
+      slot_wf := {
+        recv_ring := hring'.2.1, send_ring := g_sr,
+        recv_storage := hring'.2.2.1, send_storage := g_sc, early_rows := hearly_cap,
+        sacked_rows := g_kc, sack_board := g_sb, early_runs := hearly_runs,
+        ack_delay_le := g_ad, challenge_le := g_ch, keep_alive_ms_ok := hkam_wf,
+        user_timeout_ms_ok := hutm_wf,
+        keep_alive_intvl_ms_ok := by
+          rw [htk.settings, inRangeFacts.settings_kept]
+          exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
+        keep_alive_probes_ok := by
+          rw [htk.settings, inRangeFacts.settings_kept]
+          exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
+        idle_off_iff := hidle_iff,
+        closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
+        flight := hflight',
+        connected := fun _ => ⟨by rw [g_iss]; exact o_ci,
           by have := congrArg UScalar.val g_iss; omega,
           g_un, g_nm, by rw [g_max]; exact o_ml,
           ⟨by have := congrArg UScalar.val g_max; have := o_fl.1; omega, by
@@ -629,7 +644,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           by rw [hedge', g_agr]; omega, by rw [hedge']; exact o_el,
           g_rv, g_rb, hrlo, hrhi, hkaf, hus, hos, hlh, g_tx, g_cw, f_fp,
           hring'.2.2.2, hps,
-          by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩⟩
+          by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩ }
       rto_floor := hrto_fl
       persist_floor := hpers_fl
       persist_at_una := hpers_w

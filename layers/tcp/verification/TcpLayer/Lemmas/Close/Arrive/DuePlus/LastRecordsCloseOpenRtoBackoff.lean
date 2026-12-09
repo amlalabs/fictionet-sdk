@@ -71,7 +71,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TakeGeneral
-import TcpLayer.Lemmas.PathRetry.Cancel
+import TcpLayer.Lemmas.PathRetry.RtoBackoff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -486,58 +486,6 @@ theorem rowRecords_close_open_rto_backoff
           split <;> (rename_i hc; first | rfl | rw [hc]))
   exact ⟨hRec1, hReads1, hPath1, hSack1⟩
 
-/-- **The path retry across an ordinary RTO backoff**: `retransmit_timeout`
-cancels the retry and keeps SND.UNA, SND.MAX, the sent FIN and the MSS; the
-log grows by the backoff entries, none a segment of ours. -/
-theorem retry_close_open_rto_backoff
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {clk : U64} {ro ao : Bool} {slot : Usize}
-    {row row1 : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cs l clk ro ao slot row)
-    (hco : IsCloseOrOpenState row.state)
-    (hbr : TickRtoBackoff row clk)
-    (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    (oldRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc])) :
-    let es := rtoEntries inc row row1.congestion clk
-    TcpLayerPathRetry.RowRetry (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) := by
-  intro es
-  obtain ⟨_, backoffRun⟩ :=
-    tick_rto_shape
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      hinv rfl hbr hrun
-  have kept := backoffRun.effects.preserved
-  have hrow1 := backoffRun.result_row
-  have logEq : (Inc.appendOwn inc (es.map Ev.entry)).proto =
-      cwOpt (!rtoProbe row && ectEver inc.proto) clk.val inc.proto := by
-    change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
-    rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
-    rfl
-  refine TcpLayerPathRetry.RowRetry.cancelled (es := es) oldRetry
-    (by rw [hrow1]; exact backoffRun.effects.flight)
-    (by rw [hrow1]; exact kept .sendUna (by decide)) (by rw [hrow1]; exact kept .sendMax (by decide))
-    (by rw [hrow1]; exact kept .sendFin (by decide)) (fun _ => hco.four) rfl
-    (by rw [appendOwn_entries, entries_map_entry]) ?_ ?_ ?_
-  · intro _ pos low high
-    have una : row1.send.una = row.send.una := by rw [hrow1]; exact kept .sendUna (by decide)
-    have max : row1.send.max = row.send.max := by rw [hrow1]; exact kept .sendMax (by decide)
-    have before := (oldRetry hco.four inc (by simp)).history.outstanding pos
-      (by rwa [una] at low) (by rwa [max] at high)
-    change TcpProtoSpec.outstanding (sndState (Inc.appendOwn inc (es.map Ev.entry)).agreed
-      (Inc.appendOwn inc (es.map Ev.entry)).proto) _ = true
-    rw [logEq, sndState_cw]
-    exact before
-  · intro e found z m same
-    change e ∈ rtoEntries inc row row1.congestion clk at found
-    rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases same
-  · intro e found t' n same
-    change e ∈ rtoEntries inc row row1.congestion clk at found
-    rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> cases same
-
 /-- **`LastRecords` across an ordinary RTO backoff on any `IsCloseOrOpenState` row.** -/
 theorem lastRecords_close_open_rto_backoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -574,7 +522,7 @@ theorem lastRecords_close_open_rto_backoff
       have flight := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max_of_wf
         record hinv.slot_wf hinv.toRowClauses matched (hst1 ▸ waiting)
       exact (Nat.ne_of_lt hbr.outstanding (congrArg UScalar.val flight.1)).elim)
-    (retry_close_open_rto_backoff hinv hco hbr hrun oldRetry)
+    (TcpLayerPathRetry.retry_rto_backoff hinv hbr hrun oldRetry)
 
 section UnifiedDueTick
 

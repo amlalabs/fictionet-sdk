@@ -88,6 +88,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Fields
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoKeep
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoSentBefore
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Row.SynRecvGoRowClauses
@@ -3463,12 +3464,21 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     intro at' hs
     rw [k.fin] at hs
     rcases hfin0 with h | h <;> rw [h] at hs <;> cases hs
-  refine ⟨r_rring, r_sring, by rw [r_rlen]; exact w_rc, by rw [r_slen]; exact w_sc,
-    by rw [r_elen]; exact w_ec, by rw [r_klen]; exact w_kc, r_board, r_runs,
-    by rw [r_ad]; exact w_ad, by rw [r_ch, k.settings]; exact w_ch, t_kam, t_utm,
-    by rw [k.settings]; exact wf.keep_alive_intvl_ms_ok,
-    by rw [k.settings]; exact wf.keep_alive_probes_ok, t_iff,
-    fun h => absurd h hncl', fun h => absurd h hnl', fun _ => ?_⟩
+  refine {
+    recv_ring := r_rring, send_ring := r_sring,
+    recv_storage := by rw [r_rlen]; exact w_rc, send_storage := by rw [r_slen]; exact w_sc,
+    early_rows := by rw [r_elen]; exact w_ec, sacked_rows := by rw [r_klen]; exact w_kc,
+    sack_board := r_board, early_runs := r_runs,
+    ack_delay_le := by rw [r_ad]; exact w_ad, challenge_le := by rw [r_ch, k.settings]; exact w_ch,
+    keep_alive_ms_ok := t_kam, user_timeout_ms_ok := t_utm,
+    keep_alive_intvl_ms_ok := by rw [k.settings]; exact wf.keep_alive_intvl_ms_ok,
+    keep_alive_probes_ok := by rw [k.settings]; exact wf.keep_alive_probes_ok,
+    idle_off_iff := t_iff,
+    closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
+    -- The ACK of our SYN acknowledges the table and the receive tail keeps it.
+    flight := (TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight_post state wf hlo hwnd hruns
+      hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun).2,
+    connected := fun _ => ?_ }
   have hfrk : finRoom c'.send.fin = finRoom c.send.fin := by rw [k.fin]
   have hceil : sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val := by
     have hse := o_span.2

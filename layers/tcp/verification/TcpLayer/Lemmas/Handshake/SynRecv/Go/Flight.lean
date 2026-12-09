@@ -9,10 +9,10 @@ SYN enters ESTABLISHED and continues processing. The native run is
 
 * `acknowledge_idle`: `Flight::acknowledge` on a table with no retry armed
   (`has_retry() && …`) returns it unchanged.
-* `synRecv_go_flight`: the ACK stage writes the table only through
-  `Flight::acknowledge` with the advancing SEG.ACK
-  (`AckInRange.flight_stage`), and the receive tail keeps it
-  (`pre_text_shape_any`, `TailFrame` and the final row). -/
+* `synRecv_go_flight_post`: the ACK stage writes the table only through
+  `Flight::acknowledge` with the advancing SEG.ACK and leaves it well formed
+  (`AckInRange.flight_stage`), and the receive tail keeps it, the send record
+  and the send buffer (`pre_text_shape_any`, `TailFrame` and the final row). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,9 +40,11 @@ theorem acknowledge_idle {E : Type}
 #print axioms acknowledge_idle
 
 /-- **The table of the processed SYN-RECEIVED row**: `Flight::acknowledge`
-on the old table with the advancing SEG.ACK. The premises are
-`synRecv_go_send`'s. -/
-theorem synRecv_go_flight {M B E Rw Ow : Type}
+on the old table with the advancing SEG.ACK, and the table is well formed
+against the new row's send positions and send buffer: the ACK stage leaves
+it so (`AcceptAckFlightPost.afterFin`) and the receive tail keeps the table,
+the send record and the send buffer. The premises are `synRecv_go_send`'s. -/
+theorem synRecv_go_flight_post {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
@@ -71,9 +73,11 @@ theorem synRecv_go_flight {M B E Rw Ow : Type}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
-    ∃ (ack : U64) (pending : Bool),
+    (∃ (ack : U64) (pending : Bool),
       flight.Flight.acknowledge mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c.flight ack = ok (pending, c'.flight) := by
+        mem.coreconvertAsMutSelf_RunsSliceRunInst c.flight ack = ok (pending, c'.flight)) ∧
+      FlightSlotWf (runsLaw laws) c'.flight c'.send.iss c'.send.una c'.send.max
+        c'.send_buffer.len := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -186,13 +190,22 @@ theorem synRecv_go_flight {M B E Rw Ow : Type}
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
-  have tail : c'.flight = c2.flight := by
-    have last := congrArg (fun row : conn.Conn B E => row.flight) hc'
-    change c'.flight = c6.flight at last
+  have tail : c'.flight = c2.flight ∧ c'.send = c2.send ∧ c'.send_buffer = c2.send_buffer := by
+    have last := congrArg
+      (fun row : conn.Conn B E => (row.flight, row.send, row.send_buffer)) hc'
+    change (c'.flight, c'.send, c'.send_buffer) = (c6.flight, c6.send, c6.send_buffer) at last
     unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame
-    rw [last, frame, hc5s]
-  exact ⟨ack, pending, by rw [tail]; exact run⟩
+    rw [frame, hc5s] at last
+    exact ⟨congrArg (·.1) last, congrArg (·.2.1) last, congrArg (·.2.2) last⟩
+  -- The ACK stage leaves the table well formed (`AcceptAckFlightPost.afterFin`).
+  have afterFin : PlanningFlightWf (runsLaw laws) c2 := by
+    obtain ⟨_, post, -⟩ := core.flight_stage
+    rw [sameNext]
+    exact post.afterFin
+  refine ⟨⟨ack, pending, by rw [tail.1]; exact run⟩, ?_⟩
+  rw [tail.1, tail.2.1, tail.2.2]
+  exact afterFin.slot
 
-#print axioms synRecv_go_flight
+#print axioms synRecv_go_flight_post
 
 end TcpLayerTopHandshakeSynRecvGoFlight
