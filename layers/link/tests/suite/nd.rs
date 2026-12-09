@@ -2939,3 +2939,37 @@ fn an_anycast_advertisement_deferred_twice_past_its_window_is_sent_after() {
     );
     assert_eq!(sent[0].kind, 136);
 }
+
+/// The same when, at the next time, a message from the neighbour gives a new
+/// link address before the advertisement is offered: learning the address
+/// retargets the advertisement and does not drop it as expired, since the
+/// deferral at the end of its window moved its deadline to that time.
+#[test]
+fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_survives_a_new_link_address() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1100u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    let update = icmp6(OURS, OTHER, YOU, ME, 255, &na(false, false, true, YOU, Some(OTHER)));
+    l.arrive(1101, Wire { bytes: &update });
+    assert_eq!(l.nd.resolved(YOU), Some(OTHER));
+    let sent = not_rs(drain(&mut l, 1101));
+    assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
+    assert_eq!(sent[0].kind, 136);
+    assert_eq!(sent[0].target, Some(ME));
+}
