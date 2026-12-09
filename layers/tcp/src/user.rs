@@ -308,6 +308,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // RFC 6582 section 3.2 step 1: "recover is set to the initial send
         // sequence number".
         self.incarnation.congestion.recover = start;
+        #[cfg(test)]
+        {
+            self.incarnation.rto_max = start;
+        }
         self.incarnation.isn = Isn::Seated;
     }
 

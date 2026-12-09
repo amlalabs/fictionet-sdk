@@ -1954,6 +1954,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         // The endpoint log records a reduction at this timeout, including a probe timeout.
         self.incarnation.ecn.reduced_until = self.incarnation.send.max;
+        #[cfg(test)]
+        {
+            self.incarnation.rto_max = self.incarnation.send.max;
+        }
         if zwp & !self.incarnation.flight_beyond_probe() {
             // Only the persist probe is outstanding: probing a closed window
             // is not loss (RFC 9293 section 3.8.6.1).
