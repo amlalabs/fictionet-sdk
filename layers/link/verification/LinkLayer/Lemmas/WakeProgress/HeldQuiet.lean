@@ -21,10 +21,6 @@ namespace LinkLayerWakeProgress
 
 theorem not_overdue_next_of_held {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {live : List _root_.Link.Calls.Solicited}
-    (hperm : q.nd.owedNa.Perm live)
-    (hlive : List.Forall₂ (NdNaRel c q s.address)
-      (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (late : NsLate s q)
     (hdef : (q.nd.deferrals s.now.val).isSome)
     (hown : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.state = .Tentative →

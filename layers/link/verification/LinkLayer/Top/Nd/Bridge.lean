@@ -4,6 +4,7 @@ import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.MeetsRfc
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Nd.PrepareQuiet
+import LinkLayer.Lemmas.WakeProgress.HeldQuiet
 import LinkLayer.Lemmas.WakeProgress.Apply6
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
@@ -30,8 +31,6 @@ open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState
 
 set_option autoImplicit false
--- WIP: one gap (prepare none at a deferral's deadline); removed before READY.
-set_option warningAsError false
 
 namespace LinkLayerWakeProgress
 
@@ -62,9 +61,36 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
   · -- The layer below deferred a frame at the link's time, so `prepare`
-    -- answered none with frames still owed. False as typed under this form
-    -- when an owed frame's deadline is the link's time.
-    sorry
+    -- answered none with frames still owed: each is moved to the next time.
+    obtain ⟨-, held⟩ := run.held_of settle hheld
+    have hfields : s'.nd = s3.nd ∧ s'.now = s3.now ∧ s'.deferred = s3.deferred := by
+      rcases held.eq_or_due with rfl | ⟨_, _, -, -, -, -, -, rfl⟩
+      · exact ⟨rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl⟩
+    obtain ⟨hnd', hnow', hdf'⟩ := hfields
+    have hat : s'.deferred = .At s'.now := by
+      rw [hdf', hnow']
+      cases hd3 : s3.deferred with
+      | Never => rw [hd3] at hheld; cases hheld
+      | At u =>
+        rw [hd3] at hheld
+        simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hheld
+        rw [hheld]
+    have hdef' : (q'.nd.deferrals s'.now.val).isSome := by
+      rw [inv'.deferrals_rel s'.now.val (by omega), inv'.deferred_last _ hat]
+      simp [LinkEffect.whenAt]
+    obtain ⟨qo, qc, qr⟩ := hs3_quiet
+    refine not_overdue_next_of_held inv' late hdef' ?_ ?_ ?_
+    · intro i hi o ho hst
+      rw [hnd'] at hi ho ⊢; rw [hnow']
+      exact qo i hi o ho hst
+    · intro n hn hnz live
+      rw [hnd'] at hn ⊢; rw [hnow']
+      obtain ⟨c2, c3, -⟩ := qc n hn hnz live
+      exact ⟨c2, c3⟩
+    · intro r hr hnz
+      rw [hnd'] at hr ⊢; rw [hnow']
+      exact qr r hr hnz
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_len : s3.owed_len = 0#usize
   · -- The ARP scan keeps the ND state and the already classified replies.
