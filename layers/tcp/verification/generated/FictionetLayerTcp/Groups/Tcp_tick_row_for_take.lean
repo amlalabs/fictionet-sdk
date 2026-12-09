@@ -351,6 +351,12 @@ def Tcp.take_general_with_mtu
                                     { row1.incarnation with state := s1 }
                               }
                       let b5 ←
+                        match r with
+                        | arrive.Reply.None => ok true
+                        | arrive.Reply.Advise => ok false
+                        | arrive.Reply.Reset _ => ok false
+                        | arrive.Reply.ResetAck _ => ok false
+                      let b6 ←
                         match row2.incarnation.state with
                         | conn.State.Closed => ok true
                         | conn.State.Listen => ok true
@@ -364,7 +370,7 @@ def Tcp.take_general_with_mtu
                         | conn.State.LastAck => ok false
                         | conn.State.TimeWait => ok false
                       let (t2, i2, o4, i3) ←
-                        if b5
+                        if b5 || b6
                         then
                           let t3 := row_mut_back (some row2)
                           ok (t3, 0#u8, none, 0#u32)
@@ -517,6 +523,12 @@ def Tcp.take_general_with_mtu
                                 { row1.incarnation with state := s1 }
                           }
                   let b3 ←
+                    match r with
+                    | arrive.Reply.None => ok true
+                    | arrive.Reply.Advise => ok false
+                    | arrive.Reply.Reset _ => ok false
+                    | arrive.Reply.ResetAck _ => ok false
+                  let b4 ←
                     match row2.incarnation.state with
                     | conn.State.Closed => ok true
                     | conn.State.Listen => ok true
@@ -530,7 +542,7 @@ def Tcp.take_general_with_mtu
                     | conn.State.LastAck => ok false
                     | conn.State.TimeWait => ok false
                   let (t2, i2, o4, i3) ←
-                    if b3
+                    if b3 || b4
                     then
                       let t3 := row_mut_back (some row2)
                       ok (t3, 0#u8, none, 0#u32)
@@ -718,6 +730,12 @@ def Tcp.take_general_with_mtu
                                   { row1.incarnation with state := s1 }
                             }
                     let b5 ←
+                      match r with
+                      | arrive.Reply.None => ok true
+                      | arrive.Reply.Advise => ok false
+                      | arrive.Reply.Reset _ => ok false
+                      | arrive.Reply.ResetAck _ => ok false
+                    let b6 ←
                       match row2.incarnation.state with
                       | conn.State.Closed => ok true
                       | conn.State.Listen => ok true
@@ -731,7 +749,7 @@ def Tcp.take_general_with_mtu
                       | conn.State.LastAck => ok false
                       | conn.State.TimeWait => ok false
                     let (t2, i2, o3, i3) ←
-                      if b5
+                      if b5 || b6
                       then
                         let t3 := row_mut_back (some row2)
                         ok (t3, 0#u8, none, 0#u32)
@@ -880,6 +898,12 @@ def Tcp.take_general_with_mtu
                               { row1.incarnation with state := s1 }
                         }
                 let b3 ←
+                  match r with
+                  | arrive.Reply.None => ok true
+                  | arrive.Reply.Advise => ok false
+                  | arrive.Reply.Reset _ => ok false
+                  | arrive.Reply.ResetAck _ => ok false
+                let b4 ←
                   match row2.incarnation.state with
                   | conn.State.Closed => ok true
                   | conn.State.Listen => ok true
@@ -893,7 +917,7 @@ def Tcp.take_general_with_mtu
                   | conn.State.LastAck => ok false
                   | conn.State.TimeWait => ok false
                 let (t2, i2, o3, i3) ←
-                  if b3
+                  if b3 || b4
                   then
                     let t3 := row_mut_back (some row2)
                     ok (t3, 0#u8, none, 0#u32)
