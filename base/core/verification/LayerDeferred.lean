@@ -96,7 +96,7 @@ theorem tookBelow_deferrals {B U W D : Type}
   rw [tookBelow_append]
   suffices ∀ done', tookBelow rd done' (List.replicate k (Ev.deferred now)) = [] by simp [this]
   intro done'
-  induction k generalizing done' <;> simp_all [List.replicate_succ, tookBelow, nr]
+  induction k generalizing done' <;> simp_all [List.replicate_succ, tookBelow]
 
 /-- A deferral is no input from above. -/
 @[simp] theorem tookAbove_deferrals {B U W D : Type}
