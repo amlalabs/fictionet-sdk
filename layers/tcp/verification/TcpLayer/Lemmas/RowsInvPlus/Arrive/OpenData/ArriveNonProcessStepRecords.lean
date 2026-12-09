@@ -238,7 +238,8 @@ theorem arrive_nonProcess_step_records
       have hnone := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
       rw [hnone] at hiss_some; cases hiss_some
   -- 1. `inc'.Ok` and `HostReads`:
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     obtain ⟨net, hnet, hown_ok, htr0⟩ := hinc_ok0
     refine ⟨net, hnet, ?_, ?_⟩
     · intro e0 he0
@@ -322,8 +323,10 @@ theorem arrive_nonProcess_step_records
     rw [toHostLog_append]
     exact hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm hmatch0.not_ended hph_ne
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
-      hinc'_ok hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
-      hreop_nm' hdispatch
+      hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
+      hreop_nm' hdispatch hRows.handOffs_complete
+      (incOk_snoc_received_non_stale hR hmatch0.in_names hcs_nm hRows.handOffs_complete
+        (by simp [isTwSynDrop, (hmatch0.state_sync hft).1, hne_st.2.1]) hinc'_ok)
   -- 2. `RowMatchesInc` on `row'`:
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro hne_ss rs hrs
@@ -559,6 +562,7 @@ theorem arrive_nonProcess_step_records
       fresh_isn := FreshIsnClock.of_state ⟨hne_st.2.2.2.2, hne_st.2.2.2.1⟩ }
   exact arrive_process_step_records (rest := []) (urg := none) (cs' := cs') (inc' := inc') (row' := row')
     (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne hne_st.2.1)
+    (handoffIssued := Or.inl hne_st.2.2.2.1)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb
     (fun _ he => by cases he) (fun _ _ he => by cases he) (fun _ h0 => by cases h0)
     (by simp [cs', nm]) (fun n hne0 => by simp [cs', nm, hne0]) hR' rfl hsyns' hack'

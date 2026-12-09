@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvDueInputs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

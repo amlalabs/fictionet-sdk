@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvDueInputs
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: SynRecvDuePlusInputs and the selected due tick -/
 
