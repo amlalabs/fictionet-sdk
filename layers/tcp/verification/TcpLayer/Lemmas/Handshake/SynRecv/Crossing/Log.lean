@@ -98,6 +98,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
@@ -109,9 +110,25 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   obtain rfl := Option.some.inj hnet0
   have hsame' : Same inc.agreed a' (proj (entries inc.log)) := hsame
   -- The old log under `a'`.
-  have htr' := TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same (tcpLocalConfigOf rb) key net 0
-    tcpEndpointConfig inc.agreed a' inc.start.isReopened hsame' hag htr0
-    (by rw [hts_eq]; exact htr0.2.2.2.2.1.2.2.2.2.2.2.2.1)
+  let swapped := TcpLayerTopHandshakeHostReadsSwap.swapCs cs nm init inc a'
+  let old : Inc Msg := { inc with agreed := a' }
+  have hsw0 : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) swapped :=
+    TcpLayerTopHandshakeHostReadsSwapSame.hostReads_agreed_swap_same a' hR hcs hnm hend hreo hres hsame
+      (fun net' netRead => by rw [hnet] at netRead; obtain rfl := Option.some.inj netRead; exact hag)
+      (fun net' netRead => by
+        rw [hnet] at netRead
+        obtain rfl := Option.some.inj netRead
+        rw [hts_eq]
+        exact htr0.2.2.2.2.1.2.2.2.2.2.2.2.1)
+  have hswcs : swapped nm = init ++ [old] := by
+    simp [swapped, old, TcpLayerTopHandshakeHostReadsSwap.swapCs]
+  have htr' : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
+      (entries inc.log) inc.start.isReopened
+      (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old) := by
+    obtain ⟨net', read, _, trace⟩ := (hsw0.1 nm hnm).incOk old (by rw [hswcs]; simp)
+    have same : net' = net := Option.some.inj (read.symm.trans hnet)
+    subst net'
+    exact trace
   have hno' := TcpLayerTopAgreedSame.noPendingEndpointObligations_agreed_same tcpEndpointConfig
     inc.agreed a' inc.start.isReopened hsame' hno
   -- The arrival's rules under `a'`.
@@ -144,21 +161,36 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (by rw [← TcpLayerTopAgreedSameEventCommon.phase_agreed inc.agreed a' hsame']; exact hph)
     htime_tr hvalid' hlocal hretRoute hnab hne
     (by rw [← TcpLayerTopAgreedSameBase.sndState_agreed_same inc.agreed a' _ hsame']; exact hflt)
-  have hlast_ok : ({ inc with agreed := a', own := inc.own ++ [.entry (.received x m)] } : Inc Msg).Ok
-      (tcpLocalConfigOf rb) key 0 tcpEndpointConfig := by
+  have before : (TcpLayerTopRecoverable.extendLast old (.entry (.received x m))).Ok
+      (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old) := by
     refine ⟨net, hnet, fun e0 he0 => ?_, ?_⟩
-    · simp only [List.mem_append, List.mem_singleton] at he0
+    · simp only [TcpLayerTopRecoverable.extendLast, old, List.mem_append, List.mem_singleton] at he0
       rcases he0 with he0 | rfl
       · exact hown0 e0 he0
       · trivial
     · show EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
         (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old)
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
       exact htr''
+  have contextual := TcpLayerTopDataRfcHostRx.incOk_snoc_received_non_stale
+    (x := x) (m := m) hsw0 hnm hswcs complete (by
+      change isTwSynDrop a' inc.proto x = false
+      simp [isTwSynDrop, htw']) before
+  have readings : TcpLayerTopRecoverable.csSnoc swapped nm init old (.entry (.received x m)) =
+      (fun n => if n = nm then init ++ [{ inc with agreed := a', own := inc.own ++ [.entry (.received x m)] }]
+        else cs n) := by
+    funext n
+    by_cases hn : n = nm <;>
+      simp [TcpLayerTopRecoverable.csSnoc, TcpLayerTopRecoverable.extendLast, swapped, old,
+        TcpLayerTopHandshakeHostReadsSwap.swapCs, hn]
+  dsimp only at contextual
+  rw [readings] at contextual
   have hsw := TcpLayerTopHandshakeHostReadsSwapSame.hostReads_snoc_conn_received_swap_same a' hR hnm
     hcs hreo hres hsame
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hag)
-    hend hph htime_host hlast_ok hfits hnr hdispatch
+    hend hph htime_host contextual complete hfits hnr hdispatch
   rw [toHostLog_append]
   have hfun : (Function.update cs nm
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) =
