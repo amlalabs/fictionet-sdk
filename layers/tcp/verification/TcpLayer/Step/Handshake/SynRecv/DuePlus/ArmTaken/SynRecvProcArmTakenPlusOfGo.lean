@@ -86,7 +86,7 @@ theorem synRecvProcArmTakenPlus_of_go
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
         hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ :=
-      TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation)
+      TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation) (hs'_ck := F.cookies2)
         (handoffIssued := Or.inr fun _ =>
           TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)
         hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout

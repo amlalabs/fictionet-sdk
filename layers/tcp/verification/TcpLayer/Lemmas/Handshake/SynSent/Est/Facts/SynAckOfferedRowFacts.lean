@@ -32,6 +32,11 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Congestion.Opened
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnOfferWindow
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnSynAcked
+import TcpLayer.Lemmas.Frame.Outer.ConnConnRefreshColdMask
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnAgree
+import TcpLayer.Lemmas.Frame.Outer.AliveConnHeard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -454,6 +459,7 @@ structure SynAckRowFacts {B E : Type}
   now : row.now = c.now
   settings : row.settings = c.settings
   bound : row.bound = c.bound
+  listener_port : row.listener_port = c.listener_port
   generation : row.generation = c.generation
   reset : row.reset = c.reset
   reports : row.reports = c.reports
@@ -677,6 +683,23 @@ theorem synAck_offered_rowFacts {B E : Type}
   obtain ⟨hackeq, -, b_st, b_send, -, b_ackow, b_ch, b_owes, b_hrx, b_lrx, b_agreed, -, -, -,
     b_ends, -, -, b_sbuf, b_gen, b_bound, b_reset, b_reports⟩ := base
   subst hackeq
+  have b_listen : offered.listener_port = c.listener_port := by
+    have h0 : TcpLayerOuter.Has c.bound c.listener_port { c with owes := true } := ⟨rfl, rfl⟩
+    have h1 : TcpLayerOuter.Has c.bound c.listener_port heardRow :=
+      (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ h0).run _ hheard
+    have h2 : TcpLayerOuter.Has c.bound c.listener_port agreedRow := by
+      refine (TcpLayerOuter.arrive_Conn_agree_out bR bM eR eM _ _ _ _ _ _ ?_).run _ hagree
+      exact ⟨h1.1, h1.2⟩
+    have h3 : TcpLayerOuter.Has c.bound c.listener_port masked := by
+      refine (TcpLayerOuter.conn_Conn_refresh_cold_mask_out bR bM eR eM _ ?_).run _ hmasked
+      exact ⟨h2.1, h2.2⟩
+    have h4 : TcpLayerOuter.Has c.bound c.listener_port acked := by
+      refine (TcpLayerOuter.arrive_Conn_syn_acked_out bR bM eR eM _ _ ?_).run _ hacked
+      exact ⟨h3.1, h3.2⟩
+    have h5 : TcpLayerOuter.Has c.bound c.listener_port offered := by
+      refine (TcpLayerOuter.arrive_Conn_offer_window_out bR bM eR eM _ ?_).run _ hoffered
+      exact ⟨h4.1, h4.2⟩
+    exact h5.2
   have hgt : c.incarnation.send.iss.val < ack1.val := by
     have := good
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at this
@@ -779,6 +802,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         now := rfl
         settings := rfl
         bound := b_bound
+        listener_port := b_listen
         generation := b_gen
         reset := b_reset
         reports := b_reports
@@ -859,6 +883,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         now := rfl
         settings := rfl
         bound := b_bound
+        listener_port := b_listen
         generation := b_gen
         reset := b_reset
         reports := b_reports

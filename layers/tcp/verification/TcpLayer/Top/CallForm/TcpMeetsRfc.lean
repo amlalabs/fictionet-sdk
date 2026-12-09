@@ -47,6 +47,7 @@ import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.ChooseLen
@@ -1302,11 +1303,12 @@ theorem tcp_meets_rfc {Secret : Type}
               split at htake <;> exact (Prod.mk.inj (ok_inj htake)).1.symm
             subst o'
             obtain ⟨out', hwr, hout'_len, hout'_octs, -⟩ := owed_write_spec o out hout
+            have hmss : o.syn_mss = 0#u16 := hqm1.head_syn_mss (by simp) (by dsimp only [s1]; exact ho)
             have hwrite_reset : Tcp.write_reset mem s1 out = ok (s2, out') := by
               simp only [TcpEffect.Tcp.write_reset_eq]
               rw [htake, bind_ok]
               cases hts : o.ts_present <;>
-                simp only [hts, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
+                simp only [hts, hmss, bne_self_eq_false, TcpEffect.owed_wire_len_reset_eq hmss, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
                   fictionet_proto_tcp.segment.Summary.absent, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
                 (rw [hwr]; simp only [bind_ok, uncurry_apply_pair])
             let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
@@ -1633,8 +1635,9 @@ theorem tcp_meets_rfc {Secret : Type}
               mem s1 now out = ok ({ s2 with prepared := .Nothing }, out2) := by
             simp only [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq, TcpEffect.Tcp.write_reset_eq]
             rw [hs1_sc, bind_ok]
+            have hmss : o.syn_mss = 0#u16 := hqm1.head_syn_mss (by simp) (by dsimp only [s1]; exact ho)
             cases hts : o.ts_present <;>
-              simp only [s1, htake, hts, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
+              simp only [s1, htake, hts, hmss, bne_self_eq_false, TcpEffect.owed_wire_len_reset_eq hmss, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
                 fictionet_proto_tcp.segment.Summary.absent, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
               (rw [hwr]; simp only [bind_ok, uncurry_apply_pair])
           have hemit0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit

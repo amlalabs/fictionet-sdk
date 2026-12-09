@@ -113,19 +113,18 @@ private theorem owe_with_ts_reset_some
     s2.deferred_mask = s.deferred_mask ∧
     s2.deferred_at = s.deferred_at := by
   obtain ⟨_, hm0, _⟩ := (owedLaw laws).as_mut s.owed
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
-  obtain ⟨⟨places, _⟩, hm, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  rw [hm0] at hm
-  obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hm)
-  simp only [hroom, ↓reduceIte] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
-  exact ⟨by dsimp only; omega, rfl, rfl, rfl⟩
+  rcases (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_p ts_v ts_e s2).mp h with
+    reply_eq | ⟨reply_eq, q⟩ | ⟨reply_eq, q⟩
+  · cases reply_eq
+  · cases q with
+    | full asMut noRoom =>
+      rw [hm0] at asMut
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj asMut)
+      exact absurd noRoom hroom
+    | queued asMut room sum wrap write grow =>
+      have hiv : _ = s.owed_len.val + 1 := add_ok s.owed_len 1#usize _ grow
+      exact ⟨by dsimp only; omega, rfl, rfl, rfl⟩
+  · cases reply_eq
 
 private theorem offer_reset_some_readback
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

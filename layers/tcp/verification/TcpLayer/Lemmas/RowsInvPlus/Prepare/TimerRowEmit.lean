@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Generation.Emit
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.emit and Layer.unsent on a prepared row -/
 
@@ -210,9 +211,12 @@ theorem timer_row_emit_plus
       · obtain rfl := List.mem_singleton.mp h2; trivial
     · have hent2 : entries inc2.log = entries inc.log ++ [Entry.sent tx more] := by
         rw [TcpLayerTopFrame.appendOwn_entries]; rfl
-      change EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened _ _
+      change EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened _ _ _
       rw [hent2]
-      exact htr_sent
+      have hown2 : inc2.own = inc.own ++ sfx := by cases inc; rfl
+      refine htr_sent.cookie_eq ?_
+      rw [hown2]
+      exact (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have hsfx_map : (TcpLayerTopTimersRowEmit.emitTags inc.pair t tx more aux).map (·.ev) = sfx := rfl
   let ext : List Event := [Event.sent tx]
   have hproto_ext : inc2.proto = inc.proto ++ ext := by
@@ -322,6 +326,9 @@ theorem timer_row_emit_plus
       cases inc; rfl
     have hnot_ended2 : ended inc2.toConn.proto = false := hrm'.not_ended
     have hhr := TcpLayerTopTimersTickReads.hostReads_append_entries hR hrm0.in_names hcs_nm
+      (notRebuilt := fun x hx en h => by
+        obtain rfl := List.mem_singleton.mp hx
+        simp [TcpLayerTopTimersRowEmit.emitSentTag] at h)
       (TcpLayerTopTimersRowEmit.emitTags inc.pair t tx more aux) hci.host_time_le
       (fun x hx => by obtain rfl := List.mem_singleton.mp hx; rfl)
       (fun x hx => by

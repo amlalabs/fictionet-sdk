@@ -120,7 +120,8 @@ def crossingChanged : List Part :=
 def crossingKept : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .path_room,
     .our_syns_ws, .settings_sync, .settings_reads, .pair_eq, .listening_eq, .state_sync,
-    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release, .invalid_ack_sync]
+    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release, .invalid_ack_sync,
+    .passive_binding_sync]
 
 /-- What the case proves itself. -/
 def crossingNeeds : List Fld :=
@@ -532,7 +533,7 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   simp only [crossingKept, List.mem_cons, List.not_mem_nil, or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -614,6 +615,14 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
     rw [crossingInc_proto, hagreed, TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp)]
     exact h hft rb k
+  · -- passive_binding_sync: the record is not listening, before or after the received SYN
+    have hl' : listens (crossingInc inc a' x m).log = false := by
+      unfold listens
+      rw [crossingInc_entries, hlc]
+      exact hlisten
+    simp only [Fld.holds] at h ⊢
+    rw [hl']
+    exact ⟨fun ht => nomatch ht, fun _ => h.2 hlisten⟩
 
 #print axioms crossing_fieldKept
 

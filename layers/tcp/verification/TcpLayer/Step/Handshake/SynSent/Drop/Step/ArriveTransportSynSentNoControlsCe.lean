@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,7 +73,8 @@ theorem take_general_synSent_no_controls
     (huna : row.send.una.val < 2 ^ 62)
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
+    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now

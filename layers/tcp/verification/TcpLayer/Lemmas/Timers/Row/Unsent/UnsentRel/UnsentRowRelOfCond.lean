@@ -114,7 +114,6 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
     (hs_ow : s''.owed = s'.owed) (hs_os : s''.owed_start = s'.owed_start)
     (hs_ol : s''.owed_len = s'.owed_len) (hs_dm : s''.deferred_mask = s'.deferred_mask)
-    (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption)
     (hs_da : s''.deferred_at = s'.deferred_at) (hs_ro : s''.reports_owed = s'.reports_owed)
     (hs_ao : s''.advice_owed = s'.advice_owed)
     (hs_turn : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val)
@@ -122,7 +121,8 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc)
     (hcond : UnsentSentCond mem laws config key s' s'' cs init l es now at_ row row' inc out' seg tos hop f)
-    (hs'_gen : s''.generation = s'.generation := by first | rfl | assumption) :
+    (hs'_gen : s''.generation = s'.generation := by first | rfl | assumption)
+    (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption) :
     let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
     TcpTopRel mem laws config key s'' (l ++ es ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) [ev] ∧

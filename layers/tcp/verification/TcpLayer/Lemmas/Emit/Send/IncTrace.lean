@@ -49,7 +49,7 @@ theorem inc_trace (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' 
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) := by
+      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) := by
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
     rw [← C.hrm0.pair_eq C.hft]
     unfold endsToPair rowNet network

@@ -107,7 +107,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, _⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -309,6 +309,9 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
+    case passive_binding_sync =>
+      -- P1 (passive OPEN of a fresh record) proves `passive_binding_sync` here.
+      sorry
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
@@ -646,9 +649,10 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
         clock_inv := by
-          refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+          refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => dsimp only [s']; rw [hi_clk]; exact hclk_le
+            case cookies => dsimp only [s']; first | exact hi_ck | exact hi_ck.symm
           · clock_rest
             case clock_lt_far => dsimp only [s']; rw [hi_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case non_decreasing => exact hnd'

@@ -134,7 +134,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, _⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -580,6 +580,9 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       rw [hinc_proto]; exact unackedRxLe_nil _ _ _ _
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
+    case passive_binding_sync =>
+      -- P1 (active OPEN of a fresh record) proves `passive_binding_sync` here.
+      sorry
     case early_last_newest =>
       exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hr'_el]; rfl)
     case ka_owed_rxs_due =>
@@ -962,9 +965,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           rw [hthl]
           exact hRel.open_first.fresh hfresh
         clock_inv := by
-          refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+          refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => dsimp only [s']; rw [hi_clk]; exact hclk_le
+            case cookies => dsimp only [s']; first | exact hi_ck | exact hi_ck.symm
           · clock_rest
             case clock_lt_far => dsimp only [s']; rw [hi_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case non_decreasing => exact hnd'

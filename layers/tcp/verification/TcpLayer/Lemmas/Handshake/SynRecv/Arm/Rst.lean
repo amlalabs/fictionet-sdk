@@ -175,6 +175,9 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
   dsimp only at hsome4'
   obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hseqf⟩ := hsome4'
   obtain ⟨hiseq, hiack, hifl⟩ := hseqf
+  have hitem_mss : item.syn_mss = 0#u16 :=
+    TcpLayerTopHandshakeSpecs.owe_with_ts_item_syn_mss laws hcap_pos hcap_ok hstart_lt hlen_lt howe
+      (fun h0 => by cases h0) hnew4
   -- The take, and the host's answer.
   have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
     fun h0 => by cases h0.2
@@ -306,6 +309,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
     (by rw [TcpLayerGeneration.owe_with_ts_generation howe]; exact F.generation)
+    (by obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
   refine ⟨.Done, s4, harr, trivial, Or.inl ⟨_, hrel4, hat4, hon4, ?_, ?_⟩⟩
   · intro h0; cases h0

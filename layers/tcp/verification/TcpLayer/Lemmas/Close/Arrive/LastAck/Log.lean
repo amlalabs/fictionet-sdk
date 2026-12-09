@@ -146,7 +146,8 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
     · exact hown ev h0
     · rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · rw [entries_reactExtend]
-    exact_flag htr net hnet
+    exact (htr net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_append (own := c.own)
+      (es := rs.map Ev.entry) (fun _ m => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
 
 /-! ## `HostReads` across the reaction entries -/
 

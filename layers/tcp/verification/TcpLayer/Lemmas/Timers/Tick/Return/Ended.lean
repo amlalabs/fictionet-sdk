@@ -236,7 +236,8 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     (hnet : network inc.pair = some net)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened offer handed cookie)
+      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened offer handed
+      (inc.own.any Ev.isRebuilt))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
     (hlsc : TcpProtoSpec.nextStart (endIncListen inc t fresh abandoned).toConn = .listen →
@@ -260,7 +261,11 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     rw [hproto]; exact ended_snoc_closed _ _ _
   have hok : (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig offer handed := by
-    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact_flag htr⟩
+    refine ⟨net0, hnet, fun e he => ?_, by
+      rw [hent]
+      exact htr.cookie_eq (TcpLayerCookie.any_isRebuilt_append (own := inc.own)
+        (es := (retListenAll t fresh abandoned).map Ev.entry)
+        (fun _ m => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm⟩
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1

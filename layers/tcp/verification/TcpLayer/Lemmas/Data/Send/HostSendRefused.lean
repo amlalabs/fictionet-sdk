@@ -68,7 +68,7 @@ theorem host_send_live_refused
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
-          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last))
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes key).clock l now)
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
@@ -146,7 +146,7 @@ theorem host_send_live_refused
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
-          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by
     intro net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du (hlast_tr net hnet)
       hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_

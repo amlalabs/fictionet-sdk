@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,7 +140,8 @@ theorem arrive_listen_reset_full_of_guard_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
     (hrows : RowsInv mem laws config key host cs log)
-    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
+    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log)
+    (noKey : start.cookies = none := by cookie_none) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key host cs) host log events now
       (.Upward (.Transport proto dg)) := by

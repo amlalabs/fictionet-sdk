@@ -156,8 +156,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
               (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
-        else row.incarnation.recv_cold.invalid_ack_at)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+        else row.incarnation.recv_cold.invalid_ack_at) :
     TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
@@ -202,7 +201,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have hF_gen := F.generation
-  have H := synRecv_nonProcess_step_plus (hs'_ck := hs'_ck)
+  have H := synRecv_nonProcess_step_plus (hs'_ck := F.cookies2)
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
       rs.queued none throttled)
     (m := segIn.ip)

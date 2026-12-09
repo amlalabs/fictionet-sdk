@@ -110,15 +110,11 @@ theorem choose_len_none_owed_zero
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
           obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          split at hcl
-          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
-          · cases (Prod.mk.inj (ok_inj hcl)).1
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
         | some p => cases (Prod.mk.inj (ok_inj hcl)).1
       · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        split at hcl
-        · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
-        · cases (Prod.mk.inj (ok_inj hcl)).1
+        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
     · exact UScalar.eq_of_val_eq (by rw [← hs2_owed]; change s2.owed_len.val = 0; omega)
   · have hcond_f : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = false :=
       Bool.eq_false_iff.mpr hcond

@@ -300,7 +300,12 @@ theorem timer_row_emit
         · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
           rcases haux_kinds k hk with ⟨c, rfl⟩ | rfl <;> trivial
     · rw [entries_appendOwn_emit]
-      exact_flag htr_final
+      refine htr_final.cookie_eq (TcpLayerCookie.any_isRebuilt_append (own := inc.own) ?_).symm
+      intro e m
+      rcases List.mem_cons.mp m with rfl | m
+      · rfl
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp m
+        rfl
   let ext : List Event := Event.sent tx :: (aux.map (TimerAuxEntry.toEntry (M := Msg) t)).filterMap Entry.event?
   have hproto_ext : inc2.proto = inc.proto ++ ext := by
     show proj (entries inc2.log) = proj (entries inc.log) ++ ext

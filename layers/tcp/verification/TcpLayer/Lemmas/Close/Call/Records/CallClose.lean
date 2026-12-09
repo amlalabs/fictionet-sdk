@@ -312,6 +312,7 @@ private theorem release_prefix_step
   have nameEq : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId; rw [owned.1]
   have step := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (s' := after)
+    (hs'_ck := by simpa only [stepped] using write.cookies)
     (xs := [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))])
     now clock nm.row row { row with now := clock } .release rel reads rows nb due clockEq slot
     notClosed owned.2
@@ -808,16 +809,19 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     ∃ net, network inc.pair = some net ∧ (∀ e ∈ released.own, e.Ok net) ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed first inc.start.isReopened
-          (hostStaleOffer host record nm released) (hostHandedOff host record nm released) ∧
+          (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
+          (released.own.any Ev.isRebuilt) ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed closed inc.start.isReopened
-          (hostStaleOffer host record nm released) (hostHandedOff host record nm released) ∧
+          (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
+          (released.own.any Ev.isRebuilt) ∧
       (queued inc.agreed (entries inc.log) = 0 →
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened) ∧
       (0 < queued inc.agreed (entries inc.log) →
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
           inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened
-          (hostStaleOffer host record nm released) (hostHandedOff host record nm released) ∧
+          (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
+          (released.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
           (closed ++ [.report t .closing]) inc.start.isReopened) := by
   intro ev released host record tr first closed
@@ -896,7 +900,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries next.log) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ es)) records nm next)
-        (hostHandedOff (toHostLog (l ++ es)) records nm next) ∧
+        (hostHandedOff (toHostLog (l ++ es)) records nm next) (next.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened := by
   intro wire es log next records
   obtain ⟨afterRelease, keptProto, net, networkEq, releaseOwn, closeTrace, endTrace, noReport, queueReport⟩ :=
@@ -958,10 +962,10 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
   have own2 := addOwn r1 closed trivial own1
   have good1Before : r1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
-    ⟨net, networkEq, own1, by rw [r1Entry]; exact closeTrace⟩
+    ⟨net, networkEq, own1, by rw [r1Entry]; exact_flag closeTrace⟩
   have good2Before : r2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
-    ⟨net, networkEq, own2, by rw [r2Entry, r1Entry]; exact endTrace⟩
+    ⟨net, networkEq, own2, by rw [r2Entry, r1Entry]; exact_flag endTrace⟩
   have last0 : c0 nm = init ++ [r0] := by simp [c0]
   have complete0 : TcpLayerTopFrameToListen.HandOffsComplete L0 := by
     apply TcpLayerTopFrameToListen.handOffsComplete_append_safe complete
@@ -1081,7 +1085,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       have sameNet : net' = net := Option.some.inj (netRead.symm.trans networkEq)
       subst net'
       rw [show r2.agreed = inc.agreed from rfl, show r2.start = inc.start from rfl] at tr
-      rw [exactRecords]
+      rw [same, exactRecords]
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
         Bool.false_eq_true, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using tr

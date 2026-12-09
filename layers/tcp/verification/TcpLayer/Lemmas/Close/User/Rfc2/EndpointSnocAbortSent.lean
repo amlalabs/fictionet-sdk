@@ -23,8 +23,8 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (pre : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
     (ts : Option (UInt32 × UInt32) := none)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (pre ++ [.user t .abort]) reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (pre ++ [.user t .abort]) reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a (pre ++ [.user t .abort]) reopened)
     (hne : ended (proj (pre ++ [.user t .abort])) = false)
     (hnrst : awaitingRstClose (proj (pre ++ [.user t .abort])) = false)
@@ -47,7 +47,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     let tr := pre ++ [.user t .abort]
     let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
     let more := abortRstMore net cfg tr
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened := by
   intro tr tx more
   set tr' := tr ++ [Entry.sent tx more]

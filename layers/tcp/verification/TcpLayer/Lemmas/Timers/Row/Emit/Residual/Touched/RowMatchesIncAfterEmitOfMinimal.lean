@@ -1105,7 +1105,7 @@ theorem rowMatchesInc_after_emit_of_minimal
         hrm0.stream_closed
     -- Unconditionally untouched fields (contradict `htf`):
     case in_names | not_ended | not_awaiting_rst | not_pending_abort | no_abort_call
-       | no_pending_obl | settings_reads | settings_sync | path_room =>
+       | no_pending_obl | settings_reads | settings_sync | path_room | passive_binding_sync =>
       cases htf
     -- Unconditionally discharged touched fields:
     case no_owed_rst =>

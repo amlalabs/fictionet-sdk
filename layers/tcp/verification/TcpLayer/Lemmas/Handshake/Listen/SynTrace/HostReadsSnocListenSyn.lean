@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,7 +141,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
       (fun n => if n = nm then init ++ [{ inc with
         pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, oldCookies⟩ := hreads
   let x : Tagged Msg := ⟨some pair', none, .entry (.received rx more)⟩
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [x.ev] }
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc'] else cs n
@@ -286,7 +287,8 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         rw [records, incAt_append_left init [inc'] before] at readIss
         rwa [hcs_nm, incAt_append_left init [inc] before]
       · simpa [cs', equal] using readIss
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, handoffs frameHandoffs⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, handoffs frameHandoffs,
+    TcpLayerCookie.cookieOpensOk_none_snoc oldCookies (fun _ _ _ same h => by cases same; cases h)⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostSpecs.names_append] at hn
@@ -424,7 +426,9 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
       have old : EvOk cs (log.take log.length) (.conn nm x) (cfgOf secret).dropListenSynFin := by
         simpa only [List.take_length, x] using hev
-      simpa only [List.take_length, x] using hEv_pre log.length old
+      have this := hEv_pre log.length old
+      simp only [List.take_length] at this ⊢
+      exact this
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩
     · intro i n y hi hpass j hji y' hj

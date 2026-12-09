@@ -57,6 +57,7 @@ theorem synAck_parts_kept {B E : Type}
   case probeAt =>
     show row.incarnation.retrans.probe_at = c.incarnation.retrans.probe_at
     rw [h.retrans]
+  case listenerPort => exact h.listener_port
   case recvColdInvalidAck =>
     show row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
     simpa using congrArg conn.RecvCold.invalid_ack_at h.recv_cold_rest

@@ -189,7 +189,7 @@ theorem receive_taken
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [ent]) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
-          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by
     intro net hnet
     have htr0 := hlast_tr net hnet
     refine endpointTraceUntimed_snoc_dataUser hent_du htr0 hmatch0.no_pending_obl

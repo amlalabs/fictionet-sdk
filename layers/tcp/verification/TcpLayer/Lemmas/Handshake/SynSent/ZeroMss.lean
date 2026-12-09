@@ -150,7 +150,8 @@ theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
     (hak : x.seg.header.seq + UInt32.ofNat x.seg.segLen = UInt32.ofNat o.ack.val)
     (hfl : o.flags = (arrive.RST ||| arrive.ACK))
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
+    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (rstTx net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val))
       (rstMore inc x m)) := by
@@ -219,7 +220,8 @@ theorem owedItem_rstTx_noAck {Bf Rn : Type}
     (hak : x.seg.header.seq + UInt32.ofNat x.seg.segLen = UInt32.ofNat o.ack.val)
     (hfl : o.flags = (arrive.RST ||| arrive.ACK))
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
+    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (rstTx net x.seg t (rstStamp present ecr) held) (rstMore inc x m)) := by
   have h := owedItem_rstTx_noAck_ts o x m t present ecr held hm hft hnet hnoack hends htos hhop hpres
@@ -673,6 +675,7 @@ theorem arrive_synSent_zeroMss_bare_taken
   have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (more := rstMore inc x m) (item := item) (ow := true) (hs'_gen := by rw [frame])
+    (hs'_ck := by rw [frame])
     baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
     rfl stampEcho
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _

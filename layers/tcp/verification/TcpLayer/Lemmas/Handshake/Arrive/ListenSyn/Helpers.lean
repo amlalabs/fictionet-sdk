@@ -265,6 +265,7 @@ theorem listen_clean_of_history {M B E R O Secret : Type} {mem : memory.Memory M
     refine ⟨unaddressed, ?_⟩
     cases e with
     | entry x => cases x <;> simp [Ev.addressed, Ev.ends] at unaddressed ⊢
+    | rebuilt x => cases x <;> simp [Ev.addressed, Ev.ends] at unaddressed ⊢
     | dropped _ _ _ => simp [Ev.addressed] at unaddressed
     | reset _ _ _ => simp [Ev.addressed] at unaddressed
   exact ⟨quiet, hno_addr, hent_ok, tagsClean⟩
