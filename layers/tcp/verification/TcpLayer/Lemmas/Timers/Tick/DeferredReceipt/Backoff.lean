@@ -120,7 +120,7 @@ open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_ne
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
-  karn_sync_backoff reopenBody_backoff)
+  karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
@@ -426,7 +426,8 @@ theorem deferred_backoff_branch
     obtain ⟨pre, hcs⟩ := List.getLast?_eq_some_iff.1 hlast
     have hnm : nm ∈ names (toHostLog l) := hm.in_names
     have hmem : inc ∈ cs nm := by rw [hcs]; simp
-    have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+    have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
       (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
     have ⟨net, hnet, _, htr0⟩ := hok
     have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
@@ -449,13 +450,14 @@ theorem deferred_backoff_branch
         (toHostLog (l ++ es)) cs' := by
       rw [toHostLog_append, toHostLog_closeEvs]
       refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens hR hnm hcs hpair entriesB
-        hhost_t ?_ ?_ ?_ ?_ hok'
+        hhost_t ?_ ?_ ?_ ?_ hRows.handOffs_complete ?_ hok'
       · intro e he; rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl
       · intro e he; rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
       · intro t0 ht0; rcases mem_backoff ht0 with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
       · intro hend
         change ended inc'.proto = true at hend
         rw [hproto', hm.not_ended] at hend; cases hend
+      · intro u member; rcases mem_backoff member with h0 | ⟨_, h0⟩ | h0 | h0 | h0 <;> cases h0
     have hcongClean := cong_clean_of_row hm hiss huna h8 htr0
     have hkeepFromLe : row.keep_alive_from.val ≤ row1.keep_alive_from.val := by
       rw [hwf.keep_alive_from]
@@ -770,14 +772,9 @@ theorem deferred_backoff_branch
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
-          obtain ⟨b1, b2, sv, pre0, prev, hs, hc, hb, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
-          have hpre : pre = pre0 ++ [prev] := List.append_inj_left' (by rw [← hcs, hc]; simp) rfl
-          refine ⟨hwf.state.trans b1, b2, sv, pre0, prev, by rw [hwf.reopen]; exact hs,
-            by rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend,
-              TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn, hpre], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
-          rw [hwf.settings, hwf.reopen, hwf.ends, hwf.recv_buffer, hwf.now]
-          exact TcpLayerTopTimersTickSlot.reopenBody_now_mono
-            (reopenBody_backoff now.val none false na rep hb) hle
+          obtain ⟨b1, b2, hbSeat⟩ := hS.reopen_saved_sync inc hact0 htw'
+          exact ⟨hwf.state.trans b1, hwf.opened.trans b2,
+            TcpLayerTopInv.ReopenSeatIss.of_eqs hbSeat hwf.send hwf.reopen hisn1⟩
         rto_floor := fun _ _ hne => hrtoFloor hne
         persist_floor := fun _ _ hne => hpersFloor hne
         persist_at_una := fun _ _ => hpersAtUna
@@ -939,7 +936,7 @@ theorem deferred_backoff_branch
         intro _
         refine ⟨cs', inc', hR',
           (fun n hn => by simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn),
-          ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc'],
+          ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc']; rfl,
             rfl, rfl, rfl, rfl⟩,
           hRows.reopen_no_syn_data nm hnm inc hmem,
           (fun hns => by

@@ -87,8 +87,9 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened offer handed)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (armed : row.timers.retransmit ≠ seq.FAR) :

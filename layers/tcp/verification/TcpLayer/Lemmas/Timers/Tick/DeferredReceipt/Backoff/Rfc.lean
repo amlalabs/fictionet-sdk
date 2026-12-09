@@ -116,12 +116,13 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
     (hnoR2 : ¬ RtoR2Hit row now)
-    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (htimes : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ now.val)
     (armed : row.timers.retransmit ≠ seq.FAR) :
     let es := waitingBackoffEntries row now
     let after := Inc.appendOwn inc (es.map Ev.entry)
-    after.Ok cfgOf secret 0 tcpEndpointConfig ∧
+    after.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
       after.start.isReopened ∧
     after.proto = inc.proto := by
@@ -205,8 +206,9 @@ theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}
     (hdef : r.retrans.first_handoff = .Deferred)
     (hrec : RowRecovery r inc) (horig : DeferredOriginFacts r inc)
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened offer handed)
     (hrto : row.rtt.rto.val = min 60000 (2 * r.rtt.rto.val))
     (hsyn : row.rtt.short_syn_timeout = (r.rtt.short_syn_timeout || decide (r.send.una = r.send.iss)))
     (na rep : Bool) :
