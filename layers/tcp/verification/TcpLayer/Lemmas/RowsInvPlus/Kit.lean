@@ -75,86 +75,6 @@ namespace TcpLayerTopRowsInvPlusSteps
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
-/-- The TIME-WAIT log with one more event, without it, is the TIME-WAIT log. -/
-theorem extendLast_log_dropLast (c : Inc Msg) (e : Ev Msg) :
-    (TcpLayerTopRecoverable.extendLast c e).log.dropLast = c.log := by
-  show (c.carried ++ (c.own ++ [e])).dropLast = c.carried ++ c.own
-  rw [← List.append_assoc]; simp
-
-/-- Every field of `SavedTwRecords` holds at `TIME-WAIT` reopen (`prev = extendLast twInc e`,
-`sv = tw.incarnation`, `tw.now.val ≤ nowVal`) directly from the `TIME-WAIT` row's `RowRecords`. -/
-theorem savedTwRecords_of_reopen {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {tw : conn.Conn Bf Rn} {twInc : Inc Msg} {e : Ev Msg} {nowVal : Nat}
-    (old : RowRecords lwE tw twInc)
-    (htw : tw.state = .TimeWait)
-    (hunaMax : tw.send.una = tw.send.max)
-    (hnow : tw.now.val ≤ nowVal) :
-    SavedTwRecords tw.incarnation (TcpLayerTopRecoverable.extendLast twInc e) nowVal := by
-  have four : HasFourTuple tw.state := by rw [htw]; trivial
-  have hdrop : (TcpLayerTopRecoverable.extendLast twInc e).log.dropLast = twInc.log :=
-    extendLast_log_dropLast twInc e
-  have hag : (TcpLayerTopRecoverable.extendLast twInc e).agreed = twInc.agreed := rfl
-  have hno_hf : tw.retrans.first_handoff = .None := old.2.1.tw_no_handoff htw
-  refine
-    { probes_zero := old.2.1.tw_probes_zero htw
-      no_handoff := hno_hf
-      deferred_none := by rw [hag, hdrop]; exact (old.1.handoff_sync four hunaMax).2 hno_hf
-      ecn_off_quiet := old.2.1.ecn_off_quiet four
-      ecn_may_mark := by
-        rw [hdrop]
-        exact old.2.1.ecn_may_mark four (by rw [htw]; exact conn.State.noConfusion)
-          (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv (by rw [htw]; exact conn.State.noConfusion))
-      challenge_window := Nat.le_trans (old.2.1.challenge_sync four).1 hnow
-      challenge_count := fun rb k => by
-        rw [hag, hdrop]; exact (old.2.1.challenge_sync four).2 rb k
-      probe_seen := by
-        change tw.retrans.probe_seen = true ↔
-          ((withPrefix (proj (entries (TcpLayerTopRecoverable.extendLast twInc e).log.dropLast))).any
-            fun pe => match pe.2 with
-              | .sent x => isEffProbe (TcpLayerTopRecoverable.extendLast twInc e).agreed pe.1 x.seg
-              | _ => false) = true
-        rw [hag, hdrop]; exact (old.2.1.probe_sync four).1
-      probe_answered := (old.2.1.probe_sync four).2
-      newreno_sync := fun hlt => by rw [hag, hdrop]; exact old.1.newreno_sync four hlt
-      limited_sync := fun hest hloss hdup => by
-        rw [hag, hdrop] at hest hloss hdup ⊢
-        exact old.1.limited_sync four hest hloss hdup
-      rto_sync := fun hlt rp hrp => by
-        rw [hag, hdrop] at hrp; exact old.1.rto_sync four hlt rp hrp
-      last_send_sync := fun t0 ht0 => by
-        rw [hdrop] at ht0; exact old.1.last_send_sync four t0 ht0
-      syn_prefix := by rw [hag, hdrop]; exact (old.1.deferred_origin four).syn_prefix_sync
-      shift_off := old.2.1.shift_off four (by rw [htw]; exact conn.State.noConfusion)
-      resent :=
-        have idle : tw.send.max.val ≤ tw.send.una.val := Nat.le_of_eq (congrArg UScalar.val hunaMax.symm)
-        ⟨(old.1.resent_sync four).2.1, (old.1.resent_sync four).2.2.1,
-          by rw [hag, hdrop]; exact old.1.resent_sync.bit_off four idle,
-          old.1.resent_sync.not_timeout four idle⟩
-      sack_nil := by
-        rw [hag, hdrop]
-        exact old.2.2.2.hist_nil_of_una_eq_max four (by rw [hunaMax])
-      r1_advice := fun nx cnt pa => by
-        rw [hag, hdrop] at cnt pa ⊢
-        exact old.1.r1.advice four nx cnt pa (fun s => by
-          have h1 := s.1; have h2 := s.2.1
-          rw [← h1, hunaMax] at h2; exact Nat.lt_irrefl _ h2)
-      r1_report := by rw [hag, hdrop]; exact old.1.r1.report four
-      idle_probe_far := (old.1.deferred_origin four).idle_probe_far four
-      fin_past_iss := old.2.1.fin_past_iss four
-      fast_una_le := old.2.1.fast_una_le four
-      cwnd_le_largest := old.2.1.cwnd_le_largest four
-      cwnd_floor := old.2.1.cwnd_floor four
-      mss_pos := old.2.1.mss_pos four
-      fast_recover_lt_ru := old.2.1.fast_recover_lt_ru four
-      dup_zero := by rw [hag, hdrop]; exact old.1.dup_idle four hunaMax,
-      karn_unsampled := by rw [hag, hdrop]; exact old.1.karn_unsampled four,
-      fast_gate := ⟨(old.1.fast_gate four).1,
-        (old.1.fast_gate four).2.1 (by rw [htw]; exact conn.State.noConfusion),
-        (old.1.fast_gate four).2.2.1⟩ }
-
 /-! ## The row records over a step that keeps the fields they read
 
 A kit for `hnew`: a row that keeps its state and every field the four records
@@ -192,7 +112,6 @@ theorem rxs_snoc_quiet (tr : List (Entry Msg)) (e : Entry Msg) (q : TcpLayerTopR
       simp [Entry.event?]
     rw [hp]
     exact TcpProtoSpec.Progress.rxs_quiet (TcpLayerTopTimersTickRtoRmiQuiet.quiet_cwndReduced t) _
-
 
 /-- Quiet entries keep the owed <SYN,ACK> read of the log: their events are
 none or `cwndReduced`, which no reply reads. -/

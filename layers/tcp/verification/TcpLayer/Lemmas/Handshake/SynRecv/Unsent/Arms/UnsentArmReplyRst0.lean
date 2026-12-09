@@ -90,8 +90,8 @@ receiver's decision is the one on the row read with Timestamps off
 * `nonProc`: `unsent_arm_nonProc`, the shared non-processing step
   `TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel`;
 * `reset`: `unsent_arm_reset`, `TcpLayerTopDataArriveRst.arrive_reset_step_rel`;
-* `toListenPassive`, `toListenRestore`: the SYN-RECEIVED arms
-  `arm_toListen_passive` and `arm_toListen_restore`, which take any decision;
+* `toListenPassive`: the SYN-RECEIVED arm
+  `arm_toListen_passive`, which takes any decision;
 * `replyRst0`: `unsent_arm_replyRst0`, the reset `<SEQ=0><CTL=RST>` queued
   with `owe_with_ts` and the step `unsent_replyRst_step_rel`
   (`TcpLayerTopHandshakeConnRstStep.connRst_step_rel` with the row as it

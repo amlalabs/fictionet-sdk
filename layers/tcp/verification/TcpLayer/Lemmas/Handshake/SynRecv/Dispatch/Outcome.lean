@@ -24,7 +24,6 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.NonProc
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Reset
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
@@ -49,8 +48,6 @@ as `Outcome`, meets `ArriveObl`, each outcome by its arm:
 * `nonProc` (dropped, or an ACK owed): `synRecv_arm_nonProc`;
 * `reset` (an <RST> at RCV.NXT, active open): `synRecv_arm_reset`;
 * `toListenPassive` (an <RST> or a SYN, passive open): `arm_toListen_passive`;
-* `toListenRestore` (an <RST> or a SYN, reopened from TIME-WAIT):
-  `arm_toListen_restore`, using the saved TIME-WAIT incarnation;
 * `replyRst` (an <ACK> at or below SND.UNA): `arrive_replyRst_synRecv_arm`,
   the ring's room from `room_of_replyRst`;
 * `process`: the premise `SynRecvProcArm`.
@@ -128,7 +125,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c'))
     (hce' : ce' = true → ce = true)
     (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
@@ -170,7 +167,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply hwithheld hcross hinv_at =>
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply _ hwithheld hcross hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -191,26 +188,23 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       (fun hs => (hwithheld hs).2.2)
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
-      act ceHon throttled hact checkedThrottle hrecv hrow hece hreply hcross hinv_at
-  | reset hnone hrecv _ _ _ _ hrow _ =>
+      act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply hcross hinv_at
+  -- `retrySynAck` (an unpaced repeated passive SYN rewinds SND.NXT to ISS and schedules the
+  -- SYN,ACK again, `TcpEffect.passiveSynRetryRow`): not proved. No arm lemma for this step
+  -- exists yet; it is not part of the retired TIME-WAIT restore.
+  | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
     exact TcpLayerTopHandshakeSynRecvArmOtherReset.synRecv_arm_reset F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecv
       hcold hm0
-  | toListenPassive hnone hrecv hpassive _ hrow _ =>
+  | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive F hRel hR hRows hNB hDue hslot hsr sendMax
       hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) (by exact hrow)
-  | toListenRestore hnone hrecv hreopen hrow _ =>
-    subst hnone
-    exact TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore F hRel hR hRows hNB hDue
-      hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-      (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) hrow
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply
     subst hrow
