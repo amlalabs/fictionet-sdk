@@ -2965,7 +2965,14 @@ fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_survives_a_new_link
             l.deferred(now);
         }
     }
-    let update = icmp6(OURS, OTHER, YOU, ME, 255, &na(false, false, true, YOU, Some(OTHER)));
+    let update = icmp6(
+        OURS,
+        OTHER,
+        YOU,
+        ME,
+        255,
+        &na(false, false, true, YOU, Some(OTHER)),
+    );
     l.arrive(1101, Wire { bytes: &update });
     assert_eq!(l.nd.resolved(YOU), Some(OTHER));
     let sent = not_rs(drain(&mut l, 1101));
