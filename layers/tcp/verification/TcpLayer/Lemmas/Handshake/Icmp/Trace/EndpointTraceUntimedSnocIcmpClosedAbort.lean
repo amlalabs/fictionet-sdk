@@ -51,7 +51,8 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
@@ -63,7 +64,7 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     (hntw : timeWait a (proj tr) = false)
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, .wire (.closed t .abort)])) :
     let tr' : List (Entry M) := tr ++ [.icmp t ie, .wire (.closed t .abort)]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
