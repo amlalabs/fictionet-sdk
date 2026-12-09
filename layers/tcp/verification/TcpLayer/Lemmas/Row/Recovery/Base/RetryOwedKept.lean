@@ -126,21 +126,8 @@ theorem synAck_owed_snoc_received {a : Agreed} {p : List Event} {x : Rx}
   rw [TcpProtoSpec.ResetProgress.owedReplies_append]
   have settle : settleOwed a p x (owedReplies a p) = owedReplies a p := by
     simp [settleOwed, notEnter]
-  have flush : (x.d.action == .reset || x.d.action == .toListen || x.d.action == .reopen) = false := by
-    rcases keep with e | e | e | e <;> rw [e] <;> rfl
-  have close : (x.d.action == .rstClose) = false := by
-    rcases keep with e | e | e | e <;> rw [e] <;> rfl
-  show Reply.synAck ∈ (match Event.received x with
-    | .received x => _ | .sent x => _ | .closed _ _ => _ | .cwndReduced _ => _
-    | .pathMtuReduced _ _ => _ | .pathMtuConfirmed _ _ => _ | .pathProbeRequested _ _ _ => _
-    | .closeRequested _ => _ : List Reply)
-  simp only [flush, Bool.false_eq_true, ↓reduceIte]
-  cases demandedReply a p x with
-  | none => rw [settle]; exact h
-  | some r =>
-    simp only [close, Bool.false_eq_true, ↓reduceIte]
-    rw [settle]
-    exact mem_queueDemand.mpr (.inl h)
+  cases hd : demandedReply a p x <;>
+    rcases keep with e | e | e | e <;> simp (config := { decide := true }) [owedStep, hd, e, settle, h]
 
 /-- A log grown by an arrival of that kind and entries that are no events or congestion
 window reductions. -/
