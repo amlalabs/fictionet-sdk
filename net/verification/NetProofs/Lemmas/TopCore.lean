@@ -1444,12 +1444,10 @@ abbrev netIpTakes :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
     IpMem
 
-def netIpApi :
-    Machines.Calls.Api ArrayIp (U32 × U32 × U8) (U32 × U32) where
-  call := fun s now qy => do
-    let x ← fictionet_layer_ip.Ip.max_sizes4 IpMem s now qy
-    ok (x, s)
-  admits := fun _ _ => True
+/-- IP's own API in the net: `GET_MAXSIZES` and a transport's path report (`IpLayerTop.ipApi`). -/
+abbrev netIpApi :
+    Machines.Calls.Api ArrayIp RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer :=
+  IpLayerTop.ipApi IpMem
 
 def netIpRfc (mtu : Usize) (loopback : Bool) :=
   let c := stackIpConfig mtu loopback
