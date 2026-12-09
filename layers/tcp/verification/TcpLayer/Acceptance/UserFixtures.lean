@@ -26,6 +26,7 @@ private def emptyUserRow : conn.Conn Unit Unit where
   changed := false
   now := 0#u64
   bound := default
+  listener_port := none
   reset := default
   generation := 0#u64
   reports := default
