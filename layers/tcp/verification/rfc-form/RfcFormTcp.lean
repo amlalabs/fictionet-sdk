@@ -49,11 +49,17 @@ def Rx.input (x : Rx) (m : RecvMore) : SegmentIn :=
     x.arrival.ce, x.arrival.returnRoute, x.arrival.sourceUnspecified⟩, m⟩
 
 /-- An event of one connection: an entry of the endpoint log, a segment
-dropped, or a segment reset. -/
+dropped, a segment reset, or an entry rebuilt from a SYN cookie. -/
 inductive Ev (Message : Type) where
   | entry (e : Entry Message)
   | dropped (t : Nat) (s : SegmentIn) (e : DecodeError)
   | reset (t : Nat) (s : SegmentIn) (e : DecodeError)
+  /-- An entry the record rebuilds from a cookie <ACK> ("the acknowledgement
+  number (along with several other fields) in the ACK that completes the
+  handshake can be used to reconstruct the state to be put into the TCB",
+  RFC 4987 §3.6). It is in the connection's log and crosses no side: the
+  host answered the <SYN> itself, earlier (`HostEv.cookie`). -/
+  | rebuilt (e : Entry Message)
 
 variable {Message : Type}
 
@@ -63,6 +69,12 @@ def entries : List (Ev Message) → List (Entry Message)
   | .entry e :: es => e :: entries es
   | .dropped .. :: es => entries es
   | .reset t s e :: es => .optionReset t s.bytes e :: entries es
+  | .rebuilt e :: es => e :: entries es
+
+/-- The event is an entry rebuilt from a SYN cookie. -/
+def Ev.isRebuilt : Ev Message → Bool
+  | .rebuilt _ => true
+  | _ => false
 
 theorem HostCalls.Uniq.entries_append {Message : Type} (a b : List (Ev Message)) :
     entries (a ++ b) = entries a ++ entries b := by
@@ -88,12 +100,15 @@ theorem HostCalls.Uniq.proj_append {Message : Type} (a b : List (Entry Message))
   simp [proj, List.filterMap_append]
 
 /-- The events this reading adds are what `rfc/tcp` says of them: a dropped
-segment has the error, and every reset comes with its segment. -/
+segment has the error, every reset comes with its segment, and a rebuilt
+entry is a segment received or sent. -/
 def Ev.Ok (net : Network) : Ev Message → Prop
   | .entry (.optionReset ..) => False
   | .entry _ => True
   | .dropped _ s e => Received net s.bytes (.drop e)
   | .reset _ s e => Received net s.bytes (.reset e)
+  | .rebuilt (.received ..) | .rebuilt (.sent ..) => True
+  | .rebuilt _ => False
 
 /-- What IP hands one connection. -/
 inductive FromIp (Message : Type) where
@@ -211,7 +226,7 @@ def Ev.down : Ev Message → List ToIp
   | _ => []
 
 def Ev.time : Ev Message → Option Nat
-  | .entry e => some e.time
+  | .entry e | .rebuilt e => some e.time
   | .dropped t .. | .reset t .. => some t
 
 /-! ## One part, many connection logs
@@ -294,7 +309,7 @@ listener's name across passive `SYN-RECEIVED -> LISTEN` (`listen_again`). -/
 abbrev isListenerSetting : UserCall → Bool := UserCall.isSetting
 
 def Ev.setting : Ev Message → Bool
-  | .entry e => e.setting
+  | .entry e | .rebuilt e => e.setting
   | _ => false
 
 /-- Accepted setting calls carried from an earlier incarnation. -/
@@ -311,7 +326,7 @@ theorem settingsCarried_proj (l : List (Ev Message)) :
         List.filter_cons_of_pos hkeep
       have hquiet : proj (entries [e]) = [] := by
         cases e with
-        | entry en =>
+        | entry en | rebuilt en =>
           cases en with
           | user t c => cases c <;> first | rfl | cases hkeep
           | _ => first | rfl | cases hkeep
@@ -339,7 +354,7 @@ theorem settingsCarried_lastCall {α : Type} (l : List (Ev Message)) (f : UserCa
       rw [hcar, hcons es, lastCall_append, ← ih]
       have hnone : lastCall (entries [e]) f = none := by
         cases e with
-        | entry en =>
+        | entry en | rebuilt en =>
           cases en with
           | user t c =>
             have hc : c.isSetting = false := Bool.eq_false_iff.mpr hkeep
@@ -364,7 +379,7 @@ theorem settingsCarried_read (defaults : Settings) (l : List (Ev Message)) :
 def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
   let pre := startPrefix a l
   pre ++ (l.drop pre.length).filter fun
-    | .entry (.user _ c) => isListenerSetting c
+    | .entry (.user _ c) | .rebuilt (.user _ c) => isListenerSetting c
     | _ => false
 
 theorem startPrefix_prefix (a : Agreed) (l : List (Ev Message)) : startPrefix a l <+: l :=
@@ -378,7 +393,7 @@ theorem listenCarried_eq (a : Agreed) (l : List (Ev Message)) :
   apply List.filter_congr
   intro e _
   cases e with
-  | entry en => cases en <;> rfl
+  | entry en | rebuilt en => cases en <;> rfl
   | _ => rfl
 
 theorem HostCalls.Uniq.proj_listenCarried (a : Agreed) (l : List (Ev Message)) :
@@ -637,12 +652,12 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
     (staleOffer : Nat → List (Option Bool) := fun _ => [])
-    (handedOff : Bool := false) : Prop :=
+    (handedOff : Bool := false) (cookie : Bool := false) : Prop :=
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) ∧
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
-  RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
+  RttSamplesOk a tr ∧ RttPerRttOkWith cookie a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
@@ -655,14 +670,32 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
     RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOkWith staleOffer a tr reopened ∧
-  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧
+    IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a tr reopened ∧
   OrphanCloseOk cfg a tr
+
+/-- The cookie flag only relaxes: a log correct without it is correct with
+it. -/
+theorem EndpointTraceUntimed.withCookie {Secret : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
+    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (cookie : Bool) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie := by
+  rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, hts, h45, hisn, orphan⟩
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, (rttPerRttOkWith_false_iff a tr).mp h10 |>.withCookie cookie,
+    h11, h12, h13, h14, h15, h16, h17, h18,
+    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+    h38, h39, h40, h41, h42, h43, h44, hts, h45, fun hf _ => hisn hf rfl, orphan⟩
 
 theorem EndpointTraceUntimed.valid_trace {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
   obtain ⟨_, _, _, _, valid, _⟩ := trace
   exact valid
@@ -670,16 +703,16 @@ theorem EndpointTraceUntimed.valid_trace {Secret : Type}
 theorem EndpointTraceUntimed.events_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     ∀ pe ∈ withPrefix (proj tr), EventOk net (cfgOf secret) a pe :=
   fun _ member => trace.valid_trace.event_ok member
 
 theorem EndpointTraceUntimed.ece_timer {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     EceTimerOk cfg.rto a tr := by
   unfold EndpointTraceUntimed at trace
   iterate 17 (replace trace := trace.2)
@@ -688,8 +721,8 @@ theorem EndpointTraceUntimed.ece_timer {Secret : Type}
 theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     CongestionRecordsOk (cfgOf secret) cfg.rto net a tr := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, records, _⟩ := trace
   exact records
@@ -697,8 +730,8 @@ theorem EndpointTraceUntimed.congestion_records {Message Secret : Type}
 theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     UserCallsStateOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -706,8 +739,8 @@ theorem EndpointTraceUntimed.user_calls_state {Secret : Type}
 theorem EndpointTraceUntimed.open_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     OpenOk net tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -715,8 +748,8 @@ theorem EndpointTraceUntimed.open_ok {Secret : Type}
 theorem EndpointTraceUntimed.icmp_path_mtu {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     IcmpPathMtuOk (cfgOf secret) a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1.2 | replace trace := trace.2)
@@ -724,8 +757,8 @@ theorem EndpointTraceUntimed.icmp_path_mtu {Secret : Type}
 theorem EndpointTraceUntimed.send_data {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     SendDataOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -733,8 +766,8 @@ theorem EndpointTraceUntimed.send_data {Secret : Type}
 theorem EndpointTraceUntimed.send_after_close {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     SendAfterCloseOk tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -742,8 +775,8 @@ theorem EndpointTraceUntimed.send_after_close {Secret : Type}
 theorem EndpointTraceUntimed.fin_after_close {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     FinAfterCloseOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -751,8 +784,8 @@ theorem EndpointTraceUntimed.fin_after_close {Secret : Type}
 theorem EndpointTraceUntimed.receive_data {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     ReceiveDataOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -760,8 +793,8 @@ theorem EndpointTraceUntimed.receive_data {Secret : Type}
 theorem EndpointTraceUntimed.refused {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     RefusedOk net a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -769,8 +802,8 @@ theorem EndpointTraceUntimed.refused {Secret : Type}
 theorem EndpointTraceUntimed.close_call {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     CloseCallOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -778,8 +811,8 @@ theorem EndpointTraceUntimed.close_call {Secret : Type}
 theorem EndpointTraceUntimed.loss_detected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     LossDetectedOk a tr := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -787,8 +820,8 @@ theorem EndpointTraceUntimed.loss_detected {Secret : Type}
 theorem EndpointTraceUntimed.syn_requires_open {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff) :
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie) :
     SynRequiresOpenOk a tr reopened := by
   unfold EndpointTraceUntimed at trace
   repeat (first | exact trace.1 | replace trace := trace.2)
@@ -837,11 +870,11 @@ theorem keepAliveAbortCause_append_right {a : Agreed}
 theorem EndpointTraceUntimed.congr_staleOffer {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {s₁ s₂ : Nat → List (Option Bool)} {handedOff : Bool}
+    {s₁ s₂ : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (hagree : ∀ i x m, tr[i]? = some (.received x m) →
       isTwSynDrop a (proj (tr.take i)) x = true → s₁ i = s₂ i)
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₁ handedOff) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₂ handedOff := by
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₁ handedOff cookie) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₂ handedOff cookie := by
   rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
     h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
     h38, h39, h40, h41, h42, h43, h44, hts, h45⟩
@@ -852,8 +885,8 @@ theorem EndpointTraceUntimed.congr_staleOffer {Secret : Type}
 theorem EndpointTraceUntimed.timestampOfferOk {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {s : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff) :
+    {s : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff cookie) :
     TimestampOfferOkWith s a tr reopened := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hts, _⟩ := trace
@@ -862,10 +895,10 @@ theorem EndpointTraceUntimed.timestampOfferOk {Secret : Type}
 theorem EndpointTraceUntimed.replace_timestampOfferOk {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {s₁ s₂ : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₁ handedOff)
+    {s₁ s₂ : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₁ handedOff cookie)
     (hts : TimestampOfferOkWith s₂ a tr reopened) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₂ handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s₂ handedOff cookie := by
   rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
     h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
     h38, h39, h40, h41, h42, h43, h44, _, h45⟩
@@ -876,9 +909,9 @@ theorem EndpointTraceUntimed.replace_timestampOfferOk {Secret : Type}
 theorem EndpointTraceUntimed.isnClockDrivenOk {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {s : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff) :
-    IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened := by
+    {s : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff cookie) :
+    IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a tr reopened := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hisn, _⟩ := trace
   exact hisn
@@ -886,10 +919,10 @@ theorem EndpointTraceUntimed.isnClockDrivenOk {Secret : Type}
 theorem EndpointTraceUntimed.replace_isnClockDrivenOk {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {s : Nat → List (Option Bool)} {h₁ h₂ : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s h₁)
-    (hisn : IsnClockDrivenOkWith h₂ net (cfgOf secret) a tr reopened) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s h₂ := by
+    {s : Nat → List (Option Bool)} {h₁ h₂ cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s h₁ cookie)
+    (hisn : IsnClockDrivenOkWith h₂ cookie net (cfgOf secret) a tr reopened) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s h₂ cookie := by
   rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
     h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
     h38, h39, h40, h41, h42, h43, h44, hts, h45, _, orphan⟩
@@ -900,11 +933,12 @@ theorem EndpointTraceUntimed.replace_isnClockDrivenOk {Secret : Type}
 theorem EndpointTraceUntimed.iff_of_all_none {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    {s : Nat → List (Option Bool)} {handedOff : Bool}
+    {s : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (hnone : ∀ i x m, tr[i]? = some (.received x m) →
       isTwSynDrop a (proj (tr.take i)) x = true → ∀ o ∈ s i, o = none) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff ↔
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (handedOff := handedOff) := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened s handedOff cookie ↔
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (handedOff := handedOff)
+        (cookie := cookie) := by
   constructor <;> intro trace <;>
     rcases trace with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
       h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
@@ -923,9 +957,9 @@ theorem endpointTrace_iff_untimed_and_ackDeadlines {Secret : Type}
     (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry Message)) (reopened : Bool := false)
     (staleOffer : Nat → List (Option Bool) := fun _ => [])
-    (handedOff : Bool := false) :
-    EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff ↔
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff ∧
+    (handedOff : Bool := false) (cookie : Bool := false) :
+    EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie ↔
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie ∧
         AckDeadlinesOk a (proj tr) := by
   unfold EndpointTrace EndpointTraceUntimed
   rw [validTrace_iff_untimed_and_ackDeadlines]
@@ -988,7 +1022,8 @@ starts fresh, each later one follows the one before, the reopened ones meet
 `ReopenOk`, the part's events are the logs' own events in order with
 non-decreasing timestamps across incarnations, the events this reading adds
 meet `Ev.Ok`, and every connection log meets the untimed endpoint rules
-(`EndpointTraceUntimed`, with `reopened := (c.start == .reopened)`). The
+(`EndpointTraceUntimed`, with `reopened := (c.start == .reopened)` and
+`cookie` whether it has entries rebuilt from a SYN cookie). The
 500 ms ACK deadline (`AckDeadlinesOk`) is enforced in `form.Finished`. -/
 def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (Ev Message)) (cs : List (Conn Message)) :
@@ -1001,7 +1036,7 @@ def Reads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (ne
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
   (∀ e ∈ log, e.Ok net) ∧
   ∀ c ∈ cs, EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-    c.start.isReopened
+    c.start.isReopened (cookie := c.own.any Ev.isRebuilt)
 
 /-- The endpoint rules of `rfc/tcp`, as core reads an RFC spec, for one TCP
 part: its events read as connection logs (`Reads`, untimed). The log is
@@ -1015,7 +1050,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   Finished log := ∃ cs, Reads cfgOf secret net tolPpm cfg log cs ∧
     (∀ c ∈ cs, AckDeadlinesOk c.agreed c.proto) ∧
     AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-      c.start.isReopened) cs
+      c.start.isReopened (cookie := c.own.any Ev.isRebuilt)) cs
   below := Ev.below
   above := Ev.above
   up := Ev.up
@@ -1126,7 +1161,7 @@ theorem reads_fresh {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : S
     · exact traces _ List.mem_cons_self
     · simpa [Conn.log, Start.isReopened] using
         ((endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg b
-          (entries more) false).mp trace).1
+          (entries more) false).mp trace).1.withCookie (more.any Ev.isRebuilt)
 
 /-- Positive witness: an accepted `RECEIVE` emits `[.receive]` on `Ev.above`
 and its delivered octets on `Ev.up`, matching refused `RECEIVE` symmetry. -/

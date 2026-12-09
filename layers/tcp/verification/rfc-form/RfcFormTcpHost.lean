@@ -1,5 +1,6 @@
 import RfcFormTcp
 import TcpProtoSpec.Lookup
+import TcpProtoSpec.Cookie
 import AddressesRoutes
 import Ip.Facts.HostPaths
 
@@ -96,18 +97,22 @@ namespace TcpProtoSpec
 variable {Message : Type}
 
 /-- The event takes or gives a segment, an ICMP error, or advice for its path:
-what goes below or down with the addresses of its pair. -/
+what goes below or down with the addresses of its pair, and a segment
+rebuilt from a SYN cookie, which is of its pair too. -/
 def Ev.addressed : Ev Message → Bool
   | .entry (.sent ..) | .entry (.received ..) | .entry (.icmp ..) | .entry (.negativeAdvice _) => true
   | .dropped .. | .reset .. => true
+  | .rebuilt (.sent ..) | .rebuilt (.received ..) => true
   | _ => false
 
 /-- The local port, remote port and local address of the segment the event
 takes or gives: of a segment sent, of one received, and as the header reads
 of octets dropped or reset. -/
 def Ev.ends : Ev Message → Option (UInt16 × UInt16 × AddressesRoutes.Address)
-  | .entry (.sent x m) => some (x.seg.header.srcPort, x.seg.header.dstPort, m.localAddress)
-  | .entry (.received x m) => some (x.seg.header.dstPort, x.seg.header.srcPort, m.localAddress)
+  | .entry (.sent x m) | .rebuilt (.sent x m) =>
+    some (x.seg.header.srcPort, x.seg.header.dstPort, m.localAddress)
+  | .entry (.received x m) | .rebuilt (.received x m) =>
+    some (x.seg.header.dstPort, x.seg.header.srcPort, m.localAddress)
   | .dropped _ s _ | .reset _ s _ =>
     some ((parseHeader s.bytes).dstPort, (parseHeader s.bytes).srcPort, s.ip.localAddress)
   | _ => none
@@ -226,6 +231,12 @@ inductive HostEv (Message : Type) where
   | discarded (t : Nat) (source destination : Address) (s : SegmentIn) (e : DecodeError)
   /-- A passive OPEN that returned an error. -/
   | refused (t : Nat) (l : Awaits Address) (localAddress : Option Address) (why : OpenRefusal)
+  /-- A <SYN> for a port a live connection keeps, with no TCB and no record
+  in LISTEN: answered with a cookie <SYN,ACK> and no record (RFC 4987 §3.6). -/
+  | cookie (t : Nat) (a : Arriving) (reply : Segment × Bytes)
+  /-- An <ACK> that confirms a cookie while no record is in LISTEN: dropped
+  with no reply. -/
+  | cookieHeld (t : Nat) (a : Arriving)
 
 /-- What IP hands the host. -/
 inductive Below (Message : Type) where
@@ -281,6 +292,7 @@ def Tagged.down (x : Tagged Message) : List Down :=
 def HostEv.below : HostEv Message → List (Below Message)
   | .conn nm x => x.below nm
   | .closed _ a _ | .listen _ _ a _ | .ignored _ a => [.segment a.source a.destination a.s]
+  | .cookie _ a _ | .cookieHeld _ a => [.segment a.source a.destination a.s]
   | .discarded _ src dst s _ => [.segment src dst s]
   | .refused .. => []
 
@@ -300,11 +312,13 @@ def HostEv.down : HostEv Message → List Down
     match r with
     | some (_, bs) => [.reply a.destination a.source bs]
     | none => []
+  | .cookie _ a (_, bs) => [.reply a.destination a.source bs]
   | _ => []
 
 def HostEv.time : HostEv Message → Option Nat
   | .conn _ x => x.ev.time
-  | .closed t .. | .listen t .. | .ignored t _ | .discarded t .. | .refused t .. => some t
+  | .closed t .. | .listen t .. | .ignored t _ | .discarded t .. | .refused t ..
+  | .cookie t .. | .cookieHeld t _ => some t
 
 /-! ## A record's connection logs -/
 
@@ -385,7 +399,8 @@ def IncReopens {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret
 
 /-- A connection log is correct for its pair: the events it adds meet
 `Ev.Ok` and it meets the untimed endpoint rules (`EndpointTraceUntimed`), both
-over the IP layer of its pair, with `reopened := c.start.isReopened`.
+over the IP layer of its pair, with `reopened := c.start.isReopened` and
+`cookie` whether it has entries rebuilt from a SYN cookie.
 The 500 ms ACK deadline (`AckDeadlinesOk`, MUST-40) is enforced in
 `Inc.Finished` / `form.Finished`. -/
 def Inc.Ok {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
@@ -394,17 +409,17 @@ def Inc.Ok {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (t
     (handedOff : Bool := false) : Prop :=
   ∃ net, network c.pair = some net ∧ (∀ e ∈ c.own, e.Ok net) ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      staleOffer handedOff
+      staleOffer handedOff (c.own.any Ev.isRebuilt)
 
 /-- A connection log is finished for its pair (`EndpointFinished`), with
-`reopened := c.start.isReopened`. -/
+`reopened := c.start.isReopened` and `cookie` as in `Inc.Ok`. -/
 def Inc.Finished {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (c : Inc Message)
     (staleOffer : Nat → List (Option Bool) := fun _ => [])
     (handedOff : Bool := false) : Prop :=
   ∃ net, network c.pair = some net ∧
     EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      staleOffer handedOff
+      staleOffer handedOff (c.own.any Ev.isRebuilt)
 
 /-- A record's events `log` read as the connection logs `cs`, as `Reads`
 reads a part's: the first starts fresh, each later one follows the one
@@ -580,6 +595,29 @@ theorem held_eq_of_recordAt {cs cs' : Nat → List (Inc Message)} {log : List (H
     intro nm named
     rw [same nm named]
 
+/-- The application released the connection's name (`RELEASE`). -/
+def releasedIn (l : List (Ev Message)) : Bool :=
+  (entries l).any fun e => match e with
+    | .user _ .release => true
+    | _ => false
+
+/-- What the record `nm`'s latest passive OPEN awaited, while a connection
+it accepted is open: past LISTEN, not ended, opened passively, and not
+released. A connection in TIME-WAIT keeps it too. -/
+def keptAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
+    List (Awaits Address) :=
+  match current (cs nm) (subLog nm pre).length, awaitsAt nm pre with
+  | some (c, l), some w =>
+    if !ended (proj (entries l)) && phase c.agreed (proj (entries l)) != .start &&
+        openedPassively (entries l) && !releasedIn l then [w] else []
+  | _, _ => []
+
+/-- The ports and addresses the host keeps after the events `pre`: what
+each record's passive OPEN awaited, while a connection it accepted is open
+(`keptAt`). -/
+def kept (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : List (Awaits Address) :=
+  (names pre).eraseDups.flatMap (keptAt cs pre)
+
 /-- The record `nm` is where the segment went: the TCB of the pair, or the
 record in LISTEN that awaits it. -/
 def Holds (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
@@ -642,6 +680,8 @@ def evIdxOfEntry : List (Ev Message) → Nat → Option Nat
   | [], _ => none
   | .entry _ :: _, 0 => some 0
   | .entry _ :: rest, k + 1 => (evIdxOfEntry rest k).map (· + 1)
+  | .rebuilt _ :: _, 0 => some 0
+  | .rebuilt _ :: rest, k + 1 => (evIdxOfEntry rest k).map (· + 1)
   | .dropped .. :: rest, k => (evIdxOfEntry rest k).map (· + 1)
   | .reset .. :: _, 0 => none
   | .reset .. :: rest, k + 1 => (evIdxOfEntry rest k).map (· + 1)
@@ -655,7 +695,8 @@ def hostIdxOfSub (nm : Nat) : List (HostEv Message) → Nat → Option Nat
     if n = nm then (hostIdxOfSub nm rest k).map (· + 1)
     else (hostIdxOfSub nm rest (k + 1)).map (· + 1)
   | .closed .. :: rest, k | .listen .. :: rest, k
-  | .ignored .. :: rest, k | .discarded .. :: rest, k | .refused .. :: rest, k =>
+  | .ignored .. :: rest, k | .discarded .. :: rest, k | .refused .. :: rest, k
+  | .cookie .. :: rest, k | .cookieHeld .. :: rest, k =>
     (hostIdxOfSub nm rest k).map (· + 1)
 
 /-- Total prior `own` lengths for every occurrence of `c` in `cs`. -/
@@ -831,7 +872,8 @@ allows; a segment discarded at ingress is one `Dispatch` lets the host
 discard; octets dropped before any record have the error (`Received`); a
 refused passive OPEN gives the local address it awaits. -/
 def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
-    (ev : HostEv Message) (dropSynFin : Bool := false) : Prop :=
+    (ev : HostEv Message) (dropSynFin : Bool := false)
+    (cookies : Option Cookie.Keyed := none) : Prop :=
   match ev with
   | .conn nm x =>
     match x.ev, x.pair with
@@ -859,6 +901,20 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
       ∃ net, network ⟨⟨dst, (parseHeader s.bytes).dstPort⟩, ⟨src, (parseHeader s.bytes).srcPort⟩⟩ =
         some net ∧ Received net s.bytes (.drop e)
   | .refused _ l la _ => la = l.address
+  | .cookie t a reply =>
+    a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a (some reply) ∧
+      discardsIngress a.arrival = false ∧ a.pair ∉ (held cs pre).tcbs ∧
+      (∀ l ∈ (held cs pre).listening, ¬ l.takes a.pair) ∧
+      (∃ k ∈ kept cs pre, k.takes a.pair) ∧
+      ∃ k net, cookies = some k ∧ network a.pair = some net ∧
+        Cookie.SynAckOk k.tag net k.mmsR t a.seg reply.1
+  | .cookieHeld t a =>
+    a.s.ip.localAddress = a.destination ∧ a.Accepted ∧
+      discardsIngress a.arrival = false ∧ a.pair ∉ (held cs pre).tcbs ∧
+      (∀ l ∈ (held cs pre).listening, ¬ l.takes a.pair) ∧
+      (∃ k ∈ kept cs pre, k.takes a.pair) ∧
+      ∃ k net, cookies = some k ∧ network a.pair = some net ∧
+        (Cookie.confirms k.tag net t a.seg).isSome
 
 /-- A group destination permits the host to discard a decoded segment
 before any record sees it. -/
@@ -979,6 +1035,31 @@ def HandOffsOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) :
             ∀ iss, (sndState c'.agreed c'.proto).iss = some iss →
               ReopenIsnOk c.agreed (proj (entries evs)) iss)
 
+/-- A record's connection starts from a cookie only this way (RFC 4987 §3.6):
+three events of one record in a row at one time, for one pair: the rebuilt
+<SYN>, the rebuilt <SYN,ACK>, and the <ACK> itself. Before them the pair has
+no TCB and the record is in LISTEN awaiting it; the <ACK> confirms a cookie;
+the rebuilt segments are the ones the <ACK> determines. A rebuilt event
+occurs nowhere else. -/
+def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
+    (cs : Nat → List (Inc Message)) : Prop :=
+  (∀ i nm x r m, log[i]? = some (.conn nm x) → x.ev = .rebuilt (.received r m) →
+    ∃ p tag net s sm y my peerMss localMss l,
+      cookies = some tag ∧ network p = some net ∧ x.pair = some p ∧
+      log[i + 1]? = some (.conn nm ⟨some p, none, .rebuilt (.sent s sm)⟩) ∧
+      log[i + 2]? = some (.conn nm ⟨some p, none, .entry (.received y my)⟩) ∧
+      r.t = y.t ∧ s.t = y.t ∧
+      Cookie.confirms tag net y.t y.seg = some peerMss ∧
+      p ∉ (held cs (log.take i)).tcbs ∧
+      Holds cs (log.take i) nm (.listen l) ∧ l.takes p ∧
+      r.seg = Cookie.rebuiltSyn net y.seg peerMss ∧ r.d.action = .process ∧
+      ListenOk false r.arrival .opens ∧
+      s.seg = Cookie.rebuiltSynAck net y.seg localMss) ∧
+  (∀ i nm x e, log[i]? = some (.conn nm x) → x.ev = .rebuilt e →
+    (∃ r m, e = .received r m) ∨
+    (∃ s sm, e = .sent s sm ∧ 0 < i ∧
+      ∃ x' r m, log[i - 1]? = some (.conn nm x') ∧ x'.ev = .rebuilt (.received r m)))
+
 /-- The host rules of the log: every event's after the events before it,
 per-incarnation MUST-41/MUST-42 OPEN rules (`IncHostOpenOk`), 4-tuple
 uniqueness across distinct live connection records (RFC 793 §2.7; RFC 9293
@@ -988,8 +1069,8 @@ the return to LISTEN of a passive incarnation that ends toward it
 (`ToListenOk`), host-wide non-decreasing timestamps, and the TIME-WAIT
 hand-off (`HandOffsOk`). Several records may listen on one port and address. -/
 def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
-    (dropSynFin : Bool := false) : Prop :=
-  (∀ i e, log[i]? = some e → EvOk cs (log.take i) e dropSynFin) ∧
+    (dropSynFin : Bool := false) (cookies : Option Cookie.Keyed := none) : Prop :=
+  (∀ i e, log[i]? = some e → EvOk cs (log.take i) e dropSynFin cookies) ∧
   IncHostOpenOk log cs ∧
   (∀ i nm₁ nm₂ p, nm₁ ≠ nm₂ →
     p ∈ (recordAt cs (log.take i) nm₁).tcbs →
@@ -1001,12 +1082,54 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
     ∀ nm', nm' ≠ nm → p ∉ (recordAt cs (log.take i) nm').tcbs) ∧
   ToListenOk log cs ∧
   List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) log ∧
-  HandOffsOk log cs
+  HandOffsOk log cs ∧
+  CookieOpensOk (cookies.map Cookie.Keyed.tag) log cs
 
 theorem HostRules.handOffsOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    {dropSynFin : Bool} (rules : HostRules log cs dropSynFin) : HandOffsOk log cs := by
-  obtain ⟨_, _, _, _, _, _, handoffs⟩ := rules
+    {dropSynFin : Bool} {cookies : Option Cookie.Keyed}
+    (rules : HostRules log cs dropSynFin cookies) : HandOffsOk log cs := by
+  obtain ⟨_, _, _, _, _, _, handoffs, _⟩ := rules
   exact handoffs
+
+theorem HostRules.cookieOpensOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {dropSynFin : Bool} {cookies : Option Cookie.Keyed}
+    (rules : HostRules log cs dropSynFin cookies) :
+    CookieOpensOk (cookies.map Cookie.Keyed.tag) log cs := by
+  obtain ⟨_, _, _, _, _, _, _, opens⟩ := rules
+  exact opens
+
+/-- Without a cookie tag no cookie <SYN,ACK> is sent. -/
+theorem evOk_cookie_none (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (t : Nat) (a : Arriving) (reply : Segment × Bytes) (dropSynFin : Bool) :
+    ¬ EvOk cs pre (.cookie t a reply) dropSynFin none := by
+  rintro ⟨-, -, -, -, -, -, -, k, net, none_eq, -⟩
+  cases none_eq
+
+/-- Without a cookie tag no <ACK> is held as a cookie confirmation. -/
+theorem evOk_cookieHeld_none (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (t : Nat) (a : Arriving) (dropSynFin : Bool) :
+    ¬ EvOk cs pre (.cookieHeld t a) dropSynFin none := by
+  rintro ⟨-, -, -, -, -, -, k, net, none_eq, -⟩
+  cases none_eq
+
+/-- Without a cookie tag no record has a rebuilt entry. -/
+theorem cookieOpensOk_none_iff (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) :
+    CookieOpensOk none log cs ↔
+      ∀ (i nm : Nat) (x : Tagged Message) (e : Entry Message),
+        log[i]? = some (HostEv.conn nm x) → x.ev ≠ Ev.rebuilt e := by
+  constructor
+  · rintro ⟨opens, elsewhere⟩ i nm x e at_i rebuilt
+    have received_none : ∀ (j : Nat) (y : Tagged Message) (r : Rx) (m : RecvMore),
+        log[j]? = some (HostEv.conn nm y) → y.ev ≠ Ev.rebuilt (.received r m) := by
+      intro j y r m at_j is_rebuilt
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, none_eq, _⟩ := opens j nm y r m at_j is_rebuilt
+      cases none_eq
+    rcases elsewhere i nm x e at_i rebuilt with ⟨r, m, rfl⟩ | ⟨s, sm, rfl, _, x', r, m, before, is_received⟩
+    · exact received_none i x r m at_i rebuilt
+    · exact received_none (i - 1) x' r m before is_received
+  · intro none_rebuilt
+    exact ⟨fun i nm x r m at_i rebuilt => absurd rebuilt (none_rebuilt i nm x _ at_i),
+      fun i nm x e at_i rebuilt => absurd rebuilt (none_rebuilt i nm x e at_i)⟩
 
 /-- The host's events `log` read with each record's events as the
 connection logs `cs nm`, with host-supplied RFC 6191 Timestamps offer
@@ -1014,17 +1137,23 @@ observations (`hostStaleOffer`) tied to the exact first matching live listener
 (`firstMatchingListener`, `tsForNewAt`) and host-supplied TIME-WAIT hand-off
 observations (`hostHandedOff`) derived from completed `HandOffsOk` pairs. -/
 def HostReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
-    (cfg : EndpointConfig) (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
+    (cfg : EndpointConfig) (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
+    (cookies : Option Cookie.Tag := none) : Prop :=
   (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
-    (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧ HostRules log cs (cfgOf secret).dropListenSynFin
+    (hostStaleOffer log cs nm) (hostHandedOff log cs nm)) ∧
+    HostRules log cs (cfgOf secret).dropListenSynFin
+      (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩)
 
 /-- `rfc/tcp` as core reads an RFC spec, for a whole TCP host: the endpoint
-rules of every record's connection logs, and the host rules between them. -/
+rules of every record's connection logs, and the host rules between them.
+`cookies` is the keyed tag of a host that answers SYNs with SYN cookies
+(RFC 4987 §3.6); with `none` no cookie event and no rebuilt entry is
+allowed. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (tolPpm : Nat) (cfg : EndpointConfig) :
+    (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none) :
     Rfc (HostEv Message) (Below Message) Up Above Down where
-  Allowed log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs
-  Finished log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs ∧
+  Allowed log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs cookies
+  Finished log := ∃ cs, HostReads cfgOf secret tolPpm cfg log cs cookies ∧
     (∀ nm ∈ names log, ∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
     ∀ nm ∈ names log, IncLive (fun c => Inc.Finished cfgOf secret tolPpm cfg c
       (hostStaleOffer log cs nm c) (hostHandedOff log cs nm c)) (cs nm)
@@ -1047,6 +1176,7 @@ or `.discarded`). -/
 def HostEv.ipOptions? : HostEv Message → Option (List (Nat × Bytes))
   | .conn _ x => x.ev.ipOptions?
   | .closed _ a _ | .listen _ _ a _ | .ignored _ a => some a.s.ip.ipOptions
+  | .cookie _ a _ | .cookieHeld _ a => some a.s.ip.ipOptions
   | .discarded _ _ _ s _ => some s.ip.ipOptions
   | .refused .. => none
 
@@ -1056,6 +1186,9 @@ def HostEv.setIpOptions (opts : List (Nat × Bytes)) : HostEv Message → HostEv
   | .closed t a r => .closed t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
   | .listen t nm a r => .listen t nm { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
   | .ignored t a => .ignored t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } }
+  | .cookie t a r => .cookie t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } } r
+  | .cookieHeld t a =>
+    .cookieHeld t { a with s := { a.s with ip := { a.s.ip with ipOptions := opts } } }
   | .discarded t src dst s e => .discarded t src dst { s with ip := { s.ip with ipOptions := opts } } e
   | e => e
 
@@ -1090,7 +1223,8 @@ theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
     fun _ _ _ _ _ _ _ _ h => by simp at h,
     fun _ h => by simp [names] at h,
     List.Pairwise.nil,
-    fun _ _ _ _ h => by simp at h⟩⟩⟩
+    fun _ _ _ _ h => by simp at h,
+    fun _ _ _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩⟩⟩
 
 /-- The empty log is finished. -/
 theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
@@ -1384,13 +1518,13 @@ theorem incLive_iff {p : Pair Address} {net : Network} (hnet : network p = some 
     ∀ (cs : List (Inc Message)), (∀ c ∈ cs, c.pair = p) →
       (IncLive (Inc.Finished cfgOf secret tolPpm cfg) cs ↔
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-          c.start.isReopened)
+          c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
           (cs.map Inc.toConn))
   | [], _ => Iff.rfl
   | c :: rest, hp => by
     have hc : Inc.Finished cfgOf secret tolPpm cfg c ↔
         EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-          c.start.isReopened := by
+          c.start.isReopened (cookie := c.own.any Ev.isRebuilt) := by
       constructor
       · rintro ⟨n, hn, h⟩
         rw [hp c List.mem_cons_self, hnet] at hn
@@ -1466,7 +1600,8 @@ theorem subLog_ne_nil {nm : Nat} : ∀ (log : List (HostEv Message)), nm ∈ nam
         · exact h
       exact subLog_ne_nil rest hr
   | .closed .. :: rest, h | .listen .. :: rest, h | .ignored .. :: rest, h
-  | .discarded .. :: rest, h | .refused .. :: rest, h => by
+  | .discarded .. :: rest, h | .refused .. :: rest, h
+  | .cookie .. :: rest, h | .cookieHeld .. :: rest, h => by
     simp only [names] at h
     simp only [subLog]
     exact subLog_ne_nil rest h
@@ -1582,9 +1717,9 @@ theorem incLive_congr_staleOffer {s₁ s₂ : Inc Message → Nat → List (Opti
     obtain ⟨net, hnet, hfin⟩ := hc hns
     refine ⟨net, hnet, ?_⟩
     have hut := (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-      c.agreed (entries c.log) c.start.isReopened (s₁ c) (h₀ c)).mp hfin.1
+      c.agreed (entries c.log) c.start.isReopened (s₁ c) (h₀ c) (c.own.any Ev.isRebuilt)).mp hfin.1
     exact ⟨(endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-      c.agreed (entries c.log) c.start.isReopened (s₂ c) (h₀ c)).mpr
+      c.agreed (entries c.log) c.start.isReopened (s₂ c) (h₀ c) (c.own.any Ev.isRebuilt)).mpr
       ⟨hut.1.congr_staleOffer (hagree c List.mem_cons_self), hut.2⟩, hfin.2⟩
 
 theorem incLive_replace_handedOff {s : Inc Message → Nat → List (Option Bool)}
@@ -1601,9 +1736,9 @@ theorem incLive_replace_handedOff {s : Inc Message → Nat → List (Option Bool
     obtain ⟨net, hnet, hfin⟩ := hc hns
     refine ⟨net, hnet, ?_⟩
     have hut := (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-      c.agreed (entries c.log) c.start.isReopened (s c) (h₁ c)).mp hfin.1
+      c.agreed (entries c.log) c.start.isReopened (s c) (h₁ c) (c.own.any Ev.isRebuilt)).mp hfin.1
     exact ⟨(endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-      c.agreed (entries c.log) c.start.isReopened (s c) (h₂ c)).mpr
+      c.agreed (entries c.log) c.start.isReopened (s c) (h₂ c) (c.own.any Ev.isRebuilt)).mpr
       ⟨hut.1.replace_isnClockDrivenOk (fun hf => hut.1.isnClockDrivenOk (hagree c List.mem_cons_self hf)),
        hut.2⟩, hfin.2⟩
 
@@ -1624,17 +1759,19 @@ theorem incLive_iff_of_all_none {s : Inc Message → Nat → List (Option Bool)}
       · intro ⟨net, hnet, hfin⟩
         refine ⟨net, hnet, ?_⟩
         have hut := (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-          c.agreed (entries c.log) c.start.isReopened (s c) (h₀ c)).mp hfin.1
+          c.agreed (entries c.log) c.start.isReopened (s c) (h₀ c) (c.own.any Ev.isRebuilt)).mp hfin.1
         exact ⟨(endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-          c.agreed (entries c.log) c.start.isReopened (handedOff := h₀ c)).mpr
+          c.agreed (entries c.log) c.start.isReopened (handedOff := h₀ c)
+          (cookie := c.own.any Ev.isRebuilt)).mpr
           ⟨(EndpointTraceUntimed.iff_of_all_none (hnone c List.mem_cons_self)).mp hut.1,
            hut.2⟩, hfin.2⟩
       · intro ⟨net, hnet, hfin⟩
         refine ⟨net, hnet, ?_⟩
         have hut := (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-          c.agreed (entries c.log) c.start.isReopened (handedOff := h₀ c)).mp hfin.1
+          c.agreed (entries c.log) c.start.isReopened (handedOff := h₀ c)
+          (cookie := c.own.any Ev.isRebuilt)).mp hfin.1
         exact ⟨(endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg
-          c.agreed (entries c.log) c.start.isReopened (s c) (h₀ c)).mpr
+          c.agreed (entries c.log) c.start.isReopened (s c) (h₀ c) (c.own.any Ev.isRebuilt)).mpr
           ⟨(EndpointTraceUntimed.iff_of_all_none (hnone c List.mem_cons_self)).mpr hut.1,
            hut.2⟩, hfin.2⟩
     have ihr := ih (fun d hd => hnone d (List.mem_cons_of_mem _ hd))
@@ -1813,6 +1950,14 @@ private theorem evIdxOfEntry_spec : ∀ (evs : List (Ev Message)) (k n : Nat),
     obtain ⟨m, hm, rfl⟩ := h
     obtain ⟨hlt, htake⟩ := evIdxOfEntry_spec rest k m hm
     exact ⟨Nat.succ_lt_succ hlt, by simp [entries, htake]⟩
+  | .rebuilt _ :: _, 0, n, h => by
+    simp only [evIdxOfEntry, Option.some.injEq] at h; subst h
+    exact ⟨Nat.zero_lt_succ _, rfl⟩
+  | .rebuilt e :: rest, k + 1, n, h => by
+    simp only [evIdxOfEntry, Option.map_eq_some_iff] at h
+    obtain ⟨m, hm, rfl⟩ := h
+    obtain ⟨hlt, htake⟩ := evIdxOfEntry_spec rest k m hm
+    exact ⟨Nat.succ_lt_succ hlt, by simp [entries, htake]⟩
   | .dropped _ _ _ :: rest, k, n, h => by
     simp only [evIdxOfEntry, Option.map_eq_some_iff] at h
     obtain ⟨m, hm, rfl⟩ := h
@@ -1978,7 +2123,8 @@ theorem hostIdxOfSub_append_left (nm : Nat) :
         rw [hostIdxOfSub_append_left nm rest suf _ hk]
   | .closed .. :: rest, suf, k, hk | .listen .. :: rest, suf, k, hk
   | .ignored .. :: rest, suf, k, hk | .discarded .. :: rest, suf, k, hk
-  | .refused .. :: rest, suf, k, hk => by
+  | .refused .. :: rest, suf, k, hk | .cookie .. :: rest, suf, k, hk
+  | .cookieHeld .. :: rest, suf, k, hk => by
     simp only [List.cons_append, hostIdxOfSub, subLog] at hk ⊢
     rw [hostIdxOfSub_append_left nm rest suf k hk]
 
@@ -2003,7 +2149,8 @@ theorem hostIdxOfSub_lt (nm : Nat) :
          exact Nat.succ_lt_succ (hostIdxOfSub_lt nm rest _ r hr))
   | .closed .. :: rest, k, n, h | .listen .. :: rest, k, n, h
   | .ignored .. :: rest, k, n, h | .discarded .. :: rest, k, n, h
-  | .refused .. :: rest, k, n, h => by
+  | .refused .. :: rest, k, n, h | .cookie .. :: rest, k, n, h
+  | .cookieHeld .. :: rest, k, n, h => by
     simp only [hostIdxOfSub, Option.map_eq_some_iff] at h
     obtain ⟨r, hr, rfl⟩ := h
     exact Nat.succ_lt_succ (hostIdxOfSub_lt nm rest k r hr)
@@ -2184,6 +2331,12 @@ private theorem hostOfferAtOffset_extendLast_eq_old {log suf : List (HostEv Mess
         simp only [List.cons_append, evIdxOfEntry, entries] at hk ⊢
         rw [ih k hk]
       | reset _ _ _ =>
+        cases k with
+        | zero => rfl
+        | succ k' =>
+          simp only [List.cons_append, evIdxOfEntry, entries, List.length_cons] at hk ⊢
+          rw [ih k' (by omega)]
+      | rebuilt e0 =>
         cases k with
         | zero => rfl
         | succ k' =>
@@ -2373,6 +2526,10 @@ private theorem evIdxOfEntry_append_entry (e : Entry Message) :
     simp only [List.cons_append, entries, List.length_cons, evIdxOfEntry]
     rw [evIdxOfEntry_append_entry e rest]
     rfl
+  | .rebuilt _ :: rest => by
+    simp only [List.cons_append, entries, List.length_cons, evIdxOfEntry]
+    rw [evIdxOfEntry_append_entry e rest]
+    rfl
 
 private theorem hostIdxOfSub_append_self (nm : Nat) (t : Tagged Message) :
     ∀ (log : List (HostEv Message)),
@@ -2392,7 +2549,7 @@ private theorem hostIdxOfSub_append_self (nm : Nat) (t : Tagged Message) :
         · rw [hostIdxOfSub]
           simp only [hmn, ↓reduceIte, Option.map_eq_some_iff]
           exact ⟨rest.length, by simpa [hlen] using hostIdxOfSub_append_self nm t rest, rfl⟩
-    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. | .cookie .. | .cookieHeld .. =>
       simp only [List.cons_append, subLog, List.length_cons]
       cases hlen : (subLog nm rest).length <;>
       · rw [hostIdxOfSub]
@@ -3131,7 +3288,7 @@ theorem recReads_extendLast_preserve_init {log suf : List (HostEv Message)}
               rw [hst_old] at h2
               exact h2 _ (hst_old ▸ List.mem_map_of_mem hpr_old)
         · simpa [hdrop] using h2
-      have hisn_new : IsnClockDrivenOkWith (hostHandedOff (log ++ suf) cs' nm d) net (cfgOf secret) d.agreed (entries d.log) d.start.isReopened := by
+      have hisn_new : IsnClockDrivenOkWith (hostHandedOff (log ++ suf) cs' nm d) (d.own.any Ev.isRebuilt) net (cfgOf secret) d.agreed (entries d.log) d.start.isReopened := by
         intro hf
         have hold_false : hostHandedOff log cs nm d = false := by
           cases hh : hostHandedOff log cs nm d
@@ -3337,7 +3494,8 @@ theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
       incOk_replace_handedOff_extendLast (tail' := [d]) hcs hcs'
         (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hd_own)
         hflat hcar hag hpair hown hok_old hok_c' hcomp hno_init htw_cur hrec_l
-    have hisn_u : IsnClockDrivenOkWith (hostHandedOff (log ++ suf) cs' nm u) net (cfgOf secret)
+    have hisn_u : IsnClockDrivenOkWith (hostHandedOff (log ++ suf) cs' nm u) (u.own.any Ev.isRebuilt) net
+        (cfgOf secret)
         u.agreed (entries u.log) u.start.isReopened := by
       intro hf
       by_cases heq_uc' : u = c'
@@ -3559,7 +3717,7 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
         Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
         (∀ c ∈ cs nm, AckDeadlinesOk c.agreed c.proto) ∧
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-          c.start.isReopened)
+          c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
           ((cs nm).map Inc.toConn) ∧
         (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
   constructor

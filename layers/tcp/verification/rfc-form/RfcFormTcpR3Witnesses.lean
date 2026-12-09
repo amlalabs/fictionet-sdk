@@ -384,7 +384,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
     | 0, _ | _, 0 | i + 2, _ | _, j + 2 => simp [tr] at hi hj
     | 1, 1 => omega
   · -- R2Ok
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, ?_⟩
     · intro j _ _ hj _ _ _ hout
       match j with
       | 0 | j + 2 => simp [tr] at hj
@@ -394,6 +394,18 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
     · intro i _ hi
       match i with
       | 0 | 1 | i + 2 => simp [tr] at hi
+    · -- No <SYN,ACK> is owed, so the <SYN> is no held-retry ACK.
+      intro pe hp; rw [hpref] at hp
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+      rcases hp with rfl | rfl
+      · trivial
+      · intro form
+        have quiet : retryAckForm exWireAgreed
+            (proj ([.user tOpen (.openActive (some addr1) false none)] : List (Entry Unit))) tx.seg
+            (owedReplies exWireAgreed
+              (proj ([.user tOpen (.openActive (some addr1) false none)] : List (Entry Unit)))) = false :=
+          rfl
+        exact (Bool.false_ne_true (quiet.symm.trans form)).elim
   · -- TimeoutCloseOk
     intro i _ _ _ hi
     match i with
@@ -585,7 +597,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
         simp [Segment.isSynAck, hack] at hsa
       | j + 2 => simp [tr] at hj
     · exact fun i _ _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi
-    · intro _ _ pe hp
+    · intro _ _ _ pe hp
       rw [hpref] at hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl
@@ -633,7 +645,11 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · intro _ j _ _ _ _ _ _ _ hj; match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
   · refine ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
-            fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
+            fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
+            fun pe hp => by
+              rw [hpref] at hp
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+              rcases hp with rfl | rfl | rfl <;> trivial⟩
   · intro i _ c hc hi; rcases hc with rfl | rfl <;> (match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi)
   · intro pe hp; rw [hpref] at hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -764,7 +780,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
     · exact ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
         fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
     · exact fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
-    · intro _ _ pe hp
+    · intro _ _ _ pe hp
       rw [hpref] at hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl <;> trivial
@@ -797,7 +813,8 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · intro _ j _ _ _ _ _ _ _ hj; match j with | 0 | j + 1 => simp [tr] at hj
   · intro i _ _ _ _ _ _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
   · refine ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
-            fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
+            fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
+            fun pe hp => by rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial⟩
   · intro i _ _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
   · intro pe hp; rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial
   · refine ⟨fun pe hp => by rw [hpref] at hp; simp only [List.mem_singleton] at hp; subst hp; trivial,
@@ -867,7 +884,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
     · exact ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
         fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
     · exact fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi
-    · intro _ _ pe hp
+    · intro _ _ _ pe hp
       rw [hpref] at hp
       simp only [List.mem_singleton] at hp
       subst hp
@@ -1178,7 +1195,8 @@ theorem r3c9_pos_two_connections_allowed :
       simp only [r3c9PosCs, List.mem_singleton] at hc; subst hc
       match i with | 0 | 1 | i + 2 => cases hget
   · -- HostRules
-    refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?toListen, ?times, ?handOff⟩
+    refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?toListen, ?times, ?handOff,
+      ?cookieOpens⟩
     · intro i e hi
       match i with
       | 0 | 1 | 2 | 3 => simp [r3c9PosLog] at hi; subst hi; trivial
@@ -1333,6 +1351,13 @@ theorem r3c9_pos_two_connections_allowed :
         omega
       · intro _ hb; cases hb
     · intro i nm x t hi hev
+      match i with
+      | 0 | 1 | 2 | 3 =>
+        simp [r3c9PosLog] at hi; rcases hi with ⟨-, rfl⟩
+        simp [evOpenActive, evSyn1, evSyn2] at hev
+      | i + 4 => simp [r3c9PosLog] at hi
+    · refine (cookieOpensOk_none_iff _ _).mpr ?_
+      intro i nm x e hi hev
       match i with
       | 0 | 1 | 2 | 3 =>
         simp [r3c9PosLog] at hi; rcases hi with ⟨-, rfl⟩
@@ -1499,7 +1524,7 @@ theorem r3m5_pos_two_inc_allowed :
   obtain ⟨hfirst, hlink, hreop, hlast, hlog, hok, htr⟩ := r3m5_two_inc_non_time_clauses 150
   refine ⟨[inc1At100, inc2At150], hfirst, hlink, hreop, fun c hc hend => Or.inl (hlast c hc hend), hlog, ?_, hok,
     fun c hc => ((endpointTrace_iff_untimed_and_ackDeadlines exWireCfgOf 0 net12 0 ecfg c.agreed
-      (entries c.log) c.start.isReopened).mp (htr c hc)).1⟩
+      (entries c.log) c.start.isReopened).mp (htr c hc)).1.withCookie _⟩
   simp only [passiveClosedEvs, List.cons_append, List.nil_append]
   refine List.Pairwise.cons ?_ (List.Pairwise.cons ?_ (List.Pairwise.cons ?_
     (List.Pairwise.cons ?_ List.Pairwise.nil)))
@@ -1627,7 +1652,8 @@ host events together with matching `localAddress = destination` / `dst` satisfy 
 `HostForm.HostRules`. -/
 theorem r3m5_pos_hostRules_monotonic_and_localAddress :
     HostRules r3m5PosHostLog (fun _ => []) := by
-  refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?toListen, ?times, ?handOff⟩
+  refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?toListen, ?times, ?handOff,
+      ?cookieOpens⟩
   · intro i e hi
     match i with
     | 0 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_closed_localAddress_evOk
@@ -1643,6 +1669,11 @@ theorem r3m5_pos_hostRules_monotonic_and_localAddress :
     simp only [List.mem_singleton] at hb; subst hb
     simp [HostEv.time] at hta htb; omega
   · intro i nm x t hi hev
+    match i with
+    | 0 | 1 => simp [r3m5PosHostLog] at hi
+    | i + 2 => simp [r3m5PosHostLog] at hi
+  · refine (cookieOpensOk_none_iff _ _).mpr ?_
+    intro i nm x e hi hev
     match i with
     | 0 | 1 => simp [r3m5PosHostLog] at hi
     | i + 2 => simp [r3m5PosHostLog] at hi
@@ -2790,7 +2821,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     ¬ IsnClockDrivenOk net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false ∧
     HandOffsOk log cs ∧
     hostHandedOff log cs 0 inc = true ∧
-    IsnClockDrivenOkWith (hostHandedOff log cs 0 inc) net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false := by
+    IsnClockDrivenOkWith (hostHandedOff log cs 0 inc) false net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false := by
   intro oldProto rx log cs inc formulaIss
   have hold_eq : oldProto = proj wrapTwPreEntries := by simp [oldProto, entries_map_entry]
   obtain ⟨hnxt0, hnxt1, hnot_reopen_f, hreopen_1, htw, hmay⟩ := wrapTw_handoff_pre_facts
@@ -2890,7 +2921,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
       simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries] at hj
       obtain ⟨_, rfl⟩ := hj
       cases hev
-  have hisn_with : IsnClockDrivenOkWith (hostHandedOff log cs 0 inc) net12 cfgWrapClamp
+  have hisn_with : IsnClockDrivenOkWith (hostHandedOff log cs 0 inc) false net12 cfgWrapClamp
       TcpAuditR3Witnesses.agreedTs (entries inc.log) false :=
     fun hf => by rw [hho_true] at hf; cases hf
   refine ⟨hformula, hold_eq ▸ hnxt0, hold_eq ▸ hnxt1, hold_eq ▸ (hformula ▸ hnot_reopen_f),
@@ -2923,15 +2954,15 @@ theorem ordinary_passive_open_isn_formula_binds :
     let incBad := hoNewInc rx (1 : UInt32)
     hostHandedOff (ordLog rx (0xFFFFFFFF : UInt32)) (ordCs rx (0xFFFFFFFF : UInt32)) 0 incGood = false ∧
     IsnClockDrivenOkWith (hostHandedOff (ordLog rx (0xFFFFFFFF : UInt32)) (ordCs rx (0xFFFFFFFF : UInt32)) 0 incGood)
-      net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incGood.log) false ∧
+      false net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incGood.log) false ∧
     hostHandedOff (ordLog rx (1 : UInt32)) (ordCs rx (1 : UInt32)) 0 incBad = false ∧
     ¬ IsnClockDrivenOkWith (hostHandedOff (ordLog rx (1 : UInt32)) (ordCs rx (1 : UInt32)) 0 incBad)
-      net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incBad.log) false := by
+      false net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incBad.log) false := by
   intro rx incGood incBad
   have hfg := ord_hostHandedOff_false rx (0xFFFFFFFF : UInt32)
   have hfb := ord_hostHandedOff_false rx (1 : UInt32)
   refine ⟨hfg, fun _ => ?_, hfb, fun h => ?_⟩
-  · intro _ pe hpe
+  · intro _ _ pe hpe
     have hpre : entries incGood.log =
         [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
          .received rx recvMore1, .sent (hoSynAckAt 60 (0xFFFFFFFF : UInt32)) sendMore1] :=
@@ -2943,7 +2974,7 @@ theorem ordinary_passive_open_isn_formula_binds :
     intro _ _
     refine ⟨Nat.le_refl _, ?_⟩
     decide +kernel
-  · have hb := (h hfb) rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
+  · have hb := (h hfb) rfl rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
       have hpre : entries incBad.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
            .received rx recvMore1, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1] :=
@@ -3025,7 +3056,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     hostHandedOff misPairLog (hoClampCs (hoSynAt 60) (1 : UInt32)) 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false ∧
     hostHandedOff (hoClampLog (hoSynAt 61) (1 : UInt32)) (hoClampCs (hoSynAt 61) (1 : UInt32)) 0 (hoNewInc (hoSynAt 61) (1 : UInt32)) = false ∧
     hostHandedOff scopedLog scopedCs 0 laterInc = false ∧
-    ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) net12 cfgWrapClamp
+    ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) false net12 cfgWrapClamp
         TcpAuditR3Witnesses.agreedTs (entries laterInc.log) false ∧
     hostHandedOff nextRecvLog nextRecvCs 0 nextRecvInc = false := by
   have h1 : hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
@@ -3149,10 +3180,10 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     | 10 | 11 | 13 | 14 | 15 | 16 | i + 17 =>
       simp [scopedLog, wrapTwInc, wrapTwPreEntries, laterInc, hoListenerEvs, evOpenPassiveTag] at hi
       try (rcases hi with ⟨-, rfl⟩; cases hx)
-  have h5 : ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) net12 cfgWrapClamp
+  have h5 : ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) false net12 cfgWrapClamp
       TcpAuditR3Witnesses.agreedTs (entries laterInc.log) false := by
     intro hisn
-    have hb := (hisn h4) rfl (entries laterInc.log |>.take 3, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1) (by
+    have hb := (hisn h4) rfl rfl (entries laterInc.log |>.take 3, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1) (by
       have hpre : entries laterInc.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
            .received (hoSynAt 70) recvMore1, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1] :=

@@ -1221,7 +1221,7 @@ theorem startPrefix_proj_eq_takeWhile {Message : Type} (a : Agreed) (l : List (E
           | cons ev r ih =>
             intro h
             cases ev with
-            | entry ent =>
+            | entry ent | rebuilt ent =>
               cases hev : Entry.event? ent with
               | none =>
                 have hr : proj (entries r) = e :: rest := by simpa [entries, proj, hev] using h
@@ -2055,10 +2055,11 @@ theorem recReads_no_protocol {Secret Message : Type}
 specified tuple, before any SYN appears in the protocol log. -/
 theorem recordAt_single_activeOpen {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat} {x : Tagged Message}
     {t : Nat} {localAddress : HostForm.Address} {localPort : UInt16}
     {remote : Lookup.Socket HostForm.Address} {b : Bool} {route : Option (List Nat)}
-    (named : nm ∈ names log) (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (named : nm ∈ names log) (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (history : subLog nm log = [x])
     (call : x.ev = .entry (.user t (.openActive (some localAddress) b route)))
     (opens : x.opens = some (.active localPort remote)) :
@@ -2083,6 +2084,7 @@ theorem recordAt_single_activeOpen {Secret Message : Type}
   rw [pair]
 
 private theorem activeOpen_tag_of_active {Message : Type} {log : List (Tagged Message)}
+    (noRebuiltCall : ∀ x ∈ log, ∀ t c, x.ev ≠ .rebuilt (.user t c))
     (active : activeOpen (log.map Tagged.ev) = true) :
     ∃ x ∈ log, ∃ t la b r, x.ev = .entry (.user t (.openActive la b r)) := by
   let op : UserCall → Option Bool := fun c => match c with
@@ -2099,20 +2101,30 @@ private theorem activeOpen_tag_of_active {Message : Type} {log : List (Tagged Me
   case user t call =>
     cases call <;> simp [op] at read
     case openActive la b r =>
-      have find : ∀ es : List (Ev Message),
+      have find : ∀ es : List (Ev Message), (∀ e ∈ es, ∀ t c, e ≠ .rebuilt (.user t c)) →
           Entry.user t (.openActive la b r) ∈ entries es →
           .entry (.user t (.openActive la b r)) ∈ es := by
         intro es
         induction es with
-        | nil => intro empty; cases empty
+        | nil => intro _ empty; cases empty
         | cons e rest ih =>
+          intro noCall
+          have restNoCall := fun e' (m : e' ∈ rest) => noCall e' (List.mem_cons_of_mem _ m)
           cases e <;> simp only [entries, List.mem_cons]
           case entry other =>
             rintro (rfl | later)
             · exact Or.inl rfl
-            · exact Or.inr (ih later)
-          all_goals intro later; exact Or.inr (ih (by simpa using later))
-      obtain ⟨x, inLog, eq⟩ := List.mem_map.mp (find _ member)
+            · exact Or.inr (ih restNoCall later)
+          case rebuilt other =>
+            rintro (rfl | later)
+            · exact absurd rfl (noCall _ List.mem_cons_self t _)
+            · exact Or.inr (ih restNoCall later)
+          all_goals intro later; exact Or.inr (ih restNoCall (by simpa using later))
+      have noCall : ∀ e ∈ log.map Tagged.ev, ∀ t c, e ≠ .rebuilt (.user t c) := by
+        intro e member t c
+        obtain ⟨x, inLog, rfl⟩ := List.mem_map.mp member
+        exact noRebuiltCall x inLog t c
+      obtain ⟨x, inLog, eq⟩ := List.mem_map.mp (find _ noCall member)
       exact ⟨x, inLog, t, la, b, r, eq⟩
 
 /-- Every reading of a native record's history before its first protocol
@@ -2120,9 +2132,10 @@ event gives the same held record. Explicitly addressed active OPEN calls
 provide the pair when the record has a TCB. -/
 theorem recordAt_no_protocol_eq {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {log : List (HostEv Message)} {cs ds : Nat → List (Inc Message)} {nm : Nat}
-    (named : nm ∈ names log) (left : HostReads cfgOf secret tolPpm cfg log cs)
-    (right : HostReads cfgOf secret tolPpm cfg log ds)
+    (named : nm ∈ names log) (left : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (right : HostReads cfgOf secret tolPpm cfg log ds cookies)
     (noProtocol : proj (entries ((subLog nm log).map Tagged.ev)) = [])
     (readLocal : ∀ x ∈ subLog nm log, ∀ t la b r op,
       x.ev = .entry (.user t (.openActive la b r)) → x.opens = some op → ∃ a, la = some a) :
@@ -2143,7 +2156,13 @@ theorem recordAt_no_protocol_eq {Secret Message : Type}
   change (if listens (sub.map Tagged.ev) then _ else if activeOpen (sub.map Tagged.ev) then _ else _) =
     (if listens (sub.map Tagged.ev) then _ else if activeOpen (sub.map Tagged.ev) then _ else _)
   by_cases active : activeOpen (sub.map Tagged.ev) = true
-  · obtain ⟨tag, tagMember, t, la, b, r, call⟩ := activeOpen_tag_of_active active
+  · have noRebuiltCall : ∀ x ∈ sub, ∀ t c, x.ev ≠ .rebuilt (.user t c) := by
+      intro x inSub t call isCall
+      obtain ⟨_, _, ok, _⟩ := (left.1 nm named).2.2.2.2.2.2.2.2 c (by rw [leftOne]; exact List.mem_cons_self)
+      have own : Ev.rebuilt (.user t call) ∈ c.own := by
+        rw [leftOwn, ← isCall]; exact List.mem_map_of_mem inSub
+      exact ok _ own
+    obtain ⟨tag, tagMember, t, la, b, r, call⟩ := activeOpen_tag_of_active noRebuiltCall active
     obtain ⟨idx, atTag⟩ := List.mem_iff_getElem?.mp tagMember
     have observe {xs : List (Inc Message)} {x : Inc Message}
         {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
@@ -2178,7 +2197,7 @@ theorem recordAt_no_protocol_eq {Secret Message : Type}
 private theorem singleton_protocol {Message : Type} (e : Ev Message) :
     proj (entries [e]) = [] ∨ ∃ pe, proj (entries [e]) = [pe] := by
   cases e with
-  | entry en =>
+  | entry en | rebuilt en =>
     cases h : en.event? with
     | none => exact Or.inl (by simp [entries, proj, h])
     | some pe => exact Or.inr ⟨pe, by simp [entries, proj, h]⟩
@@ -2352,7 +2371,7 @@ theorem recReads_addressed_segment_tag {Secret Message : Type}
   cases heardAs : tag.ev with
   | dropped => rfl
   | reset => rfl
-  | entry e =>
+  | entry e | rebuilt e =>
     have asEntry : e ∈ entries c.log := by
       rw [heardAs] at heard
       obtain ⟨pre, post, eq⟩ := List.append_of_mem heard
@@ -2441,9 +2460,10 @@ theorem names_append {Message : Type} (L₁ L₂ : List (HostEv Message)) :
 
 theorem own_ext_no_received {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {L_pre : List (HostEv Message)} {ext : List (CallsEv Message)} {cs₂ : Nat → List (Inc Message)}
-    (hR2 : HostReads cfgOf secret tolPpm cfg (L_pre ++ toHostLog ext) cs₂)
-    (hown : ∀ e ∈ ext, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e)
+    (hR2 : HostReads cfgOf secret tolPpm cfg (L_pre ++ toHostLog ext) cs₂ cookies)
+    (hown : ∀ e ∈ ext, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e)
     (nm : Nat) :
     ∀ e ∈ proj (entries ((subLog nm (toHostLog ext)).map Tagged.ev)),
       match e with | .received _ => False | _ => True := by
@@ -2451,10 +2471,12 @@ theorem own_ext_no_received {Secret Message : Type}
   obtain ⟨ent, hent, hev_eq⟩ := List.mem_filterMap.mp hev
   -- Trace `ent` back to some `x ∈ subLog nm (toHostLog ext)`.
   have hex_x : ∃ x ∈ subLog nm (toHostLog ext), x.ev = .entry ent ∨
-      (∃ t s err, x.ev = .reset t s err ∧ ent = .optionReset t s.bytes err) := by
+      (∃ t s err, x.ev = .reset t s err ∧ ent = .optionReset t s.bytes err) ∨
+      x.ev = .rebuilt ent := by
     have hgo : ∀ (xs : List (Tagged Message)), ent ∈ entries (xs.map Tagged.ev) →
         ∃ x ∈ xs, x.ev = .entry ent ∨
-          (∃ t s err, x.ev = .reset t s err ∧ ent = .optionReset t s.bytes err) := by
+          (∃ t s err, x.ev = .reset t s err ∧ ent = .optionReset t s.bytes err) ∨
+          x.ev = .rebuilt ent := by
       intro xs
       induction xs with
       | nil => intro h; cases h
@@ -2474,7 +2496,13 @@ theorem own_ext_no_received {Secret Message : Type}
         | reset t s err =>
           simp only [List.map_cons, hx, entries, List.mem_cons] at h
           rcases h with rfl | hr
-          · exact ⟨x, List.mem_cons_self, Or.inr ⟨t, s, err, hx, rfl⟩⟩
+          · exact ⟨x, List.mem_cons_self, Or.inr (Or.inl ⟨t, s, err, hx, rfl⟩)⟩
+          · obtain ⟨y, hy, hye⟩ := ih hr
+            exact ⟨y, List.mem_cons_of_mem _ hy, hye⟩
+        | rebuilt e0 =>
+          simp only [List.map_cons, hx, entries, List.mem_cons] at h
+          rcases h with rfl | hr
+          · exact ⟨x, List.mem_cons_self, Or.inr (Or.inr hx)⟩
           · obtain ⟨y, hy, hye⟩ := ih hr
             exact ⟨y, List.mem_cons_of_mem _ hy, hye⟩
     exact hgo _ hent
@@ -2504,7 +2532,7 @@ theorem own_ext_no_received {Secret Message : Type}
   | received r =>
     -- Then `ent = .received r m` (since `ShapeOk` rules out `.wire (.received r)` — wait,
     -- even simpler: `x` came from some `ce ∈ ext` with `ce.below = []`, and `HostReads` gives `TagOk`!).
-    have hshape : ∀ e, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e →
+    have hshape : ∀ e, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e →
         ∀ y, HostEv.conn nm y ∈ toHostLog [e] →
           y.below nm = [] := by
       intro e ho y hy
@@ -2533,10 +2561,11 @@ theorem own_ext_no_received {Secret Message : Type}
         cases hy
         rfl
       | _ => simp [toHostLog] at hy
-    have hbelow_nil : x.below nm = [] := by
-      have hfind : ∀ (es : List (CallsEv Message)), HostEv.conn nm x ∈ toHostLog es →
-          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e) →
-          x.below nm = [] := by
+    have belowNil : ∀ y, HostEv.conn nm y ∈ toHostLog ext → y.below nm = [] := by
+      intro y hy
+      have hfind : ∀ (es : List (CallsEv Message)), HostEv.conn nm y ∈ toHostLog es →
+          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e) →
+          y.below nm = [] := by
         intro es
         induction es with
         | nil => intro h; cases h
@@ -2546,9 +2575,10 @@ theorem own_ext_no_received {Secret Message : Type}
             rw [← List.singleton_append, toHostLog_append]
           rw [hsp, List.mem_append] at h
           rcases h with h1 | h2
-          · exact hshape e (ho e List.mem_cons_self) x h1
+          · exact hshape e (ho e List.mem_cons_self) y h1
           · exact ih h2 (fun e' he' => ho e' (List.mem_cons_of_mem _ he'))
-      exact hfind ext hx_mem hown
+      exact hfind ext hy hown
+    have hbelow_nil : x.below nm = [] := belowNil x hx_mem
     -- From `hR2`, `x` satisfies `TagOk c.pair x` for some `c ∈ cs₂ nm`!
     have hnm_in : nm ∈ names (L_pre ++ toHostLog ext) := by
       have hgo : ∀ (L : List (HostEv Message)), HostEv.conn nm x ∈ L → nm ∈ names L := by
@@ -2567,7 +2597,7 @@ theorem own_ext_no_received {Secret Message : Type}
     obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hx_sub2
     obtain ⟨c, hc_at, htag⟩ := hrec2.2.2.2.2.2.2.2.1 k x hk
     -- Now check `ent`: `Entry.event? ent = some (.received r)` means `ent = .received r m` or `ent = .wire (.received r)`.
-    rcases hx_ev with hx_ent | ⟨_, _, _, _, hent_opt⟩
+    rcases hx_ev with hx_ent | ⟨_, _, _, _, hent_opt⟩ | hx_reb
     · cases ent with
       | received r' m =>
         simp only [Entry.event?, Option.some.injEq, Event.received.injEq] at hev_eq
@@ -2625,14 +2655,82 @@ theorem own_ext_no_received {Secret Message : Type}
       | user _ uc => cases uc <;> simp [Entry.event?] at hev_eq
       | _ => simp [Entry.event?] at hev_eq
     · rw [hent_opt] at hev_eq; simp [Entry.event?] at hev_eq
+    · -- A rebuilt <SYN> is followed, two events on, by the <ACK> it is rebuilt
+      -- from (`CookieOpensOk`), which takes a segment from below.
+      cases ent with
+      | received r' m =>
+        obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hx_mem
+        have hfull : (L_pre ++ toHostLog ext)[L_pre.length + j]? = some (.conn nm x) := by
+          rw [List.getElem?_append_right (by omega)]
+          simpa using hj
+        obtain ⟨p, _, _, _, _, y, my, _, _, _, _, _, _, _, hy2, _⟩ :=
+          hR2.2.cookieOpensOk.1 _ nm x r' m hfull hx_reb
+        have hy2' : (toHostLog ext)[j + 2]? =
+            some (.conn nm ⟨some p, none, .entry (.received y my)⟩) := by
+          rw [show L_pre.length + j + 2 = L_pre.length + (j + 2) by omega,
+            List.getElem?_append_right (by omega)] at hy2
+          simpa using hy2
+        have hb := belowNil _ (List.mem_of_getElem? hy2')
+        simp [Tagged.below, Ev.below] at hb
+      | wire w =>
+        -- `ShapeOk` on `c` forbids `.wire (.received r)`!
+        simp only [Entry.event?, Option.some.injEq] at hev_eq
+        subst hev_eq
+        have hc_mem : c ∈ cs₂ nm := incAt_mem _ _ _ hc_at
+        obtain ⟨_, _, _, htr_c⟩ := hrec2.2.2.2.2.2.2.2.2 c hc_mem
+        -- Show `Ev.entry (.wire (.received r)) ∈ c.own` (hence `.wire (.received r) ∈ entries c.log`)!
+        have hev_in_own : Ev.rebuilt (Entry.wire (.received r)) ∈ c.own := by
+          have hfl := hrec2.2.2.2.2.2.1
+          -- `x.ev` is at index `k` of `(subLog nm ...).map Tagged.ev = (cs₂ nm).map own |>.flatten`,
+          -- and `incAt (cs₂ nm) k = some c`, so `x.ev ∈ c.own`!
+          have hgo_inc : ∀ (cs : List (Inc Message)) (j : Nat) (e : Ev Message),
+              ((cs.map fun d => d.own).flatten)[j]? = some e → incAt cs j = some c → e ∈ c.own := by
+            intro cs
+            induction cs with
+            | nil => intro _ _ _ h; cases h
+            | cons d rest ih =>
+              intro j e hj hat
+              simp only [incAt] at hat
+              simp only [List.map_cons, List.flatten_cons] at hj
+              by_cases hlt : j < d.own.length
+              · simp only [hlt, ↓reduceIte, Option.some.injEq] at hat
+                subst hat
+                rw [List.getElem?_append_left hlt] at hj
+                exact List.mem_of_getElem? hj
+              · simp only [hlt, ↓reduceIte] at hat
+                rw [List.getElem?_append_right (by omega)] at hj
+                exact ih (j - d.own.length) e hj hat
+          have hget_ev : ((cs₂ nm).map fun d => d.own).flatten[k]? = some x.ev := by
+            rw [← hfl, List.getElem?_map, hk]; rfl
+          rw [← hx_reb]
+          exact hgo_inc (cs₂ nm) k x.ev hget_ev hc_at
+        have hent_in : Entry.wire (.received r) ∈ entries c.log := by
+          unfold Conn.log
+          rw [entries_append]
+          apply List.mem_append_right
+          have hgo_ent : ∀ (l : List (Ev Message)), Ev.rebuilt (Entry.wire (.received r)) ∈ l →
+              Entry.wire (.received r) ∈ entries l := by
+            intro l
+            induction l with
+            | nil => intro h; cases h
+            | cons a r' ih =>
+              intro h
+              rcases List.mem_cons.mp h with rfl | hr
+              · exact List.mem_cons_self
+              · cases a <;> simp [entries, ih hr]
+          exact hgo_ent c.own hev_in_own
+        exact htr_c.1 _ hent_in
+      | user _ uc => cases uc <;> simp [Entry.event?] at hev_eq
+      | _ => simp [Entry.event?] at hev_eq
   | _ => trivial
 
 /-- Every `CallsEv.deferred t_def nm ∈ l ++ ext` with `t_def < r.t + ackDelayMs`,
 when `r.From t' ext` and `r.t + ackDelayMs ≤ t'`, must already be in `l`. -/
 theorem ackDeferredBelow_of_from {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {l ext : List (CallsEv Message)} {nm : Nat} {r : Rx} {t' : Nat}
-    (hfrom : (HostCalls.form Message cfgOf secret tolPpm cfg).From t' ext)
+    (hfrom : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).From t' ext)
     (hdef : AckDeferredBelow (l ++ ext) nm r)
     (hle : r.t + ackDelayMs ≤ t') :
     AckDeferredBelow l nm r := by
@@ -2660,6 +2758,19 @@ theorem mem_subLog_time_of_pevs {Message : Type} {tl : List (Tagged Message)}
           simp only [entries, List.mem_cons] at h
           rcases h with rfl | hr
           · refine ⟨.entry ent, List.mem_cons_self, ?_⟩
+            cases ent with
+            | user _ uc =>
+              cases uc <;> simp [Entry.event?] at hev_eq
+              subst hev_eq; rfl
+            | _ =>
+              simp [Entry.event?] at hev_eq
+              all_goals subst hev_eq; rfl
+          · obtain ⟨e', he', ht'⟩ := ih hr
+            exact ⟨e', List.mem_cons_of_mem _ he', ht'⟩
+        | rebuilt e0 =>
+          simp only [entries, List.mem_cons] at h
+          rcases h with rfl | hr
+          · refine ⟨.rebuilt ent, List.mem_cons_self, ?_⟩
             cases ent with
             | user _ uc =>
               cases uc <;> simp [Entry.event?] at hev_eq
@@ -2758,8 +2869,9 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
 
 theorem proto_event_time_le {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {t' : Nat} (ht' : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t')
     {nm : Nat} (hnm : nm ∈ names L) {c : Inc Message} (hc : c ∈ cs nm)
     {ev : Event} (hev : ev ∈ c.proto) :
@@ -2799,10 +2911,11 @@ If `l` is `HostReads`-read by `cs₁` (all events in `toHostLog l` at `≤ t'`) 
 `AckDeadlinesOkCalls l nm c₁.agreed c₁.proto`. -/
 theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {l : List (CallsEv Message)} {cs₁ : Nat → List (Inc Message)} {t' : Nat}
-    (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁)
+    (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁ cookies)
     (ht' : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t')
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t')
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t')
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     (hCl1 : AllReopenClean (cs₁ nm))
     (hLs1 : AllListenStartClean (cs₁ nm))
@@ -2867,10 +2980,11 @@ arrival `r` in `c₁.proto` is either already acknowledged in `c₁.proto` (with
 or `AckDeferredBelow l nm r`. -/
 theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {l : List (CallsEv Message)} {cs₁ : Nat → List (Inc Message)} {t' : Nat}
-    (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁)
+    (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁ cookies)
     (ht' : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t')
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t')
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t')
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     (hCl1 : AllReopenClean (cs₁ nm))
     (hLs1 : AllListenStartClean (cs₁ nm))
@@ -2943,7 +3057,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
           | cons x rest ih =>
             intro h
             cases hx : x.ev with
-            | entry e0 =>
+            | entry e0 | rebuilt e0 =>
               simp only [List.map_cons, hx, entries, List.mem_cons] at h
               rcases h with rfl | hr
               · refine ⟨x, List.mem_cons_self, ?_⟩
@@ -2990,7 +3104,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
         exact hgo _ hx_sub
       -- Every `Own` event in `ext` producing `HostEv.conn nm x` has `ce.time = x.ev.time`!
       have hfind : ∀ (es : List (CallsEv Message)), HostEv.conn nm x ∈ toHostLog es →
-          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e) →
+          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e) →
           (∀ e ∈ es, ∀ ta, e.time = some ta → t' ≤ ta) →
           t' ≤ ev.time := by
         intro es

@@ -504,14 +504,20 @@ def tcpEndpointConfig : EndpointConfig where
   challengeIntervalMs := 1000
 
 /-- Shared RFC form for `layers/tcp` determined purely from the constructor's
-binders (`receiveBytes`, `key`), with zero fixed configuration literals in the
-top theorem statement. -/
-noncomputable def tcpHostForm (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
+binders (`receiveBytes`, `key`, and the cookie tag of a host that answers with
+SYN cookies, `cookies`), with zero fixed configuration literals in the top
+theorem statement. With no cookie tag (the default) the form allows no cookie
+event and no rebuilt entry (`HostForm.cookieOpensOk_none_iff`,
+`HostForm.evOk_cookie_none`, `HostForm.evOk_cookieHeld_none`): the logs it
+allowed before SYN cookies. Once the translation has `cookie.CookieCodec.encode`,
+the tag is read from the host's cookie key (`tcpCookieTag`, unit S2). -/
+noncomputable def tcpHostForm (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+    (cookies : Option Cookie.Tag := none) :
     Rfc (CallsEv fictionet_interface_datagrams.IcmpMessage)
       (CallsBelow fictionet_interface_datagrams.IcmpMessage)
       HostForm.Up HostForm.Above HostForm.Down :=
   form fictionet_interface_datagrams.IcmpMessage
-    (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+    (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig cookies
 
 /-- A native active OPEN read from the layer calls names a local address. -/
 theorem tookAbove_activeOpen_local

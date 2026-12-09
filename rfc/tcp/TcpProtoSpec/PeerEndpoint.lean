@@ -453,7 +453,7 @@ every MUST rule of the endpoint. -/
 theorem peerWit_valid :
     EndpointTrace peerCfgOf 0 peerNet 0 ecfg peerAgreed peerWit :=
   ⟨peerWit_shape, peerWit_times, ecfg_valid, rfl, peerWit_proto_valid, peerWit_rttClear,
-   peerWit_retransmitTiming, peerWit_timeoutResend, peerWit_rttSamples, peerWit_rttPerRtt, peerWit_r1,
+   peerWit_retransmitTiming, peerWit_timeoutResend, peerWit_rttSamples, peerWit_rttPerRtt.withCookie false, peerWit_r1,
    peerWit_r2, peerWit_timeoutClose, peerWit_keepAlive, peerWit_congestion, peerWit_caPerRtt,
    peerWit_cwndBound, peerWit_eceTimer, peerWit_ecnResponse, peerWit_cwndReduced,
    peerWit_closeReport, peerWit_urgentReport, peerWit_sendUrgent, peerWit_windowUpdateBacked,
@@ -463,7 +463,7 @@ theorem peerWit_valid :
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
    peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound,
    peerWit_timestampOffer,
-   peerWit_challengeThrottle, (fun _ => peerWit_isnClockDriven), fun i _ close => by peer_at i close⟩
+   peerWit_challengeThrottle, (fun _ _ => peerWit_isnClockDriven), fun i _ close => by peer_at i close⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,
@@ -488,7 +488,7 @@ theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit
     peer_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m hij hs hx _ _ _ _
+  · intro i j s n x m hij hs hx _ _ _ _ _
     peer_at i hs <;> peer_at j hx
     all_goals obtain ⟨rfl, rfl⟩ := hs
     all_goals obtain ⟨rfl, rfl⟩ := hx

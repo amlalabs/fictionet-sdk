@@ -642,21 +642,126 @@ theorem open_events_first {Secret Message : Type}
         cases carried
   · exact owned z (List.mem_of_getElem? atZ) e inOwn isOpen
 
+/-- Every event of any connection log of a reading is an event of the
+record, or the arrival a TIME-WAIT reopen carries over. -/
+theorem events_of_tl {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) :
+    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.log,
+      e ∈ tl.map Tagged.ev ∨ ∃ y m, e = .entry (.received y m) := by
+  have owned : ∀ (z : Inc Message), z ∈ zs → ∀ e ∈ z.own, e ∈ tl.map Tagged.ev := by
+    intro z member e inOwn
+    rw [reads.2.2.2.2.2.1]
+    exact List.mem_flatten.mpr ⟨z.own, List.mem_map.mpr ⟨z, member, rfl⟩, inOwn⟩
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+  intro z atZ e inLog
+  rcases List.mem_append.mp inLog with inCarried | inOwn
+  · cases k with
+    | zero =>
+      rw [(first_of_recReads reads atZ).2] at inCarried
+      cases inCarried
+    | succ m =>
+      have inside := (List.getElem?_eq_some_iff.mp atZ).1
+      have atM : zs[m]? = some zs[m] := List.getElem?_eq_getElem (by omega)
+      obtain ⟨b, ⟨-, -, carried⟩, first, later⟩ := follows_at none zs m zs[m] z reads.2.1 atM atZ
+      change (match z.start with
+        | .fresh => z.carried = []
+        | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
+        | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
+            y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
+        | .resumed _ => False) at carried
+      cases hs : z.start with
+      | fresh =>
+        rw [hs] at carried
+        rw [carried] at inCarried
+        cases inCarried
+      | listen =>
+        rw [hs] at carried
+        rw [carried] at inCarried
+        exact ih m (by omega) zs[m] atM e (mem_listenCarried inCarried)
+      | reopened =>
+        rw [hs] at carried
+        obtain ⟨-, y, m', -, -, eq⟩ := carried
+        rw [eq] at inCarried
+        unfold reopenCarried settingsCarried at inCarried
+        rcases List.mem_append.mp inCarried with h | h
+        · exact ih m (by omega) zs[m] atM e (List.mem_filter.mp h).1
+        · rw [List.mem_singleton] at h
+          exact Or.inr ⟨y, m', h⟩
+      | resumed _ =>
+        rw [hs] at carried
+        cases carried
+  · exact Or.inl (owned z (List.mem_of_getElem? atZ) e inOwn)
+
+
+/-- A rebuilt event in any connection log of a reading is a segment received
+or sent: the record's own events meet `Ev.Ok`, and the only carried event
+that is not the record's is an arrival logged as an entry. -/
+theorem rebuilt_segment_of_reads {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) {e : Entry Message}
+    (member : Ev.rebuilt e ∈ z.log) :
+    (∃ x m, e = .received x m) ∨ ∃ x m, e = .sent x m := by
+  rcases events_of_tl reads k z atZ _ member with inTl | ⟨_, _, bad⟩
+  · rw [reads.2.2.2.2.2.1] at inTl
+    obtain ⟨own, inOwn, heard⟩ := List.mem_flatten.mp inTl
+    obtain ⟨c, inReading, rfl⟩ := List.mem_map.mp inOwn
+    obtain ⟨net, -, ok, -⟩ := reads.2.2.2.2.2.2.2.2 c inReading
+    have evOk := ok _ heard
+    cases e with
+    | received x m => exact Or.inl ⟨x, m, rfl⟩
+    | sent x m => exact Or.inr ⟨x, m, rfl⟩
+    | _ => exact False.elim evOk
+  · cases bad
+
+/-- No connection log of a reading holds a rebuilt user call. -/
+theorem rebuilt_call_not_mem {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) {t : Nat} {c : UserCall} :
+    Ev.rebuilt (.user t c) ∉ z.log := fun member => by
+  rcases rebuilt_segment_of_reads reads atZ member with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+
+/-- No connection log of a reading holds a rebuilt wire event. -/
+theorem rebuilt_wire_not_mem {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) {w : Event} :
+    Ev.rebuilt (.wire w) ∉ z.log := fun member => by
+  rcases rebuilt_segment_of_reads reads atZ member with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+
 theorem user_entry_mem {Message : Type} {l : List (Ev Message)} {t : Nat} {c : UserCall}
+    (noRebuilt : Ev.rebuilt (.user t c) ∉ l)
     (h : Entry.user t c ∈ entries l) : Ev.entry (.user t c) ∈ l := by
   induction l with
   | nil => cases h
   | cons e rest ih =>
+    have restNo : Ev.rebuilt (.user t c) ∉ rest := fun m => noRebuilt (List.mem_cons_of_mem _ m)
     cases e with
     | entry en =>
       rcases List.mem_cons.mp h with h | h
       · rw [h]; exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih h)
-    | dropped => exact List.mem_cons_of_mem _ (ih h)
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | dropped => exact List.mem_cons_of_mem _ (ih restNo h)
     | reset t' s e' =>
       rcases List.mem_cons.mp h with h | h
       · cases h
-      · exact List.mem_cons_of_mem _ (ih h)
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | rebuilt en =>
+      rcases List.mem_cons.mp h with h | h
+      · rw [h] at noRebuilt; exact absurd List.mem_cons_self noRebuilt
+      · exact List.mem_cons_of_mem _ (ih restNo h)
 
 theorem lastCall_some {Message α : Type} {tr : List (Entry Message)} {f : UserCall → Option α}
     {v : α} (h : lastCall tr f = some v) : ∃ t c, Entry.user t c ∈ tr ∧ f c = some v := by
@@ -686,7 +791,7 @@ theorem activeOpen_false {Secret Message : Type}
     cases c <;> simp at read
     case openActive la b r =>
       obtain ⟨x, first, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _
-        (user_entry_mem member) rfl
+        (user_entry_mem (rebuilt_call_not_mem reads atZ) member) rfl
       exact notActive x t la b r first eq.symm
 
 /-- A record whose first event is an active OPEN is never in LISTEN by a
@@ -710,7 +815,8 @@ theorem listens_false {Secret Message : Type}
   cases c <;> simp at read
   case openPassive la =>
     obtain ⟨x, first, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _
-      (prefix_.subset (user_entry_mem member)) rfl
+      (prefix_.subset (user_entry_mem (fun m => rebuilt_call_not_mem reads atZ (prefix_.subset m))
+        member)) rfl
     rw [active] at first
     obtain rfl := Option.some.inj first
     rw [call] at eq
@@ -810,85 +916,37 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
                   · exact hph ▸ hns _ h3 ht
 
 
-/-- Every event of any connection log of a reading is an event of the
-record, or the arrival a TIME-WAIT reopen carries over. -/
-theorem events_of_tl {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) :
-    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.log,
-      e ∈ tl.map Tagged.ev ∨ ∃ y m, e = .entry (.received y m) := by
-  have owned : ∀ (z : Inc Message), z ∈ zs → ∀ e ∈ z.own, e ∈ tl.map Tagged.ev := by
-    intro z member e inOwn
-    rw [reads.2.2.2.2.2.1]
-    exact List.mem_flatten.mpr ⟨z.own, List.mem_map.mpr ⟨z, member, rfl⟩, inOwn⟩
-  intro k
-  induction k using Nat.strong_induction_on with
-  | _ k ih =>
-  intro z atZ e inLog
-  rcases List.mem_append.mp inLog with inCarried | inOwn
-  · cases k with
-    | zero =>
-      rw [(first_of_recReads reads atZ).2] at inCarried
-      cases inCarried
-    | succ m =>
-      have inside := (List.getElem?_eq_some_iff.mp atZ).1
-      have atM : zs[m]? = some zs[m] := List.getElem?_eq_getElem (by omega)
-      obtain ⟨b, ⟨-, -, carried⟩, first, later⟩ := follows_at none zs m zs[m] z reads.2.1 atM atZ
-      change (match z.start with
-        | .fresh => z.carried = []
-        | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
-        | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
-            y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
-        | .resumed _ => False) at carried
-      cases hs : z.start with
-      | fresh =>
-        rw [hs] at carried
-        rw [carried] at inCarried
-        cases inCarried
-      | listen =>
-        rw [hs] at carried
-        rw [carried] at inCarried
-        exact ih m (by omega) zs[m] atM e (mem_listenCarried inCarried)
-      | reopened =>
-        rw [hs] at carried
-        obtain ⟨-, y, m', -, -, eq⟩ := carried
-        rw [eq] at inCarried
-        unfold reopenCarried settingsCarried at inCarried
-        rcases List.mem_append.mp inCarried with h | h
-        · exact ih m (by omega) zs[m] atM e (List.mem_filter.mp h).1
-        · rw [List.mem_singleton] at h
-          exact Or.inr ⟨y, m', h⟩
-      | resumed _ =>
-        rw [hs] at carried
-        cases carried
-  · exact Or.inl (owned z (List.mem_of_getElem? atZ) e inOwn)
-
 theorem entry_mem {Message : Type} {l : List (Ev Message)} {e : Entry Message}
-    (notReset : ∀ t s er, e ≠ .optionReset t s er) (h : e ∈ entries l) : Ev.entry e ∈ l := by
+    (notReset : ∀ t s er, e ≠ .optionReset t s er) (notRebuilt : Ev.rebuilt e ∉ l)
+    (h : e ∈ entries l) : Ev.entry e ∈ l := by
   induction l with
   | nil => cases h
   | cons x rest ih =>
+    have restNo : Ev.rebuilt e ∉ rest := fun m => notRebuilt (List.mem_cons_of_mem _ m)
     cases x with
     | entry en =>
       rcases List.mem_cons.mp h with h | h
       · rw [h]; exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih h)
-    | dropped => exact List.mem_cons_of_mem _ (ih h)
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | dropped => exact List.mem_cons_of_mem _ (ih restNo h)
     | reset t' s' er =>
       rcases List.mem_cons.mp h with h | h
       · exact (notReset _ _ _ h).elim
-      · exact List.mem_cons_of_mem _ (ih h)
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | rebuilt en =>
+      rcases List.mem_cons.mp h with h | h
+      · rw [h] at notRebuilt; exact absurd List.mem_cons_self notRebuilt
+      · exact List.mem_cons_of_mem _ (ih restNo h)
 
 /-- A close in a connection's protocol log is a wire entry of its log. -/
 theorem closed_mem {Message : Type} {l : List (Ev Message)} {t : Nat} {c : CloseCause}
+    (notRebuilt : Ev.rebuilt (.wire (.closed t c)) ∉ l)
     (h : Event.closed t c ∈ proj (entries l)) : Ev.entry (.wire (.closed t c)) ∈ l := by
   obtain ⟨e, member, read⟩ := List.mem_filterMap.mp h
   cases e <;> simp [Entry.event?] at read
   case wire ev =>
     subst read
-    exact entry_mem (fun _ _ _ h => by cases h) member
+    exact entry_mem (fun _ _ _ h => by cases h) notRebuilt member
   case user t' call =>
     cases call <;> simp [Entry.event?] at read
 
@@ -1154,7 +1212,7 @@ theorem start_rx_active_of_active {Secret Message : Type}
   have noPassive : ∀ t lp, Entry.user t (.openPassive lp) ∉ entries z.log := by
     intro t lp inLog
     obtain ⟨x, firstX, eq⟩ := open_events_first reads openFirst passiveFirst k z atZ _
-      (user_entry_mem inLog) rfl
+      (user_entry_mem (rebuilt_call_not_mem reads atZ) inLog) rfl
     rw [active] at firstX
     obtain rfl := Option.some.inj firstX
     rw [call] at eq
@@ -1410,7 +1468,7 @@ theorem no_openActive_in_later {Secret Message : Type}
   cases k with
   | zero => omega
   | succ m =>
-    have inLog := user_entry_mem memLog
+    have inLog := user_entry_mem (rebuilt_call_not_mem reads atZ) memLog
     rcases List.mem_append.mp inLog with inCarried | inOwn
     · have inside := (List.getElem?_eq_some_iff.mp atZ).1
       have atM : zs[m]? = some zs[m] := List.getElem?_eq_getElem (by omega)
@@ -1449,6 +1507,10 @@ theorem no_openActive_in_later {Secret Message : Type}
               | entry en =>
                 rcases List.mem_cons.mp inPrev with h | h
                 · cases h; exact List.mem_cons_self
+                · exact List.mem_cons_of_mem _ (ihL h)
+              | rebuilt en =>
+                rcases List.mem_cons.mp inPrev with h | h
+                · cases h
                 · exact List.mem_cons_of_mem _ (ihL h)
               | dropped => exact ihL (by simpa [entries] using inPrev)
               | reset _ _ _ =>
@@ -1493,7 +1555,8 @@ theorem no_openActive_in_later {Secret Message : Type}
             exact passive p _ split (by rw [ended_snoc]; simp) syn pas
           · have member : Event.closed t' (.hardIcmp true) ∈ zs[0].proto := by
               rw [show zs[0].proto = _ from split]; simp
-            obtain inTl | ⟨y, m', bad⟩ := events_of_tl reads 0 zs[0] atM _ (closed_mem member)
+            obtain inTl | ⟨y, m', bad⟩ := events_of_tl reads 0 zs[0] atM _
+              (closed_mem (rebuilt_wire_not_mem reads atM) member)
             · obtain ⟨x, xIn, xEv⟩ := List.mem_map.mp inTl
               exact noPassiveIcmp x xIn t' xEv
             · cases bad
@@ -1893,7 +1956,8 @@ theorem subLog_index {Message : Type} {nm : Nat} :
 /-- MUST-41 as `IncHostOpenOk` reads it: a passive OPEN is its record's first
 event. -/
 theorem passiveFirst_of_hostRules {Message : Type} {L : List (HostEv Message)}
-    {cs : Nat → List (Inc Message)} {dropSynFin : Bool} (rules : HostRules L cs dropSynFin) (nm : Nat) :
+    {cs : Nat → List (Inc Message)} {dropSynFin : Bool} {cookies : Option Cookie.Keyed}
+    (rules : HostRules L cs dropSynFin cookies) (nm : Nat) :
     PassiveFirst (subLog nm L) := by
   intro k x t la atK call
   obtain ⟨i, atI, len⟩ := subLog_index atK
@@ -1931,8 +1995,9 @@ theorem current_mem {Message : Type} :
 passive (`HardIcmpCloseOk`), so a record opened actively has none. -/
 theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (reads : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (named : nm ∈ names L)
+    (reads : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (named : nm ∈ names L)
     (openFirst : OpenFirst (subLog nm L)) : ActiveNoPassiveIcmp (subLog nm L) := by
   intro x₀ t₀ la₀ b₀ r₀ first call x member t closeEv
   obtain ⟨i, atI⟩ := List.mem_iff_getElem?.mp (mem_subLog member)
@@ -1948,7 +2013,8 @@ theorem activeNoPassiveIcmp_of_hostReads {Secret Message : Type}
   case openPassive la =>
     obtain ⟨y, firstY, eq⟩ := open_events_first (reads.1 nm named) openFirst
       (passiveFirst_of_hostRules reads.2 nm) j c atJ _
-      (prefix_.subset (user_entry_mem inEntries)) rfl
+      (prefix_.subset (user_entry_mem
+        (fun m => rebuilt_call_not_mem (reads.1 nm named) atJ (prefix_.subset m)) inEntries)) rfl
     rw [first] at firstY
     obtain rfl := Option.some.inj firstY
     rw [call] at eq
@@ -1963,8 +2029,9 @@ ended, is in LISTEN with no protocol event, or holds its own pair as a TCB,
 and its reopen and LISTEN logs are clean. -/
 theorem held_tcbs_sub {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     {L : List (HostEv Message)} {cs ds : Nat → List (Inc Message)}
-    (left : HostReads cfgOf secret tolPpm cfg L cs) (right : HostReads cfgOf secret tolPpm cfg L ds)
+    (left : HostReads cfgOf secret tolPpm cfg L cs cookies) (right : HostReads cfgOf secret tolPpm cfg L ds cookies)
     (clean : ∀ nm ∈ names L, AllReopenClean (cs nm) ∧ AllListenStartClean (cs nm))
     (openFirst : ∀ nm, OpenFirst (subLog nm L))
     (readLocal : ∀ nm x, HostEv.conn nm x ∈ L → ∀ t la b r op,
