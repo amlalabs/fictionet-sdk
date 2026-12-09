@@ -513,9 +513,11 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     refine ⟨.None, challenge, (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _
       false _ _).mpr ?_⟩
     have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c (r.pacedLength c.incarnation.state)
+    have retry := TcpEffect.retry_passive_syn_of_other_state iR iM eR eM c sg r.lifted r.pawsHit r.unsent
+      (by rw [hst]; intro h; cases h)
     by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
-    · exact .unacceptable checks rejected pacing rfl (.crossing rfl mask same tw)
-    · exact .unacceptable checks rejected pacing rfl (.outside rfl mask tw)
+    · exact .unacceptable checks rejected retry pacing rfl (.crossing rfl mask same tw)
+    · exact .unacceptable checks rejected retry pacing rfl (.outside rfl mask tw)
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -631,7 +633,11 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
-    have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
+    rcases h.2 (fun x => by have := x.1; simp [row] at this) with ⟨-, h2⟩ | ⟨lifted, -, hretry⟩
+    swap
+    · rw [TcpEffect.retry_passive_syn_of_other_state asRef asMut asRefRuns asMutRuns row sg lifted false false
+        (by intro h; simp [row] at h)] at hretry
+      simp at hretry
     have hpacedF : decide (row.incarnation.recv_cold.invalid_ack_at.val ≤ row.now.val ∧
         row.now.val - row.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = false := by
       simp [row, defRecvCold, seq.FAR_val]
@@ -4330,10 +4336,12 @@ private theorem no_sent_recv_phase_start (a : TcpProtoSpec.Agreed) (tr : List Tc
 private theorem prefix_record_empty {Msg Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig}
+    {staleOffer : TcpProtoSpec.HostForm.Inc Msg → Nat → List (Option Bool)}
+    {handedOff : TcpProtoSpec.HostForm.Inc Msg → Bool}
     (pre suf : List (TcpProtoSpec.HostForm.HostEv Msg))
     (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)) (nm : Nat)
     (hrr : TcpProtoSpec.HostForm.RecReads cfgOf secret tolPpm cfg
-      (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm))
+      (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm) staleOffer handedOff)
     (hab_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.above = [])
     (hbel_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.below = [])
     (hdown_pre : ∀ d ∈ pre.flatMap TcpProtoSpec.HostForm.HostEv.down,
@@ -4396,7 +4404,7 @@ private theorem prefix_record_empty {Msg Secret : Type}
       (before : Option (TcpProtoSpec.Conn Msg)) (k : Nat) c l,
       (∀ d0 r0, incs = d0 :: r0 → d0.start = .fresh ∧ d0.carried = []) →
       TcpProtoSpec.Linked before (incs.map TcpProtoSpec.HostForm.Inc.toConn) →
-      (∀ d ∈ incs, d.Ok cfgOf secret tolPpm cfg) →
+      (∀ d ∈ incs, d.Ok cfgOf secret tolPpm cfg (staleOffer d) (handedOff d)) →
       (∀ e ∈ ((incs.map fun x => x.own).flatten).take k,
         (∀ tx sm, e ≠ .entry (.sent tx sm)) ∧ (∀ rx rm, e ≠ .entry (.received rx rm)) ∧
         (∀ t uc, e = .entry (.user t uc) → match uc with | .openActive .. => False | _ => True)) →
