@@ -46,7 +46,10 @@ pub struct Config {
     pub receive_limit: usize,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
-    /// The independent secret key enabling TCP SYN cookies when supplied.
+    /// The secret key of TCP's SYN cookies (RFC 4987 section 3.6), separate
+    /// from [`Config::isn_key`]. `None` (the default): no cookies, and a SYN
+    /// to a port with no socket in LISTEN is reset. See
+    /// [`Config::with_cookie_key`].
     pub cookie_key: Option<CookieKey>,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
@@ -111,7 +114,19 @@ impl Config {
         }
     }
 
-    /// Enables TCP SYN cookies using a separately drawn secret.
+    /// Turns on TCP SYN cookies with `key`, drawn from the platform's
+    /// randomness separately from every other source.
+    ///
+    /// A port then stays open between `listen` calls: a SYN that finds no
+    /// socket in LISTEN, on a port and address where a connection a socket
+    /// accepted is still open (TIME-WAIT included), gets a SYN,ACK with a
+    /// cookie, window 0 and only an MSS option, and takes no socket. The
+    /// client's next segment after a socket listens is seated in it; until
+    /// then the client's segments are dropped without a reply. A cookie is
+    /// good for 60 to 120 s. A SYN for a pair in TIME-WAIT gets no cookie.
+    /// A client that waits for the server to speak first is seated only if
+    /// a socket is in LISTEN when its ACK arrives. The module docs of
+    /// [`crate::iface`] list every limit.
     #[must_use]
     pub const fn with_cookie_key(mut self, key: CookieKey) -> Self {
         self.cookie_key = Some(key);
@@ -558,7 +573,7 @@ pub struct Context {
     /// The secret key of TCP's ISNs (RFC 6528 section 3), from
     /// [`Config::isn_key`].
     pub(crate) tcp_key: [u8; 32],
-    /// The independent SYN cookie key for the interface's TCP hosts.
+    /// The secret key of TCP's SYN cookies, from [`Config::cookie_key`].
     pub(crate) cookie_key: Option<[u8; 32]>,
     /// The `ChaCha20` keystream of ephemeral ports (RFC 6056), from
     /// [`Config::ports`].

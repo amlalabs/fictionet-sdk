@@ -34,6 +34,8 @@ generator by itself. You give it each of these:
   values: one each for TCP sequence numbers, TCP port choice, IPv6 neighbor
   discovery, DHCP and DNS. Read each one separately from your system's
   secure random source. Don't reuse them across machines.
+  `Config::with_cookie_key` takes an optional sixth, for SYN cookies
+  (below).
 - **Memory.** You hand in the buffers for each socket. The stack never
   grows a table after you create it. With the `alloc` feature, DHCP and DNS
   sockets allocate their own buffers when you add them.
@@ -42,6 +44,46 @@ The crate documentation (`cargo doc -p fictionet-net --open`) has a full
 example: two interfaces connected in memory, with a TCP server on one and a
 client on the other. The docs of `iface`, `socket::tcp` and `socket::udp`
 list where the behavior differs from smoltcp.
+
+### A port that stays open between `listen` calls
+
+A smoltcp server holds one socket per connection. When its listening
+socket takes a connection, the port has no socket in LISTEN until the
+program calls `listen` on another one. Without a cookie key, a client that
+connects in that gap is reset, as in smoltcp.
+
+With `Config::with_cookie_key`, the port keeps answering. A SYN that finds
+no socket in LISTEN, on a port and address where a connection accepted by
+`listen` is still open, gets a SYN,ACK carrying a SYN cookie (RFC 4987)
+and takes no socket. The SYN,ACK offers window 0, so the client sends only
+its ACK, window probes or a FIN, and each of these confirms the cookie. The
+first one that arrives after a socket listens on the port is seated in
+that socket, which then opens its window; the client's data follows. Until
+then the client's segments are dropped without a reply.
+
+A connection keeps the port open from `listen` until it is closed (2 MSL
+after TIME-WAIT, a reset, or `abort`), its socket is removed from the set,
+or its socket connects out. TIME-WAIT counts as open.
+
+Limits:
+
+- A client whose protocol waits for the server to speak first (SMTP, SSH)
+  sends only its ACK. If it arrives while no socket listens, it is dropped
+  and the client never sends again. Such a server needs two or more
+  sockets in LISTEN.
+- A cookie is good for 60 to 120 seconds. A client still waiting after
+  that is reset.
+- A SYN for a client address and port that has a connection in TIME-WAIT
+  goes to that connection, as without a key, and gets no cookie.
+- Once the port's last accepted connection is closed, a waiting client's
+  next segment is reset unless a socket listens.
+- A client that ignores window 0 and sends more than one segment before it
+  is seated has the later ones reset.
+- A copy of a client's ACK that arrives within the cookie's life, after
+  its connection has ended and while a socket listens, opens the
+  connection again (the known replay property of SYN cookies).
+
+`rfc/tcp/DEVIATIONS.md` lists where this departs from RFC 9293.
 
 ### Features
 
@@ -151,8 +193,10 @@ theorems rely only on Lean's standard axioms.
 - That the whole-stack theorem is not empty, as the layer test files do
   for each layer.
 - Floods. No table grows, so an attacker cannot use up memory. But an
-  attacker can fill the slots for new TCP connections (there are no SYN
-  cookies yet) and the slots for reassembling fragments.
+  attacker can fill the slots for new TCP connections and the slots for
+  reassembling fragments. With a cookie key, a SYN that finds every
+  listening socket of a port taken is answered with a SYN cookie and takes
+  no slot.
 
 ### Building the proofs
 

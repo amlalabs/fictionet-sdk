@@ -355,6 +355,14 @@ impl Member<'_> {
     /// Listens on `local_endpoint` (a passive OPEN). Several sockets may
     /// listen on one port; a SYN goes to the lowest.
     ///
+    /// Once the socket has a connection, it keeps the port open until that
+    /// connection is closed (2 MSL after TIME-WAIT, a reset or `abort`),
+    /// the socket is removed from the set, or it connects out. With a
+    /// cookie key ([`crate::iface::Config::with_cookie_key`]) a SYN that
+    /// arrives meanwhile with no socket in LISTEN gets a SYN cookie, and the
+    /// client is seated in the next socket that listens on the port. Without
+    /// the key it is reset.
+    ///
     /// # Errors
     ///
     /// `Unaddressable` for port zero, `InvalidState` when open.

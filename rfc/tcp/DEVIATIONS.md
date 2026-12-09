@@ -71,22 +71,142 @@ Kinds:
   the same window does not cut the window again (RFC 3168 section 6.1.2).
 - **Goes away:** no.
 
-## SYN cookies under listener exhaustion
+## A port keeps answering SYNs while a connection it accepted is open
 
-- **Does:** with a cookie key configured, an occupied passive binding can
-  send a payload-free SYN,ACK with MSS as its sole option. The token carries
-  a two-bit peer MSS bucket and a 30-bit keyed tag. Validation accepts the
-  current and preceding 60-second epochs, giving a lifetime of 60 to 120
-  seconds from creation. A valid confirmation with every row still occupied
-  gets no reply and leaves all connections in place.
-- **RFC 4987 section 3.6:** describes stateless SYN cookies as an optional
-  defense and leaves the token expiry and option encoding to implementations.
+- **Does:** with a cookie key (`Tcp::set_cookie_key`, Net's
+  `Config::with_cookie_key`), a SYN that finds no TCB and no record in
+  LISTEN is answered with a SYN,ACK and no record, when the port and
+  address are covered by the passive OPEN of a record whose connection is
+  still open. A record keeps its port from its passive OPEN until it is
+  CLOSED (2 MSL after TIME-WAIT, a reset, or ABORT), is released, or opens
+  actively. TIME-WAIT counts as open, so a server that closes first keeps
+  its port for other peers. The SYN,ACK carries a SYN cookie (RFC 4987
+  section 3.6). The peer's ACK of it is seated in the lowest record in
+  LISTEN when it arrives, and the connection goes on from there as if that
+  record had taken the SYN. Without a cookie key nothing changes.
+- **RFC 9293 3.10.7.1:** "An incoming segment not containing a RST causes a
+  RST to be sent in response."
+- **Kind:** Departs.
+- **Why:** smoltcp-style servers hold one socket per connection and call
+  `listen` on a new socket once one is taken. Without this the port would
+  reset every client that arrives while the socket is busy.
+- **Goes away:** no.
+
+## Cookie format and life
+
+- **Does:** the cookie is the SYN,ACK's sequence number: a 30-bit SipHash
+  tag over both addresses, both ports, the peer's ISN, a 64-bit epoch
+  number and the MSS bucket, above two bits that give the bucket. The
+  buckets are 536, 1300, 1440 and 1460 octets for IPv4 and 1220, 1420, 1440
+  and 8940 for IPv6; the cookie carries the largest not above the peer's
+  MSS. An epoch is 60 s. An ACK confirms the cookie in the epoch it was made
+  and the next (60 to 120 s), and only if this host sent a cookie SYN,ACK
+  less than 120 s before. A SYN whose MSS is below the table's first value
+  gets no cookie and takes the CLOSED reset. The cookie key is its own
+  secret, separate from the ISN key.
+- **RFC 4987 section 3.6:** "The exact mechanism for encoding state into
+  the SYN-ACK sequence number can be implementation dependent."
 - **Kind:** Chooses.
-- **Why:** the bucket keeps the reconstructed send MSS at or below the
-  peer's offer. With no representable bucket below 536 for IPv4 or 1220 for
-  IPv6, overflow follows the ordinary no-row reply path. The codec tests
-  cover both MSS floors and the epoch boundaries. The connection tests cover
-  silent confirmation while busy and selection of the next live listener.
+- **Why:** the record rebuilt from the ACK must never send larger segments
+  than the peer allowed.
+- **Goes away:** no.
+
+## A cookie SYN,ACK offers window 0 and only MSS
+
+- **Does:** the cookie SYN,ACK has an MSS option and no other: no Window
+  Scale, SACK-Permitted or Timestamps, and no ECN. The connection a cookie
+  opens uses none of them. The SYN,ACK offers window 0, on every host. The
+  record that takes the ACK sends an ACK with its real window at once.
+- **RFC 4987 section 3.6:** "The problem with SYN cookies is that commonly
+  implemented schemes are incompatible with some TCP options, if the cookie
+  generation scheme does not consider them."
+- **Kind:** Chooses.
+- **Why:** a cookie is sent only when no record can take text. With window 0
+  a conforming peer sends only segments at SEG.SEQ = IRS+1 before it is
+  seated (a bare ACK, a window probe or a FIN), and each one confirms the
+  cookie, so none is reset. The record that takes it accepts the ACK under
+  the zero-window allowance (RFC 9293 3.10.7.4) and leaves any octet or FIN
+  for the peer to send again once it sees the window. The cost is one window
+  update before data when a record was already free.
+- **Goes away:** no.
+
+## A cookie's initial sequence number is not clock-driven
+
+- **Does:** a connection opened from a cookie has the cookie as its ISS.
+- **RFC 9293 3.4.1:** "A TCP implementation MUST use the above type of
+  "clock" for clock-driven selection of initial sequence numbers (MUST-8)".
+- **Kind:** Departs.
+- **Why:** the ISS carries the cookie; it is how the host knows the ACK
+  without keeping the SYN.
+- **Goes away:** no.
+
+## No RTT sample from a cookie handshake
+
+- **Does:** a connection opened from a cookie takes no RTT sample from its
+  SYN,ACK.
+- **RFC 6298 section 3:** "TCP MUST take at least one RTT measurement per
+  RTT (unless that is not possible per Karn's algorithm)."
+- **Kind:** Departs.
+- **Why:** the host keeps nothing per cookie, so the SYN,ACK's send time is
+  not known when the ACK arrives.
+- **Goes away:** no.
+
+## A valid cookie ACK with no record in LISTEN is dropped
+
+- **Does:** an ACK that confirms a cookie while no record is in LISTEN for
+  it gets no reply and changes nothing.
+- **RFC 9293 3.10.7.1:** "An incoming segment not containing a RST causes a
+  RST to be sent in response."
+- **Kind:** Departs (omits a reply).
+- **Why:** the peer holds a connection it rightly believes is open. It sends
+  again (a window probe, its FIN or its ACK) and is seated when the
+  application listens again. A reset would end that connection.
+- **Goes away:** no.
+
+## A SYN for a pair in TIME-WAIT gets no cookie
+
+- **Does:** a SYN whose pair has a record in TIME-WAIT goes to that record,
+  exactly as without a cookie key: the record hands it to a record in
+  LISTEN (see "A fresh SYN in TIME-WAIT is handed to a listener without
+  restoration") or answers it itself, with an ACK. Only when 2 MSL have
+  passed and the record is CLOSED can the pair get a cookie.
+- **RFC 9293 3.6.1:** "it MAY accept a new SYN from the remote TCP endpoint
+  to reopen the connection directly from TIME-WAIT state (MAY-2), if it: (1)
+  assigns its initial sequence number for the new connection to be larger
+  than the largest sequence number it used on the previous connection
+  incarnation, and (2) returns to TIME-WAIT state if the SYN turns out to
+  be an old duplicate."
+- **Kind:** Chooses.
+- **Why:** a cookie can give neither: its ISS is a keyed tag, and a cookie
+  connection has no TIME-WAIT record to return to.
+- **Goes away:** no.
+
+## Limits of a port kept by cookies
+
+- **Does:** these follow from keeping nothing per cookie:
+  - A client whose protocol waits for the server to speak first (SMTP,
+    SSH) sends only its ACK. If no record is in LISTEN when it arrives it is
+    dropped, the client never sends again, and it is never seated. Such a
+    server needs a socket in LISTEN when the ACK arrives: a pool of two or
+    more listening sockets.
+  - A copy of a cookie ACK that arrives within the cookie's life, after
+    its connection is gone and while a record is in LISTEN, opens the
+    connection again. This is the known replay property of SYN cookies. A
+    record in TIME-WAIT for the pair takes the copy instead.
+  - The port is kept while a connection it accepted is open, through
+    TIME-WAIT. Once the last such record is CLOSED, released or aborted, a
+    waiting client's next segment draws the CLOSED reset unless a record is
+    in LISTEN; that includes a probe in the same poll in which the last
+    connection ended, before the application's `listen`.
+  - A client that ignores window 0 and sends more than one segment before
+    it is seated has the later ones reset: only a segment at IRS+1 can be
+    checked against the cookie.
+- **RFC 4987 section 3.6:** "Another problem with SYN cookies is for
+  applications where the first application data is sent by the passive
+  host."
+- **Kind:** Chooses.
+- **Why:** the alternative is a record per waiting client, which is the
+  backlog the cookie exists to avoid.
 - **Goes away:** no.
 
 ## Reno fast-recovery inflation capped

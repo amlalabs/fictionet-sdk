@@ -31,6 +31,26 @@
 //!   one user sends on the wire (DHCP transaction ids, ephemeral ports)
 //!   tells an observer nothing about another's secret, such as the ISN
 //!   key.
+//! - With [`Config::with_cookie_key`], a port stays open between `listen`
+//!   calls. A SYN that finds no socket in LISTEN, on a port and address
+//!   where a connection a socket accepted is still open (TIME-WAIT
+//!   included), is answered with a SYN cookie (RFC 4987 section 3.6) and
+//!   takes no socket. The cookie SYN,ACK offers window 0 and only an MSS
+//!   option. The client's next segment after a socket listens on the port
+//!   is seated in that socket; until then it is dropped without a reply.
+//!   A connection keeps the port until it is closed (2 MSL after TIME-WAIT,
+//!   a reset or `abort`), its socket is removed from the set, or its socket
+//!   connects out. Without the key a client that arrives while no socket
+//!   listens is reset, as in smoltcp. Limits: a client that waits for the
+//!   server to speak first (SMTP, SSH) is never seated unless a socket is in
+//!   LISTEN when its ACK arrives; a cookie is good for 60 to 120 s; a SYN
+//!   for a pair in TIME-WAIT gets no cookie; once the port's last accepted
+//!   connection is closed, a waiting client's next segment is reset unless a
+//!   socket listens; a client that sends more than one segment into window
+//!   0 has the later ones reset; and a copy of a client's ACK that arrives
+//!   within the cookie's life, after its connection ended, while a socket
+//!   listens, opens the connection again. `rfc/tcp/DEVIATIONS.md` has the
+//!   details.
 
 #![deny(
     clippy::indexing_slicing,
