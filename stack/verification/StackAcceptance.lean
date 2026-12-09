@@ -349,7 +349,7 @@ theorem ready_owed_prepares :
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
-  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, fun _ h => nomatch h, trivial⟩)
+  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
   (mutant tx.Stack.has_link_owed := fun _ => ok false)
   (refutes := fun claim => by
     obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl (fun _ h => nomatch h)
