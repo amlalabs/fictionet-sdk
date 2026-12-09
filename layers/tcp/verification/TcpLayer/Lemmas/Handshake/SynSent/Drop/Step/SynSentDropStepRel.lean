@@ -315,7 +315,8 @@ theorem synSent_drop_step_rel
       ok (some { row with now := n', owes := true }))
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -323,7 +324,7 @@ theorem synSent_drop_step_rel
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
-  synSent_drop_step_rel_of_tcb hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
+  synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
     (Or.inl (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro impossible; cases impossible))
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch
     hchallenge hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da

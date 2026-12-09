@@ -42,6 +42,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopCloseAbort: call_abort when the abort sends nothing -/
 
@@ -193,7 +194,7 @@ theorem call_abort_no_sends
   have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
   have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
-    ⟨net, hnet, hev1, by rw [hinc1_ent]; exact htr1⟩
+    ⟨net, hnet, hev1, by rw [hinc1_ent]; exact_flag htr1⟩
   have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc1]) :=
     incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
       (fun _ _ h => by dsimp [e1] at h; cases h)
@@ -283,7 +284,8 @@ theorem call_abort_no_sends
   have htr1ctx : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.user t .abort]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1)
-      (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1) := by
+      (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1)
+      (inc1.own.any Ev.isRebuilt) := by
     have reading := hR1.1 nmId (by rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hm.in_names)
     obtain ⟨net1, hn1, _, trace⟩ := reading.incOk inc1 (by simp [TcpLayerTopRecoverable.csSnoc, inc1])
     have eq := Option.some.inj (hnet.symm.trans hn1)
@@ -319,7 +321,7 @@ theorem call_abort_no_sends
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1)
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId inc1) :=
-    ⟨net, hnet, hev2, by rw [hinc2_ent]; exact htr2⟩
+    ⟨net, hnet, hev2, by rw [hinc2_ent]; exact_flag htr2⟩
   have hhost_le1 : ∀ e ∈ toHostLog l ++ [HostEv.conn nmId x1], ∀ ta, e.time = some ta → ta ≤ t := by
     intro e he ta hta; rw [List.mem_append, List.mem_singleton] at he
     rcases he with h0 | rfl

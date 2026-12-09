@@ -132,7 +132,8 @@ theorem arrive_process_step_records
       RowRecords (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -142,7 +143,7 @@ theorem arrive_process_step_records
     RecordsStep mem laws config key s cs s' (l ++ es) := by
   intro r t es
   obtain ⟨rel, at_t, on, rows, notBefore, due⟩ :=
-    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel_with
+    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel_with (hs'_ck := hs'_ck)
       hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
       hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow'

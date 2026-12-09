@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnEnded`): the log an R2 return ends
 
@@ -184,7 +185,7 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     rw [hproto]; exact ended_snoc_closed _ _ _
   have hok : (endInc inc E t).Ok (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig := by
-    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
+    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact_flag htr⟩
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
@@ -259,7 +260,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     rw [hproto]; exact ended_snoc_closed _ _ _
   have hok : (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig offer handed := by
-    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
+    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact_flag htr⟩
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1

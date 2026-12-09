@@ -156,6 +156,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have hF_gen := F.generation
+  have hF_ck := F.cookies2
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
       rs.queued none throttled)

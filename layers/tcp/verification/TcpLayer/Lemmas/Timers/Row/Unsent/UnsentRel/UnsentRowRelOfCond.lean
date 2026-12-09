@@ -114,6 +114,7 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows)
     (hs_ow : s''.owed = s'.owed) (hs_os : s''.owed_start = s'.owed_start)
     (hs_ol : s''.owed_len = s'.owed_len) (hs_dm : s''.deferred_mask = s'.deferred_mask)
+    (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption)
     (hs_da : s''.deferred_at = s'.deferred_at) (hs_ro : s''.reports_owed = s'.reports_owed)
     (hs_ao : s''.advice_owed = s'.advice_owed)
     (hs_turn : ∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val)
@@ -500,7 +501,7 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
           hcond.t_eq, ← hci'.clock_eq]
         exact Nat.max_eq_right hclk_le
       rw [hclk'', hlat]
-    refine hci'.frame [.log, .clock, .turn, .rows] ?_ ?_
+    refine hci'.frame [.log, .clock, .turn, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hclk'']; exact hclk_le
     · clock_rest
@@ -732,7 +733,7 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
         have := hready.len_eq; have := hbh.1; have := hbh.2.2.1; omega
       obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
         TcpLayerTopTimersReset.send_of_owed_fields
-          ⟨row.ends, 0#u32, 0#u32, 0#u8, tos, hop, false, 0#u32, 0#u32⟩
+          ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, hop, false, 0#u32, 0#u32⟩
           hd.len hlen_le4 hd.requested hrq
       have hpair_eq := hmatch0.pair_eq hready.live
       simp only [tcpReading]

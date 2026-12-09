@@ -74,7 +74,8 @@ theorem host_send_live_refused
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
     (hres_err : ∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te)
     (e : user.CallError) (hres : res = .Err e)
-    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

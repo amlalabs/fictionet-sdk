@@ -185,3 +185,26 @@ theorem TcpProtoSpec.EndpointTraceUntimed.cookie_eq {Secret Message : Type}
       handedOff c₁) (same : c₁ = c₂) :
     TcpProtoSpec.EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff c₂ :=
   same ▸ trace
+
+/-- Closes `c.own.any Ev.isRebuilt = c'.own.any Ev.isRebuilt` for a log `c'` that is `c` with
+entries of its own appended (one, two or three snocs, or a mapped list). -/
+macro "cookie_flag" : tactic => `(tactic| first
+  | rfl
+  | exact (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
+  | exact ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
+      (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).symm
+  | exact (((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
+      (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).trans
+      (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).symm
+  | exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
+  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]))
+
+/-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:
+`t` without the flag (`withCookie`) or with the flag of a log the goal's extends by entries. -/
+syntax "exact_flag " term : tactic
+macro_rules
+  | `(tactic| exact_flag $t) => `(tactic| first
+      | exact ($t).withCookie _
+      | exact ($t).cookie_eq (by cookie_flag))
+

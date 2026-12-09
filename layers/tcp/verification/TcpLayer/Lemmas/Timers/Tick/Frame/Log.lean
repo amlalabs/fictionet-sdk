@@ -269,11 +269,10 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hlat' : (tcpHostForm config.receive_bytes key).latest (l ++ es) = s.clock.val :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm htime
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
-    refine hci.frame [.log, .clock, .rows] ?_ ?_
+    refine hci.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
       case cookies => exact hup.cookies
-      case cookieSentAt => exact hup.cookie_sent_at
       case clockLe => rw [hup.clock]
       case owed => exact hup.owed
       case owedLen => exact hup.owed_len

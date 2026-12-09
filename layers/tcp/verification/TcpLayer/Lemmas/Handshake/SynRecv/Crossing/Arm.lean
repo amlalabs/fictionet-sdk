@@ -362,7 +362,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
       hft hm hloc_eq hret hbelow_eq hnet_pair .replyAck false rs.queued none
   have hrepEq : c'.reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT⟩ :=
-    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none) (hs'_gen := F.generation)
+    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none) (hs'_gen := F.generation) (hs'_ck := F.cookies2)
       (handoffIssued := fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft (by
         obtain ⟨ack, -, past, within⟩ := crossing.covers
         have past' : row.send.iss.val < ack.val := past

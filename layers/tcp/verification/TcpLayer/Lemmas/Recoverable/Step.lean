@@ -120,7 +120,8 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       (hostStaleOffer (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev))
       (hostHandedOff (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev)))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c x.ev]))
-    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
       (csSnoc cs nm pre c x.ev) := by
   set c' := extendLast c x.ev with hc'

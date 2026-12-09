@@ -213,7 +213,8 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hs_tk_gen : s_tk.generation = s.generation :=
     (TcpLayerGeneration.take_owed_generation htk).trans (TcpLayerStepClock.stepped_generation s now)
   have hs_tk_ck : s_tk.cookies = s.cookies :=
-    (TcpLayerGeneration.take_owed_cookies htk).trans (by unfold s1 stepped; split <;> rfl)
+    (TcpLayerGeneration.take_owed_cookies htk).trans
+      (by show (stepped s now).cookies = s.cookies; unfold stepped; split <;> rfl)
   simp only [uncurry_apply_pair] at hrc
   obtain rfl := ok_inj hrc
   have hstart1 : s1.owed_start.val < ((owedLaw laws).view s1.owed).length := by

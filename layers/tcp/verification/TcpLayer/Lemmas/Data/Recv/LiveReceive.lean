@@ -72,5 +72,6 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i
   hcall_ok : (tcpHostApi mem).call s now ((.ReceiveRead nm count, data) : HostQ) = ok ((ans, out'), s2)
   h2_gen' : s2.generation = s.generation
+  h2_ck' : s2.cookies = s.cookies
 
 end TcpLayerTopDataRecv

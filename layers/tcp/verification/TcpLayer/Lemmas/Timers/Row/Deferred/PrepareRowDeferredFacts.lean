@@ -100,16 +100,9 @@ private theorem choose_len_row_deferred_facts
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
           obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          cases hts : o1.ts_present with
-          | false =>
-            simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            cases hprep
-          | true =>
-            simp only [hts, ↓reduceIte] at hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            cases hprep
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+          cases hprep
         | some p =>
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain rfl := Prepared.Row.inj hprep
@@ -129,16 +122,9 @@ private theorem choose_len_row_deferred_facts
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        cases hts : o1.ts_present with
-        | false =>
-          simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          cases hprep
-        | true =>
-          simp only [hts, ↓reduceIte] at hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          cases hprep
+        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        cases hprep
     · simp only [how, ↓reduceIte, hs2_cnt, bind_ok] at hcl
       split at hcl
       · rename_i hpos

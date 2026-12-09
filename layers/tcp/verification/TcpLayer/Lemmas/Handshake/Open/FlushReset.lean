@@ -189,7 +189,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     rw [host_eq, Option.bind_some]
     simp [owedFrom, HostCalls.owedStep, ev_fl, hfind_ab, ost']
   have hitem_mss : item.syn_mss = 0#u16 :=
-    owe_with_ts_item_syn_mss laws hRel.clock_inv.owed_cap_pos hRel.clock_inv.owed_cap_ok
+    owe_with_ts_item_syn_mss laws (s := s_mid) hRel.clock_inv.owed_cap_pos hRel.clock_inv.owed_cap_ok
       hRel.clock_inv.owed_start_lt hcap howe (by simp) hitem_at
   have hitem_eq : item = abortResetOwed ends sq tos hop ts_p ts_v ts_e := by
     cases item

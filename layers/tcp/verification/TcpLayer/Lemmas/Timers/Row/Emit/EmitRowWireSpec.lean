@@ -361,6 +361,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       s''.reports_owed = s'.reports_owed ∧
       s''.advice_owed = s'.advice_owed ∧
       s''.prepared = .Nothing ∧
+      s''.cookies = s'.cookies ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
@@ -422,7 +423,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨cnt, hcnt_back.trans hcnt, hat_lt, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row')) at_ = _; rw [hread_back at_]; simp⟩,
     hcnt_back,
     fun j hj => by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row')) j = _; rw [hread_back j]; simp [hj],
-    hwr, hsent, hcore, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    hwr, hsent, hcore, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   intro n hn hpos
   change _ at hn
   have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok cnt := hcnt_back.trans hcnt

@@ -113,7 +113,7 @@ theorem timer_row_emit_plus
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨s'', out', row, row', hemit, hout'_len, hslot, hslot'', hcnt_eq, hother_eq,
     hwr, hsent, hcore, hs''_clk, hs''_key, hs''_owed, hs''_os, hs''_ol, hs''_dm, hs''_da,
-    hs''_ro, hs''_ao, _, hs''_turn⟩ :=
+    hs''_ro, hs''_ao, _, hs''_ck, hs''_turn⟩ :=
     TcpLayerTopTimersRowEmit.emit_row_exec_spec now hd at_ out rel prep selected rel' hout
   have ⟨_, _, _, hr0_at⟩ := hslot0
   have ⟨_, _, _, hr_at⟩ := hslot
@@ -397,7 +397,7 @@ theorem timer_row_emit_plus
   have hlat' : (tcpHostForm config.receive_bytes key).latest ((l ++ es) ++ evs) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hevs_time
   have hClk'' : ClockInv mem laws config.receive_bytes key s'' ((l ++ es) ++ evs) := by
-    refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
+    refine hci.frame [.log, .clock, .turn, .count, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs''_clk]
     · clock_rest

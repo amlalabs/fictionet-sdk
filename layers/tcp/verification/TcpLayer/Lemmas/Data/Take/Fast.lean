@@ -566,7 +566,8 @@ theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet : network_of src dst = ok (some net))
     (hdg : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
+    (noKey : s.cookies = none := by cookie_none) :
     GeneralTake mem s (.Upward (.Transport proto dg)) now := by
   refine ⟨proto, dg, src, dst, net, bytes, sy, rfl, haddr, hnet, hdg, hsy, ?_⟩
   cases ce

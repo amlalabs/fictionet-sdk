@@ -285,7 +285,8 @@ theorem hostReads_snoc_reopen {Secret : Type}
         carried := reopenCarried c.log y m,
         own := [] } : Inc TcpLayerTopInv.Msg))
     (htsNew : aNew.tsOk = (x.d.timestampOffer && !x.seg.tsValues.isEmpty))
-    (notRebuilt : ∀ en, xTag.ev ≠ .rebuilt en := by intro _ h; cases h) :
+    (notRebuilt : ∀ en, xTag.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     let cNew : Inc TcpLayerTopInv.Msg :=
       { pair := c.pair, start := .reopened, agreed := aNew,
         carried := reopenCarried c.log y m, own := [] }

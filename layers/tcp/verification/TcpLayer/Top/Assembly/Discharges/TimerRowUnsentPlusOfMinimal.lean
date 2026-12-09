@@ -719,7 +719,7 @@ theorem timer_row_unsent_plus_of_minimal :
         have := ready0.len_eq; have := hbh.1; have := hbh.2.2.1; omega
       obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
         TcpLayerTopTimersReset.send_of_owed_fields
-          ⟨row.ends, 0#u32, 0#u32, 0#u8, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
+          ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
           hd.len hlen_le4 hd.requested hsend
       simp only [tcpReading]
       refine ⟨?_, ?_, hrq_proto, ?_, ?_, ?_, rfl, ?_⟩

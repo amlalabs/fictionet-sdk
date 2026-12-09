@@ -124,7 +124,8 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     (hact : ∀ t l b r p, x.ev = .entry (.user t (.openActive l b r)) →
       (x.pair = some p ∨ p = inc.pair) →
       ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
-    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
       (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x.ev] }] else cs n) := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, oldHandoffs, cookieOpens⟩ := hreads

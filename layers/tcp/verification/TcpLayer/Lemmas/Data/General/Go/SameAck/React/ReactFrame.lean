@@ -461,7 +461,8 @@ theorem procInc_cons_split (inc : Inc Msg) (e : Entry Msg) (es : List (Entry Msg
 groups `react_kept` keeps. -/
 theorem reads_kept (f : Fld) (h1 : f ≠ .cong_sync) (h2 : f ≠ .ecn_sync) (h3 : f ≠ .karn_sync)
     (h4 : f ≠ .retrans_sync) (h5 : f ≠ .listen_sync) (h6 : f ≠ .syn_recv_listen_carried)
-    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) (hsc : f ≠ .stream_closed) :
+    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) (hsc : f ≠ .stream_closed)
+    (h8 : f ≠ .passive_binding_sync) :
     ∀ o ∈ f.logReads, o ∈ reactKept := by
   cases f <;> first | contradiction | decide
 

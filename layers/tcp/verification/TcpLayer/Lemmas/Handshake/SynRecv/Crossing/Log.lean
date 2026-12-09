@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.Host.ReadsSwap.Same
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # SYN-RECEIVED: the host's reading after a crossing `<SYN,ACK>`
 
@@ -124,7 +125,8 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     simp [swapped, old, TcpLayerTopHandshakeHostReadsSwap.swapCs]
   have htr' : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
       (entries inc.log) inc.start.isReopened
-      (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old) := by
+      (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old)
+      (old.own.any Ev.isRebuilt) := by
     obtain ⟨net', read, _, trace⟩ := (hsw0.1 nm hnm).incOk old (by rw [hswcs]; simp)
     have same : net' = net := Option.some.inj (read.symm.trans hnet)
     subst net'
@@ -172,8 +174,9 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     · show EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
         (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) inc.start.isReopened
         (hostStaleOffer (toHostLog l) swapped nm old) (hostHandedOff (toHostLog l) swapped nm old)
+        ((TcpLayerTopRecoverable.extendLast old (.entry (.received x m))).own.any Ev.isRebuilt)
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
-      exact htr''
+      exact_flag htr''
   have contextual := TcpLayerTopDataRfcHostRx.incOk_snoc_received_non_stale
     (x := x) (m := m) hsw0 hnm hswcs complete (by
       change isTwSynDrop a' inc.proto x = false

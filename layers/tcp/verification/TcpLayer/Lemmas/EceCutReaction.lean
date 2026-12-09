@@ -226,7 +226,7 @@ theorem same_ack_ece_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     unfold acksNew; rw [hak, TcpProtoSpec.SendStream.lt32_self]
   have hstep := TcpLayerTopDataGeneralGoReactCong.congestionStepOk_same_ack (a := a) (trB := trB)
     (x := x) (m := m) (optUrg := optUrg) (c := c) hpc hnew hss (Or.inl hle) hthird
-  intro offer handed
+  intro offer handed cookie
   refine TcpLayerTopDataGeneralGoReactCong.same_ack_congestion_step rb key net htime hak hflt
     hstep hsmss (fun pc' hpc' => ?_) (fun pc' hpc' => ?_) ?_
   · rw [hpc] at hpc'

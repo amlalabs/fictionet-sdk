@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendi
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 3 (close): the log of a LAST-ACK arrival that acknowledges our FIN
 
@@ -134,7 +135,7 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
     (hc : c.Ok cfgOf secret tolPpm cfg offer handed)
     (htr : ∀ net, network c.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened
-        offer handed cookie)
+        offer handed (c.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, IsAckReact e) :
     (reactExtend c rs).Ok cfgOf secret tolPpm cfg offer handed := by
   obtain ⟨net, hnet, hown, -⟩ := hc
@@ -145,7 +146,7 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
     · exact hown ev h0
     · rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · rw [entries_reactExtend]
-    exact htr net hnet
+    exact_flag htr net hnet
 
 /-! ## `HostReads` across the reaction entries -/
 

@@ -131,7 +131,7 @@ theorem synAck_procOut
     simp [reactCall] at hr
   rest_urgent := fun n hn => by cases hn
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-    htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete htr
+    htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete (fun n hn => (htr n hn).withCookie _)
   carried := rfl
   agreed := fun hs => absurd hs
     (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)

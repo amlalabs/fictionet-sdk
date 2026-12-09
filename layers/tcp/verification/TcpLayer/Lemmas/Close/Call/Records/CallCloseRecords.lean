@@ -47,6 +47,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -350,10 +351,10 @@ theorem call_close_records
         have hev2 : ∀ x ∈ inc2.own, x.Ok net := hev_snoc hev1 trivial
         have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
-          ⟨net, hnet, hev1, by rw [hinc1_ent]; exact htr1⟩
+          ⟨net, hnet, hev1, by rw [hinc1_ent]; exact_flag htr1⟩
         have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
-          ⟨net, hnet, hev2, by rw [hinc2_ent]; exact htr2⟩
+          ⟨net, hnet, hev2, by rw [hinc2_ent]; exact_flag htr2⟩
         have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc1]) :=
           incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
             (fun _ _ h => by dsimp [e1] at h; cases h)
@@ -470,7 +471,7 @@ theorem call_close_records
           have hev3 : ∀ x ∈ inc3.own, x.Ok net := hev_snoc hev2 trivial
           have hinc3_ok : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
             (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
-            ⟨net, hnet, hev3, by rw [hinc3_ent]; exact htr3⟩
+            ⟨net, hnet, hev3, by rw [hinc3_ent]; exact_flag htr3⟩
           have hhost_le2 : ∀ e ∈ (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2],
               ∀ ta, e.time = some ta → ta ≤ t := by
             intro e he ta hta

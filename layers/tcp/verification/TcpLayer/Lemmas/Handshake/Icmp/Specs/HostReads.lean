@@ -70,8 +70,10 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
       p ∈ (stateOf (init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }])
         ((subLog nm log).length + 2) (awaitsAt nm log)).tcbs →
       p ∉ (recordAt cs log nm').tcbs)
-    (notRebuilt1 : ∀ en, x1.ev ≠ .rebuilt en := by intro _ h; cases h)
-    (notRebuilt2 : ∀ en, x2.ev ≠ .rebuilt en := by intro _ h; cases h) :
+    (notRebuilt1 : ∀ en, x1.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h)
+    (notRebuilt2 : ∀ en, x2.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x1, .conn nm x2])
       (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, cookieOpens⟩ := hreads

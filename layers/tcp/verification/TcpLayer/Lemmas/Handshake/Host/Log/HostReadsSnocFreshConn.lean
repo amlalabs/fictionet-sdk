@@ -147,7 +147,8 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
       ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (notHandoff : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (hnorb : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
+    (hnorb : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
       (fun n => if n = nm then [inc] else cs n) := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, handoffs, cookieOpens⟩ := hreads

@@ -59,7 +59,8 @@ theorem hostReads_snoc_conn_received {Secret Message : Type}
       (hostHandedOff (L ++ [HostEv.conn nm x]) (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) nm
         (TcpLayerTopRecoverable.extendLast c x.ev)))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c x.ev]))
-    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
       (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) := by
   have hlen : (subLog nm L).length = total pre + c.own.length := by

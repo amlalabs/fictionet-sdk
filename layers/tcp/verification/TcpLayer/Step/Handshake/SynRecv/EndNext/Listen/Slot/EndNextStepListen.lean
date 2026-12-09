@@ -90,7 +90,8 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     EndNextStep mem laws config key s s' cs l now at_ row (listenRow { row with now := n' } rs) init inc x m
       (listenNext inc x m) :=
   endNextStep_listen_cm rs hR hRows hslot hst hop hcs_nm hm hact hxt hfits hdispatch

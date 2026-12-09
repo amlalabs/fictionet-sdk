@@ -265,11 +265,10 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       (fun ev he t ht => Nat.le_trans (TcpLayerTopTimersReset.calls_time_le_clock hci ev he t ht) hclock)
       htime
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
-    refine hci.frame [.log, .clock, .rows] ?_ ?_
+    refine hci.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
       case cookies => exact hup.cookies
-      case cookieSentAt => exact hup.cookie_sent_at
       case owed => exact hup.owed
       case owedLen => exact hup.owed_len
       case owedStart => exact hup.owed_start

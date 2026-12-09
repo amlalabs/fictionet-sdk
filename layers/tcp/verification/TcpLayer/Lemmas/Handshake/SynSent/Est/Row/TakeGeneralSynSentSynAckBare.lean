@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveSynSent
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -577,7 +578,8 @@ theorem take_general_synSent_synAck_bare
     (hbnd : (RttProofs.tcp row.rtt).Bounded)
     (bufLe : row.recv_buffer.len.val ≤ (lw.view row.recv_buffer.storage).length)
     (bare : ((((sg.flags &&& arrive.URG) != 0#u8) || (sg.text > 0#usize)) ||
-      ((sg.flags &&& arrive.FIN) != 0#u8)) = false) :
+      ((sg.flags &&& arrive.FIN) != 0#u8)) = false)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ (after : conn.Conn Bf Rn) (rows_final : Rw),
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

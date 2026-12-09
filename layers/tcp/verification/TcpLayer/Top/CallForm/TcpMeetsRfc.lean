@@ -433,7 +433,8 @@ private theorem hostThrottle_of_noConn {Secret : Type}
 
 private theorem evOk_of_names_nil {pre : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (hn : TcpProtoSpec.HostForm.names pre = []) {e : TcpProtoSpec.HostForm.HostEv Msg}
-    (hne : match e with | .conn .. | .listen .. | .refused .. | .cookie .. | .cookieHeld .. => False
+    (hne : match e with
+      | .conn .. | .listen .. | .refused .. | .cookie .. | .cookieHeld .. => False
       | _ => True)
     (hok : TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e) {dropSynFin : Bool} :
     TcpProtoSpec.HostForm.EvOk (fun _ => []) pre e dropSynFin := by
@@ -1011,8 +1012,7 @@ theorem tcp_meets_rfc {Secret : Type}
                 have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
                   simpa [hsClk_owed, hsClk_start] using ho
                 obtain ⟨t', dm', da', hclen, -, -⟩ :=
-                  choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm
-              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
+                  choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
                 obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
                 have howes : OwesPrepare
                     (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
@@ -1242,8 +1242,7 @@ theorem tcp_meets_rfc {Secret : Type}
         have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
           simpa [hsClk_owed, hsClk_start] using ho
         obtain ⟨t', dm', da', hclen, hcl', hdm'⟩ :=
-          choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm
-              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
+          choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
         obtain ⟨rq, hrq, hrq_src, hrq_dst, hrq_proto, hrq_len⟩ := send_of_owed_facts o
         have h0' := hqm_clk.entry 0 (by simp)
         have hmod0 : (sClk.owed_start.val + 0) % cap = sClk.owed_start.val := by
@@ -1541,8 +1540,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
             simpa [hsClk_owed, hsClk_start] using ho
           obtain ⟨t', dm', da', hclen, -, -⟩ :=
-            choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left)
-              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
+            choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (some { len := owedLen o, requested := rq, least := 0#usize },
@@ -1596,8 +1594,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
             simpa [hsClk_owed, hsClk_start] using ho
           obtain ⟨t', dm', da', hclen, -, -⟩ :=
-            choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left)
-              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
+            choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           let s1 : Tcp M Bf Rn Rw Ow :=
             { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }
@@ -1688,8 +1685,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
             simpa [hsClk_owed, hsClk_start] using ho
           obtain ⟨t', dm', da', hclen, -, -⟩ :=
-            choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left)
-              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
+            choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left) (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           let s1 : Tcp M Bf Rn Rw Ow :=
             { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }

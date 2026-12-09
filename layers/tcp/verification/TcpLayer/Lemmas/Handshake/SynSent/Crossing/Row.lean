@@ -29,6 +29,7 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveSynSent
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -422,7 +423,8 @@ theorem take_general_synSent_crossing
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
       decoded.options.mss (core.option.Option.is_some sg.stamps) = ok v)
-    (positive : v ≠ 0#u64) (hshift : row.agreed.receive_shift.val ≤ 14) :
+    (positive : v ≠ 0#u64) (hshift : row.agreed.receive_shift.val ≤ 14)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ (after : conn.Conn Bf Rn) (rows_final : _),
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

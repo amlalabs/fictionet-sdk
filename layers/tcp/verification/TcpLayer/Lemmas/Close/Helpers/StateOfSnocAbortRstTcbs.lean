@@ -439,7 +439,8 @@ theorem stateOf_end_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
 private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
     (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
-    (hnoR : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
+    (hnoR : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     listens (TcpLayerTopRecoverable.extendLast c e).log = listens c.log ∧
     activeOpen (TcpLayerTopRecoverable.extendLast c e).log = activeOpen c.log := by
   have hlog : (TcpLayerTopRecoverable.extendLast c e).log = c.log ++ [e] := by
@@ -492,7 +493,8 @@ theorem stateOf_same_phase_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (hne : ended c.proto = false)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
     (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
-    (hnoR : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
+    (hnoR : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs := by
@@ -530,7 +532,8 @@ theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (hne : ended c.proto = false)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
     (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
-    (hnoR : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
+    (hnoR : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs :=

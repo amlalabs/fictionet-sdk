@@ -82,7 +82,8 @@ theorem host_send_live_taken
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
     (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
-    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

@@ -300,7 +300,8 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
             (sndState c.agreed c.proto).iss)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
-    (hrb : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
+    (hrb : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) := by
   set c' := TcpLayerTopRecoverable.extendLast c e with hc'
   have hrec := hR.1 nm hnm
@@ -445,7 +446,8 @@ theorem incReopens_extendLast_closeAbort {Secret M : Type}
             (sndState c.agreed c.proto).iss)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
-    (hrb : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
+    (hrb : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) :=
   incReopens_extendLast_nonToListen hR hnm hcs ht het (fun r m he => absurd he (hnrx r m)) hntlt hiss hok
     hrb

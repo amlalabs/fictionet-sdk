@@ -370,7 +370,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         fun i x m present => absurd present (noReceived i x m)⟩
     · intro i x m present; exact absurd present (noReceived i x m)
     · refine ⟨?_, fun i t present => absurd present (noWire i (.closed t .orphanExpired))⟩
-      intro _ _ pe member
+      intro _ _ _ pe member
       have allowed := allowedPrefix pe member
       cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
   · exact ⟨fun i x m present => absurd present (noReceived i x m),
@@ -754,7 +754,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
         obtain ⟨rfl, rfl⟩ := Entry.received.inj same
         exact challenge
     · refine ⟨?_, fun i t present => absurd present (hno_wire i (.closed t .orphanExpired))⟩
-      intro _ _ pe member
+      intro _ _ _ pe member
       rcases hpe_cases pe member with ⟨_, allowed⟩ | rfl
       · cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
       · trivial

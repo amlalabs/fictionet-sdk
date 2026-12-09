@@ -111,7 +111,7 @@ theorem same_ack_cut_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) = false := by
     unfold isRecoveryDeflation
     rcases hnoSackRec with h | h <;> simp [hlt, htake, hnew, h]
-  intro offer handed
+  intro offer handed cookie
   refine same_ack_congestion_step rb key net htime hak hflt hstep hsmss
     (fun pc' hpc' => ?_) (fun pc' hpc' => ?_) ?_
   · rw [hpc] at hpc'

@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopCloseAbort: call_abort on a TIME-WAIT row whose timer expired -/
 
@@ -227,7 +228,7 @@ theorem call_abort_tw_expired
       simp only [hn, ↓reduceIte]
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
-    ⟨net, hnet, hev2, by rw [hinc2_ent]; exact htr2⟩
+    ⟨net, hnet, hev2, by rw [hinc2_ent]; exact_flag htr2⟩
   have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' := by
     rw [hhost_eq, ← hcs_fun]

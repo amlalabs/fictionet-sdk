@@ -122,7 +122,8 @@ theorem tcpTopRel_replace_recv_buf_free
       ok (some { row with recv_buffer := r_buf }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
     (hR : TcpTopRel mem laws config key s_b l' h')
-    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
@@ -198,7 +199,7 @@ theorem tcpTopRel_replace_recv_buf_free
       no_rtt_cleared := hR.no_rtt_cleared
       open_first := hR.open_first
       clock_inv := by
-        refine hR.clock_inv.frame [.rows] ?_ ?_
+        refine hR.clock_inv.frame [.rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [h_clk])
         · clock_rest
