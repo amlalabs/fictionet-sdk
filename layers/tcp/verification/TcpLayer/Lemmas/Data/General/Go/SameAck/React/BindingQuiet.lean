@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace TcpLayerTopDataGeneralGoSameAckReact
 
 open TcpLayerTopFrame
-open TcpLayerTopDataGeneralGoReact (reactCall reactTag)
+open TcpLayerTopDataGeneralGoReact (reactCall)
 
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}

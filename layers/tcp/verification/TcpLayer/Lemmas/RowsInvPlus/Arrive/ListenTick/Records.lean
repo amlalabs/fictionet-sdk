@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.TxTos
-import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.NoKey
 
 /-! # A listener left by the arrival's tick takes the segment, at a named witness
 
@@ -115,12 +115,13 @@ theorem listen_tick_records
     (hAt : (tcpHostForm config.receive_bytes key).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noKey : s0.cookies = none := by cookie_none) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblOver mem config key
       (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧
         RecordsStep mem laws config key after cs s' l')
       s l h now (.Upward (.Transport proto dg)) := by
+  have noKey : s0.cookies = none :=
+    (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans hRel_after.clock_inv.cookies_none
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -358,7 +359,7 @@ theorem listen_tick_records
             exact enqueue)
         have finalClock : final.clock = eff :=
           (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock enqueue).trans hafter_clk
-        obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemReply⟩ :=
+        obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemMss, itemReply⟩ :=
           queued (fun h0 => by cases h0)
         have itemPair : endsToPair item.ends = arriving.pair := by
           rw [itemEnds, pair]; exact TcpLayerTopCloseArriveTwListener.ends_pair hnet readEnds
@@ -380,6 +381,11 @@ theorem listen_tick_records
           TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
           (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
           (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
+          (hs'_ck := by
+            obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+            show final.cookies = after.cookies
+            rw [h]
+            try rfl)
           eff eff ev he arriving reply replyBytes item hRel_after effective
           rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
           (fun _ _ h0 => by simp [ev] at h0)
@@ -585,7 +591,7 @@ theorem listen_tick_records
               (.ResetAck answerAck) 0#u8 none present 0#u32 echo
           have queuedEq := Result.ok_injective (enqueueRun.symm.trans enqueue)
           subst queued
-          obtain ⟨finalLen, finalOld, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, _⟩ :=
+          obtain ⟨finalLen, finalOld, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, itemMss, _⟩ :=
             queuedMarks (fun h0 => by cases h0)
           have itemEq := Option.some.inj (itemStored.symm.trans stored)
           subst queuedItem
@@ -614,6 +620,11 @@ theorem listen_tick_records
             TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
             (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
             (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
+            (hs'_ck := by
+              obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+              show final.cookies = after.cookies
+              rw [h]
+              try rfl)
             eff eff ev he arriving reply replyBytes item hRel_after effective
             rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
             (fun _ _ h0 => by simp [ev] at h0)

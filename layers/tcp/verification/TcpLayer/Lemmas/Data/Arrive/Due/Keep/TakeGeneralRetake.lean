@@ -411,7 +411,7 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     congr 1
     funext x
     obtain ⟨b, t⟩ := x
-    simp only [Std.bind_ok]
+    rfl
   | ResetAck ak =>
     simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok]
     rw [TcpEffect.queue_owed_rows]
@@ -419,7 +419,7 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     congr 1
     funext x
     obtain ⟨b, t⟩ := x
-    simp only [Std.bind_ok]
+    rfl
 
 #print axioms owe_with_ts_rows
 

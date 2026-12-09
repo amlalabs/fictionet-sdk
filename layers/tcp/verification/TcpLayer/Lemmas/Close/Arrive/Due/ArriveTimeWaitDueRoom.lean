@@ -39,7 +39,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.TakeWithCe
-import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -250,8 +250,10 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
         ok (.Done, { after with
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || after.reports_owed }) →
-      P)
-    (noKey : starting.cookies = none := by cookie_none) : P := by
+      P) : P := by
+  have noKey : starting.cookies = none :=
+    ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h

@@ -345,14 +345,14 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     let s3' : Tcp M Bf Rn Rw Ow := { s3 with reports_owed := c1'.reports.pending || s3.reports_owed }
     obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
       hcap4, _, hsome4⟩ :=
-      TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3'
+      TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3'
         (by show 0 < ((owedLaw laws).view s2.owed).length; rw [F.owed]; exact hclk.owed_cap_pos)
         (by show ((owedLaw laws).view s2.owed).length ≤ Usize.max / 2; rw [F.owed]; exact hclk.owed_cap_ok)
         (by show s2.owed_start.val < ((owedLaw laws).view s2.owed).length; rw [F.owed, F.owed_start]; exact hclk.owed_start_lt)
         (by show s2.owed_len.val < ((owedLaw laws).view s2.owed).length; rw [F.owed, F.owed_len]; exact hroom)
         ends (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present
         (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
-    obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hiseq, hiack, hifl⟩ :=
+    obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hitem_mss, hiseq, hiack, hifl⟩ :=
       hsome4 (fun h0 => by cases h0)
     have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
       fun h0 => by cases h0.2
@@ -442,6 +442,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
     obtain ⟨hrel4, hat4, hon4⟩ := TcpLayerTopHandshakeSynRecvRstArm.arrive_replyRst_synRecv_step_rel
       (s' := s4) (x := x) (m := segIn.ip)
+      (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
       (stamp := TcpLayerTopHandshakeSynRecvArmRstItem.rstStamp present ecr)
       (more := TcpLayerTopHandshakeSynRecvArmRstItem.rstMore inc x segIn.ip)
       (item := item) (b := .Upward (.Transport proto dg))
