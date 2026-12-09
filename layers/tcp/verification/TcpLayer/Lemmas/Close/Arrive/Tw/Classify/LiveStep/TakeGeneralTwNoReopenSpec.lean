@@ -222,15 +222,8 @@ private theorem tick_timeWait_live_step {B E : Type}
         (.timers htw_due hwake noOrphan hidle_due (.not_due hNotRto)
           (.mk hack_due hpersist_due hu hw))
     refine ⟨_, htick,
-      { pres := ⟨htw, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
-          htp2.ts_recent, htp2.recv_cold, htp2.agreed, htp2.tos, htp2.hop_limit, htp2.nagle,
-          htp2.retrans, htp2.user_timeout_ms, htp2.keep_alive_ms, htp2.cc, htp2.opened, htp2.reopen,
-          htp2.time_wait, htp2.sacked, htp2.idle, htp2.ack_delay_ms, htp2.challenge, htp2.rtt,
-          htp2.rtt_config, htp2.congestion, htp2.karn, htp2.send_cold, htp2.last_ack_sent,
-          htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
-          htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
-          htp2.probe_answered, (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive,
-          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited, htp2.next_rtt_config, htp2.orphaned⟩
+      { pres := htp2.trans (TwPreserved.tick_tail htw htp2.now rfl
+          (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1))
         owes_mono := fun _ => rfl
         ack_owed_mono := fun h => by
           show TcpEffect.tickAckOwed s2 ackDue = true
