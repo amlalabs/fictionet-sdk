@@ -428,13 +428,13 @@ with nothing pending at the end. -/
 def FinAckedLog (rb : Usize) (key : Std.Array U8 32#usize)
     (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address)
     (inc : Inc Msg) (x : Rx) (rsE : List (Entry Msg))
-    (offer : Nat → List (Option Bool)) (handed : Bool) : Prop :=
+    (offer : Nat → List (Option Bool)) (handed : Bool) (cookie : Bool := false) : Prop :=
   (∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t) ∧
   (∀ k, k ≤ rsE.length →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
       tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
-      inc.start.isReopened offer handed) ∧
+      inc.start.isReopened offer handed cookie) ∧
   NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
     inc.start.isReopened

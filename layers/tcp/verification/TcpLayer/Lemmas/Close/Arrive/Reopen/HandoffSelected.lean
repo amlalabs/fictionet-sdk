@@ -230,6 +230,8 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   onTime : OnTime (tcpHostForm config.receive_bytes key) l events ((tcpHostForm config.receive_bytes key).clock l now)
     ((tcpHostForm config.receive_bytes key).clock l now)
   notDue : TcpLayerTopCloseSpec.isTimeWaitDue ticked stepped.clock = false
+  /-- The host before the arrival has no cookie key. -/
+  noKey : start.cookies = none := by cookie_none
   retained : Tcp.time_wait_handoff mem stepped i net decoded.fields.source_port
     decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, none)
   publicRun : ∀ result after, Tcp.take_general mem start net bytes syns ce now = ok (result, after) →

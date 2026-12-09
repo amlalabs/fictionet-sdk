@@ -1519,7 +1519,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (hret : x.arrival.returnRoute.isSome → ([] : List (Nat × List UInt8)).any ipOptionUnderstood)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig
       inc.agreed (entries inc.log) x) :
-    ∃ rsE : List (Entry Msg), FinAckedLog rb key net dst inc x rsE offer handed := by
+    ∃ rsE : List (Entry Msg), FinAckedLog rb key net dst inc x rsE offer handed cookie := by
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let tr := entries inc.log

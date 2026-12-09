@@ -196,11 +196,14 @@ macro "cookie_flag" : tactic => `(tactic| first
   | exact (((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
       (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).trans
       (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).symm
-  | exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
-  | exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
-      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)).symm
+  | (refine (TcpLayerCookie.any_isRebuilt_append ?_).symm
+     intro _ m
+     obtain ⟨_, _, rfl⟩ := List.mem_map.mp m
+     rfl)
+  | (refine (TcpLayerCookie.any_isRebuilt_append ?_).symm
+     intro _ m
+     simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
+     rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)
   | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]))
 
 /-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:
@@ -209,5 +212,5 @@ syntax "exact_flag " term : tactic
 macro_rules
   | `(tactic| exact_flag $t) => `(tactic| first
       | exact ($t).withCookie _
-      | exact ($t).cookie_eq (by cookie_flag))
+      | (refine ($t).cookie_eq ?_; cookie_flag))
 

@@ -140,7 +140,7 @@ theorem lastAck_finAckedLog
       x.d.action = .process ∧
       FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) := by
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
   let now1 : U64 := arrivalClock s now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now

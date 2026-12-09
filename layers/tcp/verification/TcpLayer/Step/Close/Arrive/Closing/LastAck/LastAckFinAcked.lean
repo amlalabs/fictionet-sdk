@@ -83,7 +83,7 @@ theorem lastAck_fin_acked
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
           FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc)) :
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt)) :
     ArriveObl mem laws config key s l h now b := by
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩

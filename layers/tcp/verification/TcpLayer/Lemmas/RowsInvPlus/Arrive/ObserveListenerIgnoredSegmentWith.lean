@@ -93,7 +93,8 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs)
     (hrows : RowsInv mem laws config key s_b cs l')
     (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
-    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' ∧ RowsInv mem laws config key s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
@@ -446,7 +447,8 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key) l [ev]
@@ -457,7 +459,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     RowsInv mem laws config key s' cs (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
-  obtain ⟨hRel', hAt, hOT⟩ := step_host_reply_owe now eff ev he arr r_seg bs item hRel heff
+  obtain ⟨hRel', hAt, hOT⟩ := step_host_reply_owe (hs'_ck := hs'_ck) now eff ev he arr r_seg bs item hRel heff
     hthl_ev hnc htime_ev htime_he howed_ev hrep_ev hne_def hevok hnot_ref hbelow habove hup hdown
     hs'_rows hs'_key hs'_turn hs'_rep hs'_adv hs'_dmask hs'_dat hs'_clk hs'_start hs'_cap hs'_len
     hs'_lt hs'_old hs'_new hmatch

@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -190,7 +191,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       rw [listen] at conflicting
       cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
@@ -214,7 +215,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
   obtain ⟨queued, enqueueRun, _, nextKey, nextTurn, _, _, nextReports, nextAdvice, nextMask,
     nextDeferred, nextHead, nextCap, _, queuedMarks⟩ :=
-    owe_with_ts_spec laws writes (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_pos)
+    owe_with_ts_spec_full laws writes (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_pos)
       (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [show writes.owed = host.owed from owed, show writes.owed_start = host.owed_start from head];
           exact rel.clock_inv.owed_start_lt)
@@ -222,7 +223,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have enqueue : Tcp.owe_with_ts mem writes ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo = ok next := enqueue
   have queuedEq := ok_inj (enqueueRun.symm.trans enqueue)
   subst queued
-  obtain ⟨nextLen, oldItems, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, _⟩ :=
+  obtain ⟨nextLen, oldItems, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, itemMss, _⟩ :=
     queuedMarks (by intro h; cases h)
   have itemEq := Option.some.inj (itemStored.symm.trans stored)
   subst queuedItem
@@ -271,6 +272,11 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨baseRel, atTime, onTime⟩ := step_host_reply_owe
     (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue).trans (tick.generation.trans startGen))
+    (hs'_ck := by
+      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show next.cookies = host.cookies
+      rw [h]
+      exact tick.cookies.trans startCookies)
     now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)

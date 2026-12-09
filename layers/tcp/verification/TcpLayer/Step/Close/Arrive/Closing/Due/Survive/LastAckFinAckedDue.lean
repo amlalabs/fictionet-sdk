@@ -124,7 +124,7 @@ theorem lastAck_fin_acked_due
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
           TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog L2) cs (slotRecordId i row1) inc)
-        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc)) :
+        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc) (inc.own.any Ev.isRebuilt)) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →

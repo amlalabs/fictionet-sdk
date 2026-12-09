@@ -78,6 +78,7 @@ import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -341,7 +342,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     rfl
   have incAfterReductionOk (reported : U32)
       (traced : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded) :
+        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt)) :
       (incAfterReduction reported).Ok (tcpLocalConfigOf config.receive_bytes) key 0
         tcpEndpointConfig pathOffer pathHanded := by
     refine ⟨net, networkRead, ?_, ?_⟩
@@ -354,9 +355,9 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       · trivial
     · change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
         tcpEndpointConfig incPath.agreed (entries (incAfterReduction reported).log)
-        incPath.start.isReopened pathOffer pathHanded
+        incPath.start.isReopened pathOffer pathHanded _
       rw [incAfterReductionEntries]
-      exact traced
+      exact_flag traced
   have pathRowAfterReduction (reported : U32)
       (written : PathMtuWrite row reduced reported.val
         (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
@@ -399,7 +400,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         PathMtuWrite row reduced reported.val
           (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row) ∧
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-          tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded ∧
+          tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
           (reductionLog reported) incPath.start.isReopened := by
     have ipHeader : TcpLayerTopRowPathNative.rowIpHeader row = if v6 then 40 else 20 := by
@@ -438,7 +439,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (TcpLayerTopRowPathNative.rowIpHeader row) (TcpLayerTopRowPath.rowOptions row))
       (establishedRow : established incPath.agreed incPath.proto = true)
       (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded)
+        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt))
       (pathPending : NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
         (reductionLog reported) incPath.start.isReopened) :
       ∃ current : CongestionVars,
@@ -447,7 +448,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         current.smss = row1.congestion.mss.val ∧
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
           tcpEndpointConfig incPath.agreed
-          (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened pathOffer pathHanded ∧
+          (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
           (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened := by
     obtain ⟨current, conformance, cwnd, ssthresh, smss⟩ :=
@@ -484,7 +485,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (init : List (Inc Msg))
       (selected : cs (slotRecordId at_ row) = init ++ [incPath])
       (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded) :
+        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt)) :
       IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
         (init ++ [incAfterReductionTail reported current]) := by
     let notice : Entry Msg := .icmp t (tcpErroredOf e)
@@ -560,7 +561,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (init : List (Inc Msg))
       (selected : cs (slotRecordId at_ row) = init ++ [incPath])
       (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded)
+        tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt))
       (nextOk : (incAfterReductionTail reported current).Ok
         (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pathOffer pathHanded) :
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -613,6 +614,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (congrArg readsOf shape).mp reads
     unfold readsOf
     refine TcpLayerTopDataGeneralGoReadsAppend.hostReads_append_live pathReads
+      (notRebuilt := fun x hx en h => by
+        rcases tagged x hx with rfl | rfl | ⟨_, rfl⟩ <;> cases h)
       matchedPath.in_names selected (t := t) (xs := tags) (by simp [tags, reductionTailTags])
       logTime ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · intro event member
@@ -832,7 +835,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         ∃ current : Option CongestionVars,
           EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
             tcpEndpointConfig incPath.agreed
-            (reductionLog reported ++ congestionTail current) incPath.start.isReopened pathOffer pathHanded ∧
+            (reductionLog reported ++ congestionTail current) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
           NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
             (reductionLog reported ++ congestionTail current) incPath.start.isReopened ∧
           congestionNow (reductionLog reported ++ congestionTail current) = current ∧
@@ -878,9 +881,9 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
             tcpEndpointConfig incPath.agreed
             (entries (incAfterReduction reported).log ++ [.congestion t current])
-            incPath.start.isReopened pathOffer pathHanded
+            incPath.start.isReopened pathOffer pathHanded _
           rw [incAfterReductionEntries]
-          exact nextTrace
+          exact_flag nextTrace
     refine ⟨reported, current, init, selected, written, ?_,
       reductionTailCallsTime reported current, nextOk, ?_,
       reductionTailPathRoom reported current written, ?_, ?_, establishedTail,
@@ -1077,6 +1080,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       · clock_same
         case clockLe => rw [clockRead, heff]; exact Nat.le_max_left _ _
         case count => rw [step.count, clockRows]
+        case cookies => dsimp only [final]; split <;> rfl
+        case cookieSentAt => dsimp only [final]; split <;> rfl
       · clock_rest
         case clock_lt_far => rw [clockRead, heff]; exact hRel.clock_inv.max_call_lt_far now
         case non_decreasing =>

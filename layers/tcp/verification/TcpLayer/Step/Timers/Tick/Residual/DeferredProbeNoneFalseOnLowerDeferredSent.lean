@@ -216,6 +216,7 @@ private def sampleConn
     changed := false
     now := 0#u64
     bound := conn.Bound.Any
+    listener_port := none
     reset := conn.Reset.None
     generation := 1#u64
     orphaned := false

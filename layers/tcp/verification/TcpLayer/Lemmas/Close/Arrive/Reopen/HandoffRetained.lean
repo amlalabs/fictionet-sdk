@@ -79,7 +79,7 @@ theorem RetainedTimeWait.take_discarded
   have arrived := TcpLayerTier1.time_wait_donor_discard_silent mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst after frame.decoded frame.seg frame.bytes frame.ce frame.offers discard
-  obtain ⟨final, run, written⟩ := TcpLayerTopCloseArriveTwClassify.take_general_time_wait_donor mem laws
+  obtain ⟨final, run, written⟩ := TcpLayerTopCloseArriveTwClassify.take_general_time_wait_donor (noKey := frame.noKey) mem laws
     frame.clockRead frame.decode frame.segment frame.keep frame.find frame.tick frame.retained
     frame.live.slot state frame.preserved.now tickAfter kept.state future arrived
   exact ⟨final, after, frame.publicRun _ _ run, written, kept⟩
