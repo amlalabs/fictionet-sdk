@@ -13,6 +13,7 @@ import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.NoActions
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -837,6 +838,11 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
                     exact hlen_le
                   case owedArpRel =>
                     rw [hring_eq]; exact hbase.owed_arp_rel
+                  case deferredNowFresh =>
+                    exact deferredNowFresh_of_sublist hbase.deferred_now_fresh rfl rfl rfl
+                      (fun o ho => by
+                        have ho' : o ∈ owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) := ho
+                        rwa [hring_eq] at ho')
                   case owedNdRel =>
                     rw [hring_eq]; exact hbase.owed_nd_rel))
             rwa [← heq1] at hsame

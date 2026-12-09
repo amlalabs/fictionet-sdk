@@ -344,7 +344,17 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
           have hexp : ∃ (w : When) (expired : Bool),
               (match out.anycast_at with
                | When.Never => ok (When.Never, false)
-               | When.At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; let e ← elapsed s.now t i; ok (out.anycast_at, e)) =
+               | When.At t => do
+                   let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                   let b ← elapsed s.now t i
+                   let b1 ←
+                     if b
+                     then
+                       do
+                       let b2 ← Link.deferred_before Mem s s.now
+                       ok (¬ b2)
+                     else ok false
+                   ok (out.anycast_at, b1)) =
               ok (w, expired) := by
             cases hat : out.anycast_at with
             | Never => exact ⟨When.Never, false, rfl⟩
@@ -352,7 +362,10 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
               obtain ⟨c1, hc1, -⟩ := LinkStationSend.ok_of_spec
                 (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
                   (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; scalar_tac))
-              exact ⟨When.At t, decide (t.val + c1.val ≤ s.now.val), by simp [hc1, elapsed_spec]⟩
+              by_cases hle : t.val + c1.val ≤ s.now.val
+              · exact ⟨When.At t, !LinkEffect.deferredBefore s s.now,
+                  by simp [hc1, elapsed_spec, hle, LinkEffect.deferred_before_eq]⟩
+              · exact ⟨When.At t, false, by simp [hc1, elapsed_spec, hle]⟩
           obtain ⟨w, expired, hexp_eq⟩ := hexp
           cases hexp_b : expired with
           | true =>
