@@ -368,13 +368,13 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
   | address4 _ | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _ | bareIpOut _ =>
     have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
-  | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-  | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
-  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
   | retargetNa s0 mac =>
     obtain ⟨pre, post, hst⟩ := LinkStep.retargetNa_iff.mp hstep
     obtain rfl := hst.next
     exact overdue_retarget_forward hst.owed_split hod
+  | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+  | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
+  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
   | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
@@ -417,13 +417,13 @@ theorem untimed_own_keeps_deferrals {c : _root_.Link.Calls.Config}
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
   | address4 _ | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _ | bareIpOut _ =>
     have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
-  | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-  | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
-  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
   | retargetNa _ _ =>
     obtain ⟨_, _, hst⟩ := LinkStep.retargetNa_iff.mp hstep
     obtain rfl := hst.next
     rfl
+  | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+  | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
+  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
   | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
