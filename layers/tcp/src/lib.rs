@@ -726,7 +726,9 @@ impl<M: Memory> Tcp<M> {
         self.persistent_listener_slot(network, destination_port)
     }
 
-    /// The lowest occupied slot that still owns this passive binding.
+    /// The lowest occupied slot that still owns this passive binding. A
+    /// row in TIME-WAIT still owns it, so a server that closes first keeps
+    /// its port for other peers.
     fn persistent_listener_slot(&self, network: &Network, destination_port: u16) -> Option<usize> {
         let mut at = 0;
         while at < self.rows.count() {
@@ -734,7 +736,7 @@ impl<M: Memory> Tcp<M> {
                 && let Some(port) = row.listener_port
                 && port == destination_port
                 && !row.orphaned
-                && !matches!(row.incarnation.state, State::Closed | State::TimeWait)
+                && !matches!(row.incarnation.state, State::Closed)
                 && bound_to_peer(row.bound, network)
             {
                 return Some(at);
