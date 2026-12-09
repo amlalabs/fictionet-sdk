@@ -1236,7 +1236,8 @@ theorem finish_synSent_due_closed_case
           hbytes hdec hsy hce hign hunicast unmatched roomAfter hafter_clk heff_clk hRel_after
           hAt hOT (fun r next run => hpublic r next (hrestart.trans run))
     · obtain ⟨owed', view, raw⟩ :=
-        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
+        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans hRel_after.clock_inv.cookies_none)
+          mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
@@ -1750,7 +1751,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     have geometry := baseRel.clock_inv
     obtain ⟨after, rowsFinal, ends, present, ecr, tos, item, take, frame, count, atRow, other,
       cap, len, older, queuedItem, endRead, _, tosRead, itemEnds, itemTos, itemHop,
-      itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
+      itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
       TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_reply_reset
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
         sent clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1
