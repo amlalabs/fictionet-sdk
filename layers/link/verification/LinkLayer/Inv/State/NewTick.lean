@@ -7,6 +7,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.Source
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -318,6 +319,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               last_deferral_le := fun _ ht => by cases ht
               prior_deferral_lt := fun _ ht => by cases ht
               deferrals_rel := fun _ _ => by simp [LinkEffect.whenAt, _root_.Link.Calls.State.initial]
+              deferred_now_fresh := fun h => by cases h
               owed_arp_rel := by simp [ringElems, owedArps, _root_.Link.Calls.State.initial]
               owed_nd_rel := ⟨[], [], .refl _, by simp, by simp [ringElems, owedNds]⟩
               owed_up_start_lt := by simp
@@ -554,6 +556,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           exact fun u hu => Nat.le_trans (inv.last_deferral_le u hu) hle
         case deferralsRel =>
           exact fun t ht => inv.deferrals_rel t (by simp only at ht; omega)
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_tick inv now' hle
         case nbResolvedInTable =>
           exact fun n hn hr hlt =>
               inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)

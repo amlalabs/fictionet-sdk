@@ -22,6 +22,7 @@ namespace LinkStateFrame
 /-- One field of `StateInv` in this group. -/
 inductive OwedFld where
   | owedStartLt | owedLenLe | deferredLe | lastDeferralLe | priorDeferralLt | deferralsRel
+  | deferredNowFresh
   | owedArpRel | owedNdRel | owedUpStartLt | owedUpLenLe | owedUpEq
   deriving DecidableEq, Repr
 
@@ -33,6 +34,7 @@ def OwedFld.reads : OwedFld → List Part
   | .lastDeferralLe => [.lastDeferral, .now]
   | .priorDeferralLt => [.lastDeferral, .priorDeferral]
   | .deferralsRel => [.lastDeferral, .priorDeferral, .now]
+  | .deferredNowFresh => [.lastDeferral, .priorDeferral, .now, .owed, .owedStart, .owedLen]
   | .owedArpRel => [.address, .owed, .owedStart, .owedLen]
   | .owedNdRel => [.now, .address, .owed, .owedStart, .owedLen]
   | .owedUpStartLt => [.owedUpStart]
@@ -47,6 +49,7 @@ def OwedFld.specReads : OwedFld → List SpecPart
   | .lastDeferralLe => []
   | .priorDeferralLt => []
   | .deferralsRel => [.ndDeferrals]
+  | .deferredNowFresh => []
   | .owedArpRel => [.arpOwed]
   | .owedNdRel => [.arpClock, .ndOwn, .ndCache, .ndOwedNa, .ndMissedDeadline, .ndDeferrals]
   | .owedUpStartLt => []
@@ -69,6 +72,10 @@ def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .deferralsRel => ∀ t : Nat, s.now.val ≤ t + 1 →
         ((q.nd.deferrals t).isSome =
           (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))
+  | .deferredNowFresh => s.last_deferral = .At s.now →
+        ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
+          ∀ t0 : U64, out.anycast_at = .At t0 →
+            s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
   | .owedArpRel => List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
         (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   | .owedNdRel => ∃ dropped live,
@@ -98,6 +105,7 @@ theorem OwedFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | lastDeferralLe => exact h.last_deferral_le
   | priorDeferralLt => exact h.prior_deferral_lt
   | deferralsRel => exact h.deferrals_rel
+  | deferredNowFresh => exact h.deferred_now_fresh
   | owedArpRel => exact h.owed_arp_rel
   | owedNdRel => exact h.owed_nd_rel
   | owedUpStartLt => exact h.owed_up_start_lt
@@ -145,6 +153,16 @@ theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have g0 : q'.nd.deferrals = q.nd.deferrals := hq .ndDeferrals (by decide)
     simp only [OwedFld.holds] at h ⊢
     simp only [e0, e1, e2, g0]
+    exact h
+  | deferredNowFresh =>
+    have e0 : s'.last_deferral = s.last_deferral := ha .lastDeferral (by decide)
+    have e1 : s'.prior_deferral = s.prior_deferral := ha .priorDeferral (by decide)
+    have e2 : s'.now = s.now := ha .now (by decide)
+    have e3 : s'.owed = s.owed := ha .owed (by decide)
+    have e4 : s'.owed_start = s.owed_start := ha .owedStart (by decide)
+    have e5 : s'.owed_len = s.owed_len := ha .owedLen (by decide)
+    simp only [OwedFld.holds, LinkEffect.deferredBefore] at h ⊢
+    simp only [e0, e1, e2, e3, e4, e5]
     exact h
   | owedArpRel =>
     have e0 : s'.address = s.address := ha .address (by decide)

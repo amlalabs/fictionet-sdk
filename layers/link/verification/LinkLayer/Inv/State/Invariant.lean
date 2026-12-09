@@ -603,6 +603,14 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   deferrals_rel : ∀ t : Nat, s.now.val ≤ t + 1 →
     ((q.nd.deferrals t).isSome =
       (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))
+  /-- After the layer below answered "later" at the link's time, every
+  anycast advertisement owed is inside its window or was moved by a "later"
+  at the time before: `prepare` expired the rest before it offered the frame
+  the layer below deferred, and one owed since is newer. -/
+  deferred_now_fresh : s.last_deferral = .At s.now →
+    ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
