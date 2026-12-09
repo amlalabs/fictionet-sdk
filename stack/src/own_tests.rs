@@ -195,7 +195,7 @@ impl Node {
             address: v6(last),
             prefix: 64,
         };
-        stack.configure(&addrs4, 1, &addrs6, 1, &Routing::NONE);
+        assert!(stack.configure(&addrs4, 1, &addrs6, 1, &Routing::NONE));
         let node = Self {
             stack,
             up: Transports::new(tcp(last), udp(last, mtu), mtu as u32),
