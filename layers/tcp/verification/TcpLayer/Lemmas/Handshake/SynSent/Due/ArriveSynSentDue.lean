@@ -800,7 +800,6 @@ theorem synSent_arrival_due_tick
       ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x),
         TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
           (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
-      rows.handOffs_complete
     by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hr2 : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
@@ -1808,7 +1807,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
-      notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip
+      notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip rows.handOffs_complete
     have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst
       (bufLaw laws) (runsLaw laws) (t := t) (row := { row with now := nativeClock }) state
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending
