@@ -1205,9 +1205,14 @@ theorem selected_crossing_row_reads {B E : Type}
       -- RFC 5681 section 3.1: a lost SYN is our initial SYN resent, after which `agree` opens
       -- at one SMSS
       refine ⟨fun ha => (by rw [noSynAck] at ha; cases ha), fun hl => ?_⟩
-      rw [crossingInc_proto] at hl
+      rw [noSynAck] at hl
+      have hl' : synLost (crossingInc inc a x more).proto = true := by
+        rcases hl with h | ⟨_, h⟩
+        · exact h
+        · cases h
+      rw [crossingInc_proto] at hl'
       exact opened.2.2.2.1 state
-        (resent (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc oursInitial hl))
+        (resent (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc oursInitial hl'))
 
 #print axioms selected_crossing_row_reads
 

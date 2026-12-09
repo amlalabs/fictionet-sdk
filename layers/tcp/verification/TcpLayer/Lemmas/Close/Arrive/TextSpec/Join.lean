@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Helpers

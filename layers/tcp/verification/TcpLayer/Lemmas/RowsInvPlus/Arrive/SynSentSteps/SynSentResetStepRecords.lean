@@ -298,7 +298,7 @@ theorem synSent_drop_step_records
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm
       { row with now := n', owes := true } inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
-      hft hmatch0 (Or.inr hdrop) (fun ack => nomatch hdrop.symm.trans ack) hnc (fun rs h => by rw [hrs_none] at h; cases h) hflt
+      hft hmatch0 (Or.inr hdrop) hnc (fun rs h => by rw [hrs_none] at h; cases h) hflt
       (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot hft) (by rw [hedge.2]; omega)
       (fun rs h => by rw [hrs_none] at h; cases h) id (.inl ⟨rfl, fun ack => nomatch hdrop.symm.trans ack⟩)
       (fun p hp => by

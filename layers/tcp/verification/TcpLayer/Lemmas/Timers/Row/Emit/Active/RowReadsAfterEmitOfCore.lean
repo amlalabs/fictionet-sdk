@@ -136,10 +136,33 @@ section WireAndSynActiveFields
 
 /-! ## Section 3: Wire-Level Options, Flags, & SYN Active Fields -/
 
+private theorem testBit_and_mask_ne_zero (f mask : U8) (k : Nat)
+    (hm : mask.val = 2 ^ k) :
+    ((f &&& mask) != 0#u8) = f.val.testBit k := by
+  have hval : (f &&& mask).val = if f.val.testBit k then 2 ^ k else 0 := by
+    rw [UScalar.val_and, hm, Nat.and_two_pow]
+    cases f.val.testBit k <;> simp
+  cases hb : f.val.testBit k with
+  | true =>
+    rw [hb] at hval
+    simp only [↓reduceIte] at hval
+    apply bne_iff_ne.mpr
+    intro heq
+    have hv := congrArg UScalar.val heq
+    rw [hval] at hv
+    have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+    change 2 ^ k = 0 at hv
+    omega
+  | false =>
+    rw [hb] at hval
+    simp only [Bool.false_eq_true, ↓reduceIte] at hval
+    apply bne_eq_false_iff_eq.mpr
+    exact UScalar.eq_of_val_eq hval
+
 private theorem testBit_and_mask_eq_zero (f mask : U8) (k : Nat)
     (hm : mask.val = 2 ^ k) :
     decide ((f &&& mask) = 0#u8) = !(f.val.testBit k) := by
-  have h := arrive.flag_mask_testBit f mask k hm
+  have h := testBit_and_mask_ne_zero f mask k hm
   cases hb : f.val.testBit k with
   | true =>
     rw [hb] at h
@@ -168,7 +191,7 @@ theorem options_wire_facts {B E : Type}
       conn.Conn.tx_tsval iR iM eR eM c = ok ts.value ∧
       ts.echo = (if flags.val.testBit 1 && !flags.val.testBit 4 then 0#u32 else c.incarnation.ts_recent) := by
   have hsyn_ne : ((flags &&& arrive.SYN) != 0#u8) = flags.val.testBit 1 :=
-    arrive.flag_mask_testBit flags arrive.SYN 1 (by simp [arrive.SYN_eq])
+    testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   have hack_eq0 : decide ((flags &&& arrive.ACK) = 0#u8) = !flags.val.testBit 4 :=
     testBit_and_mask_eq_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   have hstamps_eq : TcpEffect.optionsStampsOn c = stampsIsOn c.incarnation.agreed.stamps := by
@@ -279,9 +302,9 @@ theorem outgoing_wire_facts {B E : Type}
       conn.Conn.tx_tsval iR iM eR eM c = ok ts.value ∧
       ts.echo = (if syn && !ack then 0#u32 else c.incarnation.ts_recent)) := by
   have hsyn_ne : ((pl.flags &&& arrive.SYN) != 0#u8) = pl.flags.val.testBit 1 :=
-    arrive.flag_mask_testBit pl.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
+    testBit_and_mask_ne_zero pl.flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   have hack_ne : ((pl.flags &&& arrive.ACK) != 0#u8) = pl.flags.val.testBit 4 :=
-    arrive.flag_mask_testBit pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
+    testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   have hack_eq0 : decide ((pl.flags &&& arrive.ACK) = 0#u8) = !pl.flags.val.testBit 4 :=
     testBit_and_mask_eq_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
   have hece5 : arrive.ECE.val.testBit 5 = false := by rewrite [arrive.ECE_eq]; decide
@@ -743,7 +766,7 @@ theorem write_wire_facts {B E : Type}
         ok_inj hnf
       have hsyn_f : b.plan.flags.val.testBit 1 = false := by
         have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-        rwa [arrive.flag_mask_testBit b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
+        rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
       have hcm0 : (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
         have h2 := (Bool.or_eq_false_iff.mp hor_f).2
         have heq := bne_eq_false_iff_eq.mp h2
@@ -1701,7 +1724,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
           have hs : tx.seg.header.flags.syn = true ∧ tx.seg.header.flags.ack = true := by
             simpa [Segment.isSynAck] using h
           have hack_ne : ((pl.flags &&& arrive.ACK) != 0#u8) = pl.flags.val.testBit 4 :=
-            arrive.flag_mask_testBit pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
+            testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
           refine ⟨fun e => ?_, fun e => ?_⟩
           · have h1 : ((pl.flags &&& arrive.ACK) != 0#u8) = true := by
               rw [hack_ne, ← hack_bit]; exact hs.2

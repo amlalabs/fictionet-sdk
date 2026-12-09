@@ -67,18 +67,6 @@ def oweChallengeAckRow (row : conn.Conn B E) : conn.Conn B E :=
       { row1 with
         incarnation.challenge := { window_ms := w, count := cnt } }
 
-/-- Challenge pacing changes only its clock, count, and the ACK flag. -/
-theorem oweChallengeAckRow_frame (row : conn.Conn B E) :
-    let out := oweChallengeAckRow row
-    out = { row with
-      incarnation.recv_cold.invalid_ack_at := out.incarnation.recv_cold.invalid_ack_at
-      incarnation.challenge := out.incarnation.challenge
-      incarnation.ack_owed := out.incarnation.ack_owed } := by
-  dsimp only [oweChallengeAckRow]
-  split
-  · rfl
-  · split <;> rfl
-
 /-- The effect lemma of `Conn::owe_challenge_ack`. -/
 theorem owe_challenge_ack_eq (row : conn.Conn B E) :
     conn.Conn.owe_challenge_ack iR iM eR eM row = ok (oweChallengeAckRow row) := by

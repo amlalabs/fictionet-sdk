@@ -63,14 +63,4 @@ theorem stamp_held_effect (self : conn.Conn B E) (p : output.Plan) (out : Bool) 
       StampHeldRun iR iM eR eM self p out :=
   ⟨stamp_held_to_run iR iM eR eM, stamp_held_of_run iR iM eR eM⟩
 
-/-- A held stamp carries positive payload. -/
-theorem stamp_held_text_positive {self : conn.Conn B E} {p : output.Plan}
-    (held : output.Conn.stamp_held iR iM eR eM self p = ok true) : 0 < p.text.val := by
-  have observed : ∃ flag, StampHeldRun iR iM eR eM self p flag ∧ flag = true :=
-    ⟨true, stamp_held_to_run iR iM eR eM held, rfl⟩
-  obtain ⟨_, ⟨_⟩, both⟩ := observed
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at both
-  obtain ⟨positive, _⟩ := both
-  exact positive
-
 end TcpEffect

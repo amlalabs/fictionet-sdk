@@ -127,7 +127,7 @@ theorem plan_ack_facts {B E : Type}
   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp h with
   | owed hao _ =>
     exact ⟨Or.inl (le_trans hiss_una huna_max), le_refl _,
-      Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hao, by dsimp only [TcpEffect.ackPlan]; rewrite [arrive.ACK_eq]; decide, rfl⟩)))),
+      Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only [TcpEffect.ackPlan]; rewrite [arrive.ACK_eq]; decide, rfl⟩))),
       fun hlt _ _ => absurd hlt (by dsimp only [TcpEffect.ackPlan]; omega)⟩
 
 theorem plan_syn_facts {B E : Type}
@@ -220,7 +220,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
       · cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
         | owed owed _ =>
           have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; exact owed
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hao, by dsimp only [TcpEffect.ackPlan]; rewrite [arrive.ACK_eq]; decide, rfl⟩))))
+          exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hao, by dsimp only [TcpEffect.ackPlan]; rewrite [arrive.ACK_eq]; decide, rfl⟩)))
       · rw [hq.1]
         change p.seq.val + 0 ≤ c.incarnation.send.max.val
         rw [Nat.add_zero, ← hc_ack.1]
@@ -635,9 +635,7 @@ theorem plan_unsent_syn {B E : Type}
       cases segOf h
       exact syn_case _ (by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide) pl ho
     | owed hne _ _ => exact absurd hni hne
-    | pathRetry hne _ _ _ _ => exact absurd hni hne
-    | pathRetryAck hne _ _ _ _ _ => exact absurd hni hne
-    | fresh hne _ _ _ => exact absurd hni hne
+    | fresh hne _ _ => exact absurd hni hne
 
 #print axioms plan_unsent_syn
 

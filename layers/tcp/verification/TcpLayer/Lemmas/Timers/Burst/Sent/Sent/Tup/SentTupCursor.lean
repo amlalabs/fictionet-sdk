@@ -57,7 +57,7 @@ def sentTupStep {B E : Type}
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, minRtt, tc1, o2, i40,
         i41, a3, b11, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
-        isnChosenAt, rexB, s6, nextRttB, orphaned, b12, b13, i47, b14, r12, i48, r13, rs1, r14, tracked, r15, r16, r17,
+        isnChosenAt, rexB, s6, nextRttB, orphaned, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17,
         tc_in2) ←
         if plan.text > 0#u64
         then
@@ -187,7 +187,7 @@ def sentTupStep {B E : Type}
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, minRtt, tc1, o2, i40, i41,
         a3, b11, i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB,
-        s6, nextRttB, orphaned, b12, b13, i47, b14, r12, i48, r13, rs1, r14, tracked, r15, r16, r17, b15)
+        s6, nextRttB, orphaned, b12, b13, i47, b14, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
     else ok (sentTupOfConn self5 tc_in)
 
 theorem sent_tup_settings {B E : Type}
@@ -216,15 +216,13 @@ theorem sent_tup_settings {B E : Type}
         rw [← ok_inj htup2]
         exact h6s
       · rw [← ok_inj htup2]; rfl
-    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      settings, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-    have prior : settings = self5.settings := h2
-    obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup
-    have equal := congrArg (fun out : SentTup B E => (tupToConn out).settings) (ok_inj htup)
-    have kept : settings = (tupToConn tup).settings := equal
-    exact kept.symm.trans prior
+    rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    simp only [uncurry_apply_pair] at htup
+    obtain ⟨⟨_, _, _, _, _⟩, _, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
+    rw [← ok_inj htup]
+    exact h2
   · rw [← ok_inj htup]; rfl
 
 theorem sent_tup_facts_with_timer {B E : Type}
@@ -340,7 +338,7 @@ theorem sent_tup_facts_with_timer {B E : Type}
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       i39_t, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, rl1_t, _, _, es1_t, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨i56, s7, rl2, es2, b12⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     have hs7 : s7 = s4_t := by tup_send_eq hi56
@@ -736,7 +734,7 @@ theorem sent_tup_cursor {B E : Type}
     rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, s4_t, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     simp only [uncurry_apply_pair] at htup
     obtain ⟨⟨_, s7, _, _, _⟩, hi56, htup⟩ := bind_ok_inv htup; simp only [uncurry_apply_pair] at htup
     have hs7 : s7 = s4_t := by tup_send_eq hi56

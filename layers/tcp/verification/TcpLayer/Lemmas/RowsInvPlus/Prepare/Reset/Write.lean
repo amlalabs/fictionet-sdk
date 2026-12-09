@@ -47,6 +47,37 @@ section ResetLifecycle
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+private theorem take_owed_rows_and_ro (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow}
+    (ht : Tcp.take_owed mem s = ok (o, s2)) :
+    s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
+  simp only [TcpEffect.Tcp.take_owed_eq] at ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  simp only [lift, bind_ok] at ht
+  split at ht <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj ht); exact ⟨rfl, rfl, rfl⟩)
+
+private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
+    {s2 : Tcp M Bf Rn Rw Ow} {out' : Slice U8}
+    (hw : Tcp.write_reset mem s out = ok (s2, out')) :
+    s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
+  simp only [TcpEffect.Tcp.write_reset_eq] at hw
+  obtain ⟨⟨_, s_tk⟩, htk, hw⟩ := bind_ok_inv hw
+  simp only [uncurry_apply_pair] at hw
+  obtain ⟨hr, hc, hro⟩ := take_owed_rows_and_ro s htk
+  obtain ⟨_, _, hw⟩ := bind_ok_inv hw
+  split at hw
+  · obtain ⟨_, _, hw⟩ := bind_ok_inv hw
+    simp only [lift, bind_ok] at hw
+    obtain ⟨_, _, hw⟩ := bind_ok_inv hw
+    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw)
+    exact ⟨hr, hc, hro⟩
+  · simp only [lift, bind_ok] at hw
+    obtain ⟨_, _, hw⟩ := bind_ok_inv hw
+    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw)
+    exact ⟨hr, hc, hro⟩
+
 theorem encode_eq_of_fields_local (net : TcpProtoSpec.Network)
     (r seg : TcpProtoSpec.Segment)
     (hsp : r.header.srcPort = seg.header.srcPort)

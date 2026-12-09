@@ -167,7 +167,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
   have hfour_wf := hwf.connected
   obtain ⟨_, _, _, _, _, hspan, _, _, _, hrsh, _, _, hle_edge, _, _, hedge_lt,
     _, _, _, _, _, _, _, _, _, hcong, _, _, _, _, _, _, _⟩ := hfour_wf hft
-  obtain ⟨after, hsent, hcore, _⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core
+  obtain ⟨after, hsent, hcore⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core
     _ _ _ _ (runsLaw laws) row s'.built hd.len
     (TcpLayerStepClock.effNow s' now) hready
     (hRows'.cold_mask_sound at_ row hslot_keep) hsack

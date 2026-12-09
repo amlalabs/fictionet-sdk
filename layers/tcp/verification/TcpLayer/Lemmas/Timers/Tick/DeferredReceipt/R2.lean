@@ -87,9 +87,8 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handed)
+      inc.start.isReopened)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (armed : row.timers.retransmit ≠ seq.FAR) :
@@ -402,8 +401,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     (ho : deferredRtoOrigin a tr = some o)
     (hprobeSome : zeroWindowRegime a (proj tr) = true → o.probe.isSome = true)
     (hr2Shape : ∀ r2, (thresholds cfg a tr o.seq).2 = some r2 → ∃ n ms, r2 = .timeoutsAndElapsed n ms)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
@@ -417,8 +415,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
       probesAnswered a (proj tr) = false) :
     let pre : List (Entry Msg) :=
       Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened
-      staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened ∧
     RetransmittedOnExpiry a (tr ++ pre ++ timerCloseEntries t kind) ∧
     ActiveOpenSentOk net a (tr ++ pre ++ timerCloseEntries t kind) := by

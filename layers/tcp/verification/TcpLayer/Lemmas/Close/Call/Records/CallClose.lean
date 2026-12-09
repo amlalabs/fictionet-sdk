@@ -59,8 +59,7 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
-    (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
+    (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t) :
     let released := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) ∧
@@ -75,7 +74,7 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
       inc.agreed (entries inc.log) inc.start.isReopened t .release trace matched.no_pending_obl
       entryTimes (Or.inr rfl) (by intro impossible; cases impossible)
   obtain ⟨reads', _, _⟩ := TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release
-    hreads (Or.inr rfl) matched.in_names last matched.not_ended times networkEq own trace' complete
+    hreads (Or.inr rfl) matched.in_names last matched.not_ended times networkEq own trace'
   refine ⟨?_, ?_, ?_⟩
   · rw [toHostLog_append]
     exact reads'
@@ -791,7 +790,6 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
     (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (phaseRead : phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent)
     (stillEarly : lastAck inc.agreed inc.proto = false ∧ timeWait inc.agreed inc.proto = false)
     (live : connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true)
@@ -807,21 +805,18 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     released.proto = inc.proto ∧
     ∃ net, network inc.pair = some net ∧ (∀ e ∈ released.own, e.Ok net) ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed first inc.start.isReopened
-          (hostStaleOffer host record nm released) (hostHandedOff host record nm released) ∧
+        inc.agreed first inc.start.isReopened ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed closed inc.start.isReopened
-          (hostStaleOffer host record nm released) (hostHandedOff host record nm released) ∧
+        inc.agreed closed inc.start.isReopened ∧
       (queued inc.agreed (entries inc.log) = 0 →
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened) ∧
       (0 < queued inc.agreed (entries inc.log) →
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-          inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened
-          (hostStaleOffer host record nm released) (hostHandedOff host record nm released) ∧
+          inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
           (closed ++ [.report t .closing]) inc.start.isReopened) := by
   intro ev released host record tr first closed
-  obtain ⟨reads', obligations, _⟩ := release_call_reads reads matched last times complete
+  obtain ⟨reads', obligations, _⟩ := release_call_reads reads matched last times
   have hostReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig host record := by
     rw [toHostLog_append] at reads'
     exact reads'
@@ -875,7 +870,6 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
     (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (phaseRead : phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent)
     (stillEarly : lastAck inc.agreed inc.proto = false ∧ timeWait inc.agreed inc.proto = false)
     (live : connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true)
@@ -894,13 +888,11 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     next.proto = inc.proto ++ [.closeRequested t, .closed t .userClose] ∧
     ∃ net, network inc.pair = some net ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries next.log) inc.start.isReopened
-        (hostStaleOffer (toHostLog (l ++ es)) records nm next)
-        (hostHandedOff (toHostLog (l ++ es)) records nm next) ∧
+        inc.agreed (entries next.log) inc.start.isReopened ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened := by
   intro wire es log next records
   obtain ⟨afterRelease, keptProto, net, networkEq, releaseOwn, closeTrace, endTrace, noReport, queueReport⟩ :=
-    release_early_endpoint reads matched last times complete phaseRead stillEarly live notClosing
+    release_early_endpoint reads matched last times phaseRead stillEarly live notClosing
   let release : Ev Msg := .entry (.user t .release)
   let close : Ev Msg := .entry (.user t .close)
   let closed : Ev Msg := .entry (.wire (.closed t .userClose))
@@ -956,21 +948,11 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       exact entry
   have own1 := addOwn r0 close trivial releaseOwn
   have own2 := addOwn r1 closed trivial own1
-  have good1Before : r1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
+  have good1 : r1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
     ⟨net, networkEq, own1, by rw [r1Entry]; exact closeTrace⟩
-  have good2Before : r2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
+  have good2 : r2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
     ⟨net, networkEq, own2, by rw [r2Entry, r1Entry]; exact endTrace⟩
   have last0 : c0 nm = init ++ [r0] := by simp [c0]
-  have complete0 : TcpLayerTopFrameToListen.HandOffsComplete L0 := by
-    apply TcpLayerTopFrameToListen.handOffsComplete_append_safe complete
-    intro n x u member same
-    obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
-    dsimp only [release] at same
-    cases same
-  have good1 := TcpLayerTopRecoverable.incOk_snoc_no_receive read0 names0 last0
-    ⟨none, none, close⟩ (by intro r m bad; simp [close, entries] at bad) complete0 good1Before
   have last1 : c1 nm = init ++ [r1] := by simp [c1, TcpLayerTopRecoverable.csSnoc, r1]
   have last2 : c2 nm = init ++ [r2] := by simp [c2, TcpLayerTopRecoverable.csSnoc, r2]
   have r0Live : ended r0.proto = false := by rw [keptProto]; exact matched.not_ended
@@ -983,79 +965,15 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       (fun endNow => by change ended r1.proto = true at endNow; rw [r1Live] at endNow; cases endNow)
       (stateOf_same_phase_tcbs init r0 close _ beforeClosed r1Live r0Live
         (fun _ _ _ _ h => by dsimp only [close] at h; cases h) (fun _ _ h => by dsimp only [close] at h; cases h))
-      complete0 (by intro u same; dsimp only [close] at same; cases same)
-      (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
-        change (sndState inc.agreed r1.proto).iss = (sndState inc.agreed r0.proto).iss
-        rw [r1Proto, keptProto, sndState_snoc_closeRequested]))
       good1 (incReopens_extendLast_closeAbort read0 names0 last0 time0 rfl
         (fun _ _ h => by dsimp only [close] at h; cases h) (fun _ h => by dsimp only [close] at h; cases h)
         (by change (sndState inc.agreed r1.proto).iss = (sndState inc.agreed r0.proto).iss
             rw [r1Proto, keptProto, sndState_snoc_closeRequested]) good1)
-  have complete1 : TcpLayerTopFrameToListen.HandOffsComplete L1 := by
-    apply TcpLayerTopFrameToListen.handOffsComplete_append_safe complete0
-    intro n x u member same
-    obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
-    dsimp only [close] at same
-    cases same
-  have carry {suffix : List (HostEv Msg)} {tailEntries : List (Ev Msg)}
-      {after : Inc Msg} {afterRecords : Nat → List (Inc Msg)}
-      (extension : TcpLayerTopTimersTickReads.extendMany r0 tailEntries = after)
-      (afterLast : afterRecords nm = init ++ [after])
-      (other : ∀ n, n ≠ nm → afterRecords n = c0 n)
-      (noReceive : ∀ r m, Entry.received r m ∉ entries tailEntries)
-      (ordinary : ∀ n x u, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed u .handOff)))
-      (before : after.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0)) :
-      after.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (hostStaleOffer (L0 ++ suffix) afterRecords nm after)
-        (hostHandedOff (L0 ++ suffix) afterRecords nm after) := by
-    subst after
-    have length : (subLog nm L0).length = TcpLayerTopRecoverable.total init + r0.own.length := by
-      have flat := congrArg List.length (read0.1 nm names0).ownEvents
-      rw [last0] at flat
-      simpa [TcpLayerTopRecoverable.total] using flat
-    have frame (i n : Nat) :
-        (current (afterRecords n) (subLog n (L0.take i)).length).map TcpLayerTopRecoverable.key =
-        (current (c0 n) (subLog n (L0.take i)).length).map TcpLayerTopRecoverable.key := by
-      by_cases named : n = nm
-      · subst n
-        rw [afterLast, last0]
-        apply TcpLayerTopTimersTickReads.current_key_extendMany
-        rw [← length]
-        exact TcpLayerTopRecoverable.subLog_take_length_le nm L0 i
-      · rw [other n named]
-    exact TcpLayerTopRecoverable.incOk_extendOwn_no_receive last0 afterLast (read0.1 nm names0)
-      rfl rfl rfl rfl rfl noReceive complete0
-      (by intro j donor x u y outside found closes paired
-          rw [List.getElem?_append_right outside] at found
-          exact (ordinary donor x u (List.mem_of_getElem? found) closes).elim)
-      frame before
-  have good2 : r2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (hostStaleOffer L2 c2 nm r2) (hostHandedOff L2 c2 nm r2) := by
-    have result := carry (suffix := [HostEv.conn nm ⟨none, none, close⟩, HostEv.conn nm ⟨none, none, closed⟩])
-      (tailEntries := [close, closed])
-      (by simp [TcpLayerTopTimersTickReads.extendMany, r1, r2, TcpLayerTopRecoverable.extendLast, List.append_assoc])
-      last2 (by intro n named; simp [c2, c1, TcpLayerTopRecoverable.csSnoc, named])
-      (by intro r m bad; simp [close, closed, entries] at bad)
-      (by intro donor x u member closes
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-          rcases member with equal | equal <;>
-            obtain ⟨_, rfl⟩ := HostEv.conn.inj equal <;>
-            dsimp only [close, closed] at closes <;> cases closes)
-      good2Before
-    simpa only [L2, L1, List.append_assoc, List.singleton_append] using result
   have read2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L2 c2 := by
     exact TcpLayerTopRecoverable.hostReads_snoc read1 names1 last1 ⟨none, none, closed⟩ time1 rfl
       (tagOk_none r1.pair (.wire (.closed t .userClose)) rfl rfl rfl) rfl rfl (fun _ _ => trivial)
       (fun _ => nextStart_of_closed r1 t .userClose (by decide))
       (fun pair held => by rw [stateOf_end_tcbs_empty init r1 closed _ ended2] at held; cases held)
-      complete1 (by intro u same; dsimp only [closed] at same; cases same)
-      (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
-        change (sndState inc.agreed r2.proto).iss = (sndState inc.agreed r1.proto).iss
-        rw [show r2.proto = r1.proto ++ [.closed t .userClose] by
-          change proj (entries r2.log) = _
-          rw [r2Entry, proj_snoc_closed]
-          rfl, sndState_snoc_closed]))
       good2 (incReopens_extendLast_closeAbort read1 names1 last1 time1 rfl
         (fun _ _ h => by dsimp only [closed] at h; cases h) (fun _ h => by dsimp only [closed] at h; cases h)
         (by change (sndState inc.agreed r2.proto).iss = (sndState inc.agreed r1.proto).iss
@@ -1077,14 +995,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
         Bool.false_eq_true, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using read2
-    · obtain ⟨net', netRead, _, tr⟩ := good2
-      have sameNet : net' = net := Option.some.inj (netRead.symm.trans networkEq)
-      subst net'
-      rw [show r2.agreed = inc.agreed from rfl, show r2.start = inc.start from rfl] at tr
-      rw [exactRecords]
-      simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
-        Bool.false_eq_true, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
-        List.cons_append, List.nil_append] using tr
+    · rw [r2Entry, r1Entry]; exact endTrace
     · rw [r2Entry, r1Entry]; exact noReport hasQueued
   | true =>
     let closing : Ev Msg := .entry (.report t .closing)
@@ -1096,44 +1007,14 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       change proj (entries r3.log) = proj (entries r2.log)
       rw [r3Entry, TcpLayerTopCloseUserRfc.proj_snoc_report]
     obtain ⟨trace, pending⟩ := queueReport hasQueued
-    have good3Before : r3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
+    have good3 : r3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
       ⟨net, networkEq, addOwn r2 closing trivial own2, by rw [r3Entry, r2Entry, r1Entry]; exact trace⟩
-    let c3 := TcpLayerTopRecoverable.csSnoc c2 nm init r2 closing
-    let L3 := L2 ++ [HostEv.conn nm ⟨none, none, closing⟩]
-    have complete2 : TcpLayerTopFrameToListen.HandOffsComplete L2 := by
-      apply TcpLayerTopFrameToListen.handOffsComplete_append_safe complete1
-      intro n x u member same
-      obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
-      dsimp only [closed] at same
-      cases same
-    have good3 : r3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (hostStaleOffer L3 c3 nm r3) (hostHandedOff L3 c3 nm r3) := by
-      have result := carry (suffix := [HostEv.conn nm ⟨none, none, close⟩,
-        HostEv.conn nm ⟨none, none, closed⟩, HostEv.conn nm ⟨none, none, closing⟩])
-        (tailEntries := [close, closed, closing])
-        (by simp [TcpLayerTopTimersTickReads.extendMany, r1, r2, r3,
-          TcpLayerTopRecoverable.extendLast, List.append_assoc])
-        (show c3 nm = init ++ [r3] by simp [c3, TcpLayerTopRecoverable.csSnoc, r3])
-        (by intro n named; simp [c3, c2, c1, TcpLayerTopRecoverable.csSnoc, named])
-        (by intro r m bad; simp [close, closed, closing, entries] at bad)
-        (by intro donor x u member closes
-            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-            rcases member with equal | equal | equal <;>
-              obtain ⟨_, rfl⟩ := HostEv.conn.inj equal <;>
-              dsimp only [close, closed, closing] at closes <;> cases closes)
-        good3Before
-      simpa only [L3, L2, L1, List.append_assoc, List.singleton_append] using result
     have ended3 : ended r3.proto = true := r3Proto ▸ ended2
     have read3 := TcpLayerTopRecoverable.hostReads_snoc read2 names2 last2 ⟨none, none, closing⟩ time2 rfl
       (tagOk_none r2.pair (.report t .closing) rfl rfl rfl) rfl rfl (fun _ _ => trivial)
       (fun _ => by unfold nextStart; rw [show r3.toConn.proto = r3.proto from rfl,
         r3Proto, r2Proto, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)]; rfl)
       (fun pair held => by rw [stateOf_end_tcbs_empty init r2 closing _ ended3] at held; cases held)
-      complete2 (by intro u same; dsimp only [closing] at same; cases same)
-      (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
-        change (sndState inc.agreed r3.proto).iss = (sndState inc.agreed r2.proto).iss
-        rw [r3Proto]))
       good3 (incReopens_extendLast_closeAbort read2 names2 last2 time2 rfl
         (fun _ _ h => by dsimp only [closing] at h; cases h) (fun _ h => by dsimp only [closing] at h; cases h)
         (by change (sndState inc.agreed r3.proto).iss = (sndState inc.agreed r2.proto).iss; rw [r3Proto]) good3)
@@ -1144,14 +1025,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     · rw [exactRecords]
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed, closing,
         ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using read3
-    · obtain ⟨net', netRead, _, tr⟩ := good3
-      have sameNet : net' = net := Option.some.inj (netRead.symm.trans networkEq)
-      subst net'
-      rw [show r3.agreed = inc.agreed from rfl, show r3.start = inc.start from rfl] at tr
-      rw [same, exactRecords]
-      simpa only [c3, es, wire, toHostLog_append, toHostLog, L3, L2, L1, L0, release, close, closed,
-        closing, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
-        List.cons_append, List.nil_append] using tr
+    · rw [same, r3Entry, r2Entry, r1Entry]; exact trace
     · rw [same, r3Entry, r2Entry, r1Entry]; exact pending
 
 private def earlyReleaseRow (row : conn.Conn Bf Rn) (clock : U64) (clear report : Bool) :
@@ -1234,7 +1108,7 @@ private theorem early_release_frame
   let record := TcpLayerTopFrame.Inc.appendOwn inc suffix
   let records := fun j => if j = n then init ++ [record] else cs j
   obtain ⟨reads1, proto, net, netEq, trace, pending⟩ :=
-    release_early_reads reads0 matched initEq times rows0.handOffs_complete phaseRead stillEarly live noClose report queue
+    release_early_reads reads0 matched initEq times phaseRead stillEarly live noClose report queue
   have reads1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (L ++ es)) records := reads1
   have proto : record.proto = inc.proto ++ [.closeRequested t, .closed t .userClose] := proto
@@ -1384,7 +1258,7 @@ private theorem early_release_frame
       · rw [afterEq]
         exact early_release_slot old window
       · intro _ timed
-        exact ⟨ended, ⟨net, netEq, by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _,
+        exact ⟨ended, ⟨net, netEq, trace, by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _,
           by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _, fun _ => ended, pending,
           fun _ => Or.inr ended, fun _ => ended, fun _ _ _ _ _ => Or.inr (Or.inr ended),
           fun _ _ _ _ _ _ _ => Or.inr ended⟩, timed ended⟩)

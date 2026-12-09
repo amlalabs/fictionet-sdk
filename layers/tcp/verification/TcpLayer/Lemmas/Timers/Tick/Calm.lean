@@ -80,12 +80,6 @@ section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- Fields preserved by both the early return and the timer work of a calm tick. -/
-structure CalmTickKept (row row1 : conn.Conn Bf Rn) : Prop where
-  reopen : row1.reopen = row.reopen
-  timeWait : row1.timers.time_wait = row.timers.time_wait
-  far : row1.tw_at_far = row.tw_at_far
-
 /-- **A row tick that logs nothing.** Slot `i` holds `row` with a four-tuple, the tick
 runs at the host clock (`now = clk`) and takes a branch that logs nothing
 (`TickCalm`). Then the ticked row `row1` satisfies `SlotInv`, keeps generation,
@@ -109,8 +103,7 @@ theorem slotInv_tick_calm
     (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) ∧
-    CalmTickKept row row1 := by
+      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
@@ -143,7 +136,7 @@ theorem slotInv_tick_calm
   · have heq := hearly ⟨hw, hcalm.timeWait⟩
     subst heq
     exact ⟨h0, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun inc hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle, ⟨rfl, rfl, rfl⟩⟩
+      fun inc hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle⟩
   obtain ⟨hut, hfar, hka, hret⟩ := hcalm.timers hw
   obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   have hA := slotInv_owes_true h0 hft
@@ -172,10 +165,6 @@ theorem slotInv_tick_calm
   have g10 : rowI.send = row.send := keptIdleFields.send
   have g11 : rowI.recv = row.recv := keptIdleFields.recv
   have g12 : rowI.ecn = row.ecn := keptIdleFields.ecn
-  have hfarI : rowI.tw_at_far = row.tw_at_far := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have g15 : rowI.timers.retransmit = row.timers.retransmit := keptIdleFields.timers_retransmit
   have hftI : HasFourTuple rowI.state := by rw [g1]; exact hft
   have hrmiI : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
@@ -196,8 +185,7 @@ theorem slotInv_tick_calm
   subst hstep'
   have hT := slotInv_tick_tail hB hftI g9 (tick_ack_cases hack_s) (ite_eq_cases hpers_s) hwt
   exact ⟨hT, g1, g2, g3, g4, g5, g6, congrArg conn.RetransLimits.negative_advice_owed g7,
-    by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s),
-    ⟨keptIdleFields.reopen, keptIdleFields.timers_time_wait, hfarI⟩⟩
+    by rw [g8], fun inc hm => rmi_tick_tail_of (hrmiI inc hm) (tick_ack_cases hack_s)⟩
 
 
 structure CalmTimeWaitFrame {B E : Type} (row row' : conn.Conn B E) : Prop where

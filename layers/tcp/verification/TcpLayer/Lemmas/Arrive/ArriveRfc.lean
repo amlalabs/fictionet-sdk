@@ -61,7 +61,7 @@ private theorem una_sub_reach {B E : Type} (c : conn.Conn B E)
   unfold TcpEffect.ackLow
   split <;> omega
 
-open TcpLayerAcceptable (lifted at_next in_win layerOk layerOk_eq and_low sub0_spec
+open TcpLayerAcceptable (lifted dist at_next in_win layerOk layerOk_eq and_low sub0_spec
   lift_seq_spec acceptable_spec ok_of_spec)
 
 /-- Octets of the translation as the spec's octets. -/
@@ -333,11 +333,11 @@ theorem arrive_reset_eq (y d : conn.Conn B E) (seq : U32)
       rw [core.num.U64.wrapping_add_val_eq]
       have hsz : UScalar.size .U64 = 2 ^ 64 := by simp [UScalar.size, U64.size, U64.numBits]
       rw [hsz]; exact Nat.mod_eq_of_lt (by omega)
-    have hdiff : (UInt32.ofNat seq.val - rcvNxt).toNat = TcpLayerAcceptable.dist y.incarnation.recv.next.val seq.val := by
-      simp only [rcvNxt, UInt32.toNat_sub, ofNat32, Nat.mod_eq_of_lt hsq_lt, TcpLayerAcceptable.dist]
+    have hdiff : (UInt32.ofNat seq.val - rcvNxt).toNat = dist y.incarnation.recv.next.val seq.val := by
+      simp only [rcvNxt, UInt32.toNat_sub, ofNat32, Nat.mod_eq_of_lt hsq_lt, dist]
       omega
-    have hdist_lt : TcpLayerAcceptable.dist y.incarnation.recv.next.val seq.val < 4294967296 := by
-      unfold TcpLayerAcceptable.dist; omega
+    have hdist_lt : dist y.incarnation.recv.next.val seq.val < 4294967296 := by
+      unfold dist; omega
     have hinw_iff :
         (decide (y.incarnation.recv.next ≤ p) && decide (p < core.num.U64.wrapping_add y.incarnation.recv.next W)) = true ↔
         TcpProtoSpec.rstInCurrentWindow 0 rcvWnd ((UInt32.ofNat seq.val - rcvNxt).toNat : Int) := by
@@ -346,7 +346,7 @@ theorem arrive_reset_eq (y d : conn.Conn B E) (seq : U32)
       rw [hsum, hWv, hpv, hdiff]
       simp only [TcpProtoSpec.rstInCurrentWindow, zero_add]
       unfold lifted
-      have hd_ne : TcpLayerAcceptable.dist y.incarnation.recv.next.val seq.val ≠ 0 := by
+      have hd_ne : dist y.incarnation.recv.next.val seq.val ≠ 0 := by
         intro hd0; apply hpe; rw [hpv]; unfold lifted; rw [hd0]; simp
       split <;> omega
     split at h
@@ -684,7 +684,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         have hv : pSeq.val = c.incarnation.recv.next.val + 1 := by rw [e, hsat1_val]
         rw [hpSeqv] at hv
         have hm : sg.seq.val = (c.incarnation.recv.next.val + 1) % 4294967296 := by
-          unfold lifted TcpLayerAcceptable.dist at hv; split at hv <;> omega
+          unfold lifted dist at hv; split at hv <;> omega
         apply UInt32.toNat_inj.mp
         rw [hseqn, hm]
         simp only [rcvNxt, UInt32.toNat_add, ofNat32, UInt32.toNat_one, Nat.reducePow]
@@ -697,7 +697,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           omega
         apply UScalar.eq_of_val_eq
         rw [hpSeqv, hsat1_val]
-        unfold lifted TcpLayerAcceptable.dist
+        unfold lifted dist
         have hd : (sg.seq.val + 4294967296 - c.incarnation.recv.next.val % 4294967296) % 4294967296 = 1 := by
           rw [hv]; omega
         rw [hd]; simp

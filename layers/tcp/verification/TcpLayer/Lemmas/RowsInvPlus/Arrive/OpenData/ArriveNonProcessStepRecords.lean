@@ -333,8 +333,7 @@ theorem arrive_nonProcess_step_records
     have hro := ((hrecv net0 hnet0).2.2.2.2.2.2.2.2.2.2 hsy).2.1
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
-    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact
-      (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase) hnc hq hflt_at
+    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hft_wf0.window_limit (hrn hne_st.2.2.2.2) hack_mono
       (.inl ⟨rfl, fun hrep => ⟨TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase,
         hreply_ack hrep, hne_st.2.2.2.2⟩⟩)

@@ -67,7 +67,6 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
     (ts : Option (UInt32 × UInt32) := none)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hka_cfg : (cfgOf secret).keepAliveAbortRst = true)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)

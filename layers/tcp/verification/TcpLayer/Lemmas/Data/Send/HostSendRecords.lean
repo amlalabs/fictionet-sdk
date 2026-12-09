@@ -82,7 +82,7 @@ theorem host_send_records
     intro row hr
     rw [hs1_rows] at hr
     exact (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_ring
-  obtain ⟨ans, s2, hsend, _, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep, h2_adv,
+  obtain ⟨ans, s2, hsend, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep, h2_adv,
     h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_send_spec mem laws s1 now1 nm (Slice.len data) urgent hwf_send
   have hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2) := by

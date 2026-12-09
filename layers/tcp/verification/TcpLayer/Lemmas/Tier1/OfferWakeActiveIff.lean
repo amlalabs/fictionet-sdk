@@ -1,6 +1,5 @@
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Arrive.ArriveText
-import TcpLayer.Effect.Arrive.CloseRow
 import FictionetLayerTcp
 import TcpLayer.Effect.Ring.Clear
 import Pool
@@ -599,7 +598,9 @@ theorem close_report_rfc {B E : Type}
     have hgt : c.incarnation.send.una > finAt := hlt
     simp only [bind_ok, uncurry_apply_pair, hgt, decide_true, ↓reduceIte, hst] at h_ack
     obtain ⟨self1, hcr, h_ack⟩ := bind_ok_inv h_ack
-    rw [TcpEffect.close_row_eq] at hcr
+    unfold arrive.Conn.close_row at hcr
+    simp only [lift, bind_ok] at hcr
+    obtain ⟨⟨_, _⟩, -, hcr⟩ := bind_ok_inv hcr
     have hc1 := ok_inj hcr
     have e := Prod.mk.inj (ok_inj h_ack)
     rw [← e.2, ← hc1]
@@ -611,7 +612,9 @@ theorem close_report_rfc {B E : Type}
     simp only [bind_ok, hgt, ↓reduceIte, TcpEffect.ring_clear_eq] at h_close
     obtain ⟨self1, hcr, h_close⟩ := bind_ok_inv h_close
     obtain ⟨_, -, h_close⟩ := bind_ok_inv h_close
-    rw [TcpEffect.close_row_eq] at hcr
+    unfold arrive.Conn.close_row at hcr
+    simp only [lift, bind_ok] at hcr
+    obtain ⟨⟨_, _⟩, -, hcr⟩ := bind_ok_inv hcr
     have hc1 := ok_inj hcr
     split at h_close
     all_goals

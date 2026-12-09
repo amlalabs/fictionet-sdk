@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
-import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
+import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Wake
@@ -76,9 +76,12 @@ theorem retransmit_timeout_burst {B E : Type}
      timerReached row'.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now ∧
      timerReached row'.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
      timerReached row'.incarnation.timers.retransmit now = 0) := by
-  let before := TcpLayerTopTimersTickRto.retransmitCleared row
-  have cleared := TcpLayerTopTimersTickRto.retransmitCleared_run row iR iM eR eM
-  have deferred := TcpLayerTopTimersTickRto.retransmitCleared_deferred row
+  let before := TcpLayerTopTimersTickRto.clearLimitedTransmit row
+  have cleared : conn.Conn.clear_limited_transmit iR iM eR eM row = ok before :=
+    TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM row
+  have deferred : (before.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
+    TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred row
   have expiry_floor {config : fictionet_core.rtt.TcpConfig} {est afterExpiry : fictionet_core.rtt.Tcp}
       {syn : Bool} (valid : (RttProofs.config config).Valid)
       (bounded : (RttProofs.tcp est).Bounded) (floor : 1000 ≤ config.minimum.val)

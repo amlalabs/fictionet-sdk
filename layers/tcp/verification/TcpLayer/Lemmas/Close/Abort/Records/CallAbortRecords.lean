@@ -358,8 +358,7 @@ theorem call_abort_records
         show proj (entries inc1.log) = proj (entries inc.log)
         rw [hinc1_ent, TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
       have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
-      have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
+      have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
         ⟨net, hnet, hev1, by rw [hinc1_ent]; exact htr1⟩
       have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc1]) :=
         incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
@@ -374,10 +373,7 @@ theorem call_abort_records
           (fun h => by rw [show inc1.toConn.proto = inc.proto from hinc1_proto, hm.not_ended] at h; cases h)
           (stateOf_same_proto_tcbs pre inc e1 _ hinc1_proto hm.not_ended
             (fun _ _ _ _ h => by dsimp [e1] at h; cases h) (fun _ _ h => by dsimp [e1] at h; cases h))
-          hrows.handOffs_complete (fun u same => by cases same)
-          (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by rw [hinc1_proto]; rfl))
-          (TcpLayerTopRecoverable.incOk_snoc_no_receive hreads hm.in_names hcs_eq x1
-            (by intro rr more; simp [x1, e1, entries]) hrows.handOffs_complete hinc1_ok) hre1
+          hinc1_ok hre1
       -- Step 2: `.sent tx more`
       have hends_inc := hostReads_entries_ends_match_pair hreads hm.in_names inc hinc_mem
       have hph_ne_start : phase inc.agreed inc.proto ≠ .start := by
@@ -437,8 +433,7 @@ theorem call_abort_records
         show proj (entries inc2.log) = proj (entries inc.log) ++ [.sent tx]
         rw [hinc2_ent, proj_snoc_sent, TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
       have hev2 : ∀ x ∈ inc2.own, x.Ok net := hev_snoc hev1 trivial
-      have hinc2Before : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
+      have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
         ⟨net, hnet, hev2, by rw [hinc2_ent]; exact htr2⟩
       have hhost_le1 : ∀ e ∈ toHostLog l ++ [HostEv.conn nmId x1], ∀ ta, e.time = some ta → ta ≤ t := by
         intro e he ta hta; rw [List.mem_append, List.mem_singleton] at he
@@ -449,59 +444,6 @@ theorem call_abort_records
         rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hm.in_names
       have hcs1_eq : TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1 nmId = pre ++ [inc1] := by
         simp [TcpLayerTopRecoverable.csSnoc, inc1]
-      have carry {suffix : List (HostEv Msg)} {tailEntries : List (Ev Msg)}
-          {after : Inc Msg} {afterRecords : Nat → List (Inc Msg)}
-          (extension : TcpLayerTopTimersTickReads.extendMany inc tailEntries = after)
-          (afterLast : afterRecords nmId = pre ++ [after])
-          (other : ∀ n, n ≠ nmId → afterRecords n = cs n)
-          (noReceive : ∀ r m, Entry.received r m ∉ entries tailEntries)
-          (ordinary : ∀ n x u, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed u .handOff)))
-          (before : after.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc)) :
-          after.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (hostStaleOffer ((toHostLog l) ++ suffix) afterRecords nmId after)
-            (hostHandedOff ((toHostLog l) ++ suffix) afterRecords nmId after) := by
-        subst after
-        have length : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
-          have flat := congrArg List.length (hreads.1 nmId hm.in_names).ownEvents
-          rw [hcs_eq] at flat
-          simpa [TcpLayerTopRecoverable.total] using flat
-        have frame (i n : Nat) :
-            (current (afterRecords n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
-            (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
-          by_cases named : n = nmId
-          · subst n
-            rw [afterLast, hcs_eq]
-            apply TcpLayerTopTimersTickReads.current_key_extendMany
-            rw [← length]
-            exact TcpLayerTopRecoverable.subLog_take_length_le nmId (toHostLog l) i
-          · rw [other n named]
-        exact TcpLayerTopRecoverable.incOk_extendOwn_no_receive hcs_eq afterLast (hreads.1 nmId hm.in_names)
-          rfl rfl rfl rfl rfl noReceive hrows.handOffs_complete
-          (by intro j donor x u y outside found closes paired
-              rw [List.getElem?_append_right outside] at found
-              exact (ordinary donor x u (List.mem_of_getElem? found) closes).elim)
-          frame before
-      let cs2 := TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2
-      let L2 := (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2]
-      have complete1 : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l ++ [HostEv.conn nmId x1]) := by
-        apply TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete
-        intro n x u member same
-        obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
-        simp [x1, e1] at same
-      have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (hostStaleOffer L2 cs2 nmId inc2) (hostHandedOff L2 cs2 nmId inc2) := by
-        have result := carry (suffix := [HostEv.conn nmId x1, HostEv.conn nmId x2]) (tailEntries := [e1, e2])
-          (by simp [TcpLayerTopTimersTickReads.extendMany, inc1, inc2, TcpLayerTopRecoverable.extendLast, List.append_assoc])
-          (show cs2 nmId = pre ++ [inc2] by simp [cs2, TcpLayerTopRecoverable.csSnoc, inc2])
-          (by intro n named; simp [cs2, TcpLayerTopRecoverable.csSnoc, named])
-          (by intro rr m bad; simp [e1, e2, entries] at bad)
-          (by intro donor x u member same
-              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-              rcases member with equal | equal <;> obtain ⟨_, rfl⟩ := HostEv.conn.inj equal <;>
-                simp [x1, x2, e1, e2] at same)
-          hinc2Before
-        simpa only [L2, List.append_assoc, List.singleton_append] using result
       have hiss2 : (sndState inc1.agreed inc2.proto).iss = (sndState inc1.agreed inc1.proto).iss := by
         rw [hinc2_proto, hinc1_proto]
         unfold sndState; rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
@@ -532,8 +474,7 @@ theorem call_abort_records
           (fun h => by rw [show inc2.toConn.proto = inc2.proto from rfl, hne2] at h; cases h)
           (stateOf_snoc_abortRst_tcbs pre inc1 tx more _ hsyn_tx hrst_tx
             (by rw [hinc1_proto]; exact hm.not_ended) (by rw [hinc1_proto]; exact hm.not_awaiting_rst))
-          complete1 (fun u same => by simp [x2, e2] at same)
-          (TcpLayerTopRecoverable.HandoffIssChange.of_eq hiss2) hinc2_ok hre2
+          hinc2_ok hre2
       -- Step 3: `.wire (.closed t .abort)`
       have htr2_le : ∀ x ∈ tr1 ++ [Entry.sent tx more], x.time ≤ t := by
         intro x hx; rw [List.mem_append, List.mem_singleton] at hx
@@ -629,8 +570,7 @@ theorem call_abort_records
         show proj (entries inc3.log) = _
         rw [hinc3_ent, proj_snoc_closed, ← hinc2_ent]; rfl
       have hev3 : ∀ x ∈ inc3.own, x.Ok net := hev_snoc hev2 trivial
-      have hinc3Before : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
+      have hinc3_ok : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
         ⟨net, hnet, hev3, by rw [hinc3_ent]; exact htr3⟩
       have hhost_le2 : ∀ e ∈ (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2],
           ∀ ta, e.time = some ta → ta ≤ t := by
@@ -643,27 +583,6 @@ theorem call_abort_records
       have hcs2_eq : TcpLayerTopRecoverable.csSnoc
           (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2 nmId = pre ++ [inc2] := by
         simp [TcpLayerTopRecoverable.csSnoc, inc2]
-      let cs3 := TcpLayerTopRecoverable.csSnoc cs2 nmId pre inc2 e3
-      let L3 := L2 ++ [HostEv.conn nmId x3]
-      have complete2 : TcpLayerTopFrameToListen.HandOffsComplete L2 := by
-        apply TcpLayerTopFrameToListen.handOffsComplete_append_safe complete1
-        intro n x u member same
-        obtain ⟨_, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
-        simp [x2, e2] at same
-      have hinc3_ok : inc3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (hostStaleOffer L3 cs3 nmId inc3) (hostHandedOff L3 cs3 nmId inc3) := by
-        have result := carry (suffix := [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3])
-          (tailEntries := [e1, e2, e3])
-          (by simp [TcpLayerTopTimersTickReads.extendMany, inc1, inc2, inc3, TcpLayerTopRecoverable.extendLast, List.append_assoc])
-          (show cs3 nmId = pre ++ [inc3] by simp [cs3, TcpLayerTopRecoverable.csSnoc, inc3])
-          (by intro n named; simp [cs3, cs2, TcpLayerTopRecoverable.csSnoc, named])
-          (by intro rr m bad; simp [e1, e2, e3, entries] at bad)
-          (by intro donor x u member same
-              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-              rcases member with equal | equal | equal <;> obtain ⟨_, rfl⟩ := HostEv.conn.inj equal <;>
-                simp [x1, x2, x3, e1, e2, e3] at same)
-          hinc3Before
-        simpa only [L3, L2, List.append_assoc, List.singleton_append] using result
       have hiss3 : (sndState inc2.agreed inc3.proto).iss = (sndState inc2.agreed inc2.proto).iss := by
         rw [hinc3_proto, sndState_snoc_closed]
       have hre3 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc3]) :=
@@ -680,8 +599,7 @@ theorem call_abort_records
         rfl rfl (fun _ _ => trivial)
         (fun _ => nextStart_of_closed inc2 t .abort (by decide))
         (fun p hp => by rw [stateOf_end_tcbs_empty pre inc2 e3 _ hend3] at hp; cases hp)
-        complete2 (fun u same => by simp [x3, e3] at same)
-        (TcpLayerTopRecoverable.HandoffIssChange.of_eq hiss3) hinc3_ok hre3
+        hinc3_ok hre3
       have hR3 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' := by
         rwa [hhost_eq, show toHostLog l ++ [x1, x2, x3].map (HostEv.conn nmId) =
@@ -994,53 +912,7 @@ theorem call_abort_records
               rfl
             rw [hfr] at hns; cases hns
         · rw [hcs'_ne n hnn] at hc'; exact hrows.listen_start_clean n hn0 c hc' hns
-      have hinc3_eq : TcpLayerTopTimersTickReads.extendMany inc [e1, e2, e3] = inc3 := by
-        simp [TcpLayerTopTimersTickReads.extendMany, inc1, inc2, inc3,
-          TcpLayerTopRecoverable.extendLast, List.append_assoc]
-      have ordinary : ∀ n x u, HostEv.conn n x ∈ toHostLog es →
-          x.ev ≠ .entry (.wire (.closed u .handOff)) := by
-        intro n x u member
-        change HostEv.conn n x ∈ [HostEv.conn nmId x1, HostEv.conn nmId x2, HostEv.conn nmId x3] at member
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-        rcases member with eq | eq | eq <;> obtain rfl := (HostEv.conn.inj eq).2 <;>
-          simp [x1, x2, x3, e1, e2, e3]
-      have currentFrame (i n : Nat) :
-          (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
-          (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
-        by_cases selected : n = nmId
-        · subst n
-          rw [hcs'_nm, hcs_eq, ← hinc3_eq]
-          apply TcpLayerTopTimersTickReads.current_key_extendMany
-          have length := congrArg List.length (hreads.1 nmId hm.in_names).ownEvents
-          rw [hcs_eq] at length
-          have size : (subLog nmId (toHostLog l)).length = TcpLayerTopRecoverable.total pre + inc.own.length := by
-            simpa [TcpLayerTopRecoverable.total] using length
-          rw [← size]
-          exact TcpLayerTopRecoverable.subLog_take_length_le nmId (toHostLog l) i
-        · rw [hcs'_ne n selected]
-      have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ es)) :=
-        (toHostLog_append l es).symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete ordinary
-      have recipient : ∀ j rr c, ActiveRowInc mem laws s' cs' (l ++ es) j rr c →
-          rr.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId j rr) c = true := by
-        intro j rr c active reopen
-        obtain ⟨different, old⟩ := hactBack j rr c active
-        have same := hcs'_ne (slotRecordId j rr) (hne_nmId j rr different)
-        rw [toHostLog_append, hostHandedOff_append_same same
-          (fun i donor close t _ got closes _ =>
-            TcpLayerTopFrameToListen.handOffRecipient_in_prefix hrows.handOffs_complete ordinary i donor close t got closes)
-          (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
-          (fun i _ n _ => congrArg (·.listening)
-            (TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)))
-          c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
-        exact hrows.handoff_recipient j rr c old reopen
-      have floor : HandoffIsnFloor mem laws s' cs' (l ++ es) := by
-        apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
-          hrows.handOffs_complete (toHostLog_append l es) ordinary currentFrame
-        intro j rr c active k _ chosen
-        obtain ⟨different, old⟩ := hactBack j rr c active
-        rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
-        exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
-      have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm_in => by
+      have hrows' : RowsInv mem laws config key s' cs' (l ++ es) := (hrows.keep (fun j g hnm_in => by
           have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
             rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm_in
             rcases List.mem_append.mp hnm_in with h0 | h0
@@ -1101,7 +973,7 @@ theorem call_abort_records
             · simp [names] at h0; rw [h0]; exact hm.in_names
           by_cases hself : n = nmId ∧ c = inc3
           · obtain ⟨rfl, rfl⟩ := hself
-            refine ⟨hend3, ⟨net, hnet,
+            refine ⟨hend3, ⟨net, hnet, by rw [hinc3_ent]; exact htr3,
               by rw [hinc3_proto]; exact owedReplies_snoc_closed _ _ t .abort,
               by rw [hinc3_proto]; exact pendingAbort_snoc_closed _ _ t .abort,
               fun _ => hend3,
@@ -1144,7 +1016,9 @@ theorem call_abort_records
             · exact hrows.unique_tcb j1 j2 r1' r2' hj12 hs10 hs20 hf1 hf2
         reopen_saved_sync := fun j r' c hact hftw => by
           obtain ⟨hji, ha0⟩ := hactBack j r' c hact
-          exact hrows.reopen_saved_sync j r' c ha0 hftw })
+          have hnid := hne_nmId j r' hji
+          obtain ⟨h1, h2, sv, pre0, prev, hsv, hcs_prev, hbody, hbodySeat⟩ := hrows.reopen_saved_sync j r' c ha0 hftw
+          exact ⟨h1, h2, sv, pre0, prev, hsv, by rw [hcs'_ne _ hnid]; exact hcs_prev, hbody, hbodySeat⟩ })
       have hnbdue : NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) := by
         constructor
         · -- `NotBeforeInv`

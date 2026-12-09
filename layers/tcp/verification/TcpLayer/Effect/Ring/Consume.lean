@@ -64,17 +64,4 @@ theorem consume_effect {B : Type} (iR : core.convert.AsRef B (Slice U8))
     | bare view rest zero =>
       simp only [view, rest, upTo_ok, bind_ok, ite_eq_right zero]
 
-/-- The length removed by a successful consume is limited by the bytes present. -/
-theorem consume_len {B : Type} {iR : core.convert.AsRef B (Slice U8)}
-    {iM : core.convert.AsMut B (Slice U8)} {before after : ring.Ring B} {count : Usize}
-    (run : ring.Ring.consume iR iM before count = ok after) :
-    after.len.val = before.len.val - min count.val before.len.val := by
-  have length {left : Usize} (rest : before.len - upTo count before.len = ok left) :
-      left.val = before.len.val - min count.val before.len.val := by
-    obtain ⟨_, difference⟩ := Library.sub_ok_val rest
-    simpa only [upTo_val] using difference
-  cases (consume_effect iR iM before count after).mp run with
-  | around _ rest _ _ _ => exact length rest
-  | bare _ rest _ => exact length rest
-
 end TcpEffect

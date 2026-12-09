@@ -37,6 +37,18 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRto
 
+theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
+    ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  unfold clearLimitedTransmit
+  dsimp only
+  split
+  · rw [UScalar.val_and, Nat.and_assoc]
+    congr 1
+    rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
+    decide
+  · rfl
+
 /-- Clearing Limited Transmit keeps the `COLD_IW` bit. -/
 theorem clearLimitedTransmit_iw {B E : Type} (row : conn.Conn B E) :
     ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_IW.val) =

@@ -71,7 +71,6 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hft : HasFourTuple row.state)
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hact : IsNonProcessReply x.d.action)
-    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →

@@ -70,6 +70,29 @@ open TcpLayerAcceptable (sub0_spec ok_of_spec)
 open TcpLayerArrive (ok_inj bind_ok_inv add_ok mul_ok sub_ok)
 
 /-- Copy of the file-private lemma of `TcpLayerTopTimersRowEmitActive`. -/
+private theorem testBit_and_mask_ne_zero (f mask : U8) (k : Nat)
+    (hm : mask.val = 2 ^ k) :
+    ((f &&& mask) != 0#u8) = f.val.testBit k := by
+  have hval : (f &&& mask).val = if f.val.testBit k then 2 ^ k else 0 := by
+    rw [UScalar.val_and, hm, Nat.and_two_pow]
+    cases f.val.testBit k <;> simp
+  cases hb : f.val.testBit k with
+  | true =>
+    rw [hb] at hval
+    simp only [↓reduceIte] at hval
+    apply bne_iff_ne.mpr
+    intro heq
+    have hv := congrArg UScalar.val heq
+    rw [hval] at hv
+    have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
+    change 2 ^ k = 0 at hv
+    omega
+  | false =>
+    rw [hb] at hval
+    simp only [Bool.false_eq_true, ↓reduceIte] at hval
+    apply bne_eq_false_iff_eq.mpr
+    exact UScalar.eq_of_val_eq hval
+
 /-- The option octets of a segment without SYN options: the Timestamps option's 10 and, with
 SACK blocks, their 2 + 8 per block. -/
 theorem optBytesR_length_le (s : fictionet_proto_tcp.segment.Summary)
@@ -137,7 +160,7 @@ theorem options_sack (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (flags :
         s.sack_len.val ≤ k.val ∧ flags.val.testBit 4 = true ∧
         ∃ s0, output.Conn.fill_sack iR iM eR eM c s0 k = ok s) := by
   have hsyn_ne : ((flags &&& arrive.SYN) != 0#u8) = flags.val.testBit 1 :=
-    arrive.flag_mask_testBit flags arrive.SYN 1 (by simp [arrive.SYN_eq])
+    testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN_eq])
   match (TcpEffect.options_effect iR iM eR eM c flags ht s).mp h with
   | .syn (base := base) (base_run := hbase) .. =>
     have hs0 : base.sack_len.val = 0 := by cases hbase <;> rfl
@@ -151,7 +174,7 @@ theorem options_sack (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (flags :
       (try_sack := htry) (cap_ok := hcap) (pos_cap := hpos) (fill_ok := hfill) =>
     have hsyn_false : flags.val.testBit 1 = false := by rw [← hsyn_ne, hnsyn]
     have hack_ne : ((flags &&& arrive.ACK) != 0#u8) = flags.val.testBit 4 :=
-      arrive.flag_mask_testBit flags arrive.ACK 4 (by simp [arrive.ACK_eq])
+      testBit_and_mask_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
     have hack : flags.val.testBit 4 = true := by
       unfold TcpEffect.optionsTrySack at htry
       rw [← hack_ne]
@@ -228,7 +251,7 @@ theorem emit_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
   obtain ⟨_, _, _, hfast, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM
     c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = false := by
-    rw [arrive.flag_mask_testBit b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
+    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hro : rowOptions c = (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := rfl
   rw [hro]
   by_cases h0 : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
@@ -342,7 +365,7 @@ theorem syn_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR eM
   obtain ⟨_, _, _, _, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM
     c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = true := by
-    rw [arrive.flag_mask_testBit b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
+    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hnf : output.Conn.needs_full_header iR iM eR eM c b.plan = ok true := by
     rw [needs_full_header_val, hsynb]
     rfl
@@ -370,7 +393,7 @@ theorem bare_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
   obtain ⟨_, _, _, hfast, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len iR iM eR eM
     c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
   have hsynb : (b.plan.flags &&& arrive.SYN != 0#u8) = false := by
-    rw [arrive.flag_mask_testBit b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
+    rw [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq]), hsyn]
   have hro : rowOptions c = (match c.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := rfl
   rw [hro]
   by_cases hc : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8

@@ -26,8 +26,6 @@ import TcpLayer.Effect.Congestion.CubicOnEce
 import TcpLayer.Effect.Congestion.CubicSsthresh
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.Sample
-import TcpLayer.Effect.Arrive.TakeWindow
-import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Effect.Arrive.SampleKarn
 
 open Aeneas Aeneas.Std Result
@@ -69,31 +67,84 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
          TcpProtoSpec.lt32 wl1_32 p32 ||
          (decide (wl1_32 = p32) &&
            TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))
-       c' = if isNewer then
-         { c with
-           incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack }
-           owes := (TcpEffect.updateWindowScaled c position ack window).owes }
-       else c) := by
-  obtain ⟨out, actual, shape⟩ := TcpEffect.update_window_scaled_exists iR iM eR eM c position ack window
-  refine ⟨out, actual, ?_⟩
-  dsimp only
-  have same : TcpEffect.updateWindowNewer c position ack =
-      (TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) ||
-        (decide (UInt32.ofNat c.incarnation.send.wl1.val = UInt32.ofNat position.val) &&
-          TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))) := by
-    apply Bool.eq_iff_iff.mpr
-    rw [TcpEffect.updateWindowNewer_iff, TcpLayerArrive.lt32_nat, TcpLayerArrive.le32_nat]
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, ← UInt32.toNat_inj,
-      UInt32.toNat_ofNat', Nat.reducePow]
+       c' = if isNewer then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } }
+            else c) := by
+  unfold arrive.Conn.update_window_scaled
+  obtain ⟨wp, hwp, hwpv⟩ := TcpLayerArrive.wire_val position
+  obtain ⟨wl1, hwl1, hwl1v⟩ := TcpLayerArrive.wire_val c.incarnation.send.wl1
+  obtain ⟨wl2, hwl2, hwl2v⟩ := TcpLayerArrive.wire_val c.incarnation.send.wl2
+  obtain ⟨wa, hwa, hwav⟩ := TcpLayerArrive.wire_val ack
+  have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
+    rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
+  have hwp_eq : UInt32.ofNat wp.val = UInt32.ofNat position.val := by
+    apply UInt32.toNat_inj.mp; simp [hwpv]
+  have hwl1_eq : UInt32.ofNat wl1.val = UInt32.ofNat c.incarnation.send.wl1.val := by
+    apply UInt32.toNat_inj.mp; simp [hwl1v]
+  have hwl2_eq : UInt32.ofNat wl2.val = UInt32.ofNat c.incarnation.send.wl2.val := by
+    apply UInt32.toNat_inj.mp; simp [hwl2v]
+  have hwa_eq : UInt32.ofNat wa.val = UInt32.ofNat ack.val := by
+    apply UInt32.toNat_inj.mp; simp [hwav]
+  set d := core.num.U32.wrapping_sub wp wl1
+  have hd_val : d.val = (wp.val + 4294967296 - wl1.val) % 4294967296 := by
+    dsimp only [d]
+    rw [core.num.U32.wrapping_sub_val_eq, h32]
+    have h1 : wp.val < 4294967296 := wp.hBounds
+    have h2 : wl1.val < 4294967296 := wl1.hBounds
+    omega
+  have hd_zero_iff : d = 0#u32 ↔ UInt32.ofNat c.incarnation.send.wl1.val = UInt32.ofNat position.val := by
+    rw [← hwl1_eq, ← hwp_eq]
+    have h1 : wp.val < 4294967296 := wp.hBounds
+    have h2 : wl1.val < 4294967296 := wl1.hBounds
     constructor
-    · rintro (⟨samePosition, ackNewer⟩ | positionNewer)
-      · exact Or.inr ⟨samePosition.symm, ackNewer⟩
-      · exact Or.inl positionNewer
-    · rintro (positionNewer | ⟨samePosition, ackNewer⟩)
-      · exact Or.inr positionNewer
-      · exact Or.inl ⟨samePosition.symm, ackNewer⟩
-  rw [shape, ← same]
-  exact TcpEffect.updateWindowScaled_shape c position ack window
+    · intro h0
+      have hv : d.val = 0 := by rw [h0]; rfl
+      rw [hd_val] at hv
+      apply UInt32.toNat_inj.mp; simp only [UInt32.toNat_ofNat']; omega
+    · intro heq
+      have hv := congrArg UInt32.toNat heq
+      simp only [UInt32.toNat_ofNat'] at hv
+      apply UScalar.eq_of_val_eq
+      change d.val = 0
+      rw [hd_val]; omega
+  by_cases hd0 : d = 0#u32
+  · have hd0' : core.num.U32.wrapping_sub wp wl1 = 0#u32 := hd0
+    have heq := hd_zero_iff.mp hd0
+    have hlt_f : TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) = false := by
+      rw [heq, TcpLayerArrive.lt32_nat]; simp
+    refine ⟨if TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val)
+        then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } } else c,
+      ?_, ?_⟩
+    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, hwl2, hwa, seq_le32_spec, hwl2_eq, hwa_eq]
+      by_cases h : TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val) = true <;>
+        simp only [h, Bool.false_eq_true, ↓reduceIte]
+    · dsimp only
+      rw [hlt_f, heq]
+      simp only [Bool.false_or, decide_true, Bool.true_and]
+  · have hd0' : core.num.U32.wrapping_sub wp wl1 ≠ 0#u32 := hd0
+    have hne : UInt32.ofNat c.incarnation.send.wl1.val ≠ UInt32.ofNat position.val := fun h => hd0 (hd_zero_iff.mpr h)
+    have hle_eq : TcpProtoSpec.le32 (UInt32.ofNat (0#u32).val)
+        (UInt32.ofNat (core.num.U32.wrapping_sub wp wl1).val) =
+        TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) := by
+      change TcpProtoSpec.le32 (UInt32.ofNat (0#u32).val) (UInt32.ofNat d.val) = _
+      have hd_ne0 : d.val ≠ 0 := fun hv => hd0 (UScalar.eq_of_val_eq hv)
+      have h1 : wp.val < 4294967296 := wp.hBounds
+      have h2 : wl1.val < 4294967296 := wl1.hBounds
+      have hd_lt : d.val < 4294967296 := d.hBounds
+      rw [TcpLayerArrive.le32_nat, TcpLayerArrive.lt32_nat, ← hwl1_eq, ← hwp_eq]
+      simp only [UInt32.toNat_ofNat']
+      have h0v : (0#u32).val = 0 := rfl
+      rw [h0v, Nat.mod_eq_of_lt hd_lt, Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt h2,
+        Nat.mod_eq_of_lt (by omega : 0 < 4294967296)]
+      by_cases hlt : (wp.val + 4294967296 - wl1.val) % 4294967296 < 2147483648
+      · rw [decide_eq_true (by omega), decide_eq_true (by omega)]
+      · rw [decide_eq_false (by omega), decide_eq_false (by omega)]
+    refine ⟨if TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val)
+        then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } } else c,
+      ?_, ?_⟩
+    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, seq_le32_spec, hle_eq]
+      by_cases h : TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) = true <;>
+        simp only [h, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hne, decide_false, Bool.false_and, Bool.or_false]
 
 /-- `take_window` (RFC 9293 §3.10.7.4, §3.8.6), from the step of
 `update_window_scaled` it makes first (`c1`). When that step leaves SND.WL1
@@ -112,20 +163,29 @@ theorem take_window_spec (c c1 : conn.Conn B E) (position una ack window : U64)
           ok { c1 with incarnation.send := { c1.incarnation.send with window := w } }) ∧
         (w.val = 0 → arrive.Conn.take_window iR iM eR eM c position una ack window =
           alive.Conn.zwp_acked iR iM eR eM { c1 with incarnation.send := { c1.incarnation.send with window := w } })) := by
-  refine ⟨fun ⟨wl1, wl2⟩ => ?_, fun stale => ?_⟩
-  · exact TcpEffect.take_window_of_run iR iM eR eM (.matched hc1 wl1 wl2)
-  · obtain ⟨delta, deltaRead, deltaValue⟩ := ok_of_spec (UScalar.sub_spec (x := ack) (y := una) (by omega))
-    obtain ⟨shrunk, shrink, shrunkValue⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.incarnation.send.window delta)
-    have different : c1.incarnation.send.wl1 ≠ position ∨ c1.incarnation.send.wl2 ≠ ack := by
-      by_cases wl1 : c1.incarnation.send.wl1 = position
-      · exact Or.inr fun wl2 => stale ⟨wl1, wl2⟩
-      · exact Or.inl wl1
-    refine ⟨shrunk, by rw [shrunkValue, deltaValue.1], fun nonzero => ?_, fun zero => ?_⟩
-    · exact TcpEffect.take_window_of_run iR iM eR eM
-        (.shrunk_nonzero hc1 different deltaRead shrink (fun eq => nonzero (congrArg UScalar.val eq)))
-    · have shrinkZero : shrunk = 0#u64 := UScalar.eq_of_val_eq (by rw [zero]; rfl)
-      subst shrunk
-      exact TcpEffect.take_window_shrunk_zero_eq iR iM eR eM hc1 different deltaRead shrink
+  refine ⟨fun ⟨h1, h2⟩ => ?_, fun hk => ?_⟩
+  · unfold arrive.Conn.take_window
+    rw [hc1, bind_ok]
+    simp [h1, h2]
+  · obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.sub_spec (x := ack) (y := una) (by omega))
+    obtain ⟨w, hw, hwv⟩ := ok_of_spec (TcpLayerAcceptable.sub0_spec c.incarnation.send.window i)
+    have hcond : ((c1.incarnation.send.wl1 != position) || (c1.incarnation.send.wl2 != ack)) = true := by
+      by_cases h1 : c1.incarnation.send.wl1 = position
+      · have h2 : c1.incarnation.send.wl2 ≠ ack := fun h2 => hk ⟨h1, h2⟩
+        simp [h2]
+      · simp [h1]
+    refine ⟨w, by rw [hwv, hiv.1], fun hz => ?_, fun hz => ?_⟩
+    · have hw0 : (w = 0#u64) = False := by
+        apply propext; constructor
+        · intro h; exact hz (by rw [h]; rfl)
+        · intro h; exact h.elim
+      unfold arrive.Conn.take_window
+      rw [hc1, bind_ok]
+      simp only [hcond, ↓reduceIte, hi, bind_ok, hw, hw0]
+    · have hw0 : w = 0#u64 := UScalar.eq_of_val_eq (by rw [hz]; rfl)
+      unfold arrive.Conn.take_window
+      rw [hc1, bind_ok]
+      simp only [hcond, ↓reduceIte, hi, bind_ok, hw, hw0]
 
 theorem smoothed_rtt_total (t : fictionet_core.rtt.Tcp) :
     ∃ o : Option U64, fictionet_core.rtt.Tcp.smoothed_rtt t = ok o := by
