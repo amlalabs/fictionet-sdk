@@ -632,7 +632,6 @@ theorem ip_meets_rfc_aux
       have hnowT : min now.val (U64.max - 1) ≤ eff.val := by omega
       obtain ⟨eva, qa, A⟩ := IpLayerAge.ip_age hinvT eff.val (by rw [hrq.aged]; exact heff_ge) (Nat.le_refl _)
       obtain ⟨k4, k6, hevA⟩ := A.is_age
-      subst hevA
       have htickT : Host.tick mem { s.host with now := eff } now = ok (eff, { s.host with now := eff }) := by
         rw [host_tick_spec]
         have hng : ¬ (callNow now > eff) := fun hgt => by
@@ -659,13 +658,13 @@ theorem ip_meets_rfc_aux
         rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
         exact .snoc (.snoc hrun A.step) hstepP
       have hkept' := kept_step (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)]) hrun' hkept
-        (by simp [Machines.Calls.tookBelow, A.below_nil, evp, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, A.above_nil, evp, Whole.whole,
+        (by simp [Machines.Calls.tookBelow, A.below_nil, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
+        (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, A.above_nil, hevA, evp, Whole.whole,
               Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-              RfcFormIpReading.ipReading, A.up_nil, evp, Whole.whole, Machines.Rfc.ofSteps])
+              RfcFormIpReading.ipReading, A.up_nil, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
-              A.down_nil, evp, Whole.whole, Machines.Rfc.ofSteps])
+              A.down_nil, hevA, evp, Whole.whole, Machines.Rfc.ofSteps])
       have hat_ev : r.At (r.clock l now) [eva, evp] := by
         intro x hx t' ht'
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
@@ -683,7 +682,7 @@ theorem ip_meets_rfc_aux
       have hrelP : IpRelAt mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6)) s' (l ++ [eva, evp])
           (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) q' :=
         { runs := hrun', inv := hinv', v6_entries := hv6P, kept := hkept', now_eq := hnowP, aged := hagedP }
-      refine ⟨.taken, s', [eva, evp], by show (do let s' ← Ip.path_too_big mem s now t; ok (_, s')) = _; rw [hsame, hrunT, bind_ok],
+      refine ⟨.taken, s', [eva, evp], by show (do let s' ← Ip.path_too_big mem s now t; ok (_, s')) = _; rw [hsame, hrunT, bind_tc_ok],
         ⟨q', hrelP⟩, hat_ev,
         onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun' hinv' _ hat_ev⟩
     | maxSizes qy =>
