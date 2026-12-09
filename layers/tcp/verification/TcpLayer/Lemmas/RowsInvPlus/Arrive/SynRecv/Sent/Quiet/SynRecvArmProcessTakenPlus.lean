@@ -35,6 +35,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveRes
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoKeep
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Fields
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
+import TcpLayer.Lemmas.PathRetry.Unacked
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
@@ -339,6 +341,41 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rcases env.fin with none | queued
     · exact conn.Fin.noConfusion (none.symm.trans sent)
     · exact conn.Fin.noConfusion (queued.symm.trans sent)
+  -- The path retry: our SYN was not acknowledged before (SND.UNA = ISS, SND.MAX at most
+  -- ISS + 1), so the table is empty and idle (`RowPathRetry.bare_of_unacked`), the ACK stage's
+  -- `Flight::acknowledge` on it returns it unchanged (`acknowledge_idle`), and the receive tail
+  -- keeps it (`synRecv_go_flight`). The processed row's SND.UNA is past ISS and its SND.MAX is
+  -- the old one, so no position from SND.UNA to SND.MAX is left to be outstanding.
+  have hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) c' (init ++ [inc']) := by
+    intro retry
+    have wfF := hwfR.flight
+    have unaIss : row.send.una.val = row.send.iss.val :=
+      congrArg UScalar.val (show row.send.una = row.send.iss from env.una_iss)
+    have una : row.send.una.val ≤ row.send.iss.val := le_of_eq unaIss
+    have synMax : row.send.max.val ≤ row.send.iss.val + 1 := readsR.synrecv_max hsr
+    obtain ⟨-, idle, -⟩ := (retry.last hft).bare_of_unacked wfF una synMax
+    obtain ⟨ackF, pendingF, ackRun⟩ :=
+      TcpLayerTopHandshakeSynRecvGoFlight.synRecv_go_flight
+        (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
+        env.recv_win hwfR.early_runs hroomR
+        (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
+        hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
+    have same := TcpLayerTopHandshakeSynRecvGoFlight.acknowledge_idle
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row.flight ackF idle
+    have tracked : c'.flight = row.flight :=
+      (Prod.mk.inj (TcpLayerArrive.ok_inj (ackRun.symm.trans same))).2
+    have maxKept : c'.send.max.val = row.send.max.val := congrArg UScalar.val kept.max
+    have unaPast : row.send.una.val < c'.send.una.val := kept.una_gt
+    exact TcpLayerPathRetry.RowRetry.of_unacked wfF hft una synMax tracked
+      (fun _ at' sent _ => by
+        have recorded : c'.send.fin = .Sent at' := sent
+        rw [kept.fin] at recorded
+        rcases env.fin with none | queued
+        · exact conn.Fin.noConfusion (none.symm.trans recorded)
+        · exact conn.Fin.noConfusion (queued.symm.trans recorded))
+      (fun _ _ pos low high => by omega) retry
   have harr := htake_arr _ _
     (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen)
   obtain ⟨_, hb, _, _, _, _⟩ :=
@@ -368,6 +405,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hceOn hgen hverd hflags hact
         ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl hseg
         ceHon q samp rest inc' urg hout, fun _ _ waiting => (notWaiting waiting).elim⟩)
+      hretry
   exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
 
 #print axioms synRecv_arm_process_taken_plus
