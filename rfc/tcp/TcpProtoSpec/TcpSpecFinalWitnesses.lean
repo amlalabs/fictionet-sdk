@@ -674,7 +674,7 @@ theorem delayed_pmtu_retry_rejected_by_default_profile :
        (delayedPtbMulti.take 11, .sent (small2 15) sMore)] := rfl
   have := h (delayedPtbMulti.take 10, .sent (smallTail 15) sMore) (by rw [hpre]; simp)
   rcases this (by decide +kernel) 1061 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (delayedPtbMulti.take 10) 1061 = some (12, 1000) := by
       decide +kernel
@@ -685,6 +685,7 @@ theorem delayed_pmtu_retry_rejected_by_default_profile :
       (dsimp only [delayedPtbMulti, ptbBase, ptbAt, ignoredIcmp] at hj)
     all_goals first | (cases hj; revert hresp; decide +kernel) | cases hj
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- Even with `delayedPathMtuRetry := true`, an intervening `.pathMtuConfirmed`
@@ -697,7 +698,7 @@ theorem delayed_pmtu_retry_after_confirmation_rejected :
     show _ ∈ prefixes ((ptbBase ++ [ptbAt 13, .wire (.pathMtuConfirmed 14 1480)]) ++ [.sent (small 15) sMore])
     exact mem_prefixes_last _ _)
   rcases this (by decide +kernel) 1001 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hbranch⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hbranch⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (ptbBase ++ [ptbAt 13, .wire (.pathMtuConfirmed 14 1480)]) 1001 =
         some (12, 1000) := by decide +kernel
@@ -711,6 +712,7 @@ theorem delayed_pmtu_retry_after_confirmation_rejected :
     · revert hresp; decide +kernel
     · exact hnoc 5 14 1480 (by omega) (by decide +kernel) rfl
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- A position already repaired after the cut cannot use it again, even
@@ -722,7 +724,7 @@ theorem delayed_pmtu_retry_already_repaired_rejected :
   intro h
   have timing := h (onPtb, .sent (small 15) sMore) (mem_prefixes_last _ _)
   rcases timing (by decide +kernel) 1001 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, _, noRepair⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, _, noRepair⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have sentAt : lastSend rtoStd agreed onPtb 1001 = some (13, 1000) := by decide +kernel
     rw [sentAt] at hls; cases hls; revert hle; decide +kernel
@@ -733,6 +735,7 @@ theorem delayed_pmtu_retry_already_repaired_rejected :
     have hocc := noRepair 5 (small 13) sMore (by omega) (by decide +kernel) rfl (by decide +kernel)
     revert hocc; decide +kernel
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- Even with `delayedPathMtuRetry := true`, data first sent after a cut cannot
@@ -745,7 +748,7 @@ theorem delayed_pmtu_retry_data_sent_after_cut_rejected :
     show _ ∈ prefixes ((ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, ignoredIcmp 14]) ++ [.sent (small2 15) sMore])
     exact mem_prefixes_last _ _)
   rcases this (by decide +kernel) 1101 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hbranch⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hbranch⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have hls' : lastSend rtoStd agreed (ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, ignoredIcmp 14]) 1101 =
         some (13, 1000) := by decide +kernel
@@ -758,6 +761,7 @@ theorem delayed_pmtu_retry_data_sent_after_cut_rejected :
     have hout := cut.outstandingAtCut
     revert hout; decide +kernel
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 /-- An immediate response cannot use a reduction cut for a position first
@@ -773,7 +777,7 @@ theorem immediate_pmtu_retry_data_sent_after_cut_rejected :
     show _ ∈ prefixes (beforeRetry ++ [.sent (small2 15) sMore])
     exact mem_prefixes_last _ _)
   rcases timing (by decide +kernel) 1101 (by decide +kernel) with
-    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, cut, _⟩ | ⟨hsa, _⟩ | ⟨gk, gt, _, hgk, _⟩
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, cut, _⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
   · exact absurd hep (by decide +kernel)
   · have sentAt : lastSend rtoStd agreed beforeRetry 1101 = some (13, 1000) := by
       decide +kernel
@@ -785,6 +789,7 @@ theorem immediate_pmtu_retry_data_sent_after_cut_rejected :
     have hout := cut.outstandingAtCut
     revert hout; decide +kernel
   · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
 
 end Ptb
