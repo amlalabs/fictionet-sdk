@@ -507,7 +507,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
   case syn_recv_fresh =>
     intro st
     exact TcpLayerTopRowReads.synRecvFresh_of_kept old.syn_recv_fresh (st.trans (sr' st).symm)
-      congestion agreedRow (by rw [sendCold]) earlyFin iss smax isnEq st
+      congestion agreedRow (by rw [sendCold]) earlyFin iss isnEq st
   case rto_armed =>
     intro _ hold lt
     rw [ecn] at hold

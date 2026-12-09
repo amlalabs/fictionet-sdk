@@ -1673,22 +1673,12 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     · rw [hprev]; exact h0.prev_loss_zero
     · rw [hmss]; exact Nat.le_trans hcwnd_le' h0.iw_cap
     · rw [show row'.recv_cold = row.recv_cold from hcore.recv_cold_eq]; exact h0.early_far
-    · intro hm hd
-      have hmv := congrArg UScalar.val hm
-      have hmx := hcur.max_val
-      have hiv : row'.incarnation.send.iss.val = row.incarnation.send.iss.val :=
-        congrArg UScalar.val hcore.send_iss_eq
-      have hmax0 : row.send.max = row.send.iss := by
-        apply UScalar.eq_of_val_eq
-        change row.incarnation.send.max.val = row.incarnation.send.iss.val
-        change row'.incarnation.send.max.val = row'.incarnation.send.iss.val at hmv
-        have hil : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := hiss_le_max
-        omega
+    · intro hd
       have hd0 : row.isn ≠ conn.Isn.Due := by
         intro e; apply hd; change row'.incarnation.isn = _; rw [hcore.isn_eq]; exact e
       change row'.incarnation.congestion.recover = row'.incarnation.send.iss
       rw [hrec, hcore.send_iss_eq]
-      exact h0.recover_unsent hmax0 hd0
+      exact h0.recover_iss hd0
   case rto_armed => exact hrto
   case syn_recv_lost =>
     intro hsr'

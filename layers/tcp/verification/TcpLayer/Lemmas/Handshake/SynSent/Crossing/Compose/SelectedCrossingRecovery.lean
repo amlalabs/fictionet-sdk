@@ -1176,10 +1176,14 @@ theorem selected_crossing_row_reads {B E : Type}
         prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
         iw_cap := opened.2.2.1
         early_far := earlyFar
-        recover_unsent := by
-          intro he
-          have hv := congrArg UScalar.val he
-          omega }
+        recover_iss := fun _ => by
+          obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrecIss, -⟩ :=
+            TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native bR bM eR eM row clock
+              decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
+              bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state
+              unaIss after run
+          rw [hrecIss]
+          exact (kept .sendIss (by decide)).symm }
   case rto_armed =>
     exact fun _ hold lt => by
       have ecnKept : after.ecn.ece_owed = row.ecn.ece_owed ∧

@@ -693,7 +693,7 @@ theorem crossing_row_reads_unsent {B E : Type}
         prev_loss_zero := loss.2.2.2.2.2.2.trans fresh.prev_loss_zero
         iw_cap := opened.2.2.1
         early_far := earlyFar
-        recover_unsent := fun _ _ => by rw [hrecIss, iss] }
+        recover_iss := fun _ => by rw [hrecIss, iss] }
   case rto_armed =>
     exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
       (by rw [una, maxRead, unaIss, maxIss])

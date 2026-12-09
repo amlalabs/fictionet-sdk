@@ -554,7 +554,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       have h := hold st
       have cap := (hwin (Or.inl st)).synRecv_cap hcmle (Or.inl st) h.iw_cap
       exact ⟨(hmss h.mss_eq.symm).symm, h.not_fast, h.prev_loss_zero, cap.1, h.early_far,
-        h.recover_unsent⟩
+        h.recover_iss⟩
     case syn_recv_lost =>
       have hold := hrd0.syn_recv_lost
       intro st
