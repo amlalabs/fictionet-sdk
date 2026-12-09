@@ -94,11 +94,16 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
       else ok { self with host := h2 }
     else ok { self with host := h2 }
-  let eff ← if now1 > self1.host.now
-              then ok now1
-              else ok self1.host.now
-  if self1.deferred_at = eff
-  then ok (none, self1)
+  if self1.host.icmp.len != 0#usize
+  then
+    let eff ← if now1 > self1.host.now
+                then ok now1
+                else ok self1.host.now
+    if self1.deferred_at = eff
+    then ok (none, self1)
+    else
+      let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
+      ok (o, self1)
   else let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
        ok (o, self1)
 

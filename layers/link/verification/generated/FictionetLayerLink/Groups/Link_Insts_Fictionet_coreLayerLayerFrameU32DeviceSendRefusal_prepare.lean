@@ -57,27 +57,38 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     if self2.owed_len > 0#usize
     then discovery.Link.prune_owed memoryMemoryInst self2 self1.now
     else ok self2
-  let b ← Link.deferred_now memoryMemoryInst self3
-  if b
-  then ok (none, self3)
-  else
-    if self3.owed_len = 0#usize
+  if self3.owed_len = 0#usize
+  then
+    if self1.now >= self3.due
     then
-      if self1.now >= self3.due
+      let len ← discovery.Link.nd_ready_len memoryMemoryInst self3 self1.now
+      if len > 0#usize
       then
-        let len ←
-          discovery.Link.nd_ready_len memoryMemoryInst self3 self1.now
-        if len > 0#usize
-        then ok (some { len, requested := (), least := 0#usize }, self3)
+        let b ← Link.deferred_now memoryMemoryInst self3
+        if b
+        then ok (none, self3)
+        else ok (some { len, requested := (), least := 0#usize }, self3)
+      else
+        let i ← discovery.Link.next_due memoryMemoryInst self3
+        if self1.now < self3.arp_due
+        then ok (none, { self3 with due := i })
         else
-          let i ← discovery.Link.next_due memoryMemoryInst self3
-          if self1.now < self3.arp_due
+          let b ← Link.deferred_now memoryMemoryInst { self3 with due := i }
+          if b
           then ok (none, { self3 with due := i })
           else Link.request_header memoryMemoryInst { self3 with due := i }
+    else
+      if self1.now < self3.arp_due
+      then ok (none, self3)
       else
-        if self1.now < self3.arp_due
+        let b ← Link.deferred_now memoryMemoryInst self3
+        if b
         then ok (none, self3)
         else Link.request_header memoryMemoryInst self3
+  else
+    let b ← Link.deferred_now memoryMemoryInst self3
+    if b
+    then ok (none, self3)
     else
       let s ←
         memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref

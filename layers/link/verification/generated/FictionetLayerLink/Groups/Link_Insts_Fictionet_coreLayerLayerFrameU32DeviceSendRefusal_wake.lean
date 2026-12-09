@@ -37,14 +37,26 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
   Clause0_OwedUp) :
   Result Std.U64
   := do
-  let b ← Link.deferred_now memoryMemoryInst self
-  if b
-  then Link.wake_deferred memoryMemoryInst self
+  if (self.owed_len > 0#usize) || (self.owed_up_len > 0#usize)
+  then
+    if self.owed_up_len = 0#usize
+    then
+      let b ← Link.deferred_now memoryMemoryInst self
+      if b
+      then Link.wake_deferred memoryMemoryInst self
+      else ok 0#u64
+    else ok 0#u64
   else
-    if (self.owed_len > 0#usize) || (self.owed_up_len > 0#usize)
-    then ok 0#u64
-    else if self.arp_due < self.due
-         then ok self.arp_due
-         else ok self.due
+    let «at» ←
+      if self.arp_due < self.due
+      then ok self.arp_due
+      else ok self.due
+    if «at» <= self.now
+    then
+      let b ← Link.deferred_now memoryMemoryInst self
+      if b
+      then Link.wake_deferred memoryMemoryInst self
+      else ok «at»
+    else ok «at»
 
 end fictionet_layer_link
