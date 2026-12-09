@@ -205,8 +205,17 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
     ResolutionCapacity s →
     StateInv c s' q' →
     linkLayer.prepare s now = ok (none, s') →
+    NsLate s' q' →
     CleanAt c s' q' s'.now.val →
     CleanAt c s' q' (s'.now.val + 1)
+  /-- After `prepare`'s settle, a wanted solicitation has an address to go
+  from or is not ready yet. -/
+  prepare_ns_ready : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} {now : U64}
+    {s1 s2 s3 : ArrayLink},
+    StateInv c s q → ResolutionCapacity s → LinkEffect.PrepareSettle Mem s now s1 s2 s3 →
+    ∀ n ∈ s3.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+      (∃ asrc, nd.Nd.assigned_source Mem s3.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
+      s3.now.val < whenReady n.ns_spaced_from s3.nd.retrans_ms.val
   wake_step_progress : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State} (now : U64)
     (s' s'' : ArrayLink) (w : U64),
     StateInv c s q → SolicitAtInv s →

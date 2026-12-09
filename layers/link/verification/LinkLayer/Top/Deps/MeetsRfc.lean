@@ -425,7 +425,7 @@ theorem link_meets_rfc_of_deps
       exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val),
         ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
           ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
-          quiet_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
+          quiet_of_no_deferral (by rw [hq0_eq]; rfl), nsLate_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
         link_meets_rfc_inner _ (hdeps _)⟩
     · rw [linkTakes_macro_eq, linkApi_macro_eq]
       exact ⟨LinkLayerDisabledV6Eth.DisabledV6EthRel _,

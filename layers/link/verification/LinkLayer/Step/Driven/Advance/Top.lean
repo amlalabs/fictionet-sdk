@@ -37,7 +37,7 @@ theorem advance_keeps_top {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, -⟩, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, -⟩, hquiet, hlate⟩ := hrel
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hs1 : LinkEffect.advancedLink s now = s1 := rfl
@@ -70,7 +70,7 @@ theorem advance_keeps_top {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (by change { q.nd with missedDeadline := false } = q.nd; exact nd_with_missed_false hcl.1)
       hm_f rfl rfl
   obtain ⟨es_all, _, post⟩ :=
-    finish_topRel (quiet := hquiet) hrun hkept inv hrun1 (xs := [])
+    finish_topRel (quiet := hquiet) (late := hlate) hrun hkept inv hrun1 (xs := [])
       (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, _root_.Link.Calls.rfc,

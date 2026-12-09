@@ -43,6 +43,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {now : U64} {s' : ArrayLink} {q' : _root_.Link.Calls.State}
     (inv : StateInv c s q) (cap : ResolutionCapacity s) (inv' : StateInv c s' q')
     (hprep : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now = ok (none, s'))
+    (late : NsLate s' q')
     (hnm : q'.nd.missedDeadline = false)
     (hno : ¬ q'.nd.Overdue c s'.now.val) :
     ¬ q'.nd.Overdue c (s'.now.val + 1) := by
@@ -239,10 +240,11 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
   rank_next_due_le := fun hown hd => LinkLayerWakeProgress.wakeRank_next_due_le hown hd
   rank_request_header_none_le := fun inv hreq =>
     LinkLayerWakeProgress.wakeRank_request_header_none_le inv hreq
-  prepare_none_not_overdue := fun now inv cap inv' hprep hclean =>
+  prepare_none_not_overdue := fun now inv cap inv' hprep late hclean =>
     ⟨hclean.1,
-      LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep hclean.1 hclean.2.1,
+      LinkLayerWakeProgress.prepare_none_not_overdue inv cap inv' hprep late hclean.1 hclean.2.1,
       hclean.2.2⟩
+  prepare_ns_ready := fun inv cap settle => LinkLayerWakeProgress.prepare_ns_ready inv cap settle
   wake_step_progress := fun now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf =>
     LinkLayerWakeProgress.wake_step_progress now s' s'' w inv hsol hprep hpull hwake hw_ne hhalf
   request_spec := fun inv rq => request_top_spec inv rq

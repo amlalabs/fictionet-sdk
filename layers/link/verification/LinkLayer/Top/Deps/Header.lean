@@ -226,7 +226,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate⟩ := hrel
   have h14 : HEADER.val = 14 := by simp [HEADER]
   have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
   have hnow_devref : ∀ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
@@ -252,7 +252,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       rw [clock_eq_max hrun inv now]
       exact onTime_of_cleanAt hrun hrun_es inv inv hquiet (le_max_left _ _)
         (by rw [inv.clock_eq]; exact le_max_left _ _) id
-    exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩,
+    exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate⟩,
       at_of_time_eq (by simp [ev, hte]), hon⟩
   cases hhop : rq.next_hop with
   | V4 a =>
@@ -308,7 +308,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         exact hcap.frame h1 (congrArg nd.Nd.cache h2) (by rw [h3])
       exact ⟨s', out', [ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
         ⟨q, runs_append hrun hrun_es, hkept', inv', hsol', ⟨hcap', hfresh⟩,
-          (by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet)⟩,
+          (by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet),
+          (by unfold NsLate; rw [show s'.now = s.now by rw [hs'_f]]; exact hlate)⟩,
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
     · intro hlat now s' hwant hguard
       subst hlat
@@ -608,7 +609,14 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
             · simp [ev] at h)
           (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
-            (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl)⟩,
+            (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl),
+        NsLate.of_runs hrun_es inv hlate (le_refl _)
+          (fun e he t heq => by
+            subst heq
+            rcases List.mem_append.mp he with h | h
+            · have hb := (hsilF _ h).below_nil
+              simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
+            · simp [ev] at h)⟩,
         at_of_time_eq (fun e he => ?_), hon⟩
       rcases List.mem_append.mp he with h | h
       · exact Or.inl (hsilF e h).time_eq
@@ -687,7 +695,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have := inv.mtu_bounds.2
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
       obtain ⟨es_all, _, finish_topRel_post⟩ :=
-        finish_topRel (quiet := hquiet) hrun hkept inv hrun_es (now := now)
+        finish_topRel (quiet := hquiet) (late := hlate) hrun hkept inv hrun_es (now := now)
           (xs := [.above (.unit rq (out.val.drop HEADER.val)),
                   .down (.unit () (Machines.Calls.pad MIN_FRAME.val out'.val))])
           (by simpa [Machines.Calls.tookBelow] using hb_es)
@@ -792,7 +800,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         rw [clock_eq_max hrun inv now]
         exact onTime_of_cleanAt hrun hrun_es inv inv hquiet (le_max_left _ _)
           (by rw [inv.clock_eq]; exact le_max_left _ _) id
-      exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, ⟨hcap, hfresh⟩, hquiet⟩,
+      exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate⟩,
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
 
 end LinkLayerTop

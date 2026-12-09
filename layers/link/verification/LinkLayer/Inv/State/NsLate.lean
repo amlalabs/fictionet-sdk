@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.Quiet
 import LinkLayer.Lemmas.Progress.NsDue
+import LinkLayer.Lemmas.Progress.KeepsDeferrals
 
 /-! # A "later" with no address assigned leaves no solicitation due
 

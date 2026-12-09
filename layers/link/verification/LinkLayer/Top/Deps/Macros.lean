@@ -1,6 +1,7 @@
 import LinkLayer.Effect.New
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Quiet
+import LinkLayer.Inv.State.NsLate
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -604,6 +605,9 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _r
   /-- With a "later" at the link's time and no deadline missed, nothing is
   overdue then (`Quiet`). -/
   quiet : Quiet c s q
+  /-- With a "later" recorded at the link's time while no address was
+  assigned, no owed solicitation was due before then (`NsLate`). -/
+  ns_late : NsLate s q
 
 /-- The concrete `Rel` predicate used to prove `MeetsRfc` for `ArrayLink`.
 Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`

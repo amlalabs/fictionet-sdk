@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.MarkDeferred
 import LinkLayer.Top.Deps.Quiet
+import LinkLayer.Top.Deps.NsLateNative
 
 /-! # The `deferred` call at the top (`DeferredThen`, second branch)
 
@@ -51,14 +52,17 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     (hle : min now.val (U64.max - 1) ≤ s'.now.val) (hrel : TopRel c s' l h)
     (hfresh : ∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 →
-        s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true) :
+        s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
+    (hns : ∀ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
+      (∃ asrc, nd.Nd.assigned_source Mem s'.nd = ok asrc ∧ asrc ≠ 0#u128) ∨
+      s'.now.val < whenReady n.ns_spaced_from s'.nd.retrans_ms.val) :
     ∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
       Machines.Calls.DeferredThen (_root_.Link.Calls.rfc c) linkReading (TopRel c) s'' l es' h rq now ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es' ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es'
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
   classical
-  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, htab⟩, hquiet⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, htab⟩, hquiet, -⟩ := hrel
   have hnot : ¬ (callNow now > s'.now) := by
     intro hgt; have hlt : s'.now.val < (callNow now).val := hgt; rw [callNow_val] at hlt; omega
   have hadv : LinkEffect.advancedLink s' now = s' := by
@@ -88,10 +92,17 @@ theorem deferred_keeps_top {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     have : m = true := hm.mpr (Or.inr (hnod_iff.mp hod))
     change m = false at hm''
     rw [this] at hm''; cases hm''
+  have late'' : NsLate (LinkEffect.markDeferred s') q'' := by
+    intro hd p hp
+    change (if s'.now.val = s'.now.val then some src else q.nd.deferrals s'.now.val) = some false at hd
+    simp only [↓reduceIte, Option.some.injEq] at hd
+    have hnoa : ¬ ∃ a, q.nd.assigned a = true := by
+      intro h; simp [src, h] at hd
+    exact nsDue_of_native inv hnoa hns p hp
   have hrel'' : TopRel c (LinkEffect.markDeferred s') (l ++ [.deferred N])
       (h ++ [.deferred (Machines.callTime now)]) :=
     ⟨q'', runs_append hrun (runs_single hstep), hkept'', inv'', hsol,
-      ⟨hcap.frame rfl rfl (le_refl _), htab⟩, quiet''⟩
+      ⟨hcap.frame rfl rfl (le_refl _), htab⟩, quiet'', late''⟩
   refine ⟨LinkEffect.markDeferred s', [.deferred N], ?_, ⟨hrel'', Or.inr ⟨.deferred N, rfl, ⟨N, rfl⟩,
     by rw [hclk]; rfl, ?_⟩⟩,
     at_of_time_eq (fun e he => by
