@@ -89,7 +89,7 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     · rw [hnow]
     · exact this
   have oldSlot := slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot
-  obtain ⟨newSlot, hst, hgen, hends, hbound, hreset, hrep, _, hdef, hrmi⟩ :=
+  obtain ⟨newSlot, hst, hgen, hends, hbound, hreset, hrep, _, hdef, hrmi, kept⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun
   have timing := TcpLayerTopTimersTickCalm.tick_calm_tw_keep _ _ _ _
     (slotInv_now_bump oldSlot hle hclk) hft hnow.symm hcalm hrun

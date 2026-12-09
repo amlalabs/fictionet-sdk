@@ -92,7 +92,7 @@ theorem sent_walk {B E : Type}
      (c.incarnation.state ≠ .TimeWait → c.settings.user_timeout_ms = seq.FAR ∨ 1 ≤ c.settings.user_timeout_ms.val) →
      IdleDeadlineOk c →
      PlanFacts c built.plan →
-     rowBurstLt now c c1) := by
+     SentRowProgress now c c1 built.plan) := by
   apply sent_walk_prefix iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_no hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle _hs2_lka
@@ -288,6 +288,7 @@ theorem sent_walk {B E : Type}
         · simp only [hIdle, ↓reduceIte] at hs6_op
           exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).reopen
       have htail := sent_tail_burst_eq now self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
+      apply SentRowProgress.ordinary
       left
       rw [htail.1]
       exact probeAnsBit_clear_reopen c self6 beforeTw
@@ -304,6 +305,7 @@ theorem sent_walk {B E : Type}
     rcases hpa_disj with hpa_eq | ⟨hpa_yes, hpa_no⟩
     swap
     · have hs6_pa_reo := sent_pa_drop_idle iR iM eR eM idle c c_pre6 self6 hpa_no (cp_reo.trans s5_reo) hs6_op
+      apply SentRowProgress.ordinary
       left
       rw [htail_eq.1]
       unfold probeAnsBit

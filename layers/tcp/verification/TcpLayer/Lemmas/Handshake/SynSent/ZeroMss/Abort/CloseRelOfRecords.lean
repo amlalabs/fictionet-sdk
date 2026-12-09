@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
-import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
@@ -36,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
@@ -306,10 +306,10 @@ theorem reset_slot_inv {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
   have send := old.slot_wf.send_ring
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed old tuple rfl old.row_now_le
     hro hao sound rfl rfl rfl rfl
-    (TcpLayerTopTimersTickCloseRow.ringWf_cleared recv)
-    (TcpLayerTopTimersTickCloseRow.ringWf_cleared send)
-    (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
-    (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
+    (TcpLayerTopTimersTickRow.ring_clear_spec _ _ _ _ recv).2
+    (TcpLayerTopTimersTickRow.ring_clear_spec _ _ _ _ send).2
+    (TcpLayerTopTimersTickRow.runs_clear_spec _ _ _ _ _ _).2
+    (TcpLayerTopTimersTickRow.runs_clear_spec _ _ _ _ _ _).2
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by change TcpLayerTopCloseSpec.resetOwes row.reset = (match row.reset with
       | .None => false | .Owed .. => true); rw [reset]; rfl)

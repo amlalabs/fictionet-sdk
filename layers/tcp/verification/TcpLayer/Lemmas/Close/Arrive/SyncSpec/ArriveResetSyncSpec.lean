@@ -469,52 +469,23 @@ theorem zwp_acked_frame_spec (c : conn.Conn B E) :
       zwp_acked_before_syn_ack iR iM eR eM c (Nat.le_of_not_gt acked)
     exact ⟨_, run, rfl, deferred, rfl, sound⟩
 
+/-- A synchronized reset applies the normal close frame, then clears the four
+per-incarnation buffers. The reset reports the close to the caller. -/
+abbrev resetSyncRow (c : conn.Conn B E) : conn.Conn B E :=
+  { closedRow { c with reports := { c.reports with close := .Aborted, pending := true } } with
+    send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize }
+    recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize }
+    early := { c.early with len := 0#usize, dropped := 0#u64 }
+    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
+
 /-- Total spec for `arrive.Conn.reset` in any non-`SynReceived` state. -/
 theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.State.SynReceived) :
     ∃ cm : U8,
-      let c1 : conn.Conn B E :=
-        { c with
-          incarnation.state := conn.State.Closed,
-          owes := resetOwes c.reset,
-          incarnation.ack_owed := false,
-          changed := true,
-          incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-          incarnation.timers := conn.Timers.NONE,
-          incarnation.send.fin := conn.Fin.None,
-          incarnation.retrans.first_handoff := .None,
-          incarnation.tw_at_far := false,
-          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-          early := { c.early with len := 0#usize, dropped := 0#u64 },
-          sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
-          incarnation.keep_alive_at := seq.FAR,
-          incarnation.user_timeout_at := seq.FAR,
-          incarnation.keep_alive_owed := conn.KeepAlive.No,
-          reopen := reopenStateNoneVal,
-          reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
-      arrive.Conn.reset iR iM eR eM c = ok { c1 with incarnation.cold_mask := cm } ∧
+      arrive.Conn.reset iR iM eR eM c =
+        ok { resetSyncRow c with incarnation.cold_mask := cm } ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-      ColdMaskSound { c1 with incarnation.cold_mask := cm } := by
-  let c1 : conn.Conn B E :=
-    { c with
-      incarnation.state := conn.State.Closed,
-      owes := resetOwes c.reset,
-      incarnation.ack_owed := false,
-      changed := true,
-      incarnation.cold_mask := c.incarnation.cold_mask &&& ~~~(conn.COLD_DEFERRED ||| conn.COLD_IW),
-      incarnation.timers := conn.Timers.NONE,
-      incarnation.send.fin := conn.Fin.None,
-      incarnation.retrans.first_handoff := .None,
-      incarnation.tw_at_far := false,
-      send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-      recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-      early := { c.early with len := 0#usize, dropped := 0#u64 },
-      sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
-      incarnation.keep_alive_at := seq.FAR,
-      incarnation.user_timeout_at := seq.FAR,
-      incarnation.keep_alive_owed := conn.KeepAlive.No,
-      reopen := reopenStateNoneVal,
-      reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }
+      ColdMaskSound { resetSyncRow c with incarnation.cold_mask := cm } := by
+  let c1 := resetSyncRow c
   obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
   have hdef0 : (cm.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [hdef]
@@ -632,24 +603,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
       ∃ c' : conn.Conn B E, arrive.Conn.arrive_reset iR iM eR eM c sequence = ok c' ∧
         (pos = c.incarnation.recv.next →
           ∃ cm : U8,
-            c' = { c with
-              incarnation.state := conn.State.Closed,
-              owes := resetOwes c.reset,
-              incarnation.ack_owed := false,
-              changed := true,
-              incarnation.cold_mask := cm, incarnation.timers := conn.Timers.NONE,
-              incarnation.send.fin := conn.Fin.None,
-              incarnation.retrans.first_handoff := .None,
-              incarnation.tw_at_far := false,
-              send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-              recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
-              early := { c.early with len := 0#usize, dropped := 0#u64 },
-              sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
-              incarnation.keep_alive_at := seq.FAR,
-              incarnation.user_timeout_at := seq.FAR,
-              incarnation.keep_alive_owed := conn.KeepAlive.No,
-              reopen := reopenStateNoneVal,
-              reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } ∧
+            c' = { resetSyncRow c with incarnation.cold_mask := cm } ∧
             (cm.val &&& conn.COLD_DEFERRED.val) = 0 ∧
             ColdMaskSound c') ∧
         (pos ≠ c.incarnation.recv.next →

@@ -620,6 +620,17 @@ theorem tcpToAddr_v6_be (x : U128) :
 def popDeferredAt (s : Tcp M Bf Rn Rw Ow) : U64 :=
   if (s.deferred_mask &&& ~~~DEFERRED_OWED) = 0#u8 then seq.FAR else s.deferred_at
 
+theorem take_owed_frame (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow}
+    (ht : Tcp.take_owed mem s = ok (o, s2)) :
+    s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
+  simp only [TcpEffect.Tcp.take_owed_eq] at ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  obtain ⟨_, _, ht⟩ := bind_ok_inv ht
+  simp only [lift, bind_ok] at ht
+  split at ht <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj ht); exact ⟨rfl, rfl, rfl⟩)
+
 theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
     (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (_hlen : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length)

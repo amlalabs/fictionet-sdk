@@ -15,7 +15,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 

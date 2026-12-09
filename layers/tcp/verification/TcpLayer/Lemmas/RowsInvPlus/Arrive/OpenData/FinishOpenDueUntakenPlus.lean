@@ -554,10 +554,8 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
       (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
         simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
   case fw1_syn_cong =>
-    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
-      (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
-        simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}

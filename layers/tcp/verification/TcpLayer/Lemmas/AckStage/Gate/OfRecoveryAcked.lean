@@ -21,6 +21,7 @@ import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Lemmas.Congestion.HyStartOnly
 
 open Aeneas Aeneas.Std Result
@@ -736,16 +737,15 @@ theorem SideKeep.trans {x y z : conn.Conn B E} (h1 : SideKeep x y) (h2 : SideKee
 theorem update_window_scaled_gate (x d : conn.Conn B E) (position ack window : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x position ack window = ok d) :
     SideKeep x d := by
-  unfold arrive.Conn.update_window_scaled at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h] <;>
-    exact {
-      send_next := rfl, resend := rfl,
-      send_cold := rfl, limited_bit := rfl,
-      congestion := rfl, initial_window_bit := rfl }
+  rw [TcpEffect.update_window_scaled_eq] at h
+  have shape := TcpEffect.updateWindowScaled_frame x position ack window
+  dsimp only at shape
+  rw [ok_inj h] at shape
+  rw [shape]
+  exact {
+    send_next := rfl, resend := rfl,
+    send_cold := rfl, limited_bit := rfl,
+    congestion := rfl, initial_window_bit := rfl }
 
 theorem ingest_loop_send (s : conn.Sending)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (insp : Bool) (limit : Usize)

@@ -695,7 +695,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
     · exact timestampOfferOkWith_snoc (fun x m h => absurd h (hne_sent x m))
         (fun x m h _ => absurd h (hne_recv x m)) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact ⟨hIsn.1.snoc_nonSend hne_sent,
+    · exact ⟨IsnClockDrivenOkWith.snoc_nonSend hIsn.1 hne_sent,
       hIsn.2.snoc (by rcases he_kind with rfl | rfl <;> intro _ same <;> cases same)⟩
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

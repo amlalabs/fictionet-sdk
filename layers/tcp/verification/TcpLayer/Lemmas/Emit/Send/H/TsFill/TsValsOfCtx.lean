@@ -74,29 +74,6 @@ theorem outgoing_options {B E : Type}
   | .mk (options_ok := hopts) .. => exact hopts
 
 /-- Copy of the file-private lemma of `TcpLayerTopTimersRowEmitActive`. -/
-private theorem testBit_and_mask_ne_zero (f mask : U8) (k : Nat)
-    (hm : mask.val = 2 ^ k) :
-    ((f &&& mask) != 0#u8) = f.val.testBit k := by
-  have hval : (f &&& mask).val = if f.val.testBit k then 2 ^ k else 0 := by
-    rw [UScalar.val_and, hm, Nat.and_two_pow]
-    cases f.val.testBit k <;> simp
-  cases hb : f.val.testBit k with
-  | true =>
-    rw [hb] at hval
-    simp only [↓reduceIte] at hval
-    apply bne_iff_ne.mpr
-    intro heq
-    have hv := congrArg UScalar.val heq
-    rw [hval] at hv
-    have hpos : 0 < 2 ^ k := Nat.two_pow_pos k
-    change 2 ^ k = 0 at hv
-    omega
-  | false =>
-    rw [hb] at hval
-    simp only [Bool.false_eq_true, ↓reduceIte] at hval
-    apply bne_eq_false_iff_eq.mpr
-    exact UScalar.eq_of_val_eq hval
-
 /-- Copy of the file-private lemma of `TcpLayerTopTimersRowEmitActive`. -/
 private theorem seg_tsValues_of_opts (seg : Segment) (s : fictionet_proto_tcp.segment.Summary)
     (h : seg.options = TcpSegmentRfc.optsOf s) :
@@ -374,7 +351,7 @@ theorem write_opts {B E : Type}
         ok_inj hnf
       have hsyn_f : b.plan.flags.val.testBit 1 = false := by
         have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-        rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
+        rwa [arrive.flag_mask_testBit b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
       have hts_facts : timestamps.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
           ∀ p, timestamps = some p →
             conn.Conn.tx_tsval iR iM eR eM c = ok p.1 ∧ p.2 = c.incarnation.ts_recent := by

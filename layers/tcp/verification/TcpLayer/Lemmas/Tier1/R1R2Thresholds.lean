@@ -33,24 +33,24 @@ variable {B E : Type}
 /-- R1 reached marks the row: advised, negative advice owed, and R1 reported
 the first time with reports on. -/
 private theorem advised_r1 (c : conn.Conn B E)
-    (reached : r1Reached (clearLimitedTransmit c) = true) :
-    (advised (clearLimitedTransmit c)).incarnation.retrans.r1_advised = true ∧
-    (advised (clearLimitedTransmit c)).incarnation.retrans.negative_advice_owed = true ∧
+    (reached : r1Reached (retransmitCleared c) = true) :
+    (advised (retransmitCleared c)).incarnation.retrans.r1_advised = true ∧
+    (advised (retransmitCleared c)).incarnation.retrans.negative_advice_owed = true ∧
     (c.incarnation.retrans.r1_advised = false → c.settings.reports = .On →
-      (advised (clearLimitedTransmit c)).reports.r1 = true ∧
-        (advised (clearLimitedTransmit c)).reports.pending = true) := by
+      (advised (retransmitCleared c)).reports.r1 = true ∧
+        (advised (retransmitCleared c)).reports.pending = true) := by
   refine ⟨?_, ?_, fun first enabled => ?_⟩
-  · show r1Advised (clearLimitedTransmit c) = true
+  · show r1Advised (retransmitCleared c) = true
     unfold r1Advised
     rw [reached]
     rfl
-  · show adviceOwed (clearLimitedTransmit c) = true
+  · show adviceOwed (retransmitCleared c) = true
     unfold adviceOwed
     rw [reached]
     rfl
-  · show (r1Reports (clearLimitedTransmit c)).r1 = true ∧
-      (r1Reports (clearLimitedTransmit c)).pending = true
-    have firstHit : (firstR1 (clearLimitedTransmit c) && reportsOn (clearLimitedTransmit c)) = true := by
+  · show (r1Reports (retransmitCleared c)).r1 = true ∧
+      (r1Reports (retransmitCleared c)).pending = true
+    have firstHit : (firstR1 (retransmitCleared c) && reportsOn (retransmitCleared c)) = true := by
       unfold firstR1 reportsOn
       rw [reached]
       change (true && !c.incarnation.retrans.r1_advised &&
@@ -129,32 +129,33 @@ theorem r1_r2_thresholds_rfc
       rtoExpiryCount c = counted :=
     rtoExpiryCount_of_eligible c finite (fun z => unanswered (answered.mpr z))
   have r1Of (cond : since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val ≤ counted.val ∧
-      ¬ zwpAnswered) : r1Reached (clearLimitedTransmit c) = true :=
+      ¬ zwpAnswered) : r1Reached (retransmitCleared c) = true :=
     (r1Reached_clear c).mpr ⟨cond.1, by rw [countEq cond.1 cond.2.2]; exact cond.2.1,
       fun z => cond.2.2 (answered.mpr z)⟩
-  have r2Of (el : U64) (elv : el.val = now.val - (TcpLayerRetransmitTimeout.since (clearLimitedTransmit c)).val)
+  have r2Of (el : U64) (elv : el.val = now.val - (TcpLayerRetransmitTimeout.since (retransmitCleared c)).val)
       (cond : since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < counted.val ∧
         r2.val < seq.FAR.val ∧ r2.val ≤ elapsed ∧ ¬ zwpAnswered) :
-      r2Due (clearLimitedTransmit c) el = true :=
+      r2Due (retransmitCleared c) el = true :=
     (r2Due_clear c now el elv).mpr ⟨cond.1, by rw [countEq cond.1 cond.2.2.2.2]; exact cond.2.1,
       cond.2.2.1, cond.2.2.2.1, fun z => cond.2.2.2.2 (answered.mpr z)⟩
   -- An answered probe is not R2.
-  have notR2Of (el : U64) (elv : el.val = now.val - (TcpLayerRetransmitTimeout.since (clearLimitedTransmit c)).val)
-      (z : zwpAnswered) : r2Due (clearLimitedTransmit c) el = false := by
-    cases due : r2Due (clearLimitedTransmit c) el
+  have notR2Of (el : U64) (elv : el.val = now.val - (TcpLayerRetransmitTimeout.since (retransmitCleared c)).val)
+      (z : zwpAnswered) : r2Due (retransmitCleared c) el = false := by
+    cases due : r2Due (retransmitCleared c) el
     · rfl
     · exact (((r2Due_clear c now el elv).mp due).2.2.2.2 (answered.mp z)).elim
-  have elapsedOf {el : U64} (run : seq.sub0 now (TcpLayerRetransmitTimeout.since (clearLimitedTransmit c)) = ok el) :
-      el.val = now.val - (TcpLayerRetransmitTimeout.since (clearLimitedTransmit c)).val := by
-    obtain ⟨r, hr, hrv⟩ := sub0_eq now (TcpLayerRetransmitTimeout.since (clearLimitedTransmit c))
+  have elapsedOf {el : U64} (run : seq.sub0 now (TcpLayerRetransmitTimeout.since (retransmitCleared c)) = ok el) :
+      el.val = now.val - (TcpLayerRetransmitTimeout.since (retransmitCleared c)).val := by
+    obtain ⟨r, hr, hrv⟩ := sub0_eq now (TcpLayerRetransmitTimeout.since (retransmitCleared c))
     rw [hr] at run
     rw [← Library.ok_inj run, hrv]
-  have backSame : TcpLayerReturnsToListen.returnsToListen (advised (clearLimitedTransmit c)) =
+  have backSame : TcpLayerReturnsToListen.returnsToListen (advised (retransmitCleared c)) =
       TcpLayerReturnsToListen.returnsToListen c := rfl
+  have cleared := retransmitCleared_run c iR iM eR eM
   have run := (retransmit_timeout_effect iR iM eR eM c now c').mp h
   cases run with
   | listen clear elapsedRun r2Run synRcvd back listen =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨listened⟩ :=
       (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp listen
     rw [TcpEffect.listen_again_eq] at listened
@@ -174,9 +175,9 @@ theorem r1_r2_thresholds_rfc
           TcpLayerPassiveBackToListen.abandonedReports_pending_kept (a3 f o).2⟩⟩
   | close clear elapsedRun r2Run stays notBack sendClear recvClear
       earlyClear sackedClear closeRow =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have backEq := Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM _).symm.trans stays)
-    have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM (advised (clearLimitedTransmit c)) c'
+    have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM (advised (retransmitCleared c)) c'
       sendClear recvClear earlyClear sackedClear closeRow
     refine ⟨fun _ => ⟨fun listening => ?_,
         fun _ => ⟨marks.closed, marks.aborted, marks.pending, marks.send_empty, marks.recv_empty,
@@ -185,7 +186,7 @@ theorem r1_r2_thresholds_rfc
       fun cond => ?_, defaults⟩
     · exfalso
       have : (TcpLayerStateRead.synReceived c.incarnation.state &&
-          TcpLayerReturnsToListen.returnsToListen (advised (clearLimitedTransmit c))) = true := by
+          TcpLayerReturnsToListen.returnsToListen (advised (retransmitCleared c))) = true := by
         rw [listening.1, backSame, (TcpLayerReturnsToListen.returnsToListen_iff c).mpr listening.2]; rfl
       rw [backEq] at this
       exact absurd (notBack.symm.trans this) Bool.false_ne_true
@@ -193,9 +194,9 @@ theorem r1_r2_thresholds_rfc
       exact ⟨marks.r1_advised.trans a1, marks.advice_owed.trans a2, fun f o =>
         ⟨marks.r1_report.trans (a3 f o).1, marks.pending⟩⟩
   | waitingFirst clear elapsedRun notR2 _ backoff =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨state, -, -, -, -, -, -, -, -, -, retrans, reportsSame⟩ :=
-      TcpLayerRtoOutcomes.backoff_frame iR iM eR eM (advised (clearLimitedTransmit c)) c' now _ backoff
+      TcpLayerRtoOutcomes.backoff_frame iR iM eR eM (advised (retransmitCleared c)) c' now _ backoff
     refine ⟨fun cond => absurd notR2 (by rw [r2Of _ (elapsedOf elapsedRun) cond]; exact fun e => Bool.noConfusion e),
       fun _ => state, fun cond => ?_, defaults⟩
     obtain ⟨a1, a2, a3⟩ := advised_r1 c (r1Of cond)
@@ -203,7 +204,7 @@ theorem r1_r2_thresholds_rfc
     rw [reportsSame]
     exact a3 f o
   | retransmit clear elapsedRun notR2 _ _ _ _ _ refresh _ _ _ =>
-    obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
+    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨mask, maskRun⟩ := refresh_cold_mask_eq iR iM eR eM _
     obtain rfl := Library.ok_inj (refresh.symm.trans maskRun)
     refine ⟨fun cond => absurd notR2 (by rw [r2Of _ (elapsedOf elapsedRun) cond]; exact fun e => Bool.noConfusion e),

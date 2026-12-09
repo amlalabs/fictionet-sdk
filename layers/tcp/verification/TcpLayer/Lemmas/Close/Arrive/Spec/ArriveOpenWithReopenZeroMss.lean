@@ -151,8 +151,9 @@ private theorem reopen_start_idle_settings (c d : conn.Conn B E)
 private theorem reopen_start_sending_settings (c d : conn.Conn B E)
     (h : user.Conn.start_sending iR iM eR eM c = ok d) : d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = seq.FAR := by
-  cases (TcpEffect.start_sending_effect iR iM eR eM c d).mp h with
-  | @started seat _ _ _ _ _ _ _ _ settled started _ hseat _ _ _ _ _ _ _ _ hsettled hstarted h =>
+  match (TcpEffect.start_sending_effect iR iM eR eM c d).mp h with
+  | .started (seated := seat) (settled := settled) (idled := started)
+      (seatIss := hseat) (settleIdle := hsettled) (startIdle := hstarted) (refreshColdMask := h) .. =>
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
     obtain ⟨hstartSettings, hstartFin⟩ := reopen_start_idle_settings iR iM eR eM settled started hstarted
     obtain ⟨hsettleSettings, hsettleFin⟩ := reopen_settle_idle_settings iR iM eR eM _ settled hsettled

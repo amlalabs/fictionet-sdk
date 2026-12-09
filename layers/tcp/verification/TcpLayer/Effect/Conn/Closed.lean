@@ -1,6 +1,6 @@
 module
 
-public import FictionetLayerTcp.Groups.ring_Ring_new
+public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
 
 /-! # `Conn::closed`, the one place proofs read it
 

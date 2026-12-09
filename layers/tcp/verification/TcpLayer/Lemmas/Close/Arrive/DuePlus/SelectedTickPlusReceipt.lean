@@ -685,7 +685,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case fw1_syn_cong =>
       exact TcpLayerTopRowReads.fw1SynCong_of_kept old.2.1.fw1_syn_cong hstate hcong
         (congrArg (·.send_mss) hag) (congrArg (·.prev_loss_end) hsc) (congrArg (·.una) hsend)
-        (congrArg (·.iss) hsend) (congrArg (·.next) hsend) (by rw [hproto]) (by rw [hproto])
+        (congrArg (·.iss) hsend) (by rw [hproto]) (by rw [hproto])
     case recv_fin_state =>
       exact TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
         (congrArg (·.fin) hrecv)

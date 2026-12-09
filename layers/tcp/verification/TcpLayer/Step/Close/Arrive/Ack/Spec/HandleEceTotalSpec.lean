@@ -48,8 +48,11 @@ theorem update_window_spec (c : conn.Conn B E) (position ack : U64) (field : U16
          TcpProtoSpec.lt32 wl1_32 p32 ||
          (decide (wl1_32 = p32) &&
            TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))
-       c' = if isNewer then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } }
-            else c) := by
+       c' = if isNewer then
+         { c with
+           incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack }
+           owes := (TcpEffect.updateWindowScaled c position ack window).owes }
+       else c) := by
   have hw_lt : field.val < 65536 := by
     have hb := field.hBounds; simp [UScalarTy.numBits] at hb; omega
   have hcast : (UScalar.cast .U64 field).val = field.val := by
