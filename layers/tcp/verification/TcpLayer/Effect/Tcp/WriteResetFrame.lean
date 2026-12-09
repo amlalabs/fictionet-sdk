@@ -37,7 +37,6 @@ theorem write_reset_frame {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
   simp only [Aeneas.Std.uncurry_apply_pair] at h
   split at h
   · split at h
