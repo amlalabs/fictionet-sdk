@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,8 @@ theorem take_general_open_after_kept_tick
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } i now1 = ok (false, s2))
     (hslot : SlotSome mem s2 i row1)
-    (hst : IsOpenDataState row1.state) :
+    (hst : IsOpenDataState row1.state)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ (back2 : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (present : Bool) (ecr : U32),
       TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row1 back2 ends false present ecr ∧
       (∀ final : conn.Conn Bf Rn,

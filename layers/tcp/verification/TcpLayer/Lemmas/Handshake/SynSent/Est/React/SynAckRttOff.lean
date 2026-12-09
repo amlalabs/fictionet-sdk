@@ -474,9 +474,9 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     {a' : Agreed} {x : Rx} {m : RecvMore} {ack : U64}
     (hts : ∀ q, tsOkNow a' q = false)
     (hackv : ack.val = c.send.iss.val + 1) (htime : x.t = c.now.val)
@@ -548,9 +548,9 @@ theorem synAck_rtt_off
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact after)

@@ -208,9 +208,9 @@ theorem synAck_rtt
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact after)
@@ -278,7 +278,7 @@ from `RowPathCong`). -/
 theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
-  intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
+  intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
   obtain ⟨rtt, hobs, hsome, hnone, hsel⟩ :=

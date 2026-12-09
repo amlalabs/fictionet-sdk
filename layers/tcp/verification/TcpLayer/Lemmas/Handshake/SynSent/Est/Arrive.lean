@@ -437,13 +437,13 @@ def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64}
     {cgN : congestion.Congestion} {rttN dataRtt : fictionet_core.rtt.Tcp} {kact : Bool}
-    {tv : U32} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool},
+    {tv : U32} {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool},
     R c inc →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc → c.state = .SynSent →
     c.send.iss.val < c.send.max.val → c.send.max.val ≤ c.send.iss.val + 1 →
     c.send.una = c.send.iss → SynSentFacts c inc → NoProc inc.proto →
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff →
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff cookie →
     network inc.pair = some net →
     returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none →
     ((seg.flags &&& arrive.ACK) != 0#u8) = true →

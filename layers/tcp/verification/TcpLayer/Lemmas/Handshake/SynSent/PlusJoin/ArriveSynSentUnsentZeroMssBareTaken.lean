@@ -336,7 +336,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have geometry := baseRel.clock_inv
   obtain ⟨after, rowsFinal, ends, present, ecr, tos, item, reply', take, frame, count, atRow, other,
     ⟨cap, len, older, queuedItem⟩, endRead, marks, tosRead, replyRun, itemEnds, itemTos, itemHop,
-    itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
+    itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
     take_general_synSent_unsent_zeroMss_bare mem laws base net bytes sy ce effective
       decode segment notIgnored nativeFind slot state sb.state_eq sb.hop_eq sb.reports_eq
       sb.retrans_eq clockAtMax oldClock quietAtClock far unaLimit textBound noAck noRst synSet
@@ -431,6 +431,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   obtain ⟨related, atTime, onTime, recStep⟩ := TcpLayerTopRowsInvPlusArriveSynSent.connRst_step_records_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (hs'_gen := by rw [frame]; exact sb.host_generation.symm)
+    (hs'_ck := by rw [frame]; exact sb.host_cookies.symm)
     (more := rstMore inc x m) (item := item) (ow := true)
     sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
     openTcb pairNetwork rfl (fun _ _ => tsOfferSeat) stampEcho

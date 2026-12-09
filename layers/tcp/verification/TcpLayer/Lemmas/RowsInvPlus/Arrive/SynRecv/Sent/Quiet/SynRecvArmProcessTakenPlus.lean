@@ -345,7 +345,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
       hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
-    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation)
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation) (hs'_ck := F.cookies2)
       (handoffIssued := Or.inr fun _ =>
         TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout

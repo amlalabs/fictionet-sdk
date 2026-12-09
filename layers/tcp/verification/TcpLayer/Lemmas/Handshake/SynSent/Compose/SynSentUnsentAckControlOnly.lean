@@ -294,8 +294,14 @@ theorem listenCarried_proj_eq {Message : Type} {a : Agreed} {l : List (Ev Messag
       · exact ih
   exact hgo _ (fun x hx => by
     cases x with
-    | entry e => cases e <;> first | rfl | (simp at hx)
-    | rebuilt e => cases e <;> first | rfl | (simp at hx)
+    | entry e =>
+      cases e with
+      | user t c => cases c <;> first | rfl | (simp [isListenerSetting] at hx)
+      | _ => first | rfl | (simp at hx)
+    | rebuilt e =>
+      cases e with
+      | user t c => cases c <;> first | rfl | (simp [isListenerSetting] at hx)
+      | _ => first | rfl | (simp at hx)
     | _ => simp at hx) _
 
 theorem linked_suffix {Message : Type} {b : Option (Conn Message)}

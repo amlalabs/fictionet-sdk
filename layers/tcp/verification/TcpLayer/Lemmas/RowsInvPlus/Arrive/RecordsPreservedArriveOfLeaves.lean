@@ -556,6 +556,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       (by simp [he, CallsEv.down, HostEv.down, downs, answer])
       hreads hrows hnb hdue
     obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := tcpTopRel_of_owed_view_eq_with (s := s1)
+      (hs'_ck := by obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0)
       (by rw [hs2_view, ho0]) (hs2_st.trans hos0) (hs2_len.trans hol0)
       (hs2_key.trans hk0) (hs2_turn.trans ht0) (hs2_rep.trans hrep0) (hs2_adv.trans hadv0)
       (hs2_dm.trans hdm0) (hs2_da.trans hda0)

@@ -792,6 +792,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             exact rejected
                         refine arrive_icmp_matched_quiet
                             (hs'_gen := by dsimp only [final]; split <;> rfl)
+                            (hs'_ck := by dsimp only [final]; split <;> rfl)
                             now eff p e at_ row msg v6 row.changed row.soft_error
                           hRel hreadsW hrows hnbW hdueW heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
                           (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_

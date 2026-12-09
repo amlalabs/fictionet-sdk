@@ -1163,6 +1163,7 @@ theorem arrive_synSent_unsent_crossing_taken
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     TcpLayerTopRowsInvPlusArriveSynSent.synSent_crossing_step_records
       (s' := afterHost) (x := x) (m := m) (hs'_gen := sb.host_generation.symm)
+      (hs'_ck := sb.host_cookies.symm)
       sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
       rfl specSynOn clock.symm reading readsAfter
       (by show nativeClock.val = _; rw [sb.clock_eq]; exact clockAtMax)
