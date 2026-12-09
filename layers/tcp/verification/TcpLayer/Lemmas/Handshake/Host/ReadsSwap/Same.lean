@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Rfc.HostRx.HostReadsSnocConnReceived
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Host.ReadsSwap
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # `HostReads` when a record's live log is read under an `Agreed` that reads it the same
 
@@ -301,7 +302,8 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     (fun i _ n _ => ⟨by rw [hrec], hts _ n⟩)
   rw [List.append_nil] at swappedOK
   obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw⟩ := hreads
-  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw.1, handoffOK⟩
+  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw.1, handoffOK,
+    TcpLayerCookie.cookieOpensOk_none_congr hpw.2.2⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm

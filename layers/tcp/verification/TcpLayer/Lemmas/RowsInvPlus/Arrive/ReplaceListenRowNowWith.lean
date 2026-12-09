@@ -210,10 +210,11 @@ theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hRel : TcpTopRel mem laws config key s l h)
     (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
-    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s0 l h ∧ RowsInv mem laws config key s0 cs l ∧
       NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
-  ⟨tcpTopRel_of_owed_view_eq hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
+  ⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
    witness_of_rows_clock_rep hrep hclk hcnt hrow hrows hnb hdue⟩
 
 /-- Witness preservation (`HostReads`, `RowsInv`, `NotBeforeInv`, `DueInv` at the same `cs`)
@@ -366,7 +367,8 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs)
     (hrows : RowsInv mem laws config key s_b cs l')
     (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
-    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key s_a l' h' ∧ RowsInv mem laws config key s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
@@ -390,7 +392,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mp h3⟩,
      fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mpr h3⟩⟩
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records hR hreads hrows hnb hdue hslot_b
-    ⟨h_ca.trans h_cb.symm, h_o, h_os, h_ol, h_k, hs'_gen, h_t, h_dm, h_da, h_cnta.trans h_cntb.symm, h_rne, h_rat_a⟩
+    ⟨h_ca.trans h_cb.symm, h_o, h_os, h_ol, h_k, hs'_gen, h_t, h_dm, h_da, h_cnta.trans h_cntb.symm, h_rne, h_rat_a, hs'_ck⟩
     (fun h => h_rep.trans h) (fun h => h_adv.trans h) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun inc hrm => (hrm_iff inc).mpr hrm) (fun hinv => ?_)
   rw [h_ca, h_rep, h_adv]

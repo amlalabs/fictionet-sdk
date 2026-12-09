@@ -120,12 +120,13 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   rw [hn] at hc1
   let s1r : Tcp M Bf Rn Rw Ow := { s1 with rows := back0 (some r2) }
   obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_ao, h2_dm, h2_da,
-    h2_os, h2_ol, h2_cap, h2_get⟩ :=
-    owe_with_reset_exact_local (mem := mem) (laws := laws) s1r ends sq tos hop ts_p ts_v ts_e
+    h2_os, h2_ck, h2_csa, h2_ol, h2_cap, h2_get⟩ :=
+    TcpLayerTopTimersReset.owe_with_reset_exact (mem := mem) (laws := laws) s1r ends sq tos hop ts_p ts_v ts_e
       (by change ((owedLaw laws).view s1.owed).length ≤ _; rw [hs1_ow]; exact hci.owed_cap_ok)
       (by change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow, hs1_os]; exact hci.owed_start_lt)
       (by change s1.owed_len.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow, hs1_ol]; exact hroom)
-  dsimp only [s1r] at h2_rows h2_clk h2_turn h2_key h2_ro h2_ao h2_dm h2_da h2_os h2_ol h2_cap h2_get
+  dsimp only [s1r] at h2_rows h2_clk h2_turn h2_key h2_ro h2_ao h2_dm h2_da h2_os h2_ck h2_csa h2_ol h2_cap
+    h2_get
   rw [hs1_ol] at h2_ol
   rw [hs1_ow] at h2_cap
   rw [hs1_ow, hs1_os, hs1_ol] at h2_get
@@ -258,6 +259,8 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     refine hci.frame [.log, .clock, .owed, .owedLen, .turn, .count, .rows] ?_ ?_
     · clock_same
       case key => change s2.key = s.key; rw [h2_key, hs1_key]
+      case cookies => change s2.cookies = s.cookies; rw [h2_ck]; unfold s1 stepped; split <;> rfl
+      case cookieSentAt => change s2.cookie_sent_at = s.cookie_sent_at; rw [h2_csa]; unfold s1 stepped; split <;> rfl
       case clockLe => change s.clock.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]; exact hclk_le
       case owedStart => change s2.owed_start = s.owed_start; rw [h2_os, hs1_os]
       case deferredMask => change s2.deferred_mask = s.deferred_mask; rw [h2_dm, hs1_dm]

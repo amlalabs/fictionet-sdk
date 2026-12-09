@@ -312,7 +312,8 @@ theorem arrive_reset_step_with
       hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr0 hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
   have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc1.toConn.log = entries inc.log ++ [.received x m] from hent1]
+    refine ⟨net, hnet, fun e0 he0 => ?_, by
+      rw [show entries inc1.toConn.log = entries inc.log ++ [.received x m] from hent1]
       exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     simp only [inc1, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl

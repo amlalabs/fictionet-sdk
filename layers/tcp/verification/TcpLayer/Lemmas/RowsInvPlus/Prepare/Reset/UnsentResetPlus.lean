@@ -179,8 +179,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (hp : s.prepared = Prepared.Reset)
     (hpos : 0 < s.owed_len.val)
     (hrq : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt)
-      (if (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt).ts_present
-       then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN) = ok rq) :
+      (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt)) = ok rq) :
     ∃ s'' es, (tcpTakes mem).LayerInst.unsent s now f = ok s'' ∧
       TcpTopInvPlus mem laws config key s'' (l ++ es) (h ++ [.down (.request rq), .unsent f]) ∧
       (tcpHostForm config.receive_bytes key).At
@@ -213,6 +212,8 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   obtain ⟨⟨_, s_tk⟩, htk, hrc⟩ := bind_ok_inv hrc
   have hs_tk_gen : s_tk.generation = s.generation :=
     (TcpLayerGeneration.take_owed_generation htk).trans (TcpLayerStepClock.stepped_generation s now)
+  have hs_tk_ck : s_tk.cookies = s.cookies :=
+    (TcpLayerGeneration.take_owed_cookies htk).trans (by unfold s1 stepped; split <;> rfl)
   simp only [uncurry_apply_pair] at hrc
   obtain rfl := ok_inj hrc
   have hstart1 : s1.owed_start.val < ((owedLaw laws).view s1.owed).length := by
@@ -236,12 +237,15 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   obtain rfl := Option.some.inj hitem0
   rw [hrep_eq] at hent0
   obtain rfl := Option.some.inj hent0
-  have hlen_u_le : (if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN).val ≤ 4294967295 := by
-    cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+  have hmss_o : o.syn_mss = 0#u16 := hq.head_syn_mss hpos hci.owed_start_lt
+  have hlen_u_le : (TcpEffect.wireLen o).val ≤ 4294967295 := by
+    unfold TcpEffect.wireLen; split
+    · simp
+    · split <;> simp
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields o _ hlen_u_le rq hrq
   have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; cases o.ts_present <;> simp [fictionet_proto_tcp.segment.FIXED_LEN]
+    rw [hrq_pay]; unfold TcpEffect.wireLen; rw [hmss_o]; cases o.ts_present <;> simp
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with

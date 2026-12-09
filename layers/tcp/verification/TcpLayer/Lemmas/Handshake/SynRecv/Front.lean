@@ -121,6 +121,8 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   deferred_mask : s2.deferred_mask = s.deferred_mask
   deferred_at : s2.deferred_at = s.deferred_at
   generation : s2.generation = s.generation
+  cookies0 : s0.cookies = s.cookies
+  cookies2 : s2.cookies = s.cookies
   clock2 : s2.clock = eff
   count2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
@@ -186,7 +188,7 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     (hmarks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s0.cookies = none := by cookie_none) :
+    (noKey : s.cookies = none := by cookie_none) :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Untaken, s2)) ∧
@@ -215,7 +217,7 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
   rw [F.take_eq]
   have H := TcpLayerTopHandshakeSynRecvTake.take_general_synReceived_spec mem laws s0 net bytes syns ce
     eff eff decoded sg at_ s2 { row with now := eff } back2 ends wr present ecr F.step_clock0 F.dec
-    F.seg_of F.ign hmarks F.find0 F.tick F.mut2 hsr F.ends_of_eq hrw
+    F.seg_of F.ign hmarks F.find0 F.tick F.mut2 hsr F.ends_of_eq hrw (F.cookies0.trans noKey)
   refine ⟨H.1, fun hn r1 row' tos hop hopen => H.2 hn r1 row' tos hop ?_⟩
   have offerKept : TcpEffect.rowSynOffer { row with now := eff } sg = TcpEffect.rowSynOffer row sg := rfl
   rw [offerKept, F.arrive_row]

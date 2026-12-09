@@ -454,9 +454,10 @@ theorem close_sync_transition
     frame_rest
     case passive_binding_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .passive_binding_sync
+      have haw : awaitsAt nmId (toHostLog (l ++ es)) = awaitsAt nmId (toHostLog l) := by
+        rw [hhost_eq]; exact TcpLayerTopRecoverable.awaitsAt_snoc nmId nmId x1 (toHostLog l) rfl
       dsimp only [TcpLayerTopFrame.Fld.holds]
-      rw [hhost_eq, TcpLayerTopRecoverable.awaitsAt_snoc nmId nmId x1 (toHostLog l) rfl,
-        show listens inc1.log = listens inc.log from listens_extendLast_close inc t, hr1_eq']
+      rw [haw, show listens inc1.log = listens inc.log from listens_extendLast_close inc t, hr1_eq']
       exact hm.passive_binding_sync
     case orphan_release =>
       intro _ _ _ released

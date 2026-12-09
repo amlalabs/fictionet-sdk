@@ -254,6 +254,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   generation : row1.generation = row.generation
   ends : row1.ends = row.ends
   bound : row1.bound = row.bound
+  listener_port : row1.listener_port = row.listener_port
   reset : row1.reset = row.reset
   /-- A held expiry is a retransmission timeout: `recover` := SND.UNA (RFC 6582 section 3.2
   step 4). -/
@@ -357,7 +358,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
     | { simp only [Part.Same, TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps,
         hwf.state, hwf.send, hwf.rtt_config, hwf.settings, hwf.reopen, hwf.opened,
         hwf.probe_answered, hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms,
-        hwf.generation, hwf.ends, hwf.bound, hwf.reset, hwf.congestion, hwf.cc, hwf.agreed,
+        hwf.generation, hwf.ends, hwf.bound, hwf.listener_port, hwf.reset, hwf.congestion, hwf.cc, hwf.agreed,
         hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer, hwf.recv_buffer,
         hwf.early, hwf.sacked, hwf.karn, hwf.resend, hwf.ecn, hwf.probes_unanswered, hwf.last_heard,
         hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,

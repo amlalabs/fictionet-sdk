@@ -433,6 +433,10 @@ theorem deferred_backoff_step_plus
       by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
         simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;> exact hrc
     have readyFrame := readyRowFields_of hready
+    have mLp : marked.listener_port = row.listener_port := by
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;>
+        exact readyFrame.listener_port
     have markedFrame : marked.next_rtt_config = row.next_rtt_config ∧
         marked.orphaned = row.orphaned ∧ marked.retrans.first_handoff = row.retrans.first_handoff := by
       by_cases hit : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
@@ -494,7 +498,7 @@ theorem deferred_backoff_step_plus
         cold_iw := hmiw,
         state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
         opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
-        user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
+        user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14, listener_port := mLp,
         reset := m15, congestion := by rw [← m16, ← m2], cc := m17, agreed := m18, send_cold := hmarkedSc,
         recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,
         sacked := m24, karn := m25, resend := m26, ecn := by simp only [m27, m2], probes_unanswered := m28,

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the backoff entries and rto_sync of a deferred handoff -/
 
@@ -190,7 +191,8 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     · exact hown ev h1
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp h2
       rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
-  · rw [hlog]; exact htr'
+  · rw [hlog]; exact htr'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
   · rw [hlog]; exact hno'
   · change proj (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log) =
       inc.proto

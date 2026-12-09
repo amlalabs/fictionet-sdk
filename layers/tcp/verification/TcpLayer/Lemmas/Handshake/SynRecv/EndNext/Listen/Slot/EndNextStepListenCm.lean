@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -149,14 +150,19 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
       rfl
     rw [original] at noPending oldTrace
     change EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
-      (entries endedRow.log) inc.start.isReopened staleOffer handedOff
+      (entries endedRow.log) inc.start.isReopened staleOffer handedOff (endedRow.own.any Ev.isRebuilt)
     have finished : entries endedRow.log =
         entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
       change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
       rw [endIncWith, extendMany_log, TcpLayerTopDataRfc.entries_append]
       rfl
     rw [finished]
-    exact endpointTrace_abandoned_report x m octets action positive covers time oldTrace noPending
+    have sameFlag : (endInc inc x m).own.any Ev.isRebuilt = endedRow.own.any Ev.isRebuilt :=
+      (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
+        (TcpLayerCookie.any_isRebuilt_append fun e member => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
+    exact (endpointTrace_abandoned_report x m octets action positive covers time oldTrace
+      noPending).cookie_eq sameFlag
 
 /-- Append an abandoned-SEND report to an ended passive connection trace whose
 qualifying return to LISTEN is a wire close (`.hardIcmp true` or

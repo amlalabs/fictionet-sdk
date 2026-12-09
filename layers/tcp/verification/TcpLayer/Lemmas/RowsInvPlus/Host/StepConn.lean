@@ -93,7 +93,8 @@ theorem step_status_or_setting_conn_plus
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key).clock l now) uc)⟩).up)
     (hdown : downs xs = [])
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
@@ -107,7 +108,7 @@ theorem step_status_or_setting_conn_plus
   let ev : CallsEv Msg := .host he
   have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
-  obtain ⟨hRel', hAt, hOT, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn
+  obtain ⟨hRel', hAt, hOT, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck)
     now eff i row row' uc H.toRel hR hRows hNB hDue heff hslot hne_cl owned hfields hcnt_eq
     (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
     hstep hts hnow_ge hnow_le

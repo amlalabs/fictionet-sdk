@@ -298,7 +298,8 @@ theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.1.symm, h.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
-    h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm,
+    h.cookies.symm⟩
 
 theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
@@ -309,7 +310,7 @@ theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     TcpRowsEquiv mem { a with rows := rA } { b with rows := rB } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies⟩
 
 theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
@@ -340,7 +341,7 @@ theorem tick_row_for_take_quiet_of_open
     (hadv : current.retrans.negative_advice_owed = true → after.advice_owed = true) :
     ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after := by
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0⟩ := hobs
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0, hck0⟩ := hobs
   obtain ⟨_, _, _, hread⟩ := hslot
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 after0.rows slot
   have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after0.rows slot = ok (some current) :=
@@ -376,7 +377,7 @@ theorem tick_row_for_take_quiet_of_open
     cases ha : current.retrans.negative_advice_owed
     · rfl
     · rw [hadv ha]; rfl
-  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0⟩
+  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0, hck0⟩
   change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some current)) j = _
   rw [hrow j]
   split

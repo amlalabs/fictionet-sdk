@@ -438,7 +438,7 @@ theorem arrive_time_wait_due_records
       decode find slot fin closing
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩
   have startRel : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv eqStart rel
   have startRows : RowsInv mem laws config key start cs l :=

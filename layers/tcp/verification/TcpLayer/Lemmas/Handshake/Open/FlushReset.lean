@@ -188,10 +188,14 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     unfold owedState at host_eq
     rw [host_eq, Option.bind_some]
     simp [owedFrom, HostCalls.owedStep, ev_fl, hfind_ab, ost']
+  have hitem_mss : item.syn_mss = 0#u16 :=
+    owe_with_ts_item_syn_mss laws hRel.clock_inv.owed_cap_pos hRel.clock_inv.owed_cap_ok
+      hRel.clock_inv.owed_start_lt hcap howe (by simp) hitem_at
   have hitem_eq : item = abortResetOwed ends sq tos hop ts_p ts_v ts_e := by
     cases item
     simp only [abortResetOwed, Owed.mk.injEq]
-    exact ⟨hitem_ends, hitem_seq, hitem_ack, hitem_fl, hitem_tos, hitem_hop, hitem_tsp, hitem_tsv, hitem_tse⟩
+    exact ⟨hitem_ends, hitem_seq, hitem_ack, hitem_fl, hitem_mss, hitem_tos, hitem_hop, hitem_tsp, hitem_tsv,
+      hitem_tse⟩
   have hKept' : Kept r tcpReading (l ++ [ev_fl]) h := by
     obtain ⟨ha1, _, ha3, -⟩ := hRel.kept.allowed
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
@@ -318,6 +322,12 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
           refine hRel.clock_inv.frame [.log, .clock, .owed, .owedLen, .rows] ?_ ?_
           · clock_same
             case clockLe => rw [hfl_clk]; exact hclk_le
+            case cookies =>
+              obtain ⟨_, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+              rfl
+            case cookieSentAt =>
+              obtain ⟨_, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+              rfl
           · clock_rest
             case clock_lt_far => rw [hfl_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case owed_cap_pos => rw [hf_cap]; exact hRel.clock_inv.owed_cap_pos

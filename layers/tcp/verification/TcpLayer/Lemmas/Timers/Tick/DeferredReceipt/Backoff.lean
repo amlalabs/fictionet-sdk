@@ -322,6 +322,8 @@ theorem deferred_backoff_branch
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hrc
       have mNextRtt : marked.next_rtt_config = row.next_rtt_config := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.next_rtt_config
+      have mLp : marked.listener_port = row.listener_port := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.listener_port
       have mOwner : marked.orphaned = row.orphaned := by
         by_cases hit : r1Hit <;> simp only [marked, hit, ↓reduceIte] <;> exact rr.orphaned
       have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
@@ -380,7 +382,7 @@ theorem deferred_backoff_branch
           cold_iw := hmiw,
           state := m1, send := m2, rtt := rfl, rtt_config := m3, settings := m4, reopen := m5,
           opened := m6, probe_answered := m7, idle := m8, keep_alive_ms := m9,
-          user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14,
+          user_timeout_ms := m10, now := m11, generation := m12, ends := m13, bound := m14, listener_port := mLp,
           reset := m15, congestion := by rw [← m16, ← m2], cc := m17, agreed := m18,
           send_cold := by rw [hmarkedSc, rr.send_cold]
           recv := m19, recv_cold := m20, send_buffer := m21, recv_buffer := m22, early := m23,

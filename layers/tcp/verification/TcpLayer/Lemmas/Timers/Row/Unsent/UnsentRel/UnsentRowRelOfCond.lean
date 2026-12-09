@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Row.Unsent.SentStatic
 import TcpLayer.Lemmas.Timers.Row.Unsent.UnsentRel.UnsentOnTime
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -249,7 +250,7 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
   have hendp2 : TcpProtoSpec.EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc2.agreed (TcpProtoSpec.entries inc2.log) inc2.start.isReopened
         (hostStaleOffer (toHostLog (l ++ es)) cs nm inc)
-        (hostHandedOff (toHostLog (l ++ es)) cs nm inc) ∧
+        (hostHandedOff (toHostLog (l ++ es)) cs nm inc) (inc.own.any Ev.isRebuilt) ∧
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc2.agreed
         (TcpProtoSpec.entries inc2.log) inc2.start.isReopened := by as_aux_lemma =>
     have hag : inc2.agreed = inc.agreed := rfl
@@ -266,7 +267,8 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
   have hok2 : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog (l ++ es)) cs nm inc)
       (hostHandedOff (toHostLog (l ++ es)) cs nm inc) := by
-    refine ⟨net, hnet, fun e he => ?_, hendp2.1⟩
+    refine ⟨net, hnet, fun e he => ?_,
+      hendp2.1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     simp only [inc2, Inc.appendOwn, List.mem_append, List.mem_singleton] at he
     rcases he with he | rfl
     · exact hown0 e he

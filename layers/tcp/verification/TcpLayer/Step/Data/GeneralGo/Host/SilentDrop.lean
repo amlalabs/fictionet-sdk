@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # TcpLayerTopDataGeneralGoHost: the silent drop of a RST segment: the row and the step -/
 
@@ -85,7 +86,8 @@ theorem take_general_silent_drop_row
       (Flags.ofNat sg.flags.val).rst = true ∧
         sg.seq.val ≠ c.recv.next.val % 4294967296 ∧
         ¬ rstInCurrentWindow 0 (c.recv.edge.val - c.recv.next.val)
-          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int)) :
+          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int))
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem sf { s with clock := c.now } := by
   have run : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

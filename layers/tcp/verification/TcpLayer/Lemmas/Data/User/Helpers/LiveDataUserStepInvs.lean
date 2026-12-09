@@ -223,7 +223,7 @@ theorem live_dataUser_step_invs
           (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last)
-          ((last.own ++ [.entry e]).any Ev.isRebuilt)
+          ((last.own ++ [Ev.entry e]).any Ev.isRebuilt)
         rw [← List.append_assoc, entries_snoc_entry]
         exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
     refine hostReads_snoc_conn_dataUser he hreads hmatch0.in_names hcs_nm ?_ ?_ hlast_inc_ok hrows.handOffs_complete

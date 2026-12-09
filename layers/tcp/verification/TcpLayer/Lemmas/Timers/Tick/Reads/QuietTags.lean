@@ -141,7 +141,9 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     obtain ⟨tag, present, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
     obtain rfl := (HostEv.conn.inj same).2
     exact (ordinaryTag tag present time closes).elim
-  have hevs := hostReads_append_entries hR hnm hcs xs ht
+  have hevs := hostReads_append_entries (notRebuilt := fun x hx en h => by
+      obtain ⟨e, he, read⟩ := evOf x hx
+      rw [read] at h; cases h) hR hnm hcs xs ht
     (fun x hx => by
       obtain ⟨e, he, read⟩ := evOf x hx
       rw [read]
@@ -154,7 +156,11 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     hevok
     (by rw [hxs]; exact hnext)
     (fun ys hys _ q hq => by
-      refine tcbs_extendMany_sub pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
+      refine tcbs_extendMany_sub (hnoR := fun e he en same => by
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
+          obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
+          rw [read] at same; cases same)
+        pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
       · intro e he
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
         obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)

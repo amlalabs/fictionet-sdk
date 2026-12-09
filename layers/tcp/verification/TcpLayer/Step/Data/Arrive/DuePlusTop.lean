@@ -120,7 +120,7 @@ theorem dataDue_plus_of_residuals
     take_with_ce_due_to_general_received mem laws s net bytes sy ce now decode find slot openRow due
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩
   have startInvPlus : TcpTopInvPlus mem laws config key start l h := by
     have startRel := TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv eqStart rel
     have startRowsPlus := TcpLayerTopHandshakeSynSentDuePlus.rowsInvPlus_of_rowsEquiv eqStart rowsPlus

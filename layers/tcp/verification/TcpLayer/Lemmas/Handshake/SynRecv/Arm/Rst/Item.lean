@@ -127,7 +127,8 @@ theorem owedItem_replyRst_ts {Bf Rn : Type}
     (hseq : x.seg.header.ack = UInt32.ofNat o.seq.val) (hack : o.ack = 0#u32)
     (hfl : o.flags = arrive.RST)
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
+    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (replyRstTx net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val))
       (rstMore inc x m)) := by
@@ -191,7 +192,8 @@ theorem owedItem_replyRst {Bf Rn : Type}
     (hseq : x.seg.header.ack = UInt32.ofNat o.seq.val) (hack : o.ack = 0#u32)
     (hfl : o.flags = arrive.RST)
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
+    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (replyRstTx net x.seg t (rstStamp present ecr) held) (rstMore inc x m)) := by
   have h := owedItem_replyRst_ts o x m t present ecr held hm hft hnet hends htos hhop hpres hval hecr

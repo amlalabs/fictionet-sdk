@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -262,7 +263,7 @@ theorem mem_deferredBackoffEntries {B E : Type} {row : conn.Conn B E} {now : U64
 Its endpoint log contains the expiry and any advice or report newly queued by it. -/
 theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} {net : Network} {now : U64}
+    {inc : Inc Msg} {net : Network} {now : U64} {cookie : Bool}
     (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (notTw : row.state ≠ .TimeWait) (window : row.send.window ≠ 0#u64)
     (position : earliestRtoPosition inc.agreed (entries inc.log) =
@@ -272,12 +273,13 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
         (UInt32.ofNat row.send.una.val)) U8.max)
     (cond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired)
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (fun _ => []) false cookie)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened)
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
     let history := entries inc.log ++ deferredBackoffEntries row now
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened
+      (fun _ => []) false cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
     TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
   dsimp only [deferredBackoffEntries]
@@ -341,7 +343,8 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     · obtain ⟨e, member, rfl⟩ := List.mem_map.1 inserted
       rcases mem_deferredBackoffEntries member with rfl | rfl | rfl <;> trivial
   · rw [log]
-    exact trace'
+    exact trace'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
   · rw [log]
     exact noPending
   · change proj (entries (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).log) =

@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,7 +181,7 @@ theorem hostReads_append_idleRestart
       rcases List.mem_append.mp hev with h1 | h2
       · exact hown ev h1
       · obtain rfl := List.mem_singleton.mp h2; trivial
-    · rw [hlog]; exact htrace'
+    · rw [hlog]; exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have hreads' : HostReads cfgOf secret 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)]))
       (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.idleRestart t cv)]) := by

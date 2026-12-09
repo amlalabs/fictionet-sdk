@@ -149,6 +149,7 @@ structure ReadyFields (ready rowI : conn.Conn Bf Rn) : Prop where
   generation : ready.generation = rowI.generation
   ends : ready.ends = rowI.ends
   bound : ready.bound = rowI.bound
+  listener_port : ready.listener_port = rowI.listener_port
   reset : ready.reset = rowI.reset
   congestion : ready.congestion = rowI.congestion
   cc : ready.cc = rowI.cc
@@ -191,7 +192,7 @@ theorem readyFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       idle := rfl, keep_alive_ms := rfl, user_timeout_ms := rfl, keep_alive_at := rfl,
       user_timeout_at := rfl, keep_alive_from := rfl, keep_alive_owed := rfl,
       timers_ack := rfl, timers_time_wait := rfl, timers_persist := rfl, timers_idle := rfl,
-      ack_owed := rfl, owes := rfl, now := rfl, generation := rfl, ends := rfl, bound := rfl,
+      ack_owed := rfl, owes := rfl, now := rfl, generation := rfl, ends := rfl, bound := rfl, listener_port := rfl,
       reset := rfl, congestion := rfl, cc := rfl, agreed := rfl, send_cold := rfl, recv := rfl,
       recv_cold := rfl, send_buffer := rfl, recv_buffer := rfl, early := rfl, sacked := rfl,
       karn := rfl, resend := rfl, ecn_enabled := rfl, ecn_ece_owed := rfl, ecn_cwr_owed := rfl,
@@ -221,6 +222,7 @@ structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
   generation : ready.generation = row.generation
   ends : ready.ends = row.ends
   bound : ready.bound = row.bound
+  listener_port : ready.listener_port = row.listener_port
   reset : ready.reset = row.reset
   congestion : ready.congestion = row.congestion
   cc : ready.cc = row.cc
@@ -266,7 +268,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       rtt_config := by rw [hrI], next_rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
       reopen := by rw [hrI], opened := by rw [hrI], probe_answered := by rw [hrI],
       idle := by rw [hrI], keep_alive_ms := by rw [hrI], user_timeout_ms := by rw [hrI],
-      now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI],
+      now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI], listener_port := by rw [hrI],
       reset := by rw [hrI], congestion := by rw [hrI], cc := by rw [hrI], agreed := by rw [hrI],
       send_cold := by rw [hrI], recv := by rw [hrI], recv_cold := by rw [hrI],
       send_buffer := by rw [hrI], recv_buffer := by rw [hrI], early := by rw [hrI],
@@ -289,7 +291,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       rtt_config := by rw [hrI], next_rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
       reopen := by rw [hrI], opened := by rw [hrI], probe_answered := by rw [hrI],
       idle := by rw [hrI], keep_alive_ms := by rw [hrI], user_timeout_ms := by rw [hrI],
-      now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI],
+      now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI], listener_port := by rw [hrI],
       reset := by rw [hrI], congestion := by rw [hrI], cc := by rw [hrI], agreed := by rw [hrI],
       send_cold := by rw [hrI], recv := by rw [hrI], recv_cold := by rw [hrI],
       send_buffer := by rw [hrI], recv_buffer := by rw [hrI], early := by rw [hrI],

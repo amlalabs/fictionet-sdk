@@ -714,7 +714,8 @@ theorem connRst_step_rel
       (slotRecordId at_ row) { row with now := n' }
       (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key).clock l now)
         stamp hold) more))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
@@ -722,7 +723,7 @@ theorem connRst_step_rel
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
-  connRst_step_rel_of_tcb (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
+  connRst_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact hack hoff hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc

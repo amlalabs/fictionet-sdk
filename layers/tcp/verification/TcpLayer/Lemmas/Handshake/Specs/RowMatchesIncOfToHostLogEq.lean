@@ -294,7 +294,7 @@ theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hcnt] at hn; obtain rfl := ok_inj hn
     exact ⟨j, hj, hne, r, hr, hft, heq⟩
 
-theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_with_ts_spec_full {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
@@ -321,6 +321,7 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
           ((owedLaw laws).view s'.owed).val[atIdx]? = some item ∧
           item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = hop ∧
           item.ts_present = ts_present ∧ item.ts_val = ts_val ∧ item.ts_ecr = ts_ecr ∧
+          item.syn_mss = 0#u16 ∧
           (match reply with
            | .None => False
            | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
@@ -381,7 +382,7 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
           (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hp1 hlen1)),
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
-    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
       have hne : (s.owed_start.val + k) % ((owedLaw laws).view s.owed).length ≠ at1.val := by
         rw [hat1m]; exact mod_add_ne hstart hk hlen
@@ -431,12 +432,72 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
           (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hp1 hlen1)),
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
-    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
       have hne : (s.owed_start.val + k) % ((owedLaw laws).view s.owed).length ≠ at1.val := by
         rw [hat1m]; exact mod_add_ne hstart hk hlen
       simp only [hvp, List.getElem?_set_ne (Ne.symm hne)]
     · rw [← hat1m, hvp, List.getElem?_set_self (by simpa [Slice.length] using hat1_lt)]
+
+theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
+    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32) :
+    ∃ s', Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s' ∧
+      s'.rows = s.rows ∧ s'.key = s.key ∧ s'.turn = s.turn ∧
+      s'.prepared = s.prepared ∧ s'.built = s.built ∧
+      s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
+      s'.deferred_mask = s.deferred_mask ∧
+      s'.deferred_at = s.deferred_at ∧ s'.owed_start = s.owed_start ∧
+      ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length ∧
+      (reply = .None → s'.owed_len = s.owed_len ∧ (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed) ∧
+      (reply ≠ .None →
+        s'.owed_len.val = s.owed_len.val + 1 ∧
+        let cap := ((owedLaw laws).view s.owed).length
+        let atIdx := (s.owed_start.val + s.owed_len.val) % cap
+        (∀ k, k < s.owed_len.val →
+          ((owedLaw laws).view s'.owed).val[(s.owed_start.val + k) % cap]? =
+            ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % cap]?) ∧
+        ∃ item : Owed,
+          ((owedLaw laws).view s'.owed).val[atIdx]? = some item ∧
+          item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = hop ∧
+          item.ts_present = ts_present ∧ item.ts_val = ts_val ∧ item.ts_ecr = ts_ecr ∧
+          (match reply with
+           | .None => False
+           | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
+           | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
+  obtain ⟨s', run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hnone, hsome⟩ :=
+    owe_with_ts_spec_full laws s hcap_pos hcap_ok hstart hlen ends reply tos hop ts_present ts_val ts_ecr
+  refine ⟨s', run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hnone, fun hr => ?_⟩
+  obtain ⟨hgrow, hkeep, item, hread, e1, e2, e3, e4, e5, e6, -, arm⟩ := hsome hr
+  exact ⟨hgrow, hkeep, item, hread, e1, e2, e3, e4, e5, e6, arm⟩
+
+/-- The slot `owe_with_ts` writes holds an item with no MSS option (`syn_mss` is 0). -/
+theorem owe_with_ts_item_syn_mss {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
+    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    {ends : conn.Ends} {reply : arrive.Reply} {tos : U8} {hop : Option U8}
+    {ts_present : Bool} {ts_val ts_ecr : U32}
+    (run : Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s')
+    (hr : reply ≠ .None) {item : Owed}
+    (read : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
+      ((owedLaw laws).view s.owed).length]? = some item) :
+    item.syn_mss = 0#u16 := by
+  obtain ⟨s2, run2, -, -, -, -, -, -, -, -, -, -, -, -, hsome⟩ :=
+    owe_with_ts_spec_full laws s hcap_pos hcap_ok hstart hlen ends reply tos hop ts_present ts_val ts_ecr
+  rw [run] at run2
+  cases ok_inj run2
+  obtain ⟨-, -, item2, read2, -, -, -, -, -, -, mss, -⟩ := hsome hr
+  rw [read] at read2
+  cases Option.some.inj read2
+  exact mss
 
 theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}

@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -145,7 +146,8 @@ theorem synRecv_nonProcess_step_plus
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
       | none => invAt = seq.FAR
       | some t => invAt.val = t)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -164,7 +166,7 @@ theorem synRecv_nonProcess_step_plus
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hphase]; nofun
   have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hphase
   have hne : x.d.action ≠ .process := TcpLayerTopDataArriveRfcCore.isNonProcessReply_ne_process hact
-  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
+  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_ck := hs'_ck)
     (x := x) (m := m) (s' := s') (row' := row') (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact ordinary hnc hq hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
@@ -238,9 +240,10 @@ theorem synRecv_nonProcess_step_plus
       have hloc_net : m.localAddress = net0.localAddress :=
         hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnet0).symm
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
-      exact TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess_open htr0
+      exact (TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess_open htr0
         hmatch0.no_pending_obl hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr hvalid'
-        hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
+        hloc_net hretRoute hmatch0.no_abort_call hne hflt_at).cookie_eq
+        (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
     TcpLayerTopDataArriveRfcCore.incReopens_snoc_last_nonProcess
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1)

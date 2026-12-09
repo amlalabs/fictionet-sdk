@@ -70,7 +70,9 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
     entryTag entryNoOpen ?_ hpair_new hown_new hnot_end_new hfol hchoice entryOk htcb
     complete ordinary ?_ ?_ hokEnd hok_new hre
   · intro j hj q hq
-    refine tcbs_extendMany_sub pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
+    refine tcbs_extendMany_sub (hnoR := fun e he en h => by
+        subst h; obtain ⟨_, _, h⟩ := List.mem_map.mp he; cases h)
+      pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
       (by rwa [List.length_map, List.length_take, Nat.min_eq_left hj])
     · intro e he
       obtain ⟨e', he', rfl⟩ := List.mem_map.mp he

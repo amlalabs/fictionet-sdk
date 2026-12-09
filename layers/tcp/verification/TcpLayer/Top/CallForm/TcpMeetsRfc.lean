@@ -53,6 +53,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Top.CallForm.CookieClosedRows
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -207,14 +208,12 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
       QueueMatch lw cap s' (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) ∧
       s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
-  rw [hmut, bind_ok]
-  simp only [uncurry]
   have hnot : ¬ (s.owed_len >= Slice.len (lw.view s.owed)) := by
     intro hge; have : (Slice.len (lw.view s.owed)).val ≤ s.owed_len.val := hge
     rw [Slice.len_val, hq.cap_eq] at this; omega
-  simp only [hnot, ↓reduceIte]
+  have hroom : s.owed_len < Slice.len (lw.view s.owed) := by
+    have := hnot; simp only [ge_iff_le, not_le] at this; exact this
   have hsum_le : s.owed_start.val + s.owed_len.val ≤ UScalar.max .Usize := by
     rw [usize_max_eq]; have := hq.start_lt; have := hq.cap_add; omega
   obtain ⟨at0, hat0, hat0v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := s.owed_len) hsum_le)
@@ -246,10 +245,11 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         | .None => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
+      o.syn_mss = 0#u16 →
       ∀ (places1 : Slice Owed), Slice.update (lw.view s.owed) at1 o = ok places1 →
       QueueMatch lw cap { s with owed := back places1, owed_len := len1 }
         (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) := by
-    intro o ho_ends _ places1 hupd
+    intro o ho_ends _ ho_mss places1 hupd
     obtain ⟨p1', hp1', hp1'v⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
     rw [hupd] at hp1'; obtain rfl := ok_inj hp1'
     have hlen_p1 : places1.length = (lw.view s.owed).length := by
@@ -264,7 +264,8 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         start_lt := hq.start_lt
         len_le := by dsimp only; simp at hlen1v; omega
         q_len := by dsimp only; simp [hq.q_len, hlen1v]
-        entry := fun k hk => ?_ }
+        entry := fun k hk => ?_
+        syn_mss := fun k hk o' got => ?_ }
     have hk_le : k ≤ q.length := by simp at hk; omega
     by_cases hkq : k < q.length
     · have hne_idx : (s.owed_start.val + k) % cap ≠ at1.val := by
@@ -287,6 +288,22 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [hvp, hidx_eq, List.getElem_set_self]
       exact ⟨arr, owedSentSeg o, owedBytes o, hget_q, by simp [hget_v], by simp [hget_v],
         by simp [hget_v, ho_ends, hdest], by simp [hget_v, ho_ends, hsrc]⟩
+    · -- syn_mss: the old items keep theirs, the new one has none
+      change (lw.view (back places1)).val[(s.owed_start.val + k) % cap]? = some o' at got
+      have hk_le : k ≤ q.length := by simp at hk; omega
+      by_cases hkq : k < q.length
+      · have hne_idx : (s.owed_start.val + k) % cap ≠ at1.val := by
+          rw [hat1m]
+          exact mod_add_ne hq.start_lt (by rw [← hq.q_len]; exact hkq) hlt
+        rw [hvp, List.getElem?_set_ne (Ne.symm hne_idx)] at got
+        exact hq.syn_mss k hkq o' got
+      · have hkeq : k = q.length := by omega
+        subst hkeq
+        have hidx_eq : (s.owed_start.val + q.length) % cap = at1.val := by
+          rw [hq.q_len, hat1m]
+        rw [hvp, hidx_eq, List.getElem?_set_self (by simpa [Slice.length] using hat1_lt)] at got
+        cases got
+        exact ho_mss
   cases rep with
   | None => exact absurd rfl hne
   | Reset sq =>
@@ -295,17 +312,20 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
       { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16, tos := 0#u8, hop_limit := none,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
-    rw [hat0, bind_ok, hat1, bind_ok, hupd, bind_ok, hlen1, bind_ok]
-    exact ⟨_, o, rfl, rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ places1 hupd, rfl, rfl, rfl⟩
+    refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
+      (.reset (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
+        (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl⟩
   | ResetAck ak =>
     dsimp only
     let o : Owed :=
       { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16, tos := 0#u8, hop_limit := none,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
-    simp only [lift, bind_ok]
-    rw [hat0, bind_ok, hat1, bind_ok, hupd, bind_ok, hlen1, bind_ok]
-    exact ⟨_, o, rfl, rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ places1 hupd, rfl, rfl, rfl⟩
+    refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
+      (.resetAck (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
+        (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl⟩
 
 private theorem send_of_owed_facts (o : Owed) :
     ∃ rq, send_of_owed o (owedLen o) = ok rq ∧
@@ -369,7 +389,7 @@ private theorem send_of_owed_facts (o : Owed) :
 private def HostNoConnOk (hl : List (TcpProtoSpec.HostForm.HostEv Msg)) : Prop :=
   ∀ e ∈ hl,
     (match e with
-      | .conn .. | .listen .. | .refused .. => False
+      | .conn .. | .listen .. | .refused .. | .cookie .. | .cookieHeld .. => False
       | _ => True) ∧
     TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e
 
@@ -381,7 +401,7 @@ private theorem names_nil_of_noConn {hl : List (TcpProtoSpec.HostForm.HostEv Msg
     have he := (h e List.mem_cons_self).1
     have hrest := ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
     cases e with
-    | conn _ _ => exact he.elim
+    | conn _ _ | cookie _ _ _ | cookieHeld _ _ => exact he.elim
     | closed _ _ _ | listen _ _ _ _ | ignored _ _ | discarded _ _ _ _ _ | refused _ _ _ _ =>
       exact hrest
 
@@ -413,13 +433,14 @@ private theorem hostThrottle_of_noConn {Secret : Type}
 
 private theorem evOk_of_names_nil {pre : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (hn : TcpProtoSpec.HostForm.names pre = []) {e : TcpProtoSpec.HostForm.HostEv Msg}
-    (hne : match e with | .conn .. | .listen .. | .refused .. => False | _ => True)
+    (hne : match e with | .conn .. | .listen .. | .refused .. | .cookie .. | .cookieHeld .. => False
+      | _ => True)
     (hok : TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e) {dropSynFin : Bool} :
     TcpProtoSpec.HostForm.EvOk (fun _ => []) pre e dropSynFin := by
   have hheld : TcpProtoSpec.HostForm.held (fun _ => []) pre = ⟨[], []⟩ := by
     simp [TcpProtoSpec.HostForm.held, hn]
   cases e with
-  | conn _ _ | listen _ _ _ _ | refused _ _ _ _ => exact hne.elim
+  | conn _ _ | listen _ _ _ _ | refused _ _ _ _ | cookie _ _ _ | cookieHeld _ _ => exact hne.elim
   | closed _ _ _ =>
     simp only [TcpProtoSpec.HostForm.EvOk, hheld]
     simpa [TcpProtoSpec.HostForm.EvOk, TcpProtoSpec.HostForm.held,
@@ -467,7 +488,8 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
           · obtain ⟨c, hc, ht⟩ := ihy hx' (fun z hz => hncr z (List.mem_cons_of_mem _ hz))
             exact ⟨c, List.mem_cons_of_mem _ hc, ht⟩
         | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _
-        | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _ =>
+        | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _
+        | cookieOwe _ _ _ _ =>
           exact (hncr _ List.mem_cons_self).1.elim
         | sendReply _ _ _ _ | unsentReply _ _ _ _ _
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
@@ -496,7 +518,8 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       obtain ⟨c, hc, hct⟩ := hmem_time b hb hncr
       exact hnd.1 c hc ta tb hta (hct.trans htb)
     | connRstOwe _ _ _ _ _ _ _ | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _
-    | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _ =>
+    | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _
+    | cookieOwe _ _ _ _ =>
       exact (hnc _ List.mem_cons_self).1.elim
     | sendReply _ _ _ _ | unsentReply _ _ _ _ _
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
@@ -539,8 +562,10 @@ private theorem hostFinished_of_noConn {Secret : Type}
     exact (hnc _ hmem).1.elim
   · intro nm hm
     rw [hnames] at hm; cases hm
-  · intro i nm x _ found
-    exact (hnc _ (List.mem_of_getElem? found)).1.elim
+  · refine ⟨fun i nm x _ found => (hnc _ (List.mem_of_getElem? found)).1.elim, ?_⟩
+    unfold TcpProtoSpec.HostForm.CookieOpensOk
+    exact ⟨fun i nm x _ _ found => (hnc _ (List.mem_of_getElem? found)).1.elim,
+      fun i nm x _ found => (hnc _ (List.mem_of_getElem? found)).1.elim⟩
 
 /-! ## The top theorem -/
 
@@ -622,8 +647,7 @@ theorem tcp_meets_rfc {Secret : Type}
     by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
     · simp only [hgt, ↓reduceIte]
       exact
-        { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
-          start_lt := hqm.start_lt, len_le := hqm.len_le, q_len := hqm.q_len, entry := hqm.entry }
+        (hqm.frame rfl rfl rfl)
     · simp only [hgt, ↓reduceIte]
       exact hqm
   refine ⟨Rel, ?_, ?_⟩
@@ -631,7 +655,7 @@ theorem tcp_meets_rfc {Secret : Type}
     refine ⟨[], ⟨hn, hclosed⟩, hrep, Or.inl hdef,
       { cap_eq := rfl, cap_pos := hcap_pos, cap_add := hcap_add, start_lt := hstart₀,
         len_le := by rw [hlen]; simp, q_len := by rw [hlen]; simp,
-        entry := fun _ hk => by simp at hk },
+        entry := fun _ hk => by simp at hk, syn_mss := fun _ hk => by simp at hk },
       rfl, rfl, .nil, (fun _ hm => by cases hm),
       ⟨TcpProtoSpec.HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩⟩
   · refine
@@ -975,7 +999,7 @@ theorem tcp_meets_rfc {Secret : Type}
                   UScalar.eq_of_val_eq (by rw [Slice.len_val, hqm_clk.cap_eq, hsClk_len]; exact hfull)
                 have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, sClk) :=
                   TcpLayerTakeGeneral.of_run mem
-                    (.kept hsc hdec hsg hign' (.untaken hfind (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hsc)) (lw.as_ref _) heq_full))
+                    (.kept hsc hdec hsg hign' (.untaken hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) heq_full))
                 have hpos : s.owed_len > 0#usize := by
                   show (0#usize).val < s.owed_len.val; simp; have := hqm.cap_pos; omega
                 have hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED :=
@@ -988,6 +1012,7 @@ theorem tcp_meets_rfc {Secret : Type}
                   simpa [hsClk_owed, hsClk_start] using ho
                 obtain ⟨t', dm', da', hclen, -, -⟩ :=
                   choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm
+              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
                 obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
                 have howes : OwesPrepare
                     (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
@@ -1040,7 +1065,7 @@ theorem tcp_meets_rfc {Secret : Type}
                     owe_none_spec lw hqm_clk hlt_cap ends ts_p 0#u32 ts_e
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
-                      (.closed hfind (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hsc)) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
+                      (.closed hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
                   have harr := htake_arr .Closed s' unicast (htwc.trans htg)
                   have hrst_true : seg.header.flags.rst = true := by
                     cases hr : seg.header.flags.rst with
@@ -1096,7 +1121,7 @@ theorem tcp_meets_rfc {Secret : Type}
                     owe_push_spec lw hqm_clk hlt_cap ends rep hrep_none ts_p 0#u32 ts_e arr hends_dest hends_src
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
-                      (.closed hfind (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hsc)) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
+                      (.closed hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
                   have harr := htake_arr .Closed s' unicast (htwc.trans htg)
                   have hrep_ok : TcpProtoSpec.HostForm.ReplyOk arr (some (owedSentSeg o, owedBytes o)) :=
                     ⟨netOf o.ends.network, by rw [ho_ends, hends_net]; exact hnet_pair _ _, owed_encodes o⟩
@@ -1181,9 +1206,7 @@ theorem tcp_meets_rfc {Secret : Type}
           simp only [TcpEffect.Tcp.layer_prepare_eq]
           simp only [hclen, bind_ok, uncurry, s1]
         have hqm1 : QueueMatch lw cap s1 [] :=
-          { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
-            start_lt := hqm.start_lt, len_le := hqm.len_le, q_len := hqm.q_len,
-            entry := hqm.entry }
+          (hqm.frame rfl rfl rfl)
         refine ⟨none, s1, [], hprep, ?_, (fun _ he => by cases he),
           (fun _ h => by cases h),
           fun _ => ⟨fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _,
@@ -1220,6 +1243,7 @@ theorem tcp_meets_rfc {Secret : Type}
           simpa [hsClk_owed, hsClk_start] using ho
         obtain ⟨t', dm', da', hclen, hcl', hdm'⟩ :=
           choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s hdm
+              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
         obtain ⟨rq, hrq, hrq_src, hrq_dst, hrq_proto, hrq_len⟩ := send_of_owed_facts o
         have h0' := hqm_clk.entry 0 (by simp)
         have hmod0 : (sClk.owed_start.val + 0) % cap = sClk.owed_start.val := by
@@ -1246,9 +1270,7 @@ theorem tcp_meets_rfc {Secret : Type}
           change Tcp.choose_len mem s now = ok (some (owedLen o), s1) at hclen
           simp only [hclen, bind_ok, uncurry, s1, hd, lw.as_ref, ho, hrq]
         have hqm1 : QueueMatch lw cap s1 (.reply a r bs :: rest) :=
-          { cap_eq := hqm_clk.cap_eq, cap_pos := hqm_clk.cap_pos, cap_add := hqm_clk.cap_add,
-            start_lt := hqm_clk.start_lt, len_le := hqm_clk.len_le, q_len := hqm_clk.q_len,
-            entry := hqm_clk.entry }
+          (hqm_clk.frame rfl rfl rfl)
         have hclr : (dm' &&& ~~~DEFERRED_OWED) = 0#u8 := by
           rcases hdm' with rfl | rfl <;> (rewrite [DEFERRED_OWED_eq]; decide)
         have hset : (dm' ||| DEFERRED_OWED) = DEFERRED_OWED := by
@@ -1327,9 +1349,7 @@ theorem tcp_meets_rfc {Secret : Type}
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs]; exact hdown_ok)
             have hqm3 : QueueMatch lw cap s3 rest :=
-              { cap_eq := hqm2.cap_eq, cap_pos := hqm2.cap_pos, cap_add := hqm2.cap_add,
-                start_lt := hqm2.start_lt, len_le := hqm2.len_le, q_len := hqm2.q_len,
-                entry := hqm2.entry }
+              (hqm2.frame rfl rfl rfl)
             exact ⟨s3, out', [ev], hemit, by rw [hhd_len]; exact hout'_len,
               ⟨rest, hrows2 ▸ hcl', hrep2.trans (hsClk_rep.trans hrep_s),
                 Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc', hk'⟩,
@@ -1387,9 +1407,7 @@ theorem tcp_meets_rfc {Secret : Type}
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs]; exact hdown_ok)
             have hqm3 : QueueMatch lw cap s3 rest :=
-              { cap_eq := hqm2.cap_eq, cap_pos := hqm2.cap_pos, cap_add := hqm2.cap_add,
-                start_lt := hqm2.start_lt, len_le := hqm2.len_le, q_len := hqm2.q_len,
-                entry := hqm2.entry }
+              (hqm2.frame rfl rfl rfl)
             exact ⟨s3, [ev], huns,
               ⟨rest, hrows2 ▸ hcl', hrep2.trans (hsClk_rep.trans hrep_s),
                 Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc', hk'⟩,
@@ -1405,9 +1423,7 @@ theorem tcp_meets_rfc {Secret : Type}
               rw [hs1_sc, bind_ok]
               simp [s1, s3, eff, hset, lift]
             have hqm3 : QueueMatch lw cap s3 (.reply a r bs :: rest) :=
-              { cap_eq := hqm1.cap_eq, cap_pos := hqm1.cap_pos, cap_add := hqm1.cap_add,
-                start_lt := hqm1.start_lt, len_le := hqm1.len_le, q_len := hqm1.q_len,
-                entry := hqm1.entry }
+              (hqm1.frame rfl rfl rfl)
             refine ⟨s3, [], hdef_call, ?_, (fun _ he => by cases he),
               (fun _ => by simp only [List.append_nil]; exact recov hnc hoq hprs hnd _)⟩
             simp only [List.append_nil]
@@ -1430,9 +1446,7 @@ theorem tcp_meets_rfc {Secret : Type}
           simp only [TcpEffect.Tcp.clear_deferred_eq]
           simp [s1, hdmo, hne0, hmor, lift]
         have hqm1 : QueueMatch lw cap s1 q :=
-          { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
-            start_lt := hqm.start_lt, len_le := hqm.len_le, q_len := hqm.q_len,
-            entry := hqm.entry }
+          (hqm.frame rfl rfl rfl)
         exact ⟨s1, hunb, q, hcl, hrep_s, Or.inl rfl, hqm1, hoq, hprs, hnd, hnc, hk⟩
     · -- wake
       intro s l h ⟨q, hcl, _, hdef_s, hqm, hoq, hprs, hnd, hnc, _⟩
@@ -1528,6 +1542,7 @@ theorem tcp_meets_rfc {Secret : Type}
             simpa [hsClk_owed, hsClk_start] using ho
           obtain ⟨t', dm', da', hclen, -, -⟩ :=
             choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left)
+              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (some { len := owedLen o, requested := rq, least := 0#usize },
@@ -1582,6 +1597,7 @@ theorem tcp_meets_rfc {Secret : Type}
             simpa [hsClk_owed, hsClk_start] using ho
           obtain ⟨t', dm', da', hclen, -, -⟩ :=
             choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left)
+              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           let s1 : Tcp M Bf Rn Rw Ow :=
             { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }
@@ -1603,9 +1619,7 @@ theorem tcp_meets_rfc {Secret : Type}
           obtain ⟨hhd, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
           obtain rfl := Option.some.inj hhd
           have hqm1 : QueueMatch lw cap s1 (.reply a r bs :: rest) :=
-            { cap_eq := hqm_clk.cap_eq, cap_pos := hqm_clk.cap_pos, cap_add := hqm_clk.cap_add,
-              start_lt := hqm_clk.start_lt, len_le := hqm_clk.len_le, q_len := hqm_clk.q_len,
-              entry := hqm_clk.entry }
+            (hqm_clk.frame rfl rfl rfl)
           obtain ⟨o', s2, htake, -, -, -, -, hqm2, -, -, -⟩ := take_owed_pop_spec lw hqm1
           have ho_eq : o' = o := by
             simp only [TcpEffect.Tcp.take_owed_eq] at htake
@@ -1675,6 +1689,7 @@ theorem tcp_meets_rfc {Secret : Type}
             simpa [hsClk_owed, hsClk_start] using ho
           obtain ⟨t', dm', da', hclen, -, -⟩ :=
             choose_len_closed_owed hRows' lw s n now o hcl hpos ho_s (hdef_s.imp id And.left)
+              (hqm.head_syn_mss (by have := hqm.q_len; have h' : (0#usize).val < s.owed_len.val := hpos; simp at h'; omega) ho_s)
           obtain ⟨rq, hrq, -, -, -, -⟩ := send_of_owed_facts o
           let s1 : Tcp M Bf Rn Rw Ow :=
             { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }
@@ -1689,9 +1704,7 @@ theorem tcp_meets_rfc {Secret : Type}
           rw [hprep'] at hprep0
           obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
           have hqm1 : QueueMatch lw cap s1 (.reply a r bs :: rest) :=
-            { cap_eq := hqm_clk.cap_eq, cap_pos := hqm_clk.cap_pos, cap_add := hqm_clk.cap_add,
-              start_lt := hqm_clk.start_lt, len_le := hqm_clk.len_le, q_len := hqm_clk.q_len,
-              entry := hqm_clk.entry }
+            (hqm_clk.frame rfl rfl rfl)
           obtain ⟨o', s2, htake, -, -, -, -, hqm2, -, -, -⟩ := take_owed_pop_spec lw hqm1
           have hs1_sc : Tcp.step_clock mem s1 now = ok (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock, s1) := by
             rw [TcpLayerStepClock.step_clock_ite]

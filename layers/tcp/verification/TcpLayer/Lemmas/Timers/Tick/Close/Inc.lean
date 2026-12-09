@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseInc`): the record's last log after a closing tick
 
@@ -118,7 +119,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hnet : network inc.pair = some net)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ E) inc.start.isReopened
-      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc))
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
+      (inc.own.any Ev.isRebuilt))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ E)
       inc.start.isReopened)
     (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ E))
@@ -174,7 +176,10 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   have hok : (extendMany inc (E.map Ev.entry)).Ok (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig (hostStaleOffer (toHostLog l) cs nm inc)
         (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
+    refine ⟨net0, hnet, fun e he => ?_, by
+      rw [hent]
+      exact htr.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm⟩
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1

@@ -106,14 +106,15 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
     (owner : c'.orphaned = c.orphaned)
     (repair : c'.congestion.repair = c.congestion.repair)
     (probeAt : c'.retrans.probe_at = c.retrans.probe_at)
-    (invAck : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at) :
+    (invAck : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at)
+    (lport : c'.listener_port = c.listener_port) :
     ∀ p, p ∉ goSliceChanged → p.Same c c' := by
   intro p hp
   cases p
   all_goals first
     | exact (hp (by decide)).elim
     | simp only [TcpLayerTopFrame.Part.Same, st, ends, now, agr, iss, max, fin, settings, repair,
-        probeAt, invAck, owner, Nat.le_refl, and_self]
+        probeAt, invAck, owner, lport, Nat.le_refl, and_self]
 
 #print axioms goSlice_parts_same
 
@@ -147,7 +148,8 @@ theorem goSlice_fld_exhaust (f : Fld)
     (h63 : f ≠ .syn_unacked_fin_sent) (h64 : f ≠ .early_fin_below_edge)
     (h65 : f ≠ .syn_unacked_syn_acks) (h66 : f ≠ .syn_ack_ts_stamps) (h67 : f ≠ .syn_sent_edge)
     (h68 : f ≠ .syn_ack_ts_offer) (h69 : f ≠ .unacked_rx_le) (h70 : f ≠ .ack_owed_read) (h71 : f ≠ .stream_closed) (h72 : f ≠ .probe_at_sync)
-    (h73 : f ≠ .early_last_newest) (release : f ≠ .orphan_release) (h74 : f ≠ .ka_owed_rxs_due) :
+    (h73 : f ≠ .early_last_newest) (release : f ≠ .orphan_release) (h74 : f ≠ .ka_owed_rxs_due)
+    (h75 : f ≠ .passive_binding_sync) :
     False := by
   cases f <;> first
     | exact absurd htouched (by decide)

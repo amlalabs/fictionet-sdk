@@ -318,9 +318,10 @@ theorem endNext_clock (H : EndNextStep mem laws config key s s' cs l now at_ row
         (config := config) (key := key) now he0 hte) ?_
     intro te hte
     rw [hev_time] at hte; exact (Option.some.inj hte).symm
-  refine hclk.frame [.log, .clock, .rows] ?_ ?_
+  refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
   · clock_same
     case key => exact H.key_eq
+    case cookies => exact H.host_cookies
     case clockLe => rw [H.clk]; omega
     case owed => exact H.owed
     case owedLen => exact H.owed_len

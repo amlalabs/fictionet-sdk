@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,7 +68,8 @@ theorem take_general_synSent_reset_ack
     (rstSet : ((sg.flags &&& arrive.RST) != 0#u8) = true)
     (acceptable : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
       (((ack <= row.send.iss) || (ack > row.send.max)) ||
-        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false) :
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ after rows_final,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -213,7 +215,8 @@ theorem synSent_drop_step_rel_of_tcb
       ok (some { row with now := n', owes := true }))
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -225,7 +228,7 @@ theorem synSent_drop_step_rel_of_tcb
   have hne : x.d.action ≠ .process := by rw [hdrop]; decide
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
   have hwf := hRows.slot_wf at_ row hslot
-  refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb
+  refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb (hs'_ck := hs'_ck)
     (row' := { row with now := n', owes := true }) (hlast_ka := rfl)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0) openTcb
     hcs_nm hmatch0 (Or.inr hdrop) (fun ack => nomatch hdrop.symm.trans ack) (crossingSynAck_false_of_peerSyn_none hps x)

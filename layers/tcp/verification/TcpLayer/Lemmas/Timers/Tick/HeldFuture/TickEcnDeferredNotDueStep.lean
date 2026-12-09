@@ -181,7 +181,8 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · unfold listening
       rw [hlast_eq, hproj_eq]
     · rw [appendOwn_log]
-      apply TcpLayerTopTimersTickReads.listens_append_noOpen
+      apply TcpLayerTopTimersTickReads.listens_append_noOpen (hnoR := fun _ he _ _ h => by
+        subst h; simp at he)
       intro event member
       obtain rfl := List.mem_singleton.mp member
       rfl

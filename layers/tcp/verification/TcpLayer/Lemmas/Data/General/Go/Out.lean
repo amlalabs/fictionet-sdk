@@ -466,7 +466,8 @@ theorem arrive_process_step_rel_of_out
     (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -480,7 +481,7 @@ theorem arrive_process_step_rel_of_out
       hrel.clock_inv.clock_eq.symm
     change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
     rw [hlat]
-  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (cs' :=
+  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns

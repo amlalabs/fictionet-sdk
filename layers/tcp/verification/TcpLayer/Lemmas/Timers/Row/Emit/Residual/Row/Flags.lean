@@ -505,10 +505,8 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
                 | none =>
                   obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                   obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  split at hcl
-                  · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                    obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-                  · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+                  obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                  obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
                 | some p =>
                   obtain ⟨p_at, p_len⟩ := p
                   obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
@@ -525,10 +523,8 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
                   exact choose_rows_cold_loop_flag_facts laws.rows cnt.val self2 self3 eff cnt at0 0#usize at_ p_len (by simp) hc3
               · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
                 obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                split at hcl
-                · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
-                · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+                obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
             · obtain ⟨cnt, _, hcl⟩ := bind_ok_inv hcl
               split at hcl
               · rename_i hpos
