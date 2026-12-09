@@ -2264,6 +2264,25 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
 /-! ## Section 6: `MeetsRfc` obligations for `DisabledV6EthRel` -/
 
 /-- Helper: rebuild `DisabledV6EthInv` after an ARP-only transition from `(s, q)` to `(s', q')`. -/
+/-- The disabled invariant with the deferral mark set or cleared: only the
+shadow's `deferred_le` reads it. -/
+theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : DisabledV6EthInv c s q) (d : When)
+    (sh : StateInv (shadowCfg c) (shadowLink { s with deferred := d }) (shadowState q)) :
+    DisabledV6EthInv c { s with deferred := d } q where
+  device_mtu_eq := inv.device_mtu_eq
+  station_device_mtu_eq := inv.station_device_mtu_eq
+  device_mtu_lt := inv.device_mtu_lt
+  s_link_mtu := inv.s_link_mtu
+  q_link_mtu := inv.q_link_mtu
+  q_ipv6_disabled := inv.q_ipv6_disabled
+  q_missed_false := inv.q_missed_false
+  now_lt_max := inv.now_lt_max
+  nd_empty := { inv.nd_empty with }
+  shadow := sh
+  cap := inv.cap
+  fresh := inv.fresh
+
 private theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c s q)
@@ -4378,8 +4397,10 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         rcases (hsil_t e he).2.2.2.2 with hnone | hsome
         · rw [hnone] at ht'; cases ht'
         · rw [hsome] at ht'; exact Option.some.inj ht'.symm
-    refine ⟨none, s1, es_t, hprep, hrel1, hat1, fun _ hc => by cases hc,
-      fun _ => ⟨disabled_onTime hrun1 inv1 _ _, fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩⟩
+    refine ⟨none, s1, es_t, hprep, hrel1, hat1, ?_, ?_⟩
+    · intro _ hc; cases hc
+    intro _
+    refine ⟨disabled_onTime hrun1 inv1 _ _, fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
     have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
     unfold LinkEffect.plainWake at hw_eq
     have hup0 : s1.owed_up_len = 0#usize := by
@@ -4422,7 +4443,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     have shadow' : StateInv (shadowCfg c) (shadowLink { s_p with deferred := .At s_p.now }) (shadowState qp) :=
       inv_p.shadow.mark (.At s_p.now) (fun t ht => by cases ht; exact le_refl _)
     refine ⟨{ s_p with deferred := .At s_p.now }, [], ?_,
-      ⟨qp, by simpa using hrun_p, by simpa using hkept_p, { inv_p with shadow := shadow' }⟩,
+      ⟨qp, by simpa using hrun_p, by simpa using hkept_p, inv_p.mark (.At s_p.now) shadow'⟩,
       by simp [Machines.Rfc.At], disabled_onTime (es := []) (by simpa using hrun_p) inv_p _ _⟩
     change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s_p now = _
     rw [LinkEffect.deferred_eq, hadv_p, hnow_p]
@@ -5097,7 +5118,7 @@ theorem disabled_progress {c : _root_.Link.Calls.Config} (deps : TopDeps (shadow
     have hrun := (LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s')).mp hprep_sh
     by_cases hheld : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = true
     · obtain ⟨-, hs'⟩ := hrun.held_of hsettle_sh hheld
-      rw [← hs']; exact hrk1
+      dsimp only; rw [← hs']; exact hrk1
     have hdef : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = false := by
       simpa using hheld
     have h0 := hrun.owed_len_of_none hsettle_sh hdef
@@ -5187,8 +5208,8 @@ theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
   prepare := fun now hrel => disabled_prepare now hrel
   unblocked := fun {s _ _} hrel => by
     obtain ⟨q, hrun, hkept, inv⟩ := hrel
-    refine ⟨_, LinkEffect.unblocked_eq Mem s, q, hrun, hkept, { inv with shadow := ?_ }⟩
-    exact inv.shadow.mark .Never (fun _ hn => nomatch hn)
+    exact ⟨_, LinkEffect.unblocked_eq Mem s, q, hrun, hkept,
+      inv.mark .Never (inv.shadow.mark .Never (fun _ hn => nomatch hn))⟩
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
     obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect Mem s
     exact ⟨w, hw, fun _ t hnot => absurd (disabled_recoverable_any hrun inv t) hnot⟩
