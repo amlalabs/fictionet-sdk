@@ -295,26 +295,34 @@ theorem proto_time_le_of_ev_time_le {d : Inc Msg} {t : Nat}
   intro e he
   unfold Conn.proto proj at he
   obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp he
-  have hent_mem : Ev.entry ent ∈ d.log := by
-    have : ∀ lg : List (Ev Msg), ent ∈ entries lg → ent.event? = some e → Ev.entry ent ∈ lg := by
+  have hent_mem : Ev.entry ent ∈ d.log ∨ Ev.rebuilt ent ∈ d.log := by
+    have : ∀ lg : List (Ev Msg), ent ∈ entries lg → ent.event? = some e →
+        Ev.entry ent ∈ lg ∨ Ev.rebuilt ent ∈ lg := by
       intro lg; induction lg with
       | nil => intro h0 _; cases h0
       | cons x xs ih =>
         cases x with
         | entry e0 =>
           intro h0 he0; rcases List.mem_cons.mp h0 with rfl | h1
-          · exact List.mem_cons_self
-          · exact List.mem_cons_of_mem _ (ih h1 he0)
+          · exact Or.inl List.mem_cons_self
+          · exact (ih h1 he0).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
         | dropped _ _ _ =>
-          intro h0 he0; simp only [entries] at h0; exact List.mem_cons_of_mem _ (ih h0 he0)
+          intro h0 he0; simp only [entries] at h0
+          exact (ih h0 he0).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
         | reset _ _ _ =>
           intro h0 he0; simp only [entries] at h0
           rcases List.mem_cons.mp h0 with rfl | h1
           · simp [Entry.event?] at he0
-          · exact List.mem_cons_of_mem _ (ih h1 he0)
+          · exact (ih h1 he0).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
+        | rebuilt e0 =>
+          intro h0 he0; rcases List.mem_cons.mp h0 with rfl | h1
+          · exact Or.inr List.mem_cons_self
+          · exact (ih h1 he0).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
     exact this d.log hent hev
   rw [entry_event?_time hev]
-  exact h (.entry ent) hent_mem ent.time rfl
+  rcases hent_mem with m | m
+  · exact h (.entry ent) m ent.time rfl
+  · exact h (.rebuilt ent) m ent.time rfl
 
 theorem proj_entries_dropLast_of_getLast_received {M : Type} {lg : List (Ev M)} {x : Rx} {m : RecvMore}
     (hlast : lg.getLast? = some (.entry (.received x m))) :

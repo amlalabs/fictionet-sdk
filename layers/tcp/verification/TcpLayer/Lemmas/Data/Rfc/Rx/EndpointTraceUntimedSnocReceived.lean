@@ -33,8 +33,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htsTw : (timeWait a (proj tr) = true ∨
       (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
@@ -81,7 +81,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     (originalOffer : isTwSynDrop a (proj tr) x = false ∨ staleOffer tr.length = [] :=
       by exact Or.inr rfl) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened
-      staleOffer handedOff := by
+      staleOffer handedOff cookie := by
   let e : Entry Message := .received x m
   have hnr : e.isReaction = false := rfl
   rcases htr with

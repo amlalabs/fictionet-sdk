@@ -596,7 +596,7 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
   subst ent
   have atPeer : proj (entries (l.take (i + 1))) = before ++ [.received peer] := by
     rw [step, entries_append, eventEntries, Uniq.proj_append]
-    rfl
+    try rfl
   have prefixEntry : (entries (l.take i), Entry.received peer m) ∈ prefixes (entries l) := by
     have entrySplit : entries l = entries (l.take i) ++ [Entry.received peer m] ++
         entries (l.drop (i + 1)) := by

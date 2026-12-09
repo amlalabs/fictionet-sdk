@@ -35,8 +35,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .reclaimed t ∨ e = .wire (.closed t .abort))
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
@@ -45,7 +45,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
           inResponse (tr ++ [e]) j_recl tr.length = true ∧
           synSentNoRoomAbort a (proj (tr.take j_recl)) xr) ∧
         ∀ i t0 ie, j_recl < i → tr[i]? ≠ some (.icmp t0 ie)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
   let tr' : List (Entry M) := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl <;> rfl

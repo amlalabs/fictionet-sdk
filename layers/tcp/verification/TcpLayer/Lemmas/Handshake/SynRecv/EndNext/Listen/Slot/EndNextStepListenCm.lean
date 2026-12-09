@@ -49,21 +49,21 @@ namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
 theorem endpointTrace_abandoned_report {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (x : Rx) (m : RecvMore) (octets : Nat)
     (action : x.d.action = .toListen)
     (positive : 0 < queued a tr) (covers : queued a tr ≤ octets)
     (time : ∀ e ∈ tr, e.time ≤ x.t)
-    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff)
+    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff cookie)
     (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened staleOffer handedOff := by
+      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened staleOffer handedOff cookie := by
   let before := tr ++ [Entry.received x m]
   have len : before.length = tr.length + 1 := by simp [before]
   have tailIndex {i : Nat} (hi : i + 1 = before.length) : i = tr.length := by omega
   have tail : before[tr.length]? = some (.received x m) := by simp [before]
   have valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (before ++ [.report x.t (.abandoned octets)]) reopened staleOffer handedOff := by
+      (before ++ [.report x.t (.abandoned octets)]) reopened staleOffer handedOff cookie := by
     apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
       (Or.inr (Or.inr ⟨x.t, .abandoned octets, rfl⟩)) receive
     · intro e he
@@ -177,11 +177,11 @@ theorem endpointTrace_abandoned_wire_report {Secret : Type}
         cc ≠ .finished ∧ cc ≠ .timeWaitDone ∧ cc ≠ .timeout) ∧
       (∀ ti ie, before[i]? ≠ some (.icmp ti ie)) ∧
       (∀ te, before[i]? ≠ some (.timerExpired te)))
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened offer handed cookie)
     (noPending : NoPendingEndpointObligations cfg a before reopened) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (before ++ [.report t (.abandoned octets)]) reopened offer handed := by
+      (before ++ [.report t (.abandoned octets)]) reopened offer handed cookie := by
   apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
     (Or.inr (Or.inr ⟨t, .abandoned octets, rfl⟩)) validBefore
   · exact time

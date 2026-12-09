@@ -210,31 +210,42 @@ theorem phase_start_of_append {a : Agreed} {p q : List Event} (h : phase a (p ++
   unfold phase
   simp [hno_est, hno_ps, hno_os]
 
-/-- An endpoint log entry of the events `es` is one of their entries, or the
-`optionReset` entry of a reset. -/
+/-- An endpoint log entry of the events `es` is one of their entries, a
+rebuilt one (RFC 4987 3.6), or the `optionReset` entry of a reset. -/
 theorem mem_entries {e : Entry Message} :
     ∀ {es : List (Ev Message)}, e ∈ entries es →
-      Ev.entry e ∈ es ∨ ∃ t b d, e = Entry.optionReset t b d
+      Ev.entry e ∈ es ∨ Ev.rebuilt e ∈ es ∨ ∃ t b d, e = Entry.optionReset t b d
   | [], h => by simp [entries] at h
   | .entry x :: es, h => by
     simp only [entries, List.mem_cons] at h
     rcases h with rfl | h
     · exact Or.inl List.mem_cons_self
-    · rcases mem_entries h with h | h
+    · rcases mem_entries h with h | h | h
       · exact Or.inl (List.mem_cons_of_mem _ h)
-      · exact Or.inr h
+      · exact Or.inr (Or.inl (List.mem_cons_of_mem _ h))
+      · exact Or.inr (Or.inr h)
   | .dropped .. :: es, h => by
     simp only [entries] at h
-    rcases mem_entries h with h | h
+    rcases mem_entries h with h | h | h
     · exact Or.inl (List.mem_cons_of_mem _ h)
-    · exact Or.inr h
+    · exact Or.inr (Or.inl (List.mem_cons_of_mem _ h))
+    · exact Or.inr (Or.inr h)
   | .reset t s d :: es, h => by
     simp only [entries, List.mem_cons] at h
     rcases h with rfl | h
-    · exact Or.inr ⟨t, s.bytes, d, rfl⟩
-    · rcases mem_entries h with h | h
+    · exact Or.inr (Or.inr ⟨t, s.bytes, d, rfl⟩)
+    · rcases mem_entries h with h | h | h
       · exact Or.inl (List.mem_cons_of_mem _ h)
-      · exact Or.inr h
+      · exact Or.inr (Or.inl (List.mem_cons_of_mem _ h))
+      · exact Or.inr (Or.inr h)
+  | .rebuilt x :: es, h => by
+    simp only [entries, List.mem_cons] at h
+    rcases h with rfl | h
+    · exact Or.inr (Or.inl List.mem_cons_self)
+    · rcases mem_entries h with h | h | h
+      · exact Or.inl (List.mem_cons_of_mem _ h)
+      · exact Or.inr (Or.inl (List.mem_cons_of_mem _ h))
+      · exact Or.inr (Or.inr h)
 
 /-- The latest OPEN call of a log is unchanged by events that open nothing. -/
 theorem lastCall_append_noOpen {α : Type} (l es : List (Ev Message)) (f : UserCall → Option α)

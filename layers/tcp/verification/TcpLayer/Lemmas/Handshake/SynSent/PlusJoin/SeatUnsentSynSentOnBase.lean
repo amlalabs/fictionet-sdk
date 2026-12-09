@@ -166,6 +166,7 @@ private theorem rel_invs_of_slot_update_in_cs
     refine hci.frame [.rows] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
+      case cookies => exact hup.cookies
       case clock => exact hup.clock
       case clockLe => rw [hup.clock]
       case owed => exact hup.owed

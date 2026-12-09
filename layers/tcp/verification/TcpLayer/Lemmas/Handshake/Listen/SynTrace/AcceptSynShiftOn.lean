@@ -218,6 +218,8 @@ theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Lis
         | _ => exact id
       | _ => simp only [EvOk, hheld, hholds, hts]; exact id
     | _ => cases pair <;> simp only [EvOk, hheld, hholds, hts] <;> exact id
+  | cookie t a r => exact fun h => (evOk_cookie_none _ _ t a r _ h).elim
+  | cookieHeld t a => exact fun h => (evOk_cookieHeld_none _ _ t a _ h).elim
   | _ => simp only [EvOk, hheld, hholds, hts]; exact id
 
 /-! ## Pure `TcpProtoSpec` lemmas for `Listen + SYN` (`EndpointTraceUntimed`, `NoPending`, `receiveState`) -/

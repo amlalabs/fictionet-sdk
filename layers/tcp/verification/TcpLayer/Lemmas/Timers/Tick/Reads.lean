@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Appending several events of one record keeps the host reading
 
@@ -94,7 +95,8 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
         (extendMany c (xs.map (·.ev))))
       (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev)))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))])) :
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
+    (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) := by
   set cs' := csAppend cs nm pre c (xs.map (·.ev)) with hcs'
@@ -142,6 +144,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
     obtain ⟨x, inSuffix, same⟩ := List.mem_map.mp member
     obtain rfl := (HostEv.conn.inj same).2
     exact ordinary x inSuffix u
+  have cookieOpens := hrules.cookieOpensOk
   have handoffs := handOffsOk_append_extend_own hrules.handOffsOk complete ordinarySuffix
     hcs hcs'nm hcs'ne hlen (by rw [extendMany_own_length]; omega) hcurr hrecAt issChange
   have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
@@ -288,7 +291,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog
         (hcs'ne n hnn) donorFrame prefixFrame
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt x hx en)⟩
     · -- `EvOk` of every event after the events before it
       intro i e he
       by_cases hi : i < L.length
@@ -435,11 +438,13 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
         (extendMany c (xs.map (·.ev))))
       (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev)))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))])) :
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
+    (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) :=
   hostReads_append_entries_checked hR hnm hcs xs ht hxt hpair hcall
     (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb complete ordinary issChange hok hre
+    notRebuilt
 
 end Step
 

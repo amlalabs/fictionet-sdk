@@ -611,6 +611,11 @@ theorem entries_time_le_of_ev_time_le {M : Type} {t : Nat} :
       rcases hy with rfl | hrest
       · exact hxs (.reset tx _ _) List.mem_cons_self tx rfl
       · exact ih (fun ev hev => hxs ev (List.mem_cons_of_mem _ hev)) hrest
+    | rebuilt e =>
+      simp only [entries, List.mem_cons] at hy
+      rcases hy with rfl | hrest
+      · exact hxs (.rebuilt y) List.mem_cons_self y.time rfl
+      · exact ih (fun ev hev => hxs ev (List.mem_cons_of_mem _ hev)) hrest
 
 end EndpointTracePreservation
 

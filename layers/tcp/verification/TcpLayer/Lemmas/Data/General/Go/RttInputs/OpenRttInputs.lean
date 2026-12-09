@@ -95,10 +95,10 @@ is the time since, below 2^31 (`arrive.rs` `sample`). -/
 theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
-    {x : Rx} {m : RecvMore} {sg : arrive.Seg} {ack : U64} {tv : U32} {reopened : Bool} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {x : Rx} {m : RecvMore} {sg : arrive.Seg} {ack : U64} {tv : U32} {reopened : Bool} {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) reopened staleOffer handedOff)
+      (entries inc.log) reopened staleOffer handedOff cookie)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
     (decode : SegRel sg x.seg) (clock : x.t = c.now.val)
     (offset : TsMay c → c.send_cold.ts_offset.val =
@@ -202,11 +202,11 @@ from the row's invariants and its log alone: `once_rtt_open` with `hsample` from
 theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
-    {x : Rx} {m : RecvMore} {sg : arrive.Seg} {ack : U64} {tv : U32} {reopened : Bool} {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {x : Rx} {m : RecvMore} {sg : arrive.Seg} {ack : U64} {tv : U32} {reopened : Bool} {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
     (four : HasFourTuple c.state)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) reopened staleOffer handedOff)
+      (entries inc.log) reopened staleOffer handedOff cookie)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
     (tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received x]) = tsOkNow inc.agreed inc.proto)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)

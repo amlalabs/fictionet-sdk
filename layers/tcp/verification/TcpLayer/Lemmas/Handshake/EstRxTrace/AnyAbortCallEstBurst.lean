@@ -159,8 +159,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
@@ -209,7 +209,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       (match rcvUpOffset a (proj tr) with
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened := by
   let suf := estBurst M x m rtt cg urg
   let tr' := tr ++ suf
@@ -1191,7 +1191,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
       exact property_append_of_snoc (P := fun q => TimestampOfferOkWith staleOffer a q reopened ∧
           ChallengeThrottleOk (cfgOf secret) cfg a q ∧
-          IsnClockDrivenOkWith handedOff false net (cfgOf secret) a q reopened ∧
+          IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a q reopened ∧
           OrphanCloseOk cfg a q)
         ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member

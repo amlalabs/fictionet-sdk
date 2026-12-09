@@ -91,8 +91,8 @@ theorem path_reduction_no_congestion_before_established {M Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
     {t limit : Nat} {ie : IcmpError M}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (preEstablished : established a (proj tr) ≠ true) :
     congestionNow (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) = none := by
   have pending : established a (proj tr) = false := Bool.eq_false_iff.mpr preEstablished
@@ -163,13 +163,13 @@ theorem path_reduction_congestion_trace {Secret M : Type}
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (record : CongestionRecordOk (cfgOf secret) net a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) current)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff)
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened staleOffer handedOff ∧
+      ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened := by
   let path : List (Entry M) := tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]

@@ -142,6 +142,7 @@ theorem tcp_new_inv
                   intro i row hslot
                   exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
                 case clock_lt_far => dsimp only [ClockFld.holds]; rewrite [seq.FAR_eq]; decide
+                case cookies_none => rfl
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
@@ -185,7 +186,8 @@ theorem tcp_new_inv
               fun _ _ _ _ _ hm => by simp [recordAt, stateOf, current] at hm,
               fun _ _ _ _ _ _ _ _ hi => by simp [toHostLog] at hi,
               fun _ hm => by simp [toHostLog, names] at hm,
-              .nil, fun _ _ _ _ hi => by simp [toHostLog] at hi⟩
+              .nil, fun _ _ _ _ hi => by simp [toHostLog] at hi,
+              (cookieOpensOk_none_iff _ _).mpr fun _ _ _ _ hi => by simp [toHostLog] at hi⟩
           · -- RowsInv
             refine
               { count_ok := ⟨cnt, hcnt', by rw [← hneed_rows]; exact hcnt_gev⟩

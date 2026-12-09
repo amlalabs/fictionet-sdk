@@ -30,10 +30,10 @@ namespace TcpLayerTopTimersAuxRfc
 `.received`/`.lossDetected` indices is unchanged. -/
 theorem endpointTraceUntimed_and_noPending_snoc_aux
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TimerAuxEntry)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hbar : (kind.toEntry (M := M) t).isReaction = true → NotInRxOrLossReaction tr)
@@ -42,7 +42,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     (hrecord : match kind with
       | .congestion c => CongestionRecordOk (cfgOf secret) net a tr c
       | _ => True) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [kind.toEntry t]) reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [kind.toEntry t]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [kind.toEntry t]) reopened ∧
     NotInRxOrLossReaction (tr ++ [kind.toEntry t]) := by
   let e : Entry M := kind.toEntry t

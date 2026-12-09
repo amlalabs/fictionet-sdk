@@ -125,38 +125,26 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
     unfold QueueOk
     rw [hback x hx, hx]
     exact ⟨hq.1, hn⟩
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
-  obtain ⟨⟨places, bk⟩, hm', h⟩ := bind_ok_inv h
-  simp only [uncurry] at h
-  rw [hm] at hm'
-  obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hm')
-  subst e1 e2
-  split at h
-  · rw [← ok_inj h]
-    exact keep _ rfl _ hq.2
-  · rename_i hn
-    have hlt : s.owed_len.val < (lw.view s.owed).length := by
-      have : ¬ (Slice.len (lw.view s.owed)).val ≤ s.owed_len.val := hn
-      rw [Slice.len_val] at this
-      omega
-    split at h
-    · rw [← ok_inj h]
+  rcases (TcpEffect.owe_with_ts_effect mem s ends reply tos hop ts_present ts_val ts_ecr s').mp h with
+    _ | ⟨_, q⟩ | ⟨_, q⟩
+  · exact hq
+  all_goals
+    cases q with
+    | full asMut _ =>
+      rw [hm] at asMut
+      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj asMut)
+      subst e1 e2
       exact keep _ rfl _ hq.2
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨p1, hp1, h⟩ := bind_ok_inv h
-      obtain ⟨n, hn, h⟩ := bind_ok_inv h
-      rw [← ok_inj h]
-      have := add_ok _ _ _ hn
-      exact keep _ (update_len hp1) _ (by simp only [this]; simp; omega)
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨p1, hp1, h⟩ := bind_ok_inv h
-      obtain ⟨n, hn, h⟩ := bind_ok_inv h
-      rw [← ok_inj h]
-      have := add_ok _ _ _ hn
-      exact keep _ (update_len hp1) _ (by simp only [this]; simp; omega)
+    | queued asMut room _ _ write grow =>
+      rw [hm] at asMut
+      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj asMut)
+      subst e1 e2
+      have hlt : s.owed_len.val < (lw.view s.owed).length := by
+        have : s.owed_len.val < (Slice.len (lw.view s.owed)).val := room
+        rw [Slice.len_val] at this
+        exact this
+      have := add_ok _ _ _ grow
+      exact keep _ (update_len write) _ (by simp only [this]; simp; omega)
 
 theorem take_owed_queue (s s' : Tcp M Bf Rn Rw Ow) (o : Owed)
     (hq : HostOk lw s) (h : Tcp.take_owed mem s = ok (o, s')) : HostOk lw s' := by
@@ -206,12 +194,8 @@ theorem offer_reset_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
         have q1 := owe_with_ts_queue lw _ s1 _ _ _ _ _ _ _ h1 hq
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        apply ite_ok h
-        · intro h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
-        · intro h
-          have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
 
 private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64)
     (row : conn.Conn Bf Rn) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) o s'
@@ -448,21 +432,13 @@ theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
         | none =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
-          apply ite_ok h
-          · intro h
-            obtain ⟨_, _, h⟩ := bind_ok_inv h
-            have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
-          · intro h
-            have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
         | some p => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        apply ite_ok h
-        · intro h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
-        · intro h
-          have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1
     · obtain ⟨count, _, h⟩ := bind_ok_inv h
       split at h
       · rename_i hpos

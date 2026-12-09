@@ -438,7 +438,8 @@ theorem stateOf_end_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
 
 private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
-    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
+    (hnoR : ∀ en, e ≠ .rebuilt en := by intro _ h; cases h) :
     listens (TcpLayerTopRecoverable.extendLast c e).log = listens c.log ∧
     activeOpen (TcpLayerTopRecoverable.extendLast c e).log = activeOpen c.log := by
   have hlog : (TcpLayerTopRecoverable.extendLast c e).log = c.log ++ [e] := by
@@ -468,6 +469,7 @@ private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
       | _ => rfl
     | dropped _ _ _ => simp [entries]
     | reset _ _ _ => unfold lastCall; simp [entries]
+    | rebuilt en => exact absurd rfl (hnoR en)
   rw [hlog]
   refine ⟨?_, ?_⟩
   · unfold listens; rw [hlc]

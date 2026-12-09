@@ -189,8 +189,8 @@ replace it while this incarnation remains live. -/
 theorem openedActively_of_sent_initialSyn {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry M)} {reopened : Bool} {s : Segment}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hended : ended (proj tr) = false) (hs : s ∈ ourSyns (proj tr))
     (hinit : s.isInitialSyn = true) : openedActively tr = true := by
   obtain ⟨before, after, s0, split, rfl⟩ := TcpLayerTopTsSynAckPrefix.sent_of_mem_ourSyns hs
@@ -253,8 +253,8 @@ before it (`SynRequiresOpenOk`), and no `openPassive` can follow on a live log
 theorem openedActively_of_phase_synSent {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hps : peerSyn (proj tr) = none)
     (hph : phase a (proj tr) = .synSent)
     (hended : ended (proj tr) = false) :
@@ -275,8 +275,8 @@ under the `Agreed` the peer's SYN fixes. -/
 theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a a' : Agreed) (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
@@ -302,7 +302,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
       (sndState a' (proj tr ++ [.received x])).maxWnd ≤ cap)
     (hag : AgreedOk net.version (cfgOf secret).rcvShiftWanted (proj tr ++ [.received x]) a')
     (hrecv : RecvOk net (cfgOf secret) a' (proj tr) x) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ [.received x m]) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ [.received x m]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a' (tr ++ [.received x m]) reopened := by
   have hnp : NoProc (proj tr) := noProc_of_peerSyn_none htr.events_ok hps
   obtain ⟨htr', hno'⟩ :=

@@ -52,15 +52,15 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 preserves `EndpointTraceUntimed` (and leaves only the single `hNoClosed` obligation
 at `tr.length`, immediately discharged by `.report t .closedNormally`). -/
 theorem endpointTraceUntimed_snoc_closed_normal
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t cause)]))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie := by
   let e : Entry Message := .wire (.closed t cause)
   let tr' := tr ++ [e]
   have hnr : e.isReaction = false := rfl
@@ -609,12 +609,12 @@ theorem endpointTraceUntimed_snoc_closed_normal
       hIsn.2.snoc (by rcases hc with rfl | rfl | rfl <;> simp [e])⟩
 
 private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (rep : Report) (hc : cause ≠ .timeout)
     (normal : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff → rep = .closedNormally)
     (noQuench : ∀ code, rep ≠ .icmp false 4 code)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (sound : ∀ i u r, i = tr.length + 1 →
@@ -631,7 +631,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       | _ => False)
     (kind : rep = .closedNormally ∨ ∃ v6 typ code, rep = .icmp v6 typ code) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened staleOffer handedOff ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened := by
   set tr1 := tr ++ [.wire (.closed t cause)] with htr1_def
@@ -1411,14 +1411,14 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
 (where `cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff`) preserves `EndpointTraceUntimed`
 AND restores full `NoPendingEndpointObligations`! -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened staleOffer handedOff ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a tr reopened t cause
@@ -1437,17 +1437,17 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
 /-- The report queued by a hard ICMP handler is in the response to the same
 quoted error that closed the opening incarnation. -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (ie : IcmpError Message) (passive : Bool)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed)
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hquench : ie.sourceQuench = false) (hflight : ie.seqInFlight a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
-        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed ∧
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
         [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
@@ -1504,8 +1504,8 @@ after `.reclaimed t` preserves `EndpointTraceUntimed` and `NoPendingEndpointObli
 theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (net : Network) (pair : Pair Address) (hnet : network pair = some net)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat) (j_recl : Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hrecl_lt : j_recl < tr.length)
@@ -1517,7 +1517,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       (∀ y n, Entry.received y n ∈ tr → n.localAddress = pair.localSocket.address)) :
     let tx := abortTx net pair (sndState a (proj tr)).nxt t
     let m := abortMore cfg tr pair
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened := by
   let tx := abortTx net pair (sndState a (proj tr)).nxt t
   let m := abortMore cfg tr pair

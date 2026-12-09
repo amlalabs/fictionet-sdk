@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -122,10 +123,11 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       p ∉ (recordAt cs log nm').tcbs)
     (hact : ∀ t l b r p, x.ev = .entry (.user t (.openActive l b r)) →
       (x.pair = some p ∨ p = inc.pair) →
-      ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs) :
+      ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
       (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x.ev] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, oldHandoffs⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, oldHandoffs, cookieOpens⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n
   have hrec_nm := hrecs nm hmem
@@ -216,7 +218,9 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       omega))
     donorFrame prefixFrame
   rw [records] at nextOk
-  refine ⟨?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, newHandoffs⟩⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, newHandoffs,
+    TcpLayerCookie.cookieOpensOk_none_snoc cookieOpens (fun _ _ en same => by
+      cases same; exact notRebuilt en)⟩⟩
   -- 1. RecReads
   · intro n hn
     rw [names_append] at hn

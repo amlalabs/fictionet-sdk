@@ -36,7 +36,7 @@ abbrev SentTup (B E : Type) : Type :=
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
     conn.SendCold × conn.RecvCold × conn.Cc × U64 × Option conn.RecoveryExit × conn.Settings ×
     fictionet_core.rtt.TcpConfig ×
-    Bool × Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
+    Bool × Bool × Bool × U64 × conn.Bound × Option U16 × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
 abbrev sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E :=
@@ -54,7 +54,7 @@ abbrev sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E 
    c.incarnation.user_timeout_at, c.incarnation.soft_error, c.incarnation.retrans,
    c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
    c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
-   c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.reset, c.generation, c.reports, c.reopen,
+   c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.listener_port, c.reset, c.generation, c.reports, c.reopen,
    c.sacked, c.send_buffer, c.recv_buffer, c.early, tc)
 
 private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × Bool
@@ -64,7 +64,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
     recv, congestion, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
     lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
-    nextRttConfig, orphaned, owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
+    nextRttConfig, orphaned, owes, changed, now, bound, listenerPort, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, timerChanged) =>
     let row : conn.Conn B E :=
         { incarnation := {
@@ -80,7 +80,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
             keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
             retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
             isn_chosen_at := isnChosenAt },
-          recovery_exit := recoveryExit, settings, next_rtt_config := nextRttConfig, orphaned, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
+          recovery_exit := recoveryExit, settings, next_rtt_config := nextRttConfig, orphaned, owes, changed, now, bound, listener_port := listenerPort, reset, generation, reports, reopen, sacked,
           send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
     (row, timerChanged)
 

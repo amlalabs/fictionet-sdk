@@ -286,8 +286,8 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     have trace := TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same cfgOf secret net tolPpm cfg
       last.agreed a' _ hsame (hag net hnet) htr (hclk net hnet)
     have reading := trace.congr_staleOffer (fun i _ _ _ _ => (sameOffer i).symm)
-    refine ⟨net, hnet, hev, reading.replace_isnClockDrivenOk fun notHanded => ?_⟩
-    apply reading.isnClockDrivenOk
+    refine ⟨net, hnet, hev, reading.replace_isnClockDrivenOk fun notHanded ck => ?_⟩
+    refine reading.isnClockDrivenOk ?_ ck
     cases old : hostHandedOff log cs nm last
     · rfl
     · rw [carryHanded old] at notHanded

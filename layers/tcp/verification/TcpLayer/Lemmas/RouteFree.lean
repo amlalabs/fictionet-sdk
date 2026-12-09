@@ -14,6 +14,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # No source routes in any connection log (`TcpLayerTopRouteFree`)
 
@@ -182,7 +183,8 @@ theorem tagged_routeFree {l : List (CallsEv Msg)} {h : List LayerEv}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
     {nm : Nat} {x0 : Tagged Msg} (hmem : HostEv.conn nm x0 ∈ toHostLog l)
-    (htag : x0.ev.addressed = true → ∃ p, x0.pair = some p) :
+    (htag : x0.ev.addressed = true → ∃ p, x0.pair = some p)
+    (notRebuilt : ∀ en, x0.ev ≠ .rebuilt en) :
     ∀ e ∈ entries [x0.ev], RouteFreeEntry e := by
   intro e he
   refine ⟨fun x m hx => ?_, fun t la rb r hu => ?_⟩
@@ -201,6 +203,7 @@ theorem tagged_routeFree {l : List (CallsEv Msg)} {h : List LayerEv}
       rw [hev] at he
       simp only [entries, List.mem_singleton] at he
       subst he; cases hx
+    | rebuilt en => exact absurd hev (notRebuilt en)
   · cases hev : x0.ev with
     | entry en =>
       rw [hev] at he
@@ -220,6 +223,7 @@ theorem tagged_routeFree {l : List (CallsEv Msg)} {h : List LayerEv}
       rw [hev] at he
       simp only [entries, List.mem_singleton] at he
       subst he; cases hu
+    | rebuilt en => exact absurd hev (notRebuilt en)
 
 /-! ## Across a record's connection logs -/
 
@@ -239,6 +243,11 @@ private theorem entries_of_each {evs : List (Ev Msg)}
       · exact hrest e he
     | dropped => exact hrest e he
     | reset t s er =>
+      simp only [entries, List.mem_cons] at he
+      rcases he with rfl | he
+      · exact h _ List.mem_cons_self _ (by simp [entries])
+      · exact hrest e he
+    | rebuilt en =>
       simp only [entries, List.mem_cons] at he
       rcases he with rfl | he
       · exact h _ List.mem_cons_self _ (by simp [entries])
@@ -396,6 +405,7 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
     rw [← hx0ev]
     exact tagged_routeFree below above (TcpLayerTopRecoverable.mem_subLog hx0)
       (fun haddr => ⟨d.pair, hok_tag.2.1 haddr⟩)
+      (TcpLayerCookie.not_rebuilt_of_reads hreads hx0)
   refine linked_routeFree (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
     (cs nm) none hlink hreop hok hown ?_
   intro c' r' heq

@@ -169,8 +169,8 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     {l : List (CallsEv Message)} {nm : Nat} {c : Inc Message}
     {net : Network} {suf : List (Entry Message)}
     (hnet : network c.pair = some net)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed cookie)
     (hdead : AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)))
     (how : owedReplies c.agreed (proj (entries c.log ++ suf)) = [])
     (hpa : pendingAbort c.agreed (proj (entries c.log ++ suf)) = false)

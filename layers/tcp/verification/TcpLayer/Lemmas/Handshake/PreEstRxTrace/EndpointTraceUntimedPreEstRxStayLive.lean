@@ -21,8 +21,8 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
@@ -46,7 +46,7 @@ theorem endpointTraceUntimed_preEst_rx_stayLive
     (hrr : x.arrival.returnRoute = none)
     (hnrst : x.d.action ≠ .reset)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened :=
   endpointTraceUntimed_and_noPending_preEst_rx cfgOf secret net tolPpm cfg a tr reopened x m .stayLive
     htr hno hchallenge ht hnest hntw hnest' hnfin hsyn_req hts_start hnab huna hno_adv hloc hrr

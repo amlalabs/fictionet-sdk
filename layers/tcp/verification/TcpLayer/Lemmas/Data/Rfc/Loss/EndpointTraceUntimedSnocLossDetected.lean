@@ -26,8 +26,8 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {y : UInt32}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hloss_ok :
@@ -41,7 +41,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
          | some (j, .received x _) => acksNew a (proj (tr.take j)) x = true
          | _ => false)) ∧
       ((lossEpisode a tr).1 = none → rtoRecoveryPoint a tr = none)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.lossDetected t y]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.lossDetected t y]) reopened offer handed cookie := by
   let e : Entry Message := .lossDetected t y
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e rfl
   have hnr : e.isReaction = false := rfl

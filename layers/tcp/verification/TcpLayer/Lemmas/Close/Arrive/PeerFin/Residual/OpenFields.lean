@@ -103,9 +103,9 @@ structure PeerFinOpenFields {Bf Rn : Type}
 private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {net : Network} {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {ack : U64} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)

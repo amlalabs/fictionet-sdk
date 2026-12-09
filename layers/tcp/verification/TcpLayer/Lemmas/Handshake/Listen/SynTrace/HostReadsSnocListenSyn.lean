@@ -232,7 +232,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       rfl
     obtain ⟨net, pair, events, trace⟩ := hok
     refine ⟨net, pair, events, (trace.replace_timestampOfferOk ?_).replace_isnClockDrivenOk
-      (fun _ => trace.isnClockDrivenOk rfl)⟩
+      (fun _ ck => trace.isnClockDrivenOk rfl ck)⟩
     apply (timestampOfferOkWith_congr (s₁ := fun _ => []) (fun i r more' atRx stale => ?_)).mp
       trace.timestampOfferOk
     rw [appended] at atRx

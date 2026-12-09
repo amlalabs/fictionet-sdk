@@ -26,8 +26,8 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsDataUserEntry e)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (huserState : match e with
@@ -79,7 +79,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         | .invalidRemote, .openActive _ b _ => b = true ∨ net.remoteInvalid = true
         | _, _ => False
       | _ => True) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isDataUserEntry_event?_none he)
   have hnr : e.isReaction = false := isDataUserEntry_isReaction_false he
   rcases htr with

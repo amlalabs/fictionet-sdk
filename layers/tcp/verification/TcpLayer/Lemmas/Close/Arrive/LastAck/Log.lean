@@ -130,11 +130,11 @@ theorem nextStart_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M))
 
 theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {c : Inc M} {rs : List (Entry M)}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (hc : c.Ok cfgOf secret tolPpm cfg offer handed)
     (htr : ∀ net, network c.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened
-        offer handed)
+        offer handed cookie)
     (hrs : ∀ e ∈ rs, IsAckReact e) :
     (reactExtend c rs).Ok cfgOf secret tolPpm cfg offer handed := by
   obtain ⟨net, hnet, hown, -⟩ := hc
@@ -210,8 +210,8 @@ endpoint log correct and leave no obligation pending. -/
 theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry M)} {reopened : Bool} {t : Nat}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
@@ -221,9 +221,9 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     (hla : lastAck a (proj tr) = true)
     (hfa : ourFinAcked a (proj tr) = true)
     (htw : timeWait a (proj tr) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened offer handed cookie ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed ∧
+      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened := by
   have hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .finished)])) := by

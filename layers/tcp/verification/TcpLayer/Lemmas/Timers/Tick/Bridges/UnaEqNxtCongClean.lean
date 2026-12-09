@@ -67,12 +67,12 @@ private theorem r2_negAdv_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t) :
     let tr1 := tr ++ [.negativeAdvice t]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     NotInRxOrLossReaction tr1 ∧
     proj tr1 = proj tr ∧
@@ -95,14 +95,14 @@ private theorem r2_reportR1_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hbar : NotInRxOrLossReaction tr)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1 : TimerAuxCond net cfg a tr t .reportR1) :
     let tr1 := tr ++ [.report t .excessiveRetransmission]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) := by
@@ -124,26 +124,26 @@ private theorem r2_r1_prefix_trace {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1_cond : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
       reached a tr y t (thresholds cfg a tr y).1 = true ∧
       probesAnswered a (proj tr) = false) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) := by
   let Keeps (xs : List (Entry M)) : Prop :=
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a xs reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a xs reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a xs reopened ∧
     proj xs = proj tr ∧
     (∀ y ∈ xs, y.time ≤ t)
   let advised : List (Entry M) := tr ++ [.negativeAdvice t]
   have afterAdvice := r2_negAdv_step cfgOf secret net tolPpm cfg a tr reopened t htr hno ht
-  have trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a advised reopened staleOffer handedOff := afterAdvice.1
+  have trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a advised reopened staleOffer handedOff cookie := afterAdvice.1
   have pending : NoPendingEndpointObligations cfg a advised reopened := afterAdvice.2.1
   have barrier : NotInRxOrLossReaction advised := afterAdvice.2.2.1
   have projected : proj advised = proj tr := afterAdvice.2.2.2.1
@@ -165,8 +165,8 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1_cond : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
@@ -175,7 +175,7 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) ∧
@@ -192,8 +192,8 @@ and `(lossEpisode).1 = none`. -/
 theorem una_eq_nxt_cong_clean {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hmaxWnd : (sndState a (proj tr)).maxWnd ≤ 1073725440)
     (huna_eq : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt) :
     dupAcks a tr = 0 ∧ inRecovery a tr = false ∧ (lossEpisode a tr).1 = none := by
@@ -734,8 +734,8 @@ theorem r2_close_entries_rfc {Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry Msg)) (reopened : Bool) (t : Nat) (fresh : Bool)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
@@ -748,7 +748,7 @@ theorem r2_close_entries_rfc {Secret : Type}
         reached a tr y t (thresholds cfg a tr y).1 = true ∧
         probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ closeEntries t true fresh true .timeout .aborted) reopened staleOffer handedOff ∧
+      (tr ++ closeEntries t true fresh true .timeout .aborted) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ closeEntries t true fresh true .timeout .aborted) reopened ∧
     RetransmittedOnExpiry a (tr ++ closeEntries t true fresh true .timeout .aborted) ∧
@@ -758,7 +758,7 @@ theorem r2_close_entries_rfc {Secret : Type}
   have hsplit : tr ++ closeEntries t true fresh true .timeout .aborted =
       (tr ++ pre) ++ timerCloseEntries t .r2Timeout := by
     rw [closeEntries_r2, List.append_assoc]
-  have hpre : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre) reopened staleOffer handedOff ∧
+  have hpre : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre) reopened staleOffer handedOff cookie ∧
       NoPendingEndpointObligations cfg a (tr ++ pre) reopened ∧
       proj (tr ++ pre) = proj tr ∧
       (∀ y ∈ tr ++ pre, y.time ≤ t) ∧

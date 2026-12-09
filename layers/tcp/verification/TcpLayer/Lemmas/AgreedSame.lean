@@ -61,12 +61,12 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
     (h : Same a a' (proj tr))
     (hag : ∀ pe ∈ withPrefix (proj tr),
       AgreedOk net.version (cfgOf secret).rcvShiftWanted (pe.1 ++ [pe.2]) a')
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff cookie := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
     h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
     h38, h39, h40, h41, h42, h43, h44⟩ := H
@@ -133,10 +133,10 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
           invalidAckPaced (cfgOf secret) a' (proj (tr.take i)) t :=
       invalidAckPaced_agreed (cfgOf secret) a a' (TcpLayerTopAgreedSameRttFns.same_take h i) t
     simpa only [ChallengeThrottleOk, challengeAnswered, phases, relisten, paced] using h44.2.2.1
-  · intro ordinary fresh pe member
+  · intro ordinary ck fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopAgreedSameRttFns.same_pe1 h member
-    have was := h44.2.2.2.1 ordinary fresh (pre, entry) member
+    have was := h44.2.2.2.1 ordinary ck fresh (pre, entry) member
     cases entry <;> first | trivial |
       simpa only [IsnFormulaOk, sndState_agreed_same a a' _ hn] using was
   · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'

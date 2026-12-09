@@ -233,9 +233,9 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
     (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hnet : network inc.pair = some net)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened offer handed)
+      tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened offer handed cookie)
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
     (hlsc : TcpProtoSpec.nextStart (endIncListen inc t fresh abandoned).toConn = .listen →

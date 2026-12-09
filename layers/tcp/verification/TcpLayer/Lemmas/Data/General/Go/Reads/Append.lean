@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A live record's last log, extended by several events (`TcpLayerTopDataGeneralGoReadsAppend`)
 
@@ -179,7 +180,8 @@ theorem hostReads_append_live {Secret : Type}
       (hostHandedOff (L ++ xs.map (HostEv.conn nm))
         (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) nm
         (extendOwn c (xs.map Tagged.ev))))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)])) :
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)]))
+    (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) := by
   have hupd : Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)]) =
@@ -297,6 +299,7 @@ theorem hostReads_append_live {Secret : Type}
         ([.closed u .handOff] : List Event) from rfl,
       TcpLayerTopHandshakeReclaim.ended_snoc_closed] at live
     cases live
+  have cookieOpens := hrules.cookieOpensOk
   have handoffs := handOffsOk_append_extend_own hrules.handOffsOk complete ordinary
     hcs hcs'nm hcs'ne hlen (by simp [c', extendOwn]) hcurr hrecAt issChange
   have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
@@ -390,7 +393,7 @@ theorem hostReads_append_live {Secret : Type}
         donorFrame prefixFrame
   · -- 2. HostRules
     obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt x hx en)⟩
     · -- EvOk
       intro i e he
       by_cases hi : i < L.length

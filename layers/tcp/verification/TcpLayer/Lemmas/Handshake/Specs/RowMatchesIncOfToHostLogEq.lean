@@ -325,21 +325,18 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
            | .None => False
            | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
            | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
-  rw [hmut, bind_ok]
-  simp only [uncurry]
-  have hnot_full : ¬ (s.owed_len >= Slice.len ((owedLaw laws).view s.owed)) := by
-    intro hge; have : (Slice.len ((owedLaw laws).view s.owed)).val ≤ s.owed_len.val := hge
-    rw [Slice.len_val] at this; omega
-  simp only [hnot_full, ↓reduceIte]
+  have hroom : s.owed_len < Slice.len ((owedLaw laws).view s.owed) := by
+    have : s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val := by
+      rw [Slice.len_val]; exact hlen
+    exact this
   have hcap_len : (Slice.len ((owedLaw laws).view s.owed)).val = ((owedLaw laws).view s.owed).length :=
     Slice.len_val _
   cases reply with
   | None =>
-    dsimp only
-    refine ⟨{ s with owed := back ((owedLaw laws).view s.owed) }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      by rw [hback _ rfl], (fun _ => ⟨rfl, hback _ rfl⟩), (fun h => absurd rfl h)⟩
+    refine ⟨s, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr s).mpr
+        (.none rfl), rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, (fun _ => ⟨rfl, rfl⟩), (fun h => absurd rfl h)⟩
   | Reset sq =>
     dsimp only
     obtain ⟨at0, hat0, hat0v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := s.owed_len)
@@ -374,12 +371,15 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
       (by rw [usize_max_eq]; simp; omega))
-    rw [hat0, bind_ok, hat1, bind_ok, hp1, bind_ok, hlen1, bind_ok]
     have hplen : p1.length = ((owedLaw laws).view s.owed).length := by simp [Slice.length, hp1v]
     have hv : (owedLaw laws).view (back p1) = p1 := hback p1 hplen
     have hvp : ((owedLaw laws).view (back p1)).val = ((owedLaw laws).view s.owed).val.set at1.val item := by
       rw [hv, hp1v]; simp [Slice.set, Slice.setAtNat]
-    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back p1, owed_len := len1 },
+      (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+        (.reset (r := (true, _)) rfl
+          (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hp1 hlen1)),
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
     refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
@@ -421,13 +421,15 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
       (by rw [usize_max_eq]; simp; omega))
-    simp only [lift, bind_ok]
-    rw [hat0, bind_ok, hat1, bind_ok, hp1, bind_ok, hlen1, bind_ok]
     have hplen : p1.length = ((owedLaw laws).view s.owed).length := by simp [Slice.length, hp1v]
     have hv : (owedLaw laws).view (back p1) = p1 := hback p1 hplen
     have hvp : ((owedLaw laws).view (back p1)).val = ((owedLaw laws).view s.owed).val.set at1.val item := by
       rw [hv, hp1v]; simp [Slice.set, Slice.setAtNat]
-    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back p1, owed_len := len1 },
+      (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+        (.resetAck (r := (true, _)) rfl
+          (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hp1 hlen1)),
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
     refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk

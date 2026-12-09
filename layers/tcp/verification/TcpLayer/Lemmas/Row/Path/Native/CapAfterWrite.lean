@@ -337,8 +337,8 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     (cut : (established inc.agreed inc.proto = true ∧ after.congestion.mss.val < row.congestion.mss.val) ∨
       min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
         min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen))
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened)
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
@@ -358,7 +358,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
       icmp.plateau_below (legacyPathMtuInput row total ihl) = ok reported ∧
       PathMtuWrite row after reported.val 20 (rowOptions row) ∧
       let appended := entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (reported.val - 20))]
-      EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened staleOffer handedOff ∧
+      EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened staleOffer handedOff cookie ∧
       NoPendingEndpointObligations cfg inc.agreed appended reopened := by
   rcases path_mtu_legacy_plateau bR bM eR eM ipv4Row run with same | ⟨reported, positive, plateau, floor, write⟩
   · rcases cut with ⟨_, strict⟩ | strict <;> rw [same] at strict <;> exact (Nat.lt_irrefl _ strict).elim
@@ -476,8 +476,8 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok after)
     (cut : min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen))
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened)
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
@@ -495,7 +495,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     PathMtuWrite row after mtu.val (rowIpHeader row) (rowOptions row) ∧
     let appended := entries inc.log ++ [.icmp t (tcpErroredOf e),
       .wire (.pathMtuReduced t (mtu.val - (if v6 then 40 else 20)))]
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened staleOffer handedOff ∧
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg inc.agreed appended reopened := by
   have changed : after ≠ row := fun same => by rw [same] at cut; exact (Nat.lt_irrefl _ cut).elim
   rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four liveRow with

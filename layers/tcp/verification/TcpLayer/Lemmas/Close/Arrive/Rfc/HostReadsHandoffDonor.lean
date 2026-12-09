@@ -27,9 +27,9 @@ variable {Secret Message : Type} {cfgOf : Secret → LocalConfig}
 /-- A TIME-WAIT donor closes before its ordinary deadline. It still owes its
 normal close report. -/
 private theorem endpointTraceUntimed_snoc_timeWaitHandoff
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a tr reopened)
     (noAbort : tr.any Entry.abortCall = false)
     (time : ∀ x ∈ tr, x.time ≤ t)
@@ -37,7 +37,7 @@ private theorem endpointTraceUntimed_snoc_timeWaitHandoff
     (noAbortPending : pendingAbort a (proj tr) = false)
     (timeWaitNow : timeWait a (proj tr) = true) (beforeDeadline : t < twAnchor a (proj tr) + 2 * mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .handOff)])
-      reopened staleOffer handedOff := by
+      reopened staleOffer handedOff cookie := by
   have valid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
     obtain ⟨_, _, _, _, valid, _⟩ := trace
     exact valid
@@ -58,9 +58,9 @@ private theorem endpointTraceUntimed_snoc_timeWaitHandoff
 /-- The donor's TIME-WAIT handoff is a normal close before its deadline.
 The intervening listener arrival belongs to the listener's own history. -/
 theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a tr reopened)
     (noAbort : tr.any Entry.abortCall = false)
     (time : ∀ x ∈ tr, x.time ≤ t)
@@ -68,7 +68,7 @@ theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
     (noAbortPending : pendingAbort a (proj tr) = false)
     (timeWaitNow : timeWait a (proj tr) = true) (beforeDeadline : t < twAnchor a (proj tr) + 2 * mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened staleOffer handedOff ∧
+      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened := by
   have closed := endpointTraceUntimed_snoc_timeWaitHandoff net a tr reopened t trace pending

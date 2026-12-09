@@ -211,7 +211,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
         obtain ⟨net, hnet, hev, htr⟩ := hok
         have offers := htr.timestampOfferOk
         refine ⟨net, hnet, hev, (htr.replace_timestampOfferOk ⟨offers.1, ?_⟩).replace_isnClockDrivenOk
-          (fun _ => htr.isnClockDrivenOk rfl)⟩
+          (fun _ ck => htr.isnClockDrivenOk rfl ck)⟩
         intro i rx msg hi hcond
         have ilen := (List.getElem?_eq_some_iff.mp hi).1
         have bound : (entries c.log).length ≤ 1 := by

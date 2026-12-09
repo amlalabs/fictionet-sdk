@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -123,6 +124,7 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
       rw [hc', TcpLayerTopRecoverable.proto_extendLast_eq]
       change (sndState c.agreed (c.proto ++ [.closed t cause])).iss = _
       rw [TcpLayerTopHandshakeReclaim.sndState_snoc_closed])
+  have cookieOpens := hrules.cookieOpensOk
   have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
     ordinarySuffix hcs hcs'nm hcs'ne hlen (by simp [c', extendLast]) hcurr hrecAt issChange
   have nextOk := recReads_reincarnate_ok_sub (suf := [HostEv.conn nm x]) (tail := [x.ev])
@@ -223,7 +225,7 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
         (fun i m _ _ _ _ _ => donorFrame i m)
         (fun i _ m _ => ⟨priorRead i m, htsAt i m⟩)
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs⟩⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs, TcpLayerCookie.cookieOpensOk_none_snoc cookieOpens (fun _ _ en same => by cases same; intro h; cases h)⟩⟩
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he

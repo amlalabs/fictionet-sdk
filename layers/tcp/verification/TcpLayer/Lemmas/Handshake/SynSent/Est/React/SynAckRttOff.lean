@@ -748,9 +748,9 @@ than 2^31 ms before the arrival, which is the timestamp clock at that send
 theorem synAck_echo {B E : Type} {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {v echo : U32}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (offset : c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
     (ports : ConnectionPortsOk (inc.proto ++ [.received x]))

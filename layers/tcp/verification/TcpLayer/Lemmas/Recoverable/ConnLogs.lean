@@ -302,8 +302,11 @@ theorem evOk_congr {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv 
     (hts : ∀ n, tsForNewAt cs₁ P n = tsForNewAt cs₂ P n)
     (hc : ∀ n, (current (cs₁ n) (subLog n P).length).map key =
       (current (cs₂ n) (subLog n P).length).map key) (e : HostEv Message)
-    {dropSynFin : Bool} :
-    EvOk cs₁ P e dropSynFin ↔ EvOk cs₂ P e dropSynFin := by
+    {dropSynFin : Bool} {mmsR : Nat} :
+    EvOk cs₁ P e dropSynFin
+        (((none : Option Cookie.Tag).map fun tag => ⟨tag, mmsR⟩ : Option Cookie.Keyed)) ↔
+      EvOk cs₂ P e dropSynFin
+        (((none : Option Cookie.Tag).map fun tag => ⟨tag, mmsR⟩ : Option Cookie.Keyed)) := by
   have hf := funext h
   have hheld : held cs₁ P = held cs₂ P := by unfold held; rw [hf]
   exact ⟨TcpLayerTopHandshakeHostLog.evOk_congr hheld

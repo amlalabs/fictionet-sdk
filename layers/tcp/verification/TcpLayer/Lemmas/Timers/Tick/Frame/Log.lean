@@ -272,6 +272,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     refine hci.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
+      case cookies => exact hup.cookies
       case clockLe => rw [hup.clock]
       case owed => exact hup.owed
       case owedLen => exact hup.owed_len

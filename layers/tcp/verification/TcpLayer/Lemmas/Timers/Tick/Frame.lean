@@ -68,6 +68,8 @@ structure SlotUpdate (mem : memory.Memory M Bf Rn Rw Ow) (s s' : Tcp M Bf Rn Rw 
   other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
   at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row')
+  /-- The cookie key: only `set_cookie_key` writes it. -/
+  cookies : s'.cookies = s.cookies := by first | rfl | assumption
 
 theorem slot_cases {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hslot : SlotSome mem s at_ row) (j : Usize)
@@ -232,6 +234,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
     refine hci.frame [.rows] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
+      case cookies => exact hup.cookies
       case clock => exact hup.clock
       case clockLe => rw [hup.clock]
       case owed => exact hup.owed

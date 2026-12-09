@@ -130,7 +130,7 @@ theorem incOk_agreed_noProc {c : Inc Message} (a' : Agreed)
     simp [isTwSynDrop,
       TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false c.agreed quietPrefix] at dropped)
   have issued := offered.replace_isnClockDrivenOk (h₂ := handed')
-    (fun _ => trace.isnClockDrivenOk notHanded)
+    (fun _ ck => trace.isnClockDrivenOk notHanded ck)
   exact ⟨net, routed, events,
     TcpLayerTopHandshakeSynSentAgreed.endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm
       cfg c.agreed a' _ quietEntries issued (clock net routed)⟩
@@ -161,7 +161,7 @@ theorem incOk_snoc_received_of_noProc {c : Inc Message} {x : Rx} {m : RecvMore}
     simp [isTwSynDrop,
       TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ quietPrefix] at dropped)
   exact ⟨net, routed, events,
-    offered.replace_isnClockDrivenOk (fun _ => trace.isnClockDrivenOk rfl)⟩
+    offered.replace_isnClockDrivenOk (fun _ ck => trace.isnClockDrivenOk rfl ck)⟩
 
 variable {log : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)} {nm : Nat}
   {init : List (Inc Message)} {last : Inc Message} {a' : Agreed}

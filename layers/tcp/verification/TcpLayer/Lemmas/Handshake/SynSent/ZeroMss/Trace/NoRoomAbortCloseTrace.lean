@@ -35,9 +35,9 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr0 : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore) (tx : Tx) (more : SendMore)
     (t : Nat)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr0 ++ [.received x m, .sent tx more]) reopened offer handed)
+      (tr0 ++ [.received x m, .sent tx more]) reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a (tr0 ++ [.received x m, .sent tx more]) reopened)
     (ht : ∀ y ∈ tr0 ++ [.received x m, .sent tx more], y.time ≤ t)
     (hab : synSentNoRoomAbort a (proj tr0) x)
@@ -48,7 +48,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
     (hntw : timeWait a (proj (tr0 ++ [.received x m, .sent tx more])) = false) :
     let tr : List (Entry M) :=
       tr0 ++ [.received x m, .sent tx more, .wire (.closed t .abort), .report t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a tr reopened ∧
     ended (proj tr) = true ∧
     owedReplies a (proj tr) = [] ∧
@@ -108,7 +108,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
     · exact hr _ _ rfl
     · exact hs _ _ rfl
     · exact hc _ _ rfl
-  have htrTr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed := by
+  have htrTr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie := by
     rw [hshape]
     refine TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
       (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) htrC ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_

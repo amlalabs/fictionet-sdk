@@ -306,8 +306,8 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)}
     {reopened : Bool} (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a tr reopened)
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
@@ -327,7 +327,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     (tw : timeWait a (proj tr) = true → t < twAnchor a (proj tr) + 2 * mslMs) :
     let limit := mtu.val - (if v6 then 40 else 20)
     let after := tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t limit)]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a after reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a after reopened staleOffer handedOff cookie ∧
       NoPendingEndpointObligations cfg a after reopened := by
   dsimp only
   have valid := before.2.2.2.2.1

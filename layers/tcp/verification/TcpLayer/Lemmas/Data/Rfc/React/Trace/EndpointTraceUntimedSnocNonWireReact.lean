@@ -53,8 +53,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsNonWireReactEntry e)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (htime : ∀ y ∈ tr, y.time ≤ e.time)
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
@@ -181,7 +181,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
           (c = .hardIcmp true ∨ c = .toListenTimeout) ∧
           0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened staleOffer handedOff cookie := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isNonWireReact_event?_none he)
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
   rcases htr with

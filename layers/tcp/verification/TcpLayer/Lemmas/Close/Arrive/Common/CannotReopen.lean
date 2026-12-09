@@ -412,8 +412,8 @@ private theorem written_eq_of_no_send {M : Type} (tr : List (Entry M)) (k : Nat)
 theorem written_le_sentNew_of_endpoint {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    {offer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
+    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff cookie)
     {fs : UInt32} (hof : ourFinSeq (proj tr) = some fs) :
     written tr ≤ sentNew a tr := by
   have hSendAfter := het.send_after_close

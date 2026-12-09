@@ -33,15 +33,15 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TimerCloseKind)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ timerCloseEntries t kind)))
     (hcond : TimerCloseCond cfg a tr t kind) :
     let tr' := tr ++ timerCloseEntries t kind
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
@@ -1169,7 +1169,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           hne_recv e member⟩) hTsOffer
     · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior (hne_recv e member))
-    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith handedOff false net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a q reopened) hIsn.1
         (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior (hne_sent e member)), ?_⟩
       cases kind with
       | orphanExpired => exact hIsn.2.append_expiry hcond

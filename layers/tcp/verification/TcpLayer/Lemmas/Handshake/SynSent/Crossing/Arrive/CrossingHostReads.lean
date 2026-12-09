@@ -316,8 +316,8 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     simp [isTwSynDrop,
       TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false inc.agreed quietPrefix] at dropped)
   have htrDefault := offered.replace_isnClockDrivenOk (h₂ := false)
-    (fun _ => htr0.isnClockDrivenOk
-      (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc hnp))
+    (fun _ ck => htr0.isnClockDrivenOk
+      (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc hnp) ck)
   have hrecs := hR.1 nm hnm
   rw [hcs] at hrecs
   have hstart := start_fresh_or_listen_of_noProc hrecs hnp

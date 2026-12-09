@@ -133,8 +133,8 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (oldNet net : TcpProtoSpec.Network) (oldAgreed a : Agreed)
     (cfg : EndpointConfig) (bound : conn.Bound) (tr : List (Entry M))
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false staleOffer handedOff cookie)
     (emptyProto : proj tr = [])
     (clean : ∀ e ∈ tr, ListenEntryOk bound e)
     (valid : ValidTraceUntimed cfgOf secret net 0 a [])
@@ -392,9 +392,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
     (bound : conn.Bound) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false
-      staleOffer handedOff)
+      staleOffer handedOff cookie)
     (hproj : proj tr = [])
     (hlisten : listening tr = true)
     (hent_ok : ∀ e ∈ tr, ListenEntryOk bound e)

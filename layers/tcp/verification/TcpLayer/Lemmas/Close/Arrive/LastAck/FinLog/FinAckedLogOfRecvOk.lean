@@ -199,9 +199,9 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (he : IsNonWireReactEntry e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (htime : ∀ y ∈ tr, y.time ≤ e.time)
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
@@ -327,7 +327,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
           (c = .hardIcmp true ∨ c = .toListenTimeout) ∧
           0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isNonWireReact_event?_none he)
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
   rcases htr with
@@ -1498,7 +1498,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .LastAck)
@@ -1506,7 +1506,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
-      tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (hrecv : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf rb key)
       inc.agreed inc.proto x)
     (hact : x.d.action = .process)
@@ -1569,7 +1569,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     rw [env.phase] at h2; cases h2
   set tr1 := tr ++ [Entry.received x m]
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed tr1 inc.start.isReopened offer handed :=
+      inc.agreed tr1 inc.start.isReopened offer handed cookie :=
     endpointTraceUntimed_snoc_received htr hm.no_pending_obl
       (fun
         | .inl h => htsTw h
@@ -1581,7 +1581,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
   -- Step 2: optional `.rtt x.t r`
   set tr2 := tr1 ++ optEntry optRtt (Entry.rtt x.t)
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed tr2 inc.start.isReopened offer handed := by
+      inc.agreed tr2 inc.start.isReopened offer handed cookie := by
     cases hr_opt : optRtt with
     | none =>
       have : tr2 = tr1 := by simp [tr2, hr_opt]
@@ -1605,7 +1605,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     headEs_react x.t optRtt none
   set tr4 := tr2 ++ optEntry optCong (Entry.congestion x.t)
   have htr4 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed tr4 inc.start.isReopened offer handed := by
+      inc.agreed tr4 inc.start.isReopened offer handed cookie := by
     cases hc_opt : optCong with
     | none =>
       have : tr4 = tr2 := by simp [tr4, hc_opt]
@@ -1648,13 +1648,13 @@ theorem finAckedLog_of_recvOk {B E : Type}
     intro e he
     rcases (hrsE_info e he).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   have htr_full : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed (tr ++ Entry.received x m :: rsE) inc.start.isReopened offer handed := by
+      inc.agreed (tr ++ Entry.received x m :: rsE) inc.start.isReopened offer handed cookie := by
     have heq : tr ++ Entry.received x m :: rsE = tr4 := by
       simp [tr4, tr2, tr1, rsE, List.append_assoc]
     rw [heq]; exact htr4
   have htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-        inc.agreed (tr ++ Entry.received x m :: rsE.take k) inc.start.isReopened offer handed := by
+        inc.agreed (tr ++ Entry.received x m :: rsE.take k) inc.start.isReopened offer handed cookie := by
     intro k hk
     by_cases hk0 : k = 0
     · subst hk0

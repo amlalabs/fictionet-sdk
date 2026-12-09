@@ -13,6 +13,17 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 
 set_option autoImplicit false
 
+/-- Closes `∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en` for a list of tags written out
+or mapped from entries: none of them is rebuilt. -/
+macro "no_rebuilt_tags" : tactic =>
+  `(tactic| (intro x hx en h
+             first
+             | (simp only [List.mem_map] at hx
+                obtain ⟨_, -, rfl⟩ := hx
+                cases h)
+             | (simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
+                rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;> cases h)))
+
 namespace TcpLayerCookie
 
 variable {Message : Type}
@@ -92,4 +103,32 @@ theorem cookieOpensOk_none_snoc {log : List (HostEv Message)} {e : HostEv Messag
     subst member
     exact fresh
 
+/-- Events none of which is rebuilt keep the cookie flag of `Inc.Ok`. -/
+theorem any_isRebuilt_append {own es : List (Ev Message)}
+    (fresh : ∀ e ∈ es, e.isRebuilt = false) :
+    (own ++ es).any Ev.isRebuilt = own.any Ev.isRebuilt := by
+  rw [List.any_append]
+  have : es.any Ev.isRebuilt = false := List.any_eq_false.mpr fun e member h => by
+    rw [fresh e member] at h; cases h
+  rw [this, Bool.or_false]
+
+/-- An entry logged as such keeps the cookie flag of `Inc.Ok`. -/
+theorem any_isRebuilt_snoc_entry (own : List (Ev Message)) (e : Entry Message) :
+    (own ++ [Ev.entry e]).any Ev.isRebuilt = own.any Ev.isRebuilt :=
+  any_isRebuilt_append fun _ member => by
+    rw [List.mem_singleton] at member
+    subst member
+    rfl
+
 end TcpLayerCookie
+
+/-- The endpoint rules read with one cookie flag are read with an equal one. -/
+theorem TcpProtoSpec.EndpointTraceUntimed.cookie_eq {Secret Message : Type}
+    {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {net : TcpProtoSpec.Network}
+    {tolPpm : Nat} {cfg : TcpProtoSpec.EndpointConfig} {a : TcpProtoSpec.Agreed}
+    {tr : List (TcpProtoSpec.Entry Message)} {reopened : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff c₁ c₂ : Bool}
+    (trace : TcpProtoSpec.EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer
+      handedOff c₁) (same : c₁ = c₂) :
+    TcpProtoSpec.EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff c₂ :=
+  same ▸ trace

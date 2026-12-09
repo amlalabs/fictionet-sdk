@@ -27,8 +27,8 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hptime : ∀ last, (proj tr).getLast? = some last → last.time ≤ t)
     (hev : EventOk net (cfgOf secret) a (proj tr, .cwndReduced t))
@@ -61,7 +61,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
           x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
           ecnMayMark (proj (tr.take j)) = true ∧
           reducedThisWindow a (tr.take j) = false))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.cwndReduced t)]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.cwndReduced t)]) reopened offer handed cookie := by
   let e : Entry Message := .wire (.cwndReduced t)
   have hreact : e.isReaction = true := rfl
   have hproj : proj (tr ++ [e]) = proj tr ++ [.cwndReduced t] := proj_snoc_cwndReduced tr t

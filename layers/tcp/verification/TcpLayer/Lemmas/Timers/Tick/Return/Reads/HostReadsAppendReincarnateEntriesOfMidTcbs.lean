@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
@@ -253,6 +254,7 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
       (recordAt cs' (L.take i) n).listening = (recordAt cs (L.take i) n).listening ∧
       tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
     ⟨congrArg (·.listening) (hrecAt i n), tsForNewAt_eq_of_current_key (hcurr i n)⟩
+  have cookieOpens := hrules.cookieOpensOk
   have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
     ordinarySuffix hcs hcs'nm hcs'ne hlen
     (by rw [hcE, endIncWith_own_length]; omega) hcurr hrecAt issChange
@@ -407,7 +409,14 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) sameLog (hcs'ne n hnn)
         (fun i m _ _ _ _ _ => donorFrame i m) (fun i _ m _ => prefixFrame i m)
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs⟩⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs,
+      TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ _ en same => by
+        obtain ⟨y, hy, rfl⟩ := List.mem_map.mp member
+        cases same
+        try rw [hzs] at hy
+        obtain ⟨e, -, rfl⟩ := List.mem_map.mp hy
+        intro h
+        cases h)⟩⟩
     · -- `EvOk`
       intro i e he
       by_cases hi : i < L.length

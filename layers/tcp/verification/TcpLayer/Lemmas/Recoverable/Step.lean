@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRecoverable: the delete step through HostReads -/
 
@@ -118,7 +119,8 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     (hok : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev))
       (hostHandedOff (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev)))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c x.ev])) :
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c x.ev]))
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by intro _ h; cases h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
       (csSnoc cs nm pre c x.ev) := by
   set c' := extendLast c x.ev with hc'
@@ -149,6 +151,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     intro n y u member
     obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
     exact ordinary u
+  have cookieOpens := hrules.cookieOpensOk
   have handoffs := handOffsOk_append_extend_own hrules.handOffsOk complete ordinarySuffix
     hcs hcs'nm hcs'ne hlen (by simp [c', extendLast]) hcurr hrecAt issChange
   have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
@@ -258,7 +261,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog
         (hcs'ne n hnn) donorFrame prefixFrame
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_snoc cookieOpens (fun _ _ en same => by cases same; exact notRebuilt en)⟩
     · -- `EvOk` of every event after the events before it
       intro i e he
       by_cases hi : i < L.length

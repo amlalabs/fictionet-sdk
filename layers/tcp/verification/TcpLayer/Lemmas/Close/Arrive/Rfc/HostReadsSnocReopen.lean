@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -283,7 +284,8 @@ theorem hostReads_snoc_reopen {Secret : Type}
         agreed := aNew,
         carried := reopenCarried c.log y m,
         own := [] } : Inc TcpLayerTopInv.Msg))
-    (htsNew : aNew.tsOk = (x.d.timestampOffer && !x.seg.tsValues.isEmpty)) :
+    (htsNew : aNew.tsOk = (x.d.timestampOffer && !x.seg.tsValues.isEmpty))
+    (notRebuilt : ∀ en, xTag.ev ≠ .rebuilt en := by intro _ h; cases h) :
     let cNew : Inc TcpLayerTopInv.Msg :=
       { pair := c.pair, start := .reopened, agreed := aNew,
         carried := reopenCarried c.log y m, own := [] }
@@ -381,6 +383,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
     TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
       change (sndState c.agreed c'.proto).iss = _
       rw [hproto_c', sndState_snoc_received_iss])
+  have cookieOpens := hrules.cookieOpensOk
   have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
     ordinarySuffix hcs hcs'nm hcs'ne hlen (by simp [c', TcpLayerTopRecoverable.extendLast]) hcurr
     hrecAt issChange
@@ -487,7 +490,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
         (fun i _ d _ => ⟨priorRead i d, htsAt i d⟩)
   · -- `HostRules`
     obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs⟩⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs, TcpLayerCookie.cookieOpensOk_none_snoc cookieOpens (fun _ _ en same => by cases same; exact notRebuilt en)⟩⟩
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he

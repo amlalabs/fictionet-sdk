@@ -402,8 +402,8 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     (ho : deferredRtoOrigin a tr = some o)
     (hprobeSome : zeroWindowRegime a (proj tr) = true → o.probe.isSome = true)
     (hr2Shape : ∀ r2, (thresholds cfg a tr o.seq).2 = some r2 → ∃ n ms, r2 = .timeoutsAndElapsed n ms)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
@@ -417,7 +417,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
       probesAnswered a (proj tr) = false) :
     let pre : List (Entry Msg) :=
       Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened ∧
     RetransmittedOnExpiry a (tr ++ pre ++ timerCloseEntries t kind) ∧
     ActiveOpenSentOk net a (tr ++ pre ++ timerCloseEntries t kind) := by

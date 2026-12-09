@@ -122,8 +122,8 @@ theorem TimeWaitTakenRecords.toArriveOblRecords
 private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    {offer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
+    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff cookie)
     (hne : ended (proj tr) = false)
     (hwr0 : written tr = 0)
     (hofa : ourFinAcked a (proj tr) = true)

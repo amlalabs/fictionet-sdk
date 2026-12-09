@@ -24,8 +24,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnq : ie.sourceQuench = false)
@@ -33,7 +33,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     (pmtu : IcmpPathMtuOk (cfgOf secret) a
       (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed ∧
+      (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened :=
   endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie none
@@ -52,8 +52,8 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
@@ -65,7 +65,7 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     (hntw : timeWait a (proj tr) = false)
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, .wire (.closed t .abort)])) :
     let tr' : List (Entry M) := tr ++ [.icmp t ie, .wire (.closed t .abort)]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
@@ -106,8 +106,8 @@ theorem endpointTraceUntimed_snoc_hard_icmp_close
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M) (passive : Bool)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
@@ -122,7 +122,7 @@ theorem endpointTraceUntimed_snoc_hard_icmp_close
     (pmtu : IcmpPathMtuOk (cfgOf secret) a
       (tr ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))])) :
     let tr' := tr ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a tr' reopened ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
@@ -162,8 +162,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
     (pc : CongestionVars) (smss' : Nat)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hpc : congestionNow tr = some pc)
@@ -173,7 +173,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     (hsmss_le : smss' ≤ pc.smss)
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened offer handed ∧
+      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened :=
   endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie none
@@ -199,8 +199,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t limit : Nat) (ie : IcmpError M)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a tr reopened)
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (kind : ie.soft = false)
@@ -209,7 +209,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
     (path : IcmpPathMtuOk (cfgOf secret) a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff ∧
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened := by
   let reduction : Event := .pathMtuReduced t limit

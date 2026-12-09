@@ -195,25 +195,23 @@ theorem tcp_owe_with_ts_spec
       (reply = .None → s'.owed_len = s.owed_len ∧ (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed) ∧
       (s.owed_len.val < ((owedLaw laws).view s.owed).length → reply ≠ .None →
         s'.owed_len.val = s.owed_len.val + 1) := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
-  simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed
   set size := Slice.len places
   have hszv : size.val = places.length := Slice.len_val _
-  by_cases hfull : s.owed_len >= size
-  · have hfv : places.length ≤ s.owed_len.val := by rw [← hszv]; exact hfull
-    simp only [hfull, ↓reduceIte]
-    have hv := hback places rfl
-    exact ⟨_, rfl, rfl, by rw [hv], by rw [hv]; exact hlen_le, fun _ => ⟨rfl, hv⟩, fun hlt _ => by omega⟩
-  · have hltv : s.owed_len.val < places.length := by
-      have : ¬ size.val ≤ s.owed_len.val := hfull; omega
-    simp only [hfull, ↓reduceIte]
-    cases reply with
+  cases reply with
     | None =>
-      have hv := hback places rfl
-      exact ⟨_, rfl, rfl, by rw [hv], by rw [hv]; exact hlen_le, fun _ => ⟨rfl, hv⟩, fun _ hne => absurd rfl hne⟩
+      exact ⟨s, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr s).mpr
+          (.none rfl), rfl, rfl, hlen_le, fun _ => ⟨rfl, rfl⟩, fun _ hne => absurd rfl hne⟩
     | Reset seqNo =>
+      by_cases hfull : s.owed_len >= size
+      · have hfv : places.length ≤ s.owed_len.val := by rw [← hszv]; exact hfull
+        have hv := hback places rfl
+        exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+            (.reset (r := (false, _)) rfl (.full hmut hfull)),
+          rfl, by rw [hv], by rw [hv]; exact hlen_le, (fun h => nomatch h), fun hlt _ => by omega⟩
+      have hltv : s.owed_len.val < places.length := by
+        have : ¬ size.val ≤ s.owed_len.val := hfull; omega
       obtain ⟨at_, hat_, hatv⟩ := ok_of_spec
         (UScalar.add_spec (x := s.owed_start) (y := s.owed_len) (by rw [usize_max_eq]; omega))
       have hat1 : ∃ at1 : Usize, (if at_ >= size then at_ - size else ok at_) = ok at1 ∧ at1.val < places.length := by
@@ -227,21 +225,27 @@ theorem tcp_owe_with_ts_spec
           exact ⟨at_, rfl, by omega⟩
       obtain ⟨at1, hat1_eq, hat1_lt⟩ := hat1
       obtain ⟨pl1, hpl1, hpl1_eq⟩ := ok_of_spec
-        (Slice.update_spec places at1
-          { ends, seq := seqNo, ack := 0#u32, flags := arrive.RST, tos, hop_limit := hop,
-            ts_present, ts_val, ts_ecr } hat1_lt)
+        (Slice.update_spec places at1 (TcpEffect.oweReset ends seqNo 0#u32 arrive.RST tos hop ts_present ts_val ts_ecr) hat1_lt)
       have hpl1_len : pl1.length = places.length := by
         rw [hpl1_eq]; show (places.set at1 _).val.length = places.val.length
         rw [Slice.set_val_eq, List.length_set]
-      have h1s : (1#usize).val = 1 := rfl
       obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec
         (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by rw [usize_max_eq]; omega))
-      simp only [hat_, hat1_eq, hpl1, hlen1, bind_ok]
       have hv := hback pl1 hpl1_len
-      exact ⟨_, rfl, rfl, by rw [hv]; exact hpl1_len, by dsimp only; rw [hv, hpl1_len]; omega,
+      exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+          (.reset (r := (true, _)) rfl (.queued hmut (by simpa using hfull) hat_
+            (by unfold TcpEffect.wrapAt; exact hat1_eq) hpl1 hlen1)),
+        rfl, by rw [hv]; exact hpl1_len, by dsimp only; rw [hv, hpl1_len]; omega,
         (fun h => nomatch h), fun _ _ => by dsimp only; omega⟩
     | ResetAck ackNo =>
-      simp only [lift, bind_ok]
+      by_cases hfull : s.owed_len >= size
+      · have hfv : places.length ≤ s.owed_len.val := by rw [← hszv]; exact hfull
+        have hv := hback places rfl
+        exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+            (.resetAck (r := (false, _)) rfl (.full hmut hfull)),
+          rfl, by rw [hv], by rw [hv]; exact hlen_le, (fun h => nomatch h), fun hlt _ => by omega⟩
+      have hltv : s.owed_len.val < places.length := by
+        have : ¬ size.val ≤ s.owed_len.val := hfull; omega
       obtain ⟨at_, hat_, hatv⟩ := ok_of_spec
         (UScalar.add_spec (x := s.owed_start) (y := s.owed_len) (by rw [usize_max_eq]; omega))
       have hat1 : ∃ at1 : Usize, (if at_ >= size then at_ - size else ok at_) = ok at1 ∧ at1.val < places.length := by
@@ -255,18 +259,17 @@ theorem tcp_owe_with_ts_spec
           exact ⟨at_, rfl, by omega⟩
       obtain ⟨at1, hat1_eq, hat1_lt⟩ := hat1
       obtain ⟨pl1, hpl1, hpl1_eq⟩ := ok_of_spec
-        (Slice.update_spec places at1
-          { ends, seq := 0#u32, ack := ackNo, flags := arrive.RST ||| arrive.ACK, tos, hop_limit := hop,
-            ts_present, ts_val, ts_ecr } hat1_lt)
+        (Slice.update_spec places at1 (TcpEffect.oweReset ends 0#u32 ackNo (arrive.RST ||| arrive.ACK) tos hop ts_present ts_val ts_ecr) hat1_lt)
       have hpl1_len : pl1.length = places.length := by
         rw [hpl1_eq]; show (places.set at1 _).val.length = places.val.length
         rw [Slice.set_val_eq, List.length_set]
-      have h1s : (1#usize).val = 1 := rfl
       obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec
         (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by rw [usize_max_eq]; omega))
-      simp only [hat_, hat1_eq, hpl1, hlen1, bind_ok]
       have hv := hback pl1 hpl1_len
-      exact ⟨_, rfl, rfl, by rw [hv]; exact hpl1_len, by dsimp only; rw [hv, hpl1_len]; omega,
+      exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+          (.resetAck (r := (true, _)) rfl (.queued hmut (by simpa using hfull) hat_
+            (by unfold TcpEffect.wrapAt; exact hat1_eq) hpl1 hlen1)),
+        rfl, by rw [hv]; exact hpl1_len, by dsimp only; rw [hv, hpl1_len]; omega,
         (fun h => nomatch h), fun _ _ => by dsimp only; omega⟩
 
 theorem find_for_congr
