@@ -42,8 +42,17 @@ theorem sentHasSyn_val (plan : output.Plan) :
     (sentHasSyn plan).val = if plan.flags.val.testBit 1 then 1 else 0 := by
   have key : (sentSynFin plan &&& arrive.SYN) = 0#u8 ↔ plan.flags.val.testBit 1 = false := by
     unfold sentSynFin
-    rw [TcpLayerTopTimersRowEmitResidual.syn_fin_syn_eq]
     have hs : arrive.SYN.val = 2 ^ 1 := arrive.SYN_val
+    have hf0 : arrive.FIN.val = 1 := arrive.FIN_val
+    have narrow : ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) =
+        (plan.flags &&& arrive.SYN) := by
+      apply UScalar.eq_of_val_eq
+      simp only [UScalar.val_and, UScalar.val_or, hs, hf0]
+      apply Nat.eq_of_testBit_eq
+      intro k
+      simp only [Nat.testBit_and, Nat.testBit_or]
+      cases plan.flags.val.testBit k <;> cases (2 ^ 1 : Nat).testBit k <;> cases (1 : Nat).testBit k <;> rfl
+    rw [narrow]
     constructor
     · intro zero
       have value := congrArg UScalar.val zero
@@ -72,8 +81,17 @@ theorem sentHasFin_val (plan : output.Plan) :
     (sentHasFin plan).val = if plan.flags.val.testBit 0 then 1 else 0 := by
   have key : (sentSynFin plan &&& arrive.FIN) = 0#u8 ↔ plan.flags.val.testBit 0 = false := by
     unfold sentSynFin
-    rw [TcpLayerTopTimersRowEmitResidual.syn_fin_fin_eq]
     have hf : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
+    have hs0 : arrive.SYN.val = 2 := arrive.SYN_val
+    have narrow : ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) =
+        (plan.flags &&& arrive.FIN) := by
+      apply UScalar.eq_of_val_eq
+      simp only [UScalar.val_and, UScalar.val_or, hs0, hf]
+      apply Nat.eq_of_testBit_eq
+      intro k
+      simp only [Nat.testBit_and, Nat.testBit_or]
+      cases plan.flags.val.testBit k <;> cases (2 : Nat).testBit k <;> cases (2 ^ 0 : Nat).testBit k <;> rfl
+    rw [narrow]
     constructor
     · intro zero
       have value := congrArg UScalar.val zero
@@ -107,7 +125,8 @@ theorem PreparedRowReady.repair_selected {c : conn.Conn B E} {built : output.Bui
     (repair : sentRepairCond c built.plan = true) :
     output.Conn.plan_path_retry bR bM eR eM c = ok (some built.plan) := by
   simp only [sentRepairCond, sentRepairReady, Bool.and_eq_true, decide_eq_true_eq] at repair
-  obtain ⟨⟨⟨beforeMax, positive⟩, ⟨⟨⟨_, atMaxRow⟩, _⟩, noResendRow⟩⟩, _⟩ := repair
+  obtain ⟨⟨beforeMax, positiveRaw⟩, ⟨⟨⟨⟨_, atMaxRow⟩, _⟩, noResendRow⟩, _⟩⟩ := repair
+  have positive : 0 < built.plan.text.val := positiveRaw
   have noResend : c.incarnation.resend = .No := by
     cases hr : c.incarnation.resend <;> rw [hr] at noResendRow <;> first | rfl | cases noResendRow
   have occupies : 0 < built.plan.text.val ∨
@@ -155,8 +174,6 @@ theorem stream_of_plan {c : conn.Conn B E} {plan : output.Plan} {agreed : Agreed
     (rst : packet.header.flags.rst = false)
     (seqEq : packet.header.seq = UInt32.ofNat plan.seq.val)
     (dataLen : packet.data.length = plan.text.val)
-    (synBit : packet.header.flags.syn = plan.flags.val.testBit 1)
-    (finBit : packet.header.flags.fin = plan.flags.val.testBit 0)
     (seqLo : 0 < plan.text.val → c.send.una.val ≤ plan.seq.val)
     (seqHi : plan.seq.val ≤ c.send.max.val)
     (room : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -246,7 +263,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
     · rfl
     · rw [bit] at value
       cases value
-  obtain ⟨_, total, maxLen, _, _⟩ := build_header_and_len bR bM eR eM row built.plan built
+  obtain ⟨_, total, maxLen, _, _⟩ := TcpLayerTopTimersBurstHost.build_header_and_len bR bM eR eM row built.plan built
     ready.cold_tx_sound ready.tx_ok ready.built_ok
   have small : built.plan.text.val ≤ 65535 := by
     by_cases zero : built.plan.text.val = 0
@@ -268,7 +285,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
   refine retry.after_sent_run wf ready.max_lt room textLimit ready.plan_facts.seq_le_max fits
     small (fun positive => by have := (span positive).2.1; omega)
     (fun repair => ready.repair_selected repair) run
-    (stream_of_plan rst seqEq dataLen synBit finBit (fun positive => (span positive).1)
+    (stream_of_plan rst seqEq dataLen (fun positive => (span positive).1)
       ready.plan_facts.seq_le_max room ready.una_max sync unsentSyn)
     ?_ (fun positive => by have := header positive; omega) (fun _ => by omega) outstanding
     ?_ ?_
