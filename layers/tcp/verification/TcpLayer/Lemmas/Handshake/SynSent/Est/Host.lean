@@ -73,7 +73,8 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a a' : Agreed)
     (tr : List (Entry Msg)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
@@ -132,7 +133,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
       (match rcvUpOffset a' (proj tr) with
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened := by
   have hnp : NoProc (proj tr) :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.events_ok hps
