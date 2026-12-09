@@ -136,7 +136,8 @@ private theorem fill_exists {T : Type} (cl : core.clone.Clone T) (s : Slice T) (
     (core.slice.Slice.fill.spec cl s v (by rw [hcl v, WP.spec_ok]))
   exact ⟨s', hs', hl⟩
 
-private theorem host_addrs_valid : Ip.addrs_valid testMem hostAddrs4 hostAddrs6 = ok true := by
+private theorem host_addrs_valid_loops : Ip.addrs_valid_loop0 hostAddrs4 true 0#usize = ok true ∧
+    Ip.addrs_valid_loop1 hostAddrs6 true 0#usize = ok true := by
   have hlen4 : Slice.len hostAddrs4 = 1#usize := UScalar.eq_of_val_eq (by simp [hostAddrs4, slOf, Slice.from_val])
   have hlen6 : Slice.len hostAddrs6 = 1#usize := UScalar.eq_of_val_eq (by simp [hostAddrs6, slOf, Slice.from_val])
   have hidx4 : Slice.index_usize hostAddrs4 0#usize = ok hostV4 := by
@@ -213,8 +214,36 @@ private theorem host_addrs_valid : Ip.addrs_valid testMem hostAddrs4 hostAddrs6 
     rw [hadd01, bind_ok]
     rw [Ip.addrs_valid_loop1]
     simp [hlen6]
+  exact ⟨hloop0, hloop1⟩
+
+private theorem host_addrs_valid : Ip.addrs_valid testMem hostAddrs4 hostAddrs6 = ok true := by
   unfold Ip.addrs_valid
-  rw [hloop0, bind_ok, hloop1]
+  rw [host_addrs_valid_loops.1, bind_ok, host_addrs_valid_loops.2]
+
+private theorem empty_to_slice (α : Type) : (Std.Array.empty α).to_slice = slOf ([] : List α) (by simp) := by
+  apply Aeneas.Std.Slice.ext
+  simp [Std.Array.val_to_slice, Std.Array.empty, slOf, Slice.from_val]
+
+/-- `Host.add4`'s check of the host's one IPv4 address, with no IPv6 address. -/
+private theorem host_v4_valid :
+    Ip.addrs_valid testMem hostAddrs4 (Std.Array.empty Cidr6).to_slice = ok true := by
+  unfold Ip.addrs_valid
+  rw [host_addrs_valid_loops.1, bind_ok, empty_to_slice, Ip.addrs_valid_loop1]
+  simp [slOf, Slice.len]
+
+/-- `Host.add6`'s check of the host's one IPv6 address. -/
+private theorem host_v6_valid :
+    Ip.addrs_valid testMem (Std.Array.empty Cidr4).to_slice (Array.make 1#usize [hostV6]).to_slice =
+      ok true := by
+  have h6 : (Array.make 1#usize [hostV6]).to_slice = hostAddrs6 := by
+    apply Aeneas.Std.Slice.ext
+    simp [Std.Array.val_to_slice, Array.make, hostAddrs6, slOf, Slice.from_val]
+  unfold Ip.addrs_valid
+  rw [empty_to_slice, h6]
+  have hl0 : Ip.addrs_valid_loop0 (slOf ([] : List Cidr4) (by simp)) true 0#usize = ok true := by
+    rw [Ip.addrs_valid_loop0]
+    simp [slOf, Slice.len]
+  rw [hl0, bind_ok, host_addrs_valid_loops.2]
 
 private theorem hostCfg_payload_limits : ∃ pm, payload_limits hostCfg.mtu = ok pm := by
   obtain ⟨pm, hpm, _⟩ := IpLayerWire.ok_of_spec
@@ -432,15 +461,31 @@ theorem ip_starts_net_default :
           decide (ip0.host.v4_len >= ip0.host.address_limits.fst)) = false := by
         simp [hnge, withinLimit]
       have hlt04 : ip0.host.v4_len.val < ip0.host.v4.length := by rw [hv4len0, hv4l0]; decide
-      obtain ⟨p1, hp1, _⟩ := IpLayerWire.ok_of_spec (Slice.update_spec ip0.host.v4 ip0.host.v4_len hostV4 hlt04)
+      obtain ⟨kept, hkept, _⟩ := IpLayerWire.ok_of_spec (Slice.index_usize_spec ip0.host.v4 ip0.host.v4_len hlt04)
+      obtain ⟨p1, hp1, hp1v⟩ := IpLayerWire.ok_of_spec (Slice.update_spec ip0.host.v4 ip0.host.v4_len hostV4 hlt04)
+      have hheld : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4) p1
+          { «end» := 1#usize } = ok hostAddrs4 := by
+        have hne : ip0.host.v4.val ≠ [] := by
+          intro hnil; have h4 := hv4l0; simp [Slice.length, hnil] at h4
+        obtain ⟨a, rest, hcons⟩ := List.exists_cons_of_ne_nil hne
+        have hp1val : p1.val = hostV4 :: rest := by
+          rw [hp1v, hv4len0]; simp [Slice.set, Slice.setAtNat, Slice.from_val, hcons]
+        obtain ⟨held, hh, hhv, _⟩ := IpLayerWire.ok_of_spec
+          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := 1#usize } p1
+            (by show (1#usize : Usize).val ≤ p1.val.length; rw [hp1val]; simp))
+        have hsame : held = hostAddrs4 := by
+          apply Aeneas.Std.Slice.ext
+          rw [hhv, hp1val]; simp [List.slice, hostAddrs4, slOf, Slice.from_val]
+        rw [← hsame]; exact hh
       refine ⟨{ ip0.host with v4 := p1, v4_len := 1#usize }, ?_, hcfg0, ⟨hv6l0, hv6len0⟩, hlink0, addressLimits0⟩
       have arena : testMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut ip0.host.v4 =
           ok (ip0.host.v4, fun slice => slice) := by simp [testMem, idAsMut]
       rw [IpEffect.add4_eq, arena, bind_ok]
       change (if (decide (ip0.host.v4_len >= Slice.len ip0.host.v4) ||
           decide (ip0.host.v4_len >= ip0.host.address_limits.fst)) = true then _ else _) = _
-      simp only [notFull, Bool.false_eq_true, ↓reduceIte, hp1, bind_ok]
-      rw [hv4len0, hadd01, bind_ok]
+      simp only [notFull, Bool.false_eq_true, ↓reduceIte, hkept, hp1, bind_ok]
+      rw [hv4len0, hadd01, bind_ok, hheld, bind_ok, host_v4_valid, bind_ok]
+      all_goals simp only [↓reduceIte]
     obtain ⟨h1, hh1, hcfg1, fields⟩ := hadd4
     have hspec : Ip.build_loop0 testMem hostAddrs4 ip0 true 0#usize ⦃ p => p = ({ ip0 with host := h1 }, true) ⦄ := by
       rw [Ip.build_loop0]
@@ -477,7 +522,9 @@ theorem ip_starts_net_default :
       refine ⟨{ ip1.host with v6 := p1, v6_len := 1#usize }, ?_, hcfg1, hlink1⟩
       have arena : testMem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut ip1.host.v6 =
           ok (ip1.host.v6, fun slice => slice) := by simp [testMem, idAsMut]
-      rw [IpEffect.add6_eq, arena, bind_ok]
+      rw [IpEffect.add6_eq, host_v6_valid, bind_ok]
+      simp only [↓reduceIte]
+      rw [arena, bind_ok]
       change (if (decide (ip1.host.v6_len >= Slice.len ip1.host.v6) ||
           decide (ip1.host.v6_len >= ip1.host.address_limits.snd)) = true then _ else _) = _
       simp only [notFull, Bool.false_eq_true, ↓reduceIte, hp1, bind_ok]
@@ -622,7 +669,7 @@ private theorem testRq_header
       step as ⟨x, hx, _⟩; exact UScalar.eq_of_val_eq (by rw [hx, Nat.shiftRight_eq_div_pow]; rfl)
     obtain ⟨x, hx, rfl⟩ := IpLayerWire.ok_of_spec h; exact hx
   have hv4h : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  obtain ⟨entries, pmtuView, _, pmtuFloor⟩ := hinv0.pmtu4
+  obtain ⟨entries, pmtuView, _, pmtuFloor, -⟩ := hinv0.pmtu4
   obtain ⟨pmax4, cap, capValue⟩ := IpLayerPmtu.payload_max4_native testMem s₀.host entries pmtuView 3221225986#u32
   have hpay_ok : ¬ (8#u32 > pmax4) := by
     have hp1 := hinv0.pmax.1
@@ -631,7 +678,7 @@ private theorem testRq_header
     rw [capValue, hp1]
     split
     · rename_i live
-      have floor := IpLayerPmtu.pathSlot4_floor entries _ 3221225986#u32 pmtuFloor live.1
+      have floor := IpLayerPmtu.pathSlot4_floor entries _ 3221225986#u32 (fun row hmem hne => (pmtuFloor row hmem hne).1) live.1
       omega
     · omega
   have hlast4_nh : ∀ nh, s₀.host.last4 = (3221225986#u32, some nh) → nh = 3221225986#u32 := by
@@ -812,7 +859,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 7205495064303742350)
+  (pin := 17004778347189903357)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -1158,7 +1205,7 @@ private theorem fixturePath
   have maxLink : s.host.config.mtu.val ≤ 65535 := by rw [inv.cfgEq]; decide
   have payload : s.host.payload_max.1.val = s.host.config.mtu.val - 20 := by
     rw [inv.cfgEq]; exact inv.pmax.1
-  obtain ⟨entries, pmtuView, _, _⟩ := inv.pmtu4
+  obtain ⟨entries, pmtuView, _, _, -⟩ := inv.pmtu4
   obtain ⟨sizes, run, _, _⟩ := IpLayerPmtu.max_sizes4_native testMem s 0#u64
     (core.num.U32.from_be_bytes fixtureSource, core.num.U32.from_be_bytes fixtureDestination,
       testRq.tos) minLink maxLink payload entries pmtuView

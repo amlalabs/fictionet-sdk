@@ -127,7 +127,7 @@ private theorem owe_with_ts_reset_some
     s2.deferred_mask = s.deferred_mask ∧
     s2.deferred_at = s.deferred_at := by
   obtain ⟨_, hm0, _⟩ := (owedLaw laws).as_mut s.owed
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨⟨places, _⟩, hm, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   rw [hm0] at hm

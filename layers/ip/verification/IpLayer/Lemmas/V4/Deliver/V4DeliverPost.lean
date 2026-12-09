@@ -61,7 +61,7 @@ owed, by name. -/
 structure V4DeliverBailed
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (p : Slice U8)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -72,7 +72,8 @@ structure V4DeliverBailed
   arrival_done : a = .Done
   limit_last : h'.limit.last = s.host.limit.last
   icmp_protocol : v4Protocol (wire p.val) = 1
-  owed_left : q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ []
+  /-- The owed queue, settled at the arrival's time, still holds a message. -/
+  owed_left : IpLayerFrontFitting.LeftOwed mem s.host now
   inv : IpInv mem c e4 e6 g4 g6 { s with host := h' } q0
   none_dropped : (ds = [] → h' = s.host)
 
@@ -107,7 +108,7 @@ structure V4DeliverSettled
   now_ticked : ds ≠ [] → h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val
   host : ∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6, V4DeliverSettledHost mem c e4 e6 g4 g6 s now ds q0 h1
   outcome : (∃ e q', V4DeliverStepped mem c e4 e6 g4 g6 s q now t link p a h' q0 e q') ∨
-   V4DeliverBailed mem c e4 e6 g4 g6 s q p a h' ds q0
+   V4DeliverBailed mem c e4 e6 g4 g6 s q now p a h' ds q0
 
 /-- What `v4.deliver` does with a whole IPv4 datagram `p`: its run to the arrival `a` and host
 `h'`, never a refusal or a hold, and the settled frames and outcome. -/

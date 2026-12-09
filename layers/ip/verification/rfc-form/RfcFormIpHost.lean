@@ -47,6 +47,9 @@ takes or gives is an input or output of an event the RFC allows:
 * a held reassembled packet let go without being handed up (`releaseHeld`):
   a Packet Too Big in it still lowers its path (`HeldReleased`, RFC 8201 4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`;
+* a transport's report of a path it validated (`pathTooBig`, `PathReported`;
+  RFC 1191 5 and 7, RFC 8201 4, RFC 5927 4.1), and the aging of learned
+  estimates (`age`, `Aged`; RFC 1191 6.3, RFC 8201 5.3);
 * the link's parameters (`linkMtu`): the IPv6 link MTU follows the `LinkMTU`
   the link hands up (RFC 4861 6.3.4, at least 1280 octets, RFC 8200 5), and
   every IPv6 send bound, the first-hop PMTU estimate and the Packet Too Big
@@ -67,13 +70,17 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
   icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
-/-- The IPv4 path cache's configured buckets and their destination tags. -/
+/-- The IPv4 path cache's configured buckets, their destination tags, and
+when each bucket's estimate last got a Datagram Too Big (RFC 1191 3: no
+increase "less than 5 minutes after a Datagram Too Big message has been
+received for the given destination"). -/
 structure Pmtu4Cache where
   count : Nat
   entry : Nat → Option (BitVec 32 × Nat)
+  tooBigAt : Nat → Option Nat := fun _ => none
 
 /-- A cache that has no learned path MTUs yet. -/
-def Pmtu4Cache.empty (count : Nat) : Pmtu4Cache := ⟨count, fun _ => none⟩
+def Pmtu4Cache.empty (count : Nat) : Pmtu4Cache := ⟨count, fun _ => none, fun _ => none⟩
 
 /-- The bucket selected by an IPv4 destination. -/
 def Pmtu4Cache.slot (cache : Pmtu4Cache) (destination : BitVec 32) : Nat :=
@@ -115,6 +122,40 @@ def Pmtu4Cache.learn (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
   else if reported < total then cache.lower link destination (max 68 reported)
   else cache
 
+/-- The MTU a validated Fragmentation Needed quote names for its destination
+(RFC 1191 5, 7), as `learn` reads it: the Next-Hop MTU, at least 68, when
+below the quoted Total Length; from a router that reports none, the first
+plateau below the corrected quoted length; nothing from a quote with no
+data or a report not below the quoted length. -/
+def Pmtu4Cache.named (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
+    (reported total header : Nat) : Option Nat :=
+  if total ≤ 68 ∨ total ≤ header then none
+  else if reported = 0 then
+    let corrected := if cache.limit link destination ≤ total then total - header else total
+    some (([32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296].find?
+      (fun p => p < corrected)).getD 68)
+  else if reported < total then some (max 68 reported)
+  else none
+
+/-- `learn` at `now`, keeping when the estimate last got a Datagram Too Big
+(RFC 1191 3): a report naming the destination's estimate or less restarts
+the time of the bucket that holds the destination's estimate after it. -/
+def Pmtu4Cache.learnAt (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
+    (reported total header now : Nat) : Pmtu4Cache :=
+  let learned := cache.learn link destination reported total header
+  let reaches := fun m => decide (m ≤ cache.limit link destination)
+  let named := cache.named link destination reported total header
+  let at_ := fun i =>
+    if cache.count ≠ 0 ∧ i = cache.slot destination ∧
+        (learned.entry i).any (fun e => e.1 == destination) = true ∧ named.any reaches = true
+    then some now else cache.tooBigAt i
+  { learned with tooBigAt := at_ }
+
+/-- The cache with the buckets `keep` rejects emptied: those estimates are
+forgotten, and their destinations are back at the link's MTU (RFC 1191 6.3). -/
+def Pmtu4Cache.keep (cache : Pmtu4Cache) (keep : Nat → Bool) : Pmtu4Cache :=
+  { cache with entry := fun i => if keep i then cache.entry i else none }
+
 /-- Apply the IPv4 maximum-size rule with the learned ceiling for this query.
 The configuration used by other steps is unchanged. -/
 def MaxSizesWithPmtu4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache)
@@ -129,7 +170,7 @@ def sendLimit4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache) (req 
 
 /-- A verified Fragmentation Needed quote can update the path to the
 quoted destination. Other ICMP messages leave the transport size cache alone. -/
-def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig)
+def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig) (now : Nat)
     (packet : List UInt8) (link : StackBoundary.LinkCast) : Pmtu4Cache :=
   let recipient := destination4 packet
   let message := payload4 packet
@@ -140,8 +181,8 @@ def Pmtu4Cache.observeIcmp (cache : Pmtu4Cache) (cfg : HostConfig)
       FictionetSpec.Ip.icmpType message = 3 ∧ FictionetSpec.Ip.icmpCode message = 4 ∧
       (quotedProtocol4 quote).isSome = true ∧ source4 quote = recipient ∧
       remote.toNat / 2 ^ 24 ≠ 0 ∧ remote.toNat / 2 ^ 24 ≠ 127 ∧ remote.toNat / 2 ^ 28 < 14 then
-    cache.learn cfg.mtu4 remote (FictionetSpec.Ip.be16 message 6)
-      (FictionetSpec.Ip.v4TotalLength quote) (FictionetSpec.Ip.v4HeaderLen quote)
+    cache.learnAt cfg.mtu4 remote (FictionetSpec.Ip.be16 message 6)
+      (FictionetSpec.Ip.v4TotalLength quote) (FictionetSpec.Ip.v4HeaderLen quote) now
   else cache
 
 /-- The host's state as `rfc/ip` reads it:
@@ -187,6 +228,8 @@ structure State where
   /-- Octets of IPv4 payload backed by one configured reassembly slot. When the
   backing storage is unspecified, the host configuration supplies EMTU_R. -/
   reassembly_data4 : Option Nat := none
+  /-- When the host last aged its learned estimates (`Ev.age`); no rule reads it. -/
+  aged : Nat := 0
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -244,6 +287,20 @@ inductive Up where
   | upward (u : Upward)
   | refused (why : StackBoundary.SendRefusal)
   | maxSizes (mmsR mmsS : Nat)
+  /-- A transport's path report (`FromTransport.pathTooBig`) was taken. -/
+  | pathTaken
+
+/-- What a transport reports of a path after it took a Fragmentation Needed
+or Packet Too Big as about a datagram it sent (RFC 5927 4.1): the family, the
+quoted datagram's destination, the MTU reported (IPv4's Next-Hop MTU, zero
+from a router before RFC 1191; IPv6's MTU), and for IPv4 the quoted datagram's
+Total Length and header length (RFC 1191 5). -/
+structure PathReport where
+  ipv6 : Bool
+  destination : List UInt8
+  mtu : Nat
+  total : Nat
+  header : Nat
 
 /-- What the transports hand IP: a SEND, advice, a datagram IP passed up
 (its octets and its link-layer cast as IP delivered them) handed back, a
@@ -256,6 +313,9 @@ inductive FromTransport where
   | maxSizes (k : PathKey)
   | setAcquiring4 (acquiring : Bool)
   | releaseHeld
+  /-- A transport took an ICMP error as about a datagram it sent, and hands
+  its path report back (RFC 5927 4.1; Linux `tcp_v4_mtu_reduced`). -/
+  | pathTooBig (r : PathReport)
 
 /-- What IP hands down to the link: a frame, or a frame request the link
 refused before octets were written. -/
@@ -308,6 +368,11 @@ structure Choices where
   rather than unconditionally when Fragmentation Needed or Packet Too Big
   arrives or a held reassembly is released. -/
   transportValidatedPmtu : Bool := false
+  /-- Whether a transport's validated IPv6 report that does not lower the
+  path's estimate leaves the path's record and its time as they are (Linux
+  `__ip6_rt_update_pmtu`), rather than restarting the record's time (RFC 8201
+  4: no increase within five minutes of a Packet Too Big). -/
+  pmtuLowerOnly6 : Bool := false
 
 /-- The host profile's decision for IPv4 source-route options. -/
 def SourceRouteAllowed4 (ch : Choices) (p : List UInt8) : Prop :=
@@ -470,6 +535,55 @@ RFC 6980 5:
 def cachedTooBig6 (cacheSlots : Nat) (cfg : HostConfig) (st : HostPaths) (now : Nat)
     (k : PathKey) (reported : Nat) (sent : Bool) (next : HostPaths) : Prop :=
   if cacheSlots = 0 then next = st else TooBigReceived6 cfg st now k reported sent next
+
+/-- The IPv6 path a transport's report names, by its destination; its record
+is kept under the bucket the destination picks (`State.cfg6`). -/
+def reportKey6 (r : PathReport) : PathKey := ⟨true, [], r.destination, 0⟩
+
+/-- Whether an IPv4 address is a unicast one a path can lead to: not on
+"this network" (0/8), not loopback (127/8), not multicast or reserved
+(224/3) (RFC 1122 3.2.1.3). -/
+def unicast4 (d : BitVec 32) : Prop :=
+  d.toNat / 2 ^ 24 ≠ 0 ∧ d.toNat / 2 ^ 24 ≠ 127 ∧ d.toNat / 2 ^ 28 < 14
+
+instance (d : BitVec 32) : Decidable (unicast4 d) := by unfold unicast4; infer_instance
+
+/-- A transport's validated report `r`, taken at `now` by the host in state
+`q`, leaves the paths `paths` and the IPv4 cache `cache`. IPv4 (RFC 1191 5,
+7): a report of a path to a unicast destination lowers that destination's
+bucket as `Pmtu4Cache.learn` does, and restarts its time
+(`Pmtu4Cache.learnAt`, RFC 1191 3); any other changes nothing. IPv6 (RFC 8201
+4): the path's estimate is lowered as `TooBigReceived6` asks for a packet this
+node sent (a report below 1280 octets is discarded there); with
+`pmtuLowerOnly6`, a report that does not lower the estimate changes nothing. -/
+def PathReported (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (r : PathReport)
+    (paths : HostPaths) (cache : Pmtu4Cache) : Prop :=
+  if r.ipv6 then
+    cache = q.pmtu4 ∧
+      if ch.pmtuLowerOnly6 = true ∧ q.paths.estimate (q.cfg6 cfg) (reportKey6 r) ≤ r.mtu then
+        paths = q.paths
+      else cachedTooBig6 q.pmtu6Slots (q.cfg6 cfg) q.paths now (reportKey6 r) r.mtu true paths
+  else
+    paths = q.paths ∧
+      cache = if unicast4 (addr4 r.destination) then
+        q.pmtu4.learnAt cfg.mtu4 (addr4 r.destination) r.mtu r.total r.header now else q.pmtu4
+
+/-- The state after the host ages its learned estimates at `now` (RFC 1191
+6.3, RFC 8201 5.3): the IPv4 buckets `keep4` rejects are emptied, and the
+IPv6 records `keep6` rejects are dropped, each only once its path may
+increase (`Ipv4PmtuIncreaseAllowed`: five minutes after its last Datagram
+Too Big, RFC 1191 3; `Ipv6PmtuIncreaseAllowed`: five minutes after its last
+Packet Too Big, RFC 8201 4). The state records when (`aged`); nothing else
+changes. -/
+def Aged (q : State) (now : Nat) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool)
+    (q' : State) : Prop :=
+  (∀ i, keep4 i = false → (q.pmtu4.entry i).isSome = true →
+    Ipv4PmtuIncreaseAllowed now (q.pmtu4.tooBigAt i) none) ∧
+  (∀ e ∈ q.paths.paths, keep6 e = false →
+    e.key.ipv6 = true ∧ Ipv6PmtuIncreaseAllowed now e.tooBigAt) ∧
+  q' = { q with pmtu4 := q.pmtu4.keep keep4,
+                paths := { q.paths with paths := q.paths.paths.filter keep6 },
+                aged := now }
 
 /-- An ineligible transport quote can still contain an IPv6 header and path. -/
 def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)
@@ -637,7 +751,7 @@ def HeldReleased (cfg : HostConfig) (q : State) (now : Nat) (k : Key) (r : Reass
 
 /-- A released IPv4 ICMP datagram uses its reassembled bytes and actual link cast
 for the path observation. Other released datagrams preserve the cache. -/
-def HeldReleasedCache4 (cfg : HostConfig) (timestamps : Bool) (q : State) (k : Key)
+def HeldReleasedCache4 (cfg : HostConfig) (timestamps : Bool) (q : State) (now : Nat) (k : Key)
     (r : Reassembly) (n : Nat) (z : Zero) (packet4 : Option (List UInt8 × StackBoundary.LinkCast))
     (cache : Pmtu4Cache) : Prop :=
   match k, packet4 with
@@ -648,7 +762,7 @@ def HeldReleasedCache4 (cfg : HostConfig) (timestamps : Bool) (q : State) (k : K
         full = reassembledEcn4 z.header n code ++ body) ∧
       (link != .unicast) = z.linkGroup ∧
       let eligible := Accepted4 cfg full link timestamps ∧ FictionetSpec.Ip.v4Protocol full = 1
-      (eligible → cache = q.pmtu4.observeIcmp cfg full link) ∧ (¬ eligible → cache = q.pmtu4)
+      (eligible → cache = q.pmtu4.observeIcmp cfg now full link) ∧ (¬ eligible → cache = q.pmtu4)
   | .v6 .., some _ => False
 
 /-- What happens at IP's sides. -/
@@ -716,6 +830,13 @@ inductive Ev where
   | maxSizes (k : PathKey) (mmsR mmsS : Nat)
   | linkMtu (l : StackBoundary.LinkParameters)
   | setAcquiring4 (acquiring : Bool)
+  /-- At `now`, a transport's validated report `r` of a path (`PathReported`)
+  changes that path's estimate. -/
+  | pathTooBig (now : Nat) (r : PathReport)
+  /-- At `now`, the host ages its learned estimates (RFC 1191 6.3, RFC 8201
+  5.3): the IPv4 buckets `keep4` rejects and the IPv6 records `keep6` rejects
+  are forgotten, so their paths are back at the first-hop MTU (`Aged`). -/
+  | age (now : Nat) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool)
 
 /-- The path an owed ICMP message's octets name: IPv6 or IPv4 by its version. -/
 def frameKey (f : StackBoundary.Frame) : PathKey :=
@@ -890,7 +1011,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ paths owed', Answer4 cfg ch now q.paths p link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
-                        pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg p link }
+                        pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now p link }
   | .icmp6 now p _ out act owe, q' =>
       (match act with
        | .toUpperLayer _ _ => RecvIcmp6 cfg p out
@@ -1031,7 +1152,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ paths owed', Answer4 cfg ch now q.paths full link act owe paths ∧
           Rerouted cfg paths q.owed owed' ∧
           q' = { q with paths := paths, owed := owed' ++ owe,
-                        pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg full link,
+                        pmtu4 := if ch.transportValidatedPmtu then q.pmtu4 else q.pmtu4.observeIcmp cfg now full link,
                         reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                         held := if q.held = some k then none else q.held }
   | .dropReasm4 k, q' =>
@@ -1136,7 +1257,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         (if ch.transportValidatedPmtu then paths = q.paths
          else HeldReleased (q.cfg6 cfg) q now k r n z paths) ∧
         (if ch.transportValidatedPmtu then cache4 = q.pmtu4
-         else HeldReleasedCache4 cfg ch.timestampOption q k r n z packet4 cache4) ∧
+         else HeldReleasedCache4 cfg ch.timestampOption q now k r n z packet4 cache4) ∧
         q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                       pmtu4 := cache4, held := none }
   | .expireReasm6 now k owe, q' =>
@@ -1163,6 +1284,10 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
   | .maxSizes k mmsR mmsS, q' => MaxSizesWithPmtu4 cfg q.paths q.pmtu4 k mmsR mmsS ∧ q' = q
   | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
+  | .pathTooBig now r, q' =>
+      ∃ paths cache, PathReported cfg ch q now r paths cache ∧
+        q' = { q with paths := paths, pmtu4 := cache }
+  | .age now keep4 keep6, q' => Aged q now keep4 keep6 q'
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
@@ -1234,6 +1359,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .maxSizes k _ _ => [.maxSizes k]
         | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
         | .releaseHeld .. => [.releaseHeld]
+        | .pathTooBig _ r => [.pathTooBig r]
         | _ => [])
       (fun
         | .recv4 _ _ out | .recv6 _ _ out | .icmp4 _ _ _ out .. | .icmp6 _ _ _ out ..
@@ -1245,6 +1371,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
         | .maxSizes _ mmsR mmsS => [.maxSizes mmsR mmsS]
+        | .pathTooBig .. => [.pathTaken]
         | _ => [])
       (fun
         | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
@@ -1260,7 +1387,8 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .completeReasmIcmp4 now ..
         | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
-        | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now .. => some now
+        | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now ..
+        | .pathTooBig now .. | .age now .. => some now
         | _ => none)
   { base with
     Finished := fun log => base.Finished log ∧ OnTimeLog cfg ch base.time log

@@ -13,6 +13,7 @@ mod compose;
 
 pub mod facade;
 mod tx;
+mod upper;
 
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
@@ -32,6 +33,7 @@ use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses}
 pub use tx::{
     EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
+pub use upper::Transports;
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
 /// (DNS / `DHCPv4`) sockets and detect both config changes and auxiliary
@@ -91,6 +93,16 @@ impl Routing {
         routes6: [NO_ROUTE6; IFACE_MAX_ROUTE_COUNT],
         routes6_len: 0,
     };
+}
+
+/// `count`, at most [`IFACE_MAX_ADDR_COUNT`]: the addresses of a list given
+/// to [`Stack::configure`] that it reads.
+const fn address_count(count: usize) -> usize {
+    if count < IFACE_MAX_ADDR_COUNT {
+        count
+    } else {
+        IFACE_MAX_ADDR_COUNT
+    }
 }
 
 /// Replaces IP's static routes with `routing`'s.
@@ -357,7 +369,7 @@ impl Stack {
             ip,
         };
         stack.link.advance(initial_now_ms);
-        stack.configure(
+        let _ = stack.configure(
             &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
             0,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
@@ -551,9 +563,12 @@ impl Stack {
 
     /// Applies IPv4/IPv6 interface addresses, default gateways and static
     /// routes to the link and IP layers at the stack's current monotonic
-    /// clock (`last_now`).
+    /// clock (`last_now`). Returns `false` and changes nothing if a host may
+    /// not hold the addresses (IP's rule, `Ip::addrs_valid`: RFC 1122
+    /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7).
     #[cold]
     #[inline(never)]
+    #[must_use]
     pub fn configure(
         &mut self,
         addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
@@ -561,18 +576,13 @@ impl Stack {
         addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
         addrs6_len: usize,
         routing: &Routing,
-    ) {
+    ) -> bool {
         let now = self.last_now;
-        let len4 = if addrs4_len < IFACE_MAX_ADDR_COUNT {
-            addrs4_len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
-        let len6 = if addrs6_len < IFACE_MAX_ADDR_COUNT {
-            addrs6_len
-        } else {
-            IFACE_MAX_ADDR_COUNT
-        };
+        let len4 = address_count(addrs4_len);
+        let len6 = address_count(addrs6_len);
+        if !Ip::<IpArena>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+            return false;
+        }
         self.addrs6 = *addrs6;
         self.addrs6_len = len6;
         self.gateway6 = routing.gateway6;
@@ -634,6 +644,7 @@ impl Stack {
             self.drain_link_up();
         }
         self.sync_link_due();
+        true
     }
 
     /// Refreshes `self.link_due` from `min(self.link.due, self.link.arp_due)`.
@@ -1246,9 +1257,10 @@ impl Stack {
     }
 
     /// Delivers one received frame on an Ethernet medium, taking a fast path
-    /// for unicast IPv4 frames addressed to this interface and falling back to
-    /// [`Self::deliver_frame`] for ARP, IPv6, broadcast, multicast, or short
-    /// frames.
+    /// for unicast IPv4 frames of at least the 60-octet minimum addressed to
+    /// this interface and falling back to [`Self::deliver_frame`] for ARP,
+    /// IPv6, broadcast, multicast, or short frames (IEEE 802.3 4.2.4.2.2:
+    /// a frame under the minimum is the link's to pad or drop, never IP's).
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll_medium<false> keeps Ethernet unicast IPv4 RX fused"
@@ -1257,7 +1269,7 @@ impl Stack {
     pub fn deliver_frame_eth<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
         let addr = self.link.address;
-        if (frame.len() >= fictionet_layer_link::HEADER)
+        if (frame.len() >= fictionet_layer_link::MIN_FRAME)
             && (frame.len() <= 1996)
             && (frame.len() <= self.link.receive_limit())
             && ((frame[12] == 0x08)
@@ -1284,6 +1296,12 @@ impl Stack {
         }
     }
 }
+
+#[cfg(test)]
+mod link_decision_tests;
+
+#[cfg(test)]
+mod own_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1317,13 +1335,13 @@ mod tests {
         assert_eq!(stack.ip.host.last6, (0, 0, None));
         assert_eq!(stack.ip.host.last6_until, u64::MAX);
 
-        stack.configure(
+        assert!(stack.configure(
             &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
             0,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             0,
             &Routing::NONE,
-        );
+        ));
         assert!(!stack.ip.host.redirect4_set);
     }
 
@@ -1352,7 +1370,7 @@ mod tests {
             address: source,
             prefix: 64,
         };
-        stack.configure(&addresses4, 1, &addresses6, 1, &Routing::NONE);
+        assert!(stack.configure(&addresses4, 1, &addresses6, 1, &Routing::NONE));
         assert!(stack.ip.host.holds6(source));
 
         assert!(
@@ -1403,5 +1421,92 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    fn ip_stack() -> Stack {
+        Stack::new(
+            LinkMedium::Ip,
+            [0; 6],
+            1500,
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
+            0,
+        )
+        .unwrap()
+    }
+
+    /// Calls `configure` with `a4` and `a6` and no routes.
+    fn apply(stack: &mut Stack, a4: &[Cidr4], a6: &[Cidr6]) -> bool {
+        let mut v4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+        v4[..a4.len()].copy_from_slice(a4);
+        let mut v6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+        v6[..a6.len()].copy_from_slice(a6);
+        stack.configure(&v4, a4.len(), &v6, a6.len(), &Routing::NONE)
+    }
+
+    /// RFC 1122 section 3.2.1.3 and RFC 4291 sections 2.5 and 2.7: a host
+    /// never holds a loopback, multicast, limited broadcast, unspecified or
+    /// directed broadcast IPv4 address, an IPv4 prefix longer than 32, or a
+    /// multicast, unspecified or loopback IPv6 address. `configure` refuses
+    /// such a list and changes nothing.
+    #[test]
+    fn configure_refuses_addresses_a_host_may_not_hold() {
+        let held4 = Cidr4 {
+            address: 0x0a00_0001,
+            prefix: 24,
+        };
+        let held6 = Cidr6 {
+            address: 0x2001_0db8_0000_0000_0000_0000_0000_0001,
+            prefix: 64,
+        };
+        let v4 = |address, prefix| Cidr4 { address, prefix };
+        let v6 = |address, prefix| Cidr6 { address, prefix };
+        let refused: [(&[Cidr4], &[Cidr6]); 11] = [
+            (&[v4(0x7f00_0001, 8)], &[]),
+            (&[v4(0xe000_0005, 24)], &[]),
+            (&[v4(0xffff_ffff, 32)], &[]),
+            (&[v4(0, 0)], &[]),
+            (&[v4(0x0a00_00ff, 24)], &[]),
+            (&[v4(0x0a00_0001, 40)], &[]),
+            (&[held4, v4(0x0a00_00ff, 32)], &[]),
+            (&[held4], &[v6(0xff02 << 112 | 1, 64)]),
+            (&[held4], &[v6(0, 0)]),
+            (&[held4], &[v6(1, 128)]),
+            (&[held4], &[v6(held6.address, 129)]),
+        ];
+        for (a4, a6) in refused {
+            let mut stack = ip_stack();
+            assert!(apply(&mut stack, &[held4], &[held6]));
+            let host = &stack.ip.host;
+            let before = (
+                host.v4,
+                host.v4_len,
+                host.v6,
+                host.v6_len,
+                stack.link.addresses,
+                stack.link.addresses_len,
+                stack.link.nd.own_len,
+                stack.addrs6,
+                stack.addrs6_len,
+                stack.config_gen,
+            );
+            assert!(!apply(&mut stack, a4, a6), "{a4:?} {a6:?}");
+            let host = &stack.ip.host;
+            let after = (
+                host.v4,
+                host.v4_len,
+                host.v6,
+                host.v6_len,
+                stack.link.addresses,
+                stack.link.addresses_len,
+                stack.link.nd.own_len,
+                stack.addrs6,
+                stack.addrs6_len,
+                stack.config_gen,
+            );
+            assert_eq!(before, after, "{a4:?} {a6:?}");
+        }
     }
 }

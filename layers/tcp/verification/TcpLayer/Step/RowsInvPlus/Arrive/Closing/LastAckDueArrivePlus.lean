@@ -32,7 +32,7 @@ import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.Closing.ClosingDueKeptPlus
-import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenDataPlus
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenTickClosedPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
@@ -70,7 +70,6 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusTimers
 open TcpLayerTopFrame
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)

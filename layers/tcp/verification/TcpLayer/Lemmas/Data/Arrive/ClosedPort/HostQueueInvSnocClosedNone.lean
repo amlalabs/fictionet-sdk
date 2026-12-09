@@ -143,6 +143,7 @@ theorem owed_rstFormOk (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (rep : ar
       UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort)
     (howed : match rep with
       | .None => False
+      | .Advise => False
       | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
       | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
     TcpProtoSpec.RstFormOk s_in (owedSentSeg o) := by
@@ -221,7 +222,7 @@ theorem tcp_owe_none_exact
     ∃ s', Tcp.owe_with_ts mem s ends .None tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed } ∧
       (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   by_cases hfull : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
@@ -239,7 +240,8 @@ theorem tcp_owe_push_exact
     (_hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (hlen_lt : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length) :
+    (hstart_lt : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (quiet : rep ≠ .Advise := by nofun) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (o : Owed),
       Tcp.owe_with_ts mem s ends rep tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
@@ -249,6 +251,7 @@ theorem tcp_owe_push_exact
       o.ts_present = ts_present ∧ o.ts_val = ts_val ∧ o.ts_ecr = ts_ecr ∧
       (match rep with
         | .None => False
+        | .Advise => False
         | .Reset sq => o.seq = sq ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) ∧
       (∀ k, k < s.owed_len.val →
@@ -257,7 +260,8 @@ theorem tcp_owe_push_exact
           ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % cap]?) ∧
       ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
         ((owedLaw laws).view s.owed).length]? = some o := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises_false quiet, Bool.false_eq_true,
+    ↓reduceIte]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed
@@ -318,6 +322,7 @@ theorem tcp_owe_push_exact
     · rw [hvp, ← hat1m, List.getElem?_set_self hat1_lt]
   cases rep with
   | None => exact absurd rfl hne
+  | Advise => exact absurd rfl quiet
   | Reset sq =>
     let o : Owed :=
       { ends, seq := sq, ack := 0#u32, flags := arrive.RST,

@@ -62,8 +62,8 @@ theorem chunks_exact_spec (s : Slice U8) (n : Usize) (hn : n.val > 0) :
 theorem sum_le_loop0_run_spec (cs : List (Slice U8)) (rem : Slice U8) (full high : U64)
     (h8 : ∀ x ∈ cs, x.val.length = 8)
     (hb : high.val + cs.length * 4294967295 < 18446744073709551616) :
-    ∃ (f g : U64) (steps : Nat),
-      CodecEffect.SumLeHalvesLoop0Run { chunks := cs, remainder := rem } full high (f, g) steps ∧
+    ∃ (f g : U64),
+      CodecEffect.SumLeHalvesLoop0Run { chunks := cs, remainder := rem } full high (f, g) ∧
         f.val = (full.val + (cs.map fun c => leNat c.val).sum) % 18446744073709551616 ∧
         g.val = high.val + (cs.map fun c => leNat c.val / 4294967296).sum := by
   induction cs generalizing full high with
@@ -71,7 +71,7 @@ theorem sum_le_loop0_run_spec (cs : List (Slice U8)) (rem : Slice U8) (full high
     have hlt : full.val < 18446744073709551616 := by scalar_tac
     have hnext := Library.chunks_exact_next_nil
       ({ chunks := [], remainder := rem } : core.slice.iter.ChunksExact U8) rfl
-    exact ⟨full, high, 1, .done hnext, by simp [Nat.mod_eq_of_lt hlt], by simp⟩
+    exact ⟨full, high, .done hnext, by simp [Nat.mod_eq_of_lt hlt], by simp⟩
   | cons c cs ih =>
     have hnext := Library.chunks_exact_next_cons
       ({ chunks := c :: cs, remainder := rem } : core.slice.iter.ChunksExact U8) c cs rfl
@@ -87,11 +87,11 @@ theorem sum_le_loop0_run_spec (cs : List (Slice U8)) (rem : Slice U8) (full high
       rfl
     have hilt : i.val ≤ 4294967295 := by omega
     simp only [List.length_cons] at hb
-    obtain ⟨f, g, wRest, hrest, h2, h3⟩ :=
+    obtain ⟨f, g, hrest, h2, h3⟩ :=
       ih (core.num.U64.wrapping_add full v) (core.num.U64.wrapping_add high i)
         (fun x hx => h8 x (by simp [hx])) (by
           rw [core.num.U64.wrapping_add_val_eq, hu, Nat.mod_eq_of_lt (by omega)]; omega)
-    refine ⟨f, g, _, .step hnext (.mk hrw hi) hrest, ?_, ?_⟩
+    refine ⟨f, g, .step hnext (.mk hrw hi) hrest, ?_, ?_⟩
     · rw [h2, core.num.U64.wrapping_add_val_eq, hu, hv1]
       simp only [List.map_cons, List.sum_cons]
       rw [Nat.mod_add_mod]
@@ -110,14 +110,14 @@ theorem byte_in_step (span : Slice U8) (i : Usize) (h : i.val < span.val.length)
 theorem sum_le_loop1_run_spec (ps : List (Slice U8)) (rem : Slice U8) (sum : U64)
     (h2 : ∀ x ∈ ps, x.val.length = 2)
     (hb : sum.val + ps.length * 65535 < 18446744073709551616) :
-    ∃ (s : U64) (steps : Nat),
-      CodecEffect.SumLeHalvesLoop1Run { chunks := ps, remainder := rem } sum s steps ∧
+    ∃ (s : U64),
+      CodecEffect.SumLeHalvesLoop1Run { chunks := ps, remainder := rem } sum s ∧
         s.val = sum.val + (ps.map fun p => leSum p.val).sum := by
   induction ps generalizing sum with
   | nil =>
     have hnext := Library.chunks_exact_next_nil
       ({ chunks := [], remainder := rem } : core.slice.iter.ChunksExact U8) rfl
-    exact ⟨sum, 1, .done hnext, by simp⟩
+    exact ⟨sum, .done hnext, by simp⟩
   | cons p ps ih =>
     have hnext := Library.chunks_exact_next_cons
       ({ chunks := p :: ps, remainder := rem } : core.slice.iter.ChunksExact U8) p ps rfl
@@ -144,8 +144,8 @@ theorem sum_le_loop1_run_spec (ps : List (Slice U8)) (rem : Slice U8) (sum : U64
         (y := core.convert.num.FromU64U16.from
           (core.num.U16.from_le_bytes (Array.make 2#usize [p.val[0], p.val[1]])))
         (by scalar_tac))
-    obtain ⟨s, wRest, hrest, hs⟩ := ih s1 (fun x hx => h2 x (by simp [hx])) (by rw [hs1, hf, hw]; omega)
-    refine ⟨s, _, .step hnext (.mk hrb0 hrb1 hs1ok) hrest, ?_⟩
+    obtain ⟨s, hrest, hs⟩ := ih s1 (fun x hx => h2 x (by simp [hx])) (by rw [hs1, hf, hw]; omega)
+    refine ⟨s, .step hnext (.mk hrb0 hrb1 hs1ok) hrest, ?_⟩
     rw [hs, hs1, hf, hw]
     simp only [List.map_cons, List.sum_cons]
     ring
@@ -200,7 +200,7 @@ theorem sum_le_halves_spec (bytes : Slice U8) (h : bytes.val.length ≤ 10737418
     (fun c _ => Nat.mod_lt _ (by norm_num))
   have hH := sum_le_of_lt (fun c : Slice U8 => leNat c.val / 4294967296) 4294967296 cs
     (fun c hc => by have := hlt c hc; omega)
-  obtain ⟨full, high, w0, hloop0, hfull, hhigh⟩ :=
+  obtain ⟨full, high, hloop0, hfull, hhigh⟩ :=
     sum_le_loop0_run_spec cs rem 0#u64 0#u64 (fun x hx => by simpa using h8 x hx) (by simp; omega)
   simp only [UScalar.ofNatCore_val_eq, Nat.zero_add] at hfull hhigh
   rw [hS] at hfull
@@ -232,9 +232,9 @@ theorem sum_le_halves_spec (bytes : Slice U8) (h : bytes.val.length ≤ 10737418
     rw [← List.length_append, hpflat]
   have hpn : ps.length ≤ 3 := by simp at hrem; omega
   rw [hi1] at hsum
-  obtain ⟨s, w1s, hloop1, hs⟩ :=
+  obtain ⟨s, hloop1, hs⟩ :=
     sum_le_loop1_run_spec ps r2 sum (fun x hx => by simpa using hp2 x hx) (by omega)
-  have hrun : CodecEffect.SumLeHalvesRun bytes s (1 + w0 + w1s) :=
+  have hrun : CodecEffect.SumLeHalvesRun bytes s :=
     .mk (.mk hw hloop0 hiok hsumok) (.mk hremok hpw hloop1)
   have hok := CodecEffect.sum_le_halves_of_run hrun
   rw [hok, WP.spec_ok]
@@ -461,15 +461,15 @@ the total. -/
 theorem total_blocks_loop_run_spec (bs : List (Slice U8)) (rem : Slice U8) (total : U64)
     (hb : ∀ x ∈ bs, x.val.length = 1073741824)
     (hlt : total.val + bs.length * 65535 < 18446744073709551616) :
-    ∃ (t : U64) (steps : Nat),
-      CodecEffect.TotalBlocksLoopRun { chunks := bs, remainder := rem } total t steps ∧
+    ∃ (t : U64),
+      CodecEffect.TotalBlocksLoopRun { chunks := bs, remainder := rem } total t ∧
         foldCarries t.val = foldCarries (total.val + (bs.map fun b => leSum b.val).sum) ∧
         t.val ≤ total.val + bs.length * 65535 := by
   induction bs generalizing total with
   | nil =>
     have hnext := Library.chunks_exact_next_nil
       ({ chunks := [], remainder := rem } : core.slice.iter.ChunksExact U8) rfl
-    exact ⟨total, 1, .done hnext, by simp, by simp⟩
+    exact ⟨total, .done hnext, by simp, by simp⟩
   | cons b bs ih =>
     have hnext := Library.chunks_exact_next_cons
       ({ chunks := b :: bs, remainder := rem } : core.slice.iter.ChunksExact U8) b bs rfl
@@ -484,8 +484,8 @@ theorem total_blocks_loop_run_spec (bs : List (Slice U8)) (rem : Slice U8) (tota
     obtain ⟨t1, ht1ok, ht1⟩ := ok_of_spec
       (U64.add_spec (x := total)
         (y := core.convert.num.FromU64U16.from (CodecEffect.foldTo16Value s)) (by scalar_tac))
-    obtain ⟨t, wRest, hrest, h1, h2⟩ := ih t1 (fun x hx => hb x (by simp [hx])) (by rw [ht1, hc]; omega)
-    refine ⟨t, _, .step hnext (.mk hrs ht1ok) hrest, ?_,
+    obtain ⟨t, hrest, h1, h2⟩ := ih t1 (fun x hx => hb x (by simp [hx])) (by rw [ht1, hc]; omega)
+    refine ⟨t, .step hnext (.mk hrs ht1ok) hrest, ?_,
       by rw [ht1, hc] at h2; simp only [List.length_cons]; omega⟩
     rw [h1, ht1, hc, hf, List.map_cons, List.sum_cons, ← Nat.add_assoc]
     refine foldCarries_add_congr (foldCarries_add_congr rfl ?_) rfl
@@ -517,7 +517,7 @@ theorem total_blocks_spec (bytes : Slice U8) :
   have hn : bs.length < 17179869184 := by omega
   obtain ⟨s, hso, hs, hslt⟩ := ok_of_spec (sum_le_halves_spec rem (by omega))
   have hrr := CodecEffect.sum_le_halves_to_run hso
-  obtain ⟨t, wl, hloop, h1, h2⟩ := total_blocks_loop_run_spec bs rem s hb (by omega)
+  obtain ⟨t, hloop, h1, h2⟩ := total_blocks_loop_run_spec bs rem s hb (by omega)
   have hok := CodecEffect.total_blocks_of_run (.mk hw hremok hrr hloop)
   rw [hok, WP.spec_ok]
   refine ⟨?_, by omega⟩

@@ -28,7 +28,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.CloseTailAny
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec

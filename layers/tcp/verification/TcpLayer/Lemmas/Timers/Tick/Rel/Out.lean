@@ -95,7 +95,7 @@ def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     ∃ row', SlotSome mem s' at_ row' ∧
       (closed = true ↔ row'.state = .Closed) ∧
       (row'.state = row.state ∨ row'.state = .Closed ∨
-        (row.state = .SynReceived ∧ (row'.state = .Listen ∨ row'.state = .TimeWait)))
+        (row.state = .SynReceived ∧ row'.state = .Listen))
 
 theorem tickFrame_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row' : conn.Conn Bf Rn}

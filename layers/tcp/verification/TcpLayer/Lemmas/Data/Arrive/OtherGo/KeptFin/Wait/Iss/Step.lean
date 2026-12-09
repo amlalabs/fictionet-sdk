@@ -343,7 +343,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
         rw [htk.congestion, n_mss]; exact le_trans n_cwnd hcong0I.iw_cap)
       (fun hl => by
         show c'.congestion.cwnd.val ≤ c'.congestion.mss.val
-        rw [htk.congestion, n_mss]; exact le_trans n_cwnd (hlost0I (Or.inl hl)))
+        rw [htk.congestion, n_mss]; exact le_trans n_cwnd (hlost0I hl))
       (fun r hr => hrtt bts (ce && ecnOn c) [] r hr) honce
   have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) x m (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)

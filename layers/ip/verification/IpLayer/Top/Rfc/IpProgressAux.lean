@@ -71,7 +71,7 @@ theorem ip_progress_aux
     have hrun := hrq.runs
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
-    obtain ⟨_, ds, es, hp⟩ :=
+    obtain ⟨_, ag, ds, es, hp⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
     have hww_wt := hp.want_weight
     have hact := hp.active_eq
@@ -90,7 +90,7 @@ theorem ip_progress_aux
     have hclk_lt_m1 : max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 := by
       have h64 : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
       omega
-    obtain ⟨q1, ds, es, hp⟩ :=
+    obtain ⟨q1, ag, ds, es, hp⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
     have hinv1 := hp.inv
     have hinv6_1 := hp.v6_inv
@@ -102,19 +102,23 @@ theorem ip_progress_aux
     have hruns1 := hp.runs
     have hio1 := hp.silent
     have hs'_now_le : s'.host.now.val ≤ r.clock l now := by
-      by_cases hde : ds = [] ∧ es = []
-      · rw [hnow_nil hde.1 hde.2, hclk]; exact Nat.le_max_right _ _
+      by_cases hde : ag = [] ∧ ds = [] ∧ es = []
+      · rw [hnow_nil hde.1 hde.2.1 hde.2.2, hclk]; exact Nat.le_max_right _ _
       · rw [hnow_cons (by
-          by_cases h1 : ds = []
-          · exact Or.inr (fun h2 => hde ⟨h1, h2⟩)
-          · exact Or.inl h1), hclk]
+          by_cases h0 : ag = []
+          · by_cases h1 : ds = []
+            · exact Or.inr (Or.inr (fun h2 => hde ⟨h0, h1, h2⟩))
+            · exact Or.inr (Or.inl h1)
+          · exact Or.inl h0), hclk]
     have hs_now_le : s.host.now.val ≤ s'.host.now.val := by
-      by_cases hde : ds = [] ∧ es = []
-      · rw [hnow_nil hde.1 hde.2]
+      by_cases hde : ag = [] ∧ ds = [] ∧ es = []
+      · rw [hnow_nil hde.1 hde.2.1 hde.2.2]
       · rw [hnow_cons (by
-          by_cases h1 : ds = []
-          · exact Or.inr (fun h2 => hde ⟨h1, h2⟩)
-          · exact Or.inl h1)]
+          by_cases h0 : ag = []
+          · by_cases h1 : ds = []
+            · exact Or.inr (Or.inr (fun h2 => hde ⟨h0, h1, h2⟩))
+            · exact Or.inr (Or.inl h1)
+          · exact Or.inl h0)]
         exact Nat.le_max_right _ _
     have hww1_lt : r.clock l now < s'.host.want_wake.val := by
       rw [hclk]; exact hww1_gt hclk_lt_m1
@@ -152,10 +156,10 @@ theorem ip_progress_aux
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
     have hrun1 := runs_append_list hrun hruns1
-    have hlat1_le : r.latest (l ++ (ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
+    have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by
       rw [latest_append]
-      cases hes : ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es with
+      cases hes : ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es with
       | nil => simp [Machines.Rfc.latest, Machines.Rfc.clock, Machines.callTime]
       | cons e0 rest =>
         rw [latest_all_some r (e0 :: rest) (max (min now.val (U64.max - 1)) s.host.now.val)
@@ -163,7 +167,7 @@ theorem ip_progress_aux
         simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]; omega
     have hdl_lt : ∀ kr ∈ q1.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max := by
       intro kr hkr
-      have hfirst_le : kr.2.first ≤ r.latest (l ++ (ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) :=
+      have hfirst_le : kr.2.first ≤ r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) :=
         runs_reasm_first_le_latest (hostOf c e4 e6 g4 g6) ipChoices hrun1 kr hkr
       have hto_le : timeout (hostOf c e4 e6 g4 g6) kr.1 ≤ U64.max / 2 := by
         cases kr.1 with
@@ -224,7 +228,7 @@ theorem ip_progress_aux
     have hrun := hrq.runs
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
-    obtain ⟨q1, ds, es, hp⟩ :=
+    obtain ⟨q1, ag, ds, es, hp⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
     have hinv1 := hp.inv
     have hact1 := hp.active_eq
@@ -256,7 +260,7 @@ theorem ip_progress_aux
     have hrun := hrq.runs
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
-    obtain ⟨q1, ds, es, hp⟩ :=
+    obtain ⟨q1, ag, ds, es, hp⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
     have hinv1 := hp.inv
     have hact1 := hp.active_eq

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -39,8 +40,7 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
-open TcpLayerTopHandshakeSynRecvArmListenBase TcpLayerTopHandshakeSynRecvArmListenTimes
-open TcpLayerTopHandshakeSynRecvEndNextResumed
+open TcpLayerTopHandshakeSynRecvArmListenBase
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate slotInv_host)
 open TcpLayerTickRowForTake (raiseFlags)
@@ -100,7 +100,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hackF : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff })) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel

@@ -209,7 +209,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
       TcpLayerTopDataGeneralOpenBranch.aogw_checks_or_retry iR iM eR eM c sg bytes sack sack_len ce
         .None c' hgen hr' hunsent
     · have sent := ok_inj (checks.synAckUnsent.symm.trans hunsent)
-      have handled := retry.2.2
+      have handled := retry.2
       rw [sent] at handled
       rw [TcpEffect.retry_passive_syn_sent iR iM eR eM handled]
       cases TcpEffect.invalidAckWithinPace c <;> exact ⟨rfl, Or.inl rfl⟩

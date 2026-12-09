@@ -378,8 +378,7 @@ structure RowMatchesInc {Bf Rn : Type}
   syn_probe_unanswered : HasFourTuple row.state → row.send.una = row.send.iss →
     row.probe_answered = conn.Answered.No
   /-- In TIME-WAIT everything we sent is acknowledged: every entry to TIME-WAIT has our
-  FIN acknowledged or is `restore_time_wait` (`una := max`), and TIME-WAIT sends only
-  ACKs, so `send.max` does not grow. -/
+  FIN acknowledged, and TIME-WAIT sends only ACKs, so `send.max` does not grow. -/
   tw_una_max : row.state = .TimeWait → row.send.una = row.send.max
   /-- TIME-WAIT keeps no pending keepalive probe. -/
   tw_probe_clear : row.state = .TimeWait → row.keep_alive_owed = .No

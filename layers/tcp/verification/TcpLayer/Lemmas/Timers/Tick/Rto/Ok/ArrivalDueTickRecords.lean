@@ -143,22 +143,16 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
             · have returnDue : TcpLayerTopTimersTickReturnRun.ReturnDue r s.clock :=
                 { syn_received := synReceived, wake_due := wake, idle_kept := noIdle,
                   retransmit_due := retransmit, outstanding := outstanding, r2_hit := hit }
-              by_cases saved : r.reopen.from_tw = true ∧ r.reopen.saved.isSome = true
+              by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
               · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
-                  TcpLayerTopTimersTickReturnOut.tick_row_out_return_tw_with_timing
-                    rel reads rows notBefore dueBefore rfl present ⟨returnDue, saved⟩
+                  TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
+                    rel reads rows notBefore dueBefore rfl present ⟨returnDue, passive⟩
                     (inputs.2.1 four outstanding hit).1 tick
                 exact ⟨out, es, kept, atNow, own, records⟩
-              · by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
-                · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
-                    TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
-                      rel reads rows notBefore dueBefore rfl present ⟨returnDue, saved, passive⟩
-                      (inputs.2.1 four outstanding hit).1 tick
-                  exact ⟨out, es, kept, atNow, own, records⟩
-                · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
-                    reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
-                    (inputs.2.1 four outstanding hit).2
-                    (by rintro ⟨_, savedOrPassive⟩; exact savedOrPassive.elim saved passive) tick
+              · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
+                  reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
+                  (inputs.2.1 four outstanding hit).2
+                  (by rintro ⟨_, back⟩; exact passive back) tick
             · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                 reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
                 (inputs.2.1 four outstanding hit).2
@@ -258,7 +252,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed ∨
-        (row.state = .SynReceived ∧ (current.state = .Listen ∨ current.state = .TimeWait))) ∧
+        (row.state = .SynReceived ∧ current.state = .Listen)) ∧
       TcpTopRel mem laws config key after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ (clockEvents ++ events))) cs' ∧

@@ -1,6 +1,6 @@
 import IpLayer.Step.Driven.Expire
 import IpLayer.Top.Rfc.ArrivalPre
-import IpLayer.Top.Rfc.IpRelCore
+import IpLayer.Top.Rfc.IpRelClose
 
 /-! # Expiry keeps the host relation
 
@@ -8,7 +8,7 @@ The invariant transition supplies the quiet expiry events. The relation wrapper
 carries the call history and clock bookkeeping through those same events. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerHost IpLayerExpire IpLayerTop
+open fictionet_layer_ip IpLayerHost IpLayerExpire IpLayerTop IpLayerV6
 open Machines (callNow)
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
@@ -57,11 +57,30 @@ theorem ip_expire_keeps
     rw [← hnow]
     change _ = (callNow now).val
     rw [ht]
-  refine ⟨s1, es, run,
-    ⟨q1, { runs := hrun1, inv := P.inv, v6_entries := P.inv6, kept := hF.kept, now_eq := hF.now_eq }⟩,
-    hF.clock_eq, hF.at_clock, hF.on_time, ?_⟩
-  intro e he
-  rw [hclk]
-  exact P.io e he
+  have pre : IpRelPre mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6)) s1 (l ++ es) h q1 :=
+    { runs := hrun1, inv := P.inv, v6_entries := P.inv6, kept := hF.kept, now_eq := hF.now_eq }
+  have haged := IpLayerRuns.runs_aged_at P.runs (fun e he => Or.inr (P.io e he).time)
+  have hmove : q1.aged = s1.host.now.val ∨ s1.host.now.val = eff.val :=
+    close_move hrq.aged (by rw [ht]; exact Nat.le_max_right _ _) P.inv.agedLe haged
+      (hnow1.imp And.right And.right)
+  obtain ⟨es', qa, closed, atTime, onTime, _, quiet⟩ :=
+    IpRelPre.close_with_quiet hrun (fun k r hm _ => hinv.sound k r hm) pre (hclk ▸ hF.at_clock) hmove
+  have latest : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest (l ++ es') =
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest (l ++ es) :=
+    closed.now_eq.symm.trans hF.now_eq
+  have clockEq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock (l ++ es') now =
+      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now := by
+    have old := hF.clock_eq
+    unfold Machines.Rfc.clock at old ⊢
+    rw [latest]
+    exact old
+  refine ⟨s1, es', run, ⟨qa, closed⟩, clockEq, ?_, ?_, ?_⟩
+  · rw [hclk]; exact atTime
+  · rw [hclk]; exact onTime
+  · intro e he
+    rw [hclk]
+    rcases quiet e he with old | added
+    · exact P.io e old
+    · exact ⟨added.1, added.2.1, added.2.2.1, added.2.2.2.1, added.2.2.2.2⟩
 
 end IpLayerDriven

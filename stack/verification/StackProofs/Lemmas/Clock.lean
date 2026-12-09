@@ -1,5 +1,9 @@
 import FictionetStack
 import CallTime
+import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Stack.AdvanceClock
+import StackProofs.Effect.Stack.NextPollMs
+import StackProofs.Effect.Stack.PollDelayMs
 
 /-! # Single-point monotonic clock clamp in `fictionet-stack`
 
@@ -49,7 +53,8 @@ private theorem maxU64_eq_right_of_le (a b : U64) (h : a.val ≤ b.val) :
 /-- `Stack.clamped_now` always succeeds and returns `max(raw_now_ms, s.last_now)`. -/
 theorem clamped_now_eq (s : Stack) (raw : U64) :
     Stack.clamped_now s raw = ok (maxU64 raw s.last_now) := by
-  unfold Stack.clamped_now maxU64
+  rw [StackEffect.clamped_now_eq]
+  unfold maxU64
   by_cases h : raw < s.last_now <;> simp [h]
 
 /-- `Stack.clamped_now` never returns a timestamp earlier than `s.last_now` or `raw`. -/
@@ -72,7 +77,7 @@ theorem advance_clock_spec (s : Stack) (raw : U64) :
       (s.ip.host.has_pmtu4 = false → s.ip.host.has_pmtu6 = false → h1 = s.ip.host) ∧
       ((s.ip.host.has_pmtu4 || s.ip.host.has_pmtu6) = true →
         h1.now.val = max (min (maxU64 raw s.last_now).val (U64.max - 1)) s.ip.host.now.val) := by
-  unfold Stack.advance_clock
+  rw [StackEffect.advance_clock_eq]
   rw [clamped_now_eq, Std.bind_ok]
   set now := maxU64 raw s.last_now
   unfold fictionet_layer_ip.Host.path_mtu_clock
@@ -130,7 +135,7 @@ theorem next_poll_ms_spec (s : Stack) (raw transport_wake lower : U64)
     ∃ res, Stack.next_poll_ms s raw transport_wake = ok res ∧
       ∀ deadline, res = some deadline →
         (maxU64 raw s.last_now).val ≤ deadline.val := by
-  unfold Stack.next_poll_ms
+  rw [StackEffect.next_poll_ms_eq]
   simp only [clamped_now_eq, hlower, Std.bind_ok]
   set now := maxU64 raw s.last_now
   set earliest := if lower < transport_wake then lower else transport_wake
@@ -159,7 +164,7 @@ theorem poll_delay_ms_total (s : Stack) (raw transport_wake lower : U64)
     (hlower : Stack.lower_wake s = ok lower) :
     ∃ delay, Stack.poll_delay_ms s raw transport_wake = ok delay := by
   obtain ⟨res, hnext, _⟩ := next_poll_ms_spec s raw transport_wake lower hlower
-  unfold Stack.poll_delay_ms
+  rw [StackEffect.poll_delay_ms_eq]
   simp only [clamped_now_eq, hnext, Std.bind_ok]
   cases res with
   | none => exact ⟨none, rfl⟩

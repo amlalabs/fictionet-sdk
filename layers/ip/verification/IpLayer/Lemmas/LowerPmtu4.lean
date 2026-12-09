@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Pmtu4Cache
+import IpLayer.Lemmas.PmtuHeld
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -43,6 +44,9 @@ structure LowerPmtu4Post
   unchanged_otherwise :
     ¬ lower4Updated entries h.path_mtu_entries.1.val link h.now h.config.path_mtu_expiry_ms.1 dst mtu →
     out = h ∧ updated = entries
+  /-- Every bucket but the destination's keeps its row. -/
+  rows_other : ∀ i, (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
+    updated.val[i]? = entries.val[i]?
 
 /-- A lower IPv4 estimate replaces the selected destination's bucket with
 `set_at := h.now`; an equal estimate renews `set_at` only when it is held and
@@ -120,7 +124,7 @@ theorem lower_pmtu4_observed
       rw [amount, disabled] at hpos
       exact Nat.lt_irrefl 0 hpos
     refine ⟨h, entries, ?_, rfl, view, ?_, bounds, fun hu => absurd hu hnot,
-      fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+      fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
     · simp [Host.lower_pmtu4, capacities, disabled]
     · simp [Whole.Pmtu4Cache.lower, zero]
   have positive : 0 < count.val := Nat.pos_of_ne_zero fun zero =>
@@ -139,7 +143,7 @@ theorem lower_pmtu4_observed
       simp only [capacities, Std.uncurry_apply_pair, disabled, ↓reduceIte, hr, lift, bind_ok,
         hthreshold, convert, hgt.mpr higher]
     refine ⟨h, entries, hrun, rfl, view, ?_, bounds, fun hu => absurd hu hnot,
-      fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+      fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
     have hnotlt : ¬ mtu.val <
         (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv := by omega
     simp [Whole.Pmtu4Cache.lower, hnotlt]
@@ -164,6 +168,18 @@ theorem lower_pmtu4_observed
       exact Ne.symm hne
     simp only [pathSlot4, Slice.set_val_eq, List.take_set, List.getD_eq_getElem?_getD,
       List.getElem?_set_ne hne']
+  have hrowsOfSet : ∀ (row : PathMtu4) (i : Nat),
+      (h.path_mtu_entries.1.val ≤ i ∨ i ≠ dst.val % h.path_mtu_entries.1.val) →
+      (entries.set index row).val[i]? = entries.val[i]? := by
+    intro row i hi
+    have hne' : index.val ≠ i := by
+      rw [amount] at hi
+      rw [indexEq]
+      rcases hi with hi | hi
+      · have := Nat.mod_lt dst.val positive
+        omega
+      · exact Ne.symm hi
+    rw [Slice.set_val_eq, List.getElem?_set_ne hne']
   by_cases equal : mtu.val =
       (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv
   · obtain ⟨entry, entryRead, entryVal⟩ := ok_of_spec (Slice.index_usize_spec entries index indexInArena)
@@ -238,7 +254,7 @@ theorem lower_pmtu4_observed
           ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 := by
         rw [updateEq, ipv4CacheAt_write entries _ h.now h.config.path_mtu_expiry_ms.1 index
           indexInCache indexInArena row occupied unexpired]
-        apply congrArg (Whole.Pmtu4Cache.mk h.path_mtu_entries.1.val)
+        apply congrArg (fun f => Whole.Pmtu4Cache.mk h.path_mtu_entries.1.val f (fun _ => none))
         funext i
         by_cases hi : i = index.val
         · subst hi
@@ -264,7 +280,8 @@ theorem lower_pmtu4_observed
         refine ⟨by rw [amount]; exact positive, Or.inr ⟨equal, ?_, ?_⟩⟩
         · rw [← entrySelected, exp1]; exact renew.1
         · rw [← entrySelected, exp1]; exact renew.2
-      refine ⟨out, updated, hrun, rfl, ?_, ?_, ?_, ?_, ?_, fun hn => absurd hupd hn⟩
+      refine ⟨out, updated, hrun, rfl, ?_, ?_, ?_, ?_, ?_, fun hn => absurd hupd hn,
+      fun i hi => by rw [updateEq]; exact hrowsOfSet row i hi⟩
       · refine ⟨law.back_ref updated sameSize, ?_, ?_, by simp [out]⟩
         · simpa [out, sameSize] using view.fits
         · simpa [out, amount] using positive
@@ -307,7 +324,7 @@ theorem lower_pmtu4_observed
       have hnotlt : ¬ mtu.val <
           (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv := by omega
       refine ⟨h, entries, hrun, rfl, view, ?_, bounds, fun hu => absurd hu hnot,
-        fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+        fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩, fun _ _ => rfl⟩
       simp [Whole.Pmtu4Cache.lower, hnotlt]
   · have lower : mtu.val <
         (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv := by omega
@@ -333,7 +350,8 @@ theorem lower_pmtu4_observed
       rfl
     have hupd : lower4Updated entries h.path_mtu_entries.1.val link h.now h.config.path_mtu_expiry_ms.1 dst mtu :=
       ⟨by rw [amount]; exact positive, Or.inl lower⟩
-    refine ⟨out, updated, hrun, rfl, ?_, ?_, ?_, ?_, ?_, fun hn => absurd hupd hn⟩
+    refine ⟨out, updated, hrun, rfl, ?_, ?_, ?_, ?_, ?_, fun hn => absurd hupd hn,
+      fun i hi => by rw [updateEq]; exact hrowsOfSet row i hi⟩
     · refine ⟨law.back_ref updated sameSize, ?_, ?_, by simp [out]⟩
       · simpa [out, sameSize] using view.fits
       · simpa [out, amount] using positive
@@ -356,5 +374,117 @@ theorem lower_pmtu4_observed
     · intro other hne
       rw [updateEq]
       exact hotherOfSet row other hne
+
+/-- **The bucket times after `Host.lower_pmtu4` (RFC 1191 3).** A spec cache `c` whose estimates
+the entries represent at `h.now`, with each held bucket's last Datagram Too Big at least five
+minutes before its native expiry, and a cache `c'` that represents the updated entries and restarts
+the time of the destination's bucket exactly when a report of `mtu` reaches its held estimate:
+`c'` keeps that property of the updated entries. A rewritten bucket is set at `h.now`; an equal
+report the native host does not renew comes less than half the expiry after the bucket was set,
+which leaves at least five minutes with an expiry of at least ten. -/
+theorem times4_lower_pmtu4
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {h out : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {dst : U32} {mtu : U16} {link : Nat}
+    {entries updated : Slice PathMtu4}
+    (post : LowerPmtu4Post mem h dst mtu link entries out updated)
+    (hexp4 : 600000 ≤ h.config.path_mtu_expiry_ms.1.val)
+    {c c' : Whole.Pmtu4Cache}
+    (est : estimates4 c = ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1)
+    (times : Times4 entries h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1 c)
+    (est' : estimates4 c' = ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1)
+    (time' : ∀ i, c'.tooBigAt i = if c.count ≠ 0 ∧ i = c.slot dst.bv ∧
+        (c'.entry i).any (fun e => e.1 == dst.bv) = true ∧ mtu.val ≤ c.limit link dst.bv
+      then some h.now.val else c.tooBigAt i) :
+    Times4 updated h.path_mtu_entries.1.val h.now.val h.config.path_mtu_expiry_ms.1 c' := by
+  have hcount : c.count = h.path_mtu_entries.1.val := congrArg Whole.Pmtu4Cache.count est
+  have hslot : c.slot dst.bv = dst.val % h.path_mtu_entries.1.val := by
+    rw [Whole.Pmtu4Cache.slot, hcount]
+    rfl
+  have hlimit : c.limit link dst.bv =
+      (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv := by
+    rw [← limit_estimates4, est]
+  have hentry' : ∀ i row, (updated.val.take h.path_mtu_entries.1.val)[i]? = some row → row.mtu ≠ 0#u16 →
+      h.now.val - row.set_at.val < h.config.path_mtu_expiry_ms.1.val →
+      c'.entry i = some (row.destination.bv, row.mtu.val) := by
+    intro i row hrow hne hheld
+    have he : (estimates4 c').entry i =
+        (ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).entry i :=
+      congrArg (fun x : Whole.Pmtu4Cache => x.entry i) est'
+    rw [show c'.entry i = (estimates4 c').entry i from rfl, he]
+    show ((updated.val.take h.path_mtu_entries.1.val)[i]?).bind _ = _
+    rw [hrow]
+    exact ite_eq_left ⟨hne, hheld⟩
+  have tag : ∀ row : PathMtu4, row.destination.bv = dst.bv → row.destination = dst :=
+    fun _ eq => UScalar.eq_of_val_eq (congrArg BitVec.toNat eq)
+  intro i row hrow hne hheld
+  rw [time' i]
+  by_cases hi : i = dst.val % h.path_mtu_entries.1.val
+  · subst hi
+    have hprev : pathSlot4 updated h.path_mtu_entries.1.val dst = row := by
+      unfold pathSlot4
+      rw [List.getD_eq_getElem?_getD, hrow]
+      rfl
+    by_cases hupd : lower4Updated entries h.path_mtu_entries.1.val link h.now h.config.path_mtu_expiry_ms.1 dst mtu
+    · have hrowEq : row = ⟨dst, mtu, h.now⟩ := by
+        rw [← hprev]
+        exact post.slot_on_update hupd
+      have hcond : c.count ≠ 0 ∧ dst.val % h.path_mtu_entries.1.val = c.slot dst.bv ∧
+          (c'.entry (dst.val % h.path_mtu_entries.1.val)).any (fun e => e.1 == dst.bv) = true ∧
+          mtu.val ≤ c.limit link dst.bv := by
+        refine ⟨by rw [hcount]; exact Nat.ne_of_gt hupd.1, hslot.symm, ?_, ?_⟩
+        · rw [hentry' _ row hrow hne hheld, hrowEq]
+          simp
+        · rw [hlimit]
+          have h2 := hupd.2
+          dsimp only at h2
+          rcases h2 with hlt | ⟨heq, _⟩ <;> omega
+      rw [ite_eq_left hcond]
+      refine ⟨h.now.val, rfl, ?_⟩
+      rw [hrowEq]
+      dsimp only
+      omega
+    · obtain ⟨-, hsame⟩ := post.unchanged_otherwise hupd
+      rw [hsame] at hrow hprev hentry'
+      obtain ⟨t0, ht0, hle0⟩ := times _ row hrow hne hheld
+      split
+      · rename_i hcond
+        refine ⟨h.now.val, rfl, ?_⟩
+        have htag : row.destination = dst := by
+          have h3 := hcond.2.2.1
+          rw [hentry' _ row hrow hne hheld] at h3
+          simp only [Option.any_some, beq_iff_eq] at h3
+          exact tag row h3
+        have hle : mtu.val ≤
+            (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv := by
+          rw [← hlimit]
+          exact hcond.2.2.2
+        have hpos : 0 < h.path_mtu_entries.1.val := by
+          have := hcond.1
+          rw [hcount] at this
+          omega
+        have hnot : ¬ (h.config.path_mtu_expiry_ms.1.val / 2 ≤ h.now.val - row.set_at.val) := by
+          intro hhalf
+          apply hupd
+          refine ⟨hpos, ?_⟩
+          dsimp only
+          by_cases hlt : mtu.val <
+              (ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).limit link dst.bv
+          · exact Or.inl hlt
+          · refine Or.inr ⟨by omega, ?_, ?_⟩
+            · rw [hprev]
+              exact ⟨hne, htag, hheld⟩
+            · rw [hprev]
+              exact hhalf
+        omega
+      · exact ⟨t0, ht0, hle0⟩
+  · rw [ite_eq_right (fun hc => hi (hc.2.1.trans hslot))]
+    have hrow0 : (entries.val.take h.path_mtu_entries.1.val)[i]? = some row := by
+      by_cases hic : i < h.path_mtu_entries.1.val
+      · rw [List.getElem?_take_of_lt hic] at hrow ⊢
+        rw [← post.rows_other i (Or.inr hi)]
+        exact hrow
+      · rw [List.getElem?_eq_none (by rw [List.length_take]; omega)] at hrow
+        cases hrow
+    exact times i row hrow0 hne hheld
 
 end IpLayerPmtu

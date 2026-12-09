@@ -46,9 +46,9 @@ theorem v6_arrive_spec
       ⟨u, u', raised, up, read, transport, inv', carried, sent⟩ | ⟨held, clock, up, data, sent⟩
     · refine Or.inl ⟨done, up, ?_⟩
       rcases final with ⟨inv', carried, sent⟩ |
-        ⟨event, q2, clock, next, bel, abv, upward, dwn, clk, inv', carried, sent⟩
+        ⟨ag, qa, event, q2, clock, aged, next, bel, abv, upward, dwn, clk, inv', carried, sent⟩
       · exact Or.inl ⟨inv', carried.2 True.intro, sent⟩
-      · exact Or.inr ⟨event, q2, clock, next, bel, abv, upward, dwn, clk, inv', carried.2 True.intro, sent⟩
+      · exact Or.inr ⟨ag, qa, event, q2, clock, aged, next, bel, abv, upward, dwn, clk, inv', carried.2 True.intro, sent⟩
     · exact Or.inr (Or.inl ⟨u, u', raised, up, read, transport, inv', carried.2 True.intro, sent⟩)
     · exact Or.inr (Or.inr ⟨held, clock, up, v6HeldCarried_live True.intro data, sent⟩)
 

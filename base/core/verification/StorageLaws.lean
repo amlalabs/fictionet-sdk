@@ -76,4 +76,106 @@ theorem placesLawful_blanket {T S : Type} (r : core.convert.AsRef S (Slice T))
     simp [layer.Places.Blanket.take] at h
     exact h.symm
 
+/-- Writing back through `as_mut` the very slice it showed gives the storage
+back as it was. -/
+def SliceKeeps {X T : Type} (m : core.convert.AsMut X (Slice T)) : Prop :=
+  ∀ x s back, core.convert.AsMut.as_mut m x = ok (s, back) → back s = x
+
+/-- Every fixed-size array keeps the slice laws. -/
+theorem sliceLawful_array (α : Type) (n : Usize) :
+    SliceLawful (Std.Array.Insts.CoreConvertAsRefSlice α n)
+      (Std.Array.Insts.CoreConvertAsMutSlice α n) := by
+  intro x
+  refine ⟨_, _, rfl, rfl, ?_⟩
+  intro s' hs'
+  have h : s'.length = n.val := by simpa [Slice.length, x.property] using hs'
+  simp [Std.Array.Insts.CoreConvertAsRefSlice.as_ref, h]
+
+/-- Every fixed-size array gives itself back when its own slice is written back. -/
+theorem sliceKeeps_array (α : Type) (n : Usize) :
+    SliceKeeps (Std.Array.Insts.CoreConvertAsMutSlice α n) := by
+  intro x s back h
+  simp [Std.Array.Insts.CoreConvertAsMutSlice.as_mut] at h
+  obtain ⟨rfl, rfl⟩ := h
+  dsimp only
+  split
+  · exact Aeneas.Std.Array.ext _ _ (by simp)
+  · rfl
+
+private theorem list_set_opt_none {α : Type} (l : List α) (i : Nat) : l.set_opt i none = l := by
+  induction l generalizing i with
+  | nil => simp
+  | cons hd tl ih => cases i <;> simp_all
+
+private theorem list_set_opt_some {α : Type} (l : List α) (i : Nat) (x : α) :
+    l.set_opt i (some x) = l.set i x := by
+  induction l generalizing i with
+  | nil => simp
+  | cons hd tl ih => cases i <;> simp_all
+
+/-- A slice's rows keep the row laws when the slice keeps its own laws. -/
+theorem rowsLawful_blanket {T S : Type} (r : core.convert.AsRef S (Slice T))
+    (m : core.convert.AsMut S (Slice T)) (lawful : SliceLawful r m) (keeps : SliceKeeps m) :
+    RowsLawful (layer.Rows.Blanket r m) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro t i
+    obtain ⟨s, back, hr, hm, -⟩ := lawful t
+    refine ⟨s[i]?, fun o => back (s.set_opt i o), ?_, ?_⟩
+    · simp [layer.Rows.Blanket.row, hr, core.slice.Slice.get]
+    · simp [layer.Rows.Blanket.row_mut, hm, core.slice.Slice.get_mut]
+  · intro t i x back h s'
+    obtain ⟨s, b, hr, hm, hb⟩ := lawful t
+    simp [layer.Rows.Blanket.row_mut, hm, core.slice.Slice.get_mut] at h
+    obtain ⟨hx, rfl⟩ := h
+    have hi : i.val < s.val.length := (List.getElem?_eq_some_iff.1 hx).1
+    have hlen : (s.set_opt i (some s')).length = s.length := by
+      simp [Slice.length, List.length_set_opt]
+    have hr' := hb _ hlen
+    refine ⟨?_, ?_⟩
+    · simp [layer.Rows.Blanket.count, hr, hr', Slice.len, List.length_set_opt]
+    · intro j
+      by_cases hji : j = i
+      · subst hji
+        simp [layer.Rows.Blanket.row, core.slice.Slice.get, hr', list_set_opt_some, hi]
+      · have hne : i.val ≠ j.val := fun h => hji (by scalar_tac)
+        simp [layer.Rows.Blanket.row, core.slice.Slice.get, hr, hr', list_set_opt_some, hji,
+          List.getElem?_set_ne hne]
+  · intro t n i hn hi
+    obtain ⟨s, b, hr, hm, hb⟩ := lawful t
+    simp [layer.Rows.Blanket.count, hr] at hn
+    subst hn
+    have hle : s.val.length ≤ i.val := by scalar_tac
+    simp [layer.Rows.Blanket.row, core.slice.Slice.get, hr, List.getElem?_eq_none hle]
+  · intro t i back h
+    obtain ⟨s, b, hr, hm, hb⟩ := lawful t
+    simp [layer.Rows.Blanket.row_mut, hm, core.slice.Slice.get_mut] at h
+    obtain ⟨-, rfl⟩ := h
+    have hs : s.set_opt i none = s := by
+      rw [Slice.eq_iff]
+      simp [list_set_opt_none]
+    show b (s.set_opt i none) = t
+    rw [hs]
+    exact keeps _ _ _ hm
+
+/-- Arrays used as rows keep the row laws. -/
+theorem rowsLawful_array (α : Type) (n : Usize) :
+    RowsLawful (layer.Rows.Blanket (Std.Array.Insts.CoreConvertAsRefSlice α n)
+      (Std.Array.Insts.CoreConvertAsMutSlice α n)) :=
+  rowsLawful_blanket _ _ (sliceLawful_array α n) (sliceKeeps_array α n)
+
+/-- A storage whose `as_mut` write-back rebuilds it differently from what it
+was keeps the slice laws, and its rows break the last row law; so
+`rowsLawful_blanket` needs `SliceKeeps`. -/
+example : ¬ ∀ (r : core.convert.AsRef (Slice Unit × Bool) (Slice Unit))
+    (m : core.convert.AsMut (Slice Unit × Bool) (Slice Unit)),
+    SliceLawful r m → RowsLawful (layer.Rows.Blanket r m) := by
+  intro h
+  have hl : SliceLawful ({ as_ref := fun x => ok x.1 } : core.convert.AsRef (Slice Unit × Bool) (Slice Unit))
+      ({ as_mut := fun x => ok (x.1, fun s => (s, true)) } : core.convert.AsMut (Slice Unit × Bool) (Slice Unit)) :=
+    fun x => ⟨x.1, fun s => (s, true), rfl, rfl, fun _ _ => rfl⟩
+  have := (h _ _ hl).2.2.2 (Slice.from [] (by simp), false) 0#usize
+    (fun o => ((Slice.from [] (by simp) : Slice Unit).set_opt 0#usize o, true))
+    (by simp [layer.Rows.Blanket.row_mut, core.slice.Slice.get_mut])
+  simp at this
+
 end Machines.Storage

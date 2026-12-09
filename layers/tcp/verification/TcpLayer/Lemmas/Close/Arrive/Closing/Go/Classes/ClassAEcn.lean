@@ -593,8 +593,7 @@ theorem classB_adv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env
       (H.st) (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
   have hcold : c'.send_cold = c2.send_cold := by rw [hshape]
-  have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  have hvalid := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
   have hsaved := TcpLayerTopTimersTickRtoOk.saved_flight_from_log H.match0 hvalid hft hestL hf
   have hquiet : c2.congestion.recovery = .Fast → ack.val ≤ c.congestion.recover.val := by
     intro hF2

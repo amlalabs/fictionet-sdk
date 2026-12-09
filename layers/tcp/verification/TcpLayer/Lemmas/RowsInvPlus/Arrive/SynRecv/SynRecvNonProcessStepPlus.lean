@@ -472,7 +472,8 @@ theorem synRecv_nonProcess_step_plus
         rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc') (fun hold =>
-          rowRecords_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff ak ow ch ece cm invAt hold hsr hle hne hnc
+          rowRecords_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff ak ow ch ece cm invAt hold hsr hle hne
+            (hact.elim (fun e => .inr (.inl e)) .inl) hnc
             rfl hent_inc' hextra.1 hpeer ordinary hack_mono flagSource hextra.2 hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))

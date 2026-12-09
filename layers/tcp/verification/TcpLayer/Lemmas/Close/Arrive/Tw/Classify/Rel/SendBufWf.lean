@@ -71,11 +71,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   reset : c'.reset = conn.Reset.None
   agreed : c'.agreed = row.agreed
   recv : c'.recv = row.recv
-  /-- The receive buffer is the row's, or (the zero-room reopen restore) the row's empty
-  buffer with its start reset: an empty buffer's start carries no observable state. -/
-  recv_buffer : c'.recv_buffer = row.recv_buffer ∨
-    (row.recv_buffer.len = 0#usize ∧ row.early.len = 0#usize ∧
-      c'.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize })
+  recv_buffer : c'.recv_buffer = row.recv_buffer
   early : c'.early = row.early
   settings : c'.settings = row.settings
   last_ack_sent : c'.last_ack_sent = row.last_ack_sent
@@ -84,10 +80,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   send_next : c'.send.next = row.send.next
   send_max : c'.send.max = row.send.max
   send_fin : c'.send.fin = row.send.fin
-  /-- The send buffer is the row's, or the row's empty buffer with its start reset. -/
-  send_buf : c'.send_buffer = row.send_buffer ∨
-    (row.send_buffer.len = 0#usize ∧
-      c'.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize })
+  send_buf : c'.send_buffer = row.send_buffer
   send_wl1 : c'.send.wl1 = row.send.wl1
   send_wl2 : c'.send.wl2 = row.send.wl2
   send_window : c'.send.window = row.send.window
@@ -200,43 +193,28 @@ namespace TwStayRel
 variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
 
 theorem send_buf_len (h : TwStayRel row c' now1 inc x) : c'.send_buffer.len = row.send_buffer.len := by
-  rcases h.send_buf with same | ⟨empty, reset⟩
-  · rw [same]
-  · rw [reset, empty]
+  rw [h.send_buf]
 
 theorem send_buf_storage (h : TwStayRel row c' now1 inc x) :
     c'.send_buffer.storage = row.send_buffer.storage := by
-  rcases h.send_buf with same | ⟨_, reset⟩
-  · rw [same]
-  · rw [reset]
+  rw [h.send_buf]
 
 theorem send_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat)
-    (inside : k < row.send_buffer.len.val) :
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat) :
     ringByteAt lw c'.send_buffer k = ringByteAt lw row.send_buffer k := by
-  rcases h.send_buf with same | ⟨empty, _⟩
-  · rw [same]
-  · rw [empty] at inside; exact absurd inside (Nat.not_lt_zero _)
+  rw [h.send_buf]
 
 theorem send_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x)
     (wf : RingWf lw row.send_buffer) : RingWf lw c'.send_buffer := by
-  rcases h.send_buf with same | ⟨_, reset⟩
-  · rw [same]; exact wf
-  · rw [reset]
-    obtain ⟨half, _, _, _⟩ := wf
-    exact ⟨half, by simp, fun pos => by simpa using pos, fun _ => by simp⟩
+  rw [h.send_buf]; exact wf
 
 theorem recv_buf_len (h : TwStayRel row c' now1 inc x) : c'.recv_buffer.len = row.recv_buffer.len := by
-  rcases h.recv_buffer with same | ⟨empty, _, reset⟩
-  · rw [same]
-  · rw [reset, empty]
+  rw [h.recv_buffer]
 
 theorem recv_buf_storage (h : TwStayRel row c' now1 inc x) :
     c'.recv_buffer.storage = row.recv_buffer.storage := by
-  rcases h.recv_buffer with same | ⟨_, _, reset⟩
-  · rw [same]
-  · rw [reset]
+  rw [h.recv_buffer]
 
 end TwStayRel
 
@@ -638,26 +616,37 @@ def twChallengeSuppressed {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
           ((segment.header.seq - twRcvNxt row).toNat : Int))
     else segment.header.flags.syn && !twPawsBool c1 seg)
 
+/-- The Timestamps offer an arrival on a TIME-WAIT row is recorded with. A bare
+initial <SYN> without RST that is silently dropped reads `offers`, the offer the
+host read for the new incarnation (the listener on the port, or the row's own when
+there is none); every other arrival reads the row's own setting. -/
+def twOffer {Bf Rn : Type} (row : conn.Conn Bf Rn) (segSpec : TcpProtoSpec.Segment)
+    (offers : Bool) (act : RxAction) : Bool :=
+  if segSpec.isInitialSyn && !segSpec.header.flags.rst && decide (act = .dropSilent) then offers
+  else row.settings.offer_timestamps
+
 def twMkRx {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (seg : arrive.Seg) (segSpec : TcpProtoSpec.Segment) (rs : ReceiveState) (act : RxAction) : Rx :=
+    (seg : arrive.Seg) (segSpec : TcpProtoSpec.Segment) (rs : ReceiveState) (offers : Bool)
+    (act : RxAction) : Rx :=
   { t := now1.val, bytes := tcpOcts bytes.val,
     arrival := dgArrival dg net segSpec,
     d := { rcvNxt := twRcvNxt row, rcvWnd := twRcvWnd row, inWindow := twInWin row segSpec,
            tsVal := twTsVal inc segSpec, invalidate := twInv row seg segSpec now1,
            rstEcho := twRstEcho segSpec, verdict := twVerd row c1 seg segSpec, action := act,
            queued := rs.queued, rttSampleTicks := none, ceHonored := twCeHon row dg segSpec act,
-           timestampOffer := row.settings.offer_timestamps,
+           timestampOffer := twOffer row segSpec offers act,
            throttled := twChallengeSuppressed row c1 seg segSpec act } }
 
 theorem twMkRx_policy_read {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
     (now : U64) (inc : Inc Msg)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (seg : arrive.Seg) (spec : TcpProtoSpec.Segment) (recv : ReceiveState) (action : RxAction) :
-    let x := twMkRx row c1 now inc dg net bytes seg spec recv action
-    x.d.timestampOffer = row.settings.offer_timestamps ∧ x.d.hostThrottled = false ∧
+    (seg : arrive.Seg) (spec : TcpProtoSpec.Segment) (recv : ReceiveState) (offers : Bool)
+    (action : RxAction) :
+    let x := twMkRx row c1 now inc dg net bytes seg spec recv offers action
+    x.d.timestampOffer = twOffer row spec offers x.d.action ∧ x.d.hostThrottled = false ∧
       (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c1 = false) := by
   refine ⟨rfl, rfl, ?_⟩
   simp only [twMkRx, twChallengeSuppressed, Bool.and_eq_true, Bool.not_eq_true']
@@ -700,7 +689,7 @@ timestamp pair is the RFC's after the processed arrival. -/
 structure TwTsSummary {Bf Rn : Type} (row c1 cX cTs : conn.Conn Bf Rn) (now1 : U64)
     (inc : Inc Msg) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (seg : arrive.Seg) (segSpec : TcpProtoSpec.Segment) (rs : ReceiveState) : Prop where
+    (seg : arrive.Seg) (segSpec : TcpProtoSpec.Segment) (rs : ReceiveState) (offers : Bool) : Prop where
   core : TwCoreEq cX cTs
   mw : cTs.send.max_window = cX.send.max_window
   ch : cTs.challenge = cX.challenge
@@ -712,7 +701,7 @@ structure TwTsSummary {Bf Rn : Type} (row c1 cX cTs : conn.Conn Bf Rn) (now1 : U
   kaa : cTs.keep_alive_at = cX.keep_alive_at
   uta : cTs.user_timeout_at = cX.user_timeout_at
   ts : cTs.agreed.stamps = conn.Stamps.On →
-    ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process)]) = some tc →
+    ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process)]) = some tc →
       tc.st.tsRecent = UInt32.ofNat cTs.ts_recent.val ∧
       tc.st.lastAckSent = UInt32.ofNat cTs.last_ack_sent.val ∧
       tc.lastRecordMs = cTs.recv_cold.ts_recent_at.val ∧

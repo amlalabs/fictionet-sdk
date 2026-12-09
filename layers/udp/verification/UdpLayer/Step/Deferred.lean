@@ -18,6 +18,20 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- What `Layer.deferred` at `now` leaves of the rows of `s` (the first `n`),
+in `s'`: when the chosen row is one of them and `now` is short of `U64.MAX`,
+`deferred_at` is `now`, the chosen row's socket is marked deferred and every
+other row is as it was. -/
+def DeferredMarks (s : Udp X M P R AD) (now : U64) (n : Usize) (s' : Udp X M P R AD) : Prop :=
+  s.chosen.val < n.val → now.val < U64.max →
+    s'.deferred_at = now ∧
+    (∀ i, i ≠ s.chosen →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows i =
+        mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i) ∧
+    ∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok (some sock) →
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s'.rows s.chosen =
+        ok (some { sock with deferred := true })
+
 /-- `Layer.deferred` marks the chosen socket deferred at `now` (when `chosen < count`
 and `now < U64.MAX`) and advances `turn`, preserving `Sim` with no RFC change. -/
 theorem deferred_sim
@@ -26,7 +40,7 @@ theorem deferred_sim
     ∃ s',
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         mem s now = ok s' ∧
-      Sim mem c s' q ups n := by
+      Sim mem c s' q ups n ∧ DeferredMarks mem s now n s' := by
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred Udp.deferred_chosen
   simp only [hs.count, bind_ok]
   by_cases hcond : ((s.chosen < n) && (now < core.num.U64.MAX)) = true
@@ -44,12 +58,14 @@ theorem deferred_sim
       · refine ⟨{ s with turn := next, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
           (by
             refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
-            sim_rest)⟩
+            sim_rest),
+          fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock h => by rw [hro] at h; simp at h⟩⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
       · refine ⟨{ s with turn := 0#usize, chosen := core.num.Usize.MAX, deferred_at := now }, ?_,
           (by
             refine sim_frame hs [.turn, .chosen, .deferredAt] [] (by sim_same) (by sim_kept) ?_
-            sim_rest)⟩
+            sim_rest),
+          fun _ _ => ⟨rfl, fun _ _ => rfl, fun sock h => by rw [hro] at h; simp at h⟩⟩
         simp [hrm, hback, hnext, hnl]; intro h; scalar_tac
     · set sock1 : Socket M P := { sock with deferred := true } with hsock1
       have hwrit := hRows.law.write s.rows s.chosen sock back hrm sock1
@@ -124,15 +140,30 @@ theorem deferred_sim
             · simp only [e, ↓reduceIte] at hni
               exact hgn i hi hni
         case boot => exact boot_replace hs.boot rfl s.chosen sock sock1 hro hrow1 rfl rfl rfl rfl
-      refine ⟨s_next, ?_, hsim_rows⟩
+      have hmarks : DeferredMarks mem s now n s_next := fun _ _ =>
+        ⟨rfl, fun i e => by
+            show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) i = _
+            rw [hrow1]; simp [e],
+          fun sock' h => by
+            rw [hro, Result.ok.injEq, Option.some.injEq] at h; subst h
+            show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some sock1)) s.chosen = _
+            rw [hrow1]; simp [hsock1]⟩
+      refine ⟨s_next, ?_, hsim_rows, hmarks⟩
       by_cases hnl : next < n
       · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
       · simp [hrm, hnext, hnl, hsock1, hs_next]; intro h; scalar_tac
   · simp only [hcond, ↓reduceIte]
-    exact ⟨{ s with chosen := core.num.Usize.MAX }, rfl,
+    refine ⟨{ s with chosen := core.num.Usize.MAX }, rfl,
       (by
         refine sim_frame hs [.chosen] [] (by sim_same) (by sim_kept) ?_
-        sim_rest)⟩
+        sim_rest), fun h1 h2 => ?_⟩
+    exfalso
+    apply hcond
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    have hm : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
+    refine ⟨h1, ?_⟩
+    show now.val < core.num.U64.MAX.val
+    rw [hm]; exact h2
 
 /-- `Layer.unblocked` clears all deferrals when `deferred_at ≠ U64.MAX` and is a
 no-op otherwise, preserving `Sim` with no RFC state change. -/

@@ -1,5 +1,5 @@
 import FictionetProtoUdp
-import CoreProofs.Lemmas.Loop.Steps
+import CoreProofs.Lemmas.Loop.For
 import Library
 import UdpDatagram
 import ProtoUdp.Effect.EqV4
@@ -136,24 +136,23 @@ theorem eq_v4_spec (a b : Std.Array U8 4#usize) :
   exact eq_v4_value_iff a b
 
 theorem eq_v6_run_spec (a b : Std.Array U8 16#usize) :
-    ∃ r w, ProtoUdpEffect.EqV6Run a b r w ∧ (r = true ↔ octs a.val = octs b.val) := by
+    ∃ r, ProtoUdpEffect.EqV6Run a b r ∧ (r = true ↔ octs a.val = octs b.val) := by
   have hstep : ∀ i : Usize, i.val < (16#usize : Usize).val →
-      (∃ r w, ProtoUdpEffect.EqV6Hit a b i r w) ∨ (∃ w, ProtoUdpEffect.EqV6Skip a b i w) := by
+      (∃ r, ProtoUdpEffect.EqV6Hit a b i r) ∨ ProtoUdpEffect.EqV6Skip a b i := by
     intro i hi
     obtain ⟨x, hx⟩ := Loop.loopIndex_ok a i hi
     obtain ⟨y, hy⟩ := Loop.loopIndex_ok b i hi
     cases hne : (x != y) with
-    | true => exact Or.inl ⟨false, 0, .mk hx hy hne⟩
-    | false => exact Or.inr ⟨0, .mk hx hy hne⟩
-  obtain ⟨r, wl, hloop⟩ := Loop.LoopSearchSteps.total (n := 16#usize)
+    | true => exact Or.inl ⟨false, .mk hx hy hne⟩
+    | false => exact Or.inr (.mk hx hy hne)
+  obtain ⟨r, hloop⟩ := Loop.LoopFirst.exists_of_step (n := 16#usize)
     (Skip := ProtoUdpEffect.EqV6Skip a b) (Hit := ProtoUdpEffect.EqV6Hit a b)
-    (dflt := true) (start := 0#usize) (fun i _ hi => hstep i hi)
-  refine ⟨r, 1 + wl, .mk hloop, ?_⟩
-  have hf := hloop.toFirst
+    (dflt := true) (start := 0#usize) (fun i _ hi => (hstep i hi).symm)
+  refine ⟨r, .mk hloop, ?_⟩
   rw [octs_eq_iff]
-  match hf with
+  match hloop with
   | .hit (i := i) (below := hb) (at_i := ha) .. =>
-    obtain ⟨_, hhit⟩ := ha
+    have hhit := ha
     match hhit with
     | .mk (x := x) (y := y) (at_a := hxa) (at_b := hyb) (differ := hne) =>
       simp only [Bool.false_eq_true, false_iff]
@@ -170,7 +169,7 @@ theorem eq_v6_run_spec (a b : Std.Array U8 16#usize) :
     intro j
     by_cases hj : j < 16
     · obtain ⟨iu, hiuv⟩ := usizeOfLt (n := 16#usize) j (by simpa using hj)
-      obtain ⟨_, hskip⟩ := hall iu (by simp [hiuv]) (by simp [hiuv]; omega)
+      have hskip := hall iu (by simp [hiuv]) (by simp [hiuv]; omega)
       match hskip with
       | .mk (x := x) (y := y) (at_a := hxa) (at_b := hyb) (same := hsame) =>
         have heq : x = y := by simpa [bne_iff_ne] using hsame
@@ -189,7 +188,7 @@ theorem eq_v6_run_spec (a b : Std.Array U8 16#usize) :
 
 theorem eq_v6_spec (a b : Std.Array U8 16#usize) :
     datagram.eq_v6 a b ⦃ r => r = true ↔ octs a.val = octs b.val ⦄ := by
-  obtain ⟨r, _, hrun, hiff⟩ := eq_v6_run_spec a b
+  obtain ⟨r, hrun, hiff⟩ := eq_v6_run_spec a b
   rw [ProtoUdpEffect.eq_v6_of_run hrun, WP.spec_ok]
   exact hiff
 
@@ -200,19 +199,18 @@ theorem tunnel_enabled_core (entries : Slice datagram.TunnelRange)
     ∃ b, datagram.tunnel_enabled entries port = ok b ∧
       (b = true ↔ Udp.TunnelEnabled ports port.val) := by
   have hstep : ∀ i : Usize, i.val < (Slice.len entries).val →
-      (∃ r w, ProtoUdpEffect.TunnelEnabledHit entries port i r w) ∨
-        (∃ w, ProtoUdpEffect.TunnelEnabledSkip entries port i w) := by
+      (∃ r, ProtoUdpEffect.TunnelEnabledHit entries port i r) ∨
+        ProtoUdpEffect.TunnelEnabledSkip entries port i := by
     intro i hi
     obtain ⟨entry, hentry, _⟩ := slice_idx_some entries i hi
     cases hc : ((entry.low <= port) && (port <= entry.high)) with
-    | true => exact Or.inl ⟨true, 0, .mk hentry hc⟩
-    | false => exact Or.inr ⟨0, .mk hentry hc⟩
-  obtain ⟨b, wl, hloop⟩ := Loop.LoopSearchSteps.total (n := Slice.len entries)
+    | true => exact Or.inl ⟨true, .mk hentry hc⟩
+    | false => exact Or.inr (.mk hentry hc)
+  obtain ⟨b, hloop⟩ := Loop.LoopFirst.exists_of_step (n := Slice.len entries)
     (Skip := ProtoUdpEffect.TunnelEnabledSkip entries port)
     (Hit := ProtoUdpEffect.TunnelEnabledHit entries port)
-    (dflt := false) (start := 0#usize) (fun i _ hi => hstep i hi)
+    (dflt := false) (start := 0#usize) (fun i _ hi => (hstep i hi).symm)
   refine ⟨b, ProtoUdpEffect.tunnel_enabled_of_run (.mk hloop), ?_⟩
-  have hf := hloop.toFirst
   have hmem_iff : (∃ r ∈ entries.val, r.low.val ≤ port.val ∧ port.val ≤ r.high.val) ↔
       Udp.TunnelEnabled ports port.val := by
     rw [forall2_exists_mem hr (Q := fun e => e.low ≤ port.val ∧ port.val ≤ e.high)
@@ -220,9 +218,9 @@ theorem tunnel_enabled_core (entries : Slice datagram.TunnelRange)
     simp only [Udp.TunnelEnabled, Udp.TunnelPorts.modeAt, Option.isSome_map, List.find?_isSome,
       decide_eq_true_eq]
   rw [← hmem_iff]
-  match hf with
+  match hloop with
   | .hit (i := i) (below := hb) (at_i := ha) .. =>
-    obtain ⟨_, hhit⟩ := ha
+    have hhit := ha
     match hhit with
     | .mk (entry := entry) (at_i := hentry) (in_range := hcond) =>
       simp only [true_iff]
@@ -233,7 +231,7 @@ theorem tunnel_enabled_core (entries : Slice datagram.TunnelRange)
     rintro ⟨r, hrmem, hlo, hhi⟩
     obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hrmem
     obtain ⟨iu, hiuv⟩ := usizeOfLt (n := Slice.len entries) j hj
-    obtain ⟨_, hskip⟩ := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
+    have hskip := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
     match hskip with
     | .mk (entry := entry) (at_i := hentry) (out_of_range := hcond) =>
       have hgi := slice_idx_get (by simp [hiuv]; exact hj) hentry
@@ -246,27 +244,26 @@ theorem tunnel_enabled_core (entries : Slice datagram.TunnelRange)
       cases htr
 
 theorem contains_v4_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Array U8 4#usize) :
-    ∃ b w, ProtoUdpEffect.ContainsV4Run addrs target b w ∧
+    ∃ b, ProtoUdpEffect.ContainsV4Run addrs target b ∧
       (b = true ↔ octs target.val ∈
         addrs.val.map (fun x => match x with | .V4 a => octs a.val | .V6 a => octs a.val)) := by
   have hstep : ∀ i : Usize, i.val < (Slice.len addrs).val →
-      (∃ r w, ProtoUdpEffect.ContainsV4Hit addrs target i r w) ∨
-        (∃ w, ProtoUdpEffect.ContainsV4Skip addrs target i w) := by
+      (∃ r, ProtoUdpEffect.ContainsV4Hit addrs target i r) ∨
+        ProtoUdpEffect.ContainsV4Skip addrs target i := by
     intro i hi
     obtain ⟨ia, hia, _⟩ := slice_idx_some addrs i hi
     cases hm : ProtoUdpEffect.isV4EqValue ia target with
-    | true => exact Or.inl ⟨true, 1, .mk hia hm⟩
-    | false => exact Or.inr ⟨1, .mk hia hm⟩
-  obtain ⟨b, wl, hloop⟩ := Loop.LoopSearchSteps.total (n := Slice.len addrs)
+    | true => exact Or.inl ⟨true, .mk hia hm⟩
+    | false => exact Or.inr (.mk hia hm)
+  obtain ⟨b, hloop⟩ := Loop.LoopFirst.exists_of_step (n := Slice.len addrs)
     (Skip := ProtoUdpEffect.ContainsV4Skip addrs target)
     (Hit := ProtoUdpEffect.ContainsV4Hit addrs target)
-    (dflt := false) (start := 0#usize) (fun i _ hi => hstep i hi)
-  refine ⟨b, 1 + wl, .mk hloop, ?_⟩
-  have hf := hloop.toFirst
+    (dflt := false) (start := 0#usize) (fun i _ hi => (hstep i hi).symm)
+  refine ⟨b, .mk hloop, ?_⟩
   rw [List.mem_map]
-  match hf with
+  match hloop with
   | .hit (i := i) (below := hb) (at_i := ha) .. =>
-    obtain ⟨_, hhit⟩ := ha
+    have hhit := ha
     match hhit with
     | .mk (ia := ia) (at_i := hia) (matched := hm) =>
       simp only [true_iff]
@@ -285,7 +282,7 @@ theorem contains_v4_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Ar
       simp at hl
     | V4 a =>
       obtain ⟨iu, hiuv⟩ := usizeOfLt (n := Slice.len addrs) j hj
-      obtain ⟨_, hskip⟩ := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
+      have hskip := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
       match hskip with
       | .mk (ia := ia) (at_i := hia) (missed := hm) =>
         have hgi := slice_idx_get (by simp [hiuv]; exact hj) hia
@@ -295,38 +292,38 @@ theorem contains_v4_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Ar
         exact Bool.false_ne_true (hm ▸ (eq_v4_value_iff a target).2 heq)
 
 theorem contains_v6_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Array U8 16#usize) :
-    ∃ b w, ProtoUdpEffect.ContainsV6Run addrs target b w ∧
+    ∃ b, ProtoUdpEffect.ContainsV6Run addrs target b ∧
       (b = true ↔ octs target.val ∈
         addrs.val.map (fun x => match x with | .V4 a => octs a.val | .V6 a => octs a.val)) := by
   have hstep : ∀ i : Usize, i.val < (Slice.len addrs).val →
-      (∃ r w, ProtoUdpEffect.ContainsV6Hit addrs target i r w) ∨
-        (∃ w, ProtoUdpEffect.ContainsV6Skip addrs target i w) := by
+      (∃ r, ProtoUdpEffect.ContainsV6Hit addrs target i r) ∨
+        ProtoUdpEffect.ContainsV6Skip addrs target i := by
     intro i hi
     obtain ⟨ia, hia, _⟩ := slice_idx_some addrs i hi
     cases ia with
-    | V4 a => exact Or.inr ⟨1, .mk hia .v4⟩
+    | V4 a => exact Or.inr (.mk hia .v4)
     | V6 a =>
-      obtain ⟨r, we, hrun, _⟩ := eq_v6_run_spec a target
+      obtain ⟨r, hrun, _⟩ := eq_v6_run_spec a target
       cases r with
-      | true => exact Or.inl ⟨true, 1 + we, .mk hia (.v6 hrun)⟩
-      | false => exact Or.inr ⟨1 + we, .mk hia (.v6 hrun)⟩
-  obtain ⟨b, wl, hloop⟩ := Loop.LoopSearchSteps.total (n := Slice.len addrs)
+      | true => exact Or.inl ⟨true, .mk hia (.v6 hrun)⟩
+      | false => exact Or.inr (.mk hia (.v6 hrun))
+  obtain ⟨b, hloop⟩ := Loop.LoopFirst.exists_of_step (n := Slice.len addrs)
     (Skip := ProtoUdpEffect.ContainsV6Skip addrs target)
     (Hit := ProtoUdpEffect.ContainsV6Hit addrs target)
-    (dflt := false) (start := 0#usize) (fun i _ hi => hstep i hi)
-  refine ⟨b, 1 + wl, .mk hloop, ?_⟩
-  have hf := hloop.toFirst
+    (dflt := false) (start := 0#usize) (fun i _ hi => (hstep i hi).symm)
+  refine ⟨b, .mk hloop, ?_⟩
   rw [List.mem_map]
-  match hf with
+  match hloop with
   | .hit (i := i) (below := hb) (at_i := ha) .. =>
-    obtain ⟨_, hhit⟩ := ha
+    have hhit := ha
     match hhit with
     | .mk (ia := ia) (at_i := hia) (matched := hm) =>
       simp only [true_iff]
       match hm with
       | .v6 (addr := a) (eq_run := heq_run) =>
-        obtain ⟨r0, _, hrun0, hiff0⟩ := eq_v6_run_spec a target
-        have hdet := (ProtoUdpEffect.EqV6Run.det heq_run hrun0).1
+        obtain ⟨r0, hrun0, hiff0⟩ := eq_v6_run_spec a target
+        have hdet := Library.ok_inj ((ProtoUdpEffect.eq_v6_of_run heq_run).symm.trans
+          (ProtoUdpEffect.eq_v6_of_run hrun0))
         subst hdet
         exact ⟨.V6 a, List.mem_of_getElem? (slice_idx_get hb hia), hiff0.1 rfl⟩
   | .none (all := hall) =>
@@ -339,7 +336,7 @@ theorem contains_v6_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Ar
       simp at hl
     | V6 a =>
       obtain ⟨iu, hiuv⟩ := usizeOfLt (n := Slice.len addrs) j hj
-      obtain ⟨_, hskip⟩ := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
+      have hskip := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
       match hskip with
       | .mk (ia := ia) (at_i := hia) (missed := hm) =>
         have hgi := slice_idx_get (by simp [hiuv]; exact hj) hia
@@ -347,32 +344,32 @@ theorem contains_v6_run_spec (addrs : Slice datagram.IpAddress) (target : Std.Ar
         subst hgi
         match hm with
         | .v6 (eq_run := heq_run) =>
-          obtain ⟨r0, _, hrun0, hiff0⟩ := eq_v6_run_spec a target
-          have hdet := (ProtoUdpEffect.EqV6Run.det heq_run hrun0).1
+          obtain ⟨r0, hrun0, hiff0⟩ := eq_v6_run_spec a target
+          have hdet := Library.ok_inj ((ProtoUdpEffect.eq_v6_of_run heq_run).symm.trans
+            (ProtoUdpEffect.eq_v6_of_run hrun0))
           subst hdet
           exact Bool.false_ne_true (hiff0.2 heq)
 
 theorem has_any_v4_run_spec (addrs : Slice datagram.IpAddress) :
-    ∃ b w, ProtoUdpEffect.HasAnyV4Run addrs b w ∧
+    ∃ b, ProtoUdpEffect.HasAnyV4Run addrs b ∧
       (b = false ↔ ∀ a ∈ addrs.val.map
         (fun x => match x with | .V4 v => octs v.val | .V6 v => octs v.val), a.length ≠ 4) := by
   have hstep : ∀ i : Usize, i.val < (Slice.len addrs).val →
-      (∃ r w, ProtoUdpEffect.HasAnyV4Hit addrs i r w) ∨
-        (∃ w, ProtoUdpEffect.HasAnyV4Skip addrs i w) := by
+      (∃ r, ProtoUdpEffect.HasAnyV4Hit addrs i r) ∨
+        ProtoUdpEffect.HasAnyV4Skip addrs i := by
     intro i hi
     obtain ⟨ia, hia, _⟩ := slice_idx_some addrs i hi
     cases hv : ProtoUdpEffect.isV4AddrValue ia with
-    | true => exact Or.inl ⟨true, 1, .mk hia hv⟩
-    | false => exact Or.inr ⟨1, .mk hia hv⟩
-  obtain ⟨b, wl, hloop⟩ := Loop.LoopSearchSteps.total (n := Slice.len addrs)
+    | true => exact Or.inl ⟨true, .mk hia hv⟩
+    | false => exact Or.inr (.mk hia hv)
+  obtain ⟨b, hloop⟩ := Loop.LoopFirst.exists_of_step (n := Slice.len addrs)
     (Skip := ProtoUdpEffect.HasAnyV4Skip addrs)
     (Hit := ProtoUdpEffect.HasAnyV4Hit addrs)
-    (dflt := false) (start := 0#usize) (fun i _ hi => hstep i hi)
-  refine ⟨b, 1 + wl, .mk hloop, ?_⟩
-  have hf := hloop.toFirst
-  match hf with
+    (dflt := false) (start := 0#usize) (fun i _ hi => (hstep i hi).symm)
+  refine ⟨b, .mk hloop, ?_⟩
+  match hloop with
   | .hit (i := i) (below := hb) (at_i := ha) .. =>
-    obtain ⟨_, hhit⟩ := ha
+    have hhit := ha
     match hhit with
     | .mk (ia := ia) (at_i := hia) (is_v4 := hv) =>
       simp only [Bool.true_eq_false, false_iff, not_forall]
@@ -391,7 +388,7 @@ theorem has_any_v4_run_spec (addrs : Slice datagram.IpAddress) :
     | V4 v =>
       obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hx
       obtain ⟨iu, hiuv⟩ := usizeOfLt (n := Slice.len addrs) j hj
-      obtain ⟨_, hskip⟩ := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
+      have hskip := hall iu (by simp [hiuv]) (by simp [hiuv]; exact hj)
       match hskip with
       | .mk (ia := ia) (at_i := hia) (not_v4 := hnv) =>
         have hgi := slice_idx_get (by simp [hiuv]; exact hj) hia
@@ -532,7 +529,7 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
         simp only [hg, ↓reduceIte]
         cases sd with
         | None =>
-          obtain ⟨has4, _, hrun, hhas4⟩ := has_any_v4_run_spec iface
+          obtain ⟨has4, hrun, hhas4⟩ := has_any_v4_run_spec iface
           refine ⟨!has4, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_group hfirst_ok hgrp (.none hrun)), ?_⟩
           rw [← hif] at hhas4
@@ -545,7 +542,7 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
             | inl h1 => exact (sd_none_left h1).elim
             | inr h2 => exact h2.2
         | V4 v =>
-          obtain ⟨b, _, hrun, hb⟩ := contains_v4_run_spec iface v
+          obtain ⟨b, hrun, hb⟩ := contains_v4_run_spec iface v
           refine ⟨b, ProtoUdpEffect.specific_destination_valid_of_run
             (.v4_group hfirst_ok hgrp (.v4 hrun)), ?_⟩
           rw [hb, ← hif, ← hsd]
@@ -601,7 +598,7 @@ theorem specific_destination_valid_core (a : datagram.Addresses) (bk : datagram.
         have hl := congrArg List.length heq
         simp at hl
       | V6 v =>
-        obtain ⟨b, _, hrun, hb⟩ := eq_v6_run_spec v dst
+        obtain ⟨b, hrun, hb⟩ := eq_v6_run_spec v dst
         refine ⟨b, ProtoUdpEffect.specific_destination_valid_of_run (.v6 (.v6 hrun)), ?_⟩
         rw [hb, ← hsd]; simp
   obtain ⟨b, hb, hiff⟩ := hcore

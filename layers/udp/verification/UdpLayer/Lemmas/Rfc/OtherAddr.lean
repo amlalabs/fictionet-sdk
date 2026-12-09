@@ -139,24 +139,24 @@ theorem find_acquiring_spec
       { some_iff := by simp [acquiringOf], held := fun j h => by cases h }⟩
   · have hbr := UdpEffect.bootstrap_mode_acquiring_to_run acquiring
     let memA : memory.Memory X M P R AD := { mem with BOOTSTRAP := ok .Acquiring }
-    obtain ⟨r, _, hloop⟩ := Loop.LoopSearchSteps.total (n := n)
+    obtain ⟨r, hloop⟩ := Loop.LoopFirst.exists_of_step (n := n)
       (Skip := UdpEffect.FindAcquiringSkip memA self.rows port)
       (Hit := UdpEffect.FindAcquiringHit memA self.rows port)
       (dflt := none) (start := 0#usize) (fun i _ _ => by
         obtain ⟨o, ho⟩ := hrow i
         rcases o with _ | s
-        · exact Or.inr ⟨0, .empty ho⟩
+        · exact Or.inl (.empty ho)
         · cases hcond : ((s.port = port) && (port != 0#u16)) &&
               UdpEffect.isBootstrapAcquiring s.bootstrap with
-          | true => exact Or.inl ⟨some i, 0, .found ho hcond⟩
-          | false => exact Or.inr ⟨0, .mismatch ho hcond⟩)
+          | true => exact Or.inr ⟨some i, .found ho hcond⟩
+          | false => exact Or.inl (.mismatch ho hcond))
     refine ⟨r, UdpEffect.find_acquiring_of_run (.on hbr hn hloop), ?_⟩
-    match hloop.toFirst with
+    match hloop with
     | .none (all := hall) =>
       refine { some_iff := ?_, held := fun j h => by cases h }
       simp only [Option.isSome_none, Bool.false_eq_true, acquiringOf, true_and, false_iff]
       rintro ⟨j, s, hat⟩
-      obtain ⟨_, hsk⟩ := hall j (by simp) hat.below
+      have hsk := hall j (by simp) hat.below
       match hsk with
       | .empty (row := hnone) =>
         dsimp only [memA] at hnone
@@ -167,7 +167,7 @@ theorem find_acquiring_spec
         rw [hsome, Result.ok.injEq, Option.some.injEq] at hrow'; subst s'
         simp [hat.port_eq, hat.port_ne, hat.acquiring, UdpEffect.isBootstrapAcquiring] at hno
     | .hit (i := idx) (below := hbelow) (at_i := hat) .. =>
-      obtain ⟨_, hh⟩ := hat
+      have hh := hat
       match hh with
       | .found (sk := s) (row := hsome) (hit := hhit) =>
         dsimp only [memA] at hsome

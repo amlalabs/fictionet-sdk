@@ -112,6 +112,12 @@ lists long files and step imports. The import chain of a file is its
 
 ## 3. Effect files
 
+The stack organizes effects under `StackProofs/Effect/Stack`, `Ingress`,
+`Tx`, and `Transports`. Each translated operation has its own equation or
+result lemmas. Shared record and cross-operation composition facts belong
+in `StackProofs/Lemmas`; acceptance imports the effect owners directly,
+not a differential-testing proof bundle.
+
 An effect file states what one translated function does, so that no other
 proof reads the function's body. It is the only file that unfolds the
 function, names its `match_N` matchers, or names its `*_loop`s.
@@ -221,10 +227,9 @@ and `LoopFirst`; a fold (carries a value through every index) through
 `Loop.loopFold_iff` and `LoopFold` (`For.lean`); a `while` loop
 (`Std.loop body`) through `Loop.loopWhile_iff` and `LoopWhile`
 (`While.lean`); a loop over `chunks_exact` through `Loop.loopChunks_iff`
-and `LoopChunks` (`Chunks.lean`). For work bounds, `Loop.loopFoldSteps_iff`
-and `Loop.loopSearchSteps_iff` (`Steps.lean`) state the same runs with their
-step count: each round is `1` plus what its body did, the check that ends
-the loop is `1`. A proof that needs fixpoint induction itself takes its
+and `LoopChunks` (`Chunks.lean`). These runs carry no step count; work
+bounds read the counted twins (section 9.6). A proof that needs fixpoint
+induction itself takes its
 admissibility from `Loop.answers_admissible` (`Admissible.lean`), never
 from a copy of the `csup_ret_mem` argument. The effect file proves only one
 iteration, `done` (past the bound) and `step` (one index), and states the
@@ -514,29 +519,75 @@ private theorem <fn>_loop_iff … : f_loop … i acc = ok r ↔ LoopFold n <Fn>S
 
 Instance: `DnsEngine/Effect/Tick/Unreachable.lean:47`.
 
+The run says what the loop answers, not how long it took. The work of a
+loop is a bound on its counted twin (9.6): `<loop>_rounds_le` in the
+package's `work/` folder bounds the rounds, from what the loop scans
+(`CodecWork/Loops.lean`, `checksum.add_words_loop_rounds_le`).
+
 ### 9.6 No hang, and work per call
 
 `base/core/verification/LayerNoHangs.lean` states what no-hang means for a
 layer (`NoHangs`: the moves keep a predicate, no more than `ticks` silent
 moves in a row, a measure of work that each move lowers, a rank that wakes
-do not raise). No package proves it or a work bound yet. When one does, it
-takes the shape of 9.3: one lemma per call, read through the call's effect
-lemma, over a state the invariant holds of.
+do not raise). UDP proves it (`layers/udp/verification/UdpLayer/Top/NoHangs.lean`,
+measures in `Lemmas/NoHangs/`, one lemma per move in `Step/NoHangs/`). A move
+that lowers the measure takes the shape of 9.3: one lemma per call, read
+through the call's effect lemma, over a state the invariant holds of.
 
 ```lean
 -- a move lowers the measure
 theorem <call>_lowers (inv : Inv c s q) (run : f s now = ok s') : work now s' < work now s := by
   cases (f_effect …).mp run with
   | ctor … => …            -- read the run; compare the measure by named fields
-
--- the work one call does is bounded by the configuration and the input
-theorem <call>_work (inv : Inv c s q) :
-    ∃ out w, <Call>Steps s now x out w ∧ w ≤ bound c x.length
 ```
 
-`work`, `<Call>Steps` and `bound` are definitions in `Lemmas/`, written in
-the configured table sizes and the input length only. The layer's
-`NoHangs` goes in `Top/`.
+The work one call does has one source: the call's counted twin. A work
+bound is never written any other way.
+
+- **The twin.** `cargo xtask counted` writes a counted twin of every
+  translated function that the entrances in `<crate>/verification/counted.roots`
+  reach. A twin is the function's own text in the monad `Counted.C`, a
+  `Result` that also carries a count. The function's entry is one step
+  (`Counted.tick`), and so is each round of a loop. A caller callback
+  (storage) is one step. A copy or a fill is one step plus one per element.
+  Twins are generated files in `<crate>/verification/counted/`, library
+  `<Module>Counted`. Never edit them.
+- **The link to the translation.** Each twin has a generated `.erase`
+  lemma: the twin returns `ok (r, c)` for some `c` exactly when the
+  translated function returns `ok r`. A proof about the function (an effect
+  lemma, an invariant) gives the twin's run through `.erase`.
+- **The bound.** `Counted.Bounded t K` says every `ok` run of the twin `t`
+  counts at most `K` steps (`CoreProofs/Lemmas/CountedBound.lean`).
+  `bound_walk` bounds a twin's body from the bounds of the twins it calls.
+  `counted_cost f` declares `f.cost` and `f.bounded` for a twin whose work
+  is the same for every input. `counted_work f` declares `f.work` from
+  premises, for a twin whose work depends on its input. A loop needs its
+  rounds bounded first (9.5).
+- **The call.** One theorem per call, `<layer>_<call>_work`, in
+  `stack/verification/work/StackWork/<Layer>/`. Under the layer's
+  invariant, the call returns and its twin counts at most the bound:
+
+```lean
+-- StackWork/Udp/Arrive.lean
+theorem udp_arrive_work … (hs : Sim mem c s q ups n) (now : U64) (b : Bl) … :
+    ∃ out w, (Counted.….arrive mem s now b).run = ok (out, w) ∧
+      w ≤ arriveBound n.val (addrLen c) (Counted.belowLen b)
+```
+
+  The bound (`arriveBound`) is a definition in `StackWork/<Layer>/Bounds.lean`,
+  written in the configured table sizes and the input lengths only.
+
+`cargo xtask counted --check`, part of `cargo xtask verify`, fails when a
+twin is missing, stale or left over. A change to the Rust code then moves
+the counts with it.
+
+Not this: a step count in an effect file's run (`<Fn>Run args r w`), a
+`<fn>Steps` chosen with `Classical.choose`, or a loop lemma that counts
+rounds by hand. These were the old way. They sat beside the twins as a
+second source, and a change to the Rust code did not move them.
+
+Why: the twin is the translation, counted. There is one count per
+function, and it is generated.
 
 ## 10. Names
 

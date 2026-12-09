@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Retransmit
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Open.Frame
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec

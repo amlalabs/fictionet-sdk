@@ -272,7 +272,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 1172022839744289661)
+  (pin := 3533026007963042620)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -283,7 +283,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 15634606984468248409)
+  (pin := 17343501070004786478)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
@@ -298,7 +298,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 17523097546200571016)
+  (pin := 1644348216584416608)
 /-! ## The arrival -/
 
 /-- The send and receive buffers of the example rows: slices. -/
@@ -513,9 +513,11 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     refine ⟨.None, challenge, (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _
       false _ _).mpr ?_⟩
     have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c (r.pacedLength c.incarnation.state)
+    have retry := TcpEffect.retry_passive_syn_of_other_state iR iM eR eM c sg r.lifted r.pawsHit r.unsent
+      (by rw [hst]; intro h; cases h)
     by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
-    · exact .unacceptable checks rejected pacing rfl (.crossing rfl mask same tw)
-    · exact .unacceptable checks rejected pacing rfl (.outside rfl mask tw)
+    · exact .unacceptable checks rejected retry pacing rfl (.crossing rfl mask same tw)
+    · exact .unacceptable checks rejected retry pacing rfl (.outside rfl mask tw)
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -631,7 +633,11 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
-    have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
+    rcases h.2 (fun x => by have := x.1; simp [row] at this) with ⟨-, h2⟩ | ⟨lifted, -, hretry⟩
+    swap
+    · rw [TcpEffect.retry_passive_syn_of_other_state asRef asMut asRefRuns asMutRuns row sg lifted false false
+        (by intro h; simp [row] at h)] at hretry
+      simp at hretry
     have hpacedF : decide (row.incarnation.recv_cold.invalid_ack_at.val ≤ row.now.val ∧
         row.now.val - row.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = false := by
       simp [row, defRecvCold, seq.FAR_val]
@@ -648,7 +654,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 3895051397722609124)
+  (pin := 14373280696392633283)
 
 /-! ## The segment out -/
 
@@ -1246,6 +1252,7 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   deferred_mask := 0#u8
   deferred_at := seq.FAR
   clock := 0#u64
+  flows := Std.Array.repeat 256#usize (Std.Array.repeat 4#usize FLOW_NONE)
 
 def ackSegR : arrive.Seg where
   seq := 0#u32
@@ -1335,7 +1342,7 @@ theorem listen_ack_reply :
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 10369394438824469696)
+  (pin := 16902101081334374073)
 
 #rfc_acceptance TcpLayerDispatch.closed_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -1350,7 +1357,7 @@ theorem listen_ack_reply :
     have hcl := hnone rfl
     simp [TcpProtoSpec.ClosedOk, TcpProtoSpec.discardsSyn, plainAckArr, emptyAck] at hcl
     exact absurd hcl (by decide))
-  (pin := 16467752239363339914)
+  (pin := 8889592080657825565)
 
 private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ackSegR := by
   have offset : (UScalar.cast .Usize (5#u8) : Usize) = 5#usize := by
@@ -1512,7 +1519,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 17250811999845032214)
+  (pin := 18203263884878679648)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1579,7 +1586,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 3793818586243282033)
+  (pin := 16363563508492005732)
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
@@ -1621,7 +1628,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 1238365311304287263)
+  (pin := 329722749779626317)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -1654,7 +1661,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 15223273445238779344)
+  (pin := 7860372925478556804)
 
 /-! ## RFC 9438 fixed-point CUBIC congestion control (`TcpLayerCubic`) -/
 
@@ -2472,7 +2479,7 @@ theorem witness_arrive_open_with :
       (by decide)
     have hece := congrArg (fun c => c.incarnation.ecn.ece_owed) h
     simp [ecnAgreedRow, row, defEcn] at hece)
-  (pin := 9451572955415783114)
+  (pin := 17798457917753098430)
 
 #rfc_acceptance TcpLayerSackEcn.handle_ece_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, eceGuardedRow, eceGuardedRow, handle_ece_guarded_wit, trivial⟩)
@@ -2775,7 +2782,7 @@ theorem retransmit_timeout_abort_wit :
         reports := { zwpRow.reports with close := .Aborted, pending := true } }
       6000#u64 rfl).2.1 ⟨rfl, rfl, rfl⟩
     simp [zwpRow, r1r2AbortRow] at h)
-  (pin := 17499403033151432911)
+  (pin := 11865529025539489628)
 
 def karnRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
@@ -2835,7 +2842,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 6871949917492780050)
+  (pin := 14267868214741433734)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by
@@ -2871,7 +2878,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 13890532752154751059)
+  (pin := 15197513648222958647)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -3303,14 +3310,34 @@ theorem owe_challenge_throttled_wit :
     simp [cBad, chalThrottledRow] at ha)
   (pin := 2209541604744345116)
 
-#rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
-  (mutant arrive.Conn.can_reopen_time_wait := fun _ _ _ _ c _ =>
-    ok (match c.incarnation.state with | .TimeWait => true | _ => false))
+/-- A TIME-WAIT row that may hand its port to a new connection: no ACK owed
+or timed, nothing buffered, RCV.NXT at sequence number 1. -/
+def twDonor : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { rowT with owes := false, incarnation.ack_owed := false, incarnation.timers.ack := seq.FAR }
+
+/-- A bare SYN for the donor's port, sequence number 1000: beyond RCV.NXT - 1,
+so new under RFC 6191 with no timestamps. -/
+def freshSynR : arrive.Seg := { ackSegR with seq := 1000#u32, flags := 2#u8 }
+
+/-- The donor hands its port off to the fresh SYN (the selected listener
+offers no timestamps). -/
+theorem tw_donor_hands_off :
+    arrive.Conn.may_hand_off_time_wait asRef asMut asRefRuns asMutRuns twDonor freshSynR false =
+      ok true := by
+  rw [TcpLayerTier1.may_hand_off_time_wait_rfc]
+  simp [twDonor, rowT, rowA, freshSynR, ackSegR, noRuns, seq.LIMIT_eq, seq.FAR_eq]
+  decide
+
+#rfc_acceptance TcpLayerTier1.may_hand_off_time_wait_rfc
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, twDonor,
+    freshSynR, false, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ _ _ _ => ok false)
   (refutes := fun claim => by
-    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
-    simp [rowT, rowA, ackSegR, seq.LIMIT_eq, seq.FAR_eq] at h)
-  (pin := 238813717095146429)
+    have h := (claim asRef asMut asRefRuns asMutRuns twDonor freshSynR false).trans
+      ((TcpLayerTier1.may_hand_off_time_wait_rfc asRef asMut asRefRuns asMutRuns twDonor
+        freshSynR false).symm.trans tw_donor_hands_off)
+    simp at h)
+  (pin := 9025984378226502108)
 
 /-! ### Reopen ISN guard and combined Gap 6 witness (`plan_row`) -/
 
@@ -3959,7 +3986,7 @@ theorem plan_row_reopen_wit :
       0#u64 0#u8 syn_unsent_reopen_wit rfl hp).1
     revert h
     decide)
-  (pin := 13750845138672422072)
+  (pin := 17610913265463995398)
 
 def handoffTimeWaitRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { rowT with incarnation :=
@@ -3991,7 +4018,7 @@ theorem owe_chal_tw_ok :
       emptyBuilt built' 0#u64 okFlag hchal syn_unsent_reopen_wit rfl hplan).2.1
     simp [handoffTimeWaitRow, rowT, rowA, ackSegR, TcpProtoSpec.Flags.ofNat,
       show Nat.testBit 16 1 = false by decide] at h)
-  (pin := 4980193303828695514)
+  (pin := 617779369626155845)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -4012,21 +4039,7 @@ def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
 
 def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
-  { rows := (),
-    owed := sl1 owedRst,
-    owed_start := 0#usize,
-    owed_len := 0#usize,
-    key := Std.Array.repeat 32#usize 0#u8,
-    generation := 0#u64,
-    turn := 0#usize,
-    prepared := .Nothing,
-    built := emptyBuilt,
-    reports_owed := false,
-    advice_owed := false,
-    too_big := none,
-    deferred_mask := 0#u8,
-    deferred_at := seq.FAR,
-    clock := 0#u64 }
+  { testHost with rows := (), owed_len := 0#usize }
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
 
@@ -4061,7 +4074,7 @@ theorem topHost_prepare_none :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 =
       ok (none, topHost) := by
   simp only [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.choose_len_eq]
-  simp [topHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq]
+  simp [topHost, testHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq]
 
 theorem topHost_wake_far :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
@@ -4069,7 +4082,7 @@ theorem topHost_wake_far :
   simp only [TcpEffect.Tcp.layer_wake_eq]
   simp only [TcpEffect.Tcp.earliest_eq]
   simp (config := {singlePass := true}) only [TcpEffect.Tcp.earliest_loop_eq]
-  simp only [topHost, topMem, emptyRows, lift, bind_ok]
+  simp only [topHost, testHost, topMem, emptyRows, lift, bind_ok]
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)
   have hh_ne0 : h.val ≠ 0 := by
     have hfar : seq.FAR.val = 18446744073709551615 := by
@@ -4081,7 +4094,7 @@ theorem topHost_pull_nothing :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       topMem topHost 0#u64 = ok (.Nothing, topHost) := by
   simp only [TcpEffect.Tcp.takes_pull_eq]
-  simp [topHost]
+  simp [topHost, testHost]
 
 private theorem flatMap_nil_elem {α β : Type} {f : α → List β} {l : List α}
     (h : l.flatMap f = []) : ∀ x ∈ l, f x = [] := by
@@ -4330,10 +4343,12 @@ private theorem no_sent_recv_phase_start (a : TcpProtoSpec.Agreed) (tr : List Tc
 private theorem prefix_record_empty {Msg Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig}
+    {staleOffer : TcpProtoSpec.HostForm.Inc Msg → Nat → List (Option Bool)}
+    {handedOff : TcpProtoSpec.HostForm.Inc Msg → Bool}
     (pre suf : List (TcpProtoSpec.HostForm.HostEv Msg))
     (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)) (nm : Nat)
     (hrr : TcpProtoSpec.HostForm.RecReads cfgOf secret tolPpm cfg
-      (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm))
+      (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm) staleOffer handedOff)
     (hab_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.above = [])
     (hbel_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.below = [])
     (hdown_pre : ∀ d ∈ pre.flatMap TcpProtoSpec.HostForm.HostEv.down,
@@ -4396,7 +4411,7 @@ private theorem prefix_record_empty {Msg Secret : Type}
       (before : Option (TcpProtoSpec.Conn Msg)) (k : Nat) c l,
       (∀ d0 r0, incs = d0 :: r0 → d0.start = .fresh ∧ d0.carried = []) →
       TcpProtoSpec.Linked before (incs.map TcpProtoSpec.HostForm.Inc.toConn) →
-      (∀ d ∈ incs, d.Ok cfgOf secret tolPpm cfg) →
+      (∀ d ∈ incs, d.Ok cfgOf secret tolPpm cfg (staleOffer d) (handedOff d)) →
       (∀ e ∈ ((incs.map fun x => x.own).flatten).take k,
         (∀ tx sm, e ≠ .entry (.sent tx sm)) ∧ (∀ rx rm, e ≠ .entry (.received rx rm)) ∧
         (∀ t uc, e = .entry (.user t uc) → match uc with | .openActive .. => False | _ => True)) →
@@ -4745,9 +4760,9 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
      fun t _ _ _ => Subsingleton.elim _ _⟩,
     rfl,
     fun places hp => by
-      simp only [topMem, asRefOwed, topHost, sl1, Result.ok.injEq] at hp
+      simp only [topMem, asRefOwed, topHost, testHost, sl1, Result.ok.injEq] at hp
       subst hp
-      exact ⟨by simp [topHost, Slice.length], by simp [Slice.length]; scalar_tac⟩,
+      exact ⟨by simp [topHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩,
     rfl, rfl, rfl,
     fun i _ hi => by simp at hi,
     trivial⟩)
@@ -4764,9 +4779,9 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
        fun t _ _ _ => Subsingleton.elim _ _⟩
       rfl
       (fun places hp => by
-        simp only [topMem, asRefOwed, topHost, sl1, Result.ok.injEq] at hp
+        simp only [topMem, asRefOwed, topHost, testHost, sl1, Result.ok.injEq] at hp
         subst hp
-        exact ⟨by simp [topHost, Slice.length], by simp [Slice.length]; scalar_tac⟩)
+        exact ⟨by simp [topHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩)
       rfl rfl rfl
       (fun i _ hi => by simp at hi)
     -- Step 1: deliver a valid 20-byte IPv4 ACK in CLOSED; the mutant silently drops it.
@@ -5052,7 +5067,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 10701979351866377941)
+  (pin := 13957691772587776782)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Row.IdleProbeFar
 import TcpLayer.Lemmas.Row.Iw.Count
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.Base.RetryOwedKept
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
@@ -237,7 +238,8 @@ theorem GoBackCover.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hstream, hocc⟩
 
 /-- **The frame.** The log grows with no send that takes a position of the new range, the
-new range lies within the old one, ISS is kept, and no <SYN,ACK> of ours is added. -/
+new range lies within the old one, ISS is kept, no <SYN,ACK> of ours is added to a log that
+had none, and a <SYN,ACK> the passive retry owes stays owed (`RetryOwedKept`). -/
 theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : GoBackPending row inc)
     (range : HasFourTuple row'.state → row'.send.next.val < row'.send.max.val →
@@ -248,7 +250,8 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (log : entries inc'.log = entries inc.log ++ es)
     (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
     (syns : (ourSyns inc.proto).any (·.isSynAck) = false →
-      (ourSyns inc'.proto).any (·.isSynAck) = false) :
+      (ourSyns inc'.proto).any (·.isSynAck) = false)
+    (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' := by
   intro hf z hz1 hzu hz2
   obtain ⟨hf0, hnext, hmax, hiss, huna⟩ := range hf (Nat.lt_of_le_of_lt hz1 hz2)
@@ -259,7 +262,7 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       (entries inc'.log).take j = (entries inc.log).take j := by
     intro j hj; rw [log, List.take_append_of_le_length hj]
   rcases h hf0 z (Nat.le_trans hnext hz1) (Nat.le_trans huna hzu) (Nat.lt_of_lt_of_le hz2 hmax) with
-    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩
+    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩ | ⟨hz, hsa, howed⟩
   · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
     refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
       by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
@@ -270,9 +273,14 @@ theorem GoBackPending.of_step {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     · exfalso
       rw [log, List.getElem?_append_right (Nat.le_of_not_lt hjlt)] at hj
       exact quiet _ (List.mem_of_getElem? hj) s n rfl
-  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa, by
+  · exact Or.inr (Or.inl ⟨by rw [hiss]; exact hz, syns hsa, by
       show (peerSyn (proj (entries inc'.log))).isSome = true
-      rw [log]; exact peerSyn_isSome_append hps⟩
+      rw [log]; exact peerSyn_isSome_append hps⟩)
+  · have hiss' : row'.send.iss.val = row.send.iss.val := by rw [hiss]
+    refine Or.inr (Or.inr ⟨by rw [hiss]; exact hz, ?_,
+      retry hf (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsa howed⟩)
+    show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
+    rw [log]; exact ourSyns_synAck_append hsa
 
 /-- The frame across new entries whose sends are all <RST>s (no stream send). -/
 theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -285,7 +293,8 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (log : entries inc'.log = entries inc.log ++ es)
     (rst : ∀ e ∈ es, ∀ s n, e = .sent s n → s.seg.header.flags.rst = true)
     (syns : (ourSyns inc.proto).any (·.isSynAck) = false →
-      (ourSyns inc'.proto).any (·.isSynAck) = false) :
+      (ourSyns inc'.proto).any (·.isSynAck) = false)
+    (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' := by
   intro hf z hz1 hzu hz2
   obtain ⟨hf0, hnext, hmax, hiss, huna⟩ := range hf (Nat.lt_of_le_of_lt hz1 hz2)
@@ -296,7 +305,7 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       (entries inc'.log).take j = (entries inc.log).take j := by
     intro j hj; rw [log, List.take_append_of_le_length hj]
   rcases h hf0 z (Nat.le_trans hnext hz1) (Nat.le_trans huna hzu) (Nat.lt_of_lt_of_le hz2 hmax) with
-    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩
+    ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩ | ⟨hz, hsa, howed⟩
   · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
     refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
       by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
@@ -309,9 +318,14 @@ theorem GoBackPending.of_step_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
       refine Or.inr ?_
       unfold streamSend
       simp [hr]
-  · exact Or.inr ⟨by rw [hiss]; exact hz, syns hsa, by
+  · exact Or.inr (Or.inl ⟨by rw [hiss]; exact hz, syns hsa, by
       show (peerSyn (proj (entries inc'.log))).isSome = true
-      rw [log]; exact peerSyn_isSome_append hps⟩
+      rw [log]; exact peerSyn_isSome_append hps⟩)
+  · have hiss' : row'.send.iss.val = row.send.iss.val := by rw [hiss]
+    refine Or.inr (Or.inr ⟨by rw [hiss]; exact hz, ?_,
+      retry hf (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsa howed⟩)
+    show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
+    rw [log]; exact ourSyns_synAck_append hsa
 
 /-- **A timeout's rewind.** Every position of the new range was outstanding when the timer
 expired with data outstanding, and nothing after the expiry is a send. -/

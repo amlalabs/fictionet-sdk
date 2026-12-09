@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Step.ReturnListenKeepStepOnTime
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
-import TcpLayer.Lemmas.Timers.Tick.Return.Tw.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 
 open Aeneas Aeneas.Std Result
@@ -525,152 +524,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
-open TcpLayerTickRowForTake
-open TcpLayerTopTimersTickHost
-open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
-open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopTimersTickReturnRows (r1Fresh idleKept_eq)
-open TcpLayerTopTimersTickReturnListenStep (retEvs SynRetryMatches)
-open TcpLayerTopTimersTickReturnTwSlot (twOf)
-open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- **Carried** `TcpLayerTopTimersTickReturnTwClose.return_tw_close_step_with_timing`. -/
-theorem return_tw_close_step_with_timing_plus
-    {s : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)}
-    {h : List LayerEv}
-    {at_ : Usize}
-    {row rowI row1 : conn.Conn Bf Rn}
-    {now : U64}
-    {back : Option (conn.Conn Bf Rn) → Rw}
-    {saved : conn.Incarnation}
-    {mask : U8}
-    {cs : Nat → List (Inc Msg)}
-    (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { twOf rowI saved mask with
-        reports := { (twOf rowI saved mask).reports with
-          close := conn.CloseReport.Normal, pending := true } } = ok row1)
-    (H :
-      ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
-        (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      es = retEvs at_ row now (r1Fresh rowI) ++
-        (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
-          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧ DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val)
-    (hrec : RecordsInv laws s cs) :
-    ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
-        (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      es = retEvs at_ row now (r1Fresh rowI) ++
-        (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
-          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-      RowsInvPlus mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧ DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
-  obtain ⟨es, a0, a1, a2, a3, rest⟩ := H
-  exact ⟨es, a0, a1, a2, a3, lift_tuple_and (fun cs' off _ => recordsInv_write_gone hrec hslot hmut (closed_of_close_row hcl) off) rest⟩
-
-end
-
-section
-open Aeneas Aeneas.Std Result
-open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
-open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickFrame
-open TcpLayerTickRowForTake
-open TcpLayerTopTimersTickHost
-open TcpLayerTopTimersTickCalmIdle (IdleKept IdleNoClose)
-open TcpLayerTopTimersTickReturnRun
-open TcpLayerTopTimersTickReturnRows (r1Fresh idleKept_eq)
-open TcpLayerTopTimersTickReturnListenStep (retEvs SynRetryMatches)
-open TcpLayerTopTimersTickReturnTwSlot (twOf)
-open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus
-
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- **Carried** `TcpLayerTopTimersTickReturnTwClose.return_tw_close_step`. -/
-theorem return_tw_close_step_plus
-    {s : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)}
-    {h : List LayerEv}
-    {at_ : Usize}
-    {row rowI row1 : conn.Conn Bf Rn}
-    {now : U64}
-    {back : Option (conn.Conn Bf Rn) → Rw}
-    {saved : conn.Incarnation}
-    {mask : U8}
-    {cs : Nat → List (Inc Msg)}
-    (hslot : SlotSome mem s at_ row)
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (hcl : arrive.Conn.close_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { twOf rowI saved mask with
-        reports := { (twOf rowI saved mask).reports with
-          close := conn.CloseReport.Normal, pending := true } } = ok row1)
-    (H :
-      ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
-        (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      es = retEvs at_ row now (r1Fresh rowI) ++
-        (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
-          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧ DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    (hrec : RecordsInv laws s cs) :
-    ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
-        (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      es = retEvs at_ row now (r1Fresh rowI) ++
-        (TcpLayerTopTimersTickCloseRel.closeEntries now.val false false false .timeWaitDone .closedNormally).map
-          (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
-      ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-      RowsInvPlus mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧ DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  obtain ⟨es, a0, a1, a2, a3, rest⟩ := H
-  exact ⟨es, a0, a1, a2, a3, lift_tuple (fun cs' off => recordsInv_write_gone hrec hslot hmut (closed_of_close_row hcl) off) rest⟩
-
-end
-
-section
-open Aeneas Aeneas.Std Result
-open fictionet_layer_tcp
-open Machines Machines.Calls
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv
-open TcpLayerTopTimersTickSlot
-open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickLogParts
 open TcpLayerTickRowForTake
 open TcpLayerTopTimersTickHost
@@ -923,8 +776,6 @@ end
 #print axioms tick_close_rel_plus
 #print axioms tick_row_tw_rel_with_timing_plus
 #print axioms tick_row_tw_rel_with_reads_plus
-#print axioms return_tw_close_step_with_timing_plus
-#print axioms return_tw_close_step_plus
 #print axioms return_listen_keep_step_plus
 #print axioms tick_row_out_close_with_reads_plus
 #print axioms tick_row_out_r2_with_reads_plus

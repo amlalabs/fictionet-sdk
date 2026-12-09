@@ -252,7 +252,7 @@ def Stack.deliver_frame_eth
   Result (Stack × U)
   := do
   let i := Slice.len frame
-  if i >= fictionet_layer_link.HEADER
+  if i >= fictionet_layer_link.MIN_FRAME
   then
     let i1 := Slice.len frame
     if i1 <= 1996#usize

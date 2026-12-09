@@ -40,6 +40,8 @@ structure UnsentSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (f : Nr)
   sim : Sim mem c s2 q2 ups n
   /-- One send fewer is taken. -/
   shrinks : q2.sending.length < q.sending.length
+  /-- IP's error waits for `pull`. -/
+  error : s2.send_error = some f
 
 /-- `Layer.unsent` drops the prepared datagram, records IP's SEND refusal for
 `pull`, logs `.send` (handing the SEND request down) followed by `.takeError`
@@ -122,6 +124,7 @@ theorem unsent_sim
                 up := rfl,
                 down := .cons hdown .nil,
                 sim := hsim2,
-                shrinks := by simp only [q2]; rw [hsplit]; simp }⟩ }⟩
+                shrinks := by simp only [q2]; rw [hsplit]; simp,
+                error := rfl }⟩ }⟩
 
 end UdpLayerSim
