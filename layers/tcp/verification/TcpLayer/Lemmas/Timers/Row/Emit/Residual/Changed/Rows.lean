@@ -119,7 +119,9 @@ theorem changedRows_after_emit
     (hmax_bound : row.send.max.val < end1.val →
       end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val + finRoom row'.send.fin ≤ 1073741826)
     (h_closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
-      row.send.fin ≠ conn.Fin.Queued) :
+      row.send.fin ≠ conn.Fin.Queued)
+    (htext_acked : 0 < s'.built.plan.text.val →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -618,7 +620,7 @@ theorem changedRows_after_emit
           fun _ => ?_,
           by
             have post := TcpLayerTopTimersRowEmit.sent_flight_post_of_slot hRows hslot ready hspan hsent
-            exact (⟨post.wf, post.beforeSyn (hRows.slot_wf at_ row hslot).planning.beforeSyn⟩ :
+            exact (⟨post.wf htext_acked, post.beforeSyn (hRows.slot_wf at_ row hslot).planning.beforeSyn⟩ :
               PlanningFlightWf (runsLaw laws) row').slot⟩
         · -- `SackBoardInv`
           obtain ⟨sb1, sb2, sb3⟩ := w_sack

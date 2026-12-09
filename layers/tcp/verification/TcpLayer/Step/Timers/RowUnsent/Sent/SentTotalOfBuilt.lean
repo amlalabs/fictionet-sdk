@@ -30,14 +30,15 @@ theorem sent_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
     (hedge_lt : row.recv.edge.val < seq.LIMIT.val - 1)
     (hnxt_le : row.recv.next.val ≤ row.recv.edge.val)
     (hflight : RowFlightWf (runsLaw laws) row)
-    (hsend_end : textStart row + row.send_buffer.len.val < seq.LIMIT.val) :
+    (hsend_end : textStart row + row.send_buffer.len.val < seq.LIMIT.val)
+    (hiss_min : seq.CYCLE.val ≤ row.incarnation.send.iss.val) :
     ∃ after, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row b now = ok after := by
   obtain ⟨after, sent, _⟩ := TcpLayerTopTimersRowEmit.sent_total_and_core
     _ _ _ _ (runsLaw laws) row b len now hready hcold hsack hspan htxt hrsh hedge_lt hnxt_le hmss
-    hflight hsend_end
+    hflight hsend_end hiss_min
   exact ⟨after, sent⟩
 
 #print axioms sent_total_of_built

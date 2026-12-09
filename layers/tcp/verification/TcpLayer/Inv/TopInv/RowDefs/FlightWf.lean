@@ -83,6 +83,8 @@ structure FlightWf {E : Type _}
     PacketGroupWf (flightGroupAt lw f offset) maxBound textBound
   groups_sorted : ∀ i j, i < j → j < f.len.val →
     (flightGroupAt lw f i).2.1 ≤ (flightGroupAt lw f j).1
+  /-- Every stored group starts past the ISS: the table records text, never the SYN. -/
+  groups_past_iss : ∀ offset, offset < f.len.val → iss < (flightGroupAt lw f offset).1
   retry_end_le : f.retry_end.val ≤ maxBound
   retry_after_syn : f.retry_end.val ≠ 0 → iss < una
   fin_storage : f.fin_packet_len ≠ 0#u64 ∨ f.retry_fin = true → FlightStoresFin lw f
@@ -197,6 +199,8 @@ theorem FlightWf.of_new {E : Type _}
     cases arena <;> simp [TcpEffect.flightNew] at hlt
   groups_sorted := fun i j hij hlt => by
     cases arena <;> simp [TcpEffect.flightNew] at hlt
+  groups_past_iss := fun off hlt => by
+    cases arena <;> simp [TcpEffect.flightNew] at hlt
   retry_end_le := by
     cases arena <;> simp [TcpEffect.flightNew]
   retry_after_syn := fun hne => by
@@ -214,6 +218,7 @@ theorem FlightWf.of_clear {E : Type _}
   empty_tail := fun _ => by simp
   groups_wf := fun off hlt => by simp at hlt
   groups_sorted := fun i j hij hlt => by simp at hlt
+  groups_past_iss := fun off hlt => by simp at hlt
   retry_end_le := by simp
   retry_after_syn := fun hne => by simp at hne
   fin_storage := fun tracked => by simp at tracked
@@ -230,6 +235,7 @@ theorem FlightWf.of_clear_groups {E : Type _}
   empty_tail := fun _ => by simp
   groups_wf := fun off hlt => by simp at hlt
   groups_sorted := fun i j hij hlt => by simp at hlt
+  groups_past_iss := fun off hlt => by simp at hlt
   retry_end_le := h.retry_end_le
   retry_after_syn := h.retry_after_syn
   fin_storage := h.fin_storage
@@ -248,6 +254,8 @@ theorem FlightWf.of_cancel_retry {E : Type _}
     simpa [flightGroupAt] using h.groups_wf off hlt
   groups_sorted := fun i j hij hlt => by
     simpa [flightGroupAt] using h.groups_sorted i j hij hlt
+  groups_past_iss := fun off hlt => by
+    simpa [flightGroupAt] using h.groups_past_iss off hlt
   retry_end_le := by simp
   retry_after_syn := fun hne => by simp at hne
   fin_storage := fun tracked => by
@@ -268,9 +276,66 @@ theorem FlightWf.of_empty {E : Type _}
   empty_tail := fun _ => htail
   groups_wf := fun _ hlt => by omega
   groups_sorted := fun _ _ _ hlt => by omega
+  groups_past_iss := fun _ hlt => by omega
   retry_end_le := by omega
   retry_after_syn := fun hne => by omega
   fin_storage := finStorage
+
+/-- Frame for a step whose groups are groups of a well-formed table, kept in
+order (`index` names where each one comes from): the group clauses carry over,
+and the step states the rest. -/
+theorem FlightWf.of_groups_from {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {f f' : flight.Flight E}
+    {iss una maxBound textBound : Nat}
+    (h : FlightWf lw f iss una maxBound textBound)
+    (cap : FlightCapWf lw f')
+    (empty_tail : f'.len.val = 0 → f'.tail.packet_len.val = 0)
+    (index : Nat → Nat)
+    (present : ∀ i, i < f'.len.val → index i < f.len.val)
+    (ordered : ∀ i j, i < j → j < f'.len.val → index i < index j)
+    (same : ∀ i, i < f'.len.val → flightGroupAt lw f' i = flightGroupAt lw f (index i))
+    (retry_end_le : f'.retry_end.val ≤ maxBound)
+    (retry_after_syn : f'.retry_end.val ≠ 0 → iss < una)
+    (fin_storage : f'.fin_packet_len ≠ 0#u64 ∨ f'.retry_fin = true → FlightStoresFin lw f') :
+    FlightWf lw f' iss una maxBound textBound where
+  cap := cap
+  empty_tail := empty_tail
+  groups_wf := fun off hlt => by
+    rw [same off hlt]; exact h.groups_wf _ (present off hlt)
+  groups_sorted := fun i j hij hlt => by
+    rw [same i (by omega), same j hlt]
+    exact h.groups_sorted _ _ (ordered i j hij hlt) (present j hlt)
+  groups_past_iss := fun off hlt => by
+    rw [same off hlt]; exact h.groups_past_iss _ (present off hlt)
+  retry_end_le := retry_end_le
+  retry_after_syn := retry_after_syn
+  fin_storage := fin_storage
+
+/-- Frame for a step that changes only the retry, pending and FIN marks: the
+ring (`len`, `head`, `capacity`, `tail`, `arena`) is the same, so the
+capacity and group clauses carry over, and the step states the marks. -/
+theorem FlightWf.of_marks {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lw : PoolProofs.Lawful eR eM} {f f' : flight.Flight E}
+    {iss una maxBound textBound : Nat}
+    (h : FlightWf lw f iss una maxBound textBound)
+    (retry_end_le : f'.retry_end.val ≤ maxBound)
+    (retry_after_syn : f'.retry_end.val ≠ 0 → iss < una)
+    (fin_storage : f'.fin_packet_len ≠ 0#u64 ∨ f'.retry_fin = true → FlightStoresFin lw f')
+    (hlen : f'.len = f.len := by rfl) (hhead : f'.head = f.head := by rfl)
+    (hcapacity : f'.capacity = f.capacity := by rfl) (htail : f'.tail = f.tail := by rfl)
+    (harena : f'.arena = f.arena := by rfl) :
+    FlightWf lw f' iss una maxBound textBound :=
+  have same : ∀ i, flightGroupAt lw f' i = flightGroupAt lw f i := fun i => by
+    simp only [flightGroupAt, hlen, htail, harena, hhead, hcapacity]
+  h.of_groups_from
+    ⟨by have c := h.cap.cap_ok; rw [harena, hcapacity, hhead, hlen]; exact c⟩
+    (fun z => by rw [htail]; exact h.empty_tail (by rw [← hlen]; exact z))
+    id (fun i hi => by rw [← hlen]; exact hi) (fun _ _ hij _ => hij) (fun i _ => same i)
+    retry_end_le retry_after_syn fin_storage
 
 theorem FlightWf.mono {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -279,7 +344,8 @@ theorem FlightWf.mono {E : Type _}
     {iss una maxBound textBound iss' una' maxBound' textBound' : Nat}
     (h : FlightWf lw f iss una maxBound textBound)
     (hmax : maxBound ≤ maxBound') (htext : textBound ≤ textBound')
-    (hsyn : iss < una → iss' < una') :
+    (hsyn : iss < una → iss' < una')
+    (hiss : iss' ≤ iss := by first | exact Nat.le_refl _ | omega) :
     FlightWf lw f iss' una' maxBound' textBound' where
   cap := h.cap
   empty_tail := h.empty_tail
@@ -287,6 +353,7 @@ theorem FlightWf.mono {E : Type _}
     obtain ⟨h1, h2, h3, hdiv, h4, h5⟩ := h.groups_wf off hlt
     exact ⟨h1, h2, h3, hdiv, le_trans h4 hmax, le_trans h5 htext⟩
   groups_sorted := h.groups_sorted
+  groups_past_iss := fun off hlt => Nat.lt_of_le_of_lt hiss (h.groups_past_iss off hlt)
   retry_end_le := le_trans h.retry_end_le hmax
   retry_after_syn := fun hne => hsyn (h.retry_after_syn hne)
   fin_storage := h.fin_storage

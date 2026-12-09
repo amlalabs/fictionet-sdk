@@ -59,7 +59,8 @@ theorem flight_retransmitted_total {E : Type _}
     (start end_ una_ : U64)
     (hroom : maxBound - una_.val ≤ 2147483647)
     (hspan : end_.val - start.val ≤ 1073741826)
-    (hend_max : end_.val ≤ maxBound) (hend_text : end_.val ≤ textBound) :
+    (hend_max : end_.val ≤ maxBound) (hend_text : end_.val ≤ textBound)
+    (hiss : iss < start.val) :
     ∃ f' : flight.Flight E,
       flight.Flight.retransmitted eR eM f start end_ una_ = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧
@@ -76,13 +77,7 @@ theorem flight_retransmitted_total {E : Type _}
     · let f2 : flight.Flight E := { f1 with len := 0#usize, tail := { f1.tail with packet_len := 0#u64 } }
       let f3 := flightCancelled f2
       have hwf2 : FlightWf lw f2 iss una maxBound textBound :=
-        { cap := hwf1.cap.of_clear_groups
-          empty_tail := fun _ => by simp [f2]
-          groups_wf := fun _ hi => by simp [f2] at hi
-          groups_sorted := fun _ _ _ hj => by simp [f2] at hj
-          retry_end_le := hwf1.retry_end_le
-          retry_after_syn := hwf1.retry_after_syn
-          fin_storage := hwf1.fin_storage }
+        hwf1.of_clear_groups
       exact ⟨f3, (flight_retransmitted_effect eR eM f start end_ una_ f3).mpr
         (.zero_cap hle hcap_step hcz (flight_clear_groups_eq f1) (flight_cancel_retry_eq f2)),
         hwf2.of_cancel_retry,
@@ -338,15 +333,17 @@ theorem flight_retransmitted_total {E : Type _}
       let f2p : flight.Flight E :=
         { f2 with pending_packet_end := retransPendingEnd f2.pending_packet_end start end_ }
       have hwf2p : FlightWf lw f2p iss una maxBound textBound :=
-        { cap := ⟨hwf2.cap.cap_ok⟩
-          empty_tail := hwf2.empty_tail
-          groups_wf := fun i hi => by simpa [flightGroupAt, f2p] using hwf2.groups_wf i hi
-          groups_sorted := fun i j hij hj => by simpa [flightGroupAt, f2p] using hwf2.groups_sorted i j hij hj
-          retry_end_le := hwf2.retry_end_le
-          retry_after_syn := hwf2.retry_after_syn
-          fin_storage := hwf2.fin_storage }
+        hwf2.of_marks hwf2.retry_end_le hwf2.retry_after_syn hwf2.fin_storage
+      have hparts_iss : ∀ p ∈ nonEmptyParts parts.val, iss < p.start.val := by
+        intro p hp
+        rcases hmem_case p hp with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
+        · exact (hpref_o h).start_past hwf2.groups_past_iss
+        · exact (hpt_o h).start_past hwf2.groups_past_iss
+        · rw [(hsent_pos h).1]; exact hiss
+        · exact (hsh_o h).start_past hwf2.groups_past_iss
+        · exact (hsuff_o h).start_past hwf2.groups_past_iss
       obtain ⟨f', hrep, hwf', origin⟩ := flight_replace_groups_total hwf2p hcap2 hlim first after_ parts una_
-        hroom hfa haf hpwf_all hpw_sorted hleft hright
+        hroom hfa haf hpwf_all hpw_sorted hparts_iss hleft hright
       refine ⟨f', (flight_retransmitted_effect eR eM f start end_ una_ f').mpr
         (.replaced hle hcap_step hcz hdisc hfirst hend1 hlast hsent hPref hSuff hrep), hwf',
         fun _ => ?_⟩
@@ -410,11 +407,12 @@ theorem flight_retransmitted_cut {E : Type _}
     (hroom : maxBound - una_.val ≤ 2147483647)
     (hspan : end_.val - start.val ≤ 1073741826)
     (hend_max : end_.val ≤ maxBound) (hend_text : end_.val ≤ textBound)
+    (hiss : iss < start.val)
     (positive : start.val < end_.val)
     (native : flight.Flight.retransmitted eR eM f start end_ una_ = ok f') :
     RetransmittedCut lw f f' start.val end_.val := by
   obtain ⟨result, actual, _, cut⟩ :=
-    flight_retransmitted_total hwf hlim start end_ una_ hroom hspan hend_max hend_text
+    flight_retransmitted_total hwf hlim start end_ una_ hroom hspan hend_max hend_text hiss
   obtain rfl := Library.ok_inj (native.symm.trans actual)
   exact cut positive
 
