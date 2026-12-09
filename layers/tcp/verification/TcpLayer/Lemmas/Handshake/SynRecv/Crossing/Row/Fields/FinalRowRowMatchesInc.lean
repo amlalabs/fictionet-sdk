@@ -261,7 +261,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
       unfold invalidAckPaceEligible
       cases hinw : x.d.inWindow <;>
-        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, relistens, hpass, h5961, hinw]
+        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, passiveSynRetry, relistens, hpass, h5961, hinw]
     rw [crossingInc_proto]
     change match invalidAckAt (tcpLocalConfigOf rb' k') a' (inc.proto ++ [.received x]) with
       | none => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at = seq.FAR
