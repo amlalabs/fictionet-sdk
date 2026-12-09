@@ -41,7 +41,6 @@ import TcpLayer.Lemmas.Row.Recovery.Rto
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
-import TcpLayer.Lemmas.RowsInvPlus.Returns.RowRecordsReturnTwOfRun
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
@@ -75,8 +74,6 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
-open TcpLayerTopRowsInvPlusReturns
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond
@@ -85,7 +82,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -101,12 +97,6 @@ private theorem quiet_of_restKind {t : Nat} {e : Entry Msg}
   · exact ⟨Or.inr ⟨t, rfl⟩, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
   · exact ⟨Or.inl rfl, fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩
-
-private theorem synAck_mem_cw {cr : Bool} {t : Nat} {a : Agreed} {p : List Event}
-    (h : Reply.synAck ∈ owedReplies a (cwOpt cr t p)) : Reply.synAck ∈ owedReplies a p := by
-  cases cr with
-  | false => exact h
-  | true => exact TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.cwndReduced t) rfl h
 
 private theorem synAckHeadLog_cw (cr : Bool) (t : Nat) (a : Agreed) (p : List Event)
     (old : TcpLayerTopRowSynUnacked.SynAckHeadLog a p) :
@@ -242,7 +232,7 @@ theorem rowRecords_synRecv_rto_backoff
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
-  have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
+  have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := TcpLayerTopTimersTickReturnRun.runPre_of_slotInv hinv hft
   obtain ⟨backoffValues, backoffRun⟩ :=
     tick_rto_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -384,8 +374,7 @@ theorem rowRecords_synRecv_rto_backoff
       -- the RTO keeps the state, the send sequence and `first_syn_ack`, and logs at most a
       -- congestion reduction: no arrival and no segment of ours
       exact TcpLayerTopRowReads.firstSynAck_of_step old.2.1.first_syn_ack hstate huna hiss hsmax
-        hfsa (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h)
-        (by rw [hproto_cw, ourSyns_cw])
+        hfsa (by rw [hproto_cw, ourSyns_cw])
     case fin_past_iss =>
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax
@@ -491,8 +480,9 @@ theorem rowRecords_synRecv_rto_backoff
     case shift_off =>
       exact TcpLayerTopRowReads.shiftOff_of_agreed old.2.1.shift_off hstate hag
     case synack_ack =>
-      exact TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
-        (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss hack_mono huna
+      exact TcpLayerTopRowReads.synAckAck_of_timer old.2.1.synack_ack old.2.1.syn_timers_quiet hstate
+        (by rw [hagreed, hproto_cw, owedReplies_cw]) hsmax hiss hack_mono huna hfsa
+        backoffRun.effects.ack_owed_origin
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_sent
         (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)

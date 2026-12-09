@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Arrive.ReturnsToListen
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRun`): the R2 returns of `Conn::tick`, run
@@ -183,6 +184,32 @@ structure RunPre (row : conn.Conn B E) : Prop where
     (row.idle = conn.Idle.On →
       row.keep_alive_at.val = keepAliveDeadline row ∧
       row.user_timeout_at.val = userTimeoutDeadline row)
+
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls Machines Machines.Calls in
+/-- Read the tick input facts from the existing slot invariant. -/
+theorem runPre_of_slotInv
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {slot : Usize} {row : conn.Conn Bf Rn}
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (hft : HasFourTuple row.state) :
+    RunPre row := by
+  have hfr := hinv.slot_wf.connected
+  obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, _, _, _, _,
+    _, a26, _⟩ := hfr hft
+  obtain ⟨e1, _, e3, e4, -⟩ := hinv.idle_deadlines_exact
+  exact
+    { iss := fun _ => a2
+      una := Nat.le_trans a3 a4
+      diff := (span_of_room a6)
+      mss := a26.1
+      cfg := hinv.rtt_min_floor.2
+      valid := a17
+      bounded := a18
+      rto_lo := a19
+      rto_hi := a20
+      idle_exact := ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩ }
 
 /-- The shared part of both returns: the tick runs `idle_due` (which keeps the row) and then
 `retransmit_timeout`, which returns `row2`; the tick's result is `row2` when the tail finds the
