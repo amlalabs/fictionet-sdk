@@ -204,13 +204,13 @@ theorem prepareSettle_unique {s : ArrayLink} {now : U64} {s1 s2 s3 t1 t2 t3 : Ar
     (h' : LinkEffect.PrepareSettle Mem s now t1 t2 t3) : s3 = t3 := by
   have e1 : s1 = t1 := by
     have := h.advance.symm.trans h'.advance
-    exact Result.ok.inj this
+    simpa using this
   subst e1
   have e2 : s2 = t2 := by
     cases h.timers with
     | due hd hr =>
       cases h'.timers with
-      | due _ hr' => exact Result.ok.inj (hr.symm.trans hr')
+      | due _ hr' => have := hr.symm.trans hr'; simpa using this
       | early hn => exact absurd hd hn
     | early hn =>
       cases h'.timers with
@@ -220,7 +220,7 @@ theorem prepareSettle_unique {s : ArrayLink} {now : U64} {s1 s2 s3 t1 t2 t3 : Ar
   cases h.prune with
   | owed hp hr =>
     cases h'.prune with
-    | owed _ hr' => exact Result.ok.inj (hr.symm.trans hr')
+    | owed _ hr' => have := hr.symm.trans hr'; simpa using this
     | empty hn => exact absurd hp hn
   | empty hn =>
     cases h'.prune with

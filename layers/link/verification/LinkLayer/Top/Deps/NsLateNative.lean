@@ -54,7 +54,8 @@ theorem nsDue_of_native {c : _root_.Link.Calls.Config} {s : ArrayLink}
       | At l =>
         have hll := inv.cache_spaced_le_since n hn_mem hnz l hl
         rw [hl] at hlate; simp only [whenReady] at hlate; omega
-    unfold LinkLayerProgress.nsDue
+    show s.now.val ≤ max (max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) +
+      q.nd.vars.retransTimer) q.nd.retransChangedAt
     rw [hret_eq]
     have hmax1 : q.nd.since a ≤ max ((q.nd.nsTimes a).getLast?.getD 0) (q.nd.since a) :=
       le_max_right _ _
