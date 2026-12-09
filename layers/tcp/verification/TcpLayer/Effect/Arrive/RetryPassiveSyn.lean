@@ -123,24 +123,23 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
           rw [invalidAckPacedRow_zero_unpaced row interval]
           refine ⟨(true, passiveSynRetryRow row), ?_, .rewound matched interval⟩
           let X : conn.Conn B E := { row with incarnation.recv_cold.invalid_ack_at := row.now }
-          calc _ = (if X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then
+          refine Eq.trans (b := (if X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then
                   ok (true, { X with
                     owes := true
                     incarnation.send.next := X.incarnation.send.iss
                     incarnation.retrans.negative_advice_owed := true })
                 else ok (true, { X with
                     owes := true
-                    incarnation.send.next := X.incarnation.send.iss })) := rfl
-            _ = _ := by
-              by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
-              · have h' : X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-                rw [if_pos h']
-                unfold passiveSynRetryRow
-                rw [if_pos h]
-              · have h' : ¬ X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-                rw [if_neg h']
-                unfold passiveSynRetryRow
-                rw [if_neg h]
+                    incarnation.send.next := X.incarnation.send.iss }))) rfl ?_
+          by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
+          · have h' : X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
+            rw [ite_cond_eq_true _ _ (eq_true h')]
+            unfold passiveSynRetryRow
+            rw [ite_cond_eq_true _ _ (eq_true h)]
+          · have h' : ¬ X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
+            rw [ite_cond_eq_false _ _ (eq_false h')]
+            unfold passiveSynRetryRow
+            rw [ite_cond_eq_false _ _ (eq_false h)]
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
     exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
