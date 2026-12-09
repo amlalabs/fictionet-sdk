@@ -2459,7 +2459,7 @@ impl<M: Memory> Tcp<M> {
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 let send = &row.incarnation.send;
-                let text_start = crate::seq::max64(send.una, send.iss + 1);
+                let text_start = seq::max64(send.una, send.iss + 1);
                 row.flight.assert_host_invariant(
                     send.iss,
                     send.una,
