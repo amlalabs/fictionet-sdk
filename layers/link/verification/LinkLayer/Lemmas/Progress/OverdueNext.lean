@@ -300,11 +300,10 @@ termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 theorem step_overdue_next_back {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hstep : _root_.Link.Calls.Step c q e q') (hne : ∀ t, e ≠ .deferred t)
-    (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
+    (hslack : 1 ≤ c.timerSlack) {T : Nat} (_hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
     (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
     (hnodup : (q.nd.own.map (·.address)).Nodup)
     (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
-  clear hT
   exact back_overdue (step_back hstep hne hT' hkind hnodup) (step_keeps_deferrals hstep hne) hdef hslack hod
 
 theorem runs_keep_nsKind {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
