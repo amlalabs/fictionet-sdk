@@ -29,21 +29,6 @@ set_option autoImplicit false
 
 namespace TcpLayerFlight
 
-/-- After replacing a packet, bytes in the sent range have a fresh recorded
-length. The remaining groups refer to earlier packets on either side. -/
-def PacketReplacementOrigin {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E)
-    (start finish : Nat) : Prop :=
-  ∀ i pos, i < after.len.val →
-    let group := flightGroupAt law after i
-    group.1 ≤ pos → pos < group.2.1 →
-      (start ≤ pos ∧ pos < finish ∧ group.2.2 ≤ finish - start) ∨
-      ((pos < start ∨ finish ≤ pos) ∧ ∃ old, old < before.len.val ∧
-        let prior := flightGroupAt law before old
-        prior.1 ≤ pos ∧ pos < prior.2.1 ∧ group.2.2 ≤ prior.2.2)
-
 theorem flight_replace_packet_total {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}

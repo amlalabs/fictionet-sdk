@@ -72,6 +72,41 @@ def CutOrigin {E : Type _}
     (∃ k, k < before.len.val ∧ flightGroupAt law after i = flightGroupAt law before k ∧
       (flightGroupAt law after i).2.2 ≤ finish - start ∧ after.pending_packet_end.val = 0)
 
+/-- After replacing a packet, bytes in the sent range have a fresh recorded
+length. The remaining groups refer to earlier packets on either side. -/
+def PacketReplacementOrigin {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (before after : flight.Flight E)
+    (start finish : Nat) : Prop :=
+  ∀ i pos, i < after.len.val →
+    let group := flightGroupAt law after i
+    group.1 ≤ pos → pos < group.2.1 →
+      (start ≤ pos ∧ pos < finish ∧ group.2.2 ≤ finish - start) ∨
+      ((pos < start ∨ finish ≤ pos) ∧ ∃ old, old < before.len.val ∧
+        let prior := flightGroupAt law before old
+        prior.1 ≤ pos ∧ pos < prior.2.1 ∧ group.2.2 ≤ prior.2.2)
+
+/-- The origin of the groups, read position by position. -/
+theorem CutOrigin.packetOrigin {E : Type _}
+    {eR : core.convert.AsRef E (Slice assemble.Run)}
+    {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before after : flight.Flight E} {start finish : Nat}
+    (cut : CutOrigin law before after start finish) :
+    PacketReplacementOrigin law before after start finish := by
+  intro i pos present
+  dsimp only
+  intro low high
+  rcases cut i present with ⟨k, old, _, _, len, _, _⟩ |
+    ⟨k, a, b, old, _, _, _, _, _, _, len, _⟩ | ⟨_, _, len⟩ | ⟨k, old, whole, len, _⟩
+  · exact Or.inr ⟨by omega, k, old, by omega, by omega, len.le⟩
+  · exact Or.inr ⟨by omega, k, old, by omega, by omega, len⟩
+  · exact Or.inl ⟨by omega, by omega, len⟩
+  · by_cases inside : start ≤ pos ∧ pos < finish
+    · exact Or.inl ⟨inside.1, inside.2, len⟩
+    · rw [whole] at low high ⊢
+      exact Or.inr ⟨by omega, k, old, low, high, Nat.le_refl _⟩
+
 /-- The table after `Flight::repaired` resent `[start, finish)` out of one
 stored packet: the origin of its groups, and the pending mark, which is
 cleared or at the end `b` of that packet `[a, b)` of the old group `k`. -/
