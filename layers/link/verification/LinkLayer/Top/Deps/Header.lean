@@ -423,9 +423,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
         · obtain ⟨-, held⟩ := run.held_of settle hheld
           rcases held.eq_or_due with rfl | ⟨_, _, _, _, _, _, _, rfl⟩ <;>
-          · apply hwake_of_arp _ inv3.owed_start_lt inv3.owed_len_le
+          · apply hwake_of_arp _ (by exact inv3.owed_start_lt) (by exact inv3.owed_len_le)
             exact progress.elim (fun upper => Or.inr (upper.trans_le h3_up))
-              (fun ⟨scheduledAt, _⟩ => Or.inl (by rw [h3_arp.2.2.2.2]; exact scheduledAt))
+              (fun ⟨scheduledAt, _⟩ => Or.inl (by (try dsimp only); rw [h3_arp.2.2.2.2]; exact scheduledAt))
         have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
         obtain ⟨s3d, inv3d, ⟨now3d, addresses3d, neighbours3d, -, arpDue3d⟩, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧

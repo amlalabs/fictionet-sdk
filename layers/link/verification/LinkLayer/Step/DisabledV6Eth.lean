@@ -2051,7 +2051,7 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
   clear h
   by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
   · obtain ⟨rfl, held⟩ := hrun.held_of hsettle hheld
-    obtain rfl := held.eq_of_not_due hnot_due
+    rw [held.eq_of_not_due hnot_due]
     exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s1)).mpr
         (.held hsettle_sh hheld (by
           by_cases hz : (shadowLink s1).owed_len = 0#usize
@@ -3537,7 +3537,7 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
         have hrun_p := (LinkEffect.prepare_effect Mem s' s'.now none s'').mp hprep
         by_cases hheld' : LinkEffect.deferredAt s'.deferred s'.now = true
         · obtain ⟨-, held⟩ := hrun_p.held_of hsettle' hheld'
-          obtain rfl := held.eq_of_not_due hnot_due'
+          rw [held.eq_of_not_due hnot_due']
           exact hwake_of_arp s' wakeNow
         have hdef' : LinkEffect.deferredAt s'.deferred s'.now = false := by simpa using hheld'
         have h0_o := hrun_p.owed_len_of_none hsettle' hdef'
