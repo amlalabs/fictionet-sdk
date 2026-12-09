@@ -111,7 +111,7 @@ open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_ne
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
-  karn_sync_backoff reopenBody_backoff)
+  karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
@@ -252,8 +252,7 @@ theorem deferred_r2_abort_branch
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (hr2 : RtoR2Hit row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)))
+      TcpLayerReturnsToListen.returnsToListen row = true))
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
@@ -271,16 +270,15 @@ theorem deferred_r2_abort_branch
   have hr2Ready : R2Hit ready now := (r2Hit_ready_iff hready).mpr hr2
   have rr := readyRowFields_of hready
   have hnsrReady : ¬ (ready.state = .SynReceived ∧
-      ((ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen ready = true)) := by
+      TcpLayerReturnsToListen.returnsToListen ready = true) := by
     have backSame : TcpLayerReturnsToListen.returnsToListen ready =
         TcpLayerReturnsToListen.returnsToListen row := by
       unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
         TcpLayerReturnsToListen.noFin
       rw [show ready.incarnation.opened = row.incarnation.opened from rr.opened,
         show ready.incarnation.send = row.incarnation.send from rr.send]
-    rw [rr.state, rr.reopen, backSame]; exact hnsr
-  obtain ⟨_, _, habort⟩ := hR2 hr2Ready
+    rw [rr.state, backSame]; exact hnsr
+  obtain ⟨_, habort⟩ := hR2 hr2Ready
   obtain ⟨rs, hrs, hrow2⟩ := habort hnsrReady
   obtain ⟨rs0, hrs0, _, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
   obtain rfl : rs = rs0 := hrs.symm.trans hrs0
@@ -467,7 +465,7 @@ theorem deferred_r2_abort_branch
         (fun h0 => by cases h0) (fun _ h0 => by cases h0) hnet htr' hno' hret' hact' hRows.handOffs_complete (by decide)
       refine ⟨_, TcpLayerTopTimersTickReads.extendMany inc (entriesC.map Ev.entry), hR',
         fun n hn => by simp [TcpLayerTopTimersTickReads.csAppend, hn],
-        ⟨pre, inc, hcs, by simp [TcpLayerTopTimersTickReads.csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
+        ⟨pre, inc, hcs, by simp [TcpLayerTopTimersTickReads.csAppend]; rfl, rfl, rfl, rfl, rfl⟩, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
         fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_⟩
       · intro hclk' hq' hrows'
         have hact0 : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩

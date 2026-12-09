@@ -87,9 +87,9 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handed)
+      inc.start.isReopened staleOffer handedOff)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (armed : row.timers.retransmit ≠ seq.FAR) :
@@ -402,7 +402,8 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     (ho : deferredRtoOrigin a tr = some o)
     (hprobeSome : zeroWindowRegime a (proj tr) = true → o.probe.isSome = true)
     (hr2Shape : ∀ r2, (thresholds cfg a tr o.seq).2 = some r2 → ∃ n ms, r2 = .timeoutsAndElapsed n ms)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
@@ -416,7 +417,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
       probesAnswered a (proj tr) = false) :
     let pre : List (Entry Msg) :=
       Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened ∧
     RetransmittedOnExpiry a (tr ++ pre ++ timerCloseEntries t kind) ∧
     ActiveOpenSentOk net a (tr ++ pre ++ timerCloseEntries t kind) := by
@@ -521,8 +522,9 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
@@ -583,8 +585,9 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
@@ -606,8 +609,9 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (hr2 : RtoR2Hit row now) :
     let y := UInt32.ofNat row.send.una.val
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = .timeouts 3 ∧
@@ -652,8 +656,9 @@ theorem deferred_r2_meta_helpers {Secret : Type} {cfgOf : Secret → LocalConfig
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (ho : deferredRtoOrigin inc.agreed (entries inc.log) = some o)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :

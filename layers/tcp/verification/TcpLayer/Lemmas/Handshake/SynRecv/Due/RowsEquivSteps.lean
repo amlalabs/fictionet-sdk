@@ -256,7 +256,7 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
       (hport : current.ends.local_port = row.ends.local_port)
       (hbound : current.bound = row.bound)
       (hpassive : row.opened = conn.Opened.Passive)
-      (hnotTw : row.reopen.from_tw = false) :
+      (hnotTw : current.reopen.from_tw = false) :
       SynRecvDueTickOutcome row eff false current
   | timeWait (current : conn.Conn Bf Rn)
       (hst : current.state = .TimeWait)

@@ -109,7 +109,7 @@ inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
   | listen {current} (selected : SlotSome mem after slot current) (state : current.state = .Listen)
       (clock : current.now = now) (wake : current.timers.wake = seq.FAR)
       (port : current.ends.local_port = row.ends.local_port) (bound : current.bound = row.bound)
-      (passive : row.opened = .Passive) (ordinary : row.reopen.from_tw = false) :
+      (passive : row.opened = .Passive) (ordinary : current.reopen.from_tw = false) :
       DeferredR2Installed mem after slot row now false
   | timeWait {current} (selected : SlotSome mem after slot current) (state : current.state = .TimeWait)
       (clock : current.now = now) (quietTw : TcpLayerTopCloseSpec.isTimeWaitDue current now = false)
