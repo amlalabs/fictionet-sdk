@@ -51,4 +51,27 @@ theorem wake_plain
   | held h _ => rw [hdef] at h; cases h
   | plain _ => exact hw
 
+/-- A `wake` of never (`u64::MAX`) is the one `wake` answers with nothing
+deferred: no deferral answers never with something owed. -/
+theorem wake_max_plain
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    {s : Link M A N O N6 R6 D6 Ow OU} {w : U64}
+    (hw : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok w)
+    (hmax : w.val = U64.max) : w = plainWake s := by
+  obtain ⟨w', hw', run⟩ := wake_effect mem s
+  rw [hw, ok.injEq] at hw'
+  subst hw'
+  have big : 1 ≤ U64.max := by simp [U64.max, U64.numBits]
+  cases run with
+  | plain _ => rfl
+  | held _ d =>
+    cases d with
+    | up _ => simp at hmax; omega
+    | next _ _ hv => omega
+    | timer hup hnow =>
+      simp only [owedNow, not_or] at hnow
+      have h1 : ¬ s.owed_len > 0#usize := hnow.1
+      simp [plainWake, h1, hup]
+
 end LinkEffect

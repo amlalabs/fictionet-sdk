@@ -413,8 +413,7 @@ theorem PrepareRun.owed_len_of_none {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU
     exact hreq
   | held settle' hdef' =>
     have same := settle.unique mem settle'
-    rw [← same.prune] at hdef'
-    rw [hdef] at hdef'
+    rw [same.prune, hdef] at hdef'
     cases hdef'
 
 /-- The answer while the layer below deferred a frame at the link's time:

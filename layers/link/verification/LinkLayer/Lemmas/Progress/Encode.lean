@@ -184,9 +184,10 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hnodrop : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     {w : U64} (hw : linkLayer.wake s = ok w)
+    (hdef : LinkEffect.deferredAt s.deferred s.now = false)
     {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
     ¬ q.nd.Overdue c t := by
-  have hw_eval := wake_eval s
+  have hw_eval := wake_eval s hdef
   rw [hw_eval] at hw; rw [ok.injEq] at hw
   have hw_eq := hw.symm
   have hready_eq : s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
@@ -387,9 +388,8 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
 theorem quiescent_owed_empty {s : ArrayLink}
     {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max) :
     s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
-  have hw_eval := wake_eval s
-  rw [hw_eval] at hw; rw [ok.injEq] at hw
-  have hw_eq := hw.symm
+  have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+  unfold LinkEffect.plainWake at hw_eq
   have hmax := u64_max_nat
   by_cases hc : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hw_eq
@@ -411,9 +411,8 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
     _root_.Link.Calls.Done c q := by
   have hup0 : s.owed_up_len.val = 0 := (quiescent_owed_empty hw hw_max).2
-  have hw_eval := wake_eval s
-  rw [hw_eval] at hw; rw [ok.injEq] at hw
-  have hw_eq := hw.symm
+  have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+  unfold LinkEffect.plainWake at hw_eq
   have hmax := u64_max_nat
   have hdue_max : s.due.val = U64.max := by
     have hc : ((s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)) = false := by
