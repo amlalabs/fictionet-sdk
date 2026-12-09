@@ -453,7 +453,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
       owed_len := s2.owed_len, owed_up := s2.owed_up, owed_up_start := s2.owed_up_start,
       owed_up_len := s2.owed_up_len, upward_notices := s2.upward_notices, now := s2.now, due := s2.due,
-      arp_due := s2.arp_due } : ArrayLink) = s4_pre := by
+      arp_due := s2.arp_due, deferred := s2.deferred } : ArrayLink) = s4_pre := by
       cases s2; rfl
     rw [hs4_re, hd4, Std.bind_ok]
   rw [ht_exec, ok.injEq] at htm; subst htm
