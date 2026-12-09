@@ -149,4 +149,26 @@ theorem tx_ip_header_returns {st : Stack} {rq : IpReq} {a}
   · cases a <;> simp
     split <;> exact ⟨_, rfl⟩
 
+section RefusedJoins
+variable {Q₁ A₁ Q₄ X₄ : Type} {h₁ : List (LinkEv Q₁ A₁)} {h₂ : List (IpEv Q₂ A₂)}
+  {hp : List (PairLog Q₃ X₃ Q₄ X₄)} {h₃ : List (TcpEv Q₃ X₃)} {h₄ : List (UdpEv Q₄ X₄)}
+  {H : List (DrivenEv Q₃ X₃ Q₄ X₄)}
+
+/-- The joins after UDP asked IP to send and IP refused for good. -/
+theorem joins_ip_never (j : DJoins h₁ h₂ hp h₃ h₄ H) (rq : IpReq) (f : Refusal) :
+    ∃ ep, DJoins h₁ (h₂ ++ [.above (.request rq), .up (.never f)]) (hp ++ ep) h₃
+      (h₄ ++ [.down (.request rq), .unsent f]) H :=
+  ⟨_, by simpa [Item.lift, Item.asked] using (j.secondDown (.request rq)).ipNeverSecond f⟩
+
+/-- The joins after UDP asked IP to send, IP asked the link, and the link
+refused for good. -/
+theorem joins_link_never (j : DJoins h₁ h₂ hp h₃ h₄ H) (rq : IpReq) (rq' : LinkReq) (f : Refusal) :
+    ∃ ep, DJoins (h₁ ++ [.above (.request rq'), .up (.never f)])
+      (h₂ ++ [.above (.request rq), .down (.request rq'), .unsent f, .up (.never f)]) (hp ++ ep) h₃
+      (h₄ ++ [.down (.request rq), .unsent f]) H :=
+  ⟨_, by simpa [Item.lift, Item.asked] using
+    ((((j.secondDown (.request rq)).ipDown (.request rq')).linkNever f).ipNeverSecond f)⟩
+
+end RefusedJoins
+
 end StackDriven
