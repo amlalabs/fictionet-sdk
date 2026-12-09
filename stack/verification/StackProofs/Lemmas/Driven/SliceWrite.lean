@@ -30,7 +30,7 @@ theorem add_ok_val {ty : UScalarTy} {a b c : UScalar ty} (h : a + b = ok c) :
   simp only [Result.match.ok] at e
   exact e.2.1
 
-/-- **`out[a..b]`.**
+/-- **`out[a..b]`.** -/
 theorem range_write (out : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb : b.val ≤ out.length) :
     ∃ body back, core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) out
         { start := a, «end» := b } = ok (body, back) ∧ body.val = (out.val.drop a.val).take (b.val - a.val) ∧
