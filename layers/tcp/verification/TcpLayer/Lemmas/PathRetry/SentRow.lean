@@ -6,8 +6,8 @@ import TcpLayer.Lemmas.PathRetry.SentTable
 `Conn::sent` for the segment just put on the wire has `RowPathRetry` against
 the log grown by that segment.
 
-What the theorem reads of the segment on the wire (`packet`): it is a send of
-the stream (`wireSend`), it occupies exactly the positions from `plan.seq` to
+What the theorem reads of the segment on the wire (`packet`): if it occupies
+a position it is a send of the stream (`wireSend`), it occupies exactly the positions from `plan.seq` to
 the segment's end (`coverage`), and it is as long as its text and headers
 (`packetBytes`, `finBytes`). What it reads of the plan: the text is no longer
 than the MSS (`fits`), and a segment `Conn::sent` treats as a path repair is
@@ -23,6 +23,18 @@ open TcpLayerTopHandshakeIcmpSpecs (FlightAtWireCut flightDataHeaderLen)
 set_option autoImplicit false
 
 namespace TcpLayerPathRetry
+
+/-- A segment that occupies a position occupies at least one. -/
+theorem segLen_pos_of_occupies {s : Segment} {y : UInt32} (occupied : occupies s y = true) :
+    0 < s.segLen := by
+  by_contra none
+  have empty : s.segLen = 0 := by omega
+  have free : occupies s y = false := by
+    unfold occupies inRange32
+    rw [empty]
+    cases SerialArithmetic.distance SerialArithmetic.tcpBits s.header.seq.toNat y.toNat <;> simp
+  rw [free] at occupied
+  cases occupied
 
 variable {B E Message : Type}
   {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -48,7 +60,7 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       output.Conn.plan_path_retry bR bM eR eM before = ok (some built.plan))
     (run : output.Conn.sent bR bM eR eM before built now = ok after)
     -- The segment on the wire.
-    (wireSend : streamSend agreed (proj tr) packet.seg = true)
+    (wireSend : 0 < packet.seg.segLen → streamSend agreed (proj tr) packet.seg = true)
     (coverage : ∀ pos, before.send.una.val ≤ pos →
       pos < max before.send.max.val (built.plan.seq.val + built.plan.text.val +
         (sentHasSyn built.plan).val + (sentHasFin built.plan).val) →
@@ -63,16 +75,17 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
     (outstanding : ∀ pos, after.send.una.val ≤ pos → pos < after.send.max.val →
       TcpProtoSpec.outstanding (sndState agreed (proj (tr ++ [.sent packet mark])))
         (UInt32.ofNat pos) = true)
-    -- No stored group holds a SYN or FIN position of the segment.
-    (flagsClear : ∀ i pos, i < before.flight.len.val →
+    -- No stored group holds a SYN or FIN position of the segment at or past SND.UNA.
+    (flagsClear : ∀ i pos, i < before.flight.len.val → before.send.una.val ≤ pos →
       (flightGroupAt law before.flight i).1 ≤ pos → pos < (flightGroupAt law before.flight i).2.1 →
       built.plan.seq.val + built.plan.text.val ≤ pos →
       pos < built.plan.seq.val + built.plan.text.val + (sentHasSyn built.plan).val +
         (sentHasFin built.plan).val → False)
-    -- A FIN sent before lies below SND.MAX, and past a segment without FIN.
-    (finPlace : ∀ at_ : U64, before.send.fin = .Sent at_ →
+    -- A FIN sent before and not acknowledged lies below SND.MAX, and outside a
+    -- segment without FIN.
+    (finPlace : ∀ at_ : U64, before.send.fin = .Sent at_ → before.send.una.val ≤ at_.val →
       at_.val < before.send.max.val ∧
-        (sentHasFin built.plan = 0#u64 →
+        (sentHasFin built.plan = 0#u64 → at_.val < built.plan.seq.val ∨
           built.plan.seq.val + built.plan.text.val + (sentHasSyn built.plan).val +
             (sentHasFin built.plan).val ≤ at_.val)) :
     RowPathRetry law after agreed (tr ++ [.sent packet mark]) := by
@@ -95,6 +108,9 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
     intro pos low from_ to_
     rw [coverage pos low (by omega)]
     exact decide_eq_true ⟨from_, by omega⟩
+  have streamOf : ∀ pos, occupies packet.seg (UInt32.ofNat pos) = true →
+      streamSend agreed (proj tr) packet.seg = true :=
+    fun pos occupied => wireSend (segLen_pos_of_occupies occupied)
   have unoccupied : ∀ pos, before.send.una.val ≤ pos → pos < before.send.max.val →
       (pos < built.plan.seq.val ∨ endSeq.val ≤ pos) →
       occupies packet.seg (UInt32.ofNat pos) = false := by
@@ -112,9 +128,10 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       rcases table.origin i pos indexed low high with ⟨from_, to_, len⟩ |
         ⟨outside, k, old, oldLow, oldHigh, oldLen⟩
       · refine ⟨packet, ?_, ?_⟩
-        · rw [lastTxOf_snoc]
+        · have occupied := covered pos current from_ (by omega)
+          rw [lastTxOf_snoc]
           dsimp only
-          rw [wireSend, covered pos current from_ (by omega)]
+          rw [streamOf pos occupied, occupied]
           rfl
         · have length := packetBytes (by omega)
           omega
@@ -125,7 +142,7 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
           rcases outside with earlier | later
           · exact Or.inl earlier
           · by_contra inside
-            exact flagsClear k pos old oldLow oldHigh (by omega) (by omega)
+            exact flagsClear k pos old current oldLow oldHigh (by omega) (by omega)
         refine ⟨latest, ?_, by omega⟩
         rw [lastTxOf_snoc]
         dsimp only
@@ -139,11 +156,11 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
       · have sentBefore : before.send.fin = .Sent at_ := by
           have read := finAfter.symm.trans sent
           rwa [ite_eq_left noFin] at read
-        obtain ⟨below, past⟩ := finPlace at_ sentBefore
+        obtain ⟨below, past⟩ := finPlace at_ sentBefore current
         rw [table.finKept noFin] at stored ⊢
         obtain ⟨latest, last, length⟩ := retry.history.finLast at_ sentBefore
           (show before.send.una.val ≤ at_.val from current) stored
-        have clear := unoccupied at_.val current below (Or.inr (by have := past noFin; omega))
+        have clear := unoccupied at_.val current below (by have := past noFin; omega)
         refine ⟨latest, ?_, length⟩
         rw [lastTxOf_snoc]
         dsimp only
@@ -156,9 +173,10 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
         have carries : (sentHasFin built.plan).val ≠ 0 :=
           fun none => noFin (UScalar.eq_of_val_eq none)
         refine ⟨packet, ?_, ?_⟩
-        · rw [lastTxOf_snoc]
+        · have occupied := covered at_.val current (by omega) (by omega)
+          rw [lastTxOf_snoc]
           dsimp only
-          rw [wireSend, covered at_.val current (by omega) (by omega)]
+          rw [streamOf at_.val occupied, occupied]
           rfl
         · rw [table.finStored noFin stored]
           exact finBytes noFin
@@ -173,13 +191,13 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
     · exact Or.inl earlier
     · by_contra inside
       obtain ⟨i, present, groupLow, groupHigh, _⟩ := selectable
-      exact flagsClear i pos present groupLow groupHigh (by omega) (by omega)
+      exact flagsClear i pos present low groupLow groupHigh (by omega) (by omega)
   · intro pendingRepair at_ sent low
     obtain ⟨noFin, was⟩ := table.repair pendingRepair
     have sentBefore : before.send.fin = .Sent at_ := by
       have read := finAfter.symm.trans sent
       rwa [ite_eq_left noFin] at read
-    obtain ⟨below, past⟩ := finPlace at_ sentBefore
-    exact ⟨was, sentBefore, unoccupied at_.val low below (Or.inr (by have := past noFin; omega))⟩
+    obtain ⟨below, past⟩ := finPlace at_ sentBefore low
+    exact ⟨was, sentBefore, unoccupied at_.val low below (by have := past noFin; omega)⟩
 
 end TcpLayerPathRetry
