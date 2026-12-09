@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

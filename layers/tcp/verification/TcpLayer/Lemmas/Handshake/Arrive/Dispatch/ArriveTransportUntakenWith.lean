@@ -48,6 +48,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -281,7 +282,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     rw [htk_eq]
     have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
     exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
-      (.closed hfind0 ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
+      (.closed hfind0 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hclk0)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
   have harr := htake_arr .Closed s2 htake_ok
   -- Build `Arriving` and prove `Dispatch = .closed`
   let arr : HostForm.Arriving :=
@@ -1160,7 +1161,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     rw [htk_eq]
     have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
     exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
-      (.untaken hfind0 ((owedLaw laws).as_ref _) hfull0))
+      (.untaken hfind0 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hclk0)) ((owedLaw laws).as_ref _) hfull0))
   have hctrl : (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]

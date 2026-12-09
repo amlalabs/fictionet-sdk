@@ -39,6 +39,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

@@ -17,7 +17,7 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.OwedWireLen
-import TcpLayer.Lemmas.Cookie.NoKey
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -123,7 +123,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
     (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none)
-    (noKey : s.cookies = none) :
+    (noKey : s.cookies = none := by cookie_none) :
     Tcp.take_general mem s n bytes syns ce now =
       ok (.Untaken, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
@@ -140,7 +140,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
   refine ⟨TcpLayerTakeGeneral.of_run mem
       (.kept (TcpLayerStepClock.step_clock_eq mem s now) hdec hsg hign
         (.untaken hfind1 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
-          (by rw [TcpLayerStepClock.stepped_eq]; split <;> exact noKey)) hview hfull1)),
+          (by rw [TcpLayerStepClock.stepped_eq]; first | exact noKey | (split <;> exact noKey))) hview hfull1)),
     owes_prepare_while_owed mem lw s now hq (by have := hq.1; omega) hdef⟩
 
 /-- TCP pads nothing: its `header` answers no header, so no least length

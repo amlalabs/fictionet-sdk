@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,8 @@ theorem take_general_obsEq_of_open_tick
       ok (some slot))
     (htick_after0 : ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after)
-    (htg_after0 : Tcp.take_general mem after0 net bytes sy ce eff = ok (res, final_after)) :
+    (htg_after0 : Tcp.take_general mem after0 net bytes sy ce eff = ok (res, final_after))
+    (noKey : s0.cookies = none := by cookie_none) :
     ∃ final_s0, Tcp.take_general mem s0 net bytes sy ce eff = ok (res, final_s0) ∧
       TcpRowsEquiv mem final_s0 final_after := by
   obtain ⟨after1, htick1, hobs1⟩ := htick_after0
@@ -266,12 +268,18 @@ theorem take_general_obsEq_of_open_tick
     cases found with
     | untaken find => cases Result.ok_injective (hfind0.symm.trans find)
     | closed find => cases Result.ok_injective (hfind0.symm.trans find)
-    | row find tick atRow =>
+    | cookie find => cases Result.ok_injective (hfind0.symm.trans find)
+    | row find tick confirm atRow =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       obtain rfl := (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).2
+      have keyAfter : after.cookies = none := TcpLayerCookie.key_after_tick mem noKey htick_s0
+      have key1 : after1.cookies = none := hobs1.cookies.trans keyAfter
+      obtain rfl := Result.ok_injective
+        ((TcpEffect.open_cookie_listener_no_key mem after1 _ _ _ _ _ _ key1).symm.trans confirm)
       obtain ⟨final_s0, atRow0, equiv⟩ := TcpLayerTakeGeneral.atRow_of_rowsEquiv laws hobsA atRow
       exact ⟨final_s0, TcpLayerTakeGeneral.of_run mem
-        (.kept hs0_clk hdec hseg hign (.row hfind_s0 htick_s0 atRow0)), equiv⟩
+        (.kept hs0_clk hdec hseg hign (.row hfind_s0 htick_s0
+          (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ keyAfter) atRow0)), equiv⟩
     | gone find tick =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
@@ -279,6 +287,9 @@ theorem take_general_obsEq_of_open_tick
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
     | moved find tick =>
+      obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
+      cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
+    | goneCookie find tick =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
 

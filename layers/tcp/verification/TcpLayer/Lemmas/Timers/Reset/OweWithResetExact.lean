@@ -559,7 +559,9 @@ theorem owe_with_reset_exact
   have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 :=
     (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
       (.reset (r := (true, s2)) rfl
-        (.queued hmut (by simpa using hnge) hat (by unfold TcpEffect.wrapAt; exact hat1) hupd hi))
+        (.queued hmut (show s.owed_len < Slice.len ((owedLaw laws).view s.owed) from
+          (show s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val by
+            have := hnge; simp only [ge_iff_le, not_le] at this; exact this)) hat (by unfold TcpEffect.wrapAt; exact hat1) hupd hi))
   refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
   · change ((owedLaw laws).view (back places1)).length = cap
     rw [hback places1 hlen1]; exact hlen1

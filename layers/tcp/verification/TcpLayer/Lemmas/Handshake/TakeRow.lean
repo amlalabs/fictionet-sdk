@@ -26,6 +26,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -172,11 +173,12 @@ theorem takeOut_of_open_tick (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr :=
   takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
-      (.kept hclk hdec hseg hign (.row hfind htick atRow)))
+      (.kept hclk hdec hseg hign (.row hfind htick (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow)))
     hmarks hmut notTimeWait hends hrw opening
 
 set_option hygiene false in
@@ -218,7 +220,8 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening
 
@@ -245,7 +248,8 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
-    (wr : Bool) (room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed)) :
+    (wr : Bool) (room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed))
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   have hrw (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := (room full).elim
@@ -253,7 +257,7 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := (room full).elim
   exact takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
-      (.kept hclk hdec hseg hign (.moved hfind htick next atRow)))
+      (.kept hclk hdec hseg hign (.moved hfind htick next (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow)))
     hmarks hmut notTimeWait hends hrw opening
 
 /-- A listener found after expiry checks both reset gates before mutation.
@@ -283,12 +287,13 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hopening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok opening) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok opening)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends
       (wr || opening) present ecr := by
   have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := fun _ _ atRow =>
-    TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign (.moved hfind htick next atRow))
+    TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign (.moved hfind htick next (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow))
   cases opening
   · simp only [Bool.or_false]
     exact takeOut_of_reach mem laws reach hmarks hmut notTimeWait hends hrw hopening

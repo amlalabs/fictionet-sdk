@@ -101,7 +101,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
         (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
-        ((last.own ++ [.entry e]).any Ev.isRebuilt)
+        ((last.own ++ [Ev.entry e]).any Ev.isRebuilt)
       rw [← List.append_assoc, entries_snoc_entry]
       exact (hlast_ok net hn).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have proto : (TcpLayerTopTimersTickReads.extendMany last [Ev.entry e]).proto = last.proto := by

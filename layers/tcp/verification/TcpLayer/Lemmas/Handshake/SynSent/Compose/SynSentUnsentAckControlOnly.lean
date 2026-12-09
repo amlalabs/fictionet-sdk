@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

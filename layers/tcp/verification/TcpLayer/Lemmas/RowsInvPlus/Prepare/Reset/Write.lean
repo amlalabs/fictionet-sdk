@@ -71,7 +71,7 @@ private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     | (split at hw)
     | (simp only [uncurry_apply_pair] at hw)
     | (simp only [bind_ok] at hw)
-    | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at hw)
+    | (obtain ⟨_, _, -, hw⟩ := Library.bind_pair_ok_inv hw; try simp only at hw)
     | (obtain ⟨_, -, hw⟩ := bind_ok_inv hw))))
   all_goals (obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw); exact ⟨hr, hc, hro⟩)
 
@@ -313,7 +313,6 @@ theorem pop_owed_host_queue_and_clock
     · clock_same
       case clockLe => rw [hs''_clk]; exact hclk_le
       case count => rw [hs''_rows]
-      case cookies => exact hs''_ck
     · clock_rest
       case owed_len_le => rw [hs''_ow, hdv]; have := hci.owed_len_le; omega
       case clock_lt_far => rw [hs''_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far

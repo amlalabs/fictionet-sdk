@@ -91,6 +91,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

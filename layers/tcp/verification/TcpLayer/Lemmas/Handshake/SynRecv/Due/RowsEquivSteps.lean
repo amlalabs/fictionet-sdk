@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -302,13 +303,15 @@ theorem take_general_open_listen_untaken
     (hfull : after.owed_len = Slice.len ((owedLaw laws).view after.owed))
     (hwr : Tcp.row_would_owe_reset mem after slot sg = ok wr)
     (how : Tcp.listen_syn_would_owe_reset mem after slot sg decoded.options.mss = ok ow)
-    (hor : (wr || ow) = true) :
+    (hor : (wr || ow) = true)
+    (noKey : s0.cookies = none := by cookie_none) :
     Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) := by
   have view := (owedLaw laws).as_ref after.owed
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem after slot net
     decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
     current hrow hnotTw
-  refine TcpLayerTakeGeneral.of_run mem (.kept hs0_clk hdec hseg hign (.row hfind htick ?_))
+  refine TcpLayerTakeGeneral.of_run mem (.kept hs0_clk hdec hseg hign (.row hfind htick
+    (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem noKey htick)) ?_))
   cases wr with
   | true => exact .refused handoff view hfull hwr
   | false =>

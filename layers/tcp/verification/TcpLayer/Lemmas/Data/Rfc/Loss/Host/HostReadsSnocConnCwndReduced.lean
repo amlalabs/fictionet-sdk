@@ -76,7 +76,7 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry (.wire (.cwndReduced t))])))
         last.start.isReopened (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
-        ((last.own ++ [.entry (.wire (.cwndReduced t))]).any Ev.isRebuilt)
+        ((last.own ++ [Ev.entry (.wire (.cwndReduced t))]).any Ev.isRebuilt)
       rw [← List.append_assoc, entries_snoc_entry]
       exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have noReceive : ∀ rx more, Entry.received rx more ∉ entries [tag.ev] := by

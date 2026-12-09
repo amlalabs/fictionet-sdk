@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -493,7 +494,8 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (admitted : UnicastDestination dgram network)
     (hsyns : syns_of dgram = ok syns)
-    (htake : Tcp.take_general mem s network bytes syns ce now = ok (arrived, s')) :
+    (htake : Tcp.take_general mem s network bytes syns ce now = ok (arrived, s'))
+    (noKey : s.cookies = none := by cookie_none) :
     let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧ s' = sClk ∧ TcpProtoSpec.Received specNet ⟪bytes.val⟫ (.drop e)) ∨
     (∃ seg, TcpProtoSpec.Received specNet ⟪bytes.val⟫ (.accept seg) ∧
@@ -524,6 +526,7 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
   have hsClk_len : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsc : Tcp.step_clock mem s now = ok (TcpLayerStepClock.effNow s now, sClk) :=
     TcpLayerStepClock.step_clock_eq mem s now
+  have keyClk : sClk.cookies = none := TcpLayerCookie.key_after_clock mem noKey hsc
   have hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count sClk.rows = ok count := by
     rw [hsClk_rows]; exact hcnt
   have hrow1 : ∀ i : Usize, i.val < rs.length →
@@ -602,7 +605,8 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
      | none =>
        rw [hh]
        cases found with
-       | untaken _ view full =>
+       | untaken _ overflow view full =>
+         obtain rfl := TcpLayerCookie.cookie_overflow_none mem overflow
          subst hs
          exact ⟨fun _ => ⟨Or.inl rfl, owedFull hsClk_owed hsClk_len view full⟩,
            (fun hcl' => by cases hcl'), (fun _ hrow' => by cases hrow')⟩
@@ -616,9 +620,13 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          rw [hfind] at hf2
          obtain rfl := ok_inj hf2
          exact hdisp reply hcl
+       | cookie _ overflow =>
+         cases Result.ok_injective
+           ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ keyClk).symm.trans overflow)
        | row find => subst hs; rw [hfind'] at find; cases ok_inj find
        | gone find => subst hs; rw [hfind'] at find; cases ok_inj find
        | goneClosed find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | goneCookie find => subst hs; rw [hfind'] at find; cases ok_inj find
        | moved find => subst hs; rw [hfind'] at find; cases ok_inj find
      | some idx0 =>
        suffices hres : Arrived.Row idx0 = arrived ∨
@@ -658,10 +666,13 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
        cases found with
        | untaken find => subst hs; rw [hfind'] at find; cases ok_inj find
        | closed find => subst hs; rw [hfind'] at find; cases ok_inj find
-       | row find tick atRow =>
+       | cookie find => subst hs; rw [hfind'] at find; cases ok_inj find
+       | row find tick confirm atRow =>
          subst hs
          rw [hfind'] at find
          cases ok_inj find
+         obtain rfl := Result.ok_injective ((TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
+           (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans confirm)
          obtain ⟨ho, hl⟩ := tickOwed tick
          cases atRow with
          | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
@@ -670,7 +681,8 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
            cases handed with
            | none => exact Or.inl rfl
            | some listener => exact Or.inr (Or.inr (Or.inr ⟨listener, _, offers, rfl, tick, selected⟩))
-       | gone find tick _ view _ full =>
+       | gone find tick _ overflow view _ full =>
+         obtain rfl := TcpLayerCookie.cookie_overflow_none mem overflow
          subst hs
          rw [hfind'] at find
          cases ok_inj find
@@ -681,10 +693,15 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          rw [hfind'] at find
          cases ok_inj find
          exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
-       | moved find tick _ atRow =>
+       | goneCookie find tick _ overflow =>
+         cases Result.ok_injective ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
+           (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans overflow)
+       | moved find tick _ confirm atRow =>
          subst hs
          rw [hfind'] at find
          cases ok_inj find
+         obtain rfl := Result.ok_injective ((TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
+           (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans confirm)
          obtain ⟨ho, hl⟩ := tickOwed tick
          cases atRow with
          | taken => exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
@@ -705,7 +722,8 @@ private theorem take_fast_from_general {mem : memory.Memory M Bf Rn Rw Ow}
     (admitted : UnicastDestination dgram network)
     (hsyns : syns_of dgram = ok syns)
     (hg : Tcp.take_general mem (TcpLayerStepClock.stepped s now)
-      network bytes syns false (TcpLayerStepClock.effNow s now) = ok (arrived, s')) :
+      network bytes syns false (TcpLayerStepClock.effNow s now) = ok (arrived, s'))
+    (noKey : s.cookies = none := by cookie_none) :
     let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
@@ -813,7 +831,8 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
     (hholds : CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val))
     (hv : fictionet_codec.checksum.Internet.value sum_all = ok v)
     (hv0 : v = 0#u16)
-    (harr : arrived = .Row idx) :
+    (harr : arrived = .Row idx)
+    (noKey : s.cookies = none := by cookie_none) :
     let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',
@@ -925,7 +944,8 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         | .V4 src dst => TcpProtoSpec.Network.ipv4 dst.bv src.bv
         | .V6 src dst => TcpProtoSpec.Network.ipv6 dst.bv src.bv).localGroup) = false)
     (hsyns : syns_of dgram = ok syns)
-    (htake : Tcp.take mem s network bytes syns now = ok (arrived, s')) :
+    (htake : Tcp.take mem s network bytes syns now = ok (arrived, s'))
+    (noKey : s.cookies = none := by cookie_none) :
     let now' := if now.val < U64.max then now else 18446744073709551614#u64
     let sClk := if now' > s.clock then { s with clock := now' } else s
     let nowClk := if now' > s.clock then now' else s.clock

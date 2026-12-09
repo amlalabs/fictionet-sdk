@@ -319,7 +319,9 @@ theorem tcp_owe_push_exact
     exact ⟨{ s with owed := back pl1, owed_len := len1 }, o,
       (TcpEffect.owe_with_ts_effect mem s ends _ tos hop_limit ts_present ts_val ts_ecr _).mpr
         (.reset (r := (true, _)) rfl
-          (.queued hmut (by simpa using hnot) hat0 (by unfold TcpEffect.wrapAt; exact hat1) hpl1 hlen1)),
+          (.queued hmut (show s.owed_len < Slice.len places from
+            (show s.owed_len.val < (Slice.len places).val by
+              have := hnot; simp only [ge_iff_le, not_le] at this; exact this)) hat0 (by unfold TcpEffect.wrapAt; exact hat1) hpl1 hlen1)),
       rfl,
       by dsimp only; rw [hlen1v, h1v], hfin.1,
       rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
@@ -333,7 +335,9 @@ theorem tcp_owe_push_exact
     exact ⟨{ s with owed := back pl1, owed_len := len1 }, o,
       (TcpEffect.owe_with_ts_effect mem s ends _ tos hop_limit ts_present ts_val ts_ecr _).mpr
         (.resetAck (r := (true, _)) rfl
-          (.queued hmut (by simpa using hnot) hat0 (by unfold TcpEffect.wrapAt; exact hat1) hpl1 hlen1)),
+          (.queued hmut (show s.owed_len < Slice.len places from
+            (show s.owed_len.val < (Slice.len places).val by
+              have := hnot; simp only [ge_iff_le, not_le] at this; exact this)) hat0 (by unfold TcpEffect.wrapAt; exact hat1) hpl1 hlen1)),
       rfl,
       by dsimp only; rw [hlen1v, h1v], hfin.1,
       rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩

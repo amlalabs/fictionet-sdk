@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

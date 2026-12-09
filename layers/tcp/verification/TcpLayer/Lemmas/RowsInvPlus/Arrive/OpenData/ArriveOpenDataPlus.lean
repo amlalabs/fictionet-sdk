@@ -130,6 +130,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -601,7 +602,7 @@ theorem finish_open_due_closed_plus
   have htake : Tcp.take_general mem after net bytes sy ce clock = ok (.Closed, s2) := by
     have hign_sg : syn_ignored seg.flags sy net = ok false := by rw [gfl]; exact keepsSyn
     exact TcpLayerTakeGeneral.of_run mem (.kept hstepAfter decode segment hign_sg
-      (.closed unmatched ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
+      (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hstepAfter)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
   obtain ⟨sf, arrived, obs⟩ := resume .Closed s2 htake
   obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
     hs2_some hrep_ne

@@ -542,10 +542,8 @@ private theorem choose_len_plan_source
         | none =>
           obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
           obtain ⟨o1, -, hcl⟩ := bind_ok_inv hcl
-          split at hcl
-          · obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
-          · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
+          obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
         | some p =>
           rcases p with ⟨ridx, len'⟩
           obtain ⟨hopt, rfl⟩ := Prod.mk.inj (ok_inj hcl)
@@ -560,10 +558,8 @@ private theorem choose_len_plan_source
         simp only [hdef', Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o, -, hcl⟩ := bind_ok_inv hcl
-        split at hcl
-        · obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
+        obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsel
     · simp only [howed, ite_false] at hcl
       obtain ⟨count, _, hcl⟩ := bind_ok_inv hcl
       split at hcl

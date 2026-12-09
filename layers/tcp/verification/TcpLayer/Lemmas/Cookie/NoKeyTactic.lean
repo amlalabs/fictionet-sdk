@@ -1,0 +1,47 @@
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Cookie.NoKey
+
+/-! # Reading `cookies = none` off the relation
+
+The relation's host group says the host has no cookie key
+(`ClockInv.cookies_none`). `cookie_none` closes a goal `s.cookies = none` from
+a hypothesis in context: the fact itself, the relation or its clock group for
+`s`, or the same for the host `s` updated in other fields. Lemmas that read the
+cookie hooks of `take_general` take `noKey` with this tactic as its default, so
+their callers that hold the relation pass nothing.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpLayerTopInv
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+
+theorem TcpTopInv.cookies_none_of {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (rel : TcpTopInv mem laws config key s l h) : s.cookies = none :=
+  rel.clock_inv.cookies_none
+
+theorem ClockInv.cookies_none_of {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    (clock : ClockInv mem laws receiveBytes key s l) : s.cookies = none :=
+  clock.cookies_none
+
+end TcpLayerTopInv
+
+/-- Closes `s.cookies = none` from the relation or its clock group in context. -/
+macro "cookie_none" : tactic => `(tactic| first
+  | assumption
+  | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of; assumption)
+  | (apply TcpLayerTopInv.ClockInv.cookies_none_of; assumption)
+  | (dsimp only; first
+      | assumption
+      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of; assumption)
+      | (apply TcpLayerTopInv.ClockInv.cookies_none_of; assumption))
+  | (simp only [TcpLayerStepClock.stepped_eq]; first
+      | assumption
+      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of; assumption)
+      | (apply TcpLayerTopInv.ClockInv.cookies_none_of; assumption)))

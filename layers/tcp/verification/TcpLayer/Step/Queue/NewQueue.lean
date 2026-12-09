@@ -15,6 +15,7 @@ import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Cookie.NoKey
+import TcpLayer.Effect.Tcp.WriteReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,7 +44,7 @@ theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     | (split at h)
     | (simp only [uncurry_apply_pair] at h)
     | (simp only [bind_ok] at h)
-    | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at h)
+    | (obtain ⟨_, _, -, h⟩ := Library.bind_pair_ok_inv h; try simp only at h)
     | (obtain ⟨_, -, h⟩ := bind_ok_inv h))))
   all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); exact hq1)
 

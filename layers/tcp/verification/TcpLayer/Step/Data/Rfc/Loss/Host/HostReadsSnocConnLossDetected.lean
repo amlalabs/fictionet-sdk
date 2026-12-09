@@ -233,7 +233,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry (.lossDetected t y)])))
         last.start.isReopened (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
-        ((last.own ++ [.entry (.lossDetected t y)]).any Ev.isRebuilt)
+        ((last.own ++ [Ev.entry (.lossDetected t y)]).any Ev.isRebuilt)
       rw [← List.append_assoc, entries_snoc_entry]
       exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have noReceive : ∀ rx more, Entry.received rx more ∉ entries [tag.ev] := by

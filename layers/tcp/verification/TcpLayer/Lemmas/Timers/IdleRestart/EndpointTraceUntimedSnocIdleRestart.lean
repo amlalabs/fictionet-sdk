@@ -139,7 +139,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hck hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj (Or.inl rfl) hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       have hre_le : reactionEnd tr j ≤ reactionEnd (tr ++ [Entry.idleRestart t cv]) j :=
         reactionEnd_le_snoc tr (.idleRestart t cv) hjlt

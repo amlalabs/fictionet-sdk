@@ -51,4 +51,15 @@ theorem step_clock_cookies {s s' : Tcp M Bf Rn Rw Ow} {now e : U64}
   obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem h
   rfl
 
+/-- A host with no key has none after `step_clock`. -/
+theorem key_after_clock {s s' : Tcp M Bf Rn Rw Ow} {now e : U64} (noKey : s.cookies = none)
+    (h : Tcp.step_clock mem s now = ok (e, s')) : s'.cookies = none := by
+  rw [step_clock_cookies mem h]; exact noKey
+
+/-- A host with no key has none after `tick_row_for_take`. -/
+theorem key_after_tick {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Bool}
+    (noKey : s.cookies = none) (h : Tcp.tick_row_for_take mem s at_ now = ok (b, s')) :
+    s'.cookies = none := by
+  rw [tick_row_for_take_cookies mem h]; exact noKey
+
 end TcpLayerCookie

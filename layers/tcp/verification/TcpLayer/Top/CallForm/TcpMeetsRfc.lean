@@ -52,6 +52,7 @@ import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -974,7 +975,7 @@ theorem tcp_meets_rfc {Secret : Type}
                   UScalar.eq_of_val_eq (by rw [Slice.len_val, hqm_clk.cap_eq, hsClk_len]; exact hfull)
                 have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, sClk) :=
                   TcpLayerTakeGeneral.of_run mem
-                    (.kept hsc hdec hsg hign' (.untaken hfind (lw.as_ref _) heq_full))
+                    (.kept hsc hdec hsg hign' (.untaken hfind (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hsc)) (lw.as_ref _) heq_full))
                 have hpos : s.owed_len > 0#usize := by
                   show (0#usize).val < s.owed_len.val; simp; have := hqm.cap_pos; omega
                 have hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED :=
@@ -1039,7 +1040,7 @@ theorem tcp_meets_rfc {Secret : Type}
                     owe_none_spec lw hqm_clk hlt_cap ends ts_p 0#u32 ts_e
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
-                      (.closed hfind (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
+                      (.closed hfind (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hsc)) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
                   have harr := htake_arr .Closed s' unicast (htwc.trans htg)
                   have hrst_true : seg.header.flags.rst = true := by
                     cases hr : seg.header.flags.rst with
@@ -1095,7 +1096,7 @@ theorem tcp_meets_rfc {Secret : Type}
                     owe_push_spec lw hqm_clk hlt_cap ends rep hrep_none ts_p 0#u32 ts_e arr hends_dest hends_src
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
-                      (.closed hfind (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
+                      (.closed hfind (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hsc)) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
                   have harr := htake_arr .Closed s' unicast (htwc.trans htg)
                   have hrep_ok : TcpProtoSpec.HostForm.ReplyOk arr (some (owedSentSeg o, owedBytes o)) :=
                     ⟨netOf o.ends.network, by rw [ho_ends, hends_net]; exact hnet_pair _ _, owed_encodes o⟩
