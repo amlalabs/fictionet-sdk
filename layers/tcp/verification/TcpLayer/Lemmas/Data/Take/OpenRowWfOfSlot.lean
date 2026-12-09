@@ -718,6 +718,7 @@ theorem openRowWf_of_slot
   exact
     { open_state := state
       wf_tx := sendRing
+      flight := (rows.slot_wf i row slot).flight
       wf_rx := recvRing
       sack_inv := sack
       sack_sync := sackColdSync_of_coldMaskSound (rows.cold_mask_sound i row slot)
