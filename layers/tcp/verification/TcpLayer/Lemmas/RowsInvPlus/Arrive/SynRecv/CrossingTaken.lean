@@ -276,8 +276,14 @@ theorem rowReads_crossing
     rw [hproto]
     have oldHead : TcpLayerTopRowSynUnacked.SynAckHeadLog inc.agreed inc.proto :=
       old.synack_head four ntw
-    rw [TcpLayerTopAgreedSameEventCommon.owedReplies_agreed inc.agreed a' hsame] at oldHead
-    exact TcpLayerTopRowSynUnacked.head_snoc_received_synced hpeer (fun _ => notRetry a') oldHead
+    have same := TcpLayerTopAgreedSameEventCommon.owedReplies_agreed inc.agreed a' hsame
+    have carried : TcpLayerTopRowSynUnacked.SynAckHeadLog a' inc.proto :=
+      ⟨fun member => oldHead.before_fin (by rw [same]; exact member),
+        fun prior member => by
+          have first := oldHead.first_order prior (by rw [same]; exact member)
+          rw [same] at first
+          exact first⟩
+    exact TcpLayerTopRowSynUnacked.head_snoc_received_synced hpeer (fun _ => notRetry a') carried
   case shift_off =>
     intro four ns off
     change sc = .Off at off
@@ -306,7 +312,7 @@ theorem rowReads_crossing
   case syn_recv_fresh =>
     exact synRecvFresh_of_same old.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl (fun h => h)
   case syn_recv_lost =>
-    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl rfl
+    exact synRecvLost_of_same old.syn_recv_lost rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
       (by rw [hproto, hours])
   case fast_recover_lt_ru =>
