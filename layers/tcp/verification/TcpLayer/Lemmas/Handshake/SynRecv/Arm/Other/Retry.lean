@@ -98,11 +98,6 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
-    -- The reset ring has room or the row would owe no reset.
-    (wr : Bool)
-    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     -- The row's step and the classifier's `retrySynAck` outcome.
     {rs : ReceiveState}
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
@@ -296,11 +291,13 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 it owes no new advice.
   have htake := synRecv_take_none F hsr wr hrw hnot hopen
-  rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot (i := at_) (row := row) hRel.host_queue hslot
-    (by rw [hrow]; rfl) F.advice_owed] at htake
+  have hstate : TcpLayerTakeGeneral.adviseHost row' s' = s' :=
+    TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot (by rw [hrow]; rfl)
+      F.advice_owed
+  rw [hstate] at htake
   have harr := htake_arr _ _ htake
   have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
-    hbelow_eq hnet_pair wr hrw hnot env hrecvN retry unpaced hnc
+    hbelow_eq hnet_pair env hrecvN retry unpaced hnc
   have hs' : s' = { ({ s2 with rows := back2 (some (rewoundRow row eff)) } : Tcp M Bf Rn Rw Ow) with
       reports_owed := (rewoundRow row eff).reports.pending || s2.reports_owed } := by
     show { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with

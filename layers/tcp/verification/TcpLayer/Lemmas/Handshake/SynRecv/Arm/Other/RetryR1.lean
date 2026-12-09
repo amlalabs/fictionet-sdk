@@ -115,7 +115,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
   -- The arrival, the rewound row written back.
   obtain ⟨hRel1, hAt1, hOT1, cs1, hcs1, hR1, hRows1, hNB1, hDue1⟩ :=
     synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
-      hnet_pair wr hrw hnot env hrecvN retry unpaced hnc
+      hnet_pair env hrecvN retry unpaced hnc
   let rw0 := rewoundRow row eff
   let s1 : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some rw0) } : Tcp M Bf Rn Rw Ow) with
     reports_owed := rw0.reports.pending || s2.reports_owed }
