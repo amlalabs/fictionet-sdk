@@ -91,7 +91,7 @@ theorem keepsStep_of_meetsRfc
     rw [d] at d'
     simp only [ok.injEq] at d'
     subst d'
-    exact ⟨_, _, rel'⟩
+    exact ⟨_, _, rel'.1⟩
 
 /-- Every `Rest` keeps the states `MeetsRfc` relates. -/
 theorem keepsRest_of_meetsRfc
