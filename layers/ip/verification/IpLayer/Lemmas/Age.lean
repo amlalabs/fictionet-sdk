@@ -33,6 +33,8 @@ structure AgeAt
   time_eq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t
   inv : IpInv mem c e4 e6 g4 g6 s qa
   aged_eq : qa.aged = t
+  /-- The event is an `age` at `t`. -/
+  is_age : ∃ keep4 keep6, ev = .age t keep4 keep6
   /-- Only the learned estimates and the time they were aged change. -/
   state_eq : qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
                            aged := t }
@@ -63,7 +65,7 @@ theorem ip_age
     exact IpLayerPmtu.keep6At_dropped floor6 _ 0 e he hdrop
   refine ⟨.age t keep4 keep6, qa,
     { step := aged, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
-      time_eq := rfl, inv := ?_, aged_eq := rfl, state_eq := rfl }⟩
+      time_eq := rfl, inv := ?_, aged_eq := rfl, is_age := ⟨keep4, keep6, rfl⟩, state_eq := rfl }⟩
   refine IpInvFrame.inv_frame hinv [] [.paths, .pmtu4, .aged] (by ip_frame_same) (by ip_frame_same) ?_
   ip_frame_rest
   case agedLe => exact by_now
@@ -80,5 +82,15 @@ theorem ip_age
     change Whole.Pmtu4Cache.keep q.pmtu4 keep4 = _
     rw [cache4]
     exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm
+
+/-- An `age` event reads and changes only the learned estimates: it steps the same way whatever
+reassembly is held. -/
+theorem age_step_held {hc : HostConfig} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev} {t : Nat}
+    (isAge : ∃ keep4 keep6, ev = .age t keep4 keep6) (held : Option Key)
+    (step : Whole.Step hc ch q ev q') :
+    Whole.Step hc ch { q with held := held } ev { q' with held := held } := by
+  obtain ⟨keep4, keep6, rfl⟩ := isAge
+  obtain ⟨dropped, after⟩ := step
+  exact ⟨dropped, by rw [after]⟩
 
 end IpLayerAge

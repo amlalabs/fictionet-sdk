@@ -3492,7 +3492,7 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
           ∃ after, IpLayerSend.IpInv mem c e4 e6 g4 g6 ip after ∧ after.owed = rest ∧
             FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
               settledQ (.out (max (min emitNow.val (U64.max - 1)) ready.host.now.val) head) after := by
-  obtain ⟨o, settled, q', ds, es, post⟩ :=
+  obtain ⟨o, settled, q', ag, ds, es, post⟩ :=
     IpLayerExpire.ip_prepare_spec mem c e4 e6 g4 g6 before q now inv inv6 unfinished
   have run := post.prepare_eq
   have settledInv := post.inv

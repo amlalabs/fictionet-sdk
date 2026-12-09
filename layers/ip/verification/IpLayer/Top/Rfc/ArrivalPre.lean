@@ -149,17 +149,19 @@ private theorem pre_of_settle
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t) ∧
     ((pre = [] ∧ s1.host.now.val = s.host.now.val) ∨ (pre ≠ [] ∧ s1.host.now.val = t)) ∧
     q0.reasm = q.reasm := by
-  obtain ⟨ds, hdrops⟩ := hpre
-  obtain rfl := hdrops.pre_eq
+  obtain ⟨ds, ag, hdrops⟩ := hpre
   have hruns := hdrops.runs; have hq0 := hdrops.state_eq; have hnil := hdrops.none_dropped
-  have hcons := hdrops.now_eq
+  have hcons := hdrops.now_eq; have hpre_eq := hdrops.pre_eq; have hag := hdrops.ag_io
   refine ⟨runs_append_list hrun hruns, fun e he => ?_, ?_, by rw [hq0]⟩
-  · obtain ⟨f, _, rfl⟩ := List.mem_map.mp he
-    exact ⟨(IpLayerFrontFitting.outTooBig_io _ _ _ f).below, (IpLayerFrontFitting.outTooBig_io _ _ _ f).above,
-      (IpLayerFrontFitting.outTooBig_io _ _ _ f).up, (IpLayerFrontFitting.outTooBig_io _ _ _ f).down, (IpLayerFrontFitting.outTooBig_io _ _ _ f).time⟩
-  · by_cases hd : ds = []
-    · subst hd; exact Or.inl ⟨rfl, by rw [hnil rfl]⟩
-    · exact Or.inr ⟨by simpa using hd, hcons hd⟩
+  · rw [hpre_eq] at he
+    rcases List.mem_append.mp he with h | h
+    · obtain ⟨f, _, rfl⟩ := List.mem_map.mp h
+      exact ⟨(IpLayerFrontFitting.outTooBig_io _ _ _ f).below, (IpLayerFrontFitting.outTooBig_io _ _ _ f).above,
+        (IpLayerFrontFitting.outTooBig_io _ _ _ f).up, (IpLayerFrontFitting.outTooBig_io _ _ _ f).down, (IpLayerFrontFitting.outTooBig_io _ _ _ f).time⟩
+    · exact hag e h
+  · by_cases hp : pre = []
+    · exact Or.inl ⟨hp, by rw [hnil hp]⟩
+    · exact Or.inr ⟨hp, hcons hp⟩
 
 /-- The `pre` events of an IPv4 arrival: nothing, one silent `expireReasm4` at `t`, or the owed queue's
 settling. -/
@@ -206,7 +208,7 @@ theorem reasmV6Inv_of_pre4
     · have hn6 : ∀ t p0 g0 pos0 fld0, ev0 ≠ .frag6 t p0 g0 pos0 fld0 := by
         intro t p0 g0 pos0 fld0 heq; have hb0 := hexp.below_nil; rw [heq] at hb0; cases hb0
       exact reasmV6Inv_of_step hexp.step hn6 hinv6
-  · obtain ⟨ds, hdrops⟩ := hpre
+  · obtain ⟨ds, ag, hdrops⟩ := hpre
     have hq0 := hdrops.state_eq
     have : q0.reasm = q.reasm := by rw [hq0]
     rw [this]; exact hinv6
