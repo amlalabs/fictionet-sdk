@@ -40,12 +40,12 @@ theorem ip_meets_rfc_aux
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   have howes_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
-      q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] →
+      IpLayerFrontFitting.LeftOwed mem s.host (callNow now) →
       Machines.Calls.OwesPrepare m s now := by
     intro s q now hinv hinv6 hunfq hfits
     obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
     cases ho : P.o with
-    | none => exact absurd (P.post.none_outgrown ho) hfits
+    | none => exact absurd hfits (P.post.none_left ho)
     | some hd => exact ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
   constructor
   · -- `kept`
@@ -707,7 +707,7 @@ theorem ip_meets_rfc_aux
       refine ⟨Or.inl ⟨w0, hwake0, hw0_ne⟩, ?_⟩
       intro s'' hprep_none
       dsimp only [m] at hprep_none
-      obtain ⟨q1_p, _, _, hp⟩ :=
+      obtain ⟨q1_p, _, _, _, hp⟩ :=
         ip_prepare_spec_at mem c e4 e6 g4 g6 s' q now hinv_s' hinv6 (hinv_s'.unfinished hrun) hprep_none
       have hinv1_p := hp.inv
       have hww1_arm := hp.want_arm
@@ -774,7 +774,7 @@ theorem ip_meets_rfc_aux
     have honone := P.post.none_owed_nil
     have hcons := P.post.front
     have hndue1 := P.post.not_due
-    set E := P.ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ P.es with hE
+    set E := P.ag ++ P.ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ P.es with hE
     have hrun1 := runs_append_list hrun hruns1
     have hkept1 := kept_step (xs := []) hrun1 hkept
       (by simp [Machines.Calls.tookBelow, List.flatMap_eq_nil_iff.mpr (fun e he => (hio1 e he).1)])
@@ -785,13 +785,15 @@ theorem ip_meets_rfc_aux
       rw [latest_append, ← hnow_eq]
       cases hes : E with
       | nil =>
-        have hde : P.ds = [] ∧ P.es = [] := by simpa [E] using hes
-        rw [hnow_nil hde.1 hde.2]; simp [Machines.Rfc.latest]
+        have hde : P.ag = [] ∧ P.ds = [] ∧ P.es = [] := by simpa [E] using hes
+        rw [hnow_nil hde.1 hde.2.1 hde.2.2]; simp [Machines.Rfc.latest]
       | cons e0 rest =>
-        have hde : P.ds ≠ [] ∨ P.es ≠ [] := by
-          by_cases h1 : P.ds = []
-          · right; intro h2; rw [hE, h1, h2] at hes; simp at hes
-          · exact Or.inl h1
+        have hde : P.ag ≠ [] ∨ P.ds ≠ [] ∨ P.es ≠ [] := by
+          by_cases h0 : P.ag = []
+          · by_cases h1 : P.ds = []
+            · right; right; intro h2; rw [hE, h0, h1, h2] at hes; simp at hes
+            · exact Or.inr (Or.inl h1)
+          · exact Or.inl h0
         rw [hnow_cons hde,
           latest_all_some r (e0 :: rest) (max (min now.val (U64.max - 1)) s.host.now.val)
             (fun e he => (hio1 e (by rw [hes]; exact he)).2.2.2.2) (List.cons_ne_nil _ _)]

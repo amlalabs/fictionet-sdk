@@ -13,7 +13,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
-set_option warningAsError false -- WIP D-I2, removed before READY
 
 namespace IpLayerSend
 

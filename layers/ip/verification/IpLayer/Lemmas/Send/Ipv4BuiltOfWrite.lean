@@ -105,15 +105,16 @@ theorem payloadWithinLinkCap {p cap link path : Nat}
     (hcap : cap = min (link - 40) 65535) (payload : p + 40 = min 65575 (min link path)) :
     p ≤ cap := by omega
 
-/-- `Host.payload_max6` under `IpInv`: the least of the link MTU and the
-estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
-theorem payload_max6_spec
+/-- `Host.payload_max6` read at the clock `T` the estimates were last aged to, under `IpInv`: the
+least of the link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header
+(RFC 8201 5.4). With nothing learned the estimates read the same at every clock. -/
+theorem payload_max6_at
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (aged : q.aged = s.host.now.val)
+    (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
-    ∃ r : U32, Host.payload_max6 mem s.host d = ok r ∧
+    ∃ r : U32, Host.payload_max6 mem { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) := by
   obtain ⟨hlo, _⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
@@ -125,11 +126,20 @@ theorem payload_max6_spec
     have hv := s.host.path_mtu_entries.2.hBounds
     rw [sameCount]
     cases System.Platform.numBits_eq <;> simp_all [UScalarTy.numBits] <;> omega
-  let t' := IpLayerPmtu.held6 s.host.now s.host.config.path_mtu_expiry_ms.2 t
+  let t' := IpLayerPmtu.held6 T s.host.config.path_mtu_expiry_ms.2 t
   have size' : t'.length = q.pmtu6Slots := by simp [t', IpLayerPmtu.held6_length, size]
   have records' : q.paths.paths = IpLayerPmtu.pmtuPaths t' := by
-    simpa [t', t, sameCount, aged] using records
-  obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native mem s.host entries view d
+    cases learned : s.host.has_pmtu6
+    · have unlearned : ∀ e ∈ t, e.mtu.val = 0 := fun e he => by
+        rw [view.empty learned e he]; rfl
+      have h1 : IpLayerPmtu.pmtuPaths (IpLayerPmtu.held6 q.aged s.host.config.path_mtu_expiry_ms.2 t) =
+          IpLayerPmtu.pmtuPaths t := IpLayerPmtu.pmtuPaths_held6_of_unlearned t unlearned
+      have h2 : IpLayerPmtu.pmtuPaths t' = IpLayerPmtu.pmtuPaths t :=
+        IpLayerPmtu.pmtuPaths_held6_of_unlearned t unlearned
+      rw [h2, ← h1]
+      simpa [t, sameCount] using records
+    · simpa [t', t, sameCount, aged learned] using records
+  obtain ⟨r, hr, hrv⟩ := IpLayerPmtu.payload_max6_native mem { s.host with now := T } entries view d
   refine ⟨r, hr, ?_⟩
   rw [sendLimit6_entry q size' width records' rfl]
   dsimp only at hrv ⊢
@@ -138,12 +148,12 @@ theorem payload_max6_spec
   have hm2 := hinv.pmax.payload6
   have floor := hinv.pmax.mtu6_floor
   change r.val = (if IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
-      s.host.now s.host.config.path_mtu_expiry_ms.2
+      T s.host.config.path_mtu_expiry_ms.2
     then min ((IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val - 40)
       s.host.payload_max.2.val
     else s.host.payload_max.2.val) at hrv
   by_cases holds : IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
-      s.host.now s.host.config.path_mtu_expiry_ms.2
+      T s.host.config.path_mtu_expiry_ms.2
   · have hin : d.val % s.host.path_mtu_entries.2.val < t.length := by
       by_contra hout
       have : IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val) = IpLayerPmtu.none6 := by
@@ -158,6 +168,19 @@ theorem payload_max6_spec
   · simp only [holds, ↓reduceIte] at hrv ⊢
     simp only [show IpLayerPmtu.none6.mtu.val = 0 from rfl, ↓reduceIte]
     omega
+
+/-- `Host.payload_max6` under `IpInv` with the estimates aged to the host clock: the least of the
+link MTU and the estimate of any IPv6 path to `d`, less the 40-octet header (RFC 8201 5.4). -/
+theorem payload_max6_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (aged : q.aged = s.host.now.val)
+    (d : U128) (src : List UInt8) (tos : Nat) :
+    ∃ r : U32, Host.payload_max6 mem s.host d = ok r ∧
+      r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+        (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
+  payload_max6_at mem c e4 e6 g4 g6 s q hinv s.host.now (fun _ => aged) d src tos
 
 theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) :
