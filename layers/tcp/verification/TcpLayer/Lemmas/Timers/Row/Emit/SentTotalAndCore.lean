@@ -40,6 +40,8 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Lemmas.Flight.Repair
+import TcpLayer.Lemmas.Flight.Retransmit
+import TcpLayer.Lemmas.Flight.RetryFields
 import TcpLayer.Lemmas.Flight.FinHistory
 
 open Aeneas Aeneas.Std Result

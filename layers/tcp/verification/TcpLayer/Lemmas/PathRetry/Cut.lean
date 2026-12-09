@@ -31,9 +31,10 @@ theorem CutOrigin.large {law : PoolProofs.Lawful eR eM} {before after : flight.F
     (large : mss < (flightGroupAt law after i).2.2) :
     Selectable law before mss pos ∧ (pos < start ∨ finish ≤ pos) := by
   rcases cut i present with ⟨k, old, lo, hi, len, _, side⟩ |
-    ⟨k, a, b, old, la, ag, gb, bp, _, _, len, side⟩ | ⟨_, _, len⟩
+    ⟨k, a, b, old, la, ag, gb, bp, _, _, len, side⟩ | ⟨_, _, len⟩ | ⟨_, _, _, len, _⟩
   · exact ⟨⟨k, old, by omega, by omega, Or.inl (by omega)⟩, by omega⟩
   · exact ⟨⟨k, old, by omega, by omega, Or.inl (by omega)⟩, by omega⟩
+  · omega
   · omega
 
 /-- A position below a mark the resend kept: the mark was in the group it came from. -/
@@ -52,12 +53,14 @@ theorem CutOrigin.marked_kept {law : PoolProofs.Lawful eR eM} {before after : fl
     Selectable law before mss pos ∧ (pos < start ∨ finish ≤ pos) := by
   rw [same] at markSet afterStart beforeEnd belowMark
   rcases cut i present with ⟨k, old, lo, hi, _, _, side⟩ |
-    ⟨k, a, b, old, la, ag, gb, bp, _, _, _, side⟩ | ⟨sl, sh, _⟩
+    ⟨k, a, b, old, la, ag, gb, bp, _, _, _, side⟩ | ⟨sl, sh, _⟩ | ⟨_, _, _, _, none⟩
   · exact ⟨⟨k, old, by omega, by omega, Or.inr ⟨markSet, by omega, by omega, belowMark⟩⟩,
       by omega⟩
   · exact ⟨⟨k, old, by omega, by omega, Or.inr ⟨markSet, by omega, by omega, belowMark⟩⟩,
       by omega⟩
   · exact (uncovered ⟨by omega, by omega⟩).elim
+  · rw [same] at none
+    exact (markSet none).elim
 
 /-- A position below a mark the repair set at the end `b` of the packet it
 resent in part: it is in the rest of that packet, which the planner had chosen. -/
@@ -74,7 +77,7 @@ theorem CutOrigin.marked_packet {law : PoolProofs.Lawful eR eM} {before after : 
   rw [mark] at beforeEnd belowMark
   have past : finish ≤ pos := by
     rcases cut i present with ⟨_, _, _, _, _, _, side⟩ |
-      ⟨_, _, _, _, _, _, _, _, _, _, _, side⟩ | ⟨_, sh, _⟩ <;> omega
+      ⟨_, _, _, _, _, _, _, _, _, _, _, side⟩ | ⟨_, sh, _⟩ | ⟨_, _, _, _, none⟩ <;> omega
   exact ⟨chosen pos past belowMark, Or.inr past⟩
 
 /-- The mark after a resend that kept or cleared it. -/
@@ -91,7 +94,7 @@ theorem PendingWf.after_cut_kept {law : PoolProofs.Lawful eR eM} {before after :
   intro i present afterStart beforeEnd
   rw [same] at afterStart beforeEnd ⊢
   rcases cut i present with ⟨k, old, lo, hi, len, boundary, _⟩ |
-    ⟨k, a, b, old, la, ag, gb, bp, width, boundary, _, _⟩ | ⟨sl, sh, _⟩
+    ⟨k, a, b, old, la, ag, gb, bp, width, boundary, _, _⟩ | ⟨sl, sh, _⟩ | ⟨_, _, _, _, unmarked⟩
   · have marked := wf.aligned k old (by omega) (by omega)
     rw [len]
     exact dvd_gap marked boundary beforeEnd hi
@@ -101,6 +104,8 @@ theorem PendingWf.after_cut_kept {law : PoolProofs.Lawful eR eM} {before after :
     rw [none]
     exact Nat.dvd_zero _
   · exact (uncovered ⟨by omega, by omega⟩).elim
+  · rw [same] at unmarked
+    omega
 
 /-- The mark after a repair that set it at the end `b` of the packet it
 resent in part, a packet boundary of the old group `k0`. -/
@@ -120,7 +125,7 @@ theorem PendingWf.after_cut_packet {law : PoolProofs.Lawful eR eM}
   intro i present afterStart beforeEnd
   rw [mark] at afterStart beforeEnd ⊢
   rcases cut i present with ⟨k, old, lo, hi, len, cutAt, _⟩ |
-    ⟨k, a, b', old, la, ag, gb, bp, width, pieceEnd, _, _⟩ | ⟨_, sh, _⟩
+    ⟨k, a, b', old, la, ag, gb, bp, width, pieceEnd, _, _⟩ | ⟨_, sh, _⟩ | ⟨_, _, _, _, unmarked⟩
   · have sameGroup : k = k0 :=
       group_unique flightWf old source (x := b) (by omega) (by omega) inside within
     subst sameGroup
@@ -133,6 +138,7 @@ theorem PendingWf.after_cut_packet {law : PoolProofs.Lawful eR eM}
     have none : (flightGroupAt law after i).2.1 - b = 0 := by omega
     rw [none]
     exact Nat.dvd_zero _
+  · omega
   · omega
 
 end TcpLayerPathRetry

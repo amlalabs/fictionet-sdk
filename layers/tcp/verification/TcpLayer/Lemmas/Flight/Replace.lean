@@ -752,4 +752,21 @@ theorem flight_replace_groups_total {E : Type _}
           (.updated hcnt hrem hbase hroom_u hover hnl ha hmut hspill hshift hwrite hnz
             hloff hidx hread hunpack), hwf', horig⟩
 
+/-- Parts ordered where both are non-empty stay ordered once the empty ones are dropped. -/
+theorem pairwise_nonEmptyParts {L : List flight.PacketRun}
+    (h : L.Pairwise (fun a b => a.start.val < a.end.val → b.start.val < b.end.val → a.end.val ≤ b.start.val)) :
+    (nonEmptyParts L).Pairwise (fun a b => a.end.val ≤ b.start.val) := by
+  induction L with
+  | nil => simp [nonEmptyParts]
+  | cons x xs ih =>
+    rcases List.pairwise_cons.mp h with ⟨hhead, htail⟩
+    simp only [nonEmptyParts, List.filter_cons]
+    split
+    · rename_i hx
+      have hxv : x.start.val < x.end.val := of_decide_eq_true hx
+      refine List.pairwise_cons.mpr ⟨fun y hy => ?_, ih htail⟩
+      simp only [List.mem_filter, decide_eq_true_eq] at hy
+      exact hhead y hy.1 hxv hy.2
+    · exact ih htail
+
 end TcpLayerFlight

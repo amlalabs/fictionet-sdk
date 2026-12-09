@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Flight.Replace
 import TcpLayer.Lemmas.Flight.FinHistory
 import TcpLayer.Lemmas.Flight.Groups
+import TcpLayer.Lemmas.Flight.Cut
 import TcpLayer.CoreProofs.SentFlight
 import TcpLayer.Effect.Flight.ReplacePacket
 import TcpLayer.Effect.Flight.Repaired
@@ -14,7 +15,9 @@ import Library
 Proves totality and `FlightWf` preservation for:
 - `flight.Flight.replace_packet`
 - `flight.Flight.repaired`
-- `flight.Flight.retransmitted`
+
+Both also say where the groups of the new table come from (`CutOrigin`,
+`RepairedCut`).
 
 All proofs read translated functions exclusively through `TcpLayer.Effect.Flight.*`. -/
 
@@ -25,22 +28,6 @@ open TcpEffect TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerFlight
-
-private theorem pairwise_nonEmptyParts {L : List flight.PacketRun}
-    (h : L.Pairwise (fun a b => a.start.val < a.end.val → b.start.val < b.end.val → a.end.val ≤ b.start.val)) :
-    (nonEmptyParts L).Pairwise (fun a b => a.end.val ≤ b.start.val) := by
-  induction L with
-  | nil => simp [nonEmptyParts]
-  | cons x xs ih =>
-    rcases List.pairwise_cons.mp h with ⟨hhead, htail⟩
-    simp only [nonEmptyParts, List.filter_cons]
-    split
-    · rename_i hx
-      have hxv : x.start.val < x.end.val := of_decide_eq_true hx
-      refine List.pairwise_cons.mpr ⟨fun y hy => ?_, ih htail⟩
-      simp only [List.mem_filter, decide_eq_true_eq] at hy
-      exact hhead y hy.1 hxv hy.2
-    · exact ih htail
 
 /-- After replacing a packet, bytes in the sent range have a fresh recorded
 length. The remaining groups refer to earlier packets on either side. -/
@@ -79,7 +66,11 @@ theorem flight_replace_packet_total {E : Type _}
     ∃ f' : flight.Flight E,
       flight.Flight.replace_packet eR eM f offset group packet repaired una_ = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧
-      PacketReplacementOrigin lw f f' repaired.start.val repaired.end.val := by
+      PacketReplacementOrigin lw f f' repaired.start.val repaired.end.val ∧
+      (repaired.start.val < repaired.end.val →
+        CutOrigin lw f f' repaired.start.val repaired.end.val) ∧
+      ((f'.pending_packet_end = f.pending_packet_end ∧ f'.retry_end = f.retry_end) ∨
+        f'.pending_packet_end = 0#u64) := by
   have h1u : (1#usize).val = 1 := rfl
   have hgw := hwf.groups_wf offset.val hoff_lt
   rw [← hgrp_eq] at hgw; dsimp only [PacketGroupWf] at hgw
@@ -200,61 +191,114 @@ theorem flight_replace_packet_total {E : Type _}
   obtain ⟨f', hrep, hwf', origin⟩ := flight_replace_groups_total hwf hcap_p hlim offset after_ parts una_
     hroom (by omega) (by omega) hpwf_all hpw_sorted hleft hright
   refine ⟨f', (flight_replace_packet_effect eR eM f offset group packet repaired una_ f').mpr
-    (.mk hkept_ok hpt_step hsent hpend hafter hrep), hwf', ?_⟩
-  intro i pos present
-  dsimp only
-  intro low high
-  rcases origin with ⟨empty, _, _⟩ | ⟨_, _, _, groups⟩
-  · omega
-  rcases groups i present with ⟨old, side, trimmed, sameEnd, sameSize⟩ |
-      ⟨part, member, trimmed, sameEnd, sameSize⟩
-  · have outside : pos < repaired.start.val ∨ repaired.end.val ≤ pos := by
+    (.mk hkept_ok hpt_step hsent hpend hafter hrep), hwf', ?_, ?_, ?_⟩
+  · intro i pos present
+    dsimp only
+    intro low high
+    rcases origin with ⟨empty, _, _⟩ | ⟨_, _, _, groups⟩
+    · omega
+    rcases groups i present with ⟨old, side, trimmed, sameEnd, sameSize⟩ |
+        ⟨part, member, trimmed, sameEnd, sameSize⟩
+    · have outside : pos < repaired.start.val ∨ repaired.end.val ≤ pos := by
+        rcases side with prior | ⟨later, oldIndex⟩
+        · have sorted := hwf.groups_sorted old offset.val prior hoff_lt
+          rw [← hgrp_eq] at sorted
+          exact Or.inl (high.trans_le (sameEnd.trans_le (sorted.trans (hpkt_ge.trans packetStart))))
+        · have sorted := hwf.groups_sorted offset.val old (by omega) oldIndex
+          rw [← hgrp_eq] at sorted
+          exact Or.inr (packetEnd.trans (hpkt_le.trans (sorted.trans (trimmed.trans low))))
+      have oldIndex : old < f.len.val := by
+        rcases side with before | ⟨_, after⟩
+        · exact before.trans hoff_lt
+        · exact after
+      exact Or.inr ⟨outside, old, oldIndex, trimmed.trans low, sameEnd ▸ high, sameSize.le⟩
+    · rw [sameEnd] at high
+      have partLow := trimmed.trans low
+      have prior (start : group.start.val ≤ pos) (finish : pos < group.end.val)
+          (small : part.packet_len.val ≤ group.packet_len.val) (outside : pos < repaired.start.val ∨ repaired.end.val ≤ pos) :
+          (pos < repaired.start.val ∨ repaired.end.val ≤ pos) ∧
+            ∃ old, old < f.len.val ∧
+              let g := flightGroupAt lw f old
+              g.1 ≤ pos ∧ pos < g.2.1 ∧ (flightGroupAt lw f' i).2.2 ≤ g.2.2 := by
+        refine ⟨outside, offset.val, hoff_lt, ?_⟩
+        rw [← hgrp_eq]
+        exact ⟨start, finish, sameSize.trans_le small⟩
+      rcases hmem_case part member with ⟨samePart, _⟩ | ⟨samePart, presentPrefix⟩ |
+          ⟨samePart, presentSent⟩ | ⟨samePart, _⟩ | ⟨samePart, _⟩
+      all_goals subst part
+      · exact Or.inr (prior partLow (by dsimp [p0] at high; omega) (Nat.le_refl _)
+          (Or.inl (high.trans_le packetStart)))
+      · obtain ⟨prefixStart, prefixEnd, _, prefixWf⟩ := hpt_pos presentPrefix
+        have prefixLength : prefix_tail.packet_len.val ≤ prefix_tail.end.val - prefix_tail.start.val := by
+          obtain ⟨_, _, _, divisor, _, _⟩ := prefixWf
+          exact Nat.le_of_dvd (by omega) divisor
+        rw [prefixStart] at partLow prefixLength
+        rw [prefixEnd] at high prefixLength presentPrefix
+        exact Or.inr (prior (by omega) (by omega) (by omega) (Or.inl high))
+      · obtain ⟨sentStart, sentEnd, sentWf⟩ := hsent_pos presentSent
+        have sentLength : sent.packet_len.val ≤ sent.end.val - sent.start.val := by
+          obtain ⟨_, _, _, divisor, _, _⟩ := sentWf
+          exact Nat.le_of_dvd (by omega) divisor
+        rw [sentStart] at partLow sentLength
+        rw [sentEnd] at high sentLength
+        exact Or.inl ⟨partLow, high, sameSize.trans_le sentLength⟩
+      · exact Or.inr (prior (by dsimp [p3] at partLow; omega)
+          (high.trans_le hpkt_le) (by dsimp [p3]; omega) (Or.inr partLow))
+      · exact Or.inr (prior (by dsimp [p4] at partLow; omega) high (Nat.le_refl _)
+          (Or.inr (packetEnd.trans partLow)))
+  · intro positive i present
+    have groupStart : (flightGroupAt lw f offset.val).1 = group.start.val := by rw [← hgrp_eq]
+    have groupEnd : (flightGroupAt lw f offset.val).2.1 = group.end.val := by rw [← hgrp_eq]
+    have groupLen : (flightGroupAt lw f offset.val).2.2 = group.packet_len.val := by rw [← hgrp_eq]
+    rcases origin with ⟨empty, _, _⟩ | ⟨_, _, _, groups⟩
+    · omega
+    rcases groups i present with ⟨old, side, trimmed, sameEnd, sameSize⟩ |
+        ⟨part, member, trimmed, sameEnd, sameSize⟩
+    · have none : (flightGroupAt lw f old).2.1 - (flightGroupAt lw f' i).2.1 = 0 := by omega
       rcases side with prior | ⟨later, oldIndex⟩
       · have sorted := hwf.groups_sorted old offset.val prior hoff_lt
-        rw [← hgrp_eq] at sorted
-        exact Or.inl (high.trans_le (sameEnd.trans_le (sorted.trans (hpkt_ge.trans packetStart))))
+        exact Or.inl ⟨old, by omega, trimmed, by omega, sameSize,
+          by rw [none]; exact Nat.dvd_zero _, Or.inl (by omega)⟩
       · have sorted := hwf.groups_sorted offset.val old (by omega) oldIndex
-        rw [← hgrp_eq] at sorted
-        exact Or.inr (packetEnd.trans (hpkt_le.trans (sorted.trans (trimmed.trans low))))
-    have oldIndex : old < f.len.val := by
-      rcases side with before | ⟨_, after⟩
-      · exact before.trans hoff_lt
-      · exact after
-    exact Or.inr ⟨outside, old, oldIndex, trimmed.trans low, sameEnd ▸ high, sameSize.le⟩
-  · rw [sameEnd] at high
-    have partLow := trimmed.trans low
-    have prior (start : group.start.val ≤ pos) (finish : pos < group.end.val)
-        (small : part.packet_len.val ≤ group.packet_len.val) (outside : pos < repaired.start.val ∨ repaired.end.val ≤ pos) :
-        (pos < repaired.start.val ∨ repaired.end.val ≤ pos) ∧
-          ∃ old, old < f.len.val ∧
-            let g := flightGroupAt lw f old
-            g.1 ≤ pos ∧ pos < g.2.1 ∧ (flightGroupAt lw f' i).2.2 ≤ g.2.2 := by
-      refine ⟨outside, offset.val, hoff_lt, ?_⟩
-      rw [← hgrp_eq]
-      exact ⟨start, finish, sameSize.trans_le small⟩
-    rcases hmem_case part member with ⟨samePart, _⟩ | ⟨samePart, presentPrefix⟩ |
-        ⟨samePart, presentSent⟩ | ⟨samePart, _⟩ | ⟨samePart, _⟩
-    all_goals subst part
-    · exact Or.inr (prior partLow (by dsimp [p0] at high; omega) (Nat.le_refl _)
-        (Or.inl (high.trans_le packetStart)))
-    · obtain ⟨prefixStart, prefixEnd, _, prefixWf⟩ := hpt_pos presentPrefix
-      have prefixLength : prefix_tail.packet_len.val ≤ prefix_tail.end.val - prefix_tail.start.val := by
-        obtain ⟨_, _, _, divisor, _, _⟩ := prefixWf
-        exact Nat.le_of_dvd (by omega) divisor
-      rw [prefixStart] at partLow prefixLength
-      rw [prefixEnd] at high prefixLength presentPrefix
-      exact Or.inr (prior (by omega) (by omega) (by omega) (Or.inl high))
-    · obtain ⟨sentStart, sentEnd, sentWf⟩ := hsent_pos presentSent
-      have sentLength : sent.packet_len.val ≤ sent.end.val - sent.start.val := by
-        obtain ⟨_, _, _, divisor, _, _⟩ := sentWf
-        exact Nat.le_of_dvd (by omega) divisor
-      rw [sentStart] at partLow sentLength
-      rw [sentEnd] at high sentLength
-      exact Or.inl ⟨partLow, high, sameSize.trans_le sentLength⟩
-    · exact Or.inr (prior (by dsimp [p3] at partLow; omega)
-        (high.trans_le hpkt_le) (by dsimp [p3]; omega) (Or.inr partLow))
-    · exact Or.inr (prior (by dsimp [p4] at partLow; omega) high (Nat.le_refl _)
-        (Or.inr (packetEnd.trans partLow)))
+        exact Or.inl ⟨old, oldIndex, trimmed, by omega, sameSize,
+          by rw [none]; exact Nat.dvd_zero _, Or.inr (by omega)⟩
+    · have boundary : (flightGroupAt lw f offset.val).2.2 ∣
+          ((flightGroupAt lw f offset.val).2.1 - packet.end.val) := by
+        rw [groupLen, groupEnd]; exact hpkt_divr
+      rcases hmem_case part member with ⟨samePart, _⟩ | ⟨samePart, presentPrefix⟩ |
+          ⟨samePart, presentSent⟩ | ⟨samePart, _⟩ | ⟨samePart, _⟩
+      all_goals subst part
+      · dsimp only [p0] at trimmed sameEnd sameSize
+        refine Or.inl ⟨offset.val, hoff_lt, by omega, by omega, by omega, ?_, Or.inl (by omega)⟩
+        have split : (flightGroupAt lw f offset.val).2.1 - (flightGroupAt lw f' i).2.1 =
+            (group.end.val - packet.end.val) + group.packet_len.val := by omega
+        rw [split, groupLen]
+        exact Nat.dvd_add hpkt_divr (Nat.dvd_refl _)
+      · obtain ⟨prefixStart, prefixEnd, _, prefixWf⟩ := hpt_pos presentPrefix
+        have prefixLength : prefix_tail.packet_len.val ≤ prefix_tail.end.val - prefix_tail.start.val := by
+          obtain ⟨_, _, _, divisor, _, _⟩ := prefixWf
+          exact Nat.le_of_dvd (by omega) divisor
+        rw [prefixStart] at trimmed prefixLength
+        rw [prefixEnd] at sameEnd prefixLength
+        exact Or.inr (Or.inl ⟨offset.val, packet.start.val, packet.end.val, hoff_lt, by omega,
+          by omega, by omega, by omega, by omega, boundary, by omega, Or.inr ⟨by omega, by omega⟩⟩)
+      · obtain ⟨sentStart, sentEnd, sentWf⟩ := hsent_pos presentSent
+        have sentLength : sent.packet_len.val ≤ sent.end.val - sent.start.val := by
+          obtain ⟨_, _, _, divisor, _, _⟩ := sentWf
+          exact Nat.le_of_dvd (by omega) divisor
+        rw [sentStart] at trimmed sentLength
+        rw [sentEnd] at sameEnd sentLength
+        exact Or.inr (Or.inr (Or.inl ⟨trimmed, by omega, by omega⟩))
+      · dsimp only [p3] at trimmed sameEnd sameSize
+        exact Or.inr (Or.inl ⟨offset.val, packet.start.val, packet.end.val, hoff_lt, by omega,
+          by omega, by omega, by omega, by omega, boundary, by omega, Or.inl ⟨by omega, by omega⟩⟩)
+      · dsimp only [p4] at trimmed sameEnd sameSize
+        have none : (flightGroupAt lw f offset.val).2.1 - (flightGroupAt lw f' i).2.1 = 0 := by omega
+        exact Or.inl ⟨offset.val, hoff_lt, by omega, by omega, by omega,
+          by rw [none]; exact Nat.dvd_zero _, Or.inr (by omega)⟩
+  · rcases origin with ⟨_, _, cleared⟩ | ⟨_, running, same, _⟩
+    · exact Or.inr cleared
+    · exact Or.inl ⟨same, running⟩
 
 theorem flight_repaired_total {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
@@ -269,7 +313,9 @@ theorem flight_repaired_total {E : Type _}
     ∃ f' : flight.Flight E,
       flight.Flight.repaired eR eM f una_ start end_ mss = ok f' ∧
       FlightWf lw f' iss una maxBound textBound ∧
-      (FlightContainsPacket lw f start.val end_.val → PacketReplacementOrigin lw f f' start.val end_.val) := by
+      (FlightContainsPacket lw f start.val end_.val → PacketReplacementOrigin lw f f' start.val end_.val) ∧
+      (FlightContainsPacket lw f start.val end_.val → start.val < end_.val →
+        RepairedCut lw f f' start.val end_.val) := by
   let f0 : flight.Flight E := { f with retry_at := end_ }
   have hwf0 : FlightWf lw f0 iss una maxBound textBound :=
     { cap := ⟨hwf.cap.cap_ok⟩
@@ -300,7 +346,9 @@ theorem flight_repaired_total {E : Type _}
   have hupd_ex : ∃ f1 : flight.Flight E,
       RepairedUpdate eR eM f una_ start end_ offset f1 ∧
       FlightWf lw f1 iss una maxBound textBound ∧
-      (FlightContainsPacket lw f start.val end_.val → PacketReplacementOrigin lw f f1 start.val end_.val) := by
+      (FlightContainsPacket lw f start.val end_.val → PacketReplacementOrigin lw f f1 start.val end_.val) ∧
+      (FlightContainsPacket lw f start.val end_.val → start.val < end_.val →
+        RepairedCut lw f f1 start.val end_.val) := by
     by_cases hlt : offset < f.len
     · have hltv : offset.val < f.len.val := hlt
       obtain ⟨group, hgrp, hgv⟩ := flight_group_total hwf0 hlim offset hltv
@@ -329,56 +377,108 @@ theorem flight_repaired_total {E : Type _}
         have hgv_pend : (group.start.val, group.end.val, group.packet_len.val) =
             flightGroupAt lw f_pend offset.val := by
           simpa [flightGroupAt, f0, f_pend] using hgv
+        have hpsv : pkt.start.val ≤ start.val := hps
+        have hpev : end_.val ≤ pkt.end.val := hpe
+        have groupOf : (group.start.val, group.end.val, group.packet_len.val) =
+            flightGroupAt lw f offset.val := by simpa [flightGroupAt, f0] using hgv
+        have g1 : (flightGroupAt lw f offset.val).1 = group.start.val := by rw [← groupOf]
+        have g2 : (flightGroupAt lw f offset.val).2.1 = group.end.val := by rw [← groupOf]
+        have g3 : (flightGroupAt lw f offset.val).2.2 = group.packet_len.val := by rw [← groupOf]
+        have samePend : ∀ k, flightGroupAt lw f_pend k = flightGroupAt lw f k := fun k => by
+          simp [flightGroupAt, f_pend]
+        have repairedCut {f1 : flight.Flight E}
+            (cut : CutOrigin lw f_pend f1 start.val end_.val)
+            (mark : (f1.pending_packet_end = f_pend.pending_packet_end ∧
+              f1.retry_end = f_pend.retry_end) ∨ f1.pending_packet_end = 0#u64) :
+            RepairedCut lw f f1 start.val end_.val := by
+          refine ⟨?_, ?_, ?_⟩
+          · intro i present
+            have origin := cut i present
+            simp only [samePend] at origin
+            exact origin
+          · rcases mark with ⟨kept, _⟩ | cleared
+            · by_cases whole : end_ = pkt.end
+              · exact Or.inl (by rw [kept]; simp [f_pend, whole])
+              · have differ : end_.val ≠ pkt.end.val := fun same => whole (UScalar.eq_of_val_eq same)
+                refine Or.inr ⟨offset.val, pkt.start.val, pkt.end.val, hltv, ?_, by omega, by omega,
+                  hpsv, by omega, by omega, ?_⟩
+                · rw [kept]; simp [f_pend, whole]
+                · rw [g3, g2]; exact hpkt_divr
+            · exact Or.inl cleared
+          · rcases mark with ⟨_, running⟩ | cleared
+            · exact Or.inl running
+            · exact Or.inr cleared
         by_cases hsh : start > pkt.start
-        · obtain ⟨f1, hrep, hwf1, replaced⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
+        · obtain ⟨f1, hrep, hwf1, replaced, cutOf, markOf⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
             { start := start, «end» := end_ } una_ hroom hltv hgv_pend hpkt_ge hpkt_lt hpkt_le
             hpkt_len hpkt_divl hpkt_divr ⟨hps, hle, hpe⟩
-          exact ⟨f1, .replace_shifted hlt hgrp hpkt hps hpe hsh hrep, hwf1, fun _ => replaced⟩
+          exact ⟨f1, .replace_shifted hlt hgrp hpkt hps hpe hsh hrep, hwf1, fun _ => replaced,
+            fun _ positive => repairedCut (cutOf positive) markOf⟩
         · by_cases hltp : end_ < pkt.end
-          · obtain ⟨f1, hrep, hwf1, replaced⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
+          · obtain ⟨f1, hrep, hwf1, replaced, cutOf, markOf⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
               { start := start, «end» := end_ } una_ hroom hltv hgv_pend hpkt_ge hpkt_lt hpkt_le
               hpkt_len hpkt_divl hpkt_divr ⟨hps, hle, hpe⟩
-            exact ⟨f1, .replace_partial hlt hgrp hpkt hps hpe hsh hltp hrep, hwf1, fun _ => replaced⟩
+            exact ⟨f1, .replace_partial hlt hgrp hpkt hps hpe hsh hltp hrep, hwf1, fun _ => replaced,
+            fun _ positive => repairedCut (cutOf positive) markOf⟩
           · obtain ⟨diff, hsub, _⟩ := Library.sub_ok end_ start hle
             have hmin := flight_smallest_mss_eq
             by_cases hsm : diff ≤ 16#u64
-            · obtain ⟨f1, hrep, hwf1, replaced⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
+            · obtain ⟨f1, hrep, hwf1, replaced, cutOf, markOf⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
                 { start := start, «end» := end_ } una_ hroom hltv hgv_pend hpkt_ge hpkt_lt hpkt_le
                 hpkt_len hpkt_divl hpkt_divr ⟨hps, hle, hpe⟩
-              exact ⟨f1, .replace_small hlt hgrp hpkt hps hpe hsh hltp hsub hmin hsm hrep, hwf1, fun _ => replaced⟩
-            · refine ⟨f_pend, .keep_groups hlt hgrp hpkt hps hpe hsh hltp hsub hmin hsm, hwf_pend, ?_⟩
-              intro _ i pos inTable
-              dsimp only
-              intro low high
-              have groupRead : flightGroupAt lw f_pend i = flightGroupAt lw f i := by
-                simp [flightGroupAt, f_pend]
-              have groupBefore : (group.start.val, group.end.val, group.packet_len.val) =
-                  flightGroupAt lw f offset.val := by
-                simpa [flightGroupAt, f0] using hgv
-              rw [groupRead] at low high ⊢
-              by_cases selected : i = offset.val
-              · subst i
-                rw [← groupBefore] at low high ⊢
-                by_cases current : start.val ≤ pos ∧ pos < end_.val
-                · exact Or.inl ⟨current.1, current.2, by
-                    have starts : start.val = pkt.start.val := by exact Nat.le_antisymm (Nat.le_of_not_gt hsh) hps
-                    have ends : end_.val = pkt.end.val := by exact Nat.le_antisymm hpe (Nat.le_of_not_gt hltp)
-                    dsimp only
-                    omega⟩
-                · exact Or.inr ⟨by omega, offset.val, hltv, by rw [← groupBefore]; exact ⟨low, high, Nat.le_refl _⟩⟩
-              · refine Or.inr ⟨?_, i, inTable, low, high, Nat.le_refl _⟩
-                rcases Nat.lt_or_gt_of_ne selected with prior | later
-                · have sorted := hwf.groups_sorted i offset.val prior hltv
-                  rw [← groupBefore] at sorted
-                  exact Or.inl (high.trans_le (sorted.trans (hpkt_ge.trans hps)))
-                · have sorted := hwf.groups_sorted offset.val i later inTable
-                  rw [← groupBefore] at sorted
-                  have packetFinish : end_.val ≤ pkt.end.val := hpe
-                  exact Or.inr (packetFinish.trans (hpkt_le.trans (sorted.trans low)))
-      · refine ⟨f0, .outside_packet hlt hgrp hpkt hin, hwf0, ?_⟩
-        intro source
-        by_cases strict : start.val < end_.val
-        · obtain ⟨_, located⟩ := fromSource source strict
+              exact ⟨f1, .replace_small hlt hgrp hpkt hps hpe hsh hltp hsub hmin hsm hrep, hwf1, fun _ => replaced,
+            fun _ positive => repairedCut (cutOf positive) markOf⟩
+            · refine ⟨f_pend, .keep_groups hlt hgrp hpkt hps hpe hsh hltp hsub hmin hsm, hwf_pend, ?_, ?_⟩
+              · intro _ i pos inTable
+                dsimp only
+                intro low high
+                have groupRead : flightGroupAt lw f_pend i = flightGroupAt lw f i := by
+                  simp [flightGroupAt, f_pend]
+                have groupBefore : (group.start.val, group.end.val, group.packet_len.val) =
+                    flightGroupAt lw f offset.val := by
+                  simpa [flightGroupAt, f0] using hgv
+                rw [groupRead] at low high ⊢
+                by_cases selected : i = offset.val
+                · subst i
+                  rw [← groupBefore] at low high ⊢
+                  by_cases current : start.val ≤ pos ∧ pos < end_.val
+                  · exact Or.inl ⟨current.1, current.2, by
+                      have starts : start.val = pkt.start.val := by exact Nat.le_antisymm (Nat.le_of_not_gt hsh) hps
+                      have ends : end_.val = pkt.end.val := by exact Nat.le_antisymm hpe (Nat.le_of_not_gt hltp)
+                      dsimp only
+                      omega⟩
+                  · exact Or.inr ⟨by omega, offset.val, hltv, by rw [← groupBefore]; exact ⟨low, high, Nat.le_refl _⟩⟩
+                · refine Or.inr ⟨?_, i, inTable, low, high, Nat.le_refl _⟩
+                  rcases Nat.lt_or_gt_of_ne selected with prior | later
+                  · have sorted := hwf.groups_sorted i offset.val prior hltv
+                    rw [← groupBefore] at sorted
+                    exact Or.inl (high.trans_le (sorted.trans (hpkt_ge.trans hps)))
+                  · have sorted := hwf.groups_sorted offset.val i later inTable
+                    rw [← groupBefore] at sorted
+                    have packetFinish : end_.val ≤ pkt.end.val := hpe
+                    exact Or.inr (packetFinish.trans (hpkt_le.trans (sorted.trans low)))
+              · intro _ _
+                have starts : start.val = pkt.start.val := Nat.le_antisymm (Nat.le_of_not_gt hsh) hps
+                have ends : end_.val = pkt.end.val := Nat.le_antisymm hpe (Nat.le_of_not_gt hltp)
+                have cleared : f_pend.pending_packet_end = 0#u64 := by
+                  simp [f_pend, UScalar.eq_of_val_eq ends]
+                refine ⟨?_, Or.inl cleared, Or.inl rfl⟩
+                intro i inTable
+                rw [samePend i]
+                by_cases selected : i = offset.val
+                · subst i
+                  exact Or.inr (Or.inr (Or.inr ⟨offset.val, hltv, rfl, by omega, by rw [cleared]; rfl⟩))
+                · have none : (flightGroupAt lw f i).2.1 - (flightGroupAt lw f i).2.1 = 0 := Nat.sub_self _
+                  rcases Nat.lt_or_gt_of_ne selected with prior | later
+                  · have sorted := hwf.groups_sorted i offset.val prior hltv
+                    exact Or.inl ⟨i, inTable, Nat.le_refl _, Nat.le_refl _, rfl,
+                      by rw [none]; exact Nat.dvd_zero _, Or.inl (by omega)⟩
+                  · have sorted := hwf.groups_sorted offset.val i later inTable
+                    exact Or.inl ⟨i, inTable, Nat.le_refl _, Nat.le_refl _, rfl,
+                      by rw [none]; exact Nat.dvd_zero _, Or.inr (by omega)⟩
+      · have impossible (source : FlightContainsPacket lw f start.val end_.val)
+            (strict : start.val < end_.val) : False := by
+          obtain ⟨_, located⟩ := fromSource source strict
           have groupRead : (group.start.val, group.end.val, group.packet_len.val) =
               flightGroupAt lw f offset.val := by simpa [flightGroupAt, f0] using hgv
           rw [← groupRead] at located
@@ -386,12 +486,18 @@ theorem flight_repaired_total {E : Type _}
           obtain ⟨_, baseGe, _, beforeStart, _⟩ := located
           obtain ⟨baseLe, beforeEnd⟩ := packetBounds (baseGe.trans beforeStart)
           have fits := contains.packet_end_bound hpkt_ge hpkt_divl hpkt_len beforeEnd hpkt_lt
-          exact (hin ⟨baseLe, fits⟩).elim
+          exact hin ⟨baseLe, fits⟩
+        refine ⟨f0, .outside_packet hlt hgrp hpkt hin, hwf0, ?_,
+          fun source strict => (impossible source strict).elim⟩
+        intro source
+        by_cases strict : start.val < end_.val
+        · exact (impossible source strict).elim
         · intro i pos present
           dsimp only
           intro low high
           exact Or.inr ⟨by omega, i, present, low, high, Nat.le_refl _⟩
-    · refine ⟨f0, .past_end hlt, hwf0, ?_⟩
+    · refine ⟨f0, .past_end hlt, hwf0, ?_,
+        fun source strict => (hlt (fromSource source strict).1).elim⟩
       intro source
       by_cases strict : start.val < end_.val
       · obtain ⟨present, _⟩ := fromSource source strict
@@ -400,21 +506,22 @@ theorem flight_repaired_total {E : Type _}
         dsimp only
         intro low high
         exact Or.inr ⟨by omega, i, present, low, high, Nat.le_refl _⟩
-  obtain ⟨f1, hupd, hwf1, origin⟩ := hupd_ex
+  obtain ⟨f1, hupd, hwf1, origin, cutOf⟩ := hupd_ex
   cases fin : f1.retry_fin with
   | true =>
     exact ⟨f1, (flight_repaired_effect eR eM f una_ start end_ mss f1).mpr
-      (.fin hfirst hupd fin), hwf1, origin⟩
+      (.fin hfirst hupd fin), hwf1, origin, cutOf⟩
   | false =>
     obtain ⟨o, hover, _⟩ := flight_oversized_total hwf1 hlim end_ una_ mss
     cases o with
     | none =>
       let f2 := flightCancelled f1
       exact ⟨f2, (flight_repaired_effect eR eM f una_ start end_ mss f2).mpr
-        (.done hfirst hupd fin hover (flight_cancel_retry_eq f1)), hwf1.of_cancel_retry, origin⟩
+        (.done hfirst hupd fin hover (flight_cancel_retry_eq f1)), hwf1.of_cancel_retry, origin,
+        fun source positive => (cutOf source positive).cancelled⟩
     | some pkt =>
       exact ⟨f1, (flight_repaired_effect eR eM f una_ start end_ mss f1).mpr
-        (.more hfirst hupd fin hover), hwf1, origin⟩
+        (.more hfirst hupd fin hover), hwf1, origin, cutOf⟩
 
 theorem flight_repaired_packet_origin {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -425,467 +532,24 @@ theorem flight_repaired_packet_origin {E : Type _}
     (selected : FlightContainsPacket law before start.val finish.val)
     (native : flight.Flight.repaired eR eM before una_ start finish mss = ok after) :
     PacketReplacementOrigin law before after start.val finish.val := by
-  obtain ⟨result, actual, _, origin⟩ := flight_repaired_total wf range una_ start finish mss room ordered
+  obtain ⟨result, actual, _, origin, _⟩ := flight_repaired_total wf range una_ start finish mss room ordered
   obtain rfl := Library.ok_inj (native.symm.trans actual)
   exact origin selected
 
-theorem flight_retransmitted_total {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {lw : PoolProofs.Lawful eR eM} {f : flight.Flight E}
-    {iss una maxBound textBound : Nat}
-    (hwf : FlightWf lw f iss una maxBound textBound)
-    (hlim : maxBound < seq.LIMIT.val)
-    (start end_ una_ : U64)
-    (hroom : maxBound - una_.val ≤ 2147483647)
-    (hspan : end_.val - start.val ≤ 1073741826)
-    (hend_max : end_.val ≤ maxBound) (hend_text : end_.val ≤ textBound) :
-    ∃ f' : flight.Flight E,
-      flight.Flight.retransmitted eR eM f start end_ una_ = ok f' ∧
-      FlightWf lw f' iss una maxBound textBound := by
-  have h1u : (1#usize).val = 1 := rfl
-  have h1u64 : (1#u64).val = 1 := rfl
-  by_cases hle : end_ ≤ start
-  · exact ⟨f, (flight_retransmitted_effect eR eM f start end_ una_ f).mpr (.empty hle), hwf⟩
-  · have hst_lt : start.val < end_.val := by change ¬ end_.val ≤ start.val at hle; omega
-    obtain ⟨f1, hcap_step, hwf1, _, _, _, _, _, _, _, _, hf1_cap⟩ := flight_ensure_capacity_total hwf
-    by_cases hcz : f1.capacity = 0#usize
-    · let f2 : flight.Flight E := { f1 with len := 0#usize, tail := { f1.tail with packet_len := 0#u64 } }
-      let f3 := flightCancelled f2
-      have hwf2 : FlightWf lw f2 iss una maxBound textBound :=
-        { cap := hwf1.cap.of_clear_groups
-          empty_tail := fun _ => by simp [f2]
-          groups_wf := fun _ hi => by simp [f2] at hi
-          groups_sorted := fun _ _ _ hj => by simp [f2] at hj
-          retry_end_le := hwf1.retry_end_le
-          retry_after_syn := hwf1.retry_after_syn
-          fin_storage := hwf1.fin_storage }
-      exact ⟨f3, (flight_retransmitted_effect eR eM f start end_ una_ f3).mpr
-        (.zero_cap hle hcap_step hcz (flight_clear_groups_eq f1) (flight_cancel_retry_eq f2)),
-        hwf2.of_cancel_retry⟩
-    · have hf1_cap_pos : 0 < f1.capacity.val := by
-        by_contra hc; exact hcz (UScalar.eq_of_val_eq (by change f1.capacity.val = 0; omega))
-      obtain ⟨f2, hdisc, hwf2, hf2_cap_eq, hf2_ar_eq, _, _, _, _, _⟩ :=
-        flight_discard_acked_groups_total hwf1 (Nat.le_of_lt hlim) una_
-      have hcap2 : ∀ a, f2.arena = some a → f2.capacity.val = (lw.view a).length ∧ 0 < f2.capacity.val := by
-        intro a ha
-        rw [hf2_cap_eq]
-        exact ⟨hf1_cap a (by rw [← hf2_ar_eq]; exact ha), hf1_cap_pos⟩
-      obtain ⟨first, hfirst, hfirst_le, hfirst_lo, hfirst_hi⟩ :=
-        flight_first_after_total hwf2 hlim start
-      obtain ⟨end1, hend1, hend1v⟩ := Library.sub_ok end_ 1#u64 (by omega)
-      obtain ⟨last, hlast, hlast_le, hlast_lo, hlast_hi⟩ :=
-        flight_first_after_total hwf2 hlim end1
-      have hfirst_le_last : first.val ≤ last.val := by
-        by_contra hgt
-        have hlt : last.val < first.val := by omega
-        have h1 := hfirst_lo last.val hlt
-        have h2 := hlast_hi last.val (le_refl _) (by omega)
-        omega
-      obtain ⟨sent, hsent, hsent_pos, _⟩ := packet_run_single_total start end_ (by omega)
-        hspan hend_max hend_text
-      have hpref_ex : ∃ pref pref_tail : flight.PacketRun,
-          RetransPrefix eR eM f2 first start (pref, pref_tail) ∧
-          (pref.start.val < pref.end.val →
-            PacketGroupWf (pref.start.val, pref.end.val, pref.packet_len.val) maxBound textBound ∧
-            pref.end.val ≤ start.val ∧
-            (∀ i, i < first.val → (flightGroupAt lw f2 i).2.1 ≤ pref.start.val) ∧
-            (pref_tail.start.val < pref_tail.end.val → pref.end.val ≤ pref_tail.start.val)) ∧
-          (pref_tail.start.val < pref_tail.end.val →
-            PacketGroupWf (pref_tail.start.val, pref_tail.end.val, pref_tail.packet_len.val) maxBound textBound ∧
-            pref_tail.end.val = start.val ∧
-            (∀ i, i < first.val → (flightGroupAt lw f2 i).2.1 ≤ pref_tail.start.val)) := by
-        by_cases hlt : first < f2.len
-        · have hltv : first.val < f2.len.val := hlt
-          obtain ⟨grp, hgrp, hgv⟩ := flight_group_total hwf2 hlim first hltv
-          have hgw := hwf2.groups_wf first.val hltv
-          rw [← hgv] at hgw; dsimp only [PacketGroupWf] at hgw
-          obtain ⟨hplen_pos, hplen_le, hgs_lt, hdiv_len, hge_max, hge_text⟩ := hgw
-          by_cases hgs : grp.start < start
-          · have hgsv : grp.start.val < start.val := hgs
-            have hst_lt_ge : start.val < grp.end.val := by
-              have h := hfirst_hi first.val (le_refl _) hltv; rw [← hgv] at h; exact h
-            obtain ⟨pkt, hpkt, hpkt_ge, hpkt_lt, hpkt_le, hpkt_len, hpkt_divl, _, hpkt_cov⟩ :=
-              packet_run_packet_total grp start hplen_pos hplen_le hgs_lt hdiv_len (by omega) hst_lt_ge
-            obtain ⟨hpkt_st_le, hpkt_end_gt⟩ := hpkt_cov (by omega)
-            obtain ⟨pt, hpt, hpt_pos, _⟩ := packet_run_single_total (maxBound := maxBound)
-              (textBound := textBound) pkt.start start hpkt_st_le (by omega) (by omega) (by omega)
-            refine ⟨{ grp with «end» := pkt.start }, pt, .split hlt hgrp hgs hpkt hpt, ?_, ?_⟩
-            · intro hne
-              refine ⟨by dsimp only [PacketGroupWf]; exact ⟨hplen_pos, hplen_le, hne, hpkt_divl, by omega, by omega⟩,
-                hpkt_st_le, ?_, ?_⟩
-              · intro i hi
-                have hs := hwf2.groups_sorted i first.val hi hltv; rw [← hgv] at hs; exact hs
-              · intro hptne; rw [(hpt_pos hptne).1]
-            · intro hptne
-              obtain ⟨hpt_s, hpt_e, hpt_wf⟩ := hpt_pos hptne
-              refine ⟨hpt_wf, by rw [hpt_e], fun i hi => ?_⟩
-              have hs := hwf2.groups_sorted i first.val hi hltv; rw [← hgv] at hs; dsimp only at hs
-              rw [hpt_s]; omega
-          · exact ⟨flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .no_split hlt hgrp hgs,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h⟩
-        · exact ⟨flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .past_end hlt,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h⟩
-      obtain ⟨pref, pref_tail, hPref, hpref_p, hpt_p⟩ := hpref_ex
-      have hsuff_ex : ∃ (after_ : Usize) (suff suff_head : flight.PacketRun),
-          RetransSuffix eR eM f2 last end_ end1 (after_, suff, suff_head) ∧
-          first.val ≤ after_.val ∧ after_.val ≤ f2.len.val ∧
-          (∀ j, after_.val ≤ j → j < f2.len.val → end_.val ≤ (flightGroupAt lw f2 j).1) ∧
-          (suff_head.start.val < suff_head.end.val →
-            PacketGroupWf (suff_head.start.val, suff_head.end.val, suff_head.packet_len.val) maxBound textBound ∧
-            suff_head.start.val = end_.val ∧
-            (∀ j, after_.val ≤ j → j < f2.len.val → suff_head.end.val ≤ (flightGroupAt lw f2 j).1) ∧
-            (suff.start.val < suff.end.val → suff_head.end.val ≤ suff.start.val)) ∧
-          (suff.start.val < suff.end.val →
-            PacketGroupWf (suff.start.val, suff.end.val, suff.packet_len.val) maxBound textBound ∧
-            end_.val ≤ suff.start.val ∧
-            (∀ j, after_.val ≤ j → j < f2.len.val → suff.end.val ≤ (flightGroupAt lw f2 j).1)) := by
-        by_cases hlt : last < f2.len
-        · have hltv : last.val < f2.len.val := hlt
-          obtain ⟨grp, hgrp, hgv⟩ := flight_group_total hwf2 hlim last hltv
-          have hgw := hwf2.groups_wf last.val hltv
-          rw [← hgv] at hgw; dsimp only [PacketGroupWf] at hgw
-          obtain ⟨hplen_pos, hplen_le, hgs_lt, hdiv_len, hge_max, hge_text⟩ := hgw
-          by_cases hge : grp.start < end_
-          · have hgev : grp.start.val < end_.val := hge
-            have he1_lt_ge : end1.val < grp.end.val := by
-              have h := hlast_hi last.val (le_refl _) hltv; rw [← hgv] at h; exact h
-            obtain ⟨pkt, hpkt, hpkt_ge, hpkt_lt, hpkt_le, hpkt_len, _, hpkt_divr, hpkt_cov⟩ :=
-              packet_run_packet_total grp end1 hplen_pos hplen_le hgs_lt hdiv_len (by omega) he1_lt_ge
-            obtain ⟨_, hpkt_end_gt⟩ := hpkt_cov (by omega)
-            obtain ⟨sh, hsh, hsh_pos, _⟩ := packet_run_single_total (maxBound := maxBound)
-              (textBound := textBound) end_ pkt.end (by omega) (by omega) (by omega) (by omega)
-            have hf2_u := usize_le_max f2.len
-            obtain ⟨after_, hafter, hafterv⟩ := Library.usize_add_ok last 1#usize (by omega)
-            refine ⟨after_, { grp with start := pkt.end }, sh, .split hlt hgrp hge hpkt hsh hafter,
-              by omega, by omega, ?_, ?_, ?_⟩
-            · intro j hj hjlt
-              have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; dsimp only at hs; omega
-            · intro hshne
-              obtain ⟨hsh_s, hsh_e, hsh_wf⟩ := hsh_pos hshne
-              refine ⟨hsh_wf, by rw [hsh_s], fun j hj hjlt => ?_, fun _ => by rw [hsh_e]⟩
-              have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; dsimp only at hs
-              rw [hsh_e]; omega
-            · intro hsne
-              refine ⟨by dsimp only [PacketGroupWf]; exact ⟨hplen_pos, hplen_le, hsne, hpkt_divr, hge_max, hge_text⟩,
-                by dsimp only; omega, fun j hj hjlt => ?_⟩
-              have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; exact hs
-          · have hge' : end_.val ≤ grp.start.val := by change ¬ grp.start.val < end_.val at hge; omega
-            refine ⟨last, flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .no_split hlt hgrp hge,
-              hfirst_le_last, hlast_le, fun j hj hjlt => ?_,
-              fun h => by simp [flight.PacketRun.EMPTY] at h,
-              fun h => by simp [flight.PacketRun.EMPTY] at h⟩
-            by_cases hjl : j = last.val
-            · subst hjl; rw [← hgv]; exact hge'
-            · have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; dsimp only at hs; omega
-        · have hlast_eq : last.val = f2.len.val := by
-            change ¬ last.val < f2.len.val at hlt; omega
-          exact ⟨last, flight.PacketRun.EMPTY, flight.PacketRun.EMPTY, .past_end hlt,
-            hfirst_le_last, hlast_le, fun _ hj hjlt => by omega,
-            fun h => by simp [flight.PacketRun.EMPTY] at h,
-            fun h => by simp [flight.PacketRun.EMPTY] at h⟩
-      obtain ⟨after_, suff, suff_head, hSuff, hfa, haf, hright_end, hsh_p, hsuff_p⟩ := hsuff_ex
-      let parts : Slice flight.PacketRun :=
-        Array.to_slice (Array.make 5#usize [pref, pref_tail, sent, suff_head, suff])
-      have hparts_val : parts.val = [pref, pref_tail, sent, suff_head, suff] := rfl
-      have hmem_case : ∀ p ∈ nonEmptyParts parts.val,
-          (p = pref ∧ pref.start.val < pref.end.val) ∨
-          (p = pref_tail ∧ pref_tail.start.val < pref_tail.end.val) ∨
-          (p = sent ∧ sent.start.val < sent.end.val) ∨
-          (p = suff_head ∧ suff_head.start.val < suff_head.end.val) ∨
-          (p = suff ∧ suff.start.val < suff.end.val) := by
-        intro p hp
-        simp only [nonEmptyParts, hparts_val, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false,
-          decide_eq_true_eq] at hp
-        rcases hp with ⟨rfl | rfl | rfl | rfl | rfl, hlt⟩
-        · exact Or.inl ⟨rfl, hlt⟩
-        · exact Or.inr (Or.inl ⟨rfl, hlt⟩)
-        · exact Or.inr (Or.inr (Or.inl ⟨rfl, hlt⟩))
-        · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, hlt⟩)))
-        · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, hlt⟩)))
-      have hpwf_all : ∀ p ∈ nonEmptyParts parts.val,
-          PacketGroupWf (p.start.val, p.end.val, p.packet_len.val) maxBound textBound := by
-        intro p hp
-        rcases hmem_case p hp with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
-        · exact (hpref_p h).1
-        · exact (hpt_p h).1
-        · obtain ⟨_, _, wellFormed⟩ := hsent_pos h
-          exact wellFormed
-        · exact (hsh_p h).1
-        · exact (hsuff_p h).1
-      have hpw_sorted : (nonEmptyParts parts.val).Pairwise (fun a b => a.end.val ≤ b.start.val) := by
-        rw [hparts_val]
-        refine pairwise_nonEmptyParts ?_
-        simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false, List.Pairwise.nil,
-          false_implies, implies_true, and_true]
-        refine ⟨?_, ?_, ?_, ?_⟩
-        · intro y hy prefixNonempty laterNonempty
-          obtain ⟨_, prefixBound, _, prefixBeforeTail⟩ := hpref_p prefixNonempty
-          rcases hy with rfl | rfl | rfl | rfl
-          · exact prefixBeforeTail laterNonempty
-          · obtain ⟨sentStart, _, _⟩ := hsent_pos laterNonempty
-            rwa [sentStart]
-          · obtain ⟨_, suffixHeadStart, _, _⟩ := hsh_p laterNonempty
-            omega
-          · obtain ⟨_, suffixStart, _⟩ := hsuff_p laterNonempty
-            omega
-        · intro y hy tailNonempty laterNonempty
-          obtain ⟨_, tailEnd, _⟩ := hpt_p tailNonempty
-          rcases hy with rfl | rfl | rfl
-          · obtain ⟨sentStart, _, _⟩ := hsent_pos laterNonempty
-            rw [sentStart]
-            omega
-          · obtain ⟨_, suffixHeadStart, _, _⟩ := hsh_p laterNonempty
-            omega
-          · obtain ⟨_, suffixStart, _⟩ := hsuff_p laterNonempty
-            omega
-        · intro y hy sentNonempty laterNonempty
-          obtain ⟨_, sentEnd, _⟩ := hsent_pos sentNonempty
-          rcases hy with rfl | rfl
-          · obtain ⟨_, suffixHeadStart, _, _⟩ := hsh_p laterNonempty
-            rw [sentEnd]
-            omega
-          · obtain ⟨_, suffixStart, _⟩ := hsuff_p laterNonempty
-            rwa [sentEnd]
-        · rintro y rfl headNonempty suffixNonempty
-          obtain ⟨_, _, _, headBeforeSuffix⟩ := hsh_p headNonempty
-          exact headBeforeSuffix suffixNonempty
-      have hleft : ∀ i p, i < first.val → p ∈ nonEmptyParts parts.val →
-          (flightGroupAt lw f2 i).2.1 ≤ p.start.val := by
-        intro i p hi hp
-        have hlo := hfirst_lo i hi
-        rcases hmem_case p hp with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
-        · exact (hpref_p h).2.2.1 i hi
-        · exact (hpt_p h).2.2 i hi
-        · rw [(hsent_pos h).1]; exact hlo
-        · have := (hsh_p h).2.1; omega
-        · have := (hsuff_p h).2.1; omega
-      have hright : ∀ j p, after_.val ≤ j → j < f2.len.val → p ∈ nonEmptyParts parts.val →
-          p.end.val ≤ (flightGroupAt lw f2 j).1 := by
-        intro j p hj hjlt hp
-        have hre := hright_end j hj hjlt
-        rcases hmem_case p hp with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
-        · have := (hpref_p h).2.1; omega
-        · have := (hpt_p h).2.1; omega
-        · rw [(hsent_pos h).2.1]; exact hre
-        · exact (hsh_p h).2.2.1 j hj hjlt
-        · exact (hsuff_p h).2.2 j hj hjlt
-      let f2p : flight.Flight E :=
-        { f2 with pending_packet_end := retransPendingEnd f2.pending_packet_end start end_ }
-      have hwf2p : FlightWf lw f2p iss una maxBound textBound :=
-        { cap := ⟨hwf2.cap.cap_ok⟩
-          empty_tail := hwf2.empty_tail
-          groups_wf := fun i hi => by simpa [flightGroupAt, f2p] using hwf2.groups_wf i hi
-          groups_sorted := fun i j hij hj => by simpa [flightGroupAt, f2p] using hwf2.groups_sorted i j hij hj
-          retry_end_le := hwf2.retry_end_le
-          retry_after_syn := hwf2.retry_after_syn
-          fin_storage := hwf2.fin_storage }
-      obtain ⟨f', hrep, hwf', _⟩ := flight_replace_groups_total hwf2p hcap2 hlim first after_ parts una_
-        hroom hfa haf hpwf_all hpw_sorted hleft hright
-      exact ⟨f', (flight_retransmitted_effect eR eM f start end_ una_ f').mpr
-        (.replaced hle hcap_step hcz hdisc hfirst hend1 hlast hsent hPref hSuff hrep), hwf'⟩
-
-private theorem discard_acked_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f f1 : flight.Flight E} {una : U64}
-    (h : flight.Flight.discard_acked_groups eR eM f una = ok f1) :
-    FlightRetryFields f f1 := by
-  cases (flight_discard_acked_groups_effect eR eM f una f1).mp h with
-  | clear _ hcl =>
-    rw [flight_clear_groups_eq, Result.ok.injEq] at hcl
-    rw [← hcl]; exact ⟨rfl, rfl, rfl⟩
-  | no_arena => exact ⟨rfl, rfl, rfl⟩
-  | trim => exact ⟨rfl, rfl, rfl⟩
-
-theorem flight_replace_groups_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {first after_ : Usize} {parts : Slice flight.PacketRun} {una : U64}
-    (h : flight.Flight.replace_groups eR eM f first after_ parts una = ok out) :
-    (out.retry_end = f.retry_end ∧ out.retry_at = f.retry_at) ∨ out.retry_end = 0#u64 := by
-  match (flight_replace_groups_effect eR eM f first after_ parts una out).mp h with
-  | .overflow (cancel_ok := hcan) .. =>
-    rw [flight_cancel_retry_eq, Result.ok.injEq] at hcan
-    rw [← hcan]; exact Or.inr rfl
-  | .no_arena .. => exact Or.inl ⟨rfl, rfl⟩
-  | .to_empty (clear_ok := hcl) .. =>
-    rw [flight_clear_groups_eq, Result.ok.injEq] at hcl
-    rw [← hcl]; exact Or.inl ⟨rfl, rfl⟩
-  | .updated .. => exact Or.inl ⟨rfl, rfl⟩
-
-theorem flight_replace_packet_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {offset : Usize} {group : flight.PacketRun}
-    {packet repaired : assemble.Run} {una : U64}
-    (h : flight.Flight.replace_packet eR eM f offset group packet repaired una = ok out) :
-    (out.retry_end = f.retry_end ∧ out.retry_at = f.retry_at) ∨ out.retry_end = 0#u64 := by
-  match (flight_replace_packet_effect eR eM f offset group packet repaired una out).mp h with
-  | .mk (replace_ok := hrep) .. => exact flight_replace_groups_retry_fields hrep
-
-theorem flight_repaired_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {una start «end» mss : U64}
-    (h : flight.Flight.repaired eR eM f una start «end» mss = ok out) :
-    (out.retry_end = f.retry_end ∧ out.retry_at = «end») ∨ out.retry_end = 0#u64 := by
-  have hupd : ∀ {off f1}, RepairedUpdate eR eM f una start «end» off f1 →
-      (f1.retry_end = f.retry_end ∧ f1.retry_at = «end») ∨ f1.retry_end = 0#u64 := by
-    intro off f1 hu
-    match hu with
-    | .past_end .. => exact Or.inl ⟨rfl, rfl⟩
-    | .outside_packet .. => exact Or.inl ⟨rfl, rfl⟩
-    | .keep_groups .. => exact Or.inl ⟨rfl, rfl⟩
-    | .replace_shifted (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
-    | .replace_partial (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
-    | .replace_small (replace_ok := hrep) .. => exact flight_replace_packet_retry_fields hrep
-  match (flight_repaired_effect eR eM f una start «end» mss out).mp h with
-  | .done (cancel_ok := hcan) .. =>
-    rw [flight_cancel_retry_eq, Result.ok.injEq] at hcan
-    rw [← hcan]; exact Or.inr rfl
-  | .more (update := hu) .. | .fin (update := hu) .. => exact hupd hu
-
-theorem sent_path_retry_native_repair {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+/-- Where the groups and the pending mark come from after a path repair of
+part or all of one stored packet. -/
+theorem flight_repaired_cut {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
-    (noResend : row.incarnation.resend = .No)
-    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
-    (positive : 0 < plan.text.val)
-    (sent : SentRepairRun eR eM row plan tracked) :
-    ∃ end_, plan.seq + plan.text = ok end_ ∧
-      flight.Flight.repaired eR eM row.flight row.send.una plan.seq end_ row.agreed.send_mss = ok tracked := by
-  obtain ⟨atMax, _, _, _, _, withinMax, _⟩ := plan_path_retry_some_pure chosen
-  obtain ⟨active, _, _, _, _, _, window, notFast, _⟩ :=
-    plan_path_retry_retry_bounds chosen positive
-  have beforeMax : plan.seq < row.incarnation.send.max := by
-    change plan.seq.val < row.incarnation.send.max.val
-    omega
-  have hasText : plan.text > 0#u64 := positive
-  have repairSelected : sentRepairCond row plan = true := by
-    cases recovery : row.incarnation.congestion.recovery <;>
-      simp_all [sentRepairCond, sentRepairReady, bne_iff_ne.mpr active]
-  match sent with
-  | .repaired (repEnd := repairedEnd) (end_ok := endOk) (repaired_ok := repair) .. =>
-    exact ⟨repairedEnd, endOk, repair⟩
-  | .retransmitted (no_repair := ordinary) .. =>
-    rw [repairSelected] at ordinary
-    cases ordinary
-  | .skip (no_retx := skipped) => exact (skipped ⟨beforeMax, hasText⟩).elim
-
-/-- Sending a selected path-MTU repair consumes part of the pending interval,
-even when the repair completes or the flight store cancels it. -/
-theorem sent_path_retry_consumes_range {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
-    (noResend : row.incarnation.resend = .No)
-    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
-    (positive : 0 < plan.text.val)
-    (sent : SentRepairRun eR eM row plan tracked) :
-    tracked.retry_end.val - tracked.retry_at.val < row.flight.retry_end.val - row.flight.retry_at.val := by
-  obtain ⟨_, afterCursor, _, _, withinRetry, _, _, _, _⟩ := plan_path_retry_retry_bounds chosen positive
-  obtain ⟨end_, endOk, repair⟩ := sent_path_retry_native_repair noResend chosen positive sent
-  have endValue : end_.val = plan.seq.val + plan.text.val := Library.add_val endOk
-  rcases flight_repaired_retry_fields repair with ⟨keptEnd, nextCursor⟩ | cancelled
-  · rw [keptEnd, nextCursor, endValue]
-    omega
-  · rw [cancelled]
-    change 0 - _ < _
-    omega
-
-/-- The real repair of a selected data plan returns the aligned packet origins. -/
-theorem sent_path_retry_packet_origin {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
-    {textBound : Nat}
-    (wf : FlightWf law row.flight row.send.iss.val row.send.una.val row.send.max.val textBound)
-    (maxInRange : row.send.max.val < seq.LIMIT.val)
-    (room : row.send.max.val - row.send.una.val ≤ 2147483647)
-    (noResend : row.incarnation.resend = .No)
-    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
-    (positive : 0 < plan.text.val) (sent : SentRepairRun eR eM row plan tracked) :
-    PacketReplacementOrigin law row.flight tracked plan.seq.val (plan.seq.val + plan.text.val) := by
-  obtain ⟨end_, endOk, repair⟩ := sent_path_retry_native_repair noResend chosen positive sent
-  have endValue : end_.val = plan.seq.val + plan.text.val := Library.add_val endOk
-  have selected := plan_path_retry_data_in_packet wf maxInRange chosen positive
-  rw [← endValue] at selected ⊢
-  exact flight_repaired_packet_origin wf maxInRange room (by omega) selected repair
-
-/-- A payload repair removes byte positions ahead of any pending FIN. -/
-theorem sent_path_retry_consumes_work {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row : conn.Conn B E} {plan : output.Plan} {tracked : flight.Flight E}
-    (noResend : row.incarnation.resend = .No)
-    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
-    (positive : 0 < plan.text.val) (sent : SentRepairRun eR eM row plan tracked) :
-    flightRetryWork tracked < flightRetryWork row.flight := by
-  have bytes := sent_path_retry_consumes_range noResend chosen positive sent
-  cases oldFin : row.flight.retry_fin <;> cases newFin : tracked.retry_fin <;>
-    simp only [flightRetryWork_data_eq, flightRetryWork_with_fin_eq, oldFin, newFin] <;> omega
-
-theorem flight_retransmitted_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una : U64}
-    (h : flight.Flight.retransmitted eR eM f start «end» una = ok out) :
-    (out.retry_end = f.retry_end ∧ out.retry_at = f.retry_at) ∨ out.retry_end = 0#u64 := by
-  match (flight_retransmitted_effect eR eM f start «end» una out).mp h with
-  | .empty .. => exact Or.inl ⟨rfl, rfl⟩
-  | .zero_cap (cancel_ok := hcan) .. =>
-    rw [flight_cancel_retry_eq, Result.ok.injEq] at hcan
-    rw [← hcan]; exact Or.inr rfl
-  | .replaced (cap_step := hc) (discard_ok := hd) (replace_ok := hrep) .. =>
-    obtain ⟨hce, hca, _⟩ := hc.retry_fields
-    obtain ⟨hde, hda, _⟩ := discard_acked_retry_fields hd
-    rcases flight_replace_groups_retry_fields hrep with ⟨h1, h2⟩ | h0
-    · exact Or.inl ⟨h1.trans (hde.trans hce), h2.trans (hda.trans hca)⟩
-    · exact Or.inr h0
-
-theorem flight_record_packet_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una plen : U64}
-    (h : flight.Flight.record_packet eR eM f start «end» una plen = ok out) :
-    FlightRetryFields f out := by
-  match (flight_record_packet_effect eR eM f start «end» una plen out).mp h with
-  | .extend .. => exact ⟨rfl, rfl, rfl⟩
-  | .append (append_ok := happ) .. =>
-    match (flight_append_group_effect eR eM f start «end» plen una out).mp happ with
-    | .full (cap_step := capacity) (discard_ok := discard) ..
-    | .into_empty (cap_step := capacity) (discard_ok := discard) ..
-    | .no_arena (cap_step := capacity) (discard_ok := discard) ..
-    | .spilled (cap_step := capacity) (discard_ok := discard) .. =>
-      have kept := capacity.retry_fields.trans (discard_acked_retry_fields discard)
-      exact ⟨kept.upper, kept.cursor, kept.fin⟩
-
-theorem flight_record_retry_fields {E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {f out : flight.Flight E} {start «end» una : U64}
-    (h : flight.Flight.record eR eM f start «end» una = ok out) :
-    FlightRetryFields f out := by
-  match (flight_record_effect eR eM f start «end» una out).mp h with
-  | .small .. => exact ⟨rfl, rfl, rfl⟩
-  | .kept (record_ok := hrec) .. => exact flight_record_packet_retry_fields hrec
-
-/-- The data history written after a send keeps the path repair work. -/
-theorem sent_flight_record_keeps_work {B E : Type _}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {row midway : conn.Conn B E} {plan : output.Plan} {dataEnd endSeq : U64} {f : flight.Flight E}
-    (run : SentFlightRecordRun eR eM row midway plan dataEnd endSeq f) :
-    flightRetryWork f = flightRetryWork midway.flight := by
-  have reads : FlightRetryFields midway.flight f := by
-    match run with
-    | .no_advance .. | .small_text .. => exact ⟨rfl, rfl, rfl⟩
-    | .record_packet (rec_ok := record) .. => exact flight_record_packet_retry_fields record
-    | .record_overlap (rec_ok := record) .. => exact flight_record_retry_fields record
-  exact flightRetryWork_congr reads.upper reads.cursor reads.fin
+    {law : PoolProofs.Lawful eR eM} {before after : flight.Flight E}
+    {iss una maxBound textBound : Nat} {una_ start finish mss : U64}
+    (wf : FlightWf law before iss una maxBound textBound) (range : maxBound < seq.LIMIT.val)
+    (room : maxBound - una_.val ≤ 2147483647) (positive : start.val < finish.val)
+    (selected : FlightContainsPacket law before start.val finish.val)
+    (native : flight.Flight.repaired eR eM before una_ start finish mss = ok after) :
+    RepairedCut law before after start.val finish.val := by
+  obtain ⟨result, actual, _, _, cut⟩ :=
+    flight_repaired_total wf range una_ start finish mss room positive.le
+  obtain rfl := Library.ok_inj (native.symm.trans actual)
+  exact cut selected positive
 
 end TcpLayerFlight

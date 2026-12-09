@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Flight.Mutate
 import TcpLayer.Lemmas.Flight.Groups
 import TcpLayer.Lemmas.Flight.FinHistory
 import TcpLayer.Lemmas.Flight.Repair
+import TcpLayer.Lemmas.Flight.Retransmit
+import TcpLayer.Lemmas.Flight.RetryFields
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.QuotedEnds
