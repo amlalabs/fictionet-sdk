@@ -688,7 +688,7 @@ theorem timer_row_unsent_plus_of_minimal :
       intro sync
       unfold phase established at sync
       simp only [absent.synAcked, absent.fin, absent.syns, Option.isSome_none,
-        Bool.and_false, Bool.false_or, Bool.or_false, List.isEmpty_nil] at sync
+        Bool.and_false, Bool.or_false, List.isEmpty_nil] at sync
       split at sync <;> simp_all
       split at sync <;> contradiction
     have four : HasFourTuple row'.state := hcore.hasFourTuple_iff.mpr ready0.live
