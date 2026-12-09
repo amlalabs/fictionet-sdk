@@ -174,7 +174,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
         (b.medium, b.receive_limit, b.device_mtu, b.address, b.addresses, b.addresses_len, b.ipv4_broadcasts, b.broadcasts_capacity, b.broadcasts_len, b.neighbours, b.neighbours_used, b.neighbour_hint, b.keep_ms,
          b.unreachable_ms, b.nd, b.owed, b.owed_start, b.owed_len, b.owed_up, b.owed_up_start, b.owed_up_len,
          b.upward_notices,
-         b.now, b.due, b.arp_due) →
+         b.now, b.due, b.arp_due, b.deferred) →
       b.nd = a.nd ∧ b.now = a.now ∧ b.due = a.due := by
     intro m; induction m with
     | zero =>
@@ -369,7 +369,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
         ok (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
             y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
             y.upward_notices,
-            y.now, y.due, y.arp_due) →
+            y.now, y.due, y.arp_due, y.deferred) →
       (∀ nb ∈ y.nd.cache.val, nb.address ≠ addr) ∧
       (y.owed_up_len.val = 0 → ∀ nb ∈ y.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → y.now.val < nb.deadline.val) := by
   intro m; induction m with

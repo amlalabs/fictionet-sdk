@@ -414,7 +414,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
-         s.now, s.due, s.arp_due) := by
+         s.now, s.due, s.arp_due, s.deferred) := by
     intro k; induction k with
     | zero =>
       intro i hi hm
@@ -438,7 +438,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
          s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
-         s.now, s.due, s.arp_due) := by
+         s.now, s.due, s.arp_due, s.deferred) := by
     intro k; induction k with
     | zero =>
       intro i hi hm
@@ -505,7 +505,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
     owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,
-    now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
+    now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred } : ArrayLink) = s := by
     cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
   have hsol_max : s.nd.solicit_at = core.num.U64.MAX := inv.solicit_at_max
   have hnd_re : { s.nd with solicit_at := core.num.U64.MAX } = s.nd := by
@@ -530,7 +530,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := s.owed_len, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,
-    now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
+    now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred } : ArrayLink) = s := by
     cases s; rfl
   rw [hre2, bare_next_due_max inv, Std.bind_ok]
   exact congrArg ok hs_due_re

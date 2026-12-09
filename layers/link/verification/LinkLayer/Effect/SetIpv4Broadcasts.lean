@@ -82,7 +82,7 @@ private def packLink {M A N O N6 R6 D6 Ow OU : Type _} (s : Link M A N O N6 R6 D
   (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len,
     s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used,
     s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len,
-    s.owed_up, s.owed_up_start, s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due)
+    s.owed_up, s.owed_up_start, s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due, s.deferred)
 
 /-- Pure inductive effect relation of the neighbour-clearing loop in
     `Link.set_ipv4_broadcasts`. -/
@@ -169,7 +169,7 @@ private theorem loop1_of_run
       cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
       cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
       cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
-      cur.upward_notices cur.now cur.due cur.arp_due at_ =
+      cur.upward_notices cur.now cur.due cur.arp_due cur.deferred at_ =
       ok (packLink final) := by
   induction r with
   | done hge =>
@@ -196,7 +196,7 @@ private theorem loop1_to_run_aux
         cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
         cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
         cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
-        cur.upward_notices cur.now cur.due cur.arp_due at_ =
+        cur.upward_notices cur.now cur.due cur.arp_due cur.deferred at_ =
         ok (packLink final) →
       SetIpv4BroadcastsLoopRun mem cur at_ final := by
   intro fuel

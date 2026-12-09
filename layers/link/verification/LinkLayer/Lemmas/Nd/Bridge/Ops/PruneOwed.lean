@@ -267,7 +267,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
         ok (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
             y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
             y.upward_notices,
-            y.now, y.due, y.arp_due) →
+            y.now, y.due, y.arp_due, y.deferred) →
       ∃ nb1, y.nd.cache.val[k]? = some nb1 ∧ nb1.address = nb.address ∧ nb1.failed = false ∧
         (nb1.entry.reach = .Stale ∨ nb1.entry.reach = .Reachable) := by
     intro m; induction m with
@@ -434,7 +434,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
       upward_notices := s2.upward_notices,
-      now := s2.now, due := s2.due, arp_due := s2.arp_due } : ArrayLink) =
+      now := s2.now, due := s2.due, arp_due := s2.arp_due, deferred := s2.deferred } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
   obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
     (by change n3.own_len.val ≤ 4; rw [hn3_ownl]; exact hcp2.own_len_le)
@@ -458,7 +458,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
       owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
       upward_notices := s2.upward_notices,
-      now := s2.now, due := d', arp_due := s2.arp_due } : ArrayLink) =
+      now := s2.now, due := d', arp_due := s2.arp_due, deferred := s2.deferred } : ArrayLink) =
       { s2 with nd := { n3 with solicit_at := sol3 }, due := d' } := by cases s2; cases n3; rfl
   rw [hs1_eq_d', ok.injEq] at htim; subst htim
   obtain ⟨nb1, hnb1, hnb1a, hnb1l, hnb1r⟩ := hs2_k
@@ -524,7 +524,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
          y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due) →
+         y.now, y.due, y.arp_due, y.deferred) →
       y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
     intro m; induction m with
     | zero =>
@@ -572,7 +572,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
          y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due) →
+         y.now, y.due, y.arp_due, y.deferred) →
       y.nd = x.nd ∧ y.now = x.now ∧ y.due = x.due := by
     intro m; induction m with
     | zero =>

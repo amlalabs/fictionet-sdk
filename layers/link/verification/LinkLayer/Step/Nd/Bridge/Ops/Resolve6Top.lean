@@ -55,7 +55,7 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due) →
+         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred) →
       ∀ j < s.nd.own_len.val, ∀ o, s.nd.own.val[j]? = some o →
         (o.state = .Assigned ∨
           (at'.val ≤ j ∧ o.state = .Tentative ∧ o.dad.sent.val = 1 ∧
@@ -973,7 +973,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
                     owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
                     upward_notices := s2.upward_notices,
-                    now := s2.now, due := s2.due, arp_due := s2.arp_due } : ArrayLink) =
+                    now := s2.now, due := s2.due, arp_due := s2.arp_due, deferred := s2.deferred } : ArrayLink) =
                     { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
                 obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
                   (by change n3.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl, hs0_ownl]; exact inv.own_len_le)
@@ -995,7 +995,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
                     owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
                     upward_notices := s2.upward_notices,
-                    now := s2.now, due := d', arp_due := s2.arp_due } : ArrayLink) =
+                    now := s2.now, due := d', arp_due := s2.arp_due, deferred := s2.deferred } : ArrayLink) =
                     { s2 with nd := { n3 with solicit_at := sol3 }, due := d' } := by cases s2; cases n3; rfl
                 rw [hs1_eq_d', ok.injEq] at htim_u; subst htim_u
                 refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,

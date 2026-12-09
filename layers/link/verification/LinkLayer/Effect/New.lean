@@ -67,6 +67,7 @@ structure LinkNewFields
   nowEq : link.now = 0#u64
   dueEq : link.due = core.num.U64.MAX
   arpDueEq : link.arp_due = core.num.U64.MAX
+  deferredEq : link.deferred = When.Never
 
 /-- The `Link` that `LinkNewFields` describes: `Link::new`'s result, field by field. -/
 def newLink
@@ -100,7 +101,8 @@ def newLink
     upward_notices := upwardNotices
     now := 0#u64
     due := core.num.U64.MAX
-    arp_due := core.num.U64.MAX }
+    arp_due := core.num.U64.MAX
+    deferred := When.Never }
 
 /-- `LinkNewFields` names every field, so the link it describes is `newLink`. -/
 theorem LinkNewFields.eq_newLink
@@ -290,6 +292,7 @@ theorem link_new_to_run
               nowEq := rfl
               dueEq := rfl
               arpDueEq := rfl
+              deferredEq := rfl
             }
 
 theorem link_new_of_run

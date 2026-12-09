@@ -290,7 +290,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
               s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
-              s'.now, s'.due, s'.arp_due) ∧
+              s'.now, s'.due, s'.arp_due, s'.deferred) ∧
         s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld } } ∧
         StateInv c s' q := by
   intro m; induction m with
@@ -412,7 +412,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
-            s'.now, s'.due, s'.arp_due) := by
+            s'.now, s'.due, s'.arp_due, s'.deferred) := by
       intro x hx; rw [hx, Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop'
     apply hbind_eq
     rw [← hs1_exec]
@@ -492,7 +492,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
        s1.nd.rs_delay, s1.nd.last_rs, s1.nd.ns_unheld, s1.nd.dest_next,
        s1.owed, s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
        s1.upward_notices,
-       s1.now, s1.due, s1.arp_due) := hl0
+       s1.now, s1.due, s1.arp_due, s1.deferred) := hl0
   have htim_u := htim
   unfold discovery.Link.timers at htim_u
   rw [hs1_l0, Std.bind_ok] at htim_u
@@ -689,7 +689,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len,
         owed_up := s'.owed_up, owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len,
         upward_notices := s'.upward_notices,
-        now := s'.now, due := s'.due, arp_due := s'.arp_due } : ArrayLink) = s' := by
+        now := s'.now, due := s'.due, arp_due := s'.arp_due, deferred := s'.deferred } : ArrayLink) = s' := by
       cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ _ => cases nd'; rfl
     have h1001v : (1001#u64).val = 1001 := rfl
     unfold discovery.Link.timers

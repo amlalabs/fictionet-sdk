@@ -370,7 +370,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
          y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits,
          y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.nonces, y.nd.generation, y.nd.dests, y.nd.enabled,
          y.nd.enabled_at, y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next, y.owed,
-         y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.upward_notices, y.now, y.due, y.arp_due) →
+         y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len, y.upward_notices, y.now, y.due, y.arp_due, y.deferred) →
       ResCapInv y := by
     intro m; induction m with
     | zero =>
@@ -405,7 +405,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due) →
+         y.now, y.due, y.arp_due, y.deferred) →
       ResCapInv y := by
     intro m; induction m with
     | zero =>
