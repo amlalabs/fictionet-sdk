@@ -697,6 +697,34 @@ def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
     (changed : Nat) (clock : U64) : Prop :=
   ∃ es, TickRowRecordsAfter laws config key s' cs l h changed clock es
 
+/-- A selected native timer branch updates its slot and the timed host records. -/
+def SelectedTickReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop)
+    (events : Option (List (CallsEv Msg) → Prop) := none) : Prop :=
+  ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s i r → guard r s.clock →
+    Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
+      match events with
+      | none => TickRowRecords laws config key s' cs l h (slotRecordId i r) s.clock
+      | some allowed => ∃ es, allowed es ∧ TickRowRecordsAfter laws config key s' cs l h
+          (slotRecordId i r) s.clock es
+
+/-- Waiting handoffs run the ordinary retry or release ECN pacing. When
+pacing releases, the restored deadline determines whether the retry runs now. -/
+structure TickDeferredReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) : Prop where
+  unheld : SelectedTickReceipt laws config key TickDeferredDue
+  heldFuture : SelectedTickReceipt laws config key
+    (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
+    (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es)
+  heldExpiry : SelectedTickReceipt laws config key
+    (fun row now => TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
+
 /-- What the row tick of slot `i` at `clk` reads from the selected record, in
 the branch that reads it: an ordinary backoff reads the resend range and
 the counted retry history of the last connection log; an R2 close or return
