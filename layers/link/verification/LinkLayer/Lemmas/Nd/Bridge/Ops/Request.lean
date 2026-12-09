@@ -188,7 +188,7 @@ theorem step_request_preserves_not_overdue {c : _root_.Link.Calls.Config}
           exact hnvalid ⟨b, hba, h1, h2, h3⟩
         dsimp only at hcase
         simp only [hbal, ↓reduceIte, _root_.Link.Calls.NdState.dadRetryAt] at hcase
-        exact hnod ⟨hen, Or.inl ⟨b, d, htb, by simpa only [_root_.Link.Calls.NdState.dadRetryAt] using hcase⟩⟩
+        exact hnod ⟨hen, Or.inl ⟨b, d, htb, by simpa only [_root_.Link.Calls.NdState.dadRetryAt, moved_iff] using hcase⟩⟩
       · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
       · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
       · have hsol_mem : sol ∈ q.nd.owedNa := by

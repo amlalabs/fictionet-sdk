@@ -56,10 +56,11 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     m = true := by
   apply hm.mpr
-  rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
+  rcases hdrop x hx with hmd | ⟨h1, h2, h3, hnd⟩
   · exact Or.inl hmd
   · right
-    refine ⟨hdis, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
+    refine ⟨hdis, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega,
+      fun ⟨b, hb, _⟩ => by rw [hnd _ (by omega)] at hb; cases hb⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
 theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : ArrayLink}

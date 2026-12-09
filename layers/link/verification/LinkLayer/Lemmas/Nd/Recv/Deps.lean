@@ -284,7 +284,8 @@ theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.
       ((if (n.ipv6Disabled || reports.any fun | .duplicate _ d => d | _ => false) then
           own'.filter (fun o => match o.status with | .assigned _ => true | .tentative _ => false)
         else own').any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000 := by
+      t ≤ sol.received + 1000 ∨
+        n.Moved t (sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True) := by
     intro sol hsol hany
     split at hsol
     · cases hsol
@@ -377,9 +378,10 @@ theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.
     simp only [hdis_f, Bool.false_eq_true, ↓reduceIte] at hm
     exact Or.inr (Or.inr (Or.inl ⟨x, act, hm, hlt⟩))
   · exfalso
-    have hle := hnoexp' sol hsol hany
     have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-    omega
+    rcases hnoexp' sol hsol hany with hle | hmv
+    · have := hgt.1; omega
+    · exact hgt.2 hmv
 
 def OwedNsReachCompat (n : _root_.Link.Calls.NdState) : Prop :=
   ∀ a act, (a, act) ∈ n.owedNs →
@@ -508,9 +510,10 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
         exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
     · simp [hxa] at hlt
       exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
-  · have hle := hnoexp sol hsol hany
-    have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-    omega
+  · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
+    rcases hnoexp sol hsol hany with hle | hmv
+    · have := hgt.1; omega
+    · exact hgt.2 hmv
 
 theorem test_setTest_ne (n : _root_.Link.Calls.NdState) (target x : _root_.Link.Nd.Ip6)
     (d' : _root_.Link.Nd.Host.Dad) (hne : x ≠ target) :

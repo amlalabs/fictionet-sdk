@@ -278,8 +278,9 @@ theorem prepare_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s 
   have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := timerRun, prune := pruneRun }
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · rw [← (prep.held_of settle hheld).2]
-    exact capacity3
+  · cases (prep.held_of settle hheld).2 with
+    | due _ _ _ _ _ => exact capacity3.frame rfl rfl (le_refl _)
+    | _ => exact capacity3
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases allWaiting : s3.owed_len = 0#usize
   · by_cases due : s3.due ≤ s1.now
