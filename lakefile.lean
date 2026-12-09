@@ -393,7 +393,9 @@ input_file layerLinkAcceptancePins where
   roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkReading,
     `RfcFormLinkClassWitnesses, `RfcFormLinkWorth.Inert,
     `RfcFormLinkWorth.Defers, `RfcFormLinkWorth.Premise,
-    `RfcFormLinkWorth.Runs, `RfcFormLinkWorth.TestWitness, `RfcFormLinkWorth.TestLog]
+    `RfcFormLinkWorth.Runs, `RfcFormLinkWorth.Admissible, `RfcFormLinkWorth.TestWitness,
+    `RfcFormLinkWorth.TestFinish, `RfcFormLinkWorth.TestLog, `RfcFormLinkWorth.MtuBoundLog,
+    `RfcFormLinkWorth.AnycastWitness, `RfcFormLinkWorth.AnycastLog]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
