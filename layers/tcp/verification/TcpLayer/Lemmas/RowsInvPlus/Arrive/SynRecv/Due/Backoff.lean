@@ -613,7 +613,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows_after hslot_after) hn'
       obtain ⟨reply', c'', hopen'⟩ :=
         TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-          { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 timedSlot'
+          { current with now := eff' } decoded sg' bytes ce (TcpEffect.rowSynOffer current sg') hsr1 timedSlot'
           F.text_fit F.text_limit
       obtain ⟨hseq', hack', hflags', hwin', hurg', _, htext', hstamp'⟩ := F.sg_fields
       have hsegRel' := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg' bytes
@@ -637,7 +637,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
               (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
               (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-              { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 hawaited
+              { current with now := eff' } decoded sg' bytes ce (TcpEffect.rowSynOffer current sg') hsr1 hawaited
           have splitRun := hopen'
           rw [run] at splitRun
           obtain ⟨c1, general, final⟩ := TcpLayerTopHandshakeSynRecvAwaited.awaited_split splitRun
@@ -708,7 +708,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
             TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 hawaited
+              { current with now := eff' } decoded sg' bytes ce (TcpEffect.rowSynOffer current sg') hsr1 hawaited
           have hgen' : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst
