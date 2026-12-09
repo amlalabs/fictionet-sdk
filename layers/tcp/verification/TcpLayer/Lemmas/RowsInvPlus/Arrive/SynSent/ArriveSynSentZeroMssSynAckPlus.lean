@@ -358,7 +358,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   have geometry := baseRel.clock_inv
   obtain ⟨after, closed, rowsFinal, ends, present, ecr, tos, hop, item, closedRun, _, take, frame,
     count, atRow, other, ⟨cap, len, older, queuedItem⟩, endRead, _, resetMarks, itemEnds,
-    itemTos, itemHop, itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
+    itemTos, itemHop, itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_synAck
       mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state sent
       clockAtMax oldClock quietAtClock far unaLimit una ackSet noRst synSet acceptableAt

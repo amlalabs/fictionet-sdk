@@ -95,7 +95,7 @@ theorem synAck_procOut
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt))
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
     (hxt : x.t = t)
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)

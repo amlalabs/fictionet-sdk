@@ -153,7 +153,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (finalGeneration : s2.generation = s.generation)
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
-      RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l) :
+      RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
+    (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption) :
     ListenSynAcceptAt mem laws config key s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
   let r := tcpHostForm config.receive_bytes key
   let t := r.clock l now

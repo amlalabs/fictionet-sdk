@@ -689,7 +689,8 @@ theorem replace_listener_after_zero_mss_with
     (Or.inr ⟨by rw [shape, layout]; exact noFloor, by rw [listening]; exact conn.State.noConfusion⟩)
   · change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at h
     rw [shape] at h; exact (h clear).elim
-  · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
+  · exact rowMatchesInc_listener_replacement
+      (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
       (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts

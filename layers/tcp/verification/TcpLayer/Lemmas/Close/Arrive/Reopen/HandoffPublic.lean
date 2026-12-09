@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -237,7 +238,8 @@ theorem public_handoff_of_accepted
     (atTime : rx.t = (tcpHostForm config.receive_bytes key).clock l now)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
-        (endsToPair accepted.ends).localSocket.address (rx.input more))) :
+        (endsToPair accepted.ends).localSocket.address (rx.input more)))
+    (noKey : start.cookies = none := by cookie_none) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events

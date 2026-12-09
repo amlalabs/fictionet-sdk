@@ -165,7 +165,10 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
         exact (opening_hard_icmp_entries_quiet t ie false reported inc.pair e he).2.2.2.2 net
     · rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
         TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-      exact_flag endTrace
+      refine endTrace.cookie_eq ?_
+      show inc.own.any Ev.isRebuilt = (inc.own ++ es.map Ev.entry).any Ev.isRebuilt
+      exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
   let endedRow : Inc Msg := extendMany inc
     [.entry (.icmp t ie), .entry (.wire (.closed t (.hardIcmp false)))]
   have endedHistory : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
@@ -353,8 +356,11 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
           inc.pair e he).2.2.2.2 net
     · rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
         TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-      exact_flag (passive_hard_icmp_trace_with_abandoned (tcpLocalConfigOf config.receive_bytes) key net
-        t ie matched state sendMax endpoint entryTime hard flight mtu).1
+      refine (passive_hard_icmp_trace_with_abandoned (tcpLocalConfigOf config.receive_bytes) key net
+        t ie matched state sendMax endpoint entryTime hard flight mtu).1.cookie_eq ?_
+      show inc.own.any Ev.isRebuilt = (inc.own ++ es.map Ev.entry).any Ev.isRebuilt
+      exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
   have oldReopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc]) := by
     rw [← oldRecords]
     exact hrec.2.2.2.1

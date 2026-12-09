@@ -497,21 +497,6 @@ theorem choose_len_of_deferred_owed_of_cold_walk
       (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterQueue.1)
     simp only [finish, (owedLaw laws).as_ref, bind_ok, atHead, TcpEffect.owed_wire_len_eq] at native
     exact ⟨head, atHead, native⟩
-    · have lengthEq : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
-        have length20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-          unfold fictionet_proto_tcp.segment.FIXED_LEN
-          rfl
-        obtain ⟨n, hn, val⟩ := ok_of_spec (Usize.add_spec
-          (x := fictionet_proto_tcp.segment.FIXED_LEN) (y := 12#usize) (by rw [length20]; scalar_tac))
-        rw [hn]
-        apply congrArg ok
-        apply UScalar.eq_of_val_eq
-        change n.val = 32
-        have length12 : (12#usize).val = 12 := rfl
-        rw [length20, length12] at val
-        omega
-      exact ⟨head, atHead, by simpa only [stamp, ↓reduceIte, lengthEq, bind_ok,
-        TcpEffect.wireLen] using native⟩
 
 #print axioms choose_len_of_deferred_owed_of_cold_walk
 

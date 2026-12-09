@@ -492,15 +492,11 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
           obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          split at hcl
-          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
-          · cases (Prod.mk.inj (ok_inj hcl)).1
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
         | some _ => cases (Prod.mk.inj (ok_inj hcl)).1
       · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        split at hcl
-        · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
-        · cases (Prod.mk.inj (ok_inj hcl)).1
+        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
     · rename_i howed2_not_pos
       have howed2 : s2.owed_len = 0#usize := by
         apply UScalar.eq_of_val_eq

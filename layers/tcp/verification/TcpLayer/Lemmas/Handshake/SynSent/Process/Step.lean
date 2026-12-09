@@ -481,7 +481,7 @@ theorem take_general_synSent_zeroMss_synAck
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         closed tos hop ∧
       item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = hop ∧
-      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧
+      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧ item.syn_mss = 0#u16 ∧
       item.seq = sg.ack ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec stepped.send.una sg.ack huna)
@@ -549,7 +549,7 @@ theorem take_general_synSent_zeroMss_synAck
     advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
   have nonempty : arrive.Reply.Reset sg.ack ≠ .None := by intro eq; cases eq
   obtain ⟨after, owe, _, _, _, _, _, _, _, _, _, _, cap, _, added⟩ :=
-    TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3 capPos capBound startBound room
+    TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3 capPos capBound startBound room
       ends (.Reset sg.ack) tos hop present 0#u32 ecr
   obtain ⟨len, older, item, itemRead, itemFields⟩ := added nonempty
   obtain ⟨framed, framedOwe, frame, _⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec

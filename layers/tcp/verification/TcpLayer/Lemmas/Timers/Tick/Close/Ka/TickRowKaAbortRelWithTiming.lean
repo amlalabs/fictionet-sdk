@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -403,7 +404,7 @@ theorem tick_row_ka_abort_rel_with_timing
       · simp only [E, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h_new
         rcases h_new with rfl | rfl | rfl | rfl <;> trivial
     · rw [hent']
-      exact htr'
+      exact_flag htr'
   have hre' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc']) := by
     have hrec_nm := hR.1 nm hnm
     rw [hcs] at hrec_nm
@@ -449,7 +450,7 @@ theorem tick_row_ka_abort_rel_with_timing
         have h1 : extendMany inc ([x1].map (·.ev)) = extendLast inc x1.ev := rfl
         rw [h1] at hp
         exact stateOf_same_proto_tcbs pre inc x1.ev _ expiryProto hrmi.not_ended
-          (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) p (by simpa using hp)
+          (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) (hnoR := fun _ h => by cases h) p (by simpa using hp)
       | cons b ys2 =>
         cases ys2 with
         | nil =>
@@ -465,7 +466,7 @@ theorem tick_row_ka_abort_rel_with_timing
           have hp1 := stateOf_snoc_abortRst_tcbs pre inc1 tx more (awaitsAt nm (toHostLog l))
             hsyn_tx hrst_tx (by rw [show inc1.proto = inc.proto from expiryProto]; exact hrmi.not_ended) (by rw [show inc1.proto = inc.proto from expiryProto]; exact hrmi.not_awaiting_rst) p hp
           exact stateOf_same_proto_tcbs pre inc x1.ev _ expiryProto hrmi.not_ended
-            (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) p (by simpa [hlen1, Nat.add_assoc] using hp1)
+            (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) (hnoR := fun _ h => by cases h) p (by simpa [hlen1, Nat.add_assoc] using hp1)
         | cons c0 ys3 =>
           cases ys3 with
           | nil =>
@@ -532,6 +533,10 @@ theorem tick_row_ka_abort_rel_with_timing
       (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) := by
     rw [hhost_eq]
     have h1 := hostReads_append_entries hR hnm hcs xs hhost_t hE_time hE_tag hE_open hE_evok
+      (notRebuilt := fun x hx en h => by
+        have inEvs : x.ev ∈ xs.map (·.ev) := List.mem_map_of_mem hx
+        rw [hxs_ev, h] at inEvs
+        simp at inEvs)
       (fun _ => by rw [hxs_ev]; exact hfresh') htcb
       hRows.handOffs_complete ordinary
       (by rw [hxs_ev]; exact TcpLayerTopRecoverable.HandoffIssChange.of_eq hiss')
