@@ -795,7 +795,6 @@ mod tests {
                     assert!(group.packet_len <= last_len, "group longer than last packet");
                     let pending = flight.pending_packet_end;
                     let selectable = flight.has_retry()
-                        && flight.retry_at <= position
                         && position < flight.retry_end
                         && (mss < group.packet_len
                             || (pending != 0
