@@ -637,7 +637,12 @@ theorem finish_tw_stay
     TcpLayerTopFrameHostDue.due_after hstep hRows hDue
       { owed_conn_replies := fun _ hne => by
           rw [hinc'_proto] at hne
-          exact hstay.owed_ready hne (hDue.owed_conn_replies i row inc hact)
+          -- a TIME-WAIT row holds no SYN,ACK retry (`SynAckHeld` is a SYN-RECEIVED row)
+          exact Or.inl (hstay.owed_ready hne (fun owed =>
+            (hDue.owed_conn_replies i row inc hact owed).resolve_right (fun held => by
+              have received := held.2.1
+              rw [htw] at received
+              cases received)))
         active_open_syn_due := fun _ hss _ => by
           rw [hstay.state] at hss; cases hss
         ack_deadline_armed := fun idx rx _ hidx hna hnoack => by

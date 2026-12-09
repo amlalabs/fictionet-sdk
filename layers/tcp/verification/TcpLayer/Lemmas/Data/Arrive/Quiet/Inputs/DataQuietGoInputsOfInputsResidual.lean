@@ -424,8 +424,10 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd
         hce_back hbytes hdata none (fun _ _ hs => nomatch hs) hin).1
     apply hready
-    apply hDue.owed_conn_replies at_ c inc hactive
-    rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed hin] at hne
+    -- a row that takes text is past SYN-RECEIVED and holds no SYN,ACK retry
+    refine (hDue.owed_conn_replies at_ c inc hactive ?_).resolve_right (fun held => ?_)
+    · rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed hin] at hne
+    · rcases hest with e | e | e <;> exact conn.State.noConfusion (e.symm.trans held.2.1)
   -- our SYN acknowledged, or SND.UNA = ISS with the processed row's probe unanswered
   have hissCase : TcpLayerTopDataGeneralGoTakesText.TextIss c ∨ (c.send.una = c.send.iss ∧
       c.send.iss.val < c.send.max.val ∧

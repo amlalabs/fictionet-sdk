@@ -12,6 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
+import TcpLayer.Lemmas.Data.Rfc.HostRx.HostReadsSnocConnReceivedOfTcb
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -297,36 +299,31 @@ theorem arrive_nonProcess_step_records
         cases hla : inc.pair.localSocket.address <;> cases hra : inc.pair.remoteSocket.address <;>
           simp [hla, hra] at hnet <;> (subst hnet; rfl)
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
-      exact endpointTraceUntimed_snoc_nonProcess_open htr0 hmatch0.no_pending_obl
-        hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr hvalid' hloc_net hretRoute
-        hmatch0.no_abort_call hne hflt_at
+      exact endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
+        hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne
+        (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
-    TcpLayerTopDataArriveRfcCore.incReopens_snoc_last_nonProcess
-      (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1)
-      (by rw [← hcs_nm]; exact hrec_nm.2.1)
-      (by rw [← hcs_nm]; exact hrec_nm.2.2.1)
-      hact
-      (fun net hnet => by
-        obtain ⟨net0, hnet0, _, htr'⟩ := hinc'_ok
-        rw [show inc'.pair = inc.pair from rfl, hnet] at hnet0
-        obtain rfl := Option.some.inj hnet0
-        have h1 := htr'.2.2.2.2.1
-        rw [show proj (entries inc'.log) = inc.proto ++ [.received x] from hproto_inc'] at h1
-        exact h1)
-      (fun prev hprev e0 he0 => by
-        have hmem_p : prev ∈ cs nm := by rw [hcs_nm]; exact List.mem_append_left _ hprev
-        have h1' := inc_proto_time_le_of_host_le hR hclk.host_time_le hmatch0.in_names prev hmem_p e0
-          (List.mem_of_getLast? he0)
-        rw [hxt]; exact Nat.le_trans h1' hnow_le_t)
+    TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen hR hmatch0.in_names hcs_nm
+      (e := .entry (.received x m)) (t := x.t)
+      (fun e he time read => (hclk.host_time_le e he time read).trans (by rw [hxt]; exact hnow_le_t))
+      rfl
+      (fun _ _ eq => by
+        cases eq
+        rcases hact with action | action <;> simp [action])
+      (fun _ impossible => nomatch impossible)
+      (by change (sndState inc.agreed inc'.proto).iss = _; rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne])
+      hinc'_ok
+  have hntw_log : timeWait inc.agreed inc.proto = false := by
+    rw [(hmatch0.state_sync hft).1]; cases hs : row.state <;> first | exact absurd hs hne_st.2.1 | rfl
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
     rw [toHostLog_append]
-    exact hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm hmatch0.not_ended hph_ne
+    exact hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm hmatch0.not_ended (Or.inl hph_ne)
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
       hfits ⟨by rcases hact with h0 | h0 <;> simp [h0], by rcases hact with h0 | h0 <;> simp [h0]⟩
       hreop_nm' hdispatch hRows.handOffs_complete
       (incOk_snoc_received_non_stale hR hmatch0.in_names hcs_nm hRows.handOffs_complete
-        (by simp [isTwSynDrop, (hmatch0.state_sync hft).1, hne_st.2.1]) hinc'_ok)
+        (by simp [isTwSynDrop, hntw_log]) hinc'_ok)
   -- 2. `RowMatchesInc` on `row'`:
   have hrn : row.state ≠ .SynSent → ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro hne_ss rs hrs
@@ -482,9 +479,11 @@ theorem arrive_nonProcess_step_records
       timers_wake_eq := hNB.timers_wake_eq at_ row hslot
       owed_conn_replies := fun how_ne => by
         rcases hact with hr | hd
-        · exact hreply_owes hr
+        · exact Or.inl (hreply_owes hr)
         · rw [hproto_inc', owedReplies_snoc_dropSilent _ _ _ hd] at how_ne
-          exact hrow_rd_mono (hDue.owed_conn_replies at_ row inc hact0 how_ne)
+          -- an open or closing row is past SYN-RECEIVED and holds no SYN,ACK retry
+          exact Or.inl (hrow_rd_mono ((hDue.owed_conn_replies at_ row inc hact0 how_ne).resolve_right
+            (fun held => hne_st.2.2.2.1 held.2.1)))
       active_open_syn_due := fun hss => absurd hss hne_st.2.2.2.2
       ack_deadline_armed := fun idx rx hidx hneeds hno_ack => by
         rw [hproto_inc'] at hidx

@@ -1,4 +1,5 @@
 import TcpProtoSpec.Progress
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -211,7 +212,10 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hresend : row'.incarnation.resend = row.incarnation.resend := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption) :
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
+      row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
+      first | exact fun _ _ _ flag => flag | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -727,10 +731,28 @@ theorem arrive_nonProcess_step_rel_of_cursor
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0
         rcases hact with hr | hd
-        · exact hreply_owes hr
-        · rw [hproto_inc', owedReplies_snoc_dropSilent _ _ _ hd] at how_ne
-          exact hrow_rd_mono (hDue.owed_conn_replies at_ row inc hact0_at how_ne)
-      · exact hDue.owed_conn_replies i r0 inc0 hact0 how_ne
+        · exact Or.inl (hreply_owes hr)
+        · have owedKept : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto := by
+            rw [hproto_inc', owedReplies_snoc_dropSilent _ _ _ hd]
+          rw [owedKept] at how_ne
+          rcases hDue.owed_conn_replies at_ row inc hact0_at how_ne with ready | held
+          · exact Or.inl (hrow_rd_mono ready)
+          · rcases cursor with kept | rewound
+            · -- SND.NXT stays: the held reads are kept, and a silent drop sets no `ack_owed`
+              have sendKept : row'.send = row.send := by rw [hsend, kept.1]
+              have ackKept : row'.ack_owed = row.ack_owed := by
+                rw [held.ack_clear]
+                exact Bool.eq_false_iff.mpr (fun flag =>
+                  absurd (hdrop_ack hd held.state_eq held.iss_lt_max flag)
+                    (by rw [held.ack_clear]; decide))
+              exact Or.inr (held.frame (by rw [hs'_clk]; omega) owedKept hstate sendKept
+                (congrArg (·.first_syn_ack) hscold) ackKept hprobe_ans hretrans
+                (congrArg (·.r2_ms) hsettings) (congrArg (·.retransmit) htimers)
+                (congrArg (·.rto) hrtt) (fun held => hecn_hold.trans held))
+            · -- the rewound row owes output
+              exact Or.inl (Or.inl rewound.2.2.1)
+      · exact owedHeld_mono (hDue.owed_conn_replies i r0 inc0 hact0 how_ne)
+          (by rw [hs'_clk]; omega)
     · intro i r0 inc0 hact_i hss_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
       · subst i; subst r0; subst inc0

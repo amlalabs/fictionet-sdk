@@ -337,7 +337,7 @@ theorem changed_due_backoff {s s' : Tcp M Bf Rn Rw Ow}
       have oldIndex := (List.getElem?_eq_some_iff.mp sent).1
       exact unanswered k tx order (by rw [List.getElem?_append_left oldIndex]; exact sent)
   refine
-    { owed_conn_replies := fun _ _ => ready
+    { owed_conn_replies := fun _ _ => Or.inl ready
       active_open_syn_due := fun _ _ _ => Or.inl ready
       ack_deadline_armed := ?_
       unacked_rto_armed := fun _ _ _ => ⟨outstanding, Or.inl ready⟩
