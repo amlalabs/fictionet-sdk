@@ -10,7 +10,7 @@ whose <SYN,ACK> retransmission is held by the R2 limit sends the acknowledgment 
 correct after the events before it (`e9`): the <SYN,ACK> heads the owed replies, the segment
 carries no SYN and no RST, so none of the three old cases holds, and the fourth does. -/
 
-open TcpProtoSpec TcpProtoSpec.RetryAckOwedWitnesses
+open TcpProtoSpec TcpProtoSpec.HandshakeRun TcpProtoSpec.RetryAckOwedWitnesses
 
 namespace TcpLayerTopEmitSendHOwedReply.Witness
 
