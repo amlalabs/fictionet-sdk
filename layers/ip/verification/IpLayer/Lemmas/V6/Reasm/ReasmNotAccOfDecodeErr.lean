@@ -266,7 +266,7 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | pathTooBig _ _ =>
     obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | age _ _ _ =>
-    obtain ⟨_, hq'⟩ := hstep; rw [hq']; exact hinv6
+    obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
 
 
 /-- Saving the per-fragment header changes no destination octet. -/

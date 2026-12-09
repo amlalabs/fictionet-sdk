@@ -208,7 +208,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
       obtain ⟨_, _, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
     | age _ _ _ =>
-      obtain ⟨_, hq1⟩ := hstep
+      obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
 
 theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}

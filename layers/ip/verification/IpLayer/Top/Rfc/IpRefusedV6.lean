@@ -1,5 +1,5 @@
 import IpLayer.Top.Rfc.IpReadingBridge
-import IpLayer.Top.Rfc.IpRelCore
+import IpLayer.Top.Rfc.IpRelClose
 
 /-! # Datagrams the IP layer refuses (`Ip.refused`, IPv4 and IPv6)
 

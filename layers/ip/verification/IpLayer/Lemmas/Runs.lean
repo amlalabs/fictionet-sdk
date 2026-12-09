@@ -114,6 +114,24 @@ theorem step_linkMtu_frame {q q' : Whole.State} {e : Whole.Ev}
       (rcases step with step | step))
     all_goals first | rfl | (rename_i branch; rw [branch.2])
 
+/-- A step keeps when the estimates were last aged, unless it is the `age` event, which
+ages them at its own time. -/
+theorem step_aged {q q' : Whole.State} {e : Whole.Ev}
+    (step : Whole.Step cfg ch q e q') :
+    q'.aged = q.aged ∨ (Whole.whole cfg ch).time e = some q'.aged := by
+  cases e
+  case age t k4 k6 =>
+    right
+    simp only [Whole.Step, Whole.Aged] at step
+    obtain ⟨-, -, rfl⟩ := step
+    rfl
+  all_goals
+    left
+    simp only [Whole.Step, Whole.State.owe] at step
+    repeat' (first | subst q' | (obtain ⟨_, step⟩ := step) | split at step |
+      (rcases step with step | step))
+    all_goals first | rfl | (rename_i branch; rw [branch.2])
+
 theorem runs_linkMtu_frame {start last : Whole.State} {events : List Whole.Ev}
     (runs : Machines.Rfc.Runs (· = start) (Whole.Step cfg ch) events last)
     (other : ∀ mtu, .linkMtu mtu ∉ events) : last.linkMtu6 = start.linkMtu6 := by
