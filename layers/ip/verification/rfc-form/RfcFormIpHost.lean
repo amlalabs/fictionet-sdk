@@ -145,10 +145,11 @@ def Pmtu4Cache.learnAt (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 3
   let learned := cache.learn link destination reported total header
   let reaches := fun m => decide (m ≤ cache.limit link destination)
   let named := cache.named link destination reported total header
-  { learned with tooBigAt := fun i =>
-      if cache.count ≠ 0 ∧ i = cache.slot destination ∧
-          (learned.entry i).any (fun e => e.1 == destination) = true ∧ named.any reaches = true
-      then some now else cache.tooBigAt i }
+  let at_ := fun i =>
+    if cache.count ≠ 0 ∧ i = cache.slot destination ∧
+        (learned.entry i).any (fun e => e.1 == destination) = true ∧ named.any reaches = true
+    then some now else cache.tooBigAt i
+  { learned with tooBigAt := at_ }
 
 /-- The cache with the buckets `keep` rejects emptied: those estimates are
 forgotten, and their destinations are back at the link's MTU (RFC 1191 6.3). -/
