@@ -84,17 +84,6 @@ This file covers the tick that keeps the row in its state.
   arrival).
 -/
 
-theorem open_ne {st : conn.State} (h : IsOpenDataState st) :
-    st ≠ .Closed ∧ st ≠ .TimeWait ∧ st ≠ .SynReceived ∧ st ≠ .Listen ∧ st ≠ .SynSent := by
-  cases st <;> simp [IsOpenDataState] at h ⊢
-
-theorem open_four {st : conn.State} (h : IsOpenDataState st) : HasFourTuple st := by
-  cases st <;> simp [IsOpenDataState, HasFourTuple] at h ⊢
-
-theorem open_cases {st : conn.State} (h : IsOpenDataState st) :
-    st = .Established ∨ st = .FinWait1 ∨ st = .FinWait2 ∨ st = .CloseWait := by
-  cases st <;> simp [IsOpenDataState] at h ⊢
-
 section tick
 
 open TcpLayerTopTimersTickRow

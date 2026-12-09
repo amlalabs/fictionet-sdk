@@ -112,24 +112,6 @@ theorem slot_row_eq
   exact Option.some.inj (Result.ok_injective readB)
 
 
-theorem far_or_gt_of_not_due {t eff : U64}
-    (h : ¬ (t.val ≤ eff.val ∧ t.val < seq.FAR.val)) :
-    t = seq.FAR ∨ eff.val < t.val := by
-  by_cases hlt : t.val < seq.FAR.val
-  · right; omega
-  · left
-    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-    have hb : t.val < 2 ^ 64 := t.hBounds
-    exact UScalar.eq_of_val_eq (by omega)
-
-theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
-    (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
-      ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
-    rowI.now = now := by
-  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-  · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-
 theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hout : row.send.una.val < row.send.max.val)
     (hUtExact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)
@@ -189,23 +171,6 @@ theorem synRecv_idle_not_due_after
       have hfar := TcpLayerTopTimersTickRow.u64_val_le_far row1.user_timeout_at
       rw [e1, hka, Nat.min_eq_right hfar]
       exact hutGt
-
-theorem synRecv_stay_not_due_of_timers {Bf Rn : Type} {row1 : conn.Conn Bf Rn} {eff : U64}
-    (hwake_eq : row1.timers.wake.val = min row1.timers.retransmit.val
-      (min row1.timers.ack.val (min row1.timers.time_wait.val
-        (min row1.timers.persist.val row1.timers.idle.val))))
-    (hrto : row1.timers.retransmit = seq.FAR ∨ eff.val < row1.timers.retransmit.val)
-    (hack : row1.timers.ack = seq.FAR ∨ eff.val < row1.timers.ack.val)
-    (htw : row1.timers.time_wait = seq.FAR)
-    (hpers : row1.timers.persist = seq.FAR ∨ eff.val < row1.timers.persist.val)
-    (hidle : row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val) :
-    ¬ (row1.timers.wake.val ≤ eff.val ∧ row1.timers.wake < seq.FAR) := by
-  rintro ⟨hle, hlt⟩
-  have hlt_val : row1.timers.wake.val < seq.FAR.val := hlt
-  rw [hwake_eq, htw] at hle hlt_val
-  rcases hrto with h1 | h1 <;> rcases hack with h2 | h2 <;>
-    rcases hpers with h3 | h3 <;> rcases hidle with h4 | h4 <;>
-    (try simp only [h1, h2, h3, h4] at hle hlt_val) <;> omega
 
 /-- `CrossingOffers` on any `SYN-RECEIVED` row from `RowMatchesInc.crossing_offers`. -/
 theorem synRecv_crossingOffers_of_match {Bf Rn : Type}
@@ -316,23 +281,6 @@ theorem twStay_of_plus
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hact.1 four
   exact twStay_of_recordsInv rowsPlus0.2 hlast0 hact htw hstay
 
-/-- Every `SYN-RECEIVED` row matched to `inc` has `established inc.agreed inc.proto = false`. -/
-theorem synRecv_established_false {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
-    (hsr : row.state = .SynReceived) :
-    established inc.agreed inc.proto = false := by
-  have hph := matched.phase_eq
-  have hne := matched.not_ended
-  unfold phase rowPhase at hph
-  simp only [hne, hsr, Bool.false_eq_true, ↓reduceIte] at hph
-  cases he : established inc.agreed inc.proto
-  · rfl
-  · rw [he] at hph; simp at hph
 
 #print axioms synRecv_crossingOffers_of_match
 

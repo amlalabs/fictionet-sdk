@@ -68,13 +68,12 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hst : row.state = .SynReceived)
     (hback : TcpLayerReturnsToListen.returnsToListen row = true)
-    (hnotw : ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true))
     (hmax : row.send.una.val < row.send.max.val)
     (retry : SynRetryMatches (cs := cs) at_ row)
     (hr2 : R2Hit row now)
     (hno : IdleNoClose row now)
     (hk : IdleKept ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true }) rowI now)
-    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hrs : rs.from_tw = false)
     (hcold : ColdMaskSound (listenOf rowI rs cm))
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
@@ -92,7 +91,7 @@ theorem return_listen_keep_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
   exact (return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hback
-    hnotw hmax retry hr2 hno hk hrs hcold hrt hsyn_pa).1
+    hmax retry hr2 hno hk hrs hcold hrt hsyn_pa).1
 
 #print axioms return_listen_keep_step
 

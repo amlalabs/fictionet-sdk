@@ -483,8 +483,9 @@ correct log with one received segment added under `a'`: a received segment sends
 theorem tsClockClause_of_ok_snoc_received {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} (last : Inc Message) (a' : Agreed) (x : Rx) (m : RecvMore)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hok : ({ last with agreed := a', own := last.own ++ [.entry (.received x m)] } : Inc Message).Ok
-      cfgOf secret tolPpm cfg) :
+      cfgOf secret tolPpm cfg staleOffer handedOff) :
     a'.tsOk = true →
       (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs := by

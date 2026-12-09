@@ -21,7 +21,6 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.Due
 import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Survive.TickTimed
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
@@ -123,7 +122,9 @@ theorem lastAck_fin_acked_due
         ∃ (x : Rx) (rsE : List (Entry Msg)),
           x.t = (arrivalClock s now).val ∧ x.bytes = tcpOcts bytes.val ∧
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
-          TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE) :
+          TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE
+        (hostStaleOffer (toHostLog L2) cs (slotRecordId i row1) inc)
+        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc)) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
@@ -411,19 +412,19 @@ theorem lastAck_fin_acked_due
   subst hnone
   have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws config i row0 final now1 := by
     rw [hframe]; exact hclose0
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row0 row0 s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (dgCeBit dg) now1 ends htick (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla0)))))) hends
+    (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla0))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 decoded sg bytes ends (dgCeBit dg) now1
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
-      (close_state_ne state0).2.1)
+    row0 decoded sg bytes (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row0 sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
+        (close_state_ne state0).2.1))
     (Or.inl (close_state_ne state0).2.2.1)
     (by
       change row0.state ≠ .SynReceived
@@ -433,7 +434,7 @@ theorem lastAck_fin_acked_due
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s1b.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (.None, final) := by
     have hkey : s1b.key = s.key := by rw [hs2]; rfl
     rw [hkey, hrow, hroute]; exact hrun

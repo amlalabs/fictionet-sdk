@@ -389,7 +389,7 @@ theorem f_owed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB l
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft r hr
   have ordinary : passiveSynRetry a' inc.proto x = false := by
-    simp [passiveSynRetry, (synAck_of_crossingSynAck L.cross).2]
+    simp [passiveSynRetry, (TcpLayerTopHandshakeSynRecvClassifyEnv.synAck_of_crossingSynAck L.cross).2]
   rw [owedReplies_snoc_ordinaryAck _ _ _ L.act ordinary, List.mem_append, List.mem_singleton,
     ← TcpLayerTopAgreedSameUserCommon.owedReplies_same _ _ L.same] at hr
   rcases hr with hr0 | rfl

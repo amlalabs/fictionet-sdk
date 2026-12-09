@@ -85,7 +85,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     (hst : c.incarnation.state = .SynReceived) (hsent : c.incarnation.send.iss.val < c.incarnation.send.max.val)
     (hmax : c.incarnation.send.max.val < seq.LIMIT.val)
     (hrxlim : c.incarnation.recv.next.val < seq.LIMIT.val) (htext : sg.text.val ≤ 65535)
-    (hft : c.reopen.from_tw = false) (hop : c.incarnation.opened = .Active)
+    (_hft : c.reopen.from_tw = false) (hop : c.incarnation.opened = .Active)
     (hrst : (Flags.ofNat sg.flags.val).rst = false) (hsyn : (Flags.ofNat sg.flags.val).syn = true)
     (hawait : c.incarnation.send_cold.crossing = .Awaited)
     (harr : c1.incarnation.send_cold.crossing = .Arrived)
@@ -257,14 +257,20 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
   have hft : row.reopen.from_tw = false := by
     cases hf : row.reopen.from_tw
     · rfl
-    · have hp := env.passive.mpr (Or.inr hf)
+    · have hcl : row.state ≠ .Closed := by
+        intro h0
+        rw [hsr] at h0
+        cases h0
+      have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+        ⟨hslot, hcl, by rw [hcs_nm]; simp, hm⟩
+      have hp := env.passive.mpr (hRows.reopen_saved_sync at_ row inc hact hf).2.1
       rw [hpass] at hp
       cases hp
   have hop : row.incarnation.opened = .Active := by
     cases ho : row.incarnation.opened
     case Active => rfl
     case Passive =>
-      have hp := env.passive.mpr (Or.inl ho)
+      have hp := env.passive.mpr ho
       rw [hpass] at hp
       cases hp
   have hsent : row.send.iss.val < row.send.max.val := by

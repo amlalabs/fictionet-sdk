@@ -477,15 +477,16 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (state : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
     (times : ∀ e ∈ entries inc.log, e.time ≤ t)
     (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (mtu : IcmpPathMtuOk (cfgOf secret) inc.agreed
       (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let tr := entries inc.log ++ passiveHardIcmpEntries t ie reported (passiveHardIcmpAbandon row)
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
       ended (proj tr) = true ∧ owedReplies inc.agreed (proj tr) = [] ∧
       pendingAbort inc.agreed (proj tr) = false := by
@@ -494,7 +495,7 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
     opening_hard_icmp_trace cfgOf secret net t ie true matched (Or.inr state) trace times hard flight mtu
   let before := entries inc.log ++ openingHardIcmpEntries t ie true reported
   obtain ⟨after0, noPend0, ended0, owed0, abort0⟩ :
-      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed before inc.start.isReopened ∧
+      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed before inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed before inc.start.isReopened ∧
       ended (proj before) = true ∧ owedReplies inc.agreed (proj before) = [] ∧
       pendingAbort inc.agreed (proj before) = false := by

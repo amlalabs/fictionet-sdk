@@ -227,7 +227,9 @@ theorem no_owed_rst_snoc_sent (a : Agreed) (p : List Event) (tx : Tx)
   | cons r rest =>
     rw [hq] at ho
     dsimp only at ho
-    exact h0 o (by rw [hq]; exact List.mem_cons_of_mem r (List.mem_filter.mp ho).1)
+    split at ho
+    · exact h0 o (by rw [hq]; exact (List.mem_filter.mp ho).1)
+    · exact h0 o (by rw [hq]; exact List.mem_cons_of_mem r (List.mem_filter.mp ho).1)
 
 end TouchedFields
 

@@ -649,17 +649,17 @@ theorem crossing_row_reads_unsent {B E : Type}
     have owed : owedReplies a (inc.proto ++ [.received x]) = [.synAck] := by
       rw [TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck noProc processed, fresh.no_owed]
       simp [demandedReply, processed, phaseNew]
-    intro _
+    refine ⟨fun _ => (TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin, ?_⟩
+    intro _ _
     rw [owed]
-    exact ⟨(TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin,
-      rfl, by simp⟩
+    exact ⟨rfl, by simp⟩
   case shift_off =>
     exact fun _ _ =>
       TcpLayerTopHandshakeSynSentCrossingCompose.send_shift_off_after_active_crossing
         bR bM eR eM row clock mss ws sack seg bytes shift v noAck noRst syn room positive
         shiftBound state after run
   case synack_ack =>
-    exact TcpLayerTopRowReads.synAckAck_of_ack ackOwed
+    exact TcpLayerTopRowReads.synAckAck_of_max maxEqIss
   case seat_reads =>
     -- the crossing row's ISS is seated (`seat_syn_iss` runs before the crossing SYN is taken)
     intro _ _ due

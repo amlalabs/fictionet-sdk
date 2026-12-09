@@ -106,6 +106,23 @@ theorem tickFrame_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
     deferred_mask := hup.deferred_mask, deferred_at := hup.deferred_at,
     prepared := hp, built := hb, count := hup.count, other := hup.other }
 
+/-- A successful row tick preserves the host frame. -/
+theorem tick_frame_of_run {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
+    {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
+    (hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1)
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    TickFrame mem s s' at_ := by
+  rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hrun] at htick
+  have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
+  exact tickFrame_of_slotUpdate hup rfl rfl
+
 theorem slotSome_of_slotUpdate {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hup : SlotUpdate mem s s' at_ row') (hslot : SlotSome mem s at_ row) :

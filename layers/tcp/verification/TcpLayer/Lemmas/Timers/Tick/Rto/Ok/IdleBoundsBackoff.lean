@@ -238,9 +238,10 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       c'.ssthresh.val = (if r.send.una < r.send_cold.timer_resent_end then r.congestion.ssthresh.val
         else lossThresholdFor (cubicOn (entries inc.log)) (r.send.max.val - r.send.una.val)
           r.congestion.mss.val))
-    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
-    (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig ∧
+    (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ rtoEntries inc r c' now) inc.start.isReopened := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
@@ -281,7 +282,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       · trivial
       · rcases hk with ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
   · change EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).log) inc.start.isReopened
+      (entries (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).log) inc.start.isReopened offer handed
     rw [extendMany_log, TcpLayerTopTimersTickRtoRmiLog.entries_append_map]
     exact h1
 
@@ -471,20 +472,6 @@ theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     · rw [maxSent, una] at hm
       rw [hm] at outstanding
       exact absurd outstanding (Nat.lt_irrefl _)
-
-/-- `ReopenBody` reads its connection log through the pair and the settings
-calls, which the backoff entries leave alone. -/
-theorem reopenBody_backoff {inc prev : Inc Msg} {sv : conn.Incarnation} {settings : conn.Settings}
-    {prevMax : U64} {ends : conn.Ends} {storLen nowv : Nat}
-    (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
-    (body : ReopenBody config key inc prev sv settings prevMax ends storLen nowv) :
-    ReopenBody config key (Inc.appendOwn inc ((rtoBackoffEntries t cong cr na rep).map Ev.entry))
-      prev sv settings prevMax ends storLen nowv := by
-  unfold ReopenBody at body ⊢
-  simp only [appendOwn_pair, appendOwn_entries, entries_map_entry, nagleOn, cubicOn, r2Now,
-    userTimeoutNow, keepAliveNow, reportsOn, settingsNow, Settings.read, diffservNow, ttlNow,
-    lastCall_backoff] at body ⊢
-  exact body
 
 /-- An ordinary backoff keeps the row's settings and its TIME-WAIT-at-FAR mark:
 neither the idle step nor the expiry's backoff writes them. -/
@@ -709,6 +696,34 @@ def TickRowRecords (laws : TcpStorageLaws mem) (config : memory.Config)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (changed : Nat) (clock : U64) : Prop :=
   ∃ es, TickRowRecordsAfter laws config key s' cs l h changed clock es
+
+/-- A selected native timer branch updates its slot and the timed host records. -/
+def SelectedTickReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) (guard : conn.Conn Bf Rn → U64 → Prop)
+    (events : Option (List (CallsEv Msg) → Prop) := none) : Prop :=
+  ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
+    (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
+    TcpTopRel mem laws config key s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    SlotSome mem s i r → guard r s.clock →
+    Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
+      match events with
+      | none => TickRowRecords laws config key s' cs l h (slotRecordId i r) s.clock
+      | some allowed => ∃ es, allowed es ∧ TickRowRecordsAfter laws config key s' cs l h
+          (slotRecordId i r) s.clock es
+
+/-- Waiting handoffs run the ordinary retry or release ECN pacing. When
+pacing releases, the restored deadline determines whether the retry runs now. -/
+structure TickDeferredReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
+    (key : Std.Array U8 32#usize) : Prop where
+  unheld : SelectedTickReceipt laws config key TickDeferredDue
+  heldFuture : SelectedTickReceipt laws config key
+    (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
+    (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es)
+  heldExpiry : SelectedTickReceipt laws config key
+    (fun row now => TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
 
 /-- What the row tick of slot `i` at `clk` reads from the selected record, in
 the branch that reads it: an ordinary backoff reads the resend range and

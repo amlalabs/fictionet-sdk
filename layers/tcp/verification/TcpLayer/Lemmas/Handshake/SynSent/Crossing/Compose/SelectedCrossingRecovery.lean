@@ -950,24 +950,18 @@ theorem selected_crossing_row_reads {B E : Type}
     simp only [Segment.isInitialSyn, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
       Bool.not_true] at hi
     simp only [Segment.isSynAck, hi.2, Bool.and_false, Bool.false_eq_true] at h
+  have fsa := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_first_syn_ack bR bM eR eM row
+    clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
+    bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
+  have firstAck : after.send_cold.first_syn_ack = .Owed := by
+    rw [fsa]
+    simp only [show row.incarnation.send.iss < row.incarnation.send.max from sent, ↓reduceIte]
   refine TcpLayerTopRowReads.RowReads.of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single (show after.state = .SynReceived from st)) ?_
   states_rest
   case first_syn_ack =>
-    -- RFC 9293 section 3.10.7.3: the crossing SYN owes the SYN,ACK, and `arrive_syn_sent` sets
-    -- `first_syn_ack` Owed when our SYN has gone
     intro _
-    have fsa := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_first_syn_ack bR bM eR eM row
-      clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg
-      bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound after run
-    refine ⟨fun _ _ hlt _ => ?_, fun _ => ⟨(fun e => by cases st.symm.trans e), fun _ _ => noSynAck⟩⟩
-    have h1 : after.incarnation.send.iss.val = row.incarnation.send.iss.val := congrArg UScalar.val iss
-    have h2 : after.incarnation.send.max.val = row.incarnation.send.max.val :=
-      congrArg UScalar.val maxRead
-    have hlt' : row.incarnation.send.iss < row.incarnation.send.max := by
-      show row.incarnation.send.iss.val < row.incarnation.send.max.val
-      have h3 : after.incarnation.send.iss.val < after.incarnation.send.max.val := hlt
-      omega
-    simp [fsa, hlt', noSynAck]
+    exact ⟨fun _ _ _ => by rw [firstAck, noSynAck]; rfl,
+      fun _ => ⟨(fun e => by cases st.symm.trans e), fun _ _ => noSynAck⟩⟩
   case fin_past_iss =>
     exact TcpLayerTopRowReads.finPastIss_of_same old.fin_past_iss (fun _ => four) (kept .sendFin (by decide)) iss maxRead
   case mss_pos =>
@@ -1133,17 +1127,19 @@ theorem selected_crossing_row_reads {B E : Type}
       have owed : owedReplies a (inc.proto ++ [.received x]) = [.synAck] := by
         rw [TcpLayerTopHandshakeSynSentEstFields.owedReplies_synAck noProc processed, fresh.no_owed]
         simp [demandedReply, processed, phaseNew, ack]
-      intro _
-      rw [owed]
-      exact ⟨(TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin,
-        rfl, by simp⟩
+      constructor
+      · intro _
+        exact (TcpLayerTopHandshakeSynSentDropSpec.ourFinSeq_snoc_rx x inc.proto).trans noFin
+      · intro _ _
+        rw [owed]
+        exact ⟨rfl, by simp⟩
   case shift_off =>
     exact fun _ _ =>
       send_shift_off_after_active_crossing bR bM eR eM row clock decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
         row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
   case synack_ack =>
-    exact TcpLayerTopRowReads.synAckAck_of_ack ackOwed
+    exact TcpLayerTopRowReads.synAckAck_of_ack ackOwed firstAck
   case seat_reads =>
     exact TcpLayerTopRowReads.seatReads_of_sent (by
       intro he
@@ -1205,14 +1201,9 @@ theorem selected_crossing_row_reads {B E : Type}
       -- RFC 5681 section 3.1: a lost SYN is our initial SYN resent, after which `agree` opens
       -- at one SMSS
       refine ⟨fun ha => (by rw [noSynAck] at ha; cases ha), fun hl => ?_⟩
-      rw [noSynAck] at hl
-      have hl' : synLost (crossingInc inc a x more).proto = true := by
-        rcases hl with h | ⟨_, h⟩
-        · exact h
-        · cases h
-      rw [crossingInc_proto] at hl'
+      rw [crossingInc_proto] at hl
       exact opened.2.2.2.1 state
-        (resent (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc oursInitial hl'))
+        (resent (TcpLayerTopHandshakeSynSentEstBurst.synLost_synAck (x := x) noProc oursInitial hl))
 
 #print axioms selected_crossing_row_reads
 

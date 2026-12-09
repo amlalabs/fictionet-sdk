@@ -199,7 +199,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t limit : Nat) (ie : IcmpError M)
-    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (pending : NoPendingEndpointObligations cfg a tr reopened)
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (kind : ie.soft = false)
@@ -208,7 +209,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
     (path : IcmpPathMtuOk (cfgOf secret) a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened ∧
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened := by
   let reduction : Event := .pathMtuReduced t limit

@@ -492,7 +492,9 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
-  have ecn5 : self5.incarnation.ecn = old.incarnation.ecn := by
+  have ece5 : self5.incarnation.ecn.ece_owed = old.incarnation.ecn.ece_owed := by
+    rw [shape5, shape4, shape3, shape2, shape1]
+  have hold5 : self5.incarnation.ecn.timer_hold = old.incarnation.ecn.timer_hold := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have retrans5 : self5.incarnation.retrans = old.incarnation.retrans := by
     rw [shape5, shape4, shape3, shape2, shape1]
@@ -503,10 +505,9 @@ theorem sent_noText_fields (now : U64) (old sent : conn.Conn B E) (built : outpu
     (congrArg conn.SendCold.prev_loss_end tupCold).trans (cursor.2.2.2.2.2.trans noLoss)
   obtain ⟨fSeen, fEce, fHold, fTs, fAt, fLoss⟩ := after_tuple_noText iR iM eR eM
     (tupToConn tuple) sent built.plan _ _ _ _ _ _ noText loss0 remainder
-  have ecnAll := tEcn.trans ecn5
   exact ⟨fSeen.trans (tSeen.trans (congrArg conn.RetransLimits.probe_seen retrans5)),
-    fEce.trans (congrArg conn.EcnState.ece_owed ecnAll),
-    fHold.trans (congrArg conn.EcnState.timer_hold ecnAll),
+    fEce.trans ((congrArg conn.EcnState.ece_owed tEcn).trans ece5),
+    fHold.trans ((congrArg conn.EcnState.timer_hold tEcn).trans hold5),
     fTs.trans ((congrArg conn.SendCold.ts_bytes tupCold).trans cursor.2.2.2.1),
     fAt.trans ((congrArg conn.SendCold.ts_bytes_at tupCold).trans cursor.2.2.2.2.1),
     fLoss.trans ((congrArg conn.SendCold.prev_loss_end tupCold).trans cursor.2.2.2.2.2)⟩

@@ -25,13 +25,11 @@ import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Keep
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.R2.Abort
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Return.Listen
-import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Return.Tw
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Shape
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Rel.Calm
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
-import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
@@ -81,20 +79,15 @@ open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close retEntries
   retEntries_time proj_retEntries proto_endInc)
 open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
-open TcpLayerTopTimersTickReturnTwSlot (twOf twOf_of_marked)
-open TcpLayerTopTimersTickReturnTwClose (saved_restore_of_slot saved_ends_of_slot)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue
   TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt
   backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
-  karn_sync_backoff reopenBody_backoff)
+  karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
-open TcpLayerTopTimersTickReturnOut (tick_frame_of_run)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
-open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
@@ -148,21 +141,14 @@ private theorem deferred_ready_receipt
   · have keeps : TickRowOut mem laws config key s l h at_ row now closed s' ∧
         TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
         DeferredR2Installed mem s' at_ row now closed := by
-      by_cases hsr : row.state = .SynReceived
-      · by_cases htw : row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
-        · exact deferred_return_tw_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hsr
-            htw.1 htw.2 huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2 hinputs
-            htick
-        · by_cases hpass : TcpLayerReturnsToListen.returnsToListen row = true
-          · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
-              hsr hpass htw huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
-              hinputs htick
-          · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
-              huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
-              (fun ⟨_, h0⟩ => h0.elim htw hpass) hinputs htick
+      by_cases returning : row.state = .SynReceived ∧
+          TcpLayerReturnsToListen.returnsToListen row = true
+      · exact deferred_return_listen_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut
+          returning.1 returning.2 huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
+          hinputs htick
       · exact deferred_r2_abort_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
           huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2
-          (fun ⟨h0, _⟩ => hsr h0) hinputs htick
+          returning hinputs htick
     exact ⟨keeps.1, keeps.2.1, fun _ => keeps.2.2⟩
   · have keeps := deferred_backoff_branch hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft hntw
       huna hdef hwake hret hretFar hrun hready hrto hack hpers hw hafter hr2 hinputs htick
@@ -179,8 +165,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Waiting deferred unheld receipt (`TickDeferredDue`).**
 Closes the `unheld` branch of `TickDeferredReceipt` for any row satisfying `RowRecovery`
-and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes (return to `TIME-WAIT`,
-return to `LISTEN`, R2 abort close, and `backoff_waiting_first`). -/
+and `DeferredOriginFacts` across the current `retransmit_timeout` outcomes (return to `LISTEN`, R2 abort close, and `backoff_waiting_first`). -/
 theorem tick_deferred_unheld_receipt_with_r2
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}

@@ -91,7 +91,9 @@ theorem recordsInv_after_emit_of_sent
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RecordsInv laws s'' cs' :=
   recordsInv_after_emit H matched hold hcore hmax hpost.path_mss_eq
-    (congrArg congestion.Congestion.mss hpost.congestion_eq)
+    (by
+      change row'.incarnation.congestion.mss = row.incarnation.congestion.mss
+      rw [hpost.congestion_eq])
     hrec_new hrd_new
     hfirst
 

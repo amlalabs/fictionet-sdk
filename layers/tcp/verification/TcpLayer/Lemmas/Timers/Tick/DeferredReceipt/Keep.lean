@@ -80,7 +80,7 @@ open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_ne
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
   DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
-  karn_sync_backoff reopenBody_backoff)
+  karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
@@ -109,7 +109,7 @@ inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
   | listen {current} (selected : SlotSome mem after slot current) (state : current.state = .Listen)
       (clock : current.now = now) (wake : current.timers.wake = seq.FAR)
       (port : current.ends.local_port = row.ends.local_port) (bound : current.bound = row.bound)
-      (passive : row.opened = .Passive) (ordinary : row.reopen.from_tw = false) :
+      (passive : row.opened = .Passive) (ordinary : current.reopen.from_tw = false) :
       DeferredR2Installed mem after slot row now false
   | timeWait {current} (selected : SlotSome mem after slot current) (state : current.state = .TimeWait)
       (clock : current.now = now) (quietTw : TcpLayerTopCloseSpec.isTimeWaitDue current now = false)

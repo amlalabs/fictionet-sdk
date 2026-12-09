@@ -16,7 +16,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.Helpers
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Waiting
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
@@ -64,7 +63,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath
@@ -77,7 +75,6 @@ open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopAssembly
 open TcpLayerTopFrame
 open TcpLayerTickRowForTake
-open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRto
 open TcpLayerTopTimersRtoRfc
 open TcpLayerTopTimersTickRtoCond
@@ -87,7 +84,6 @@ open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape
 open TcpLayerTopTimersTickDeferredReceipt
 open TcpLayerTopTimersTickCloseLog
-open TcpLayerTopCloseArriveCommon
 open TcpLayerTopDataArriveDueKeep
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
@@ -333,6 +329,8 @@ theorem rowRecords_open_deferred_backoff
     case synack_ack =>
       exact synAckAck_of_step old.2.1.synack_ack hst1
         (fun h => by rw [hagreed, hproto] at h; exact h) hmax1 hiss1 hwf.ack_owed_mono huna1
+        (congrArg (·.first_syn_ack) hwf.send_cold)
+        (fun hs _ _ => absurd hs (isOpenDataState_ne_synReceived hopen))
     case seat_reads =>
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case rto_armed =>
@@ -358,7 +356,7 @@ theorem rowRecords_open_deferred_backoff
                not_fast := by rw [hwf.congestion]; exact old0.1.not_fast
                prev_loss_zero := by rw [hwf.send_cold]; exact old0.1.prev_loss_zero
                iw_cap := by rw [hwf.congestion]; exact old0.1.iw_cap },
-        by rw [hwf.congestion, hwf.send]; exact old0.2⟩
+        by rw [hwf.congestion]; exact old0.2⟩
     case fast_una_le =>
       intro _ _
       rw [hwf.congestion, hwf.send]

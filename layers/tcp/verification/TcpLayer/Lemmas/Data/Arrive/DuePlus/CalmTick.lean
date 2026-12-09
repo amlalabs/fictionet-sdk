@@ -51,7 +51,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath
@@ -63,13 +62,11 @@ open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopAssembly
 open TcpLayerTopFrame
 open TcpLayerTickRowForTake
-open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickRto
 open TcpLayerTopTimersRtoRfc
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickDeferredReceipt
-open TcpLayerTopCloseArriveCommon
 open TcpLayerTopDataArriveDueKeep
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
@@ -221,6 +218,8 @@ theorem rowRecords_open_calm_tick
           split at hack_s
           · rw [hrow1, hack_s.1]
           · rw [hrow1, hack_s.1]; exact hda.owed_mono ho) hunaEq
+        (congrArg (·.first_syn_ack) scEq)
+        (fun st _ _ => (isOpenDataState_ne_synReceived openRow st).elim)
     case seat_reads =>
       exact seatReads_of_state ⟨hnotSs, hnotSr⟩
     case isn_due_passive =>

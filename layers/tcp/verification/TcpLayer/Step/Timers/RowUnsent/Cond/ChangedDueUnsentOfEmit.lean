@@ -110,7 +110,9 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hm : RowMatchesInc lwB lwE (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) nm after inc2)
     (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
-    (noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto) :
+    -- a refused segment that occupied sequence space left SND.NXT past ISS; an
+    -- acknowledgment alone leaves the row as `sent` made it, a held SYN,ACK still owed
+    (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     RowMatchesInc lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) nm
       (unsentAfterSent occ after) inc2 := by
   have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) =
@@ -141,7 +143,12 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
       change (unsentAfterSent occ after).incarnation.send.next = after.incarnation.send.iss
       cases recovery : refusalPhase occ after <;>
         simp only [unsentAfterSent, recovery] <;> first | exact nextIss | exact nextMax.symm.trans nextIss
-    · exact (noSynAck timeWait member).elim
+    · cases hocc : occ with
+      | true => exact (cursor hocc timeWait nextIss).elim
+      | false =>
+        refine Or.inr (Or.inr ⟨rfl, ?_⟩)
+        change (unsentAfterSent false after).incarnation.send.next = after.incarnation.send.iss
+        exact nextIss
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -366,7 +373,6 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
     (h : RowRecords lwE after inc)
-    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hto : after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val) :
     RowRecords lwE (refusedRow after) inc :=
@@ -437,23 +443,6 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
          split
          · rfl
          · exact p0
-       case syn_recv_lost =>
-         intro st
-         obtain ⟨h1, h2⟩ := h.2.1.syn_recv_lost st
-         refine ⟨h1, fun hl => ?_⟩
-         rcases hl with hl | ⟨hnxt, hsa⟩
-         · exact h2 (Or.inl hl)
-         · have hlt := h1 hsa
-           dsimp only [refusedRow, conn.Conn.send] at hnxt
-           cases hrec : after.incarnation.congestion.recovery with
-           | Timeout =>
-             rw [hrec] at hnxt
-             have := congrArg UScalar.val hnxt
-             change after.send.max.val = after.send.iss.val at this
-             omega
-           | None | Fast =>
-             rw [hrec] at hnxt
-             exact h2 (Or.inr ⟨hnxt, hsa⟩)
        case syn_sent =>
          intro st
          have fresh := h.2.1.syn_sent st
@@ -476,24 +465,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
          dsimp only [refusedRow, conn.Conn.send] at hlt
          have t' : after.incarnation.congestion.recovery = .Timeout := t
          rw [t'] at hlt
-         exact absurd hlt (Nat.lt_irrefl _)
-       case fw1_syn_cong =>
-         intro state una
-         obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
-         refine ⟨⟨base.mss_eq, base.not_fast, base.prev_loss_zero, base.iw_cap⟩, fun loss => ?_⟩
-         rcases loss with lost | ⟨next, synAck⟩
-         · exact small (.inl lost)
-         · dsimp only [refusedRow, conn.Conn.send] at next
-           cases mode : after.incarnation.congestion.recovery with
-           | Timeout =>
-             rw [mode] at next
-             have maxEq : after.send.max.val = after.send.iss.val := congrArg UScalar.val next
-             have oldNext : after.send.next = after.send.iss :=
-               UScalar.eq_of_val_eq (by obtain ⟨lo, hi⟩ := nextBounds; omega)
-             exact small (.inr ⟨oldNext, synAck⟩)
-           | None | Fast =>
-             rw [mode] at next
-             exact small (.inr ⟨next, synAck⟩)),
+         exact absurd hlt (Nat.lt_irrefl _)),
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist, h.2.2.2.sack_crossed,
     fun four hf hmax => by
@@ -519,13 +491,12 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
     (h : RowRecords lwE after inc)
-    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hto : occ = true → after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val) :
     RowRecords lwE (unsentAfterSent occ after) inc := by
   cases occ
   · exact h
-  · exact rowRecords_refusedRow after inc h nextBounds (hto rfl)
+  · exact rowRecords_refusedRow after inc h (hto rfl)
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
 `row' = unsentAfterSent occ after`,
@@ -551,7 +522,6 @@ theorem recordsInv_after_unsent {occ : Bool}
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hmax : row.send.max.val ≤ after.send.max.val)
-    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hfirst : after.resend = .First →
       row.resend = .First ∧ after.send_cold.rxt = row.send_cold.rxt ∧
       after.congestion.recovery = row.congestion.recovery ∧
@@ -570,7 +540,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
   exact recordsInv_after H hold
-    (rowRecords_unsentAfterSent after _ hrec_after nextBounds hto)
+    (rowRecords_unsentAfterSent after _ hrec_after hto)
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)

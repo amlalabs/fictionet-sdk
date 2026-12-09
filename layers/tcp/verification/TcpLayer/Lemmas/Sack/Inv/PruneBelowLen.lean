@@ -203,6 +203,31 @@ theorem sliceRunsOk_to_runsInv {E : Type}
   obtain ⟨h1, h2, h3⟩ := sliceRunsOk_to_board h
   exact ⟨h1, h2, h3⟩
 
+/-- `SackBoardInv` (`RunsInv`) with equal bounds forces `len.val = 0`. -/
+theorem runs_len_zero_of_eq {E : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM} {r : assemble.Runs E} {u : Nat}
+    (h : TcpLayerSackInv.RunsInv lwE r u u) : r.len.val = 0 := by
+  obtain ⟨hlen_le, hapart, hwithin⟩ := h
+  cases hb : TcpLayerSackInv.boardOf (lwE.view r.rows) r.len with
+  | nil =>
+    have hblen : (TcpLayerSackInv.boardOf (lwE.view r.rows) r.len).length = r.len.val := by
+      simp only [TcpLayerSackInv.boardOf, List.length_map, List.length_take]
+      exact Nat.min_eq_left hlen_le
+    rw [hb] at hblen
+    exact hblen.symm
+  | cons x rest =>
+    exfalso
+    rw [hb] at hapart
+    have hx := hwithin x (by rw [hb]; exact List.mem_cons_self)
+    cases rest with
+    | nil =>
+      have hlt : x.1 < x.2 := hapart
+      omega
+    | cons _ _ =>
+      have hlt : x.1 < x.2 := hapart.1
+      omega
+
 /-- Monotonicity of `RunsInv` when `lo` shrinks or `hi` grows (e.g. `send.max`
 advances on transmission). -/
 theorem runsInv_mono {E : Type}

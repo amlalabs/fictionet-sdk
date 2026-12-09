@@ -159,7 +159,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
@@ -208,7 +209,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       (match rcvUpOffset a (proj tr) with
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened := by
   let suf := estBurst M x m rtt cg urg
   let tr' := tr ++ suf
@@ -1177,8 +1178,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           · rw [htk_tr_u]; exact hcu
           · rw [htk_tr_u]; exact hup
           · rw [htk_tr_u]; exact hn0
-    · have receivedOffer : TimestampOfferOk a (tr ++ [.received x m]) reopened :=
-        timestampOfferOk_snoc (fun _ _ h => nomatch h)
+    · have receivedOffer : TimestampOfferOkWith staleOffer a (tr ++ [.received x m]) reopened :=
+        timestampOfferOkWith_snoc (fun _ _ h => nomatch h)
           (fun _ _ _ h => by
             rcases h with htw | ⟨hph, _, _⟩
             · rw [hntw] at htw; cases htw
@@ -1188,15 +1189,15 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       have receivedIsn := hIsn.1.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
       rw [estBurst_eq_cons, show tr ++ Entry.received x m :: estTail M x.t rtt cg urg =
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
-      exact property_append_of_snoc (P := fun q => TimestampOfferOk a q reopened ∧
+      exact property_append_of_snoc (P := fun q => TimestampOfferOkWith staleOffer a q reopened ∧
           ChallengeThrottleOk (cfgOf secret) cfg a q ∧
-          IsnClockDrivenOkWith false net (cfgOf secret) a q reopened ∧
+          IsnClockDrivenOkWith handedOff net (cfgOf secret) a q reopened ∧
           OrphanCloseOk cfg a q)
         ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member
           have noSend : ∀ s n, e ≠ .sent s n := by intro s n h; subst e; cases reaction
           have noReceive : ∀ r n, e ≠ .received r n := by intro r n h; subst e; cases reaction
-          exact ⟨timestampOfferOk_snoc (fun s n h => (noSend s n h).elim)
+          exact ⟨timestampOfferOkWith_snoc (fun s n h => (noSend s n h).elim)
               (fun r n h => (noReceive r n h).elim) prior.1,
             prior.2.1.snoc_nonReceive noReceive, prior.2.2.1.snoc_nonSend noSend,
             prior.2.2.2.snoc (fun _ same => by subst e; cases reaction)⟩)

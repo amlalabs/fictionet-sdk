@@ -474,8 +474,9 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     {a' : Agreed} {x : Rx} {m : RecvMore} {ack : U64}
     (hts : ∀ q, tsOkNow a' q = false)
     (hackv : ack.val = c.send.iss.val + 1) (htime : x.t = c.now.val)
@@ -547,8 +548,9 @@ theorem synAck_rtt_off
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact after)
@@ -746,8 +748,9 @@ than 2^31 ms before the arrival, which is the timestamp clock at that send
 theorem synAck_echo {B E : Type} {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {v echo : U32}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff)
     (offset : c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
     (ports : ConnectionPortsOk (inc.proto ++ [.received x]))

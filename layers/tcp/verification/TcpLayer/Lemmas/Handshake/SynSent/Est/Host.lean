@@ -73,7 +73,8 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a a' : Agreed)
     (tr : List (Entry Msg)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
@@ -132,7 +133,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
       (match rcvUpOffset a' (proj tr) with
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened := by
   have hnp : NoProc (proj tr) :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.events_ok hps
@@ -190,7 +191,8 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened) :
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [synAckInc inc a' x m rtt cg urg])) := by
@@ -230,7 +232,8 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
             have member := List.mem_of_getElem? got
             have reaction := (estTail_react x.t rtt cg urg _ member).1
             simp [TcpLayerTopDataGeneralGoReads.ReactEntry] at reaction)
-      exact offered.replace_isnClockDrivenOk (fun _ => h.isnClockDrivenOk rfl))
+      exact offered.replace_isnClockDrivenOk (fun _ => h.isnClockDrivenOk
+        (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc hnp)))
   have hinc : TcpLayerTopDataGeneralGoLog.procInc { inc with agreed := a' }
       (Entry.received x m :: estTail Msg x.t rtt cg urg) = synAckInc inc a' x m rtt cg urg := by
     unfold TcpLayerTopDataGeneralGoLog.procInc synAckInc
