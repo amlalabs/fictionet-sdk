@@ -751,7 +751,11 @@ impl<M: Memory> Tcp<M> {
 
     /// The rows the segment's bucket names, in order: the first that is the
     /// segment's connection.
-    #[inline(never)]
+    #[allow(
+        clippy::inline_always,
+        reason = "out of line, its register saves and restores cost more than the lookup"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn find_in_flows(
         &self,
         count: usize,
