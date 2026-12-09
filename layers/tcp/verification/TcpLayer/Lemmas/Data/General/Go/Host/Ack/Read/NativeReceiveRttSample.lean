@@ -115,7 +115,7 @@ theorem advancing_ack_send_readback {B E : Type}
       after.state = TcpLayerTopDataGeneralGoTakesText.ackedState c ack := by
     have result := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)
       established.takesText afterFin
-    exact ⟨result.2.2.2.2.2.1, result.2.1⟩
+    exact ⟨result.fin, result.state⟩
   have send : row.send = after.send := congrArg (fun fields => fields.2.1) frame
   have buffer : after.send_buffer.len.val =
       c.send_buffer.len.val - (min ack.val (finAt c) - textStart c) ∧

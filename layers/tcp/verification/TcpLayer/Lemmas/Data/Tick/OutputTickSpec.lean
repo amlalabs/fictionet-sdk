@@ -137,7 +137,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
          (c.incarnation.send.max ≠ c.incarnation.send.una →
            c'.incarnation.send.next = c.incarnation.send.una) ∧
          (c.incarnation.send.max = c.incarnation.send.una →
-           c'.incarnation.send.next = c.incarnation.send.next))) := by
+           c'.incarnation.send.next = c.incarnation.send.next) ∧
+         c'.flight = TcpEffect.flightCancelled c.flight)) := by
   obtain ⟨c', hrun⟩ :=
     TcpLayerRetransmitTimeoutOk.retransmit_timeout_ok bR bM eR eM c now hrtt_cfg hrtt_b hmss
   refine ⟨c', hrun, ?_⟩
@@ -314,7 +315,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hda, rfl, fun h => absurd hmu h, rfl, Or.inr hmu,
       kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
       Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, fun h => absurd hmu h, rfl, idleFrame,
-      fun h => absurd hmu h, fun _ => rfl⟩⟩
+      fun h => absurd hmu h, fun _ => rfl, rfl⟩⟩
   | @retransmit _ _ _ st en un _ sa _ cwr cg cc t clear _ _ hmu sackedClear _ _ cut refresh expire _ _ =>
     -- Data outstanding: back off congestion, rewind the send cursor, rearm.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
@@ -394,7 +395,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     exact ⟨hwf_tx, hwf_rx, rfl, rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, hrtt_cfg, ht_rtt_b, rfl, rfl, rfl,
       Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, .kept rfl rfl, rfl, hresend, rfl,
         Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, hdef2.trans hdef_i, hr1_pend, hcg_mss,
-        Or.inl hcg_rec, hcg_cw, hcg_pos, fun _ => rfl, rfl, Or.inl rfl, hnext, fun h => absurd h hmu⟩⟩
+        Or.inl hcg_rec, hcg_cw, hcg_pos, fun _ => rfl, rfl, Or.inl rfl, hnext, fun h => absurd h hmu, rfl⟩⟩
 
 theorem output_tick_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
