@@ -424,7 +424,9 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
   have hfromTw : row.reopen.from_tw = false := by
     cases hf : row.reopen.from_tw
     · rfl
-    · have hp := env.passive.mpr (Or.inr hf)
+    · have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+        ⟨hslot, hcl, by rw [hcs_nm]; simp, hm⟩
+      have hp := env.passive.mpr (hRows.reopen_saved_sync at_ row inc hact hf).2.1
       rw [aw.active] at hp
       cases hp
   have hreo : inc.start ≠ .reopened := by
@@ -500,7 +502,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     hagNew hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla htw hph hm.no_abort_call
     hm.no_pending_obl hflt hrecvA (challengeArrivalOk_crossing _ _ _ _ _ _ _ _ _) htime_host htime_tr
     htime_p hports hlocal hretR (by show RxAction.replyAck ≠ .process; decide)
-    ⟨by show RxAction.replyAck ≠ .toListen; decide, by show RxAction.replyAck ≠ .reopen; decide⟩ hfits' hdisp
+    ⟨by show RxAction.replyAck ≠ .toListen; decide, by show RxAction.replyAck ≠ .reopen; decide⟩ hfits' hRows.handOffs_complete hdisp
   have hc := aw.crossed
   exact ⟨hcsa, hsame, crossing_log hRel hR hRows hslot hcl hcs_nm hm hxt
     (by show RxAction.replyAck ≠ .process; decide) hc hsame hreads⟩
