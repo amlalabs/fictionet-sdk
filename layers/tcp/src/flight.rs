@@ -794,8 +794,8 @@ mod tests {
                     let (last_len, since_cut) = octets.at(position);
                     assert!(group.packet_len <= last_len, "group longer than last packet");
                     let pending = flight.pending_packet_end;
+                    assert!(pending == 0 || flight.has_retry());
                     let selectable = flight.has_retry()
-                        && position < flight.retry_end
                         && (mss < group.packet_len
                             || (pending != 0
                                 && group.start < pending
@@ -807,6 +807,52 @@ mod tests {
                     }
                     position += 1;
                 }
+            }
+        }
+        // The outstanding ranges a path retry may select, in order.
+        fn selectable(flight: &Flight<Vec<Run>>, una: u64, mss: u64) -> Vec<(u64, u64)> {
+            let mut ranges = Vec::new();
+            if !flight.has_retry() {
+                return ranges;
+            }
+            let pending = flight.pending_packet_end;
+            for offset in 0..flight.len {
+                let group = flight.group(offset);
+                let start = max64(group.start, una);
+                let end = if mss < group.packet_len {
+                    group.end
+                } else if pending != 0 && group.start < pending && pending <= group.end {
+                    pending
+                } else {
+                    start
+                };
+                if start < end {
+                    ranges.push((start, end));
+                }
+            }
+            ranges
+        }
+        // What the proofs assume of a send of `[start, end)`: no octet
+        // becomes selectable, and no octet it carried stays selectable.
+        fn sent_keeps(
+            before: &[(u64, u64)],
+            had_retry: bool,
+            flight: &Flight<Vec<Run>>,
+            una: u64,
+            mss: u64,
+            start: u64,
+            end: u64,
+        ) {
+            assert!(!flight.has_retry() || had_retry);
+            for (low, high) in selectable(flight, una, mss) {
+                assert!(high <= start || end <= low, "a sent octet stayed selectable");
+                let mut cursor = low;
+                for &(old_low, old_high) in before {
+                    if old_low <= cursor && cursor < old_high {
+                        cursor = old_high;
+                    }
+                }
+                assert!(high <= cursor, "a send made an octet selectable");
             }
         }
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
@@ -841,9 +887,12 @@ mod tests {
                 match next(8) {
                     0..=2 => {
                         let len = if next(4) == 0 { 1 + next(mss) } else { mss };
+                        let before = selectable(&flight, una, mss);
+                        let had_retry = flight.has_retry();
                         if len > SMALLEST_MSS {
                             flight.record_packet(max, max + len, una, len);
                         }
+                        sent_keeps(&before, had_retry, &flight, una, mss, max, max + len);
                         octets.sent(max, max + len);
                         max += len;
                     }
@@ -878,7 +927,9 @@ mod tests {
                                 assert!(!since_cut, "repair resends an octet sent after the cut");
                                 assert!(last_len > cut_mss, "repair resends a fitting packet");
                             }
+                            let before = selectable(&flight, una, mss);
                             flight.repaired(una, start, start + text, mss);
+                            sent_keeps(&before, true, &flight, una, mss, start, start + text);
                             repairs += 1;
                             partial_repairs += u64::from(flight.pending_packet_end != 0);
                             octets.sent(start, start + text);
@@ -888,7 +939,10 @@ mod tests {
                         if una < max {
                             let start = una + next(max - una);
                             let end = min64(start + 1 + next(mss), max);
+                            let before = selectable(&flight, una, mss);
+                            let had_retry = flight.has_retry();
                             flight.retransmitted(start, end, una);
+                            sent_keeps(&before, had_retry, &flight, una, mss, start, end);
                             octets.sent(start, end);
                         }
                     }

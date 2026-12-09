@@ -42,45 +42,45 @@ def Selectable (law : PoolProofs.Lawful eR eM) (stored : flight.Flight E) (mss p
 /-- The reduction at log index `j` backs a retry of position `y`: `y` was
 outstanding there, its last packet before it was above `limit`, and no
 segment of the stream has carried `y` since. -/
-structure CutBacks (agreed : Agreed) (trace : List (Entry Message)) (j limit : Nat)
+structure CutBacks (agreed : Agreed) (tr : List (Entry Message)) (j limit : Nat)
     (y : UInt32) : Prop where
-  cut : PathMtuRetryCut agreed (trace.take j) y limit
-  unsent : ∀ k z m, j < k → k < trace.length → trace[k]? = some (.sent z m) →
-    streamSend agreed (proj (trace.take k)) z.seg = true → occupies z.seg y = false
+  cut : PathMtuRetryCut agreed (tr.take j) y limit
+  unsent : ∀ k z m, j < k → k < tr.length → tr[k]? = some (.sent z m) →
+    streamSend agreed (proj (tr.take k)) z.seg = true → occupies z.seg y = false
 
 /-- The retry of `row` was armed by the reduction to `limit` at log index
 `j`, and that reduction backs every position the planner may select. -/
 structure ArmedAt (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agreed)
-    (trace : List (Entry Message)) (j limit : Nat) : Prop where
-  reduced : ∃ t, trace[j]? = some (.wire (.pathMtuReduced t limit))
-  unconfirmed : ∀ k t n, j < k → k < trace.length →
-    trace[k]? ≠ some (.wire (.pathMtuConfirmed t n))
+    (tr : List (Entry Message)) (j limit : Nat) : Prop where
+  reduced : ∃ t, tr[j]? = some (.wire (.pathMtuReduced t limit))
+  unconfirmed : ∀ k t n, j < k → k < tr.length →
+    tr[k]? ≠ some (.wire (.pathMtuConfirmed t n))
   budget : row.agreed.send_mss.val + flightDataHeaderLen agreed = limit
-  data : ∀ pos, row.send.una.val ≤ pos → pos < row.flight.retry_end.val →
+  data : ∀ pos, row.send.una.val ≤ pos →
     Selectable law row.flight row.agreed.send_mss.val pos →
-    CutBacks agreed trace j limit (UInt32.ofNat pos)
+    CutBacks agreed tr j limit (UInt32.ofNat pos)
   fin : row.flight.retry_fin = true → ∀ at_ : U64, row.send.fin = .Sent at_ →
-    row.send.una.val ≤ at_.val → CutBacks agreed trace j limit (UInt32.ofNat at_.val)
+    row.send.una.val ≤ at_.val → CutBacks agreed tr j limit (UInt32.ofNat at_.val)
 
 /-- Some reduction in the log armed the retry of `row`. -/
 def ArmedCut (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agreed)
-    (trace : List (Entry Message)) : Prop :=
-  ∃ j limit, ArmedAt law row agreed trace j limit
+    (tr : List (Entry Message)) : Prop :=
+  ∃ j limit, ArmedAt law row agreed tr j limit
 
 /-- The flight table of `row` against its log: stored packet lengths are
 those of the last packets on the wire, and an armed retry has its reduction. -/
 structure RowPathRetry (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agreed)
-    (trace : List (Entry Message)) : Prop where
-  history : FlightAtWireCut law row agreed trace
-  armed : row.flight.retry_end ≠ 0#u64 ∨ row.flight.pending_packet_end ≠ 0#u64 →
-    ArmedCut law row agreed trace
+    (tr : List (Entry Message)) : Prop where
+  history : FlightAtWireCut law row agreed tr
+  marked : row.flight.pending_packet_end ≠ 0#u64 → row.flight.retry_end ≠ 0#u64
+  armed : row.flight.retry_end ≠ 0#u64 → ArmedCut law row agreed tr
 
 /-- A table with no retry armed asks for no reduction. -/
 theorem RowPathRetry.of_idle {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
-    {agreed : Agreed} {trace : List (Entry Message)}
-    (history : FlightAtWireCut law row agreed trace)
+    {agreed : Agreed} {tr : List (Entry Message)}
+    (history : FlightAtWireCut law row agreed tr)
     (stopped : row.flight.retry_end = 0#u64) (whole : row.flight.pending_packet_end = 0#u64) :
-    RowPathRetry law row agreed trace :=
-  ⟨history, fun active => active.elim (fun h => (h stopped).elim) (fun h => (h whole).elim)⟩
+    RowPathRetry law row agreed tr :=
+  ⟨history, fun partial_ => (partial_ whole).elim, fun active => (active stopped).elim⟩
 
 end TcpLayerPathRetry
