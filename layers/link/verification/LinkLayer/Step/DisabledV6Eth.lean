@@ -2263,7 +2263,6 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ## Section 6: `MeetsRfc` obligations for `DisabledV6EthRel` -/
 
-/-- Helper: rebuild `DisabledV6EthInv` after an ARP-only transition from `(s, q)` to `(s', q')`. -/
 /-- The disabled invariant with the deferral mark set or cleared: only the
 shadow's `deferred_le` reads it. -/
 theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -2283,6 +2282,7 @@ theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   cap := inv.cap
   fresh := inv.fresh
 
+/-- Helper: rebuild `DisabledV6EthInv` after an ARP-only transition from `(s, q)` to `(s', q')`. -/
 private theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c s q)
