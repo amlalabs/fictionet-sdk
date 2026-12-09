@@ -11,6 +11,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Header, Layer, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
+use fictionet_layer_link::SendTo;
 use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
@@ -408,25 +409,24 @@ impl Stack {
                 return TcpEthStep::Retry;
             }
         };
-        match self.link.header_to(&ip_hdr.requested) {
-            Sending::Now(link_hdr) => {
-                let hdr_len = link_hdr.len + ip_hdr.len;
+        match self.link.send_to(&ip_hdr.requested) {
+            // An Ethernet frame: the link's `HEADER` octets, padded to
+            // `MIN_FRAME`, as the emit step writes it.
+            SendTo::Now(mac) => {
+                let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
                 let total = hdr_len + unit.len;
-                let frame_len = if total < link_hdr.least {
-                    link_hdr.least
-                } else {
-                    total
-                };
+                let min_frame = fictionet_layer_link::MIN_FRAME;
+                let frame_len = if total < min_frame { min_frame } else { total };
                 TcpEthStep::Emit(EthPlan {
                     hdr_len,
                     total,
                     frame_len,
-                    mac: link_hdr.requested,
+                    mac,
                     ip_request: unit.requested,
                     link_request: ip_hdr.requested,
                 })
             }
-            Sending::Later => {
+            SendTo::Later => {
                 self.link.want(now, &ip_hdr.requested);
                 if self.defer_tcp_eth(tcp, now) {
                     TcpEthStep::DrainLink
@@ -434,7 +434,7 @@ impl Stack {
                     TcpEthStep::None
                 }
             }
-            Sending::Never(why) => {
+            SendTo::Never(why) => {
                 tcp.unsent(now, why);
                 TcpEthStep::Retry
             }
@@ -579,26 +579,25 @@ impl Stack {
                 return UdpEthStep::Retry;
             }
         };
-        match self.link.header_to(&ip_hdr.requested) {
-            Sending::Now(link_hdr) => {
-                let hdr_len = link_hdr.len + ip_hdr.len;
+        match self.link.send_to(&ip_hdr.requested) {
+            // An Ethernet frame: the link's `HEADER` octets, padded to
+            // `MIN_FRAME`, as the emit step writes it.
+            SendTo::Now(mac) => {
+                let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
                 let total = hdr_len + unit.len;
-                let frame_len = if total < link_hdr.least {
-                    link_hdr.least
-                } else {
-                    total
-                };
+                let min_frame = fictionet_layer_link::MIN_FRAME;
+                let frame_len = if total < min_frame { min_frame } else { total };
                 UdpEthStep::Emit(EthPlan {
                     hdr_len,
                     total,
                     frame_len,
-                    mac: link_hdr.requested,
+                    mac,
                     ip_request: unit.requested,
                     link_request: ip_hdr.requested,
                 })
             }
-            Sending::Later => self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested),
-            Sending::Never(why) => {
+            SendTo::Later => self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested),
+            SendTo::Never(why) => {
                 udp.unsent(now, why);
                 drain_udp_pulls(udp, now);
                 UdpEthStep::Retry
