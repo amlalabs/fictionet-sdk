@@ -326,7 +326,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hrtt_none : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
   rw [hsamp_none, hrtt_none]
   rw [hsamp_none] at hready
-  have hstep := hleaf
+  have hstep := @hleaf
   -- the witnesses: no congestion record in the burst, the same-ACK quiet reaction after it
   -- (SND.UNA = SND.MAX, so the SACK check enters no recovery and a `<FIN>` is no duplicate ACK)
   let rs : List (Entry Msg) := TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val

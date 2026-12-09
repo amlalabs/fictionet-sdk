@@ -39,7 +39,6 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
@@ -100,7 +99,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 open TcpLayerTopHandshakeSynRecvUnsentClassify
-open TcpLayerTopHandshakeSynRecvArmListenBase TcpLayerTopHandshakeSynRecvArmListenTimes
+open TcpLayerTopHandshakeSynRecvArmListenBase
 open TcpLayerTopHandshakeSynRecvEndNextResumed
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate slotInv_host)
@@ -197,7 +196,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hack0 : sg.ack = 0#u32)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff }))
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -404,7 +403,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c'))
     (hO : UnsentOutcome mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -472,13 +471,13 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     exact Or.inl (unsent_arm_nonProc_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
       hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hopen hgen hsegrel hdisc act throttled hact
       checkedThrottle hrecv hrow hece hreply hwithheld hinv_at)
-  | reset hnone hrecv _ _ hrow =>
+  | reset hnone hrecv _ hrow =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
     exact Or.inl (unsent_arm_reset_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
       hnet_pair htake_arr wr hrw hnot uenv hopen hrecv hcold hm0)
-  | toListenPassive hnone hrecv hpassive _ hrow =>
+  | toListenPassive hnone hrecv hpassive hrow =>
     subst hnone
     obtain ⟨final, es, run, rel', at', on', step⟩ :=
       TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_records F hRel hR hRowsPlus.1 hNB hDue
@@ -487,15 +486,6 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
         (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
         (hrecvAll hrecv) (by exact hrow)
-    exact Or.inl ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
-  | toListenRestore hnone hrecv hreopen hrow =>
-    subst hnone
-    obtain ⟨final, es, run, rel', step, at', on'⟩ :=
-      TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore_records F hRel hR hRowsPlus.1 hNB
-        hDue hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-        (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
-        (hrecvAll hrecv) hrow
     exact Or.inl ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
   | replyRst0 hreply hrecv hrow hack hrst0 hack0 =>
     subst hreply
@@ -658,12 +648,12 @@ theorem synRecv_unsent_quiet_selected_plus
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows selected) hn
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-        { row with now := eff } decoded sg bytes ends ce eff state timedSlot F.text_fit F.text_limit
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) state timedSlot F.text_fit F.text_limit
     obtain ⟨sack, sackLen, ce', hgen_eq, _⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := eff } decoded sg bytes ends ce eff state pending
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) state pending
     have hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =

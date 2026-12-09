@@ -193,7 +193,8 @@ variable {M Bf Rn Rw Ow : Type}
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
-      decoded.fields.source_port decoded.fields.destination_port ce c.now = ok (.None, c'))
+      decoded.fields.source_port decoded.fields.destination_port ce
+      (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c'))
 
 /-- What `take_general_write_open_row` concludes. -/
 def OpenWritten (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
@@ -266,14 +267,21 @@ local macro "write_open_body" : tactic => `(tactic| (
         decoded.options.mss = ok false := by
       rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ c sg _ hrow2 notSynSent]
       simp only [nativeState, Bool.and_false]
+    have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem { s with
+              clock := c.now
+              rows := rows2
+              reports_owed := s.reports_owed || c.reports.pending
+              advice_owed := s.advice_owed || c.retrans.negative_advice_owed } at_ netR
+        decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+        c hrow2 (by rw [nativeState]; intro h; cases h)
     refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
       rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
     -- the take's run: the row found, ticked, taken, its reply none
     rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick
-      (.taken ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩)
-        (.live hmut_r hrw fields
+      (.taken handoff ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) (.none rfl)
+        (.live hmut_r hrw (.none rfl) fields
           (.none rfl)))))]
-    cases hp : c'.reports.pending <;> simp [hp]
+    cases hp : c'.reports.pending <;> simp [hp, TcpLayerTakeGeneral.handoffSlot]
 ))
 
 set_option linter.unusedTactic false in
@@ -369,19 +377,17 @@ theorem take_general_go_row_fixed
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
       ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
-  obtain ⟨ends, hends, -, -⟩ := TcpLayerTopDataTake.ends_of_spec netR decoded.fields.source_port
-    decoded.fields.destination_port
   have hrt := rowTick_fixed mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c c.now rfl hfix
   have hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
-      decoded.fields.source_port decoded.fields.destination_port ce c.now =
-        ok (arrive.Reply.None, c') := by
+      decoded.fields.source_port decoded.fields.destination_port ce
+      (TcpEffect.rowSynOffer c sg) c.now = ok (arrive.Reply.None, c') := by
     rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec _ _ _ _ c c s.key decoded sg bytes
-      netR _ _ ce c.now ends hrt (openWith_of_open hopen) hends,
-      hroute ends, hrun]
+      netR _ _ ce (TcpEffect.rowSynOffer c sg) c.now hrt (openWith_of_open hopen),
+      hroute (TcpEffect.rowSynOffer c sg), hrun]
   exact take_general_write_open_row_fixed mem laws s netR bytes sy ce now hdec hsg hign hfind hslot
     hopen hnow hfix hrw
 

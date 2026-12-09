@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -20,9 +21,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Challenge.Wire.ConnectedSynRecvOfRoutesOfTcpTopInvPlus
-import TcpLayer.Lemmas.Close.Arrive.TimeWait.SlotWfTwStay
-import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
-import TcpLayer.Lemmas.Close.Tw.Stay
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
@@ -63,9 +61,7 @@ open TcpLayerTopCloseArriveCommon
 
 open TcpLayerTopCloseArriveUntaken hiding netSwap
 
-
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
-
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
@@ -82,15 +78,11 @@ open TcpLayerTopRowsInvPlus
 
 open TcpLayerTopRowsInvPlusSteps
 
-open TcpLayerTopRowsInvPlusReturns
-
 open TcpLayerTopFrame
 
 open TcpLayerTopTimersTickCloseLog (closeEv)
 
 open TcpLayerTopTimersTickRtoRmiQuiet
-
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 
 open TcpLayerArrive (ok_inj)
 
@@ -110,7 +102,6 @@ theorem slot_row_eq
   obtain ⟨_, _, _, readB⟩ := second
   rw [readA] at readB
   exact Option.some.inj (Result.ok_injective readB)
-
 
 theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hout : row.send.una.val < row.send.max.val)
@@ -239,49 +230,6 @@ theorem synRecv_unsent_fresh_of_rowsInvPlus
   have hr := rowsPlus.reads hslot hlast
   exact ⟨hr.unsent_wnd hsr hmax, hr.unsent_crossing hsr hmax⟩
 
-/-- Discharge `TwStayOpen` on a post-tick live `TIME-WAIT` host directly from
-`RecordsInv` (`RowReads.tw_probes_zero` and `RowReads.ecn_off_quiet`). -/
-theorem twStay_of_recordsInv
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {s : Tcp M Bf Rn Rw Ow} {cs0 cs1 : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    {slot : Usize} {row c' : conn.Conn Bf Rn}
-    {inc0 inc1 : Inc Msg} {rx : Rx} {clk : U64}
-    (hrec : RecordsInv laws s cs0)
-    (hlast0 : (cs0 (slotRecordId slot row)).getLast? = some inc0)
-    (hact : ActiveRowInc mem laws s cs1 l slot row inc1)
-    (htw : row.state = .TimeWait)
-    (hstay : TcpLayerTopCloseArriveTwClassify.TwStayRel row c' clk inc1 rx) :
-    TcpLayerTopCloseArriveTimeWait.TwStayOpen row c' inc1 rx := by
-  have hr0 : RowReads row inc0 := ((hrec slot row hact.1).last inc0 hlast0).2.1
-  have four : HasFourTuple row.state := by rw [htw]; trivial
-  have quiet : row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false :=
-    hr0.ecn_off_quiet four
-  exact
-    { probes_idle_off := fun _ _ => hr0.tw_probes_zero htw
-      ce_ignored := fun unmarked _ echo =>
-        TcpLayerTopCloseTwStay.ce_ignored_of_stay hact htw hstay quiet unmarked echo
-      zero_window_ack := fun process outside _ => hstay.ack_owed_outside process outside
-      ece_ecn_off := fun _ off => quiet off }
-
-/-- Discharge `SynRecvDueInputs.twStay` directly from `TcpTopInvPlus`. -/
-theorem twStay_of_plus
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h : List LayerEv}
-    {slot : Usize} {current c' : conn.Conn Bf Rn}
-    {cs1 : Nat → List (Inc Msg)} {inc1 : Inc Msg} {rx : Rx} {clk : U64}
-    (H : TcpTopInvPlus mem laws config key after l' h)
-    (hact : ActiveRowInc mem laws after cs1 l' slot current inc1)
-    (htw : current.state = .TimeWait)
-    (hstay : TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc1 rx) :
-    TcpLayerTopCloseArriveTimeWait.TwStayOpen current c' inc1 rx := by
-  obtain ⟨cs0, _, rowsPlus0, _, _⟩ := H.witness
-  have four : HasFourTuple current.state := by rw [htw]; trivial
-  obtain ⟨inc0, hlast0, _, _⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rowsPlus0.1 hact.1 four
-  exact twStay_of_recordsInv rowsPlus0.2 hlast0 hact htw hstay
-
-
 #print axioms synRecv_crossingOffers_of_match
 
 #print axioms synRecv_crossingTaken_of_rowsInvPlus
@@ -289,10 +237,6 @@ theorem twStay_of_plus
 #print axioms synRecv_challenge_of_rowsInvPlus
 
 #print axioms synRecv_unsent_fresh_of_rowsInvPlus
-
-#print axioms twStay_of_recordsInv
-
-#print axioms twStay_of_plus
 
 #print axioms synRecv_established_false
 

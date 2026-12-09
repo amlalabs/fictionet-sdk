@@ -14,8 +14,6 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitFrameSpec
-import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitSpec
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.SynRecvMax.SynRecvMaxLeAfterSent
@@ -76,19 +74,6 @@ theorem synRecvMaxLe_of_accept (lw : PoolProofs.Lawful bR bM)
   rw [iss, smax]
   omega
 
-/-- **The TIME-WAIT reopen.** The row `reopen_from_time_wait` makes has SND.MAX = ISS. -/
-theorem synRecvMaxLe_of_reopen (lwB : PoolProofs.Lawful bR bM) (c c' : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
-    (h : arrive.Conn.reopen_from_time_wait bR bM eR eM c decoded seg ends now = ok c') :
-    SynRecvMaxLe c' := by
-  obtain ⟨d, hd, facts⟩ :=
-    TcpLayerTopCloseArriveSpec.reopen_from_time_wait_spec bR bM eR eM lwB c decoded seg ends now
-  rw [h] at hd
-  obtain rfl := TcpLayerArrive.ok_inj hd
-  refine synRecvMaxLe_of_le ?_
-  rw [facts.send_max, facts.send_iss]
-  omega
-
 end entries
 
 /-- **The SYN-SENT crossing SYN.** The SYN-RECEIVED row `after` keeps the ISS and
@@ -141,6 +126,5 @@ end send
 end TcpLayerTopRowReadsSynRecvMax
 
 #print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_of_accept
-#print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_of_reopen
 #print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_of_crossing
 #print axioms TcpLayerTopRowReadsSynRecvMax.synRecvMaxLe_after_sent_run

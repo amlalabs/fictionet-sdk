@@ -60,7 +60,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath
@@ -344,6 +343,8 @@ theorem rowRecords_open_ecn_release
             split at hack_s
             · rw [hrow1, hack_s.1]
             · rw [hrow1, hack_s.1]; exact hdaR2.owed_mono ho) huna1
+          (congrArg (·.first_syn_ack) hsc1)
+          (fun received => absurd (hst1.trans received) hnotSr1)
       case seat_reads =>
         exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
       case isn_due_passive =>

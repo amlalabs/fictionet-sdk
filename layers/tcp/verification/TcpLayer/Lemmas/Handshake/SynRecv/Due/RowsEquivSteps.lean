@@ -260,16 +260,6 @@ inductive SynRecvDueTickOutcome {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U6
       (hpassive : row.opened = conn.Opened.Passive)
       (hnotTw : current.reopen.from_tw = false) :
       SynRecvDueTickOutcome row eff false current
-  | timeWait (current : conn.Conn Bf Rn)
-      (hst : current.state = .TimeWait)
-      (hnow : current.now = eff)
-      (hnotTw : TcpLayerTopCloseSpec.isTimeWaitDue current eff = false)
-      (hrtoFar : current.incarnation.timers.retransmit = seq.FAR)
-      (hutFar : current.user_timeout_at = seq.FAR)
-      (hends : current.ends = row.ends)
-      (hnotWake : ¬ (current.timers.wake.val ≤ eff.val ∧ current.timers.wake.val < seq.FAR.val))
-      (hnotFar : ¬ (eff = seq.FAR ∧ current.incarnation.tw_at_far = true)) :
-      SynRecvDueTickOutcome row eff false current
   | synRecv (current : conn.Conn Bf Rn)
       (hst : current.state = .SynReceived)
       (hnow : current.now = eff)

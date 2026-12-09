@@ -40,6 +40,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {offers : Bool}
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem tw_branch_ack_ts
@@ -48,7 +50,7 @@ theorem tw_branch_ack_ts
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs)
+    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (hsyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hack_f : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
@@ -62,7 +64,7 @@ theorem tw_branch_ack_ts
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           cX seg = ok cTs
       else cTs = cX) :
-    TwTsSummary row c1 cX cTs now1 inc dg net bytes seg segSpec rs := by
+    TwTsSummary row c1 cX cTs now1 inc dg net bytes seg segSpec rs offers := by
   have hsyn_s : segSpec.header.flags.syn = false := by rw [env.hfl_syn, hsyn_f]
   have hack_s : segSpec.header.flags.ack = true := by rw [env.hfl_ack, hack_f]
   have hx_tsr_row : cX.ts_recent = row.ts_recent := hx_tsr.trans env.hc1_pres.ts_recent
@@ -73,12 +75,12 @@ theorem tw_branch_ack_ts
   -- `cTs = cX` and the RFC leaves the timestamp pair as it was
   have hsame : cTs = cX →
       (row.agreed.stamps = conn.Stamps.On →
-        ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .process)]) = some tc →
+        ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process)]) = some tc →
           tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
           tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
           tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧
           (tc.st.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) →
-      TwTsSummary row c1 cX cTs now1 inc dg net bytes seg segSpec rs := by
+      TwTsSummary row c1 cX cTs now1 inc dg net bytes seg segSpec rs offers := by
     intro hc hts
     subst hc
     refine ⟨TwCoreEq.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun hon tc htc => ?_⟩
@@ -202,10 +204,10 @@ theorem tw_ts_non_proc
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs)
+    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (act : RxAction) (hact : act ≠ .process) :
     row.agreed.stamps = conn.Stamps.On →
-    ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = some tc →
+    ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →
       tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
       tc.st.lastAckSent = UInt32.ofNat row.last_ack_sent.val ∧
       tc.lastRecordMs = row.recv_cold.ts_recent_at.val ∧

@@ -359,7 +359,7 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
     (by
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent, TcpLayerTopDataRfcRx.proj_snoc_received]
       exact hv2)
-    hobl
+    (hobl.handed _)
     (by
       intro synAck
       have noSyn := (rstTx_flags net x.seg t stamp hold (tsval := tsval)).2.1

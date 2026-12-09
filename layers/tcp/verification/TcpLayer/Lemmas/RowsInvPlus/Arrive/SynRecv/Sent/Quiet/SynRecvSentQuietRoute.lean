@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen
-import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Listen.Restore
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
@@ -143,7 +142,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c'))
     (hce' : ce' = true → ce = true)
     (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
@@ -214,14 +213,19 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact ordinary checkedThrottle hrecv hrow hece hreply silent hcross hsent hgen hsegrel
       hnotCross hdisc hwithheld hinv_at
-  | reset hnone hrecv _ _ _ _ hrow _ =>
+  -- `retrySynAck` (the passive SYN retry) is not proved over the carried relation.
+  -- `TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step` gives the take, `TcpTopRel`,
+  -- `At`, `OnTime` and the witness with `RowsInv`, `NotBeforeInv` and `DueInv`. The row records
+  -- of the rewound row do not follow: `RowRecovery.go_back_pending` is false for it against a
+  -- log with no timer expiry (`GoBackPending.not_of_rewound_sent_synAck`).
+  | reset hnone hrecv _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
     subst hc'
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_reset_taken_plus F hRel hR hRowsPlus
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       hrecv hcold hm0
-  | toListenPassive hnone hrecv hpassive _ hrow _ =>
+  | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     obtain ⟨final, es, run, rel', at', on', step⟩ :=
       TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_records F hRel hR hRows hNB hDue hslot
@@ -229,15 +233,6 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
         (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
         (hrecvAll hrecv) (by exact hrow)
-    exact ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
-  | toListenRestore hnone hrecv hreopen hrow _ =>
-    subst hnone
-    obtain ⟨final, es, run, rel', step, at', on'⟩ :=
-      TcpLayerTopHandshakeSynRecvArmListenRestore.arm_toListen_restore_records F hRel hR hRows hNB hDue
-        hslot hsr hreopen hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
-        (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
-        (hrecvAll hrecv) hrow
     exact ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply
@@ -383,7 +378,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-        { row with now := eff } decoded sg bytes ends ce eff hsr1 timedSlot F.text_fit F.text_limit
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 timedSlot F.text_fit F.text_limit
     obtain ⟨hseq, hack, hflags, hwin, hurg, _, htext, hstamp⟩ := F.sg_fields
     have hrep := (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
     have hseg := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg bytes seg
@@ -404,7 +399,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := eff } decoded sg bytes ends ce eff hsr1 pending
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) hsr1 pending
     have hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =

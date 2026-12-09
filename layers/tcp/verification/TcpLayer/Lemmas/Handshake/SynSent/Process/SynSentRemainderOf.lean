@@ -292,8 +292,15 @@ theorem arrive_synSent_zeroMss_full_with
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
+  have notTimeWait : stepped.incarnation.state ≠ .TimeWait := by
+    change row.state ≠ .TimeWait
+    rw [state]
+    exact conn.State.noConfusion
+  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
+    decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
+    (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext false legacy (fun _ => cold)
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock l now)

@@ -544,20 +544,16 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
   case fin_ack_owed => exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
   case synack_head => exact synackHead_of_synced old.synack_head rfl hag x hproto hpeer ordinary
   case synack_ack =>
-    exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary rfl rfl hack_mono rfl
+    exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary rfl rfl hack_mono rfl rfl
+      (fun sr => absurd sr hne_st.2.2.2.1)
   case first_syn_ack =>
     -- the arrival is past the peer's SYN: it owes no <SYN,ACK> the log did not, and sends none
     exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
-      (fun h => by
-        rw [hag, hproto] at h
-        exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced hpeer ordinary h)
       (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
         simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
   case fw1_syn_cong =>
-    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    exact fw1SynCong_of_same old.fw1_syn_cong rfl rfl rfl rfl rfl rfl rfl rfl
       (by rw [hproto]; exact synLost_snoc_received _ _ (by rw [beq_false_of_ne hne, Bool.false_and]))
-      (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
-        simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
 
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}

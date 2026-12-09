@@ -216,6 +216,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
           [] none) m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL hrr (arv.ce && ecnOn c) none none none []
+  intro offer handed
   exact peerFin_nonAdv_reaction_step (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm hmatch0 hrec env hopen hiu
     (fun h0 => by rw [hest] at h0; cases h0) hseg hsyn hack hfin hgo hlift hnadv htk.send htk.congestion hrep
     (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
@@ -384,7 +385,8 @@ theorem peerFin_finWait2_reaction :
           [] none) m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL hrr (arv.ce && ecnOn c) none none none []
-  have hstep := peerFin_nonAdv_reaction_step (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm hmatch0 hrec env hopen hiu
+  have hstep : ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    peerFin_nonAdv_reaction_step (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm hmatch0 hrec env hopen hiu
     (fun _ => hum) hseg hsyn hack hfin hgo hlift hnadv htk.send htk.congestion hrep
     (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
       have h1 := TcpLayerArrive.has_ack sg.flags
@@ -392,7 +394,7 @@ theorem peerFin_finWait2_reaction :
       exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
     htime hsmssCap (fun _ => hla)
   rw [hq] at hstep
-  exact hstep
+  exact @hstep
 
 #print axioms peerFin_finWait2_reaction
 
@@ -574,7 +576,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
   exact TcpLayerTopHandshakeSynRecvGoReact.first_adv_reaction config.receive_bytes key net htr hmatch0
     hnest hest' hseg rfl hsyn rfl hrr (by rw [hmssv]; exact hcap)
     (by rw [hmssv]; exact Nat.le_trans hcw hcong.1.iw_cap)
-    (fun hl => by rw [hmssv]; exact Nat.le_trans hcw (hcong.2 (Or.inl hl)))
+    (fun hl => by rw [hmssv]; exact Nat.le_trans hcw (hcong.2 hl))
     (peerFin_lastAck_of_closed_first hmatch0 (Or.inl hfw1) hfresh) hrb.ecn_may_mark
     hwit honce
     (fun hc => TcpLayerTopReducedWindowCut.cut_not_reduced_of_una_iss hmatch0 hft rfl rfl rfl hui hc)

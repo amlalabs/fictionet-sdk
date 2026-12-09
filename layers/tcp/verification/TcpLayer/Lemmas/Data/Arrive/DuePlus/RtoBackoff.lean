@@ -67,7 +67,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath
@@ -349,6 +348,7 @@ theorem rowRecords_open_rto_backoff
     case synack_ack =>
       exact synAckAck_of_step old.2.1.synack_ack hstate
         (fun h => by rw [hagreed, hproto_cw] at h; exact synAck_mem_cw h) hsmax hiss howed_mono huna
+        hfsa (fun received => absurd (hstate.trans received) hnotSr1)
     case seat_reads =>
       exact seatReads_of_state ⟨hnotSs1, hnotSr1⟩
     case isn_due_passive =>

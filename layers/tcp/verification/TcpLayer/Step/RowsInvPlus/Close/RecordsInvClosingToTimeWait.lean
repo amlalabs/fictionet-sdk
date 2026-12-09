@@ -23,8 +23,6 @@ import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Arrive.TimeWait.SlotWfTwStay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
-import TcpLayer.Lemmas.Close.Arrive.Tw.NoRoom.RestoreRowOf
-import TcpLayer.Lemmas.Close.Arrive.Tw.NoRoom.RowMatchesIncNoRoom
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -43,7 +41,6 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.RowsInvPlus.Timers.TickRowOutReturnListenWithTimingPlus
 import TcpLayer.Lemmas.RowsInvPlus.TwRecords.EstablishedOfTimeWaitRow
-import TcpLayer.Lemmas.RowsInvPlus.TwRecords.ReopenFromTimeWaitSynWindow
 import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -58,9 +55,8 @@ open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRo
 open TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps TcpLayerTopRowsInvPlusTimers
 open TcpLayerTopCloseSpec TcpLayerTopCloseArriveSpec TcpLayerTopCloseArriveCommon
 open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseTwStay
-open TcpLayerTopCloseArriveTwNoRoom TcpLayerTopCloseArriveReopen
+open TcpLayerTopCloseArriveReopen
 open TcpLayerTopCloseArriveLastAckBurst (LastAckCloseRel)
-open TcpLayerTopHandshakeConnRstStep (rstInc)
 
 set_option autoImplicit false
 
@@ -411,22 +407,6 @@ end TcpLayerTopRowsInvPlusClose
 #print axioms TcpLayerTopRowsInvPlusClose.recordsInv_tw_reset
 #print axioms TcpLayerTopRowsInvPlusClose.recordsInv_listener_stay
 #print axioms TcpLayerTopRowsInvPlusClose.arrive_close_transport_records
-#print axioms TcpLayerTopRowsInvPlusClose.restoredRow_reads_fields
-#print axioms TcpLayerTopRowsInvPlusClose.rowRecovery_tw_noRoom
-#print axioms TcpLayerTopRowsInvPlusClose.rowReads_tw_noRoom
-#print axioms TcpLayerTopRowsInvPlusClose.rowRecords_tw_noRoom
-#print axioms TcpLayerTopRowsInvPlusClose.lastRecords_tw_noRoom
-#print axioms TcpLayerTopRowsInvPlusClose.recordsInv_tw_noRoom
-#print axioms TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_first_handoff
-#print axioms TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window
-#print axioms TcpLayerTopRowsInvPlusClose.savedEst_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.rowSackCong_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.rowPathCong_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.rowRecovery_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.rowReads_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.rowRecords_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.lastRecords_tw_reopen
-#print axioms TcpLayerTopRowsInvPlusClose.recordsInv_tw_reopen
 #print axioms TcpLayerTopRowsInvPlusClose.lastRecords_lastAck_closed
 #print axioms TcpLayerTopRowsInvPlusClose.recordsInv_closing_due_closed
 #print axioms TcpLayerTopRowsInvPlusClose.rowPathCong_closing_to_timeWait

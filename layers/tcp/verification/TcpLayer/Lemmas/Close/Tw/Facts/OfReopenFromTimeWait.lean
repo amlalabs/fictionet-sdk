@@ -17,7 +17,6 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
-import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitFrameSpec
 import TcpLayer.Lemmas.Close.Tw.Facts.TimeWaitChallengeOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Stay
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -74,32 +73,6 @@ theorem twRowFacts_of_rowReads
     obtain ⟨cs, inc, _, _, _, _, active⟩ := selected.active
     exact (reads i row cs inc active).ecn_off_quiet (by rw [state]; trivial) off
 
-/-- `arrive.Conn.reopen_from_time_wait` on a `TimeWait` row preserves `RowTwFacts`. -/
-theorem RowTwFacts.of_reopen_from_time_wait {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful bR bM)
-    {c c' : conn.Conn B E} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (facts : RowTwFacts c) (htw : c.state = .TimeWait)
-    (h : arrive.Conn.reopen_from_time_wait bR bM eR eM c decoded seg ends now = ok c') :
-    RowTwFacts c' := by
-  obtain ⟨_, run, frame⟩ := reopen_from_time_wait_frame_spec bR bM eR eM lwB c decoded seg ends now
-  rw [run] at h
-  obtain rfl := ok_inj h
-  refine
-    { keep_alive_off_probes := fun _ _ => frame.probes_unanswered
-      tw_probes := fun hst => by rw [frame.state] at hst; cases hst
-      ecn_off_quiet := fun _ _ => by rw [frame.ecn]; simp [conn.EcnState.OFF_eq]
-      reopen_from_tw_state := fun _ => frame.state
-      saved_tw := fun _ sv hsv => by
-        rw [frame.reopen] at hsv
-        cases Option.some.inj hsv
-        exact ⟨facts.tw_probes htw,
-          facts.ecn_off_quiet (by rw [htw]; trivial)⟩ }
-
 #print axioms twRowFacts_of_hostTwFacts
 #print axioms twRowFacts_of_rowReads
-#print axioms RowTwFacts.of_reopen_from_time_wait
 end TcpLayerTopCloseTwFacts
