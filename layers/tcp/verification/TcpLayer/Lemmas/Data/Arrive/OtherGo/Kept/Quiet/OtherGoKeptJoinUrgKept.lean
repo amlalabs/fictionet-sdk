@@ -743,7 +743,8 @@ theorem otherGoKeptJoinQuiet_kept : OtherGoKeptStepOf @KeptJoinQuietSlice (fun _
   obtain ⟨htk, tecn, hrt_k, hc2est⟩ := kept_join_ack_tail (s' := s') (m := m) (tv := tv) hrel hR
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
     hnet hloc hdst hsrc hrr hrst hsyn hack (hfin) hact hgo hrun hlift htv htext hclk
-  have hstep := kept_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
+  have hstep : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    kept_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hnet hrr hsyn hack hgo hlift htext hslice.2.2.2.2.1 hrep
     hsackArg htk tecn hrt_k hc2est none
   have hu0 : TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none := by
@@ -1048,7 +1049,8 @@ theorem kept_urg_quiet_procRowOk
   obtain ⟨htk, tecn, hrt_k, hc2est⟩ := kept_urg_ack_tail (s' := s') (m := m) (tv := tv) hrel hR
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
     hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv hslice hclk
-  have hstep := kept_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
+  have hstep : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    kept_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
     hmatch0 hrec env hnow hseg hnet hrr hsyn hack hgo hlift
     (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice) hcls hrep hsackArg htk tecn hrt_k
     hc2est (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
@@ -1178,7 +1180,8 @@ theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf @KeptJoinUrgSlice (fun _ _ =
     obtain ⟨hok, hestR⟩ := kept_urg_quiet_procRowOk (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue
       hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst
       hsrc hrr hrst hsyn hack (hfin) hact hgo hrun hlift htv hslice hclk hcls hrep hsack hbts
-    have hstep := kept_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
+    have hstep : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      kept_reaction_step (m := m) (bytes := bytes) hrel hR hRows hslot hcs_nm
       hmatch0 hrec env hnow hseg hnet hrr hsyn hack hgo hlift
       (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice) hcls hrep hsack htk tecn hrt_k
       hc2est (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)

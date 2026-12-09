@@ -796,7 +796,8 @@ theorem fw1_iss_kept_adv_procRowOk
         TcpLayerTopCloseArrivePeerFinAckDataKept.peerFin_ackData_kept (bufLaw laws) (runsLaw laws)
           env hgo htk hsendA⟩)
     · exfalso
-      have hnone := (hrec.2.1.synack_head hft hntw0 hr).1
+      have hnone := TcpLayerTopRowSynUnacked.SynAckHeadLog.before_fin
+        (hrec.2.1.synack_head hft hntw0) hr
       have h0 := env.phase
       unfold phase at h0
       rw [hnone, hnest] at h0

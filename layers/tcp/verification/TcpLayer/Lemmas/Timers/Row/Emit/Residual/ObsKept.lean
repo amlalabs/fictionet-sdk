@@ -266,13 +266,15 @@ theorem emit_obs_kept_all
     (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row planSeq tx.seg)
     (hno_rst : tx.seg.header.flags.rst = false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
-      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+      (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+      staleOffer handedOff)
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
     (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx more inc.start.isReopened)
+      tcpEndpointConfig inc.agreed (entries inc.log) tx more (handedOff || inc.start.isReopened))
     (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
         (!tx.seg.tsValues.isEmpty) =

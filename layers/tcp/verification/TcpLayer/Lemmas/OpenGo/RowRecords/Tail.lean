@@ -481,11 +481,19 @@ theorem go_synackAck
           hcl hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
       exact howed
     · exact TcpLayerTopOpenGoReads.open_tail_ackOwed (bufLaw laws) (runsLaw laws) henv hack out
-  intro hsu hu hm'
+  intro hsu hu
   have hc := go_synUnackedBefore hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact
     hbytes hsu
-  rcases hrec.2.1.synack_ack (hc.elim (fun e => Or.inr (Or.inl e)) (fun e => Or.inr (Or.inr e)))
-      (go_unaIss henv hack k hu) (go_owedSynAck henv hout x es hlog hes hm') with h | h
+  obtain ⟨first, -⟩ := hrec.2.1.synack_ack
+    (hc.elim (fun e => Or.inr (Or.inl e)) (fun e => Or.inr (Or.inr e))) (go_unaIss henv hack k hu)
+  -- the final row is not in SYN-RECEIVED (`tail`); the ACK stage and the tail keep the mark
+  obtain ⟨-, -, -, -, -, -, notSr, -⟩ :=
+    tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
+  have fsa : c'.send_cold.first_syn_ack = c.send_cold.first_syn_ack := by
+    rw [k.cold]
+    exact TcpLayerArrive.arrive_ack_with_go_first_syn_ack _ _ _ _ c c2 sg sack sack_len hack
+  refine ⟨fun hm' owed => ?_, fun _ _ sr => absurd sr notSr⟩
+  rcases first (go_owedSynAck henv hout x es hlog hes hm') (fsa.symm.trans owed) with h | h
   · exact Or.inl (by rw [k.send, hmax2, hiss2]; exact h)
   · exact Or.inr (tailAck
       ((TcpLayerTopOpenGoReads.ack_ackOwed (bufLaw laws) (runsLaw laws) henv hack hc).trans h))
@@ -509,7 +517,7 @@ theorem go_recvFinState
   · exact TcpLayerTopOpenGoReads.reads_recvFinState_open h2st'
       (TcpLayerTopOpenGoReads.open_tail_fin (bufLaw laws) (runsLaw laws) henv hack hrfin out)
 
-omit hrel hR hNB hDue hcs hx in
+omit hrel hR hNB hDue hcs hout hx in
 /-- `first_syn_ack` of the final row: the ACK stage (`arrive_ack_with_go_first_syn_ack`) and the
 tail (`TailKeep`) keep it and the send sequence's ISS and SND.MAX; a SYN-unacknowledged final row
 was FIN-WAIT-1 or CLOSING at SND.UNA = ISS before the step (`go_synUnackedBefore`,
@@ -534,10 +542,10 @@ theorem go_firstSynAck
       hsu).elim (fun e => Or.inr (Or.inl e)) (fun e => Or.inr (Or.inr e))
   intro _
   obtain ⟨owedOld, goneOld⟩ := hrec.2.1.first_syn_ack hst.four
-  refine ⟨fun hsu hu hlt hm' => ?_, fun ho => ⟨st'.2.1, fun hsu hu => ?_⟩⟩
+  refine ⟨fun hsu hu hlt => ?_, fun ho => ⟨st'.2.1, fun hsu hu => ?_⟩⟩
   · rw [fsa, go_ourSyns x es hlog hes]
     exact owedOld (before hsu) (go_unaIss henv hack k hu)
-      (by rw [k.send, hiss2, hmax2] at hlt; exact hlt) (go_owedSynAck henv hout x es hlog hes hm')
+      (by rw [k.send, hiss2, hmax2] at hlt; exact hlt)
   · rw [go_ourSyns x es hlog hes]
     exact (goneOld (fsa.symm.trans ho)).2 (before hsu) (go_unaIss henv hack k hu)
 

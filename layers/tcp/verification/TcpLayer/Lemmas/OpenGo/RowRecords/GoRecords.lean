@@ -908,7 +908,7 @@ theorem go_records
   have hfc := go_fw1SynCong hRows hslot hst hm hrec henv hack hrun x hx es hlog hes hseg hflags hverd hact hbytes k
   have hred := tail_reduced hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hres := tail_resend hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
-  have hfsa := go_firstSynAck hRows hslot hst hm hrec henv hack hrun hout x es hlog hes hseg hflags
+  have hfsa := go_firstSynAck hRows hslot hst hm hrec henv hack hrun x es hlog hes hseg hflags
     hverd hact hbytes st' k
   have hcte := go_closingTwEarly hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact
     hbytes

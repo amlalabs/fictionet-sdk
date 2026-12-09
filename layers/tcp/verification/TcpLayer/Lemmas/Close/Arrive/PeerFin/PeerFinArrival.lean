@@ -305,19 +305,18 @@ theorem peerFin_arrival_quiet
     have hwake0 : ¬ (row0.timers.wake ≤ now1 ∧ row0.timers.wake < seq.FAR) := quiet
     simp only [TcpLayerTopDataGeneralRowWith.rowTick, hng, ↓reduceIte,
       Bool.and_eq_true, decide_eq_true_eq, hwake0]
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row0 row0 s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (dgCeBit dg) now1 ends htick (open_data_open_with_state openRow) hends
+    (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick (open_data_open_with_state openRow)
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 decoded sg bytes ends (dgCeBit dg) now1
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
-      (open_data_state_ne openRow).2.1)
+    row0 decoded sg bytes (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row0 sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg
+        (open_data_state_ne openRow).2.1))
     (Or.inr hfin_u8)
     (open_data_state_ne openRow).2.2.2.1
   dsimp only at hroute
@@ -345,7 +344,8 @@ theorem peerFin_arrival_quiet
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+      (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (reply, final) := by
     rw [hrow, hroute]; exact hrun
   have hnow0_far : row0.now.val < seq.FAR.val :=
@@ -627,7 +627,8 @@ theorem peerFin_arrival_quiet
             processed.honored_ecn processed.receive_queue processed.timestamp_sample).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out rel1b hR
+    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out
+      (handoffIssued := Or.inl (open_data_state_ne openRow).2.2.2.1) rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb processed.output
       (by change now1.val = max (callTime now1) now1.val; exact (max_eq_right (TcpLayerStepClock.callTime_le now1)).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat' (Or.inl (open_data_state_ne openRow).2.2.2.2)

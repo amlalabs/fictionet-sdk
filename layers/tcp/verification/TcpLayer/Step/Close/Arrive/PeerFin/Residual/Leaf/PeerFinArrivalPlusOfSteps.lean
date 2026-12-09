@@ -194,7 +194,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
           htk.send hiu hlift hadv htv (fun _ => (peerFin_close_flags_of_fin_unsent hmatch0 hft hfin_un).1))
       · exact Or.inl ⟨hadv, (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
           (t := c.now.val)).2.2.2 hadv⟩
-    have hs1 := peerFin_reaction_step_pinned (tv := tv)
+    have hs1 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      peerFin_reaction_step_pinned (tv := tv)
       (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c) (q := []) (optUrg := none) (m := m)
       hR hcs_nm hmatch0 hrec env hopen hiu (fun h0 => by rw [hcw] at h0; cases h0) hseg hsyn hack hfin
       hgo hlift hhi htk.send htk.congestion (by rw [hcw']; trivial) hrep
@@ -267,7 +268,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
       (ceHon := arv.ce && ecnOn c) (q := []) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg
       hrst hsyn hack hnet hdst hsrc hret hgo htk.congestion htk.send hiu hlift hadv htv
       (fun _ => (peerFin_close_flags_of_fin_unsent hmatch0 hft (Or.inl hfin_none)).1)
-    have hs1 := peerFin_est_bare_adv_reaction_step (optRtt := rttOf c sg.stamps ack tv) (q := [])
+    have hs1 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      peerFin_est_bare_adv_reaction_step (optRtt := rttOf c sg.stamps ack tv) (q := [])
       (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm
       hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv hack_le htk.send htk.congestion hft' hrep
       (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
@@ -309,7 +311,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
     have hclk_le : s.clock.val ≤ s'.clock.val := by
       rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
-    have hsub := peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
+    have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
       hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet
       hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun
       hlift (Nat.lt_irrefl _) hready
@@ -355,7 +358,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
       rw [hs0] at hreadyE hrqA
       rw [hs0, hr0]
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
-      have hsub := peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
+      have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+        peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
         hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc
         hnet hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo
         hrun hlift hnadv hreadyE
@@ -465,7 +469,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
                 (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m]) := by
           simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
             hrb.smss_cap hestL hrr (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv) none none []
-        have h1 := peerFin_reaction_step_pinned (tv := tv) (ceHon := arv.ce && ecnOn c) (q := [])
+        have h1 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+          peerFin_reaction_step_pinned (tv := tv) (ceHon := arv.ce && ecnOn c) (q := [])
           (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) (m := m) hR hcs_nm hmatch0 hrec env hopen hiu
           (fun h0 => by rw [hfw1] at h0; cases h0) hseg hsyn hack hfin hgo hlift hack_le htk.send htk.congestion hft' hrep
           (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
@@ -512,7 +517,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true := by
         rwa [hs0] at hreadyE
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw2]; trivial) hrec
-      have hsub := peerFin_finWait2_reaction (s' := s') (tv := tv) hrel hR hRows hNB hDue hslot
+      have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+        peerFin_finWait2_reaction (s' := s') (tv := tv) hrel hR hRows hNB hDue hslot
         hfw2 hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc
         hnc hnet hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact
         hgo hrun hlift hack_le hready0

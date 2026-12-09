@@ -436,27 +436,27 @@ theorem closing_due_kept_plus
     (runSack cT0 decoded sg (dgCeBit dg)) (runSackLen cT0 decoded sg (dgCeBit dg))
     (if sackUsed cT0 decoded sg (dgCeBit dg) then dgCeBit dg else false)
     hsync1 hwf1 (rows1.cold_mask_sound _ _ curSlot) (by omega) (by omega)
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
   have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     cT0 cT0 after1.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (dgCeBit dg) now1 ends hrowTick1
+    (dgCeBit dg) (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1
     (state1.elim (fun hcl => .inr (.inr (.inr (.inr (.inr (.inl hcl))))))
-      (fun hla => .inr (.inr (.inr (.inr (.inr (.inr hla))))))) hends
+      (fun hla => .inr (.inr (.inr (.inr (.inr (.inr hla)))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    cT0 decoded sg bytes ends (dgCeBit dg) now1
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state cT0 sg (close_state_ne state1).2.1)
+    cT0 decoded sg bytes (dgCeBit dg) (TcpEffect.rowSynOffer cT0 sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer cT0 sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state cT0 sg (close_state_ne state1).2.1))
     (Or.inl (close_state_ne state1).2.2.1)
     (IsCloseOrOpenState.of_closing state1).ne_synReceived
   dsimp only at hroute
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+      (TcpEffect.rowSynOffer cT0 sg) now1 =
         ok (arrive.Reply.None, final) := by
     rw [hrow_arr, hroute]; exact hrun
   have hcT0_far : cT0.now.val < seq.FAR.val :=

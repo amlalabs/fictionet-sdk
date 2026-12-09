@@ -645,7 +645,8 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
         (sampOf c sg.stamps ack tv) none none []
   -- `ReactionStep`: the pinned witnesses on the SACK entry
-  have hstep := TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_adv_reaction_step
+  have hstep : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_adv_reaction_step
     (optRtt := rttOf c sg.stamps ack tv) (q := []) (optUrg := none) H.reads H.cs_nm H.match0 H.recs
     H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv hack_le htk.send htk.congestion hft' H.rep hsack
     hfin htime hsmssCap
