@@ -205,10 +205,14 @@ def IpHeaderFacts {E₂ Hv : Type} (Rel₂ : IpState → List E₂ → List Hv �
 
 /-- **Bridge L2** (`LinkDriven.send_to_header`, `send_to_wrap`, lane
 `rebuild/opus-stagea-c-t-l` 4cc647db00): `send_to` is `header` with the
-destination in place of the header; under `Now mac` the link's `wrap` is
+destination in place of the header (so it returns as `header` does); under
+`Now mac` the link's `wrap` is
 `wrap_resolved` on the link after `send_to`; and on Ethernet a `Now` header is
 the Ethernet header (`HEADER` octets, at least `MIN_FRAME`). -/
 structure BridgeL2 : Prop where
+  returns : ∀ s rq, ∃ r, fictionet_layer_link.Link.send_to
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s rq = ok r
   now : ∀ s rq mac s', fictionet_layer_link.Link.send_to
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       s rq = ok (.Now mac, s') →
