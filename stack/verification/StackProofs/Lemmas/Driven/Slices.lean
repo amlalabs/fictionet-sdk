@@ -35,4 +35,18 @@ theorem index_mut_upto_all {out : Slice U8} {n : Usize} (hn : n.val = out.length
     simp only [Slice.length] at hs'
     simp [List.setSlice!, hs']
 
+/-- `out[..n]` with `n` the whole length returns `out`. -/
+theorem index_mut_upto_all_ok {out : Slice U8} {n : Usize} (hn : n.val = out.length) :
+    ∃ back : Slice U8 → Slice U8,
+      core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) out
+        { «end» := n } = ok (out, back) := by
+  have bound : n.val ≤ out.length := by omega
+  obtain ⟨⟨part, back'⟩, sliced, -⟩ := Library.ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec
+      ({ «end» := n } : core.ops.range.RangeTo Usize) out bound)
+  have h : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) out
+      { «end» := n } = ok (part, back') := sliced
+  obtain ⟨rfl, -⟩ := index_mut_upto_all hn h
+  exact ⟨back', h⟩
+
 end StackDriven

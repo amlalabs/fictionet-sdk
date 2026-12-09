@@ -50,7 +50,7 @@ variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ 
 theorem prepare_ip_run_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn Rel₁) (io : IpOwn Rel₂) {T : U64} {l : LinkState} {i : IpState}
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) {T : U64} {l : LinkState} {i : IpState}
     {res : Option tx.IpStep} {r : LinkState × IpState × Option tx.IpStep}
     (run : StackEffect.Tx.PrepareIpRun T l i res r) (hres : res = none) :
     ∀ {g₁ : List E₁} {g₂ : List E₂} {l₁ : List E₁} {l₂ : List E₂} {h₁ : List LinkH}
@@ -72,7 +72,7 @@ theorem prepare_ip_run_keeps
     intro g₁ g₂ m₁ m₂ h₁ h₂ hp h₃ h₄ H o₁ o₂ j
     obtain ⟨out, s', es, e, o₂', -⟩ := holds_prepare hi o₂
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prepare.symm.trans e)
-    refine ⟨_, _, _, _, o₁, o₂', j, LinkKeeps.refl _ _, io.prepare T o₂.1 e, ?_⟩
+    refine ⟨_, _, _, _, o₁, o₂', j, LinkKeeps.refl _ _, io.holds o₂ o₂', ?_⟩
     intro plan hplan
     rw [hres] at hplan
     cases hplan
@@ -81,7 +81,7 @@ theorem prepare_ip_run_keeps
     obtain ⟨out, s', es, e, o₂', hsome⟩ := holds_prepare hi o₂
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prepare.symm.trans e)
     obtain ⟨-, szd, em, -⟩ := hsome u rfl
-    refine ⟨_, _, _, _, o₁, o₂', j, LinkKeeps.refl _ _, io.prepare T o₂.1 e, ?_⟩
+    refine ⟨_, _, _, _, o₁, o₂', j, LinkKeeps.refl _ _, io.holds o₂ o₂', ?_⟩
     intro plan hplan
     obtain rfl := tx.IpStep.Emit.inj (Option.some.inj hplan)
     exact ⟨u, hd, total, rfl, add, header, szd, em⟩
@@ -91,7 +91,7 @@ theorem prepare_ip_run_keeps
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (prepare.symm.trans e)
     obtain ⟨s'', es', ew, o₁'⟩ := holds_want hl o₁ u.requested
     obtain rfl := Library.ok_inj (want.symm.trans ew)
-    refine ⟨_, _, _, _, o₁', o₂', j, lo.want T o₁.1 ew, io.prepare T o₂.1 e, ?_⟩
+    refine ⟨_, _, _, _, o₁', o₂', j, lo.holds o₁ o₁', io.holds o₂ o₂', ?_⟩
     intro plan hplan
     cases Option.some.inj hplan
   | @never i i₁ i₂ res u why r prepare header unsent rest ih =>
@@ -107,8 +107,8 @@ theorem prepare_ip_run_keeps
         (h₂ ++ [.down (.request u.requested), .unsent why]) hp h₃ h₄ H := by
       simpa [Item.asked] using (j.ipDown (.request u.requested)).linkNever why
     obtain ⟨n₁, n₂, k₁, k₂, q₁, q₂, j'', lk, ik, emit⟩ := ih hres o₁' o₂'' j'
-    exact ⟨n₁, n₂, k₁, k₂, q₁, q₂, j'', lk, ((io.prepare T o₂.1 e).trans
-      (io.unsent T o₂'.1 eu)).trans ik, emit⟩
+    exact ⟨n₁, n₂, k₁, k₂, q₁, q₂, j'', lk, ((io.holds o₂ o₂').trans
+      (io.holds o₂' o₂'')).trans ik, emit⟩
 
 /-- **`prepare_ip`'s loop returns** from related link and IP when a link
 header and an IP unit always fit a `usize` together. -/

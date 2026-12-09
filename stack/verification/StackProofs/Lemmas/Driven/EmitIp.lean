@@ -1,4 +1,3 @@
-import StackProofs.Lemmas.Driven.Bridges
 import StackProofs.Lemmas.Driven.LinkDue
 import Library
 import StackProofs.Effect.Tx.EmitIp
@@ -14,7 +13,8 @@ buffer up to the plan's frame length. `emit_ip_assemble`: for any IP whose
 writes a frame of the prefix's length, keeping the packet after the
 header, `emit_ip` returns; IP's `emit` ran on the packet's range, the link's
 `wrap` on a prefix whose packet is what IP wrote, and the buffer written is
-the link's frame followed by zeros. -/
+the link's frame followed by zeros. The one proof of `emit_ip`'s slices:
+`StackDifftest.emit_ip_ready_source_with_prefix` reads it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -28,10 +28,14 @@ theorem emit_ip_assemble (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
     (linkLe : plan.link_len.val ≤ plan.total.val) (frameFits : plan.total.val ≤ plan.frame_len.val)
     (room : out.length = plan.frame_len.val)
     (ipReady : ∀ body : Slice U8, body.length = plan.total.val - plan.link_len.val →
-      ∃ ip packet, ipTakes.LayerInst.emit s.ip s.last_now body = ok (ip, packet) ∧
+      ∃ ip packet, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = body.length)
     (linkReady : ∀ pre : Slice U8, pre.length = plan.total.val →
-      ∃ link frame, linkTakes.LayerInst.wrap s.link s.last_now plan.request pre = ok (link, frame) ∧
+      ∃ link frame, fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        s.link s.last_now plan.request pre = ok (link, frame) ∧
         frame.length = pre.length ∧
         frame.val.drop plan.link_len.val = pre.val.drop plan.link_len.val) :
     ∃ (next : Stack) (written body packet pre frame : Slice U8),
@@ -39,9 +43,13 @@ theorem emit_ip_assemble (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
       next = { s with link := next.link, ip := next.ip, link_due := next.link_due } ∧
       next.link_due.val = min next.link.due.val next.link.arp_due.val ∧
       body.length = plan.total.val - plan.link_len.val ∧
-      ipTakes.LayerInst.emit s.ip s.last_now body = ok (next.ip, packet) ∧
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        s.ip s.last_now body = ok (next.ip, packet) ∧
       pre.length = plan.total.val ∧ pre.val.drop plan.link_len.val = packet.val ∧
-      linkTakes.LayerInst.wrap s.link s.last_now plan.request pre = ok (next.link, frame) ∧
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        s.link s.last_now plan.request pre = ok (next.link, frame) ∧
       frame.length = plan.total.val ∧
       written.val = frame.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 := by
   have outValLen : out.val.length = plan.frame_len.val := by simpa only [Slice.length] using room
