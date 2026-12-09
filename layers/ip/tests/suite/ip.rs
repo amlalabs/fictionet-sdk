@@ -1137,6 +1137,91 @@ fn oversized_arenas_respect_address_and_route_limits() {
     );
 }
 
+/// RFC 1122 section 3.2.1.3 and RFC 4291 sections 2.5 and 2.7: `add4` and
+/// `add6` refuse what `Ip::build` refuses, the same rule, and change
+/// nothing: a loopback, multicast, limited broadcast or unspecified IPv4
+/// address, the address's own directed broadcast, a prefix over 32, an
+/// address that is a held address's directed broadcast, an address whose
+/// directed broadcast is held; a multicast, unspecified or loopback IPv6
+/// address, a prefix over 128.
+#[test]
+fn add4_and_add6_refuse_addresses_a_host_may_not_hold() {
+    let limits = Limits {
+        addresses4: 2,
+        addresses6: 2,
+        ..Limits::new(1500, 1504)
+    };
+    let v4 = |address, prefix| Cidr4 { address, prefix };
+    let v6 = |address, prefix| Cidr6 { address, prefix };
+    let empty = || Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(
+        Ip::build(
+            Config::new(1500),
+            &limits,
+            heap(&limits),
+            &[v4(0x0a00_0001, 24)],
+            &[v6(ME6, 64)],
+            &[],
+            &[],
+        )
+        .is_some()
+    );
+    for bad in [
+        v4(0x7f00_0001, 8),
+        v4(0xe000_0005, 24),
+        v4(0xffff_ffff, 32),
+        v4(0, 0),
+        v4(0x0a00_00ff, 24),
+        v4(0x0a00_0001, 40),
+    ] {
+        let mut l = empty();
+        assert!(!l.host.add4(bad), "{bad:?}");
+        assert_eq!(l.host.addresses4(), &[], "{bad:?}");
+        assert!(
+            Ip::build(
+                Config::new(1500),
+                &limits,
+                heap(&limits),
+                &[bad],
+                &[],
+                &[],
+                &[]
+            )
+            .is_none()
+        );
+    }
+    let mut l = empty();
+    assert!(l.host.add4(v4(0x0a00_0001, 24)));
+    assert!(!l.host.add4(v4(0x0a00_00ff, 32)));
+    assert_eq!(l.host.addresses4(), &[v4(0x0a00_0001, 24)]);
+    let mut l = empty();
+    assert!(l.host.add4(v4(0x0a00_00ff, 32)));
+    assert!(!l.host.add4(v4(0x0a00_0001, 24)));
+    assert_eq!(l.host.addresses4(), &[v4(0x0a00_00ff, 32)]);
+    for bad in [
+        v6(0xff02 << 112 | 1, 64),
+        v6(0, 0),
+        v6(1, 128),
+        v6(ME6, 129),
+    ] {
+        let mut l = empty();
+        assert!(!l.host.add6(bad), "{bad:?}");
+        assert_eq!(l.host.addresses6(), &[], "{bad:?}");
+        assert!(
+            Ip::build(
+                Config::new(1500),
+                &limits,
+                heap(&limits),
+                &[],
+                &[bad],
+                &[],
+                &[]
+            )
+            .is_none()
+        );
+    }
+}
+
 /// The ICMP messages owed are as many as their arena has places: with
 /// one, of three echo requests one reply goes, the others are lost.
 #[test]
