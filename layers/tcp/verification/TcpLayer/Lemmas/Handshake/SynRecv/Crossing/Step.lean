@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Agreed.RecvOkCrossing
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Arm
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Arm.SynRecvCrossingProcRowOkOfArm
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Step
-import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
