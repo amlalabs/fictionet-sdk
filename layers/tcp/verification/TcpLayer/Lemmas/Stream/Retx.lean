@@ -476,6 +476,8 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
         mem.coreconvertAsMutSelf_RunsSliceRunInst row src built.plan :=
       ⟨by have e := congrArg (fun r : conn.Conn Bf Rn => r.flight) srcEq; exact e, esend,
         by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.agreed) srcEq; exact e,
+        by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.recover) srcEq
+           exact e,
         running, chosen⟩
     have maxLim := ((rows.slot_wf at_ row slot).connected four).max_lt_limit
     right; right; left

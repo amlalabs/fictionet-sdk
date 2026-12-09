@@ -30,6 +30,7 @@ structure PlanSource (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.A
   tracked : src.flight = row.flight
   send : src.incarnation.send = row.incarnation.send
   agreed : src.incarnation.agreed = row.incarnation.agreed
+  recover : src.incarnation.congestion.recover = row.incarnation.congestion.recover
   running : flight.Flight.has_retry src.flight = ok true
   chosen : output.Conn.plan_path_retry bR bM eR eM src = ok (some plan)
 
@@ -50,6 +51,17 @@ theorem PlanSource.span {row src : conn.Conn B E} {plan : output.Plan}
   | fin _ _ _ _ _ before _ _ =>
     rw [source.send] at before
     exact before
+
+/-- While SND.UNA is at or below `recover` the repair starts at SND.UNA
+(RFC 6675 section 5.1: after a timeout the first segment goes first). -/
+theorem PlanSource.at_una {row src : conn.Conn B E} {plan : output.Plan}
+    (source : PlanSource bR bM eR eM row src plan)
+    (inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover) :
+    plan.seq = row.incarnation.send.una := by
+  have order := TcpLayerFlight.plan_path_retry_post_rto_order source.chosen
+    (by rw [source.send, source.recover]; exact inRecovery)
+  rw [source.send] at order
+  exact order
 
 /-- The retry of the row is running. -/
 theorem PlanSource.active {row src : conn.Conn B E} {plan : output.Plan}

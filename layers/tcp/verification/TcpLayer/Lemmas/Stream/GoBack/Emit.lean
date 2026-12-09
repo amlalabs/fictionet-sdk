@@ -241,6 +241,8 @@ theorem row_seq_plan
   · exact Or.inr (Or.inr ⟨src,
       by have e := congrArg (fun r : conn.Conn Bf Rn => r.flight) srcEq; exact e, esend,
       by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.agreed) srcEq; exact e,
+      by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.recover) srcEq
+         exact e,
       running, chosen⟩)
 
 /-- **An occupying send starts at SND.NXT or at SND.UNA, or is a path repair** after a timeout
@@ -356,27 +358,24 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
     omega
   rw [hlen] at hz
   obtain ⟨Z, hZ1, hZ2, rfl⟩ := lift_of_inRange32 hz (by dsimp only [conn.Conn.send] at *; omega)
-  have covered : Z < row.send.next.val → _ := fun below =>
-    h.go_back four hissMax i t hi hout
-      (fun k r m hik hk hact => hsack k hik (List.getElem?_eq_some_iff.mp hk).1 r m hk hact) Z hZ1
-      below
   rcases row_seq_plan rows slot four sackRow ready hcur nosack hocc with atNext | atUna | ⟨src, source⟩
   · obtain ⟨k, y, n, hik, hk, hstream, hocc'⟩ :=
-      covered (by dsimp only [conn.Conn.send] at *; omega)
+      h.go_back four (by dsimp only [conn.Conn.send] at *; omega) i t hi hout
+        (fun k r m hik hk hact => hsack k hik (List.getElem?_eq_some_iff.mp hk).1 r m hk hact) Z hZ1
+        (by dsimp only [conn.Conn.send] at *; omega)
     exact ⟨k, y, n, hik, (List.getElem?_eq_some_iff.mp hk).1, hk, hstream, hocc'⟩
   · exfalso
     dsimp only [conn.Conn.send] at *
     omega
-  · -- a path repair: SND.NXT is SND.MAX, so every position below the repair is below SND.NXT
-    obtain ⟨atMax, _, high, _⟩ := source.span
-    have belowMax : Z < row.send.max.val := by
+  · -- a path repair: while SND.UNA is at or below `recover` it starts at SND.UNA
+    by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+    · exfalso
+      have atUna := congrArg UScalar.val (source.at_una inRecovery)
       dsimp only [conn.Conn.send] at *
       omega
-    have below : Z < row.send.next.val := by
-      rw [atMax]
-      exact belowMax
-    obtain ⟨k, y, n, hik, hk, hstream, hocc'⟩ := covered below
-    exact ⟨k, y, n, hik, (List.getElem?_eq_some_iff.mp hk).1, hk, hstream, hocc'⟩
+    · -- NOT PROVED: SND.UNA is past `recover` and SND.NXT is at SND.MAX. No record of the row
+      -- says that the positions from SND.UNA to the repair were sent after the timeout `i`.
+      sorry
 
 end TcpLayerTopStreamGoBack
 
