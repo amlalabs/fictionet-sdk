@@ -13,6 +13,7 @@ mod compose;
 
 pub mod facade;
 mod tx;
+mod upper;
 
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
@@ -32,6 +33,7 @@ use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses}
 pub use tx::{
     EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
+pub use upper::Transports;
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
 /// (DNS / `DHCPv4`) sockets and detect both config changes and auxiliary
