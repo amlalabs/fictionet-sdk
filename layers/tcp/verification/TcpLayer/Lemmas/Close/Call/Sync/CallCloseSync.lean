@@ -1789,7 +1789,7 @@ theorem close_sync_transition
       (fun ret => by
         rw [hr1_eq']
         exact ret.of_inert_snd_fin rfl rfl rfl (fun _ sent => by cases sent) rfl (fun _ => hft_r)
-          rfl hinc1_ent (by rw [hinc1_ent, proj_snoc_close_user, sndState_snoc_closeRequested])
+          rfl hinc1_ent (by rw [hinc1_ent, proj_snoc_close_user, sndState_snoc_closeRequested]; rfl)
           (TcpLayerPathRetry.Inert.of_unsent fun e member z m same => by
             rw [List.mem_singleton.mp member] at same
             cases same)

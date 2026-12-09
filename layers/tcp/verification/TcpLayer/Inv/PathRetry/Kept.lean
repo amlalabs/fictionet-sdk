@@ -196,6 +196,67 @@ theorem RowRetry.of_inert_snd_fin {row row' : conn.Conn Bf Rn} {init : List (Inc
   rw [agreed, log]
   exact old.inert_fin tracked una max fin mss out inert unconfirmed
 
+/-- `RowPathRetry.inert` for a table with no retry armed: the MSS may change. -/
+theorem RowPathRetry.inert_idle {B E : Type}
+    {eR' : core.convert.AsRef E (Slice assemble.Run)} {eM' : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR' eM'} {before after : conn.Conn B E}
+    {agreed : Agreed} {tr es : List (Entry Msg)}
+    (retry : RowPathRetry law before agreed tr)
+    (tracked : after.flight = before.flight)
+    (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
+    (fin : after.incarnation.send.fin = before.incarnation.send.fin)
+    (idle : before.flight.retry_end = 0#u64)
+    (outstanding : ∀ pos : Nat, after.send.una.val ≤ pos → pos < after.send.max.val →
+      TcpProtoSpec.outstanding (sndState agreed (proj (tr ++ es))) (UInt32.ofNat pos) = true)
+    (inert : Inert es) :
+    RowPathRetry law after agreed (tr ++ es) := by
+  refine ⟨⟨outstanding, ?_, ?_⟩, by rw [tracked]; exact retry.marked,
+    fun active => by rw [tracked] at active; exact (active idle).elim,
+    by rw [tracked, max]; exact retry.pending⟩
+  · intro i pos indexed fromUna
+    rw [tracked] at indexed ⊢
+    rw [una] at fromUna
+    intro group low high
+    rw [lastTxOf_append_inert agreed tr es _ inert]
+    exact retry.history.dataLast i pos indexed fromUna low high
+  · intro at_ sent low stored
+    rw [fin] at sent
+    rw [una] at low
+    rw [tracked] at stored ⊢
+    rw [lastTxOf_append_inert agreed tr es _ inert]
+    exact retry.history.finLast at_ sent low stored
+
+/-- `RowRetry.of_inert_snd` for a step that may lower the MSS when no retry is
+armed (a path-MTU reduction that arms none). -/
+theorem RowRetry.of_inert_snd_mss {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)}
+    (retry : RowRetry lwE row (init ++ [inc]))
+    (tracked : row'.flight = row.flight)
+    (una : row'.send.una = row.send.una) (max : row'.send.max = row.send.max)
+    (fin : row'.incarnation.send.fin = row.incarnation.send.fin)
+    (mss : row'.agreed.send_mss = row.agreed.send_mss ∨ row.flight.retry_end = 0#u64)
+    (state : HasFourTuple row'.state → HasFourTuple row.state)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (snd : sndState inc'.agreed (proj (entries inc'.log)) =
+      sndState inc.agreed (proj (entries inc.log)))
+    (inert : Inert es)
+    (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
+    RowRetry lwE row' (init ++ [inc']) := by
+  rcases mss with same | idle
+  · exact retry.of_inert_snd tracked una max fin same state agreed log snd inert unconfirmed
+  · refine RowRetry.snoc fun four => ?_
+    have old := retry.last (state four)
+    have out : ∀ pos : Nat, row'.send.una.val ≤ pos → pos < row'.send.max.val →
+        TcpProtoSpec.outstanding (sndState inc.agreed (proj (entries inc.log ++ es)))
+          (UInt32.ofNat pos) = true := by
+      intro pos low high
+      rw [← log, ← agreed, snd]
+      rw [una] at low
+      rw [max] at high
+      exact old.history.outstanding pos low high
+    rw [agreed, log]
+    exact old.inert_idle tracked una max fin idle out inert
+
 /-- Every position from SND.UNA to SND.MAX of a row is outstanding in the log
 the row matches. -/
 theorem outstanding_of_matched {Bi : Type}
