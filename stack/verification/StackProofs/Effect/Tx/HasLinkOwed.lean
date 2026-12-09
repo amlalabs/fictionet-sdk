@@ -1,5 +1,6 @@
 import FictionetStack.Groups.tx_Stack_has_link_owed
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.DeferredNow
 import FictionetStack
 import TcpLayer.Effect.Conn.Constants
 import Link.Facts.Core
@@ -49,13 +50,15 @@ namespace StackDifftest
 
 /-- `tx.Stack.has_link_owed` returns `ok true` iff the owed ring has positive
     occupancy (`Link.Nd.Host.QueueCapacity owed_len`), and agrees strictly with
-    `Link.wake = ok 0` when no timers or up-notices are pending — over every
-    host config. Every queued entry carries its link address and is ready to
-    prepare directly. -/
+    `Link.wake = ok 0` when no timers or up-notices are pending and the layer
+    below has not deferred a frame at the link's time — over every host config.
+    Every queued entry carries its link address and is ready to prepare
+    directly. -/
 theorem has_link_owed_iff_ready_rfc (s : Stack)
     (hup : s.link.owed_up_len = 0#usize)
     (hdue : s.link.due = core.num.U64.MAX)
-    (harp : s.link.arp_due = core.num.U64.MAX) :
+    (harp : s.link.arp_due = core.num.U64.MAX)
+    (hlive : LinkEffect.deferredAt s.link.deferred s.link.now = false) :
     (tx.Stack.has_link_owed s = ok true ↔
       Link.Nd.Host.QueueCapacity s.link.owed_len.val) ∧
     (tx.Stack.has_link_owed s = ok true ↔
@@ -68,13 +71,15 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     constructor <;> intro h <;> scalar_tac
   · unfold tx.Stack.has_link_owed
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+    simp only [LinkEffect.deferred_now_eq, hlive, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     by_cases hpos : s.link.owed_len > 0#usize
-    · simp [hpos]
+    · simp [hpos, hup]
     · have hne : core.num.U64.MAX ≠ 0#u64 := by decide
       simp [hpos, hup, hdue, harp, hne]
 
 /-- Any reachable stack whose owed ring holds a non-expired pending frame
-    (`tx.Stack.has_link_owed s = ok true`) prepares a ready outbound frame
+    (`tx.Stack.has_link_owed s = ok true`), and whose layer below has not
+    deferred a frame at the call's time, prepares a ready outbound frame
     header through `Link.prepare`. -/
 theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
     (s : Stack) (q : _root_.Link.Calls.State)
@@ -82,6 +87,8 @@ theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
     (hnow_lt : s.link.now.val < U64.max)
     (hdue : s.link.due = core.num.U64.MAX)
     (howed : tx.Stack.has_link_owed s = ok true)
+    (hlive : ∀ t : U64, s.link.deferred = .At t →
+      t.val ≠ max s.link.now.val (min s.last_now.val (U64.max - 1)))
     (hfresh : ∀ out ∈ LinkLayerState.owedNds
       (LinkLayerState.ringElems s.link.owed.val s.link.owed_start.val s.link.owed_len.val 8),
       ∀ t0 : U64, out.anycast_at = .At t0 →
@@ -122,13 +129,22 @@ theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
     rw [hexp_post.kept (Or.inl fresh)] at hs2_len
     have : 0 < s1.owed_len.val := hpos
     omega
+  have hlive3 : LinkEffect.deferredAt s3.deferred s3.now = false := by
+    rw [hpr_post.deferred_eq, hpr_post.now_eq]
+    show LinkEffect.deferredAt s.link.deferred s1.now = false
+    cases hd : s.link.deferred with
+    | Never => rfl
+    | At t =>
+      simp only [LinkEffect.deferredAt, decide_eq_false_iff_not]
+      intro ht
+      exact hlive t hd (by rw [ht, hs1_now])
   obtain ⟨item, hitem, -⟩ := ok_of_spec
     (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
       (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hpr_post.inv.owed_start_lt))
   obtain ⟨n_len, hn_post⟩ := LinkLayerNdWire.owed_len_of_spec item
   refine ⟨⟨n_len, (), 0#usize⟩, s3, ?_⟩
   exact (LinkEffect.prepare_effect _ s.link s.last_now _ _).mpr
-    (.owed ⟨hadv, .early hnot_due, .owed hpos hpr_post.run⟩ hs3_pos (LinkLayerState.mem_owed_ref s3.owed) hitem hn_post.run)
+    (.owed ⟨hadv, .early hnot_due, .owed hpos hpr_post.run⟩ hlive3 hs3_pos (LinkLayerState.mem_owed_ref s3.owed) hitem hn_post.run)
 
 end StackDifftest
 

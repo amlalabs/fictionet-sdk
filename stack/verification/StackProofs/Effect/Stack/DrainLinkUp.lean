@@ -1,5 +1,7 @@
 import FictionetStack.Groups.Stack_drain_link_up_loop
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.DeferredNow
+import LinkLayer.Effect.WakeDeferred
 import FictionetStack
 import TcpLayer.Effect.Conn.Constants
 import Link.Facts.Core
@@ -517,24 +519,25 @@ private theorem drain_link_up_loop_spec :
       ∃ l' ip' failed', Stack.drain_link_up_loop l ip failed now false = ok (l', ip', failed') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
-        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake := by
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        l'.now.val < l'.due.val := by
   intro n
   induction n using Nat.strong_induction_on with
   | h n ih =>
     intro l ip failed now empty count hstart hlnow hnow
     by_cases noNotice : l.owed_up_len = 0#usize
     · exact ⟨l, ip, failed, drain_link_up_empty_before_due l ip failed now noNotice hnow,
-        noNotice, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl⟩
+        noNotice, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl, hlnow⟩
     · have hasNotice : 0 < l.owed_up_len.val := by scalar_tac
       obtain ⟨item, next, pull, smaller, pastStart, beforeDue, due, arp, downLength, down, downStart, nd⟩ :=
         pull_for_drain_before_nd l now hasNotice hstart hlnow hnow
       obtain ⟨mid, accept, reasm, midEmpty, wake⟩ := deliver_notice_quiet ip now item empty
       have fewer : pendingLinkDrain next < n := by omega
       obtain ⟨l', ip', failed', tail, noUp, lo, frames, start, nextDue, nextArp, nextNd, nextReasm,
-        nextEmpty, nextWake⟩ := ih (pendingLinkDrain next) fewer next mid (failed || queuedUnreachable item)
+        nextEmpty, nextWake, nextNow⟩ := ih (pendingLinkDrain next) fewer next mid (failed || queuedUnreachable item)
           now midEmpty rfl pastStart beforeDue (by rw [due]; exact hnow)
       refine ⟨l', ip', failed', ?_, noUp, lo.trans downLength, frames.trans down, start.trans downStart,
-        nextDue.trans due, nextArp.trans arp, nextNd.trans nd, nextReasm.trans reasm, nextEmpty, nextWake.trans wake⟩
+        nextDue.trans due, nextArp.trans arp, nextNd.trans nd, nextReasm.trans reasm, nextEmpty, nextWake.trans wake, nextNow⟩
       rw [drain_link_up_loop_step_up_to l next ip mid failed _ now _ pull (queued_unreachable item) accept, tail]
 
 private theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
@@ -569,7 +572,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
          s.link.nd.retrans_ms.val⟩ ∧
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
         s'.last_now.val < w.val) := by
-  obtain ⟨l', ip', failed', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want⟩ :=
+  obtain ⟨l', ip', failed', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, lnow⟩ :=
     drain_link_up_loop_spec (pendingLinkDrain s.link) s.link s.ip s.link_failed s.last_now
       hicmp rfl (by omega) hlnow hnow
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
@@ -589,26 +592,55 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     rw [hl']
     simp only [Std.bind_ok]
     exact hsync
-  have hlw : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      s'.link = ok (if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due) := by
-    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+  -- The link's wake: its first timer, or after a deferral at its time the
+  -- next time; either way after the stack's clock.
+  obtain ⟨lw, hlw, hlw_gt⟩ : ∃ lw : U64,
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        s'.link = ok lw ∧ s'.last_now.val < lw.val := by
     have hlo0 : s'.link.owed_len = 0#usize := by dsimp [s']; rw [holen]; exact howed
     have hup0' : s'.link.owed_up_len = 0#usize := hup0
+    have hnowlt : s'.link.now.val < s'.link.due.val := lnow
+    have hduemax : s'.link.due.val ≤ U64.max := by scalar_tac
+    have hlast_arp : s'.last_now.val < s'.link.arp_due.val := by
+      show s.last_now.val < l'.arp_due.val
+      rw [harp_eq]; exact harp
+    have hlast_due : s'.last_now.val < s'.link.due.val := by
+      show s.last_now.val < l'.due.val
+      rw [hdue]; exact hnow
+    obtain ⟨wd, hwd, hrun⟩ := LinkEffect.wake_deferred_effect fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s'.link
+    have hnoup : ¬ s'.link.owed_up_len > 0#usize := by rw [hup0']; decide
+    unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
     simp only [hup0', hlo0, show ¬ (0#usize > 0#usize) by decide,
-      decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-    by_cases hlt : s'.link.arp_due < s'.link.due <;> simp [hlt]
+      decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, LinkEffect.deferred_now_eq,
+      Std.bind_ok]
+    by_cases hlt : s'.link.arp_due < s'.link.due
+    · simp only [hlt, ↓reduceIte, Std.bind_ok]
+      by_cases hle : s'.link.arp_due ≤ s'.link.now
+      · have hlev : s'.link.arp_due.val ≤ s'.link.now.val := hle
+        by_cases hd : LinkEffect.deferredAt s'.link.deferred s'.link.now = true
+        · simp only [hle, hd, ↓reduceIte, hwd]
+          refine ⟨wd, rfl, ?_⟩
+          cases hrun with
+          | up h => exact absurd h hnoup
+          | next _ _ hwv => omega
+          | timer _ hno => exact absurd (Or.inr (Or.inl hle)) hno
+        · simp only [hle, hd, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨_, rfl, hlast_arp⟩
+      · simp only [hle, ↓reduceIte]
+        exact ⟨_, rfl, hlast_arp⟩
+    · simp only [hlt, ↓reduceIte, Std.bind_ok]
+      by_cases hle : s'.link.due ≤ s'.link.now
+      · have hlev : s'.link.due.val ≤ s'.link.now.val := hle
+        omega
+      · simp only [hle, ↓reduceIte]
+        exact ⟨_, rfl, hlast_due⟩
   have hiw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s'.ip = ok core.num.U64.MAX := by
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake
     simp [s', ipQuiet, reasm, want, hreasm, hwant]
-  let lw := if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due
-  have hlw_gt : s'.last_now.val < lw.val := by
-    dsimp [lw, s']
-    rw [hdue, harp_eq]
-    by_cases hlt : s.link.arp_due < s.link.due <;> simp [hlt, hnow, harp]
   have hlw_min_max : (if lw < core.num.U64.MAX then ok lw else ok core.num.U64.MAX) = ok lw := by
     by_cases hlt : lw < core.num.U64.MAX
     · simp [hlt]

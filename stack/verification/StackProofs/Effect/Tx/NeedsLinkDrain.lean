@@ -1,5 +1,7 @@
 import FictionetStack.Groups.tx_Stack_needs_link_drain
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.DeferredNow
+import LinkLayer.Effect.WakeDeferred
 import FictionetStack
 import TcpLayer.Effect.Conn.Constants
 import Link.Facts.Core
@@ -54,7 +56,8 @@ namespace StackDifftest
     `tx.Stack.needs_link_drain` return `ok true` — over every host config. -/
 theorem needs_link_drain_complete_rfc (s : Stack)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
-    (hup : s.link.owed_up_len = 0#usize) :
+    (hup : s.link.owed_up_len = 0#usize)
+    (hnow : s.link.now.val < U64.max) :
     (∀ w,
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
@@ -73,14 +76,43 @@ theorem needs_link_drain_complete_rfc (s : Stack)
     by_cases hpos : s.link.owed_len > 0#usize
     · simp [hpos]
     · simp only [hpos, decide_false, Bool.false_or, show ¬ (0#usize > 0#usize) by decide] at hwake
-      have hw_min : w.val = min s.link.due.val s.link.arp_due.val := by
+      have hw_min : min s.link.due.val s.link.arp_due.val ≤ w.val := by
+        rw [LinkEffect.deferred_now_eq] at hwake
+        obtain ⟨wd, hwd, hrun⟩ := LinkEffect.wake_deferred_effect fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s.link
+        have hat : ∀ a0 : U64, a0.val = min s.link.due.val s.link.arp_due.val →
+            (if a0 ≤ s.link.now then
+              (if LinkEffect.deferredAt s.link.deferred s.link.now = true then
+                fictionet_layer_link.Link.wake_deferred
+                  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+                  s.link
+              else ok a0)
+            else ok a0) = ok w →
+            min s.link.due.val s.link.arp_due.val ≤ w.val := by
+          intro a0 hatv h
+          by_cases hle : a0 ≤ s.link.now
+          · by_cases hd : LinkEffect.deferredAt s.link.deferred s.link.now = true
+            · simp only [hle, hd, ↓reduceIte, hwd, Result.ok.injEq] at h
+              subst h
+              have hlev : a0.val ≤ s.link.now.val := hle
+              cases hrun with
+              | up hup' => rw [hup] at hup'; exact absurd hup' (by decide)
+              | next _ _ hwv => omega
+              | timer _ hno =>
+                exfalso; apply hno
+                by_cases ha : s.link.arp_due.val < s.link.due.val
+                · exact Or.inr (Or.inl (show s.link.arp_due.val ≤ s.link.now.val by omega))
+                · exact Or.inr (Or.inr (show s.link.due.val ≤ s.link.now.val by omega))
+            · simp only [hle, hd, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+              rw [← h]; omega
+          · simp only [hle, ↓reduceIte, Result.ok.injEq] at h
+            rw [← h]; omega
         by_cases ha : s.link.arp_due < s.link.due
-        · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hwake
+        · simp only [ha, ↓reduceIte, Std.bind_ok] at hwake
           have : s.link.arp_due.val < s.link.due.val := ha
-          rw [← hwake]; omega
-        · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hwake
+          exact hat _ (by omega) hwake
+        · simp only [ha, ↓reduceIte, Std.bind_ok] at hwake
           have : ¬ (s.link.arp_due.val < s.link.due.val) := ha
-          rw [← hwake]; omega
+          exact hat _ (by omega) hwake
       have hge : s.last_now >= s.link_due := by
         show s.link_due.val ≤ s.last_now.val
         omega

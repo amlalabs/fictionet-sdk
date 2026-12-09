@@ -99,7 +99,10 @@ def baseLink : ArrayLink :=
     upward_notices := 16#usize
     now := 1000#u64
     due := core.num.U64.MAX
-    arp_due := core.num.U64.MAX }
+    arp_due := core.num.U64.MAX
+    deferred := .Never
+    last_deferral := .Never
+    prior_deferral := .Never }
 
 def baseIp : ArrayIp :=
   { host :=
@@ -159,7 +162,8 @@ def baseIp : ArrayIp :=
         count := 4#usize
         data_max := 7280#usize
         holding := 0#usize
-        earliest := core.num.U64.MAX } }
+        earliest := core.num.U64.MAX }
+    deferred_at := core.num.U64.MAX }
 
 def baseStack : Stack :=
   { last_now := 1000#u64
@@ -247,7 +251,7 @@ private theorem arp_due_wake :
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
   simp only [stackWithArpDue, baseLink]
   have h3 : (1000#u64 < core.num.U64.MAX) := by decide
-  simp [h3]
+  simp [h3, LinkEffect.deferred_now_eq, LinkEffect.deferredAt]
 
 /-- The real ready owed entry on `stackWithReadyOwed` prepares a header through `Link.prepare`. -/
 theorem ready_owed_prepares :
@@ -310,7 +314,7 @@ theorem ready_owed_prepares :
   obtain ⟨n_len, hn_post⟩ := LinkLayerNdWire.owed_len_of_spec readyNdOwed
   refine ⟨⟨n_len, (), 0#usize⟩, s1, ?_⟩
   exact (LinkEffect.prepare_effect LinkMem stackWithReadyOwed.link stackWithReadyOwed.last_now _ _).mpr
-    (.owed ⟨hadv, .early hnot_due, .owed hpos hprune⟩ hne0 (LinkLayerState.mem_owed_ref s1.owed) hidx0 hn_post.run)
+    (.owed ⟨hadv, .early hnot_due, .owed hpos hprune⟩ (by rfl) hne0 (LinkLayerState.mem_owed_ref s1.owed) hidx0 hn_post.run)
 
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 
@@ -329,11 +333,11 @@ theorem ready_owed_prepares :
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
 #rfc_acceptance StackDifftest.needs_link_drain_complete_rfc
-  (witness := ⟨stackWithArpDue, by decide, rfl, trivial⟩)
+  (witness := ⟨stackWithArpDue, by decide, rfl, by decide, trivial⟩)
   (mutant tx.Stack.needs_link_drain :=
     fun s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
   (refutes := fun claim => by
-    obtain ⟨hw, -⟩ := claim stackWithArpDue (by decide) rfl
+    obtain ⟨hw, -⟩ := claim stackWithArpDue (by decide) rfl (by decide)
     have h := hw 1000#u64 arp_due_wake (by decide)
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
@@ -343,10 +347,10 @@ theorem ready_owed_prepares :
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
-  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, trivial⟩)
+  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, rfl, trivial⟩)
   (mutant tx.Stack.has_link_owed := fun _ => ok false)
   (refutes := fun claim => by
-    obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl
+    obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl rfl
     have hcap : Link.Nd.Host.QueueCapacity stackWithReadyOwed.link.owed_len.val := by
       unfold Link.Nd.Host.QueueCapacity
       decide
