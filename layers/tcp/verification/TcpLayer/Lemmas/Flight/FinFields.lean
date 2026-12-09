@@ -1,4 +1,10 @@
 import TcpLayer.Effect.Flight.ReplacePacket
+import TcpLayer.Effect.Flight.ReplaceGroups
+import TcpLayer.Effect.Flight.CancelRetry
+import TcpLayer.Effect.Flight.ClearGroups
+import TcpLayer.Effect.Flight.DiscardAckedGroups
+import TcpLayer.Effect.Flight.AppendGroup
+import TcpLayer.Effect.Flight.InitializeCapacity
 import TcpLayer.Effect.Flight.Repaired
 import TcpLayer.Effect.Flight.Retransmitted
 import TcpLayer.Effect.Flight.RecordPacket
@@ -98,11 +104,14 @@ theorem flight_repaired_fin_fields {before after : flight.Flight E} {una start f
     | .outside_packet .. => exact ⟨rfl, id⟩
     | .keep_groups .. => exact ⟨rfl, id⟩
     | .replace_shifted (replace_ok := replaced) .. =>
-      exact FlightFinFields.trans ⟨rfl, id⟩ (flight_replace_packet_fin_fields replaced)
+      have step := flight_replace_packet_fin_fields replaced
+      exact ⟨step.length, step.pending⟩
     | .replace_partial (replace_ok := replaced) .. =>
-      exact FlightFinFields.trans ⟨rfl, id⟩ (flight_replace_packet_fin_fields replaced)
+      have step := flight_replace_packet_fin_fields replaced
+      exact ⟨step.length, step.pending⟩
     | .replace_small (replace_ok := replaced) .. =>
-      exact FlightFinFields.trans ⟨rfl, id⟩ (flight_replace_packet_fin_fields replaced)
+      have step := flight_replace_packet_fin_fields replaced
+      exact ⟨step.length, step.pending⟩
   match (flight_repaired_effect eR eM before una start finish mss after).mp run with
   | .done (update := update) (cancel_ok := cancelled) .. =>
     rw [flight_cancel_retry_eq] at cancelled
@@ -124,8 +133,9 @@ theorem flight_retransmitted_fin_fields {before after : flight.Flight E} {start 
     obtain rfl := Library.ok_inj cancelled
     exact (ensure_fin_fields capacity).trans ⟨rfl, fun pending => nomatch pending⟩
   | .replaced (cap_step := capacity) (discard_ok := discard) (replace_ok := replaced) .. =>
+    have step := flight_replace_groups_fin_fields replaced
     exact ((ensure_fin_fields capacity).trans (discard_fin_fields discard)).trans
-      (FlightFinFields.trans ⟨rfl, id⟩ (flight_replace_groups_fin_fields replaced))
+      ⟨step.length, step.pending⟩
 
 /-- `Flight::record_packet` keeps the FIN fields. -/
 theorem flight_record_packet_fin_fields {before after : flight.Flight E}
