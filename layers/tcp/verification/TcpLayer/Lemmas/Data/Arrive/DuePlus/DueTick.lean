@@ -373,8 +373,7 @@ theorem open_data_due_tick_plus
           have hst1 : row1.state = row.state := keptParts .state (by decide)
           have hnamed : nm ∈ names (toHostLog (l ++ clockEvents)) := hrm0.in_names
           have hmember : inc ∈ cs nm := by rw [hcs_eq]; simp
-          have hvalid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-            (steppedReads.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
+          have hvalid := (steppedReads.1 nm hnamed).2.2.2.2.2.2.2.2 inc hmember
           have hsamples : RttSamplesOk inc.agreed (entries inc.log) := by
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, sampleRule, _⟩ := hvalid
             exact sampleRule
@@ -401,7 +400,8 @@ theorem open_data_due_tick_plus
               hepisode hhist
           have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
               (toHostLog ((l ++ clockEvents) ++ evs)) records :=
-            host_reads_backoff steppedReads hnamed hcs_eq holdTimes hrm0.not_ended hvalidAfter
+            host_reads_backoff steppedReads hnamed hcs_eq holdTimes hrm0.not_ended
+              steppedRows.handOffs_complete hvalidAfter
           have hclF_st : TcpLayerTickRowForTake.stateClosed row1.state = false := by
             rw [hst1]; rcases open_cases openRow with hs | hs | hs | hs <;>
               simp [TcpLayerTickRowForTake.stateClosed, hs]

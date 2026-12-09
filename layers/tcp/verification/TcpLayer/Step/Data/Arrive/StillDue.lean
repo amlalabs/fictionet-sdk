@@ -281,7 +281,7 @@ local macro "write_open_body" : tactic => `(tactic| (
       (.taken handoff ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) (.none rfl)
         (.live hmut_r hrw (.none rfl) fields
           (.none rfl)))))]
-    cases hp : c'.reports.pending <;> simp [hp]
+    cases hp : c'.reports.pending <;> simp [hp, TcpLayerTakeGeneral.handoffSlot]
 ))
 
 set_option linter.unusedTactic false in
