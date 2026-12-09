@@ -50,11 +50,11 @@ theorem wake_deferred_effect
       have hpos : 1 ≤ U64.max := by simp [U64.max, U64.numBits]
       obtain ⟨m1, hm1, hm1v⟩ := Library.ok_of_spec
         (UScalar.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by rw [hmax, hone]; exact hpos))
-      have hm1val : m1.val = U64.max - 1 := by rw [hm1v, hmax, hone]
+      have hm1val : m1.val = U64.max - 1 := by rw [hm1v.1, hmax, hone]
       by_cases hlt : s.now < m1
       · have hltv : s.now.val < m1.val := hlt
         obtain ⟨w, hw, hwv⟩ := Library.ok_of_spec
-          (UScalar.add_spec (x := s.now) (y := 1#u64) (by rw [hone]; omega))
+          (UScalar.add_spec (x := s.now) (y := 1#u64) (by rw [hone]; scalar_tac))
         refine ⟨w, ?_, .next hup hnow (by rw [hwv, hone]; omega)⟩
         simp only [hup, hb, ↓reduceIte, hm1, Std.bind_ok, hlt, hw]
       · have hltv : ¬ s.now.val < m1.val := hlt
