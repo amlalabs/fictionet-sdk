@@ -402,16 +402,16 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
   rw [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.owe_with_ts_eq]
   cases reply with
-  | None => rfl
-  | Advise => rfl
+  | None => simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  | Advise => simp only [TcpEffect.Tcp.replyAdvises, ↓reduceIte, Std.bind_ok]
   | Reset sq =>
     simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
     rw [TcpEffect.queue_owed_rows]
-    cases Tcp.queue_owed mem T _ <;> rfl
+    simp only [Std.bind_assoc, Std.bind_ok]
   | ResetAck ak =>
-    simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+    simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok]
     rw [TcpEffect.queue_owed_rows]
-    cases Tcp.queue_owed mem T _ <;> rfl
+    simp only [Std.bind_assoc, Std.bind_ok]
 
 #print axioms owe_with_ts_rows
 

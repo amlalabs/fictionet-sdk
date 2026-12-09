@@ -79,6 +79,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -109,9 +110,9 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The ISN reading of an endpoint trace. -/
 private theorem isn_of_trace {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)}
-    {reopened : Bool} {offers : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offers handedOff) :
-    IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened := by
+    {reopened : Bool} {offers : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offers handedOff cookie) :
+    IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a tr reopened := by
   rcases trace with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isn, _⟩
   exact isn
 
@@ -193,6 +194,7 @@ theorem finish_tw_reset
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hinc_mem : inc ∈ cs nmId := by rw [hcs_eq]; simp
   obtain ⟨net0, hnet0_p, hev_inc, het_inc⟩ := (hR.1 nmId hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
+  replace het_inc := het_inc.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)
   have hnet0_eq : net0 = net' := by rw [hnet_pair] at hnet0_p; exact (Option.some.inj hnet0_p).symm
   subst hnet0_eq
   have hhost_eq : toHostLog l' = (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2] := by
