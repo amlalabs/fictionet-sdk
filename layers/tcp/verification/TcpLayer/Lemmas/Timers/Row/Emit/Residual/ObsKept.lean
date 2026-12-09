@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
@@ -77,29 +78,53 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 section TouchedFields
 
-/-- Exact row parts that `output.Conn.sent` may modify (dropping `.congestion` from
-`emitChangedParts`, since `SentPost.congestion_eq` proves `row'.congestion = row.congestion`
-unconditionally). -/
+/-- Exact row parts that `output.Conn.sent` may modify for a segment that is not a repeated
+SYN,ACK (dropping `.congestion` from `emitChangedParts`: `SentPost.congestion_kept` proves
+`row'.congestion = row.congestion` for every such segment). -/
 def emitRealChangedParts : List Part :=
   [.state, .reopenFromTw, .ecnState, .sendNext, .sendMax, .sendFin, .recvEdge, .recvUnack,
    .sendColdTs, .sendColdLoss, .lastAckSent, .ackOwed, .timersAck, .retransState,
    .timersRetransmit, .probesUnanswered, .keepAliveFrom, .keepAliveOwed,
    .probeAnswered, .outstandingSince, .karn, .probeAt, .resend]
 
-/-- Every row part outside `emitRealChangedParts` is unconditionally preserved by `output.Conn.sent`. -/
+/-- Every row part outside `emitRealChangedParts` is preserved by `output.Conn.sent` for a
+segment that is not a repeated SYN,ACK. -/
 theorem emitRealChangedParts_same {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {lwB : PoolProofs.Lawful bR bM}
     {row row' : conn.Conn B E} {b : output.Built} {now end1 : U64}
     (hcore : SentCorePreserved row row')
-    (hpost : SentPost lwB row row' b now end1) :
+    (hpost : SentPost lwB row row' b now end1)
+    (ordinary : ¬ RepeatsSynAck row b.plan) :
     ∀ p : Part, p ∉ emitRealChangedParts → p.Same row row' := by
   intro p hp
   cases p
   case congestion =>
-    exact hpost.congestion_eq
+    exact hpost.congestion_kept ordinary
   case repair =>
-    exact congrArg congestion.Congestion.repair hpost.congestion_eq
+    exact hpost.repair_eq
+  all_goals
+    first
+    | exact (hp (by decide)).elim
+    | exact hcore.same_untouched _ (by decide)
+
+/-- Row parts that `output.Conn.sent` may modify for any segment: a SYN,ACK that repeats one
+already sent also caps the congestion window (`SentPost.repeat_fields`). -/
+def emitRepeatChangedParts : List Part := .congestion :: emitRealChangedParts
+
+/-- Every row part outside `emitRepeatChangedParts` is unconditionally preserved by
+`output.Conn.sent`. -/
+theorem emitRepeatChangedParts_same {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {lwB : PoolProofs.Lawful bR bM}
+    {row row' : conn.Conn B E} {b : output.Built} {now end1 : U64}
+    (hcore : SentCorePreserved row row')
+    (hpost : SentPost lwB row row' b now end1) :
+    ∀ p : Part, p ∉ emitRepeatChangedParts → p.Same row row' := by
+  intro p hp
+  cases p
+  case repair =>
+    exact hpost.repair_eq
   all_goals
     first
     | exact (hp (by decide)).elim

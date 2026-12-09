@@ -88,7 +88,8 @@ theorem SentPost.repeat_fields (h : SentPost lwB c c1 b now end1)
       (TcpEffect.lesser c.incarnation.congestion.cwnd c.incarnation.congestion.mss,
         TcpEffect.greater c.incarnation.ecn.reduced_until
           (TcpLayerTier1.eceDataEnd c1.incarnation.send)) := by
-    rw [TcpEffect.sentHandshakeFields_eq, ite_eq_left repeated]
+    rw [TcpEffect.sentHandshakeFields_eq]
+    exact ite_eq_left repeated
   refine ⟨?_, ?_⟩
   · rw [h.congestion_eq, fields]
   · rw [h.ecn_reduced_eq, fields]

@@ -373,7 +373,6 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
     (h : RowRecords lwE after inc)
-    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hto : after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val) :
     RowRecords lwE (refusedRow after) inc :=
@@ -492,13 +491,12 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
     (h : RowRecords lwE after inc)
-    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hto : occ = true → after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val) :
     RowRecords lwE (unsentAfterSent occ after) inc := by
   cases occ
   · exact h
-  · exact rowRecords_refusedRow after inc h nextBounds (hto rfl)
+  · exact rowRecords_refusedRow after inc h (hto rfl)
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.unsent` `SlotStep`
 `row' = unsentAfterSent occ after`,
@@ -524,7 +522,6 @@ theorem recordsInv_after_unsent {occ : Bool}
     (hrd_new : RowReads row inc →
       RowReads after (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hmax : row.send.max.val ≤ after.send.max.val)
-    (nextBounds : after.send.iss.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     (hfirst : after.resend = .First →
       row.resend = .First ∧ after.send_cold.rxt = row.send_cold.rxt ∧
       after.congestion.recovery = row.congestion.recovery ∧
@@ -543,7 +540,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
   exact recordsInv_after H hold
-    (rowRecords_unsentAfterSent after _ hrec_after nextBounds hto)
+    (rowRecords_unsentAfterSent after _ hrec_after hto)
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
