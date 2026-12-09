@@ -156,7 +156,7 @@ theorem tail
         c'.tw_at_far = c2.tw_at_far) := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
   · exact TcpLayerTopOpenGoTail.close_tail_facts (bufLaw laws) (runsLaw laws) henv hcl hrfin hseg
       hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
   · exact TcpLayerTopOpenGoTail.open_tail_facts (bufLaw laws) (runsLaw laws) (bytes := bytes)
@@ -177,7 +177,7 @@ theorem tail_reduced
     c'.ecn.reduced_until = c2.ecn.reduced_until := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with
     ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
   · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hecn, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv hcl
@@ -209,7 +209,7 @@ theorem tail_resend
     c'.incarnation.resend = c2.incarnation.resend := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with
     ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
   · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv hcl
@@ -399,7 +399,7 @@ theorem go_synUnackedBefore
   obtain ⟨-, -, -, -, -, -, -, -, h2st⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
   intro hsu
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with
     ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
   · obtain ⟨-, -, hs', -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv
@@ -437,7 +437,7 @@ theorem go_closingNoText
     hflags.2.1 hflags.2.2 hverd hact
   obtain ⟨-, -, -, -, -, -, -, -, h2st⟩ :=
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
   · obtain ⟨hbuf, hsend, hcs'⟩ := TcpLayerTopOpenGoReads.close_tail_buffer (bufLaw laws)
       (runsLaw laws) henv hcl hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
     exact TcpLayerTopOpenGoReads.reads_closingNoText (bufLaw laws) (runsLaw laws) henv hm hack
@@ -475,7 +475,7 @@ theorem go_synackAck
     TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
   -- The owed ACK across the receive tail.
   have tailAck : c2.ack_owed = true → c'.ack_owed = true := by
-    rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
+    rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
     · obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, howed, -⟩ :=
         TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv
           hcl hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
@@ -503,7 +503,7 @@ theorem go_recvFinState
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) : RecvFinState c' := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', hrfin, out⟩
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', hrfin, out⟩
   · exact TcpLayerTopOpenGoReads.close_tail_recvFinState (bufLaw laws) (runsLaw laws) henv hcl
       hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
   · exact TcpLayerTopOpenGoReads.reads_recvFinState_open h2st'
@@ -571,7 +571,7 @@ theorem go_closingTwEarly
     · rcases h with h | h <;> rw [e] at h <;> cases h
     · exact Or.inl e
   intro hct
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with
     ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
   · obtain ⟨-, -, hs', -, -, -, -, -, -, -, -, -, -, -, -, -, -, hc', -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv
