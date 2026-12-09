@@ -719,7 +719,9 @@ theorem arrive_synSent_synAck_past
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   have traceAll : ∀ n, network inc.pair = some n →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened :=
+        (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
+        (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
@@ -728,7 +730,7 @@ theorem arrive_synSent_synAck_past
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs
     exact TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc hrecs noProc
-  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (hsettle := by
+  have out := fun est => TcpLayerTopHandshakeSynSentEstOut.synAck_procOut (complete := rows.handOffs_complete) (hsettle := by
       intro off _ act
       cases hr : rtt with
       | some r => exact ⟨r, rfl⟩
