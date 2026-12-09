@@ -596,7 +596,8 @@ the send** (RFC 7323 sections 3.2 and 5.4, `SendRules`). -/
 theorem sent_tsval_clock {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tol : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Msg)} {reopened : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tol cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tol cfg a tr reopened staleOffer handedOff)
     {k : Nat} {s : Tx} {n : SendMore} (hk : tr[k]? = some (.sent s n))
     (hrst : s.seg.header.flags.rst = false)
     {v : UInt32 × UInt32} (hv : v ∈ s.seg.tsValues) :
