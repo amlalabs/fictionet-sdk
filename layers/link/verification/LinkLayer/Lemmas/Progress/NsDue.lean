@@ -1,6 +1,7 @@
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
+import LinkLayer.Lemmas.Progress.NudActs
 
 /-! # When an owed solicitation is due, across a step
 
@@ -143,26 +144,6 @@ theorem nsFine_ends {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdS
   split at hp
   · simp at hp
   · exact Or.inr ⟨hp, Nat.le_refl _⟩
-
-/-- A step of the Neighbor Cache owes a solicitation only when it moves the
-entry or is a retransmit timeout. -/
-theorem nudStep_ns {e : Option Entry} {ev : Event}
-    (h : ∃ x ∈ (nudStep e ev).2, (x == .multicastNs || x == .unicastNs) = true) :
-    e.map (·.reach) ≠ (nudStep e ev).1.map (·.reach) ∨ ∃ k, ev = .retransTimeout k := by
-  obtain ⟨x, hx, hns⟩ := h
-  rcases e with _ | ⟨r, l, ir⟩ <;> cases ev <;> (try cases r) <;> simp_all [nudStep]
-
-theorem naUpdate_no_ns (router solicited override : Bool) (tl : Option Mac) (e : Option Entry) :
-    ¬ ∃ x ∈ (naUpdate router solicited override tl e).2,
-      (x == .multicastNs || x == .unicastNs) = true := by
-  rintro ⟨x, hx, hns⟩
-  have hx' : x = .removeRouter ∨ x = .sendQueued := by
-    rcases e with _ | en
-    · simp [naUpdate] at hx
-    · simp only [naUpdate] at hx
-      repeat' split at hx
-      all_goals simp_all
-  rcases hx' with rfl | rfl <;> simp at hns
 
 theorem nsFine_applyNud (n : _root_.Link.Calls.NdState) (cap : Option Nat) (hold t : Nat)
     (a : Ip6) (ev : Event) : NsFine t n (n.applyNud cap hold t a ev) := by
