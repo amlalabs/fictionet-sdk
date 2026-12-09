@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Advice.LogKept
+import TcpLayer.Lemmas.Advice.Advised
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 
@@ -23,12 +24,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopAdviceEntry
 
-/-- The row with its negative advice owed. -/
-def advised {B E : Type} (row : conn.Conn B E) : conn.Conn B E :=
-  { row with incarnation.retrans.negative_advice_owed := true }
-
 /-- The advice flag is the only field `advised` changes, and no part read by the match. -/
 theorem advised_parts {B E : Type} (row : conn.Conn B E) (p : Part) : p.Same row (advised row) := by
+  cases p <;> simp [TcpLayerTopFrame.Part.Same, advised, TcpLayerUser.connSynTimestampOffer]
+
+/-- The same parts, read from the advised row back to the row. -/
+theorem advised_parts_symm {B E : Type} (row : conn.Conn B E) (p : Part) :
+    p.Same (advised row) row := by
   cases p <;> simp [TcpLayerTopFrame.Part.Same, advised, TcpLayerUser.connSynTimestampOffer]
 
 theorem reducedThisWindow_snoc (a : Agreed) (tr : List (Entry Msg)) (t : Nat) :
