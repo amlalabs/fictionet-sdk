@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Sack.Newest
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: the record's log after it
 
@@ -211,7 +212,7 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
   intro o ho
   simp only [crossingKept, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- names
     intro n hn
     simp only [toHostLog_append, names_append]
@@ -259,6 +260,10 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     exact ⟨hobs.2.2.2.2.2.2.2.2.2.1, rfl, hobs.2.2.2.2.2.2.2.2.2.2.1, hobs.1, hobs.2.1, hobs.2.2.1,
       hobs.2.2.2.1, hobs.2.2.2.2.1, hobs.2.2.2.2.2.1, hobs.2.2.2.2.2.2.1, hobs.2.2.2.2.2.2.2.1,
       hobs.2.2.2.2.2.2.2.2.1⟩
+  · -- released
+    simp only [Obs.KeptTo, keptOf]
+    rw [hlog]
+    exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
   · -- stateFlags
     simp only [Obs.KeptTo, keptOf]
     have hst := state_flags_snoc_nonProcess_gen a' inc.proto x hne (fun rs h => by

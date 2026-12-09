@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.StatusSetFrame
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # TcpLayerTopRowsInvPlusHost: the observers and RowMatchesInc after a STATUS or setting entry -/
 
@@ -308,6 +309,18 @@ theorem rmi_snoc_status_or_setting
               exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
                 cfgOf secret net0 0 tcpEndpointConfig a0 (entries (listenCarried inc.agreed inc.log)) false t uc
                 het0 hno0 (fun e he => hinc_time_le e (Uniq.mem_entries_listenCarried he)) (Or.inl huc) (fun h => absurd h hne_stat)⟩
+  case release_orphaned =>
+    -- a STATUS or a setting is no RELEASE, and the row keeps its released flag
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .release_orphaned
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    rw [TcpLayerLogReleased.releasedIn_of_entries_noRelease hent (by
+      intro e he t0 h
+      simp only [List.mem_singleton] at he
+      subst he
+      cases h
+      simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc),
+      hpres.orphaned]
+    exact hrm.release_orphaned
   case live_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .live_sync
     exact fun hft => by

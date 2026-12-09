@@ -447,7 +447,7 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
     · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, lastCall_backoff, and_self]
   case released =>
-    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, lastCall_backoff]
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, es, lastCall_backoff]
   case syns =>
     simp only [ourSyns_cw, peerSyns_cw, peerSyn_cw, passiveOpen_cw, crossingSyns_cw,
       crossingOptionsSettled_cw, established_cw, and_self]
