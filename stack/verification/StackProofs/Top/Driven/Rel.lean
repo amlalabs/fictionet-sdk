@@ -1,6 +1,7 @@
 import StackForm
 import FictionetInterfaceDatagrams
-import StackProofs.Top.Driven.Call
+import StackProofs.Top.Driven.Own
+import LinkLayer.Effect.Advance
 import StackProofs.Lemmas.Driven.Joins
 
 /-! # The driven stack's relation and its meeting the RFC specs
@@ -17,8 +18,9 @@ import StackProofs.Lemmas.Driven.Joins
   short Ethernet frame zero-padded to 60 octets, as `deliver_short_eth`
   shows it, ruling S5); an emit hands down exactly the octets written;
   every other call neither.
-* `MeetsRfc`: each layer meets its own RFC spec and every related state is
-  `Rel` of the four; every entrance returns from a related state; every
+* `MeetsRfc`: each layer meets its own RFC spec (the link's relation also
+  kept by `Link::advance`, as `LinkDriven.link_driven_meets_rfc` gives
+  it, `AdvanceKeeps`) and every related state is `Rel` of the four; every entrance returns from a related state; every
   call keeps the relation, each part's log grown by events at the clock
   that part reads at the stack's time and finishable (`StackWithin`), and
   what crossed grown as `Crossed` says.
@@ -123,15 +125,6 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-! ## The relation -/
 
-/-- **The stack's own facts.** The stack's link deadline is the link's
-earliest; on Ethernet the link's clock is the stack's; the stack has seen
-the link's Neighbor Discovery generation; the upper's device MTU is IP's. -/
-structure Own (s : State M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
-  link_due : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val
-  link_clock : s.stack.link.medium = .Ethernet → s.stack.link.now.val = callTime s.stack.last_now
-  generation : s.stack.link.nd.generation = s.stack.generation
-  device_mtu : s.up.device_ip_mtu.val = s.stack.ip.host.config.mtu.val
-
 variable {E₁ E₂ E₃ E₄ Q₁ A₁ Q₂ A₂ Q₃ X₃ Q₄ X₄ : Type}
 
 /-- **The driven relation.** Each layer related by its own relation to its
@@ -160,14 +153,13 @@ on any argument; an emit on the plan its prepare gave and a buffer of the
 plan's length. -/
 structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
-    (U : Upper (Transports M Bf Rn Rw Ow UX UM UP UR UAD))
     (s : State M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
   advance_clock : ∀ raw, ∃ r, Stack.advance_clock s.stack raw = ok r
   advance_link_now : ∃ r, Stack.advance_link_now s.stack = ok r
   clamped_now : ∀ raw, ∃ r, Stack.clamped_now s.stack raw = ok r
-  deliver_frame : ∀ frame, ∃ r, Stack.deliver_frame U s.stack s.up frame = ok r
-  deliver_frame_ip : ∀ frame, ∃ r, Stack.deliver_frame_ip U s.stack s.up frame = ok r
-  deliver_frame_eth : ∀ frame, ∃ r, Stack.deliver_frame_eth U s.stack s.up frame = ok r
+  deliver_frame : ∀ frame, ∃ r, Stack.deliver_frame (transportsUpper tmem umem) s.stack s.up frame = ok r
+  deliver_frame_ip : ∀ frame, ∃ r, Stack.deliver_frame_ip (transportsUpper tmem umem) s.stack s.up frame = ok r
+  deliver_frame_eth : ∀ frame, ∃ r, Stack.deliver_frame_eth (transportsUpper tmem umem) s.stack s.up frame = ok r
   poll_maintenance_now : ∃ r, Stack.poll_maintenance_now s.stack = ok r
   sync6 : ∃ r, Stack.sync6 s.stack = ok r
   prepare_link : ∃ r, tx.Stack.prepare_link s.stack = ok r
@@ -260,12 +252,21 @@ def Crossed : Moved → List (DrivenEv Q₃ X₃ Q₄ X₄) → List (DrivenEv Q
 
 /-! ## The form -/
 
+/-- `Link::advance` keeps the link's relation, its log grown by events at
+the call's clock that take nothing, and on time: the third part of
+`LinkDriven.link_driven_meets_rfc`, which the stack's `advance_link_now`
+(`Call.clock` on Ethernet) needs besides the link's `MeetsRfc`. -/
+def AdvanceKeeps {E₁ B₁ U₁ W₁ D₁ Q₁ A₁ : Type} (r₁ : Rfc E₁ B₁ U₁ W₁ D₁)
+    (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
+  ∀ {s l h} (now : U64), Rel₁ s l h →
+    ∃ es, Rel₁ (LinkEffect.advancedLink s now) (l ++ es) h ∧ r₁.At (r₁.clock l now) es ∧
+      OnTime r₁ l es (r₁.clock l now) (r₁.clock l now)
+
 variable {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
 
 /-- **The driven stack meets its RFC specs.** -/
 structure MeetsRfc (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
-    (U : Upper (Transports M Bf Rn Rw Ow UX UM UP UR UAD))
     (ipApi : Api IpState Q₂ A₂)
     (tcpTakes : fictionet_core.layer.Takes (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) IpUp TcpUp Unreachable
       fictionet_interface_streams.tcp.TcpError fictionet_core.layer.NoUnit IpReq Refusal Unit)
@@ -303,8 +304,8 @@ structure MeetsRfc (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (sz₂ : IpReq → Nat → Prop := fun _ _ => True)
     (sz₃ : fictionet_core.layer.NoUnit → Nat → Prop := fun _ _ => True)
     (sz₄ : fictionet_core.layer.NoUnit → Nat → Prop := fun _ _ => True) : Prop where
-  /-- Each layer meets its own RFC spec and every related state is `Rel` of
-  the four. -/
+  /-- Each layer meets its own RFC spec, the link's relation kept by
+  `Link::advance`, and every related state is `Rel` of the four. -/
   parts : ∃ (Rel₁ : LinkState → List E₁ →
         List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop)
       (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop)
@@ -313,18 +314,18 @@ structure MeetsRfc (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
         List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
           (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
             fictionet_interface_datagrams.IcmpMessage) × Slice U8)) → Prop),
-    Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ ∧
+    Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ ∧ AdvanceKeeps r₁ Rel₁ ∧
     Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ ∧
     Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ ∧
     Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ ∧
     ∀ {s g H}, DRel s g H → Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H
   /-- From a related state every entrance returns, on any argument. -/
-  returns : ∀ {s g H}, DRel s g H → Returns tmem umem U s
+  returns : ∀ {s g H}, DRel s g H → Returns tmem umem s
   /-- Every call keeps the relation: each part's log grows by events at the
   clock that part reads at the stack's time and stays finishable
   (`StackWithin`), and what crossed grows by exactly the frame taken or
   written. -/
-  keeps : ∀ {s s' m g H}, DRel s g H → Call tmem umem U s s' m →
+  keeps : ∀ {s s' m g H}, DRel s g H → Call tmem umem s s' m →
     ∃ H', StackWithin r₁ r₂ r₃ r₄ DRel g s.stack.last_now s' H' ∧ Crossed m H H'
 
 end StackDriven

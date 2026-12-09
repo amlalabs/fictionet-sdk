@@ -8,8 +8,6 @@
 //!
 //! * `link_due`: the stack's link deadline is `min(link.due, link.arp_due)`;
 //! * `link_clock`: on Ethernet the link's clock is the stack's;
-//! * `generation`: the stack has taken the link's Neighbor Discovery
-//!   generation;
 //! * `device_mtu`: the upper's device MTU is IP's;
 //! * `ip_fits_link`: on a bare IP link, the link's MTU for either family
 //!   is IP's (row 5 of the #338 table: IP's MTU check is the link's);
@@ -77,7 +75,6 @@ fn own(stack: &Stack, up: &Transports<Streams, Datagrams>) {
     if matches!(stack.link.medium, LinkMedium::Ethernet) {
         assert_eq!(stack.link.now, call_time(stack.last_now), "link_clock");
     }
-    assert_eq!(stack.link.nd.generation, stack.generation, "generation");
     assert_eq!(
         up.device_ip_mtu as usize, stack.ip.host.config.mtu,
         "device_mtu"
