@@ -86,7 +86,7 @@ theorem flight_retransmitted_total {E : Type _}
       exact ⟨f3, (flight_retransmitted_effect eR eM f start end_ una_ f3).mpr
         (.zero_cap hle hcap_step hcz (flight_clear_groups_eq f1) (flight_cancel_retry_eq f2)),
         hwf2.of_cancel_retry,
-        fun _ => ⟨fun i present => (Nat.not_lt_zero i present).elim, Or.inl rfl, Or.inr rfl⟩⟩
+        fun _ => ⟨fun i present => (Nat.not_lt_zero i present).elim, Or.inl rfl, Or.inr ⟨rfl, rfl⟩⟩⟩
     · have hf1_cap_pos : 0 < f1.capacity.val := by
         by_contra hc; exact hcz (UScalar.eq_of_val_eq (by change f1.capacity.val = 0; omega))
       obtain ⟨f2, hdisc, hwf2, hf2_cap_eq, hf2_ar_eq, _, hre2, hpend2, hlen2, hgrp2⟩ :=
@@ -359,8 +359,8 @@ theorem flight_retransmitted_total {E : Type _}
         exact ⟨f1.len.val - f2.len.val + k, by rw [← hlen1]; exact inFirst,
           (hgrp2 k present).trans (hgrp1 _ inFirst)⟩
       have pend : f2.pending_packet_end = f.pending_packet_end := hpend2.trans hpend1
-      rcases origin with ⟨empty, _, cleared⟩ | ⟨_, running, samePending, groups⟩
-      · exact ⟨fun i present => by omega, Or.inl cleared, Or.inr cleared⟩
+      rcases origin with ⟨empty, stopped, cleared⟩ | ⟨_, running, samePending, groups⟩
+      · exact ⟨fun i present => by omega, Or.inl cleared, Or.inr ⟨stopped, cleared⟩⟩
       · refine ⟨?_, ?_, Or.inl (running.trans (hre2.trans hre1))⟩
         · refine CutOrigin.of_parts fun i present => ?_
           rcases groups i present with ⟨k, side, trimmed, sameEnd, sameSize⟩ |

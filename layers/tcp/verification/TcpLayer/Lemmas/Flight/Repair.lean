@@ -70,7 +70,7 @@ theorem flight_replace_packet_total {E : Type _}
       (repaired.start.val < repaired.end.val →
         CutOrigin lw f f' repaired.start.val repaired.end.val) ∧
       ((f'.pending_packet_end = f.pending_packet_end ∧ f'.retry_end = f.retry_end) ∨
-        f'.pending_packet_end = 0#u64) := by
+        (f'.pending_packet_end = 0#u64 ∧ f'.retry_end = 0#u64)) := by
   have h1u : (1#usize).val = 1 := rfl
   have hgw := hwf.groups_wf offset.val hoff_lt
   rw [← hgrp_eq] at hgw; dsimp only [PacketGroupWf] at hgw
@@ -296,8 +296,8 @@ theorem flight_replace_packet_total {E : Type _}
         have none : (flightGroupAt lw f offset.val).2.1 - (flightGroupAt lw f' i).2.1 = 0 := by omega
         exact Or.inl ⟨offset.val, hoff_lt, by omega, by omega, by omega,
           by rw [none]; exact Nat.dvd_zero _, Or.inr (by omega)⟩
-  · rcases origin with ⟨_, _, cleared⟩ | ⟨_, running, same, _⟩
-    · exact Or.inr cleared
+  · rcases origin with ⟨_, stopped, cleared⟩ | ⟨_, running, same, _⟩
+    · exact Or.inr ⟨cleared, stopped⟩
     · exact Or.inl ⟨same, running⟩
 
 theorem flight_repaired_total {E : Type _}
@@ -389,14 +389,15 @@ theorem flight_repaired_total {E : Type _}
         have repairedCut {f1 : flight.Flight E}
             (cut : CutOrigin lw f_pend f1 start.val end_.val)
             (mark : (f1.pending_packet_end = f_pend.pending_packet_end ∧
-              f1.retry_end = f_pend.retry_end) ∨ f1.pending_packet_end = 0#u64) :
+              f1.retry_end = f_pend.retry_end) ∨
+              (f1.pending_packet_end = 0#u64 ∧ f1.retry_end = 0#u64)) :
             RepairedCut lw f f1 start.val end_.val := by
           refine ⟨?_, ?_, ?_⟩
           · intro i present
             have origin := cut i present
             simp only [samePend] at origin
             exact origin
-          · rcases mark with ⟨kept, _⟩ | cleared
+          · rcases mark with ⟨kept, _⟩ | ⟨cleared, _⟩
             · by_cases whole : end_ = pkt.end
               · exact Or.inl (by rw [kept]; simp [f_pend, whole])
               · have differ : end_.val ≠ pkt.end.val := fun same => whole (UScalar.eq_of_val_eq same)
@@ -405,9 +406,9 @@ theorem flight_repaired_total {E : Type _}
                 · rw [kept]; simp [f_pend, whole]
                 · rw [g3, g2]; exact hpkt_divr
             · exact Or.inl cleared
-          · rcases mark with ⟨_, running⟩ | cleared
+          · rcases mark with ⟨_, running⟩ | ⟨cleared, stopped⟩
             · exact Or.inl running
-            · exact Or.inr cleared
+            · exact Or.inr ⟨stopped, cleared⟩
         by_cases hsh : start > pkt.start
         · obtain ⟨f1, hrep, hwf1, replaced, cutOf, markOf⟩ := flight_replace_packet_total hwf_pend hlim offset group pkt
             { start := start, «end» := end_ } una_ hroom hltv hgv_pend hpkt_ge hpkt_lt hpkt_le

@@ -86,7 +86,8 @@ structure RepairedCut {E : Type _}
       (flightGroupAt law before k).1 ≤ a ∧ a ≤ start ∧ b ≤ (flightGroupAt law before k).2.1 ∧
       b - a = (flightGroupAt law before k).2.2 ∧
       (flightGroupAt law before k).2.2 ∣ ((flightGroupAt law before k).2.1 - b)
-  running : after.retry_end = before.retry_end ∨ after.pending_packet_end = 0#u64
+  running : after.retry_end = before.retry_end ∨
+    (after.retry_end = 0#u64 ∧ after.pending_packet_end = 0#u64)
 
 /-- The table after `Flight::retransmitted` resent `[start, finish)`: the
 origin of its groups, and the pending mark, kept unless the range covers it. -/
@@ -99,7 +100,8 @@ structure RetransmittedCut {E : Type _}
   mark : after.pending_packet_end = 0#u64 ∨
     (after.pending_packet_end = before.pending_packet_end ∧
       ¬ (start < before.pending_packet_end.val ∧ before.pending_packet_end.val ≤ finish))
-  running : after.retry_end = before.retry_end ∨ after.pending_packet_end = 0#u64
+  running : after.retry_end = before.retry_end ∨
+    (after.retry_end = 0#u64 ∧ after.pending_packet_end = 0#u64)
 
 section Parts
 
@@ -206,7 +208,7 @@ theorem RepairedCut.cancelled {E : Type _}
     {law : PoolProofs.Lawful eR eM} {before after : flight.Flight E} {start finish : Nat}
     (cut : RepairedCut law before after start finish) :
     RepairedCut law before (TcpEffect.flightCancelled after) start finish := by
-  refine ⟨?_, Or.inl rfl, Or.inr rfl⟩
+  refine ⟨?_, Or.inl rfl, Or.inr ⟨rfl, rfl⟩⟩
   intro i present
   rcases cut.groups i present with kept | piece | sent | ⟨k, old, whole, len, _⟩
   · exact Or.inl kept
