@@ -433,7 +433,8 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
         hinv.idle_deadlines_exact.2.2.1, hinv.idle_deadlines_exact.2.2.2.1,
         KaOwedDue.frame hinv.idle_deadlines_exact.2.2.2.2 rfl rfl rfl rfl rfl rfl rfl hnow_le⟩
       owed_conn_replies := fun inc ha hne =>
-        owedHeld_frame (hinv.owed_conn_replies inc ((hact_iff inc).mp ha) hne) id (Nat.le_refl _)
+        owedHeld_frame (hinv.owed_conn_replies inc ((hact_iff inc).mp ha) hne) id
+          (Nat.le_of_eq (by rw [h_cb]))
           rfl rfl rfl rfl rfl rfl rfl rfl rfl
       active_open_syn_due := fun _ _ hss => by change row.state = .SynSent at hss; rw [hlis] at hss; cases hss
       ack_deadline_armed := fun inc idx rx ha => by
