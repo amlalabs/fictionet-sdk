@@ -108,6 +108,9 @@ structure IpKeepsOwn : Prop where
   path_too_big : ∀ ip T t ip', fictionet_layer_ip.Ip.path_too_big
     IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
     ip T t = ok ip' → IpOwnKept ip ip' T
+  want : ∀ ip T rq ip', ipTakes.LayerInst.want ip T rq = ok ip' → IpOwnKept ip ip' T
+  wrap : ∀ ip T rq out ip' out', ipTakes.LayerInst.wrap ip T rq out = ok (ip', out') →
+    IpOwnKept ip ip' T
 
 /-- What `Own` reads of the link, kept by a call at `T`: the medium, the
 device MTU, on a bare IP link the link MTU, and on Ethernet the clock at `T`
@@ -126,9 +129,15 @@ theorem LinkOwnKept.trans {s s₁ s₂ : LinkState} {T : U64} (a : LinkOwnKept s
     fun h => (b.2.2.1 (a.1.trans h)).trans (a.2.2.1 h),
     fun h e => b.2.2.2 (a.1.trans h) (a.2.2.2 h e)⟩
 
-/-- **The link's `arrive` keeps what `Own` reads of the link.** -/
+/-- **The link's calls keep what `Own` reads of the link**: `arrive`,
+`want`, and `wrap` (which, to an IPv4 hop, leaves the link's timers: the
+fused Ethernet emit syncs the stack's deadline after an IPv6 wrap only). -/
 structure LinkKeepsOwn : Prop where
   arrive : ∀ s T b a s', linkTakes.arrive s T b = ok (a, s') → LinkOwnKept s s' T
+  want : ∀ s T rq s', linkTakes.LayerInst.want s T rq = ok s' → LinkOwnKept s s' T
+  wrap : ∀ s T rq out s' out', linkTakes.LayerInst.wrap s T rq out = ok (s', out') →
+    LinkOwnKept s s' T ∧
+      ((∃ a, rq.next_hop = .V4 a) → s'.due = s.due ∧ s'.arp_due = s.arp_due)
 
 /-- The link's `refused` changes nothing (`Link::refused` is empty). -/
 theorem link_refused_same {s s' : LinkState} {T : U64} {w : fictionet_interface_packets.Taken}
@@ -168,5 +177,69 @@ def BridgeL4 : Prop :=
     below.bytes.val[12]! = 8#u8 → below.bytes.val[13]! = 0#u8 →
     ∃ sub : Slice U8, sub.val = below.bytes.val.drop 14 ∧
       linkTakes.arrive s now below = ok (.Up (.Packet (.Ipv4 sub .Unicast)), s)
+
+/-- **Bridge U1.** A pull of UDP from a related state with a SEND error owed
+clears it (`UdpLayerDriven.udp_pull_send_error_clears`), so
+`drain_udp_pulls` ends after one pull. -/
+def PullClears {UX UM UP UR UAD E₄ Hv : Type}
+    (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
+    (Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List Hv → Prop) : Prop :=
+  ∀ (u : fictionet_layer_udp.Udp UX UM UP UR UAD) (l : List E₄) (h : List Hv) (now : U64) p u',
+    Rel₄ u l h → u.send_error ≠ none → (udpTakes umem).pull u now = ok (p, u') → u'.send_error = none
+
+/-- Two addresses of one family. -/
+def SameFamily : fictionet_core.addresses.Address → fictionet_core.addresses.Address → Prop
+  | .V4 _, .V4 _ => True
+  | .V6 _, .V6 _ => True
+  | _, _ => False
+
+/-- **IP's header facts** (`Host::header_for`, `header_to`): a header IP
+answers `Now` from a related state goes to a next hop of the destination's
+family, asks the link for at most IP's MTU, and asks no least length beyond
+its own (`PadsNothing`). -/
+def IpHeaderFacts {E₂ Hv : Type} (Rel₂ : IpState → List E₂ → List Hv → Prop) : Prop :=
+  ∀ (ip : IpState) (l : List E₂) (h : List Hv) (rq : IpReq) hd, Rel₂ ip l h →
+    ipTakes.LayerInst.header ip rq = ok (.Now hd) →
+    SameFamily hd.requested.next_hop rq.destination ∧
+      hd.requested.bytes.val ≤ ip.host.config.mtu.val ∧ hd.least.val ≤ hd.len.val
+
+/-- **Bridge L2** (`LinkDriven.send_to_header`, `send_to_wrap`, lane
+`rebuild/opus-stagea-c-t-l` 4cc647db00): `send_to` is `header` with the
+destination in place of the header; under `Now mac` the link's `wrap` is
+`wrap_resolved` on the link after `send_to`; and on Ethernet a `Now` header is
+the Ethernet header (`HEADER` octets, at least `MIN_FRAME`). -/
+structure BridgeL2 : Prop where
+  now : ∀ s rq mac s', fictionet_layer_link.Link.send_to
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s rq = ok (.Now mac, s') →
+    ∃ hd, linkTakes.LayerInst.header s rq = ok (.Now hd) ∧
+      (s.medium = .Ethernet → hd.len = fictionet_layer_link.HEADER ∧
+        hd.least = fictionet_layer_link.MIN_FRAME) ∧
+      ∀ now out, linkTakes.LayerInst.wrap s now rq out =
+        fictionet_layer_link.Link.wrap_resolved
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          s' now rq mac out
+  later : ∀ s rq s', fictionet_layer_link.Link.send_to
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s rq = ok (.Later, s') → linkTakes.LayerInst.header s rq = ok .Later ∧ s' = s
+  never : ∀ s rq why s', fictionet_layer_link.Link.send_to
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s rq = ok (.Never why, s') → linkTakes.LayerInst.header s rq = ok (.Never why) ∧ s' = s
+
+/-- **`send_to`'s hint keeps the link.** The IPv4 neighbour place `send_to`
+remembers (`destination_for_send`) keeps the link's relation, log and
+crossed unchanged, its timers, and what `Own` reads of it. -/
+def SendToKeeps {E₁ Hv : Type} (Rel₁ : LinkState → List E₁ → List Hv → Prop) : Prop :=
+  ∀ (s : LinkState) (l : List E₁) (h : List Hv) rq mac s', Rel₁ s l h →
+    fictionet_layer_link.Link.send_to
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      s rq = ok (.Now mac, s') →
+    Rel₁ s' l h ∧ s'.due = s.due ∧ s'.arp_due = s.arp_due ∧ ∀ T, LinkOwnKept s s' T
+
+/-- A `prepare` with nothing to send was on time at the clock (its clause
+gives the next millisecond). -/
+theorem onTime_of_next {E B U W D : Type} {r : Rfc E B U W D} {l es : List E} {t : Nat}
+    (h : OnTime r l es (t + 1) t) : OnTime r l es t t :=
+  fun hr => Rfc.Recoverable.mono (h hr) (Nat.le_succ t)
 
 end StackDriven
