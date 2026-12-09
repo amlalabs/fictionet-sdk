@@ -61,6 +61,7 @@
 //!   <n>`, `hop default|<n>`, `challengelimit <n>`; `answer` is `named <row>
 //!   <gen>`, `taken`, `recvd <n>`, `status <Debug>`, `refused <Debug>`, and
 //!   `received` the octets of a `recvd`.
+//! - `cookie_key <hex>`: installs this test host's SYN cookie key.
 //! - `T <now> <ce> <src> <dst> <bytes>`: `take_with_ce(V4 {src, dst}, bytes,
 //!   Syns::Taken, ce, now)` (`take` is `take_with_ce` with `ce` 0).
 //!   `TG <now> <ce> <syns> NET <bytes> = <Arrived>`: the same over any network,
@@ -1113,6 +1114,7 @@ pub(crate) mod host {
         format, hex, host_answer, host_call, leave, net,
     };
     use crate::{Arenas, Arrived, Config, Syns, ToIp, ToUser, layout};
+    use fictionet_core::CookieKey;
     use fictionet_core::layer::{Header, Pulled, Rows};
     use fictionet_interface_streams::Notice;
     use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
@@ -1203,6 +1205,21 @@ pub(crate) mod host {
             });
             t.trace.seen.push(addr);
         }
+    }
+
+    /// Recorder hook.
+    pub fn set_cookie_key_before<M: Memory>(t: &mut Tcp<M>, _key: &CookieKey) -> Mark {
+        begin(t, || "cookie_key".to_owned())
+    }
+
+    /// Recorder hook.
+    pub fn set_cookie_key_after<M: Memory>(mut m: Mark, t: &mut Tcp<M>, _r: &mut ()) {
+        if m.outer
+            && let Some(codec) = &t.cookies
+        {
+            m.line = format!("{} {}", m.line, hex(codec.trace_key()));
+        }
+        leave(t, m, String::new);
     }
 
     /// Recorder hook.

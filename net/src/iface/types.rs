@@ -14,7 +14,7 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{DhcpSource, DnsSource, IsnKey, PortSource, Stream};
+use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource, Stream};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
 use fictionet_layer_link::Sources;
 use fictionet_stack::Routing;
@@ -46,6 +46,8 @@ pub struct Config {
     pub receive_limit: usize,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
+    /// The independent secret key enabling TCP SYN cookies when supplied.
+    pub cookie_key: Option<CookieKey>,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
     /// The sources of Neighbor Discovery's random times (RFC 4861) and of
@@ -101,11 +103,19 @@ impl Config {
             hardware_addr,
             receive_limit: usize::MAX,
             isn_key,
+            cookie_key: None,
             ports,
             link_sources,
             dhcp,
             dns,
         }
+    }
+
+    /// Enables TCP SYN cookies using a separately drawn secret.
+    #[must_use]
+    pub const fn with_cookie_key(mut self, key: CookieKey) -> Self {
+        self.cookie_key = Some(key);
+        self
     }
 }
 
@@ -548,6 +558,8 @@ pub struct Context {
     /// The secret key of TCP's ISNs (RFC 6528 section 3), from
     /// [`Config::isn_key`].
     pub(crate) tcp_key: [u8; 32],
+    /// The independent SYN cookie key for the interface's TCP hosts.
+    pub(crate) cookie_key: Option<[u8; 32]>,
     /// The `ChaCha20` keystream of ephemeral ports (RFC 6056), from
     /// [`Config::ports`].
     pub(crate) ports: Stream,
@@ -566,7 +578,7 @@ pub struct Context {
     pub(crate) dhcp_stream: Stream,
 }
 
-/// The ISN key and the keystreams are secret: debug output leaves them out.
+/// Debug output omits the secret keys and keystreams.
 impl core::fmt::Debug for Context {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Context")

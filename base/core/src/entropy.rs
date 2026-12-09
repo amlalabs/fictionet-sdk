@@ -281,6 +281,19 @@ impl IsnKey {
 }
 
 source!(
+    /// The independent secret key of TCP's SYN cookies (RFC 4987 section 3.6).
+    CookieKey
+);
+
+impl CookieKey {
+    /// Gives the TCP cookie codec its key.
+    #[must_use]
+    pub const fn into_key(self) -> [u8; 32] {
+        self.seed
+    }
+}
+
+source!(
     /// The source of TCP's ephemeral ports (RFC 6056).
     PortSource
 );

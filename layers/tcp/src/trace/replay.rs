@@ -11,8 +11,8 @@ use std::string::String;
 use std::vec;
 use std::vec::Vec;
 
-use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Rows, Takes};
+use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHopLimit, TcpHostCall, TcpName, TcpSetting};
 use fictionet_proto_tcp::segment::Network;
@@ -378,6 +378,10 @@ where
     let mut w = Words::new(line);
     let kind = w.word()?;
     Ok(match kind {
+        "cookie_key" => {
+            t.set_cookie_key(CookieKey::new(key_of(w.word()?)?));
+            line.to_owned()
+        }
         "key" => {
             t.key = key_of(w.word()?)?;
             line.to_owned()

@@ -15,14 +15,15 @@
 //!
 //! With the optional `trace` feature enabled and `CLAUSE_TRACE_DIR` set,
 //! each host writes a trace of its calls to that directory. The trace
-//! includes the host's ISN key so it can be replayed exactly; `trace` is
-//! for testing only, never for a host carrying real traffic.
+//! includes the host's ISN and cookie keys for exact replay. Enable `trace`
+//! only on test hosts.
 
 mod alive;
 mod arrive;
 mod assemble;
 mod congestion;
 mod conn;
+pub mod cookie;
 mod icmp;
 mod memory;
 mod output;
@@ -99,10 +100,10 @@ pub(crate) use user::{CallError, Receive};
 pub use user::{EPHEMERAL_FIRST, ephemeral_port, invalid_remote, unspecified_remote};
 
 use fictionet_codec::checksum::Internet;
-use fictionet_core::Address;
 use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_core::layer::{Places, Rows};
+use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{
     Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
@@ -206,7 +207,7 @@ const fn syn_source_unspecified(network: &Network) -> bool {
     }
 }
 
-/// A reset the host owes for a segment no connection took.
+/// A control reply the host owes outside the connection rows.
 #[derive(Clone, Copy, Debug)]
 pub struct Owed {
     /// The ends, as a segment this host sends reads them.
@@ -215,8 +216,12 @@ pub struct Owed {
     pub(crate) seq: u32,
     /// Its acknowledgment number; zero without the ACK bit.
     pub(crate) ack: u32,
-    /// Its control bits: RST, or RST and ACK.
+    /// Its control bits.
     pub(crate) flags: u8,
+    /// The MSS advertised by a cookie SYN,ACK, or zero for a reset.
+    pub(crate) syn_mss: u16,
+    /// The receive window advertised by a cookie SYN,ACK.
+    pub(crate) window: u16,
     /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
     pub(crate) tos: u8,
     /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
@@ -235,6 +240,8 @@ impl PartialEq for Owed {
             & (self.seq == other.seq)
             & (self.ack == other.ack)
             & (self.flags == other.flags)
+            & (self.syn_mss == other.syn_mss)
+            & (self.window == other.window)
             & (self.tos == other.tos)
             & conn::opt_u8_eq(self.hop_limit, other.hop_limit)
             & (self.ts_present == other.ts_present)
@@ -244,6 +251,18 @@ impl PartialEq for Owed {
 }
 
 impl Eq for Owed {}
+
+impl Owed {
+    const fn wire_len(&self) -> usize {
+        if self.ts_present {
+            segment::FIXED_LEN + 12
+        } else if self.syn_mss != 0 {
+            segment::FIXED_LEN + 4
+        } else {
+            segment::FIXED_LEN
+        }
+    }
+}
 
 /// The resets a host holds for sending at once by default
 /// ([`Config::resets`]).
@@ -264,14 +283,16 @@ pub(crate) enum Arrived {
     Row(usize),
     /// For no row: answered by the CLOSED rules.
     Closed,
+    /// For no row: a listener cookie SYN,ACK was queued.
+    Cookie,
 }
 
-/// The segment `prepare` chose: a reset the host owes, or a row's.
+/// The segment `prepare` chose: a reply the host owes or a row's segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prepared {
     /// None.
     Nothing,
-    /// The first reset owed.
+    /// The first queued control reply.
     Reset,
     /// The segment of the row at this index, built in the host's `built`.
     Row(usize),
@@ -283,14 +304,14 @@ pub(crate) const DEFERRED_ROWS: u8 = 0x01;
 /// deferred by the layer below at `deferred_at`.
 pub(crate) const DEFERRED_OWED: u8 = 0x02;
 
-/// The host: its rows, and the resets it owes, in the arenas `M` names.
+/// The host, its rows, and its queued control replies in the arenas `M` names.
 pub struct Tcp<M: Memory> {
     /// The rows.
     ///
     /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
     /// and proved) reads it.
     pub(crate) rows: M::Rows,
-    /// The resets owed, `owed_len` from `owed_start` round, in the owed
+    /// The control replies owed, `owed_len` from `owed_start` round, in the owed
     /// arena.
     pub(crate) owed: M::Owed,
     /// Where the first owed lies.
@@ -300,6 +321,9 @@ pub struct Tcp<M: Memory> {
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub(crate) key: [u8; 32],
+    cookies: Option<cookie::CookieCodec>,
+    cookie_sent_at: Option<u64>,
+    cookie_window: u16,
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
     /// to a row seated again in the same place.
@@ -540,6 +564,8 @@ pub const NO_RESET: Owed = Owed {
     seq: 0,
     ack: 0,
     flags: 0,
+    syn_mss: 0,
+    window: 0,
     tos: 0,
     hop_limit: None,
     ts_present: false,
@@ -590,6 +616,9 @@ impl<M: Memory> Tcp<M> {
             owed_start: 0,
             owed_len: 0,
             key,
+            cookies: None,
+            cookie_sent_at: None,
+            cookie_window: config.receive_bytes.min(usize::from(u16::MAX)) as u16,
             generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
@@ -603,6 +632,13 @@ impl<M: Memory> Tcp<M> {
             #[cfg(feature = "trace")]
             trace: trace::HostTrace::new(),
         })
+    }
+
+    /// Enables SYN cookies with independently sourced entropy for this host.
+    #[cfg_attr(feature = "trace", traced(host::set_cookie_key))]
+    pub fn set_cookie_key(&mut self, key: CookieKey) {
+        self.cookies = Some(cookie::CookieCodec::new(key));
+        self.cookie_sent_at = None;
     }
 
     /// Advances the host's monotonic clock to at least `now`, read by
@@ -676,6 +712,42 @@ impl<M: Memory> Tcp<M> {
         } else {
             None
         }
+    }
+
+    /// The lowest slot whose passive OPEN still holds this binding when
+    /// ordinary lookup finds neither this peer nor a row in LISTEN.
+    #[must_use]
+    pub fn exhausted_listener_slot(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
+        if self
+            .find_for(network, source_port, destination_port)
+            .is_some()
+        {
+            return None;
+        }
+        self.persistent_listener_slot(network, destination_port)
+    }
+
+    /// The lowest occupied slot that still owns this passive binding.
+    fn persistent_listener_slot(&self, network: &Network, destination_port: u16) -> Option<usize> {
+        let mut at = 0;
+        while at < self.rows.count() {
+            if let Some(row) = self.rows.row(at)
+                && let Some(port) = row.listener_port
+                && port == destination_port
+                && !row.orphaned
+                && !matches!(row.incarnation.state, State::Closed | State::TimeWait)
+                && bound_to_peer(row.bound, network)
+            {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
     }
 
     /// The row holding the connection with `ends`, synchronizing or
@@ -776,11 +848,6 @@ impl<M: Memory> Tcp<M> {
         ts_val: u32,
         ts_ecr: u32,
     ) {
-        let places = self.owed.as_mut();
-        let size = places.len();
-        if self.owed_len >= size {
-            return;
-        }
         let owed = match reply {
             Reply::None => return,
             Reply::Reset(seq) => Owed {
@@ -788,6 +855,8 @@ impl<M: Memory> Tcp<M> {
                 seq,
                 ack: 0,
                 flags: RST,
+                syn_mss: 0,
+                window: 0,
                 tos,
                 hop_limit,
                 ts_present,
@@ -799,6 +868,8 @@ impl<M: Memory> Tcp<M> {
                 seq: 0,
                 ack,
                 flags: RST | ACK,
+                syn_mss: 0,
+                window: 0,
                 tos,
                 hop_limit,
                 ts_present,
@@ -806,12 +877,23 @@ impl<M: Memory> Tcp<M> {
                 ts_ecr,
             },
         };
+        let _ = self.queue_owed(owed);
+    }
+
+    /// Holds a rowless reply in the same queue as closed-port resets.
+    fn queue_owed(&mut self, owed: Owed) -> bool {
+        let places = self.owed.as_mut();
+        let size = places.len();
+        if self.owed_len >= size {
+            return false;
+        }
         let mut at = self.owed_start + self.owed_len;
         if at >= size {
             at -= size;
         }
         places[at] = owed;
         self.owed_len += 1;
+        true
     }
 
     /// A segment's octets `bytes` from IP, over `network` (the peer's
@@ -828,10 +910,6 @@ impl<M: Memory> Tcp<M> {
     /// the checksum verifies to zero), and pure ACKs verify in registers
     /// without invoking `segment::decode`. Every other segment takes
     /// `take_general` with identical RFC 9293/7323/5961 semantics.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
-    )]
     #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
@@ -839,6 +917,21 @@ impl<M: Memory> Tcp<M> {
         bytes: &[u8],
         syns: Syns,
         now: u64,
+    ) -> Arrived {
+        self.take_unmarked_with_mtu(network, bytes, syns, now, 0)
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
+    )]
+    fn take_unmarked_with_mtu(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        now: u64,
+        mtu: u32,
     ) -> Arrived {
         let now = self.step_clock(now);
         if bytes.len() >= 20 {
@@ -998,7 +1091,11 @@ impl<M: Memory> Tcp<M> {
                 }
             }
         }
-        self.take_general(network, bytes, syns, false, now)
+        if mtu == 0 {
+            self.take_general(network, bytes, syns, false, now)
+        } else {
+            self.take_general_with_mtu(network, bytes, syns, false, now, mtu)
+        }
     }
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
@@ -1019,8 +1116,8 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// As [`Tcp::take`], carrying IP's ECN bit and using the device IP MTU
-    /// for the local MSS offered by a passive open or TIME-WAIT reopen.
-    /// Zero selects the standalone defaults.
+    /// for the local MSS in passive opens, TIME-WAIT handoffs and cookie
+    /// handshakes. Zero selects the standalone defaults.
     #[cfg_attr(feature = "trace", traced(host::take_with_mtu))]
     pub(crate) fn take_with_mtu(
         &mut self,
@@ -1031,9 +1128,16 @@ impl<M: Memory> Tcp<M> {
         now: u64,
         mtu: u32,
     ) -> Arrived {
-        // Only a SYN uses the device MTU (passive open or TIME-WAIT reopen).
-        if mtu == 0 || (bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0) {
+        if mtu == 0 {
             return self.take_with_ce(network, bytes, syns, ce, now);
+        }
+        if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
+            if self.cookie_sent_at.is_none() || bytes[13] & (ACK | RST) != ACK {
+                return self.take_with_ce(network, bytes, syns, ce, now);
+            }
+            if !ce {
+                return self.take_unmarked_with_mtu(network, bytes, syns, now, mtu);
+            }
         }
         self.take_general_with_mtu(network, bytes, syns, ce, now, mtu)
     }
@@ -1085,6 +1189,9 @@ impl<M: Memory> Tcp<M> {
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
         let Some(at) = self.find_for(network, source_port, destination_port) else {
+            if let Some(reply) = self.cookie_overflow(network, decoded, &seg, now, mtu) {
+                return reply;
+            }
             if self.owed_len == self.owed.as_ref().len() {
                 return Arrived::Untaken;
             }
@@ -1102,6 +1209,9 @@ impl<M: Memory> Tcp<M> {
         };
         let at = if self.tick_row_for_take(at, now) {
             let Some(at2) = self.find_for(network, source_port, destination_port) else {
+                if let Some(reply) = self.cookie_overflow(network, decoded, &seg, now, mtu) {
+                    return reply;
+                }
                 // An arriving RST is never answered (RFC 9293 3.10.7.1), so
                 // it needs no reset slot.
                 if (self.owed_len == self.owed.as_ref().len()) & !has(seg.flags, RST) {
@@ -1123,6 +1233,7 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
+        self.open_cookie_listener(at, network, decoded, &seg, now, mtu);
         // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
         // 6191) goes to a record in LISTEN on the port, as a new connection:
         // the TIME-WAIT record ends. When no listener can take the SYN,
@@ -1436,12 +1547,7 @@ impl<M: Memory> Tcp<M> {
                     return Some(len);
                 }
                 self.prepared = Prepared::Reset;
-                let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
-                return Some(if head_ts {
-                    segment::FIXED_LEN + 12
-                } else {
-                    segment::FIXED_LEN
-                });
+                return Some(self.owed.as_ref()[self.owed_start].wire_len());
             }
         }
         let count = self.rows.count();
@@ -1629,12 +1735,7 @@ impl<M: Memory> Tcp<M> {
             ts_ecr,
         );
         self.prepared = Prepared::Reset;
-        let head_ts = self.owed.as_ref()[self.owed_start].ts_present;
-        Some(if head_ts {
-            segment::FIXED_LEN + 12
-        } else {
-            segment::FIXED_LEN
-        })
+        Some(self.owed.as_ref()[self.owed_start].wire_len())
     }
 
     /// Writes the segment `prepare` chose into `out`, as long as it said,
@@ -1780,7 +1881,7 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
-    /// The first reset owed, taken off the queue.
+    /// The first control reply owed, taken off the queue.
     fn take_owed(&mut self) -> Owed {
         let places = self.owed.as_ref();
         let owed = places[self.owed_start];
@@ -1793,32 +1894,34 @@ impl<M: Memory> Tcp<M> {
         owed
     }
 
-    /// Writes the first reset owed into `out`, 20 octets (or 32 with `TSopt`).
+    /// Writes the first queued control reply into `out`.
     #[cold]
     #[inline(never)]
     fn write_reset(&mut self, out: &mut [u8]) {
         let owed = self.take_owed();
         let mut options = Summary::absent();
-        let header_len = if owed.ts_present {
+        if owed.ts_present {
             options.timestamps = Some(segment::Timestamps {
                 value: owed.ts_val,
                 echo: owed.ts_ecr,
             });
-            segment::FIXED_LEN + 12
-        } else {
-            segment::FIXED_LEN
-        };
+        } else if owed.syn_mss != 0 {
+            options.mss = Some(owed.syn_mss);
+        }
         let outgoing = Outgoing {
             source_port: owed.ends.local_port,
             destination_port: owed.ends.remote_port,
             sequence: owed.seq,
             acknowledgment: owed.ack,
             flags: owed.flags,
-            window: 0,
+            window: owed.window,
             urgent: 0,
             options,
         };
-        let _ = segment::write(&owed.ends.network, &outgoing, &[], header_len, out);
+        let written = segment::write(&owed.ends.network, &outgoing, &[], owed.wire_len(), out);
+        if written && owed.syn_mss != 0 {
+            self.cookie_sent_at = Some(self.clock);
+        }
     }
 
     /// The earliest moment the host has work with no new input: now, when

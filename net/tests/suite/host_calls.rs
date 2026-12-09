@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketSet};
+use fictionet_net::iface::{CookieKey, Interface, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::{Duration, Instant};
@@ -61,12 +61,12 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8) -> Interface {
-    let mut iface = Interface::new(
-        super::config_of(HardwareAddress::Ip, u64::from(last)),
-        device,
-        Instant::from_millis(0),
-    );
+fn iface(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> Interface {
+    let mut config = super::config_of(HardwareAddress::Ip, u64::from(last));
+    if let Some(key) = cookie_key {
+        config = config.with_cookie_key(key);
+    }
+    let mut iface = Interface::new(config, device, Instant::from_millis(0));
     iface.update_ip_addrs(|a| {
         a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24))
             .unwrap()
@@ -95,6 +95,10 @@ struct World {
 
 impl World {
     fn new() -> Self {
+        Self::with_server_cookie_key(None)
+    }
+
+    fn with_server_cookie_key(key: Option<CookieKey>) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let log = Rc::new(RefCell::new(Vec::new()));
@@ -110,8 +114,8 @@ impl World {
             log: log.clone(),
             who: 2,
         };
-        let a = iface(&mut da, 1);
-        let b = iface(&mut db, 2);
+        let a = iface(&mut da, 1, None);
+        let b = iface(&mut db, 2, key);
         World {
             a,
             b,
@@ -263,6 +267,55 @@ fn two_listeners_on_one_port_each_take_a_handshake() {
     assert!(
         w.segments(2, 0).iter().all(|&(_, _, f)| f & RST == 0),
         "no SYN is reset"
+    );
+}
+
+#[test]
+fn configured_syn_cookie_admits_the_next_live_listener() {
+    let mut w = World::with_server_cookie_key(Some(CookieKey::new([19; 32])));
+    let mut first = sock();
+    first.listen(80).unwrap();
+    let first = w.sb.add(first);
+    let mut client = sock();
+    client
+        .connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
+        .unwrap();
+    let client = w.sa.add(client);
+    w.settle(0);
+    assert_eq!(
+        w.sb.get::<tcp::Socket<'_>>(first).state(),
+        tcp::State::Established
+    );
+    assert_eq!(
+        w.sa.get::<tcp::Socket<'_>>(client).state(),
+        tcp::State::Established
+    );
+
+    let mut next = sock();
+    next.connect(w.a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10001)
+        .unwrap();
+    let next = w.sa.add(next);
+    let before = w.log.borrow().len();
+    let now = Instant::from_millis(1);
+    w.a.poll(now, &mut w.da, &mut w.sa);
+    w.b.poll(now, &mut w.db, &mut w.sb);
+    assert_eq!(w.segments(2, before), [(80, 10001, SYN | ACK)]);
+
+    let mut listener = sock();
+    listener.listen(80).unwrap();
+    let listener = w.sb.add(listener);
+    w.settle(2);
+    assert_eq!(
+        w.sb.get::<tcp::Socket<'_>>(first).state(),
+        tcp::State::Established
+    );
+    assert_eq!(
+        w.sb.get::<tcp::Socket<'_>>(listener).state(),
+        tcp::State::Established
+    );
+    assert_eq!(
+        w.sa.get::<tcp::Socket<'_>>(next).state(),
+        tcp::State::Established
     );
 }
 

@@ -453,6 +453,7 @@ fn kani_const_lists_and_source_v4_no_panic() {
         addrs,
         routes: Routes::new(),
         tcp_key: [0; 32],
+        cookie_key: None,
         ports: fictionet_core::Stream::new([0; 32]),
         due: false,
         #[cfg(feature = "socket-dns")]

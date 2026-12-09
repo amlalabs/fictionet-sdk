@@ -20,7 +20,8 @@
 //!   [`fictionet_stack::Stack`] and [`fictionet_stack::facade`].
 //! - There is no `random_seed`. Each use of randomness has its own secret
 //!   32-octet source in [`Config`]. The sources cover TCP initial sequence numbers
-//!   ([`Config::isn_key`], RFC 6528), TCP ephemeral ports ([`Config::ports`],
+//!   ([`Config::isn_key`], RFC 6528), TCP SYN cookies ([`Config::cookie_key`]),
+//!   TCP ephemeral ports ([`Config::ports`],
 //!   RFC 6056), Neighbor Discovery timers and DAD nonces
 //!   ([`Config::link_sources`], RFC 4861 and RFC 7527), the `DHCPv4` client
 //!   ([`Config::dhcp`]), and DNS ([`Config::dns`]). The stack reads nothing
@@ -72,7 +73,9 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 /// The entropy sources [`Config::new`] takes, one per consumer of
 /// randomness.
-pub use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+pub use fictionet_core::{
+    CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource,
+};
 pub use fictionet_layer_link::Sources as LinkSources;
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult,
@@ -150,6 +153,7 @@ impl Interface {
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
+                cookie_key: config.cookie_key.map(CookieKey::into_key),
                 ports: config.ports.into_stream(),
                 due: false,
                 #[cfg(feature = "socket-dns")]
@@ -412,7 +416,7 @@ impl Interface {
         sockets.device_ip_mtu = self.inner.device_ip_mtu;
         sockets.sync_udp_sockets();
         if !sockets.tcp.keyed() {
-            sockets.tcp.key(self.inner.tcp_key);
+            sockets.tcp.key(self.inner.tcp_key, self.inner.cookie_key);
         }
         sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_aux());
         sockets.link_resolved_cold();

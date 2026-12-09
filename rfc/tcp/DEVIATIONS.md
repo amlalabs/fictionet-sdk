@@ -71,6 +71,24 @@ Kinds:
   the same window does not cut the window again (RFC 3168 section 6.1.2).
 - **Goes away:** no.
 
+## SYN cookies under listener exhaustion
+
+- **Does:** with a cookie key configured, an occupied passive binding can
+  send a payload-free SYN,ACK with MSS as its sole option. The token carries
+  a two-bit peer MSS bucket and a 30-bit keyed tag. Validation accepts the
+  current and preceding 60-second epochs, giving a lifetime of 60 to 120
+  seconds from creation. A valid confirmation with every row still occupied
+  gets no reply and leaves all connections in place.
+- **RFC 4987 section 3.6:** describes stateless SYN cookies as an optional
+  defense and leaves the token expiry and option encoding to implementations.
+- **Kind:** Chooses.
+- **Why:** the bucket keeps the reconstructed send MSS at or below the
+  peer's offer. With no representable bucket below 536 for IPv4 or 1220 for
+  IPv6, overflow follows the ordinary no-row reply path. The codec tests
+  cover both MSS floors and the epoch boundaries. The connection tests cover
+  silent confirmation while busy and selection of the next live listener.
+- **Goes away:** no.
+
 ## Reno fast-recovery inflation capped
 
 - **Does:** Reno's window inflation during fast recovery stops at

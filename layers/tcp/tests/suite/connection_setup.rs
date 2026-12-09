@@ -78,6 +78,201 @@ fn passive_b() -> Host {
     b
 }
 
+#[test]
+fn exhausted_listener_lookup_follows_live_listener_order() {
+    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+
+    let mut host = made(2, 65536, 9);
+    let first = host.listen(0, 80, Bound::Any).unwrap();
+    let second = host.listen(1, 80, Bound::Any).unwrap();
+    let syn = |source_port| {
+        bytes_of(
+            &A_TO_B,
+            &Outgoing {
+                source_port,
+                destination_port: 80,
+                sequence: 100,
+                acknowledgment: 0,
+                flags: F_SYN,
+                window: 4096,
+                urgent: 0,
+                options: Summary::absent(),
+            },
+            &[],
+        )
+    };
+
+    assert!(matches!(
+        host.take(&A_TO_B, &syn(10000), Syns::Taken, 0),
+        Arrived::Row(0)
+    ));
+    assert_eq!(host.find_for(&A_TO_B, 10000, 80), Some(0));
+    assert_eq!(host.find_for(&A_TO_B, 10001, 80), Some(1));
+    assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10001, 80), None);
+
+    assert!(matches!(
+        host.take(&A_TO_B, &syn(10001), Syns::Taken, 0),
+        Arrived::Row(1)
+    ));
+    assert_eq!(host.find_for(&A_TO_B, 10002, 80), None);
+    assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10000, 80), None);
+    assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10002, 81), None);
+    assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10002, 80), Some(0));
+
+    assert!(matches!(
+        host.host_call(0, TcpHostCall::Release { name: first }),
+        TcpHostAnswer::Taken
+    ));
+    assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10002, 80), Some(1));
+    assert!(matches!(
+        host.host_call(0, TcpHostCall::Release { name: second }),
+        TcpHostAnswer::Taken
+    ));
+    assert_eq!(host.exhausted_listener_slot(&A_TO_B, 10002, 80), None);
+}
+
+fn to_listener(source_port: u16, sequence: u32, acknowledgment: u32, flags: u8) -> Vec<u8> {
+    bytes_of(
+        &A_TO_B,
+        &Outgoing {
+            source_port,
+            destination_port: 80,
+            sequence,
+            acknowledgment,
+            flags,
+            window: 4096,
+            urgent: 0,
+            options: Summary::absent(),
+        },
+        &[],
+    )
+}
+
+#[test]
+fn cookie_waits_for_live_listener_without_evicting_connections() {
+    let mut host = made(4, 65536, 9);
+    host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
+    host.listen(0, 80, Bound::Any).unwrap();
+    host.listen(1, 80, Bound::Any).unwrap();
+
+    for (slot, port) in [(0, 10000), (1, 10001)] {
+        assert_eq!(
+            host.take(&A_TO_B, &to_listener(port, 100, 0, F_SYN), Syns::Taken, 0),
+            Arrived::Row(slot)
+        );
+        assert_eq!(drain(&mut host, 0).len(), 1);
+    }
+
+    let syn = to_listener(10002, 200, 0, F_SYN);
+    for port in 11000..11000 + RESETS as u16 {
+        assert_eq!(
+            host.take(&A_TO_B, &to_listener(port, 100, 1, F_ACK), Syns::Taken, 1),
+            Arrived::Closed
+        );
+    }
+    assert_eq!(
+        host.take_with_mtu(&A_TO_B, &syn, Syns::Taken, false, 1, 1280),
+        Arrived::Untaken
+    );
+    let queued = drain(&mut host, 1);
+    assert_eq!(queued.len(), RESETS);
+    assert!(
+        queued
+            .iter()
+            .all(|(reset, _)| reset.fields.flags == fictionet_layer_tcp::RST)
+    );
+    assert_eq!(
+        host.take_with_mtu(&A_TO_B, &syn, Syns::Taken, false, 1, 1280),
+        Arrived::Cookie
+    );
+    let [(cookie, 0)] = drain(&mut host, 1)[..] else {
+        panic!("a full binding owes a payload-free SYN,ACK");
+    };
+    assert_eq!(cookie.fields.flags, F_SYN | F_ACK);
+    assert_eq!(cookie.fields.acknowledgment, 201);
+    assert_eq!(cookie.options.mss, Some(1240));
+
+    let confirmation = cookie.fields.sequence.wrapping_add(1);
+    let ack = to_listener(10002, 201, confirmation, F_ACK);
+    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 2), Arrived::Dropped);
+    assert!(drain(&mut host, 2).is_empty());
+    assert_eq!(host.find_for(&A_TO_B, 10000, 80), Some(0));
+    assert_eq!(host.find_for(&A_TO_B, 10001, 80), Some(1));
+
+    host.listen(3, 80, Bound::Any).unwrap();
+    host.listen(2, 80, Bound::Any).unwrap();
+    let invalid = to_listener(10002, 201, confirmation.wrapping_add(1), F_ACK);
+    assert_eq!(
+        host.take(&A_TO_B, &invalid, Syns::Taken, 3),
+        Arrived::Row(2)
+    );
+    let [(reset, 0)] = drain(&mut host, 3)[..] else {
+        panic!("an ordinary ACK in LISTEN owes a reset");
+    };
+    assert_eq!(reset.fields.flags, fictionet_layer_tcp::RST);
+    assert_eq!(host.rows[2].incarnation.state, State::Listen);
+
+    assert_eq!(
+        host.take_with_mtu(&A_TO_B, &ack, Syns::Taken, false, 4, 600),
+        Arrived::Row(2)
+    );
+    assert_eq!(host.rows[2].incarnation.agreed.receive_mss, 560);
+    assert_eq!(host.rows[2].incarnation.agreed.send_mss, 536);
+    assert!(drain(&mut host, 4).is_empty());
+    assert_eq!(host.rows[0].incarnation.state, State::SynReceived);
+    assert_eq!(host.rows[1].incarnation.state, State::SynReceived);
+    assert_eq!(host.rows[2].incarnation.state, State::Established);
+    assert_eq!(host.rows[3].incarnation.state, State::Listen);
+    assert_eq!(host.find_for(&A_TO_B, 10002, 80), Some(2));
+    assert_eq!(host.take(&A_TO_B, &ack, Syns::Taken, 5), Arrived::Row(2));
+    assert_eq!(host.rows[3].incarnation.state, State::Listen);
+}
+
+#[test]
+fn cookie_confirmation_opens_previously_unadvertised_room() {
+    let mut host = made(2, 2048, 9);
+    let config = fictionet_layer_tcp::Config {
+        connections: 0,
+        receive_bytes: 0,
+        send_bytes: 0,
+        runs: 0,
+        early_runs: 0,
+        resets: RESETS,
+    };
+    let arenas = fictionet_layer_tcp::Arenas {
+        rows: core::mem::take(&mut host.rows),
+        owed: core::mem::take(&mut host.owed),
+    };
+    let mut host = Host::new(&config, arenas, [9; 32]).unwrap();
+    host.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
+    host.listen(0, 80, Bound::Any).unwrap();
+    assert_eq!(
+        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, 0),
+        Arrived::Row(0)
+    );
+    assert_eq!(drain(&mut host, 0).len(), 1);
+    assert_eq!(
+        host.take(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, 1),
+        Arrived::Cookie
+    );
+    let [(cookie, 0)] = drain(&mut host, 1)[..] else {
+        panic!("a full binding owes a payload-free SYN,ACK");
+    };
+    assert_eq!(cookie.fields.window, 0);
+    host.listen(1, 80, Bound::Any).unwrap();
+    let confirmation = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
+    assert_eq!(
+        host.take(&A_TO_B, &confirmation, Syns::Taken, 2),
+        Arrived::Row(1)
+    );
+    assert_eq!(host.rows[1].incarnation.state, State::Established);
+    let [(update, 0)] = drain(&mut host, 2)[..] else {
+        panic!("confirmation owes the connecting peer a receive window update");
+    };
+    assert_eq!(update.fields.flags, F_ACK);
+    assert_eq!(update.fields.window, 2048);
+}
+
 /// As `passive_b`, with room for a second record.
 fn passive_b2() -> Host {
     let mut b = made(2, 65536, 9);

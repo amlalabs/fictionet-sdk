@@ -423,7 +423,7 @@ impl Member<'_> {
         }
         let open = active_open(cx, remote_endpoint, local_endpoint)?;
         if !self.keyed() {
-            self.key(cx.tcp_key);
+            self.key(cx.tcp_key, cx.cookie_key);
         }
         if matches!(state, State::TimeWait | State::Listen) {
             self.abort_before_open();

@@ -1057,8 +1057,11 @@ pub struct Conn<B, E> {
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
     pub(crate) now: u64,
-    /// The local address a row in LISTEN takes connections for.
+    /// The local address the passive OPEN takes connections for.
     pub(crate) bound: Bound,
+    /// The port registered by the passive OPEN. A child keeps its
+    /// listener registration as its incarnation advances.
+    pub(crate) listener_port: Option<u16>,
     /// The reset an ABORT owes.
     pub(crate) reset: Reset,
     /// How many OPENs the row has carried out: with the row's place, the
@@ -1305,6 +1308,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             changed: false,
             now: 0,
             bound: Bound::Any,
+            listener_port: None,
             reset: Reset::None,
             generation: 0,
             reports: Reports::EMPTY,
@@ -1331,6 +1335,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.changed = false;
         self.now = 0;
         self.bound = Bound::Any;
+        self.listener_port = None;
         self.reset = Reset::None;
         self.generation = 0;
         self.reports = Reports::EMPTY;
