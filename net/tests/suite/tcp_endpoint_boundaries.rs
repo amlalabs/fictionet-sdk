@@ -65,7 +65,9 @@ fn active_open_rejects_subnet_directed_broadcast() {
 #[test]
 fn active_open_rejects_broadcast_for_each_broadcast_prefix_length() {
     let local = Ipv4Address::new(10, 0, 0, 1);
-    for prefix in 0..31 {
+    // Not /0: its directed broadcast is 255.255.255.255, so a host may not
+    // hold 10.0.0.1/0 and `update_ip_addrs` refuses it.
+    for prefix in 1..31 {
         let remote = Ipv4Address::from_bits(local.to_bits() | (u32::MAX >> prefix));
         assert_eq!(
             active_open(&[(local, prefix)], remote, None),

@@ -966,7 +966,8 @@ impl<M: Memory> Host<M> {
         }
         let kept = places[self.v4_len];
         places[self.v4_len] = cidr;
-        if !Ip::<M>::addrs_valid(&places[..self.v4_len + 1], &[]) {
+        let after = self.v4_len + 1;
+        if !Ip::<M>::addrs_valid(&places[..after], &[]) {
             places[self.v4_len] = kept;
             return false;
         }
