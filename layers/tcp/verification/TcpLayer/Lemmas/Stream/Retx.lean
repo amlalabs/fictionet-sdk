@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Stream.GoBack.Emit
 import TcpLayer.Lemmas.Stream.Retx.Lost
+import TcpLayer.Lemmas.PathRetry.Source
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
@@ -43,9 +44,10 @@ import TcpLayer.Effect.Arrive.Constants
 /-! # TcpLayerTopStreamRetx: every position a stream send sends again has its reason
 
 `RetransmitTimingOk` at a row emit (RFC 9293 section 3.8.1, RFC 6298 section 5, RFC 5681
-section 3.2, RFC 6582 section 3.2, RFC 6675 section 5). A planned segment that occupies
-sequence space starts at SND.NXT, or is the first unacknowledged segment owed again
-(`plan_first`), or a lost segment of the scoreboard (`plan_lost`): `plan_owed_origin`.
+section 3.2, RFC 6582 section 3.2, RFC 6675 section 5, RFC 1191 section 6.4). A planned segment
+that occupies sequence space starts at SND.NXT, or is the first unacknowledged segment owed again
+(`plan_first`), or a lost segment of the scoreboard (`plan_lost`), or a path repair
+(`plan_path_retry`): `plan_owed_origin`.
 
 * From SND.NXT, a position sent before lies in the range the retransmission timer rewound
   (`GoBackPending`): it was outstanding at the expiry and no stream send took it since, or it is
@@ -59,6 +61,10 @@ sequence space starts at SND.NXT, or is the first unacknowledged segment owed ag
 * A lost segment is owed only in fast recovery (`LostFast`), starts at or past HighRxt and
   every position of it is lost on the SACK history (`lost_plan_lost`); none was resent in the
   episode (`RxtHigh`).
+* A path repair sends again only positions the reduction that armed the retry backs
+  (`RowPathRetry`, `PlanSource.arm`): the opted-in path-MTU arm. The statement is for the
+  profile the host form uses (`delayedPathMtuRetry := true`, `tcpLocalConfigOf`); the default
+  profile rejects a delayed repair (`delayed_pmtu_retry_rejected_by_default_profile`).
 
 `row_retxTim_new` reads only the row's own facts at the emit, so the row-emit assembly
 (`rowEmitStepResidual_of_minimal`) uses it. -/
@@ -121,12 +127,13 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
     (hfin : x.seg.header.flags.fin = built.plan.flags.val.testBit 0)
     (hack : x.seg.header.flags.ack = built.plan.flags.val.testBit 4)
     (htext_acked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val)
-    (delayedPathMtuRetry : Bool := false) :
+    (retry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
+    (flightWf : RowFlightWf (runsLaw laws) row) :
     TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
-      tcpEndpointConfig.rto inc.agreed (entries inc.log) x delayedPathMtuRetry := by
+      tcpEndpointConfig.rto inc.agreed (entries inc.log) x true := by
   let a := inc.agreed
   let tr := entries inc.log
-  change TcpLayerTopTimersSendEndpoint.RetxTimingAtSend tcpEndpointConfig.rto a tr x delayedPathMtuRetry
+  change TcpLayerTopTimersSendEndpoint.RetxTimingAtSend tcpEndpointConfig.rto a tr x true
   unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
   intro q _ y hret
   have hproto : proj (entries inc.log) = inc.proto := rfl
@@ -345,7 +352,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
       (fun _ => by rw [esend]; exact issUna) (fun _ => by rw [esend]; exact issNext)
       (fun _ _ => by rw [esend]; exact unaNext) (fun _ => by rw [esend]; exact nextMax)
       (fun _ => by rw [esend]; exact unaMax) srcPlan occ' with
-    atNext | ⟨firstOwed, first⟩ | ⟨lostOwed, lost⟩
+    atNext | ⟨firstOwed, first⟩ | ⟨lostOwed, lost⟩ | ⟨_, running, chosen⟩
   · -- from SND.NXT: not below it
     exfalso
     have e := congrArg UScalar.val atNext
@@ -463,6 +470,56 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
         have zEnd : Z = built.plan.seq.val + built.plan.text.val := by omega
         rw [zEnd]
         exact lostFin finBit
+  · -- a path repair: every position it sends again is backed by the arming reduction
+    have source : TcpLayerPathRetry.PlanSource mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row src built.plan :=
+      ⟨by have e := congrArg (fun r : conn.Conn Bf Rn => r.flight) srcEq; exact e, esend,
+        by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.agreed) srcEq; exact e,
+        running, chosen⟩
+    have maxLim := ((rows.slot_wf at_ row slot).connected four).max_lt_limit
+    right; right; left
+    refine source.arm retry flightWf maxLim hZseq.1 ?_
+    obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+    cases payload with
+    | data tpos _ _ =>
+      by_cases hzt : Z < built.plan.seq.val + built.plan.text.val
+      · exact Or.inl hzt
+      · obtain ⟨_, _, noSynP⟩ := hspan tpos
+        have finBit : built.plan.flags.val.testBit 0 = true := by
+          by_contra nf
+          have nf' : built.plan.flags.val.testBit 0 = false := by simpa using nf
+          have hev := hcur.end_val
+          rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
+            TcpLayerTopRowEmitRecords.finMask_testBit', noSynP, nf'] at hev
+          simp only [Bool.false_eq_true, ↓reduceIte] at hev
+          omega
+        have hev := hcur.end_val
+        rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
+          TcpLayerTopRowEmitRecords.finMask_testBit', noSynP, finBit] at hev
+        simp only [Bool.false_eq_true, ↓reduceIte] at hev
+        obtain ⟨_, at_, sentSrc, lowSrc⟩ := TcpLayerFlight.plan_path_retry_fin_pending chosen finBit
+        rw [esend] at sentSrc lowSrc
+        have finPos := (finSlot at_ sentSrc).1 lowSrc
+        obtain ⟨_, _, _, bufLow, bufHigh⟩ := hfinOk finBit
+        have bufEnd := bufHigh tpos
+        have ackedSyn := htext_acked tpos
+        refine Or.inr ⟨finBit, at_, sentSrc, ?_⟩
+        unfold textStart at finPos
+        dsimp only [conn.Conn.send] at *
+        omega
+    | fin _ _ sentSrc noText flags _ _ _ =>
+      have finBit : built.plan.flags.val.testBit 0 = true := by
+        rw [flags, arrive.ACK_eq, arrive.FIN_eq]; decide
+      have noSynP : built.plan.flags.val.testBit 1 = false := by
+        rw [flags, arrive.ACK_eq, arrive.FIN_eq]; decide
+      have hev := hcur.end_val
+      rw [TcpLayerTopTimersRowEmitActive.synMask_testBit,
+        TcpLayerTopRowEmitRecords.finMask_testBit', noSynP, finBit] at hev
+      simp only [Bool.false_eq_true, ↓reduceIte] at hev
+      have text0 : built.plan.text.val = 0 := by rw [noText]; rfl
+      rw [esend] at sentSrc
+      exact Or.inr ⟨finBit, built.plan.seq, sentSrc, by omega⟩
 
 #print axioms row_retxTim_new
 
