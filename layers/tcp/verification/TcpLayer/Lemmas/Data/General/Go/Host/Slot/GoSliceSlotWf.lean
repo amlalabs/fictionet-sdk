@@ -533,7 +533,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     · left; rw [howes]
       rcases howesAll with h | ⟨u, -, h⟩
       · exact h
-      · rw [h, h6owes, h5owes, ho]; rfl
+      · rw [h, h6owes, h5owes ho]; rfl
     · right; rw [hdef]; exact hd
   · rw [howes]
     rcases howesAll with h | ⟨u, -, h⟩

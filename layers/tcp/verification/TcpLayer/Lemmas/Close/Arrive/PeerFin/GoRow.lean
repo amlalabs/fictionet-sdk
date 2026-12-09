@@ -189,11 +189,11 @@ theorem peerFin_go_host {B E : Type}
     cases fin : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false)
-    · exact (after.1 fin).2.2.2.2.1
+    · exact (after.1 fin).2.2.2.1
     · obtain ⟨wait, -, -, other⟩ := after.2 fin
       by_cases fw1 : c.state = .FinWait1
-      · exact (wait fw1).2.2.2.2.2.1
-      · exact (other fw1 notClosing notLastAck).2.2.2.2.1
+      · exact (wait fw1).2.2.2.2.1
+      · exact (other fw1 notClosing notLastAck).2.2.2.1
   have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sackLen go
   have good2 : Synced c2.state = true := by
     rcases state2 with e | e

@@ -314,8 +314,8 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy
         simp only [noAdvance, ↓reduceIte]
         exact finAcked
-      exact ((acknowledged finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.2.1
-    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.1
+      exact ((acknowledged finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.1
+    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.1
   simp only [noAdvance, ↓reduceIte] at una2
   have hsame : c'.send.una = c.send.una := by rw [vsend, una2]
   obtain ⟨rt1, _⟩ := TcpLayerTopDataGeneralGoSameAck.same_ack_retransmit_tail lwB lwE env hgo hest hkf1

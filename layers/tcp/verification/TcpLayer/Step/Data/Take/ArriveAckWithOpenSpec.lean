@@ -765,7 +765,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
             hnot_closing hnot_lastack
           exact ⟨hgo, Or.inl hst, hao, hrep⟩
     obtain ⟨hgo, hst', hao, hrep⟩ := hfinal
-    obtain ⟨-, flightPost, -⟩ := inRangeFacts.flight_stage
+    obtain ⟨_, flightPost, _⟩ := inRangeFacts.flight_stage
     have afterFlight : PlanningFlightWf lwE c' := flightPost.afterFin
     subst hgo
     obtain ⟨hrb, hel⟩ := TcpLayerArrive.arrive_ack_with_go_receive_storage bR bM eR eM c c' seg sack sack_len run

@@ -186,17 +186,17 @@ theorem close_go_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false) (fun h => ?_) (fun h => ?_)
-    · obtain ⟨-, hs, -, -, hrep, -⟩ := hfa.1 h
+    · obtain ⟨-, hs, -, hrep, -⟩ := hfa.1 h
       rw [hs]
       rcases hst with h' | h' | h'
       · exact ⟨Or.inl h', hrep⟩
       · exact ⟨Or.inr (Or.inl h'), hrep⟩
       · exact ⟨Or.inr (Or.inr (Or.inl h')), hrep⟩
     · rcases hst with h' | h' | h'
-      · obtain ⟨-, hs, -, -, hrep, -⟩ := (hfa.2 h).2.2.2 (by rw [h']; intro h0; cases h0)
+      · obtain ⟨-, hs, -, hrep, -⟩ := (hfa.2 h).2.2.2 (by rw [h']; intro h0; cases h0)
           (by rw [h']; intro h0; cases h0) (by rw [h']; intro h0; cases h0)
         exact ⟨Or.inl (hs.trans h'), hrep⟩
-      · obtain ⟨-, hs, -, -, -, hrep, -⟩ := (hfa.2 h).2.1 h'
+      · obtain ⟨-, hs, -, -, hrep, -⟩ := (hfa.2 h).2.1 h'
         exact ⟨Or.inr (Or.inr (Or.inr hs)), hrep⟩
       · obtain ⟨hdrop, -⟩ := (hfa.2 h).2.2.1 h'
         cases hdrop
