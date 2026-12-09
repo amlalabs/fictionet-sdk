@@ -415,7 +415,8 @@ input_file layerTcpAcceptancePins where
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
   roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcpHost, `RfcFormTcpCalls, `RfcFormTcpUniq,
-    `RfcFormTcpReading, `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace]
+    `RfcFormTcpReading, `RfcFormTcpHeldReadings, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace,
+    `CookieWitnesses]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
@@ -1311,7 +1312,8 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.RetransmitPartialWitnesses, `TcpProtoSpec.R1SameSegmentWitnesses,
     `TcpProtoSpec.TcpSweepWitnesses, `TcpProtoSpec.SynProbeWitnesses,
     `TcpProtoSpec.ListenSynFinWitnesses,
-    `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses]
+    `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses, `TcpProtoSpec.Cookie,
+    `TcpProtoSpec.CookieTrace]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcTimers where

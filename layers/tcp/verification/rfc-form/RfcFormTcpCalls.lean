@@ -96,6 +96,10 @@ inductive CallsEv (Message : Type) where
   /-- A segment processed in LISTEN whose `ListenOk` reset reply is queued to
   send in a later `prepare`/`emit` call (RFC 9293 §3.10.7.2). -/
   | listenOwe (t : Nat) (nm : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
+  /-- A <SYN> for a port a live connection keeps, answered with a cookie
+  <SYN,ACK> (`HostEv.cookie`, RFC 4987 §3.6) queued to send in a later
+  `prepare`/`emit` call, as a CLOSED reset is. -/
+  | cookieOwe (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
   /-- A segment processed by a connection (`SYN-SENT` / `SYN-RECEIVED` bad ACK)
   whose `<RST>` reply is queued in `OwedState.replies` for a later `prepare`/`emit`
   (RFC 9293 §§3.10.7.3–3.10.7.4). -/
@@ -172,6 +176,7 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .host e :: rest => e :: toHostLog rest
   | .closedOwe t a r bs :: rest => .closed t a (some (r, bs)) :: toHostLog rest
   | .listenOwe t nm a r bs :: rest => .listen t nm a (some (r, bs)) :: toHostLog rest
+  | .cookieOwe t a r bs :: rest => .cookie t a (r, bs) :: toHostLog rest
   | .connRstOwe _ nm pair x m tx more :: rest =>
       .conn nm ⟨some pair, none, .entry (.received x m)⟩ ::
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
@@ -219,6 +224,7 @@ theorem toHostLog_append (l₁ l₂ : List (CallsEv Message)) :
 def noDeferredReply : HostEv Message → Bool
   | .closed _ _ (some _) => false
   | .listen _ _ _ (some _) => false
+  | .cookie .. => false
   | _ => true
 
 /-- A queued reset awaiting `prepare`/`emit` (or `unsent`): either a
@@ -251,6 +257,7 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .host e => if noDeferredReply e then some st else none
   | .closedOwe _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
   | .listenOwe _ _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
+  | .cookieOwe _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
   | .connRstOwe _ _ pair _ _ tx more =>
       some { st with replies := st.replies ++ [.conn pair.localSocket.address pair.remoteSocket.address tx more] }
   | .abortOwe _ nm pair tx more =>
@@ -462,7 +469,7 @@ def IncFinishedCalls {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (handedOff : Bool := false) : Prop :=
   ∃ net, network c.pair = some net ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      staleOffer handedOff ∧
+      staleOffer handedOff (c.own.any Ev.isRebuilt) ∧
     AckDeadlinesOkCalls log nm c.agreed c.proto ∧
     owedReplies c.agreed c.proto = [] ∧
     pendingAbort c.agreed c.proto = false ∧
@@ -482,6 +489,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .host e => e.below.map hostBelowToCalls
   | .closedOwe _ a _ _ => [.host (.segment a.source a.destination a.s)]
   | .listenOwe _ _ a _ _ => [.host (.segment a.source a.destination a.s)]
+  | .cookieOwe _ a _ _ => [.host (.segment a.source a.destination a.s)]
   | .connRstOwe _ _ pair x m _ _ =>
       [.host (.segment pair.remoteSocket.address pair.localSocket.address (x.input m))]
   | .abortOwe .. => []
@@ -539,7 +547,7 @@ def CallsEv.down : CallsEv Message → List Down
 def CallsEv.time : CallsEv Message → Option Nat
   | .host e => e.time
   | .unsentSeg _ _ tx _ _ => some tx.t
-  | .closedOwe t .. | .listenOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
+  | .closedOwe t .. | .listenOwe t .. | .cookieOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .deferred t ..
   | .queueReport _ t _ | .negativeAdvice _ _ t | .pullReport t ..
@@ -791,17 +799,17 @@ theorem rfc5961_7_no_host_limit_no_host_withholding {Secret : Type}
   LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB
   whose close or timeout timer may close it on `tick`. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (tolPpm : Nat) (cfg : EndpointConfig) :
+    (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down where
   Allowed log :=
-    (HostForm.form Message cfgOf secret tolPpm cfg).Allowed (toHostLog log) ∧
+    (HostForm.form Message cfgOf secret tolPpm cfg cookies).Allowed (toHostLog log) ∧
     (∃ st, owedState log = some st) ∧
     (∃ prs, pendingReports log = some prs) ∧
     NonDecreasing log ∧
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log ∧
     HostChallengeThrottleOk cfgOf secret tolPpm cfg log
   Finished log :=
-    (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs ∧
+    (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
         AckDeadlinesOkCalls log nm c.agreed c.proto) ∧
       ∀ nm ∈ names (toHostLog log),
@@ -820,7 +828,7 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
   controlOnly log b := match b with
     | .host (.segment src dst s) =>
         let hdr := parseHeader s.bytes
-        ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs ∧
+        ∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
           (((∀ p ∈ (held cs (toHostLog log)).tcbs,
               ¬ (p.localSocket.address = dst ∧ p.remoteSocket.address = src ∧
                  p.localSocket.port = hdr.dstPort ∧ p.remoteSocket.port = hdr.srcPort)) ∧
@@ -893,9 +901,10 @@ private theorem incFinishedCalls_to_hostForm {log : List (CallsEv Message)} {nm 
     · exact h
     · exact absurd hmem (hnodef t_def)
   have htrace : EndpointTrace cfgOf secret net tolPpm cfg c.agreed (entries c.log)
-      c.start.isReopened staleOffer handedOff :=
+      c.start.isReopened staleOffer handedOff (c.own.any Ev.isRebuilt) :=
     (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg c.agreed
-      (entries c.log) c.start.isReopened staleOffer handedOff).mpr ⟨hunt, hack'⟩
+      (entries c.log) c.start.isReopened staleOffer handedOff (c.own.any Ev.isRebuilt)).mpr
+      ⟨hunt, hack'⟩
   have hvalid : ValidTrace cfgOf secret net tolPpm c.agreed c.proto := htrace.2.2.2.2.1
   have hfinAck' : ∀ i r, c.proto[i]? = some (.received r) →
       needsAck c.agreed (c.proto.take i) r = true →
@@ -920,7 +929,7 @@ private theorem incFinished_to_calls {log : List (CallsEv Message)} {nm : Nat}
   obtain ⟨net, hnet, htrace, ⟨hvalid, howed, hpab, hfinAck, htw⟩, hnop, hcl, hab, hret, hact⟩ := hfin
   obtain ⟨hunt, hack⟩ :=
     (endpointTrace_iff_untimed_and_ackDeadlines cfgOf secret net tolPpm cfg c.agreed
-      (entries c.log) c.start.isReopened staleOffer handedOff).mp htrace
+      (entries c.log) c.start.isReopened staleOffer handedOff (c.own.any Ev.isRebuilt)).mp htrace
   refine ⟨net, hnet, hunt, fun i j r hij hri hneeds hge => Or.inl (hack i j r hij hri hneeds hge),
     howed, hpab, ?_, htw, hnop, hcl, hab, hret, hact⟩
   intro i r hri hneeds

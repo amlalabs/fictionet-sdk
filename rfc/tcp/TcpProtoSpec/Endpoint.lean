@@ -3109,6 +3109,31 @@ def RttPerRttOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
     RttSamplingPossible a tr i j →
     ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)
 
+/-- `RttPerRttOk` for a connection that may have opened from a SYN cookie
+(RFC 4987 §3.6): the same rule, except that the <SYN,ACK> of a cookie
+connection (`cookie = true`) owes no measurement. Its send time is not
+kept: the record rebuilt it from the <ACK> that acknowledges it. -/
+def RttPerRttOkWith (cookie : Bool) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i j s n x m, i < j → reactionEnd tr j < tr.length →
+    tr[i]? = some (.sent s n) → tr[j]? = some (.received x m) →
+    (cookie = false ∨ s.seg.header.flags.syn = false) →
+    streamSend a (proj (tr.take i)) s.seg = true → sentOnce a (tr.take j) i s →
+    (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj (tr.take j))) y = true ∧
+      lt32 y (sndState a (proj (tr.take (j + 1)))).una = true) →
+    RttSamplingPossible a tr i j →
+    ∃ k, i < k ∧ k < reactionEnd tr j ∧ ∃ t r, tr[k]? = some (.rtt t r)
+
+/-- `RttPerRttOk` gives the rule with any cookie flag. -/
+theorem RttPerRttOk.withCookie {a : Agreed} {tr : List (Entry Message)}
+    (h : RttPerRttOk a tr) (cookie : Bool) : RttPerRttOkWith cookie a tr :=
+  fun i j s n x m hij hend hs hx _ => h i j s n x m hij hend hs hx
+
+/-- Without a cookie the rule is `RttPerRttOk`. -/
+theorem rttPerRttOkWith_false_iff (a : Agreed) (tr : List (Entry Message)) :
+    RttPerRttOkWith false a tr ↔ RttPerRttOk a tr :=
+  ⟨fun h i j s n x m hij hend hs hx => h i j s n x m hij hend hs hx (Or.inl rfl),
+    fun h => h.withCookie false⟩
+
 /-! ## RFC 9293 §3.8.3: R1 and R2 -/
 
 /- RFC 9293 §3.8.3, verbatim:
@@ -8672,26 +8697,30 @@ theorem IsnClockDrivenOk.snoc_nonSend
 /-- Host-scoped relaxation of `IsnClockDrivenOk`: the first SYN (or SYN,ACK)
 of a fresh/passive connection opened directly from a completed TIME-WAIT hand-off
 (`handedOff = true`) selects an ISS larger than the old connection's (`ReopenIsnOk`,
-RFC 9293 §3.6.1 MAY-2) rather than the un-clamped ISN formula. Standalone traces
-and un-handed connections default to `handedOff = false`, keeping `IsnClockDrivenOk`. -/
-def IsnClockDrivenOkWith (handedOff : Bool) (net : Network) (cfg : LocalConfig)
+RFC 9293 §3.6.1 MAY-2) rather than the un-clamped ISN formula; that of a
+connection opened from a SYN cookie (`cookie = true`) carries the cookie
+("they encode most of the state ... into the sequence number transmitted on
+the SYN-ACK", RFC 4987 §3.6), so it is not clock-driven. Standalone traces
+and other connections default to `handedOff = false` and `cookie = false`,
+keeping `IsnClockDrivenOk`. -/
+def IsnClockDrivenOkWith (handedOff cookie : Bool) (net : Network) (cfg : LocalConfig)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
-  handedOff = false → IsnClockDrivenOk net cfg a tr reopened
+  handedOff = false → cookie = false → IsnClockDrivenOk net cfg a tr reopened
 
 theorem isnClockDrivenOkWith_false_iff (net : Network) (cfg : LocalConfig)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) :
-    IsnClockDrivenOkWith false net cfg a tr reopened ↔
+    IsnClockDrivenOkWith false false net cfg a tr reopened ↔
       IsnClockDrivenOk net cfg a tr reopened :=
-  ⟨fun h => h rfl, fun h _ => h⟩
+  ⟨fun h => h rfl rfl, fun h _ _ => h⟩
 
 /-- A non-send entry leaves all initial sequence choices unchanged under `IsnClockDrivenOkWith`. -/
 theorem IsnClockDrivenOkWith.snoc_nonSend
-    {handedOff : Bool} {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {handedOff cookie : Bool} {net : Network} {cfg : LocalConfig} {a : Agreed}
     {tr : List (Entry Message)} {e : Entry Message} {reopened : Bool}
-    (h : IsnClockDrivenOkWith handedOff net cfg a tr reopened)
+    (h : IsnClockDrivenOkWith handedOff cookie net cfg a tr reopened)
     (notSent : ∀ x m, e ≠ .sent x m) :
-    IsnClockDrivenOkWith handedOff net cfg a (tr ++ [e]) reopened :=
-  fun hf => (h hf).snoc_nonSend notSent
+    IsnClockDrivenOkWith handedOff cookie net cfg a (tr ++ [e]) reopened :=
+  fun hf hc => (h hf hc).snoc_nonSend notSent
 
 /-- A correct endpoint log: its protocol log is a `TcpProtoSpec.ValidTrace`,
 and the endpoint's values and observations meet the MUST rules above. -/
@@ -8699,12 +8728,12 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
     (staleOffer : Nat → List (Option Bool) := fun _ => [])
-    (handedOff : Bool := false) : Prop :=
+    (handedOff : Bool := false) (cookie : Bool := false) : Prop :=
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
   RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
-  RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
+  RttSamplesOk a tr ∧ RttPerRttOkWith cookie a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧
   EcnResponseOk a tr ∧ CwndReducedOk a tr ∧
@@ -8717,7 +8746,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
     RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOkWith staleOffer a tr reopened ∧
-  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧
+    IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a tr reopened ∧
   OrphanCloseOk cfg a tr
 
 /- RFC 9293 §3.10.8, verbatim:
@@ -8878,8 +8908,8 @@ def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
     (staleOffer : Nat → List (Option Bool) := fun _ => [])
-    (handedOff : Bool := false) : Prop :=
-  EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff ∧
+    (handedOff : Bool := false) (cookie : Bool := false) : Prop :=
+  EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie ∧
   ValidFinishedTrace cfgOf secret net tolPpm a (proj tr) ∧
   NoPendingEndpointObligations cfg a tr reopened ∧
   (tr.any Entry.closeCall = true → (ourFinSeq (proj tr)).isSome = true ∨ ended (proj tr) = true) ∧
