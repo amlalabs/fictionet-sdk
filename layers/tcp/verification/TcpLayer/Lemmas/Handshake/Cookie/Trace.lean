@@ -80,7 +80,7 @@ theorem cookie_open_trace {Secret Message : Type} (cfgOf : Secret → LocalConfi
   · obtain ⟨hShape, hTimes, hCfgV, hTsEq, -, hRttClear, hRetx, -, -, -, -, hR2, -, hKeep, hCong, -, hCwnd, -, -, -, -, -, hSendUrg, -, hUser, hOpen, hPush, -, hIp, -, -, -, hSendData, hSendAfter, hFinAfter, hAbortCall, hRecvData, -, hRefused, -, hLossDet, hSynReq, -, -, -, -, -, -⟩ := listen
     exact ⟨shape_open hShape, times_open hTimes before synAt synAckAt, hCfgV, hTsEq,
       by rw [proj_rsy clean r rm s sm y ym]; exact valid, rttClear_open _ _ hRttClear,
-      retransmitTiming_open _ _ clean hRetx, timeoutResend_open _ clean, rttSamples_open _ clean,
+      retransmitTiming_open _ _ _ clean hRetx, timeoutResend_open _ clean, rttSamples_open _ clean,
       rttPerRtt_open _ clean sh, r1_open _ _ clean, r2_open _ _ clean sh hR2,
       timeoutClose_open _ _ clean, keepAlive_open _ _ clean hKeep, congestion_open _ _ _ _ clean hCong,
       caPerRtt_open _ clean, cwndBound_open _ sh hCwnd, eceTimer_open _ _ clean sh,

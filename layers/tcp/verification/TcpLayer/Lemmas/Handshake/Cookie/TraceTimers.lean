@@ -25,12 +25,12 @@ theorem rttClear_open (p : RtoProfile) (a : Agreed) (old : RttClearOk p a tr) :
   unfold RttClearOk at *
   refine prefixRule old ?_ ?_ ?_ <;> trivial
 
-theorem retransmitTiming_open (p : RtoProfile) (a : Agreed) (clean : ∀ e ∈ tr, ListenEntry e)
-    (old : RetransmitTimingOk p a tr) :
-    RetransmitTimingOk p a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) := by
-  unfold RetransmitTimingOk at *
+theorem retransmitTiming_open (p : RtoProfile) (a : Agreed) (d : Bool) (clean : ∀ e ∈ tr, ListenEntry e)
+    (old : RetransmitTimingOkFor p a tr d) :
+    RetransmitTimingOkFor p a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) d := by
+  unfold RetransmitTimingOkFor at *
   refine prefixRule old trivial ?_ trivial
-  dsimp only
+  dsimp only [RetransmitTimingAtSend]
   intro _ z hz
   rw [proj_r clean r rm, retransmits_r] at hz
   cases hz
