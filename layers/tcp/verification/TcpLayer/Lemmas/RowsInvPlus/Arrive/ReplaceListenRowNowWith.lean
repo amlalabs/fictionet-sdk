@@ -514,12 +514,13 @@ theorem recordsInv_synSent_drop {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto) :
     RecordsInv laws s' cs' := by
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun old => ?_)
   have hid : slotRecordId at_ ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) = slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old
-  exact lastRecords_synSent_drop eff ow old hss hle hact hag hlog
+  exact lastRecords_synSent_drop eff ow old hss hle hact hag hlog hsnd
 
 end
 

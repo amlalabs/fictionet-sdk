@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Rst.Slots
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.TcpNewInv
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -173,7 +174,22 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
       (by rw [H.cs'_nm]; simp) H.cs'_other hnew
       (.of_noClosingTimer (Or.inl (by
         change row.state ≠ .FinWait2
-        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))⟩
+        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))
+      (by
+        rw [H.cs'_nm]
+        have old := (hRows.2 at_ row H.slot).retry
+        rw [H.cs_nm] at old
+        obtain ⟨x, m, tx, more, reset, log⟩ := H.log_ext
+        exact old.of_inert_snd rfl rfl rfl rfl rfl id H.agreed_eq log H.snd_eq
+          (fun e member z m' same => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl
+            · cases same
+            · cases same
+              exact Or.inr reset)
+          (fun e member t n same => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl <;> cases same))⟩
 
 end
 

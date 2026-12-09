@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -698,7 +699,8 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto) :
     LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
   h.of_snoc
     (fun hr => rowRecords_synSent_drop eff ow hr hss hle hact hag hlog)
@@ -706,6 +708,7 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
       change row.state = .FinWait2 at waiting
       rw [hss] at waiting
       cases waiting)
+    (fun r => r.of_received rfl rfl rfl rfl rfl id hag hlog hsnd)
 
 /-! ## General transport target classification and top-level `recordsPreserved_arrive_of_leaves` -/
 
