@@ -532,10 +532,22 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
         case fin_ack_owed =>
           exact g_fao hrd0.fin_ack_owed
         case synack_ack =>
-          have hold := hrd0.synack_ack
-          exact TcpLayerTopRowReads.synAckAck_of_step hold g_st
-              (fun h => by rw [hinc'_ag, hinc'_proto] at h; exact h)
-              (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send)
+          exact TcpLayerTopRowReads.synAckAck_of_timer hrd0.synack_ack hrd0.syn_timers_quiet g_st
+            (by rw [hinc'_ag, hinc'_proto])
+            (congrArg (·.max) g_send) (congrArg (·.iss) g_send) g_ackm (congrArg (·.una) g_send)
+            (congrArg (·.first_syn_ack) g_sc) (by
+              intro owed
+              by_cases due : r2.timers.ack.val ≤ now.val ∧ r2.timers.ack.val < seq.FAR.val
+              · exact Or.inr (fun far => by
+                  rw [hr2eq] at due
+                  rcases i_da.timer_cases with h | h
+                  · rw [h] at due; exact (Nat.lt_irrefl _ due.2)
+                  · rw [h, far] at due; exact (Nat.lt_irrefl _ due.2))
+              · rw [ite_eq_right due] at hack_s
+                rw [hrow1] at owed
+                apply i_da.owed_origin
+                have same : r2.ack_owed = rowI.ack_owed := by rw [hr2eq]
+                exact same.symm.trans (hack_s.1.symm.trans owed))
         case syn_recv_unheld =>
           exact TcpLayerTopRowReads.synRecvUnheld_of_clear g_ecn_hold
         case syn_timers_quiet =>
