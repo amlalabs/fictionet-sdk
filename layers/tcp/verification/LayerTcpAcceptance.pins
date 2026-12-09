@@ -493,7 +493,7 @@ spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CongestionStepOk 6121707468260261065
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
@@ -633,6 +633,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.invalidRemote 3520202762442818
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
@@ -1958,7 +1959,7 @@ spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.mk 13421541760225058232
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.recover 14674470174108467359
 
 theorem TcpLayerSackEcn.arrive_open_with_ce_ece_rfc
-statement 3716310810
+statement 2203575233
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
 spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
@@ -2746,7 +2747,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.rst 7080962324328982832
 spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 
 theorem TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
-statement 3818673938
+statement 3087056500
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -2759,7 +2760,7 @@ spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec TcpProtoSpec.Event 15509078916685722120
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
@@ -2822,6 +2823,7 @@ spec TcpProtoSpec TcpProtoSpec.Agreed.mk 14802249360946262362
 spec TcpProtoSpec TcpProtoSpec.Agreed.sndShift 2276383929286175656
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
@@ -2966,7 +2968,7 @@ spec StackBoundary StackBoundary.TransportError 5679801646525191959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
 spec TcpProtoSpec.Endpoint TcpProtoSpec.EndpointConfig 11734629396335587977
@@ -3009,6 +3011,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.invalidRemote 3520202762442818
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
@@ -3380,7 +3383,7 @@ spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec TcpProtoSpec.Event 15509078916685722120
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
@@ -3439,6 +3442,7 @@ spec TcpProtoSpec TcpProtoSpec.Agreed.mk 14802249360946262362
 spec TcpProtoSpec TcpProtoSpec.Agreed.sndShift 2276383929286175656
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
@@ -3547,7 +3551,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.r1_r2_thresholds_rfc
-statement 2464188423
+statement 1429265596
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Threshold 9525176213369282987
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Threshold.both 18140854114739631676
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Threshold.casesOn 12365507103868850619
@@ -5703,7 +5707,7 @@ spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Entry 11399498795183198626
@@ -5812,6 +5816,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.rec 13719171677367101970
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
@@ -6099,7 +6104,7 @@ spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Entry 11399498795183198626
@@ -6209,6 +6214,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.rec 13719171677367101970
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
@@ -6463,7 +6469,7 @@ spec StackBoundary StackBoundary.TransportError 5679801646525191959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
-spec TcpProtoSpec TcpProtoSpec.CloseCause 15188217410286168148
+spec TcpProtoSpec TcpProtoSpec.CloseCause 16796806297892310230
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CongestionVars 18194575671145089737
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Entry 11399498795183198626
@@ -6501,6 +6507,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.invalidRemote 3520202762442818
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
 spec TcpProtoSpec TcpProtoSpec.CloseCause.abort 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.finished 5746221653596363953
+spec TcpProtoSpec TcpProtoSpec.CloseCause.handOff 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.hardIcmp 10216757839807502348
 spec TcpProtoSpec TcpProtoSpec.CloseCause.orphanExpired 5746221653596363953
 spec TcpProtoSpec TcpProtoSpec.CloseCause.timeWaitDone 5746221653596363953
