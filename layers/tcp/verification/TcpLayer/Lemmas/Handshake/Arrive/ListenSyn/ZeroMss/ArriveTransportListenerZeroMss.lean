@@ -273,7 +273,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue).trans (tick.generation.trans startGen))
     (hs'_ck := by
-      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show next.cookies = host.cookies
       rw [h]
       exact tick.cookies.trans startCookies)

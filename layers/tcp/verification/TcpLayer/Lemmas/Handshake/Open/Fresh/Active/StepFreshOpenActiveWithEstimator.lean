@@ -587,6 +587,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         simp only [listens, hinc_log, lastCall]; rfl
       exact ⟨fun ht => absurd (hli.symm.trans ht) (by decide),
         fun _ => TcpLayerOuter.user_Conn_open_active_listener_none _ _ _ _ row ends eff g hoa⟩
+    case release_orphaned =>
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      intro h
+      simp [releasedIn, hinc_log, uc] at h
     case early_last_newest =>
       exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hr'_el]; rfl)
     case ka_owed_rxs_due =>

@@ -309,7 +309,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
     (by rw [TcpLayerGeneration.owe_with_ts_generation howe]; exact F.generation)
-    (by obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
+    (by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
   refine ⟨.Done, s4, harr, trivial, Or.inl ⟨_, hrel4, hat4, hon4, ?_, ?_⟩⟩
   · intro h0; cases h0

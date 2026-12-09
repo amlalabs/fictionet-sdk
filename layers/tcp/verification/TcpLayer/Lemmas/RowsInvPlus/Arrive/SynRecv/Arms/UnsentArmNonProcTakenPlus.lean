@@ -628,7 +628,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hipf := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
   have hstep := synRecv_connRst_step_plus
-    (hs'_ck := by obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
+    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)

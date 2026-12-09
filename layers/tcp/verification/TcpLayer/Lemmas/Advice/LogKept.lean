@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # The log observers across a negative-advice entry
 
@@ -196,7 +197,10 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩ :=
       TcpLayerTopDataRfcTick.settings_snoc_timerOrAdvice tcpEndpointConfig (entries inc.log) _
         (isTimerOrAdvice t)
-    refine ⟨n10, ?_, ?_, n1, n2, n3, n4, n5, n6, n7, n8, n9⟩
+    refine ⟨n10, ?_, ?_, n1, n2, n3, n4, n5, n6, n7, n8, n9, (by first
+        | exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+        | (rw [TcpLayerTopFrame.appendOwn_log]
+           exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)))⟩
     · unfold listens
       rw [htr, hlc_call]
     · rw [List.any_append]; simp [Entry.closeCall]

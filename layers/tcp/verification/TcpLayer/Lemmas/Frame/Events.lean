@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # Event classes of the frame (`TcpLayerTopFrameEvents`)
 
@@ -279,7 +280,11 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case calls =>
     obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, -⟩ :=
       settings_snoc_rxQuiet hx tcpEndpointConfig (entries inc.log) m
-    exact ⟨s10, listens_snoc_rx _ x m, s11, s1, s2, s3, s4, s5, s6, s7, s8, s9⟩
+    exact ⟨s10, listens_snoc_rx _ x m, s11, s1, s2, s3, s4, s5, s6, s7, s8, s9,
+      (by first
+        | exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+        | (rw [TcpLayerTopFrame.appendOwn_log]
+           exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)))⟩
   case syns =>
     refine ⟨TcpLayerTopDataRfcRx.ourSyns_snoc_received _ _,
       peerSyns_snoc_nonProcess _ _ hne hx.noCross, peerSyn_snoc_nonProcess _ _ hne,
@@ -461,7 +466,11 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case calls =>
     obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, -⟩ := hset
     exact ⟨s10, TcpLayerTopHandshakeSynRecvRstObsEnd.listens_snoc_sent (x := x) (m := m) inc.log,
-      s11, s1, s2, s3, s4, s5, s6, s7, s8, s9⟩
+      s11, s1, s2, s3, s4, s5, s6, s7, s8, s9,
+      (by first
+        | exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+        | (rw [TcpLayerTopFrame.appendOwn_log]
+           exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)))⟩
   case syns =>
     exact ⟨TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet inc.proto x hq,
       TcpLayerTopTimersSendRfc.peerSyns_snoc_sent _ _, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent _ _,

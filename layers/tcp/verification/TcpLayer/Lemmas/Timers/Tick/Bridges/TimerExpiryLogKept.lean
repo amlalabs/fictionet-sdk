@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -618,7 +619,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       rw [htr, List.reverse_append]
       rfl
     · rw [List.any_append]; simp [Entry.closeCall]
-    · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, hlc_call, and_self]
   case syns => simp
   case stateFlags => simp

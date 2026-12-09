@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the waiting row fields and the backoff log they keep -/
 
@@ -443,7 +444,7 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
       rfl
     · rw [appendOwn_log]
       exact TcpLayerTopTimersTickReads.listens_append_noOpen _ _ hnoOpen
-    · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, lastCall_backoff, and_self]
   case syns =>
     simp only [ourSyns_cw, peerSyns_cw, peerSyn_cw, passiveOpen_cw, crossingSyns_cw,

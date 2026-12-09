@@ -91,6 +91,7 @@ def Fld.rowReads : Fld → List Part
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .invalid_ack_sync => [.state, .recvColdInvalidAck]
   | .passive_binding_sync => [.listenerPort, .bound]
+  | .release_orphaned => [.orphaned]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
   | .agreed_sync | .receive_mss_ok => [.state, .agreed, .ends]
@@ -345,7 +346,8 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     reportsOn tcpEndpointConfig (entries inc'.log) = reportsOn tcpEndpointConfig (entries inc.log) ∧
     diffservNow tcpEndpointConfig (entries inc'.log) = diffservNow tcpEndpointConfig (entries inc.log) ∧
     ttlNow tcpEndpointConfig (entries inc'.log) = ttlNow tcpEndpointConfig (entries inc.log) ∧
-    openedPassively (entries inc'.log) = openedPassively (entries inc.log)
+    openedPassively (entries inc'.log) = openedPassively (entries inc.log) ∧
+    releasedIn inc'.log = releasedIn inc.log
   | .syns =>
     ourSyns inc'.proto = ourSyns inc.proto ∧
     peerSyns inc'.proto = peerSyns inc.proto ∧
@@ -502,6 +504,7 @@ def Fld.logReads : Fld → List Obs
   | .ka_owed_rxs_due => [.rxProc]
   | .invalid_ack_sync => [.invalidAckAt]
   | .passive_binding_sync => [.awaits, .calls]
+  | .release_orphaned => [.calls]
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
 the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1

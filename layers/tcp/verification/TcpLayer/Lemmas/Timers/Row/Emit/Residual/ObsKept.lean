@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # TcpLayerTopTimersRowEmitResidual: the observers an emit keeps (Obs.Kept) -/
 
@@ -368,7 +369,9 @@ theorem emit_obs_kept_all
       by simp only [reportsOn, settingsNow, hlc],
       by simp only [diffservNow, settingsNow, hlc],
       by simp only [ttlNow, settingsNow, hlc],
-      by unfold openedPassively; rw [hlc]⟩
+      by unfold openedPassively; rw [hlc],
+      by simp only [TcpLayerLogReleased.releasedIn_eq_lastCall,
+        TcpLayerTopHandshakeSynRecvRstObsEnd.entries_snoc_sent, hlc]⟩
     unfold listening at hlist0 ⊢
     rw [hlc, TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
       show proj (entries inc.log) = inc.proto from rfl, he',

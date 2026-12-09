@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -298,7 +299,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · rw [appendOwn_log]
       exact TcpLayerTopTimersTickReads.listens_append_noOpen _ _ hnoOpen
     · exact hany_eq Entry.closeCall rfl
-    · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, settingsNow, Settings.read_append,
         Settings.read_of_noSettings _ _ hnoSet, hlast_eq, and_self, trivial]
   case syns => simp

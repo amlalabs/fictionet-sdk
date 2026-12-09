@@ -140,6 +140,8 @@ inductive Fld where
   | invalid_ack_sync
   /-- The listener port and bound address follow the record's last OPEN. -/
   | passive_binding_sync
+  /-- A released record is on a released row. -/
+  | release_orphaned
   deriving DecidableEq, Repr
 
 section
@@ -639,6 +641,7 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (listens inc.log = true → ∃ p, row.listener_port = some p ∧
       awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
     (listens inc.log = false → row.listener_port = none)
+  | .release_orphaned => releasedIn inc.log = true → row.orphaned = true
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -666,7 +669,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
       h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed,
       h.early_last_newest, h.orphan_release, h.ka_owed_rxs_due, h.invalid_ack_sync,
-      h.passive_binding_sync
+      h.passive_binding_sync, h.release_orphaned
       ]
   · intro h
     exact ⟨
@@ -692,7 +695,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
       h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed,
       h Fld.early_last_newest, h Fld.orphan_release, h Fld.ka_owed_rxs_due, h Fld.invalid_ack_sync,
-      h Fld.passive_binding_sync
+      h Fld.passive_binding_sync, h Fld.release_orphaned
       ⟩
 
 /-- Field `f` of a match. -/

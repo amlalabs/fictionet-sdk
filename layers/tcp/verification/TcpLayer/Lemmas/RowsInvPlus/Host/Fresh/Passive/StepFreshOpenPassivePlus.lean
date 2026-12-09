@@ -312,6 +312,10 @@ theorem step_fresh_open_passive_plus
       refine ⟨fun _ => ⟨lp, hr'_lport, ?_⟩, fun hf => absurd (hli.symm.trans hf) (by decide)⟩
       rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_passive nm (toHostLog l) tg aw rfl rfl]
       simp [aw, hr'_bnd, hba_eq, la]
+    case release_orphaned =>
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      intro h
+      simp [releasedIn, hinc_log] at h
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with

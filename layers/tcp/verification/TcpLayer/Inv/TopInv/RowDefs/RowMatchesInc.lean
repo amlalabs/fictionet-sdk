@@ -600,6 +600,9 @@ structure RowMatchesInc {Bf Rn : Type}
     (listens inc.log = true → ∃ p, row.listener_port = some p ∧
       awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
     (listens inc.log = false → row.listener_port = none)
+  /-- A record whose connection log has released its name (RELEASE) is on a released row:
+  only RELEASE sets `orphaned` (`release_application`), and only an OPEN clears it. -/
+  release_orphaned : releasedIn inc.log = true → row.orphaned = true
 
 section
 

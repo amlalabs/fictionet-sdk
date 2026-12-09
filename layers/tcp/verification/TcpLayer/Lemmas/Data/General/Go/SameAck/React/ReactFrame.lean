@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -374,7 +375,7 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     refine ⟨listening_react _ _ hreact, ?_, hcalls.1, ?_⟩
     · rw [appendOwn_log]
       exact TcpLayerTopTimersTickReads.listens_append_noOpen _ _ hnoOpen
-    · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively,
         TcpLayerTopDataGeneralGoLog.lastCall_append_burst _ _ hburst, and_self]
   case syns =>

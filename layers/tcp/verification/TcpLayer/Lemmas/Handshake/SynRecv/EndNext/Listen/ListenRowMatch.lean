@@ -227,6 +227,17 @@ theorem listenRow_match_of {Bf Rn : Type}
     refine ⟨fun _ => ⟨p, hp, ?_⟩, fun hf => ?_⟩
     · rw [hawait, hport]; rfl
     · rw [hlog, hlistens] at hf; cases hf
+  case release_orphaned =>
+    -- The carried LISTEN log holds no RELEASE: its user calls are the passive OPEN, STATUS,
+    -- empty RECEIVEs and settings.
+    intro h
+    exfalso
+    rw [hlog] at h
+    obtain ⟨e, he, hrel⟩ := List.any_eq_true.mp h
+    have hok := hall e he
+    cases e with
+    | user t c => cases c <;> simp_all [UserCall.isSetting]
+    | _ => simp at hrel
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the
 SYN, with the listener settings made since. -/

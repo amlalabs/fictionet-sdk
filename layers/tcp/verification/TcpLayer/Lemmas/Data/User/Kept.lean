@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # A SEND or RECEIVE call keeps the log observers (`TcpLayerTopDataUserKept`)
 
@@ -117,7 +118,9 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
   case calls =>
     rw [TcpLayerTopFrame.appendOwn_log]
     exact ⟨hlistening, hlistens, hclose, hnagle, hcubic, hr2, huser, hkeep, hreports, hdiffserv,
-      httl, hpassive⟩
+      httl, hpassive, TcpLayerLogReleased.releasedIn_snoc_entry _ _ (by
+        rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+          intro _ h <;> cases h)⟩
   case syns => simp
   case stateFlags => simp
   case snd => simp

@@ -387,7 +387,8 @@ def Fld.all : List Fld :=
     .early_above_next, .kept_fin_backed, .rx_urgent_floor, .crossing_offers,
     .syn_recv_crossing_offer, .syn_unacked_fin_sent, .early_fin_below_edge,
     .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_sent_edge, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
-    .early_last_newest, .orphan_release, .ka_owed_rxs_due, .invalid_ack_sync, .passive_binding_sync]
+    .early_last_newest, .orphan_release, .ka_owed_rxs_due, .invalid_ack_sync, .passive_binding_sync,
+    .release_orphaned]
 
 theorem Fld.mem_all (f : Fld) : f ∈ Fld.all := by
   cases f <;> simp [Fld.all]
@@ -432,7 +433,8 @@ def Fld.stateBlind : Fld → Bool
   | .receive_mss_ok | .urgent_sync | .alive_sync | .retrans_sync | .probe_at_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
-  | .syn_probe_unanswered | .early_last_newest | .orphan_release | .ka_owed_rxs_due | .invalid_ack_sync => true
+  | .syn_probe_unanswered | .early_last_newest | .orphan_release | .ka_owed_rxs_due | .invalid_ack_sync
+  | .release_orphaned => true
   | _ => false
 
 theorem hasFourTuple_eq_of_neutral {s s' : conn.State} (hn : StateNeutral s = true)

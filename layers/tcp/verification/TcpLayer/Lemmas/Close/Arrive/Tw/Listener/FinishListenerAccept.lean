@@ -268,7 +268,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
     (hs'_ck := by
-      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
       rw [h]
       try rfl)
@@ -584,7 +584,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
     (hs'_ck := by
-      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
       rw [h]
       try rfl)
