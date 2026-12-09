@@ -47,13 +47,6 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
         · cases state : row.incarnation.state <;>
             simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok, flags, empty, atIrs,
               TcpLayerStateRead.synReceived, uncurry_apply_pair, true_and] <;> rw [TcpLayerStateRead.with_state state]
-          apply congrArg (fun k => Std.bind _ k)
-          funext passive
-          cases passive <;> cases unsent <;> simp only [Bool.false_eq_true, ↓reduceIte]
-          apply congrArg (fun k => Std.bind _ k)
-          funext pacedRow
-          obtain ⟨paced, checked⟩ := pacedRow
-          cases paced <;> rfl
         · simp [lift, flags, empty, atIrs]
       · simp [lift, flags, empty]
     · simp [lift, flags]
@@ -131,16 +124,10 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
           by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
           · have h' : ({ row with incarnation.recv_cold.invalid_ack_at := row.now } :
                 conn.Conn B E).incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-            dsimp only
-            rw [if_neg Bool.false_ne_true, if_pos h']
-            unfold passiveSynRetryRow
-            rw [if_pos h]
+            simp only [Bool.false_eq_true, ↓reduceIte, h', passiveSynRetryRow, h]
           · have h' : ¬ ({ row with incarnation.recv_cold.invalid_ack_at := row.now } :
                 conn.Conn B E).incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-            dsimp only
-            rw [if_neg Bool.false_ne_true, if_neg h']
-            unfold passiveSynRetryRow
-            rw [if_neg h]
+            simp only [Bool.false_eq_true, ↓reduceIte, h', passiveSynRetryRow, h]
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
     exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
