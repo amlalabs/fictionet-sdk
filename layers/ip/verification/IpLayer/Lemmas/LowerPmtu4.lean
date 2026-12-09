@@ -402,13 +402,13 @@ theorem times4_lower_pmtu4
       h.now.val - row.set_at.val < h.config.path_mtu_expiry_ms.1.val →
       c'.entry i = some (row.destination.bv, row.mtu.val) := by
     intro i row hrow hne hheld
-    have he : c'.entry i =
+    have he : (estimates4 c').entry i =
         (ipv4CacheAt updated h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1).entry i :=
-      congrArg (fun x => Whole.Pmtu4Cache.entry x i) est'
-    rw [he]
+      congrArg (fun x : Whole.Pmtu4Cache => x.entry i) est'
+    rw [show c'.entry i = (estimates4 c').entry i from rfl, he]
     show ((updated.val.take h.path_mtu_entries.1.val)[i]?).bind _ = _
     rw [hrow]
-    exact if_pos ⟨hne, hheld⟩
+    exact ite_eq_left ⟨hne, hheld⟩
   have tag : ∀ row : PathMtu4, row.destination.bv = dst.bv → row.destination = dst :=
     fun _ eq => UScalar.eq_of_val_eq (congrArg BitVec.toNat eq)
   intro i row hrow hne hheld
@@ -433,7 +433,7 @@ theorem times4_lower_pmtu4
           have h2 := hupd.2
           dsimp only at h2
           rcases h2 with hlt | ⟨heq, _⟩ <;> omega
-      rw [if_pos hcond]
+      rw [ite_eq_left hcond]
       refine ⟨h.now.val, rfl, ?_⟩
       rw [hrowEq]
       dsimp only
@@ -472,7 +472,7 @@ theorem times4_lower_pmtu4
               exact hhalf
         omega
       · exact ⟨t0, ht0, hle0⟩
-  · rw [if_neg (fun hc => hi (hc.2.1.trans hslot))]
+  · rw [ite_eq_right (fun hc => hi (hc.2.1.trans hslot))]
     have hrow0 : (entries.val.take h.path_mtu_entries.1.val)[i]? = some row := by
       by_cases hic : i < h.path_mtu_entries.1.val
       · rw [List.getElem?_take_of_lt hic] at hrow ⊢
