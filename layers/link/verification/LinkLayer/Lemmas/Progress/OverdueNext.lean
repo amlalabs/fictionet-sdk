@@ -30,11 +30,18 @@ theorem runs_nsKind {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.E
       (_root_.Link.Calls.Step c) l q) : NsKind q.nd := by
   sorry
 
+theorem runs_ownNodup {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
+    {q : _root_.Link.Calls.State}
+    (hruns : Machines.Rfc.Runs (fun q₀ => q₀ = _root_.Link.Calls.State.initial c)
+      (_root_.Link.Calls.Step c) l q) : (q.nd.own.map (·.address)).Nodup := by
+  sorry
+
 theorem step_overdue_next_back {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
     (hstep : _root_.Link.Calls.Step c q e q') (hne : ∀ t, e ≠ .deferred t)
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
     (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
+    (hnodup : (q.nd.own.map (·.address)).Nodup)
     (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
   sorry
 
@@ -44,6 +51,7 @@ theorem runs_overdue_next_back {c : _root_.Link.Calls.Config}
     (hne : ∀ e ∈ es, ∀ t, e ≠ .deferred t)
     (hslack : 1 ≤ c.timerSlack) {T : Nat} (hT : q.arp.clock = T) (hT' : q'.arp.clock = T)
     (hdef : (q.nd.deferrals T).isSome) (hkind : NsKind q.nd)
+    (hnodup : (q.nd.own.map (·.address)).Nodup)
     (hod : q'.nd.Overdue c (T + 1)) : q.nd.Overdue c (T + 1) := by
   sorry
 

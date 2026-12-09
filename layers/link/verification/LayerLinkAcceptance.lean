@@ -84,7 +84,9 @@ def x : ArrayLink :=
     now := 0#u64
     due := core.num.U64.MAX
     arp_due := core.num.U64.MAX
-    deferred := .Never }
+    deferred := .Never
+    last_deferral := .Never
+    prior_deferral := .Never }
 
 /-- The cache station X's neighbour arena holds. -/
 def xCache : Slice Neighbour := Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOUR).val (by scalar_tac)

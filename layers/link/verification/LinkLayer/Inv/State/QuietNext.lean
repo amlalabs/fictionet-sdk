@@ -30,7 +30,7 @@ theorem QuietNext.of_runs {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   rw [heq] at hsome hod
   refine qn hsome (LinkLayerProgress.runs_overdue_next_back hrun_es hnodef
     (by rw [inv.timerSlack_eq]; decide) inv.clock_eq ?_ hsome
-    (LinkLayerProgress.runs_nsKind hrun) hod)
+    (LinkLayerProgress.runs_nsKind hrun) (LinkLayerProgress.runs_ownNodup hrun) hod)
   rw [inv'.clock_eq, heq]
 
 end LinkLayerState
