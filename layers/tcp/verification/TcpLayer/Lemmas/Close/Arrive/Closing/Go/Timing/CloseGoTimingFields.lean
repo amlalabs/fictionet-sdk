@@ -717,13 +717,13 @@ theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
         have h1 := (hfin_flight at' hf).2
         rw [a_una] at hu2max
         by_cases h : c.send.una.val < ack.val <;> simp only [h, ↓reduceIte] at hu2max ⊢ <;> omega
-      obtain ⟨-, hs, -, -, -, hfn, -⟩ := hfa.1 (by simp only [hf]; exact decide_eq_false hnot)
+      obtain ⟨-, hs, -, -, hfn, -⟩ := hfa.1 (by simp only [hf]; exact decide_eq_false hnot)
       exact ⟨hs, by rw [hfn, hf]⟩
     | None =>
-      obtain ⟨-, hs, -, -, -, hfn, -⟩ := hfa.1 (by simp only [hf])
+      obtain ⟨-, hs, -, -, hfn, -⟩ := hfa.1 (by simp only [hf])
       exact ⟨hs, by rw [hfn, hf]⟩
     | Queued =>
-      obtain ⟨-, hs, -, -, -, hfn, -⟩ := hfa.1 (by simp only [hf])
+      obtain ⟨-, hs, -, -, hfn, -⟩ := hfa.1 (by simp only [hf])
       exact ⟨hs, by rw [hfn, hf]⟩
   have h2nc : c2.state ≠ .Closed := by rw [hkeep.1]; rcases hcl with h | h <;> rw [h] <;> nofun
   have h2ntw : c2.state ≠ .TimeWait := by rw [hkeep.1]; exact hntw

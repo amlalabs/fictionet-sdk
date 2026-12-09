@@ -387,7 +387,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
           | .Sent at' => decide ((if opened.send.una.val < ack.val then ack.val else opened.send.una.val) > at'.val)
           | _ => false) with
       | false =>
-        obtain ⟨-, hs, -, -, hrep, hfin2, -⟩ := afterAck.1 done
+        obtain ⟨-, hs, -, hrep, hfin2, -⟩ := afterAck.1 done
         refine ⟨?_, fun hE => ?_, hfin2, hrep⟩
         · rw [hs]
           rcases openedState with e | f
@@ -396,10 +396,10 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
         · rw [hs] at hE; exact hE
       | true =>
         rcases openedState with established | waiting
-        · obtain ⟨-, hs, -, -, hrep, hfin2, -⟩ := (afterAck.2 done).2.2.2 (by rw [established]; nofun)
+        · obtain ⟨-, hs, -, hrep, hfin2, -⟩ := (afterAck.2 done).2.2.2 (by rw [established]; nofun)
             (by rw [established]; nofun) (by rw [established]; nofun)
           exact ⟨by rw [hs]; exact Or.inl established, fun _ => established, hfin2, hrep⟩
-        · obtain ⟨-, hs, -, -, -, hrep, hfin2, -⟩ := (afterAck.2 done).1 waiting
+        · obtain ⟨-, hs, -, -, hrep, hfin2, -⟩ := (afterAck.2 done).1 waiting
           refine ⟨by rw [hs]; exact Or.inr (Or.inr rfl), fun hE => ?_, hfin2, hrep⟩
           rw [hs] at hE; cases hE
     have k2 : c2.reset = c.reset ∧ c2.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧

@@ -372,7 +372,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
             (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
             mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+            (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
             (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
         rw [hgo] at hrun5
         obtain ⟨-, hc5⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun5)

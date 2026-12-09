@@ -240,7 +240,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
   have inRangeFacts := core
@@ -1457,7 +1457,7 @@ theorem synRecv_go_ack_timer {M Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   rw [hgo] at hrun3
   obtain ⟨hs3, hs4⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
@@ -1938,7 +1938,7 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo.symm.trans run'))
   have inRangeFacts := core
@@ -1949,7 +1949,7 @@ theorem synRecv_go_ack_urgent {M Rw Ow : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack inRange state6
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   rw [hgo] at hrun3
   obtain ⟨hs3, hs4⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
@@ -2363,7 +2363,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   have hrow := TcpLayerTopHandshakeSynRecvGoTail.synRecv_ack_row c state wf sg sack sack_len
     w mw wl1 ack0 cm advancing hin2 mask run'
@@ -2375,7 +2375,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight run'
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
@@ -2389,7 +2389,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, same7⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run7.symm.trans run'))
   have inRangeFacts := core
@@ -2426,10 +2426,9 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
       mask sendRing
-        (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight run' advancing
-  -- The ACK stage keeps `owes` (ESTABLISHED, or FIN-WAIT-1 moved to FIN-WAIT-2).
-  have owes2 : c2.owes = c.owes := by
+  have ackOwed2 : c2.ack_owed = c.ack_owed := by
     rcases Bool.eq_false_or_eq_true (match opened.send.fin with
         | .Sent at' => decide ((if opened.send.una.val < ack0.val then ack0.val else opened.send.una.val) > at'.val)
         | _ => false) with done | done
@@ -2437,16 +2436,10 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       · exact ((afterAck.2 done).2.2.2 (by rw [e]; nofun) (by rw [e]; nofun) (by rw [e]; nofun)).2.2.1
       · exact ((afterAck.2 done).1 f).2.2.2.1
     · exact (afterAck.1 done).2.2.1
-  have ackOwed2 : c2.ack_owed = c.ack_owed := by
-    rcases Bool.eq_false_or_eq_true (match opened.send.fin with
-        | .Sent at' => decide ((if opened.send.una.val < ack0.val then ack0.val else opened.send.una.val) > at'.val)
-        | _ => false) with done | done
-    · rcases openedState with e | f
-      · exact ((afterAck.2 done).2.2.2 (by rw [e]; nofun) (by rw [e]; nofun) (by rw [e]; nofun)).2.2.2.1
-      · exact ((afterAck.2 done).1 f).2.2.2.2.1
-    · exact (afterAck.1 done).2.2.2.1
   have hst2 : c2.state ≠ .Closed := by
     rcases hrow.2 with h | h | h <;> rw [h] <;> intro h' <;> cases h'
+  -- The ACK stage never clears `owes` on the row it leaves open.
+  have owes2 : c.owes = true → c2.owes = true := inRangeFacts.owes_kept hst2
   -- The receive tail, with or without <FIN>.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
     keep, -, hst6d, hc6, ⟨nmono6, room6, -, -, -⟩, hfinal⟩ :=
@@ -2650,7 +2643,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       · have e : c6.owes = c2.owes := by rw [hfr, hc5s]
         rw [hc'u]
         show (c6.owes || _) = true
-        rw [e, owes2, h]; rfl
+        rw [e, owes2 h]; rfl
       · subst hc'z; rfl
     rintro (h | h)
     · exact Or.inl (howes' h)
