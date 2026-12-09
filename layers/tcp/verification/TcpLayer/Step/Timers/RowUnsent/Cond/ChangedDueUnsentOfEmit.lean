@@ -466,24 +466,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
          dsimp only [refusedRow, conn.Conn.send] at hlt
          have t' : after.incarnation.congestion.recovery = .Timeout := t
          rw [t'] at hlt
-         exact absurd hlt (Nat.lt_irrefl _)
-       case fw1_syn_cong =>
-         intro state una
-         obtain ⟨base, small⟩ := h.2.1.fw1_syn_cong state una
-         refine ⟨⟨base.mss_eq, base.not_fast, base.prev_loss_zero, base.iw_cap⟩, fun loss => ?_⟩
-         rcases loss with lost | ⟨next, synAck⟩
-         · exact small (.inl lost)
-         · dsimp only [refusedRow, conn.Conn.send] at next
-           cases mode : after.incarnation.congestion.recovery with
-           | Timeout =>
-             rw [mode] at next
-             have maxEq : after.send.max.val = after.send.iss.val := congrArg UScalar.val next
-             have oldNext : after.send.next = after.send.iss :=
-               UScalar.eq_of_val_eq (by obtain ⟨lo, hi⟩ := nextBounds; omega)
-             exact small (.inr ⟨oldNext, synAck⟩)
-           | None | Fast =>
-             rw [mode] at next
-             exact small (.inr ⟨next, synAck⟩)),
+         exact absurd hlt (Nat.lt_irrefl _)),
    ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist, h.2.2.2.sack_crossed,
     fun four hf hmax => by

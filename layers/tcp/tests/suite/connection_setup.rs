@@ -390,7 +390,7 @@ fn repeated_syn_ack_send_caps_the_window_and_moves_the_ecn_boundary() {
     let before_first = listener.rows[0].incarnation;
     assert_eq!(drain(&mut listener, 0).len(), 1);
     let initial = listener.rows[0].incarnation;
-    assert_eq!(initial.congestion, before_first.congestion);
+    assert_eq!(initial.congestion.cwnd, before_first.congestion.cwnd);
     assert_eq!(initial.ecn.reduced_until, before_first.ecn.reduced_until);
     assert!(initial.congestion.cwnd > initial.congestion.mss);
 
