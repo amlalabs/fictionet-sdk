@@ -104,6 +104,7 @@ theorem v6_icmp_spec
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (aged : q.aged = s.host.now.val)
     (hroom : s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
@@ -562,7 +563,7 @@ theorem v6_icmp_spec
             limit := rfl }⟩
       · have hmd_f : multicast6 (natBytes 16 h.destination.val) = false := Bool.eq_false_iff.mpr hmd
         obtain ⟨h', hecho⟩ :=
-          v6_echo_spec mem c e4 e6 g4 g6 s q now hinv h at_ req p h40 h40_at hle hend_le hend32
+          v6_echo_spec mem c e4 e6 g4 g6 s q now hinv aged h at_ req p h40 h40_at hle hend_le hend32
             hlim hsrc hdst haddr hmd_f hno_err hmean (hasFragmentHeader6 (wire p.val))
         have hecho_ok := hecho.echo_ok
         have hcore' := hecho.core

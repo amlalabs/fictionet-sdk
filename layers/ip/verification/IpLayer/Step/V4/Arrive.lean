@@ -25,7 +25,7 @@ structure V4ArriveAfterPre
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -39,7 +39,7 @@ structure V4ArriveAfterPre
   sent4 : q0.sent4 = q.sent4
   errors6 : q0.errors6 = q.errors6
   outcome : (a = .Done ∧ s' = s1 ∧ v4Protocol (wire p.val) = 1 ∧
-     q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ []) ∨
+     IpLayerFrontFitting.LeftOwed mem s.host now) ∨
    ∃ ev q',
    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
@@ -82,7 +82,7 @@ structure V4ArrivePost
   run : v4.arrive mem s now link p = ok (a, s')
   not_refused : match (generalizing := false) a with | .Refused _ => False | _ => True
   limit_last : s'.host.limit.last = s.host.limit.last
-  after_pre : ∃ s1 q0 pre, V4ArriveAfterPre mem c e4 e6 g4 g6 s q t link p a s' s1 q0 pre
+  after_pre : ∃ s1 q0 pre, V4ArriveAfterPre mem c e4 e6 g4 g6 s q now t link p a s' s1 q0 pre
 
 /-- **100% unconditional IPv4 arrival refinement (`v4.arrive`)**:
 - Non-ICMP transport packets NEVER bail out on `icmp.len > 0`!
@@ -263,11 +263,12 @@ theorem v4_arrive_spec
             not_refused := by cases a <;> simp at ha_ok ⊢,
             limit_last := hlim',
             after_pre := ⟨{ s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t), {
-              arrival_pre := Or.inr ⟨ds,
-                { pre_eq := rfl, runs := hruns0, state_eq := hq0, inv := hinv1,
+              arrival_pre := Or.inr ⟨ds, [],
+                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), runs := hruns0,
+                  state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv1,
                   host_only := ⟨h1, rfl⟩, limit_last := hlim1,
-                  none_dropped := fun hd => by rw [hnil1 hd],
-                  now_eq := fun hd => (hcons1 hd).trans htc.symm }⟩,
+                  none_dropped := fun hd => by rw [hnil1 (by simpa using hd)],
+                  now_eq := fun hd => (hcons1 (by simpa using hd)).trans htc.symm }⟩,
               inv := hinv1,
               sent4 := by rw [hq0],
               errors6 := by rw [hq0],
@@ -289,11 +290,12 @@ theorem v4_arrive_spec
             not_refused := trivial,
             limit_last := hlim0,
             after_pre := ⟨{ s with host := h' }, q0, ds.map (Whole.Ev.outTooBig t), {
-              arrival_pre := Or.inr ⟨ds,
-                { pre_eq := rfl, runs := hruns0, state_eq := hq0, inv := hinv0,
+              arrival_pre := Or.inr ⟨ds, [],
+                { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), runs := hruns0,
+                  state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv0,
                   host_only := ⟨h', rfl⟩, limit_last := hlim0,
-                  none_dropped := fun hd => by rw [hnil0 hd],
-                  now_eq := fun hd => (hnow0 hd).trans htc.symm }⟩,
+                  none_dropped := fun hd => by rw [hnil0 (by simpa using hd)],
+                  now_eq := fun hd => (hnow0 (by simpa using hd)).trans htc.symm }⟩,
               inv := hinv0,
               sent4 := by rw [hq0],
               errors6 := by rw [hq0],

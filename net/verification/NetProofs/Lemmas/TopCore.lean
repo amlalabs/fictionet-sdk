@@ -1469,11 +1469,17 @@ abbrev netIpTakes :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
     IpMem
 
+/-- IP's own API in the net: `GET_MAXSIZES` (`Ip::max_sizes4`) and a transport's report of a path
+it validated (`Ip::path_too_big`). -/
 def netIpApi :
-    Machines.Calls.Api ArrayIp (U32 × U32 × U8) (U32 × U32) where
-  call := fun s now qy => do
-    let x ← fictionet_layer_ip.Ip.max_sizes4 IpMem s now qy
-    ok (x, s)
+    Machines.Calls.Api ArrayIp RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer where
+  call := fun s now qy => match qy with
+    | .maxSizes q => do
+        let x ← fictionet_layer_ip.Ip.max_sizes4 IpMem s now q
+        ok (.sizes x, s)
+    | .pathTooBig t => do
+        let s' ← fictionet_layer_ip.Ip.path_too_big IpMem s now t
+        ok (.taken, s')
   admits := fun _ _ => True
 
 def netIpRfc (mtu : Usize) (loopback : Bool) :=

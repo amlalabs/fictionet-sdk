@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V6.Arrive.V6GatherCarried
 import IpLayer.Lemmas.V6.Icmp.V6Icmp
+import IpLayer.Lemmas.Age
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -88,17 +89,11 @@ structure V6DeliverPost
   /-- Nothing is held or refused. The matches on `a` here and in `outcome` do not
   generalize over the fields before them. -/
   not_held : (match (generalizing := false) a with | .Held | .Refused _ => False | _ => True)
-  outcome : ((a = .Done ∧ h' = s.host ∧
-         q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] ∧
+  outcome : ((a = .Done ∧ h' = s.host ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
          ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-       (∃ (ds : List StackBoundary.Frame) (q0 : Whole.State),
-         Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-           (ds.map (Whole.Ev.outTooBig t)) q0 ∧
-         q0 = { q with owed := q0.owed } ∧
-         (ds ≠ [] → h'.now.val = t) ∧
-         (∃ h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
-           IpInv mem c e4 e6 g4 g6 { s with host := h1 } q0 ∧ h1.limit.last = s.host.limit.last ∧
-           (ds = [] → h1 = s.host) ∧ (ds ≠ [] → h1.now.val = t)) ∧
+       (∃ (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q0 : Whole.State) (pre : List Whole.Ev),
+         IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre ∧
+         (pre ≠ [] → h'.now.val = t) ∧
          ∃ ev q',
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
@@ -162,7 +157,7 @@ theorem v6_deliver_spec
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
-        outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
+        outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
   | NoNext a =>
     rw [htl] at hcw_ok
     have hwf_nn := hto_wf.no_next a.val hcw_ok
@@ -173,7 +168,7 @@ theorem v6_deliver_spec
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
-        outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
+        outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
   | Fragment a =>
     rw [htl] at hcw_ok
     obtain ⟨_, _, hwf_f⟩ := hto_wf.fragment (a.val + 8) hcw_ok
@@ -184,7 +179,7 @@ theorem v6_deliver_spec
     exact ⟨.Done, s.host,
       { deliver_ok := by unfold v6.deliver; rw [htl]
         not_held := trivial
-        outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
+        outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
   | Upper pr at_ =>
     rw [htl] at hcw_ok
     have hwf_u := hto_wf.upper pr.val at_.val hcw_ok
@@ -201,7 +196,7 @@ theorem v6_deliver_spec
       exact ⟨.Done, s.host,
         { deliver_ok := by unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte]
           not_held := trivial
-          outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
+          outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) .none, q, hstep, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, rfl, hinv, rfl, rfl, rfl⟩ }⟩
     · have hend32 : h.end.val ≤ U32.max := by
         have : ¬ (UScalar.cast .Usize core.num.U32.MAX : Usize).val < h.end.val := fun hc => hgt32 hc
         rw [hmax32] at this; omega
@@ -228,8 +223,18 @@ theorem v6_deliver_spec
                 let (now1, host2) ← Host.tick mem hx now
                 v6.icmp mem host2 now1 false p) = ok (a, h') ∧
               (match a with | .Held | .Refused _ => False | _ => True) ∧
+              ∃ (eff : U64) (ev0 : Whole.Ev) (qa : Whole.State),
+                eff.val = t ∧
+                Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qx ev0 qa ∧
+                ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = [] ∧
+                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = [] ∧
+                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = [] ∧
+                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = [] ∧
+                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some t) ∧
+                qa = { qx with pmtu4 := qa.pmtu4, paths := { qx.paths with paths := qa.paths.paths }, aged := t } ∧
+                IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qa ∧
               ∃ ev q',
-                Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qx ev q' ∧
+                Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev q' ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
                 (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
@@ -255,14 +260,23 @@ theorem v6_deliver_spec
             omega
           have heff_ge : hx.now.val ≤ eff.val := by rw [heff_v]; exact Nat.le_max_right _ _
           have hinv_eff := ipInv_with_now hinvx eff heff_ge (by have : hx.now.val < U64.max := hinvx.nowBelowMax; omega)
+          -- An Echo Reply is sized at the ticked clock: the learned estimates are aged to it first.
+          obtain ⟨ev0, qa, hage⟩ := IpLayerAge.ip_age hinv_eff eff.val
+            (Nat.le_trans hinvx.agedLe heff_ge) (le_refl _)
+          have hqa := hage.state_eq
+          have hqa_reasm : qa.reasm = qx.reasm := by rw [hqa]
+          have hqa_sent4 : qa.sent4 = qx.sent4 := by rw [hqa]
           obtain ⟨o⟩ :=
-            v6_icmp_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qx eff link p h at_
-              hinv_eff hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
+            v6_icmp_spec mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qa eff link p h at_
+              hage.inv hage.aged_eq hroomx hdec htl haddr hacc h40 hv6 h40_at hle_at hend_le hend32 hlim_eq hsrc hdst
           have hq_fields : o.q'.reasm = qx.reasm ∧ o.q'.sent4 = qx.sent4 := by
-            obtain ⟨_, _, _, _, _, _, hq'⟩ := o.step; rw [hq']; exact ⟨rfl, rfl⟩
+            obtain ⟨_, _, _, _, _, _, hq'⟩ := o.step; rw [hq']; exact ⟨hqa_reasm, hqa_sent4⟩
           have hnow' : o.h'.now.val = t := by rw [o.core.now_eq]; exact heff_val
           have ha_out := o.arrival_out
           refine ⟨o.a, o.h', v6_step_bind htick o.icmp_ok, by revert ha_out; cases o.a <;> simp,
+            eff, ev0, qa, heff_val, hage.step,
+            ⟨hage.below_nil, hage.above_nil, hage.up_nil, hage.down_nil, by rw [hage.time_eq, heff_val]⟩,
+            by rw [← heff_val]; exact hqa, hage.inv,
             _, o.q', o.step, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow', ?_, o.inv,
             hq_fields.1, hq_fields.2, o.limit.trans hlimx⟩
           have hstep := o.step
@@ -292,8 +306,8 @@ theorem v6_deliver_spec
           | Held | Refused _ => intro ha_out _; exact False.elim ha_out
         by_cases hfull : s.host.icmp.len >= s.host.icmp.count
         · obtain ⟨settled⟩ :=
-            IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-          have hsettle := settled.run; have hft := settled.fitted
+            IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
+          have hsettle := settled.run; have hft := settled.settled
           have hnnil := settled.none_dropped; have hncons := settled.now_eq
           have hinv0 := settled.inv
           have hdel_settle : v6.deliver mem s.host now h link false p =
@@ -319,12 +333,10 @@ theorem v6_deliver_spec
               { deliver_ok := by rw [hdel_settle, ite_eq_left hfull1, hi', hn']
                 not_held := trivial
                 outcome := Or.inl ⟨rfl, rfl, ?_, at_.val, hacc⟩ }⟩
-            rw [← hft.rest]; intro hnil
-            have h1 := hinv0.owed.frames_len
-            rw [hnil, hi'] at h1
+            refine settled.leftOwed ?_
             have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull
-            simp only [List.length_nil] at h1
             have := hinv.owed.count_pos
+            rw [hi']
             omega
           · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
               have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
@@ -340,18 +352,20 @@ theorem v6_deliver_spec
                   · exact (hncons hd).le
                 _ = t := ht.symm
             have hq0 := hft.stateEq
-            obtain ⟨a, h', hk, ha_ok, ev, q', hstep, hbel, habv, hdwn, htm, hnow', hup, hinv', hqr', hqs', hlim'⟩ :=
+            obtain ⟨a, h', hk, ha_ok, eff, ev0, qa, heff, hst0, hio0, hqa, hinva, ev, q', hstep, hbel, habv, hdwn, htm,
+                hnow', hup, hinv', hqr', hqs', hlim'⟩ :=
               hicmp_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hroom1 hn_ge hn_le rfl
             refine ⟨a, h',
               { deliver_ok := by rw [hdel_settle]; simp only [hfull1, ↓reduceIte]; exact hk
                 not_held := ha_ok
-                outcome := Or.inr ⟨settled.drops, settled.state, hft.runs, hq0, fun _ => hnow',
-                  ⟨{ s.host with icmp := settled.ring, now := settled.clock }, hinv0, rfl, (fun hd => by rw [hft.same hd, hnnil hd]),
-                    fun hd => (hncons hd).trans ht.symm⟩, ev, q', hstep, hbel, habv, hdwn,
+                outcome := Or.inr ⟨_, qa, _,
+                  IpLayerFrontFitting.settlePre_aged hft.runs hq0 hst0 hio0 hqa hinva rfl heff, fun _ => hnow',
+                  ev, q', hstep, hbel, habv, hdwn,
                   Or.inr ⟨htm, hnow'⟩, hup, hinv', by rw [hqr', hq0], by rw [hqs', hq0], hlim'⟩ }⟩
         · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
             have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := fun hc => hfull hc; omega
-          obtain ⟨a, h', hk, ha_ok, ev, q', hstep, hbel, habv, hdwn, htm, hnow', hup, hinv', hqr', hqs', hlim'⟩ :=
+          obtain ⟨a, h', hk, ha_ok, eff, ev0, qa, heff, hst0, hio0, hqa, hinva, ev, q', hstep, hbel, habv, hdwn, htm,
+              hnow', hup, hinv', hqr', hqs', hlim'⟩ :=
             hicmp_from s.host q hinv hroom (le_refl _) (by rw [ht]; exact Nat.le_max_right _ _) rfl
           have hdel_ok : v6.deliver mem s.host now h link false p = ok (a, h') := by
             unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, hfull]
@@ -359,7 +373,9 @@ theorem v6_deliver_spec
           refine ⟨a, h',
             { deliver_ok := hdel_ok
               not_held := ha_ok
-              outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, ev, q', hstep, hbel, habv, hdwn,
+              outcome := Or.inr ⟨_, qa, _,
+                IpLayerFrontFitting.settlePre_aged (ds := []) (.nil rfl) rfl hst0 hio0 hqa hinva rfl heff,
+                fun _ => hnow', ev, q', hstep, hbel, habv, hdwn,
                 Or.inr ⟨htm, hnow'⟩, hup, hinv', hqr', hqs', hlim'⟩ }⟩
       · have hne58 : pr.val ≠ 58 := fun e => h58 (UScalar.eq_of_val_eq (by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; exact e))
         obtain ⟨u, rec6, htr⟩ :=
@@ -377,7 +393,7 @@ theorem v6_deliver_spec
           { deliver_ok := by
               unfold v6.deliver; rw [htl]; simp only [lift, bind_ok, hgt32, ↓reduceIte, h58, htr_ok]
             not_held := trivial
-            outcome := Or.inr ⟨[], q, .nil rfl, rfl, (fun h => absurd rfl h), ⟨s.host, hinv, rfl, (fun _ => rfl), (fun h => absurd rfl h)⟩, .recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6), q, hstep,
+            outcome := Or.inr ⟨s, q, [], IpLayerFrontFitting.settlePre_nil hinv, (fun h => absurd rfl h), .recv6 (wire p.val) (link != .Unicast) (.transport pr.val rec6), q, hstep,
               rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,
               ⟨.upward (.transport pr.val rec6), rfl, hru6, fun pr' d heq => by
                 have hdl := htr_info pr' d heq
@@ -567,8 +583,7 @@ abbrev ArriveBody6
       fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log))
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
   (match a with | .Refused _ => False | _ => True) ∧
-  ((a = .Done ∧ s' = s ∧
-    q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] ∧
+  ((a = .Done ∧ s' = s ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
     ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
      (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e))) ∨
    (∃ s1 q0 pre, (ArrivalPre6 mem c e4 e6 g4 g6 (if now > s.host.now then now else s.host.now)
@@ -583,9 +598,10 @@ abbrev ArriveBody6
       ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
      ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
        ((IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4) ∨
-        (∃ ev2 q2,
+        (∃ ag qa ev2 q2,
           s'.host.now.val = t ∧
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
+          AgedRun6 c e4 e6 g4 g6 t q' ag qa ∧
+          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev2 q2 ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
