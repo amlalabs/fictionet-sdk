@@ -456,7 +456,7 @@ theorem arrive_take_unicast_inv
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
     have hclk' : after.clock = eff := hclk
-    cases after; simp only [Tcp.mk.injEq, true_and]; exact hclk'.symm
+    cases after; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk'.symm
   rw [hclkEq] at heq0
   rw [htg_eq] at htk
   exact ⟨ha, res, after0, heq0, htk⟩
