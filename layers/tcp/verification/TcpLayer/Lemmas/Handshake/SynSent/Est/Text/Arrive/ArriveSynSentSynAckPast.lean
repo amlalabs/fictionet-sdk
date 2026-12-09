@@ -94,6 +94,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.PathRetry.Unacked
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -798,6 +799,22 @@ theorem arrive_synSent_synAck_past
         (TcpLayerTopRowReads.finAckOwed_of_owed haoA) (by rw [hA]) hrtA
         (fun e' => nomatch e'.symm.trans (show after.state = .Established by rw [hA]; exact hf.state)),
         .of_state (by rw [show after.state = .Established by rw [hA]; exact hf.state]; exact conn.State.noConfusion)⟩)
+      (TcpLayerPathRetry.RowRetry.of_unacked (rows.slot_wf at_ row slot).flight fourTuple
+        (le_of_eq (congrArg UScalar.val una)) (by omega) (by rw [hA]; exact hf.flight)
+        (fun _ at_ sent _ => by
+          have sendEq : after.incarnation.send = offered.incarnation.send := by rw [hA]
+          have finEq : offered.incarnation.send.fin = row.incarnation.send.fin := by rw [hf.send]
+          rw [sendEq, finEq] at sent
+          exact (TcpLayerPathRetry.fin_unsent_of_ourFinSeq_none matched fourTuple hfin0 at_
+            sent).elim)
+        (fun _ _ pos low high => by
+          have sendEq : after.incarnation.send = offered.incarnation.send := by rw [hA]
+          have u : after.send.una.val = offered.send.una.val := by
+            show after.incarnation.send.una.val = offered.incarnation.send.una.val; rw [sendEq]
+          have mx : after.send.max.val = offered.send.max.val := by
+            show after.incarnation.send.max.val = offered.incarnation.send.max.val; rw [sendEq]
+          have e := congrArg UScalar.val heq
+          omega))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

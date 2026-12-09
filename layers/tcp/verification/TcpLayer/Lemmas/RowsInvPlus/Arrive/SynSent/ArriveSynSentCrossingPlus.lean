@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Retry
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -427,6 +428,10 @@ theorem arrive_synSent_crossing_taken_plus
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
+      (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet room positive
+        shiftBound state arrival (rows.slot_wf at_ row slot).flight una maxBound matched
+        (TcpLayerTopHandshakeSynSentEstPreLog.synSent_ourFinSeq_none
+          matched state sent maxBound una traceOld) specAckOff)
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 

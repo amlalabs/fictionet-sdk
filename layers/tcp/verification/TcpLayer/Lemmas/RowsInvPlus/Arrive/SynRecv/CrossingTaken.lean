@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Retry
 
 /-! # The marked crossing SYN,ACK over the carried relation
 
@@ -483,6 +484,9 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
       hok (fun old => ⟨hrecords old, .of_state (by rw [hst'']; exact conn.State.noConfusion)⟩)
+      (TcpLayerTopHandshakeSynRecvCrossingRetry.crossing_retry (hRows.slot_wf at_ row hslot).flight
+        hft env.una_iss (hreads.synrecv_max hsr) env.fin
+        (by show RxAction.replyAck ≠ .process; decide))
   exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken

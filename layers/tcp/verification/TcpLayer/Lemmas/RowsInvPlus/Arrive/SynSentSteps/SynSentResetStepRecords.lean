@@ -784,7 +784,8 @@ theorem synSent_reset_step_records
         closed := (fun _ => ⟨by change TcpLayerTopCloseSpec.resetOwes row.reset = _; rw [hnr]; rfl,
             by simp only [rowReset, resetRow, conn.Timers.NONE_eq], hdef0⟩)
         listener := (fun hl => by cases hl)
-        connected := (fun hf => hf.elim) }
+        connected := (fun hf => hf.elim)
+        flight := FlightSlotWf.of_cleared _ _ _ _ _ _ }
     · refine ⟨hend2, ⟨net, hnet,
         by rw [hproto2]; exact TcpLayerTopDataArriveRst.owedReplies_snoc_reset inc.agreed inc.proto x hrst,
         by rw [hproto2]; exact TcpLayerTopDataArriveRfcCore.pendingAbort_snoc_rx inc.agreed inc.proto x,
