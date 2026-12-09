@@ -85,7 +85,7 @@ theorem listenLog_ok :
     simp only [listenLog, List.length_cons, List.length_nil] at this
     omega
   · unfold RttClearOk; listen_rule
-  · unfold RetransmitTimingOk; listen_rule
+  · unfold RetransmitTimingOkFor; listen_rule
   · intro i j t _ h; listen_at h
   · intro k t r h; listen_at h
   · intro i j s n x m _ _ h; listen_at h

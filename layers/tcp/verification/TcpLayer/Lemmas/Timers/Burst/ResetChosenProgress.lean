@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.ClearDeferredBurstLt
+import TcpLayer.Effect.Tcp.WriteResetFrame
 
 /-! # A prepared reset leaves the row table and lowers the burst
 
@@ -48,15 +49,11 @@ theorem write_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   simp only [hp'] at h
   obtain ⟨⟨s2, out1⟩, hwr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   rcases Prod.mk.inj (ok_inj h) with ⟨hs'', _⟩; subst hs''
-  simp only [TcpEffect.Tcp.write_reset_eq] at hwr
-  obtain ⟨⟨owed, s3⟩, htake, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
-  obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
-  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
-  simp only [lift, bind_ok] at hwr
-  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr
-  rcases Prod.mk.inj (ok_inj hwr) with ⟨hs2, _⟩; subst hs2
+  obtain ⟨owed, s3, htake, written⟩ := TcpEffect.write_reset_frame mem hwr
   have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
-  exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
+  rcases written with rfl | rfl
+  · exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
+  · exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
 
 theorem unsent_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hp : s.prepared = Prepared.Reset)
