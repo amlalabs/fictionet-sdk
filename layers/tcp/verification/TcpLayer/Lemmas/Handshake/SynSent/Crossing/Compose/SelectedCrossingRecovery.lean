@@ -1442,10 +1442,8 @@ theorem selected_crossing_recovery {B E : Type}
       recover_cover := TcpLayerTopRowRecovery.RecoverCover.of_recover (by
         have hm : after.incarnation.send.max.val = row.incarnation.send.max.val :=
           congrArg UScalar.val maximum
-        have hr : after.incarnation.congestion.recover.val = row.incarnation.congestion.recover.val :=
+        have hr : after.incarnation.congestion.recover.val = row.incarnation.send.iss.val :=
           congrArg UScalar.val recover
-        have hri : row.incarnation.congestion.recover.val = row.incarnation.send.iss.val :=
-          congrArg UScalar.val recoverIss
         have hmo : row.incarnation.send.max.val ≤ row.incarnation.send.iss.val + 1 := maxOne
         show after.incarnation.send.max.val ≤ after.incarnation.congestion.recover.val + 1
         omega)
