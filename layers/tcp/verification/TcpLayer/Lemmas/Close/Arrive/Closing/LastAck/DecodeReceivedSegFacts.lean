@@ -142,7 +142,7 @@ theorem take_general_lastAck_closed_ticked
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := now1 } s.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, closed))
     (hclose : LastAckCloseRel laws config i row closed now1) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
@@ -266,7 +266,9 @@ theorem lastAck_close_take_general_ticked
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
-        inc.start.isReopened)
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
@@ -422,13 +424,14 @@ reaction entries `rsE` at its time keep the endpoint trace at every prefix,
 with nothing pending at the end. -/
 def FinAckedLog (rb : Usize) (key : Std.Array U8 32#usize)
     (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address)
-    (inc : Inc Msg) (x : Rx) (rsE : List (Entry Msg)) : Prop :=
+    (inc : Inc Msg) (x : Rx) (rsE : List (Entry Msg))
+    (offer : Nat → List (Option Bool)) (handed : Bool) : Prop :=
   (∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t) ∧
   (∀ k, k ≤ rsE.length →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
       tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
-      inc.start.isReopened) ∧
+      inc.start.isReopened offer handed) ∧
   NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
     inc.start.isReopened

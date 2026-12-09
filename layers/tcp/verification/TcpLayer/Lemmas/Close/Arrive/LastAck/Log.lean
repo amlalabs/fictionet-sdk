@@ -210,7 +210,8 @@ endpoint log correct and leave no obligation pending. -/
 theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry M)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
@@ -220,9 +221,9 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     (hla : lastAck a (proj tr) = true)
     (hfa : ourFinAcked a (proj tr) = true)
     (htw : timeWait a (proj tr) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened offer handed ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened ∧
+      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened := by
   have hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .finished)])) := by
