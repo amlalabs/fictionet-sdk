@@ -229,20 +229,20 @@ theorem deferred_backoff_step_plus
   dsimp only at hwait
   let marked : conn.Conn Bf Rn :=
     @ite _ (TcpLayerTopTimersTickReturnRun.R1Hit ready clk) (Classical.propDecidable _)
-      { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
+      { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
         reports := match ready.retrans.r1_advised, ready.settings.reports with
           | false, conn.ReportSwitch.On => { ready.reports with r1 := true, pending := true }
           | _, _ => ready.reports
-        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation with
+        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).incarnation with
           retrans := { ready.retrans with
             r1_advised := true
             negative_advice_owed := true
             retransmissions := rtoExpiryCount ready }
           cold_mask := if ready.retrans.r1_advised = true then
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask else
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX } }
-      { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
-        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation with
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask else
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask ||| conn.COLD_RX } }
+      { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
+        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).incarnation with
           retrans := { ready.retrans with
             retransmissions := rtoExpiryCount ready } } }
   have hwaitM : TcpLayerTopTimersTickRto.WaitingBackoff
@@ -316,16 +316,16 @@ theorem deferred_backoff_step_plus
         · rw [hrI]
           exact hS.cold_mask_sound.2 (by unfold coldRx at hr ⊢; rw [hrI] at hr; exact hr)
       · exact hs
-    have hcmCleared := TcpLayerTopTimersTickCloseR2Row.coldMaskSound_clearLimitedTransmit ready hcmReady
-    have hdefCleared : ((TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask.val &&&
+    have hcmCleared := TcpLayerTopTimersTickCloseR2Row.coldMaskSound_clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) hcmReady
+    have hdefCleared : ((TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask.val &&&
         conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
-      (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred ready).trans hdefReady
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred (TcpLayerRetransmitTimeout.retransmitCancelled ready)).trans hdefReady
     by_cases hr1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
     · simp only [marked, hr1, ↓reduceIte]
       refine ⟨⟨fun ht => ?_, fun hr => ?_⟩,
         (TcpLayerTopTimersTickRto.r1_cold_mask_deferred ready.retrans.r1_advised
-          (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask).trans hdefCleared⟩
-      · have htx0 : ((TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask.val &&&
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask).trans hdefCleared⟩
+      · have htx0 : ((TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask.val &&&
             conn.COLD_TX.val) ≠ 0 := hcmCleared.1 (by simpa [coldTx] using ht)
         cases hra : ready.retrans.r1_advised
         · have htx_disj : (conn.COLD_RX.val &&& conn.COLD_TX.val) = 0 := by
@@ -342,7 +342,7 @@ theorem deferred_backoff_step_plus
           intro hzero
           exact hrx_self (Nat.or_eq_zero_iff.1 hzero).2
         · simp only [↓reduceIte]
-          have hr0 : coldRx (TcpLayerTopTimersTickRto.clearLimitedTransmit ready) = true := by
+          have hr0 : coldRx (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)) = true := by
             unfold coldRx; rw [hra]; simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
           exact hcmCleared.2 hr0
     · simp only [marked, hr1, ↓reduceIte]

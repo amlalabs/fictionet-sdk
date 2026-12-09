@@ -119,10 +119,10 @@ theorem reset_flight_eq {row out : conn.Conn B E}
     (native : arrive.Conn.reset iR iM eR eM row = ok out) :
     out.flight = TcpEffect.flightCleared row.flight := by
   match TcpLayerReset.reset_to_run iR iM eR eM native with
-  | .listen (listen := listen) (refresh := refresh) .. =>
+  | .listen (listen := listenRun) (refresh := refresh) .. =>
     obtain ⟨_, _, _, observed, listenerShape, _⟩ :=
       TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM row
-    have actual := TcpLayerArrive.ok_inj (listen.symm.trans observed)
+    have actual := TcpLayerArrive.ok_inj (listenRun.symm.trans observed)
     obtain ⟨_, refreshedShape⟩ :=
       TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
     rw [refreshedShape]
@@ -142,8 +142,11 @@ private theorem challenge_ack_flight_and_state
     PlanningFlightWf law out ∧ out.incarnation.state = row.incarnation.state := by
   rw [TcpEffect.owe_challenge_ack_eq] at native
   obtain rfl := (TcpLayerArrive.ok_inj native).symm
-  rw [TcpEffect.oweChallengeAckRow_frame]
-  exact ⟨flight.kept rfl rfl rfl, rfl⟩
+  unfold TcpEffect.oweChallengeAckRow
+  split
+  · exact ⟨flight, rfl⟩
+  · dsimp only
+    split <;> exact ⟨flight.kept rfl rfl rfl, rfl⟩
 
 /-- A challenged or ignored reset keeps the existing flight bounds, and an
 accepted reset leaves a valid empty history. -/
