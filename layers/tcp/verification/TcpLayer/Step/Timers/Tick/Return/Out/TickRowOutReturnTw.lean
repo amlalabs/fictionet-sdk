@@ -16,7 +16,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming

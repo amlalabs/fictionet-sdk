@@ -53,7 +53,6 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusTimers
-open TcpLayerTopRowsInvPlusReturns
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond
@@ -62,7 +61,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

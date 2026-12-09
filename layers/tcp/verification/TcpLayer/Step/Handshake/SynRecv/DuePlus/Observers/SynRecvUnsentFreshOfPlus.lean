@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -53,8 +54,8 @@ open TcpLayerTopCloseArriveUntaken hiding netSwap
 
 
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
-
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
+
 
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
@@ -70,7 +71,6 @@ open TcpLayerTopRowsInvPlus
 
 open TcpLayerTopRowsInvPlusSteps
 
-open TcpLayerTopRowsInvPlusReturns
 
 open TcpLayerTopFrame
 
@@ -84,7 +84,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 
 open TcpLayerTopTimersTickRtoShape
 
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 
 open TcpLayerArrive (ok_inj)
 

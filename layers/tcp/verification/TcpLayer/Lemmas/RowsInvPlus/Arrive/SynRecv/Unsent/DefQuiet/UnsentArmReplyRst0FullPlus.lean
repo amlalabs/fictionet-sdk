@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -39,8 +40,7 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeArriveBase
 open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
-open TcpLayerTopHandshakeSynRecvArmListenBase TcpLayerTopHandshakeSynRecvArmListenTimes
-open TcpLayerTopHandshakeSynRecvEndNextResumed
+open TcpLayerTopHandshakeSynRecvArmListenBase
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerTopTimersTickFrame (SlotUpdate slotInv_host)
 open TcpLayerTickRowForTake (raiseFlags)

@@ -599,14 +599,6 @@ private theorem arrive_synSent_unsent_due_plus
           hAt hOT hpublic
       | listen _ _ _ _ _ _ passive _ =>
         rw [fresh_s.active] at passive; cases passive
-      | timeWait currentSlot stateTw _ _ _ _ _ _ _ =>
-        exfalso
-        obtain ⟨_, _, _, _, _, _, r0, slot0, _, stateCases⟩ := out
-        obtain rfl := slot_row_eq slot0 currentSlot
-        rcases stateCases with heq | hcl | ⟨hsr, _⟩
-        · rw [stateTw, hss] at heq; cases heq
-        · rw [stateTw] at hcl; cases hcl
-        · rw [hss] at hsr; cases hsr
     · obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq, _,
           hnotWake0, htwFar1⟩ :=
         synSent_unsent_after_quiet_native_tick (extra := fun _ => True)

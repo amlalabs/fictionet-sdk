@@ -184,7 +184,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
   have hft : HasFourTuple row.state := hco.four
   have hnotTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock := hco.not_twDue
   have hlive : row.state ≠ .Closed := hco.ne_closed
-  have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := runPre_of_slotInv hinv hft
+  have hpre : TcpLayerTopTimersTickReturnRun.RunPre row := TcpLayerTopTimersTickReturnRun.runPre_of_slotInv hinv hft
   obtain ⟨row1, back, closed, after, hrun0, hmut, htick, hdirect⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock hinv hslot hdue
   have hrun_bumped : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

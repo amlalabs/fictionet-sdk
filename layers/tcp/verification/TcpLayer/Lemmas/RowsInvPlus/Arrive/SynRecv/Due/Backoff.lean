@@ -47,7 +47,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SavedTw
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SentDue.SynRecvDueTickPlus
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
@@ -91,7 +90,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 Route 12 of `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`: a sent
 `SYN-RECEIVED` row whose wake is due, not idle-closed, retransmission timer due, R2 not hit.
-The tick backs the RTO off (`synRecv_due_tick_plus`, branch 5); the row stays `SYN-RECEIVED`
+The tick backs the RTO off (`synRecv_due_tick_plus`, branch 4); the row stays `SYN-RECEIVED`
 and the arrival is classified on the ticked row, over the carried relation.
 
 The carried `Outcome.process` arm is
@@ -128,7 +127,6 @@ open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusTimers
-open TcpLayerTopRowsInvPlusReturns
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond
@@ -137,7 +135,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 open TcpLayerArrive (ok_inj)
 open TcpLayerTopHandshakeSynRecvDuePlus
 
@@ -486,14 +483,12 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
   have tickInputs := TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel
     reads rowsPlus hslot
-  have saved := fun opened sv pre prev inc stored log =>
-    savedTwRecords_of_rowsInvPlus cs slot row sv pre prev inc rowsPlus hslot hsr opened stored log
   have hwake_eff : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR :=
     ⟨by rw [heff_val]; exact hwake_le, hwake_lt⟩
   obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after,
     afterPlus, afterReads, afterRowsPlus, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
     synRecv_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hsr hsent
-      hwake_eff tickInputs saved
+      hwake_eff tickInputs
   have hcurSr : current.state = .SynReceived :=
     backoff_tick_state s0Rel s0Rows s0NB s0Due hs0_clk_eq hslot_s0 hsr hsent
       hwake_eff hidle hret hr2 htick hslot_after
@@ -531,7 +526,6 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   cases outcome with
   | closed _ hcl => rw [hcurSr] at hcl; cases hcl
   | listen _ hlis => rw [hcurSr] at hlis; cases hlis
-  | timeWait _ htw => rw [hcurSr] at htw; cases htw
   | synRecv _ hsr1 hnowEq hsent1 hends hnotWake hnotFar =>
     have hfour_sr1 : HasFourTuple current.state := by rw [hsr1]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_sr1

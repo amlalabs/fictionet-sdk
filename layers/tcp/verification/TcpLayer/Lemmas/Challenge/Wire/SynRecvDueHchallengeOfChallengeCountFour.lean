@@ -62,7 +62,7 @@ Connects `TcpLayerTopRowReads.RowReads` (`challenge_sync`, `tw_probes_zero`,
 `ecn_off_quiet`, `crossing_taken`), `TcpLayerTopChallengeCount.challengeCountSince`,
 `TcpLayerTopCloseTwFacts`, and `TcpLayerTopRowsInvPlus` (`RecordsInv`,
 `RowsInvPlus`, `TcpTopInvPlus`) to every Phase 1 and Phase 3 consumer carrying
-an open `challengeCountOk`, `challenge`, `hchallenge`, `twChallenge`, or
+an open `challengeCountOk`, `challenge`, `hchallenge`, or
 `time_wait_challenge` obligation:
 
 1. **Core `RowReads` / `RecordsInv` / `RowsInvPlus` / `TcpTopInvPlus` readback:**
@@ -111,11 +111,7 @@ an open `challengeCountOk`, `challenge`, `hchallenge`, `twChallenge`, or
      `hchallenge` and `hnc` from `TcpTopInvPlus`).
    - `connected_synRecv_of_routes_of_tcpTopInvPlus` (unconditionally discharging
      both `hchallenge` and `hnc` from `TcpTopInvPlus`).
-   - `synRecvDue_twChallenge_of_rowReads`,
-     `synRecvDue_twChallenge_of_challengeCountFour`,
-     `synRecvDue_twChallenge_of_recordsInv`,
-     `synRecvDue_twChallenge_of_rowsInvPlus`,
-     `synRecvDue_hchallenge_of_rowReads`,
+   - `synRecvDue_hchallenge_of_rowReads`,
      `synRecvDue_hchallenge_of_challengeCountFour`,
      `synRecvDue_hchallenge_of_recordsInv`,
      `synRecvDue_hchallenge_of_rowsInvPlus`,
@@ -606,54 +602,6 @@ theorem synRecv_hnc_of_rowReads
   have four : HasFourTuple row.state := by rw [hsr]; trivial
   exact (reads l (slotRecordId at_ row) row inc four hm).crossing_taken hsr initial inactive
 
-/-- Discharge `SynRecvDueInputs.twChallenge` from `ChallengeCountFour`. -/
-theorem synRecvDue_twChallenge_of_challengeCountFour
-    {h : List LayerEv} (hcnt : ChallengeCountFour laws config key) :
-    ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-      {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
-      TcpTopRel mem laws config key after l' h →
-      ActiveRowInc mem laws after cs' l' slot current inc →
-      current.state = .TimeWait →
-      current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-      current.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-      current.incarnation.challenge.count.val ≤ challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        current.incarnation.challenge.window_ms.val := by
-  intro after l' slot current _ inc _ hact htw
-  have four : HasFourTuple current.state := by rw [htw]; trivial
-  exact ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2.1,
-    hcnt l' (slotRecordId slot current) current inc four hact.2.2.2⟩
-
-/-- Discharge `SynRecvDueInputs.twChallenge` on any post-tick witness `cs'` carrying
-`RecordsInv laws after cs'`. -/
-theorem synRecvDue_twChallenge_of_recordsInv
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-    {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (hrec : RecordsInv laws after cs')
-    (hact : ActiveRowInc mem laws after cs' l' slot current inc)
-    (htw : current.state = .TimeWait) :
-    current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-    current.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-    current.incarnation.challenge.count.val ≤ challengeCountSince
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-      current.incarnation.challenge.window_ms.val :=
-  time_wait_challenge_of_recordsInv hrec htw hact
-
-/-- Discharge `SynRecvDueInputs.twChallenge` on any post-tick witness `cs'` carrying
-`RowsInvPlus mem laws config key after cs' l'`. -/
-theorem synRecvDue_twChallenge_of_rowsInvPlus
-    {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
-    {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key after cs' l')
-    (hact : ActiveRowInc mem laws after cs' l' slot current inc)
-    (htw : current.state = .TimeWait) :
-    current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-    current.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
-    current.incarnation.challenge.count.val ≤ challengeCountSince
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-      current.incarnation.challenge.window_ms.val :=
-  time_wait_challenge_of_rowsInvPlus rowsPlus htw hact
-
 /-- Discharge `SynRecvDueInputs.hchallenge` from `ChallengeCountFour`. -/
 theorem synRecvDue_hchallenge_of_challengeCountFour
     {h : List LayerEv} (hcnt : ChallengeCountFour laws config key) :
@@ -763,9 +711,6 @@ end SynRecvDischarges
 #print axioms synRecv_hchallenge_of_challengeCountFour
 #print axioms synRecv_hchallenge_of_rowReads
 #print axioms synRecv_hnc_of_rowReads
-#print axioms synRecvDue_twChallenge_of_challengeCountFour
-#print axioms synRecvDue_twChallenge_of_recordsInv
-#print axioms synRecvDue_twChallenge_of_rowsInvPlus
 #print axioms synRecvDue_hchallenge_of_challengeCountFour
 #print axioms synRecvDue_hchallenge_of_recordsInv
 #print axioms synRecvDue_hnc_of_rowReads

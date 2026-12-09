@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -65,8 +66,8 @@ open TcpLayerTopCloseArriveUntaken hiding netSwap
 
 
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
-
 open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
+
 
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
@@ -82,7 +83,6 @@ open TcpLayerTopRowsInvPlus
 
 open TcpLayerTopRowsInvPlusSteps
 
-open TcpLayerTopRowsInvPlusReturns
 
 open TcpLayerTopFrame
 
@@ -90,7 +90,6 @@ open TcpLayerTopTimersTickCloseLog (closeEv)
 
 open TcpLayerTopTimersTickRtoRmiQuiet
 
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 
 open TcpLayerArrive (ok_inj)
 
@@ -263,7 +262,7 @@ theorem twStay_of_recordsInv
       zero_window_ack := fun process outside _ => hstay.ack_owed_outside process outside
       ece_ecn_off := fun _ off => quiet off }
 
-/-- Discharge `SynRecvDueInputs.twStay` directly from `TcpTopInvPlus`. -/
+/-- A staying TIME-WAIT row meets `TwStayOpen`, from `TcpTopInvPlus`. -/
 theorem twStay_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}

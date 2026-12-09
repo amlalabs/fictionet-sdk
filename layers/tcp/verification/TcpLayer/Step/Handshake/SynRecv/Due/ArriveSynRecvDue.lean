@@ -97,9 +97,6 @@ theorem arrive_synRecv_due_sent
   arrive_synRecv_due_sent_cs rel prepare
     { tickInputs := fun cs slot row reads rows hslot hsr =>
         (inputs.tickInputs cs slot row reads rows hslot hsr).toCs l rows hslot
-      twStay := inputs.twStay
-      twChallenge := inputs.twChallenge
-      twTakenEmptyQueue := inputs.twTakenEmptyQueue
       prepareAfter := inputs.prepareAfter
       awaitedTaken := inputs.awaitedTaken
       hco := inputs.hco

@@ -21,7 +21,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
-import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono

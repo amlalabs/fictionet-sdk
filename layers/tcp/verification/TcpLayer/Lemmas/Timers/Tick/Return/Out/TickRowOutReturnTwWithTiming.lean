@@ -17,7 +17,6 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
 import TcpLayer.Lemmas.Handshake.Tick.Specs.PostRestoreTwTimers
 import TcpLayer.Lemmas.Handshake.Tick.Specs.SynR1RowSound
 import TcpLayer.Lemmas.Handshake.Tick.Specs.TickSynSpec
