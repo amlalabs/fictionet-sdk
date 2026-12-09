@@ -362,7 +362,11 @@ fn held_passive_retry_sends_nothing_and_is_not_ready() {
     let held = &listener.rows[0];
     assert_eq!(held.incarnation.state, State::SynReceived);
     assert!(!held.owes, "nothing is ready to send");
-    assert_eq!(held.incarnation.cold_mask & 0x04, 0, "and nothing is deferred");
+    assert_eq!(
+        held.incarnation.cold_mask & 0x04,
+        0,
+        "and nothing is deferred"
+    );
     assert_eq!(held.incarnation.send.una, held.incarnation.send.iss);
     assert_eq!(held.incarnation.send.next, held.incarnation.send.iss);
     assert!(held.incarnation.send.iss < held.incarnation.send.max);
