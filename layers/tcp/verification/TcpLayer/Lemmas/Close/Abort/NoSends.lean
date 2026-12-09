@@ -746,7 +746,8 @@ theorem call_abort_no_sends
           · rw [htim1]; exact timers_none_wake_eq
           · exact hnb.timers_wake_eq j r' hsl0 }
     · exact {
-        owed_conn_replies := fun j r' c hact ho => hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho
+        owed_conn_replies := fun j r' c hact ho =>
+          owedHeld_mono (hdue.owed_conn_replies j r' c (hactBack j r' c hact).2 ho) hle
         active_open_syn_due := fun j r' c hact hst hni =>
           (hdue.active_open_syn_due j r' c (hactBack j r' c hact).2 hst hni).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by change seq.FAR.val ≤ now1.val + _; omega)⟩)
         fin_queued_ready := fun j r' c hact h1 h2 h3 hfree =>
