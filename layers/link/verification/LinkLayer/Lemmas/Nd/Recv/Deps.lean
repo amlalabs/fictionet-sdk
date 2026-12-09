@@ -6,6 +6,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
+import LinkLayer.Lemmas.Progress.OwnTest
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -514,40 +515,6 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     rcases hnoexp sol hsol hany with hle | hmv
     · have := hgt.1; omega
     · exact hgt.2 hmv
-
-theorem test_setTest_ne (n : _root_.Link.Calls.NdState) (target x : _root_.Link.Nd.Ip6)
-    (d' : _root_.Link.Nd.Host.Dad) (hne : x ≠ target) :
-    (n.setTest target d').test x = n.test x := by
-  unfold _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.setTest
-  dsimp only
-  rw [List.findSome?_map]
-  congr 1; funext o; simp only [Function.comp]
-  by_cases hot : o.address = target
-  · cases o.status <;> simp [hot, hne.symm]
-  · simp [hot]
-
-theorem test_setTest_eq (n : _root_.Link.Calls.NdState) (target : _root_.Link.Nd.Ip6)
-    (d d' : _root_.Link.Nd.Host.Dad) (htest : n.test target = some d) :
-    (n.setTest target d').test target = some d' := by
-  unfold _root_.Link.Calls.NdState.test at htest ⊢
-  unfold _root_.Link.Calls.NdState.setTest
-  dsimp only
-  have hgen : ∀ l : List _root_.Link.Nd.Host.OwnAddress,
-      (l.findSome? fun o => if o.address = target then match o.status with | .tentative d => some d | .assigned _ => none else none) = some d →
-      ((l.map fun o => if o.address = target then match o.status with | .tentative _ => { o with status := .tentative d' } | .assigned _ => o else o).findSome?
-        fun o => if o.address = target then match o.status with | .tentative d => some d | .assigned _ => none else none) = some d' := by
-    intro l
-    induction l with
-    | nil => intro h; simp at h
-    | cons y ys ih =>
-      intro h
-      simp only [List.map_cons, List.findSome?_cons] at h ⊢
-      by_cases hy : y.address = target
-      · cases hys : y.status with
-        | assigned _ => simp only [hy, hys, ↓reduceIte] at h ⊢; exact ih h
-        | tentative _ => simp [hy]
-      · simp only [hy, ↓reduceIte] at h ⊢; exact ih h
-  exact hgen n.own htest
 
 theorem observation_clean {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
