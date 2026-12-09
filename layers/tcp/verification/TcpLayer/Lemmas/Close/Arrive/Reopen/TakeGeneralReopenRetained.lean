@@ -40,6 +40,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -368,7 +369,8 @@ private theorem take_general_time_wait_writeback
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row step.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now = ok (reply, final)) :
+      decoded.fields.source_port decoded.fields.destination_port ce now = ok (reply, final))
+    (noKey : s.cookies = none := by cookie_none) :
     let written := { step with
       rows := back (some final)
       reports_owed := final.reports.pending || step.reports_owed }
@@ -383,8 +385,11 @@ private theorem take_general_time_wait_writeback
       final.settings.hop_limit (negotiatedResetTimestampValue final) :=
     .live (by rw [restored]; exact conn.State.noConfusion) (by rw [restored]; exact conn.State.noConfusion)
       (tx_tos_rst_spec _ _ _ _ final) (reset_tsval_spec _ _ _ _ final)
-  rw [TcpLayerTakeGeneral.take_general_row_eq mem s s step net bytes syns ce now now decoded seg slot
-    _ row final back reply _ _ _ clock read segment admitted found tick ((owedLaw laws).as_ref step.owed)
+  rw [TcpLayerTakeGeneral.take_general_row_eq mem s s step step net bytes syns ce now now decoded seg slot
+    _ row final back reply _ _ _ clock read segment admitted found tick
+    (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
+      (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey clock) tick))
+    ((owedLaw laws).as_ref step.owed)
     queue mutate arrived fields]
   have echo : TcpLayerTakeGeneral.stampEcr seg = (seg.stamps.map (·.1)).getD 0#u32 := by
     unfold TcpLayerTakeGeneral.stampEcr; cases seg.stamps <;> rfl

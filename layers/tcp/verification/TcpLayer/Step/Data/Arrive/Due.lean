@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # Phase 2: a data arrival on an open row with a timer due
 
@@ -139,7 +140,8 @@ theorem data_due_closed_not_row (_laws : TcpStorageLaws mem)
       decoded.fields.destination_port = ok (some i))
     (tick : Tcp.tick_row_for_take mem clocked i eff = ok (true, ticked))
     (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
-      decoded.fields.destination_port = ok none) :
+      decoded.fields.destination_port = ok none)
+    (noKey : s.cookies = none := by cookie_none) :
     ∀ arrived after, Tcp.take_general mem s net bytes sy ce now = ok (arrived, after) →
       arrived = .Untaken ∨ arrived = .Closed := by
   intro arrived after run
@@ -162,6 +164,12 @@ theorem data_due_closed_not_row (_laws : TcpStorageLaws mem)
       rw [tick] at tick'; cases TcpLayerArrive.ok_inj tick'
     | gone => exact Or.inl rfl
     | goneClosed => exact Or.inr rfl
+    | cookie find => rw [selected] at find; cases TcpLayerArrive.ok_inj find
+    | goneCookie find tick' findAgain overflow =>
+      rw [selected] at find; cases TcpLayerArrive.ok_inj find
+      rw [tick] at tick'; cases TcpLayerArrive.ok_inj tick'
+      cases TcpLayerArrive.ok_inj ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
+        (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey clock) tick)).symm.trans overflow)
     | moved find tick' findAgain =>
       rw [selected] at find; cases TcpLayerArrive.ok_inj find
       rw [tick] at tick'; cases TcpLayerArrive.ok_inj tick'

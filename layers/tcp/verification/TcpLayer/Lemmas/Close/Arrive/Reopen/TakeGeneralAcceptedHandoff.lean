@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesI
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -460,9 +461,13 @@ theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R 
       ok (some donor))
     (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
     (acceptedRun : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
-      previous next closed prepared accepted) :
+      previous next closed prepared accepted)
+    (noKey : host.cookies = none := by cookie_none) :
     Tcp.take_general mem host net bytes syns ce now = ok (.Row listener, final) :=
-  TcpLayerTakeGeneral.take_general_of_live_row mem clockRead decode segment keep findDonor tick acceptedRun.native
+  TcpLayerTakeGeneral.take_general_of_live_row mem clockRead decode segment keep findDonor tick
+    (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
+      (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey clockRead) tick))
+    acceptedRun.native
 
 /-- The actual recipient keeps the protocol and listener history of the
 listener row prepared by its ordinary SYN receipt. -/
