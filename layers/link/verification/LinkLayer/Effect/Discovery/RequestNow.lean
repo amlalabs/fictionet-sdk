@@ -1,4 +1,4 @@
-import LinkLayer.Top.Deps.Now
+import LinkLayer.Lemmas.Nd.NowRs
 
 /-! # `Link::request` keeps the link's clock
 
