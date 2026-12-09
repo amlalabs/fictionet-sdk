@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Prepared
+import FictionetLayerTcp.Groups.Prepared_Insts_CoreCmpPartialEqPrepared_eq
 
 /-! The translated Prepared eq call. -/
 
