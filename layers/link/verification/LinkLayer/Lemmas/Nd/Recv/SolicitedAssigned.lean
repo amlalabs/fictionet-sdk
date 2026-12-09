@@ -383,7 +383,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         clean := fun e he => by
           rcases List.mem_append.mp he with h1 | h2
           · simp only [List.mem_singleton] at h1; subst h1; rfl
-          · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩ <;> rfl
+          · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
         preserved := rsFieldsPreserved_trans (s₂ := s1)
           (by rw [hs1_eq]; exact rsFieldsPreserved_refl s)
           (by rw [hs3_eq]; exact rsFieldsPreserved_refl s1)
@@ -538,7 +538,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
             clean := fun e he => by
               rcases List.mem_append.mp he with h1 | h2
               · simp only [List.mem_singleton] at h1; subst h1; rfl
-              · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩ <;> rfl
+              · rcases hkind1' e h2 with ⟨cl, a, rfl⟩ | ⟨a, act, rfl⟩ | ⟨s0, mac, rfl⟩ <;> first | rfl | trivial
             preserved := by rw [hs1_eq]; exact rsFieldsPreserved_refl s
             inv := inv1 }⟩
 
