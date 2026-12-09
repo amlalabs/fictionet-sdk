@@ -1528,7 +1528,9 @@ pub struct Ip<M: Memory> {
 
 impl<M: Memory> Ip<M> {
     /// The layer on `config` for `limits`, on the arenas `arenas`; `None`
-    /// when an arena is smaller than `layout(limits)` says.
+    /// when an arena is smaller than `layout(limits)` says. The stack supplies
+    /// the MTU validated by the link layer. [`Self::build`] validates the host
+    /// configuration, including the RFC 1122 MTU floor.
     #[must_use]
     pub fn new(config: Config, limits: &Limits, arenas: Arenas<M>) -> Option<Self> {
         let need = layout(limits);
