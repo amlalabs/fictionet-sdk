@@ -75,6 +75,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Close
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -145,6 +146,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
     hc'last, hc'cold⟩ := adv_tail_iss H hS hadv
   have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [H.cs_nm]; simp
   obtain ⟨net', hnet', -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
   rw [H.net_eq] at hnet'
   obtain rfl := Option.some.inj hnet'
   have hss0 := H.match0.snd_sync hft hiss_max
@@ -304,6 +306,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     unfold established; rw [hss0.2.2.2.1, hS]; simp
   have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [H.cs_nm]; simp
   obtain ⟨net', -, -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
       htr.congestion_records hnest

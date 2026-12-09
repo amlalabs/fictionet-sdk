@@ -332,6 +332,11 @@ theorem finish_open_due_listener_reset_ack_plus
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
+    (hs'_ck := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show final.cookies = after.cookies
+      rw [h]
+      try rfl)
     clock clock ev he arriving reply replyBytes item prior.toRel effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -552,6 +557,11 @@ theorem finish_open_due_listener_zero_mss_plus
   obtain ⟨baseRel, atTime, onTime, reads1, rowsBase, nbBase, dueBase⟩ := step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
+    (hs'_ck := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show final.cookies = after.cookies
+      rw [h]
+      try rfl)
     clock clock ev he arriving reply replyBytes item prior.toRel effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)

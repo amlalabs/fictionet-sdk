@@ -74,6 +74,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.AdvCutCong
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Class D on an advancing ACK (`TcpLayerTopCloseArriveClosingGoClassDAdv`)
 
@@ -158,6 +159,7 @@ theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hmem : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
   have hq0 : rs.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
       htr.events_ok H.env.rcv (hrfd.trans hrfin)
@@ -270,6 +272,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
       hmem
   obtain ⟨net', hnet', -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
   have hsynx : (X).seg.header.flags.syn = false := H.syn
   have hsyn' : (X).seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
   have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received X]) = tsOkNow inc.agreed inc.proto := by
@@ -300,6 +303,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
   -- the cut's facts
   obtain ⟨_, -, -, htrU⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
+  replace htrU := htrU.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
   have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htrU H.match0 hft issMax
     H.env.una_le_max H.env.flight_le
   obtain ⟨hceX, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts H.match0 hrec.2.1 hft hnss

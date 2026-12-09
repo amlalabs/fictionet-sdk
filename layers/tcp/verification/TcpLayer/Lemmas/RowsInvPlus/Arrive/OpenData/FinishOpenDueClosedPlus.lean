@@ -328,6 +328,9 @@ theorem finish_open_due_closed_plus
   obtain ⟨rel2, atTime, onTime, reads2, rows2, nb2, due2⟩ := step_host_reply_owe_with
     (s' := s2) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := TcpLayerGeneration.owe_with_ts_generation howe)
+    (hs'_ck := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe
+      rw [h])
     clock clock ev he arr r_seg bs item prior.toRel effective
     rfl (fun _ _ hc => by simp [he] at hc) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ hc => by simp [ev] at hc)
