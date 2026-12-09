@@ -91,11 +91,8 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
   · simp only [full, ↓reduceIte, Std.bind_ok]
   · simp only [full, ↓reduceIte, Std.bind_assoc]
     congr 1; funext tail
-    simp only [Std.bind_assoc]
     congr 1; funext slot
-    simp only [Std.bind_assoc]
     congr 1; funext p1
-    simp only [Std.bind_assoc]
     congr 1; funext len
     simp only [Std.bind_ok]
 
