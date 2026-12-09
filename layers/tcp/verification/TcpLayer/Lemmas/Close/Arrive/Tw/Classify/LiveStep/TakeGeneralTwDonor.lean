@@ -67,7 +67,7 @@ theorem take_general_time_wait_donor {M B E R O : Type}
   obtain ⟨count, readAt⟩ := laws.rows.2.1 stepped.rows slot row back changeRow after
   let final := TcpLayerTakeGeneral.written stepped back after
   have update : SlotUpdate mem stepped final slot after := by
-    unfold final TcpLayerTakeGeneral.written TcpLayerTakeGeneral.adviseHost
+    unfold final TcpLayerTakeGeneral.written
     split <;> exact {
       clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, generation := rfl
       turn := rfl, deferred_mask := rfl, deferred_at := rfl, count := count

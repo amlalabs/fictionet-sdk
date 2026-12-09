@@ -33,7 +33,6 @@ import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryRow
 import TcpLayer.Lemmas.Advice.RowMatch
-import TcpLayer.Lemmas.Frame.AdviseHost
 
 /-! # Phase 1 (`Handshake`): a SYN-RECEIVED row sends its SYN,ACK again
 
@@ -289,13 +288,9 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       DueInv mem laws s' cs' (l ++ [ev]) := by
   intro r x ev row' s'
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
-  -- The take writes the row back; below R1 it owes no new advice.
-  have htake := synRecv_take_none F hsr wr hrw hnot hopen
-  have hstate : TcpLayerTakeGeneral.adviseHost row' s' = s' :=
-    TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot (by rw [hrow]; rfl)
-      F.advice_owed
-  rw [hstate] at htake
-  have harr := htake_arr _ _ htake
+  -- The take writes the row back; below R1 the arrival's reply is none.
+  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+    htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen)
   have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
     hbelow_eq hnet_pair env hrecvN retry unpaced hnc
   have hs' : s' = { ({ s2 with rows := back2 (some (rewoundRow row eff)) } : Tcp M Bf Rn Rw Ow) with

@@ -399,7 +399,11 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  cases advises : TcpEffect.Tcp.replyAdvises reply
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise,
+      TcpEffect.Tcp.owe_with_ts_advise, bind_ok]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨back, hmut, -⟩ := (owedLaw laws).as_mut T.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   by_cases hfull : T.owed_len >= Slice.len ((owedLaw laws).view T.owed)
@@ -674,6 +678,17 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   | None =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (h1.symm.trans (o1.1 rfl)))
     exact ⟨_, o0.1 rfl, rfl, hcount, hrows⟩
+  | Advise =>
+    have howe0 := TcpEffect.Tcp.owe_with_ts_advise mem
+      { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
+      ends tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr
+    have key := owe_with_ts_rows mem laws
+      { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
+      (back2 (some row')) ends .Advise tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr
+    rw [howe0, bind_ok] at key
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj
+      (h1.symm.trans (o1.2 _ (by intro h; cases h) key)))
+    exact ⟨_, o0.2 _ (by intro h; cases h) howe0, rfl, hcount, hrows⟩
   | Reset q =>
     obtain ⟨s3, howe0, hs3, -⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws
       { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }

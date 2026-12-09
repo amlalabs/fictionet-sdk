@@ -64,7 +64,8 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.None, TcpEffect.passiveSynRetryRow { row with now := eff }))
+        ok (TcpEffect.passiveSynRetryReply { row with now := eff },
+          TcpEffect.passiveSynRetryRow { row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -76,11 +77,19 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
       (.Upward (.Transport proto dg)) := by
   by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
-  · obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_r1_step F hRel hR hRows hNB hDue hslot
+  · have advise : TcpEffect.passiveSynRetryReply { row with now := eff } = .Advise := by
+      unfold TcpEffect.passiveSynRetryReply
+      exact ite_eq_left reached
+    rw [advise] at hopen
+    obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_r1_step F hRel hR hRows hNB hDue hslot
       hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN retry
       unpaced hnc reached
     exact ⟨_, _, harr, hR1, hAt, hOT⟩
-  · obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot hsr
+  · have quiet : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
+      unfold TcpEffect.passiveSynRetryReply
+      exact ite_eq_right reached
+    rw [quiet] at hopen
+    obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot hsr
       hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN retry
       unpaced hnc reached
     exact ⟨_, _, harr, hR1, hAt, hOT⟩

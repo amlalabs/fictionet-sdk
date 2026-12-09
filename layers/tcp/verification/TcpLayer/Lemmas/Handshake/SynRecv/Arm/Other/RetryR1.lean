@@ -6,8 +6,8 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
 /-! # The passive SYN retry past R1
 
 Once R1 is reached, the SYN,ACK the retry sends again owes negative advice before it (RFC 9293
-section 3.8.3 (b), ruling R1 retry): the native retry raises the row's advice flag and the
-arrival hands it to the host (`adviseHost`). `synRecv_arm_retry_r1_step`: the arrival logs
+section 3.8.3 (b), ruling R1 retry): the native retry raises the row's advice flag and answers
+`Advise`, which raises the host's (`synRecv_take_advise`). `synRecv_arm_retry_r1_step`: the arrival logs
 `.received x` (`synRecv_arm_retry_rewound`, the rewound row) and then
 `.negativeAdvice t` at the same time (`TcpLayerTopAdviceEntry.rel_snoc_advice`, the row's and
 the host's flags raised).
@@ -72,7 +72,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.None, TcpEffect.passiveSynRetryRow { row with now := eff }))
+        ok (.Advise, TcpEffect.passiveSynRetryRow { row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -90,9 +90,8 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x segIn.ip)⟩)
     let adv : CallsEv Msg := .negativeAdvice nm inc.pair t
     let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
-    let s' : Tcp M Bf Rn Rw Ow := TcpLayerTakeGeneral.adviseHost row'
-      { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
-        reports_owed := row'.reports.pending || s2.reports_owed }
+    let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
+        reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true }
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
     TcpTopRel mem laws config key s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
@@ -111,7 +110,8 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     show RxAction.replyAck ≠ RxAction.process
     decide
   -- The take writes the advised row back and raises the host's advice flag.
-  have harr := htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen)
+  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
+    htake_arr _ _ (synRecv_take_advise F hsr wr hrw hnot hopen)
   -- The arrival, the rewound row written back.
   obtain ⟨hRel1, hAt1, hOT1, cs1, hcs1, hR1, hRows1, hNB1, hDue1⟩ :=
     synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
@@ -133,10 +133,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hro : s'.reports_owed = s1.reports_owed := by
     show (row'.reports.pending || s2.reports_owed) = (rw0.reports.pending || s2.reports_owed)
     rw [hrow]; rfl
-  have hao : s'.advice_owed = true := by
-    show (row'.incarnation.retrans.negative_advice_owed ||
-      (row'.reports.pending || s2.reports_owed, s2.advice_owed).2) = true
-    rw [hrow]; rfl
+  have hao : s'.advice_owed = true := rfl
   have hft : HasFourTuple rw0.state := by
     show HasFourTuple row.state
     rw [hsr]; trivial

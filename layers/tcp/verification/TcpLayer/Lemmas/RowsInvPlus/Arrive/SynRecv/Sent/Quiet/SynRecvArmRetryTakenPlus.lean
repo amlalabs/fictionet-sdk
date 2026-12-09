@@ -74,7 +74,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
-      (TcpEffect.rowSynOffer row sg) = ok (.None, TcpEffect.passiveSynRetryRow { row with now := eff }))
+      (TcpEffect.rowSynOffer row sg) = ok (TcpEffect.passiveSynRetryReply { row with now := eff },
+        TcpEffect.passiveSynRetryRow { row with now := eff }))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
@@ -115,6 +116,10 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have notWait : row.state ≠ .FinWait2 := by rw [hsr]; exact conn.State.noConfusion
   by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
   · -- Past R1: the arrival and the negative advice.
+    have advise : TcpEffect.passiveSynRetryReply { row with now := eff } = .Advise := by
+      unfold TcpEffect.passiveSynRetryReply
+      exact ite_eq_left reached
+    rw [advise] at hopen
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let inc2 : Inc Msg := { inc' with own := inc'.own ++ [.entry (.negativeAdvice t)] }
     obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
@@ -125,9 +130,9 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       show entries (inc'.carried ++ (inc'.own ++ [.entry (.negativeAdvice t)])) =
         entries (inc'.carried ++ inc'.own) ++ [.negativeAdvice t]
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
-    have hRec' := recordsInv_step (cs' := cs') (s' := TcpLayerTakeGeneral.adviseHost row'
+    have hRec' := recordsInv_step (cs' := cs') (s' :=
         { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
-          reports_owed := row'.reports.pending || s2.reports_owed })
+          reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true })
       hRowsPlus.2 (F.back_count _) (F.back_other _)
       (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
       (fun old => by
@@ -143,6 +148,10 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
       hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
   · -- Below R1: the arrival only.
+    have quiet : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
+      unfold TcpEffect.passiveSynRetryReply
+      exact ite_eq_right reached
+    rw [quiet] at hopen
     obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRowsPlus.1 hNB hDue
         hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN

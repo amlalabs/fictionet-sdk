@@ -200,13 +200,13 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
         (r1 = .None →
           (if ce then Tcp.take_with_ce mem s net bytes syns true now
             else Tcp.take mem s net bytes syns now) =
-            ok (.Row at_, TcpLayerTakeGeneral.adviseHost row' { s2 with
+            ok (.Row at_, { s2 with
               rows := back2 (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem (TcpLayerTakeGeneral.adviseHost row' { s2 with
+          Tcp.owe_with_ts mem { s2 with
               rows := back2 (some row')
-              reports_owed := row'.reports.pending || s2.reports_owed })
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           (if ce then Tcp.take_with_ce mem s net bytes syns true now
             else Tcp.take mem s net bytes syns now) = ok (.Row at_, s4))) := by

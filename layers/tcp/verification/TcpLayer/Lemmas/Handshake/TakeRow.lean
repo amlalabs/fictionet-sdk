@@ -89,13 +89,11 @@ def TakeOut (mem : memory.Memory M Bf Rn Rw Ow)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
       (r1 = .None →
         Tcp.take_general mem s net bytes sy ce now =
-          ok (.Row at_, TcpLayerTakeGeneral.adviseHost row' { s2 with
-            rows := back (some row')
-            reports_owed := row'.reports.pending || s2.reports_owed })) ∧
+          ok (.Row at_, { s2 with rows := back (some row'),
+                                  reports_owed := row'.reports.pending || s2.reports_owed })) ∧
       (∀ s4, r1 ≠ .None →
-        Tcp.owe_with_ts mem (TcpLayerTakeGeneral.adviseHost row' { s2 with
-            rows := back (some row')
-            reports_owed := row'.reports.pending || s2.reports_owed })
+        Tcp.owe_with_ts mem { s2 with rows := back (some row'),
+                                      reports_owed := row'.reports.pending || s2.reports_owed }
           ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
         Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4)))
 
@@ -339,7 +337,7 @@ theorem take_general_after_tick_listen_ignore
     ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows index =
         ok (some row, back) ∧
       Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
-        TcpLayerTakeGeneral.adviseHost { row with now := clock } { ticked with
+        { ticked with
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || ticked.reports_owed }) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst

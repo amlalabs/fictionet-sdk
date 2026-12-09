@@ -206,14 +206,46 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
         ok (.None, c')) :
     (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) =
-      ok (.Row at_, TcpLayerTakeGeneral.adviseHost c'
-        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
-          reports_owed := c'.reports.pending || s2.reports_owed }) := by
+      ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        reports_owed := c'.reports.pending || s2.reports_owed }) := by
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c'
   exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .None c' tos hop hopen hRM).1 rfl
+
+/-- The take when the row's arrival answers `Advise` (the passive SYN retry past R1): `.Row at_`,
+the row written back, its report flag noted, and the host's advice flag raised. -/
+theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
+    {srcA dstA : fictionet_core.addresses.Address}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
+    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
+    {sg : arrive.Seg} {ends : conn.Ends} {c' : conn.Conn Bf Rn}
+    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+      eff s0 s2 back2 sg ends)
+    (hsr : row.state = .SynReceived)
+    (wr : Bool)
+    (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
+    (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
+        ok (.Advise, c')) :
+    (if ce then Tcp.take_with_ce mem s net bytes syns true now
+      else Tcp.take mem s net bytes syns now) =
+      ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+        reports_owed := c'.reports.pending || s2.reports_owed, advice_owed := true }) := by
+  obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
+  obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c'
+  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .Advise c' tos hop hopen hRM).2 _
+    (fun advised => by cases advised) (TcpEffect.Tcp.owe_with_ts_advise _ _ _ _ _ _ _ _)
 
 end TcpLayerTopHandshakeSynRecvArmOtherRx
 

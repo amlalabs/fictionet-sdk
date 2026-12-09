@@ -207,12 +207,10 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
     (hmarks : StampMarks sg present ecr)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
     (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
-      (TcpLayerTakeGeneral.adviseHost row'
-        { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed })) ∧
+      { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }) ∧
     (∀ s4, r1 ≠ .None →
       Tcp.owe_with_ts mem
-          (TcpLayerTakeGeneral.adviseHost row'
-            { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed })
+          { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }
         ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
       TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
@@ -225,9 +223,9 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
   refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
   · subst none
     have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
-        (TcpLayerTakeGeneral.adviseHost row' (if row'.reports.pending
+        (if row'.reports.pending
           then { h with rows := back (some row'), reports_owed := true }
-          else { h with rows := back (some row') })) :=
+          else { h with rows := back (some row') }) :=
       .live hmut harr (.none rfl) fields (.none rfl)
     rwa [reported] at arrive
   · refine .live hmut harr (.none rfl) fields ?_
@@ -268,13 +266,13 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, TcpLayerTakeGeneral.adviseHost row' { s2 with
+            ok (.Row at_, { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem (TcpLayerTakeGeneral.adviseHost row' { s2 with
+          Tcp.owe_with_ts mem { s2 with
               rows := back (some row')
-              reports_owed := row'.reports.pending || s2.reports_owed })
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
   have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
@@ -336,13 +334,13 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, TcpLayerTakeGeneral.adviseHost row' { s2 with
+            ok (.Row at_, { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem (TcpLayerTakeGeneral.adviseHost row' { s2 with
+          Tcp.owe_with_ts mem { s2 with
               rows := back (some row')
-              reports_owed := row'.reports.pending || s2.reports_owed })
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) := by
   have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
@@ -408,13 +406,13 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
         (r1 = .None →
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Row at_, TcpLayerTakeGeneral.adviseHost row' { s2 with
+            ok (.Row at_, { s2 with
               rows := back (some row')
               reports_owed := row'.reports.pending || s2.reports_owed })) ∧
         (∀ s4, r1 ≠ .None →
-          Tcp.owe_with_ts mem (TcpLayerTakeGeneral.adviseHost row' { s2 with
+          Tcp.owe_with_ts mem { s2 with
               rows := back (some row')
-              reports_owed := row'.reports.pending || s2.reports_owed })
+              reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
   take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg
@@ -558,7 +556,7 @@ theorem take_general_after_tick_no_match_rst_spec
   apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff
     decoded seg slot present echo clock decode segment keep stamp selected tick noMatch).2
     (Or.inr rst) ends .None _ endsRun resetRun
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
   rw [mutate, bind_ok]
   simp only [uncurry_apply_pair]
   split <;> rfl

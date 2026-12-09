@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -118,8 +117,6 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
   have hwf := hRows.slot_wf at_ row hslot
   -- The take writes the closed row back.
   have htk := synRecv_take_none F hsr wr hrw hnot hopen
-  rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot] at htk <;>
-    try (first | rfl | exact F.advice_owed)
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=

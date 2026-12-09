@@ -444,11 +444,12 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       rw [← hLs]; unfold Segment.segLen
       cases arv.segment.data <;> cases arv.segment.header.flags.syn <;> cases arv.segment.header.flags.fin <;> simp
     obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
-    rcases result with ⟨hrep, rejected, handled⟩ | ordinary
+    rcases result with ⟨rejected, handled⟩ | ordinary
     · have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM handled
       have sent := TcpLayerArrive.ok_inj (checks.synAckUnsent.symm.trans hunsent)
       rw [sent] at handled
       have frame := TcpEffect.retry_passive_syn_sent iR iM eR eM handled
+      have hrep := TcpEffect.retry_passive_syn_sent_reply iR iM eR eM handled
       have miss := (checks_paws_hit checks hunsent).symm.trans retryInput.clear
       have outside : rxInWin c arv.segment = false :=
         hacc_eq.symm.trans (checks_outside checks rejected retryInput.clear).1
@@ -480,12 +481,12 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           simp [act, x, openRxWithThrottle, openRx, hpaced rb key]
       cases pace : TcpEffect.invalidAckWithinPace c with
       | false =>
-        simp only [pace, Bool.false_eq_true, ↓reduceIte] at frame
+        simp only [pace, Bool.false_eq_true, ↓reduceIte] at frame hrep
         exact Outcome.retrySynAck hrep (by simpa [x, act, pace] using record)
           (by simpa [x, act, pace] using retry) (env.listener_sent_syn_ack listener) pace
           (by simpa [x, act, pace] using noCross) frame
       | true =>
-        simp only [pace, ↓reduceIte] at frame
+        simp only [pace, ↓reduceIte] at frame hrep
         rw [frame]
         refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong)
           (by simpa [x, act, pace] using record)

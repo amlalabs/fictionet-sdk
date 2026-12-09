@@ -22,16 +22,6 @@ namespace TcpLayerTakeGeneral
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Applying the same host advice update preserves row equivalence. -/
-theorem adviseHost_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
-    {a b : Tcp M Bf Rn Rw Ow} (row : conn.Conn Bf Rn)
-    (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem (adviseHost row a) (adviseHost row b) := by
-  rcases h with ⟨owed, start, len, key, turn, prepared, built, reports, advice, mask,
-    deferred, clock, count, rows, generation⟩
-  exact ⟨owed, start, len, key, turn, prepared, built, reports,
-    congrArg (fun b => row.incarnation.retrans.negative_advice_owed || b) advice,
-    mask, deferred, clock, count, rows, generation⟩
-
 /-- The listener lookup depends on the row observations, not the storage representation. -/
 theorem listener_lookup_equiv {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {a b : Tcp M Bf Rn Rw Ow} (hobs : TcpRowsEquiv mem a b)
@@ -136,15 +126,13 @@ theorem arrive_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStora
       · exact written
       · exact written.with_reports true
     obtain ⟨owedA, oweA, owedEquiv⟩ : ∃ owedA,
-        Owe mem (adviseHost row' (if row'.reports.pending then
-            { a with rows := backA (some row'), reports_owed := true }
-          else { a with rows := backA (some row') }))
+        Owe mem (if row'.reports.pending then { a with rows := backA (some row'), reports_owed := true }
+          else { a with rows := backA (some row') })
           network decoded sg reply tos hop tsVal owedA ∧ TcpRowsEquiv mem owedA b' := by
-      have advised := adviseHost_rowsEquiv row' reported
       cases owe with
-      | none noReply => exact ⟨_, .none noReply, advised⟩
+      | none noReply => exact ⟨_, .none noReply, reported⟩
       | reset replied readEnds owe =>
-        obtain ⟨owedA, oweA, equiv⟩ := owe_with_ts_equiv advised _ _ _ _ _ _ _ owe
+        obtain ⟨owedA, oweA, equiv⟩ := owe_with_ts_equiv reported _ _ _ _ _ _ _ owe
         exact ⟨owedA, .reset replied readEnds oweA, equiv⟩
     have sameKey : a.key = b.key := hobs.key
     exact ⟨owedA, .live slotA (by rw [sameKey]; exact arrived) finish fields oweA, owedEquiv⟩

@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -249,7 +248,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     have take := (hspec .None _ 0#u8 none hopen hrm).1 rfl
     refine ⟨_, _, htake_arr _ _ take, finish _ listeningRow F.clock2
       (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
-      (TcpLayerTakeGeneral.advice_back hrel.host_queue hslot rfl F.advice_owed) ?_ rfl⟩
+      F.advice_owed ?_ rfl⟩
     exact { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
             key_eq := F.key_eq, generation := F.generation, turn := F.turn,
             deferred_mask := F.deferred_mask, deferred_at := F.deferred_at,
@@ -263,8 +262,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     htake_arr _ _ htk, ?_⟩
   exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) rs' hrel hR hRows hNB
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
-    F.owed_len F.key_eq F.turn hrep (TcpLayerTakeGeneral.advice_back hrel.host_queue hslot rfl F.advice_owed)
-    F.deferred_mask F.deferred_at (F.back_count _)
+    F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
     clean
 

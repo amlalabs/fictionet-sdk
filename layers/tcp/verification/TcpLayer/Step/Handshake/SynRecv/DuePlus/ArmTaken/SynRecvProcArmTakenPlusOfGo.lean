@@ -1,4 +1,3 @@
-import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -81,10 +80,8 @@ theorem synRecvProcArmTakenPlus_of_go
       hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
       hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
-    have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
-    rw [TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hRel.host_queue hslot] at htk <;>
-      try (first | exact hout.advice | exact F.advice_owed)
-    have harr := htake_arr _ _ htk
+    have harr := htake_arr _ _
+      (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen)
     obtain ⟨_, hb, _, _, _, _⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
         hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
