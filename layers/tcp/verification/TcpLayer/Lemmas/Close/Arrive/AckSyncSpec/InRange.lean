@@ -117,7 +117,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   last_rx_ack_window : c'.last_rx_ack_window = seg.window
   flight_stage : ∃ beforeFin : conn.Conn B E,
     AcceptAckFlightPost lwE c beforeFin c' ack ∧
-      (c'.state ≠ .Closed → c'.owes = beforeFin.owes)
+      (c'.state ≠ .Closed → c'.owes = beforeFin.owes ∧ c'.flight = beforeFin.flight)
   receive_storage : c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early
   fin_transition :
     let finAcked : Bool := match c.send.fin with
@@ -161,7 +161,7 @@ theorem AckInRange.owes_kept {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
     (facts : AckInRange iR iM eR eM lwB lwE c c' seg ack step) (open_ : c'.state ≠ .Closed)
     (owed : c.owes = true) : c'.owes = true := by
   obtain ⟨beforeFin, post, same⟩ := facts.flight_stage
-  rw [same open_]
+  rw [(same open_).1]
   exact post.owed owed
 
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
@@ -555,7 +555,7 @@ theorem accept_ack_sync_detail_spec
         urgent_send_kept := h3_scu, path_mss_kept := h3_scpm, ts_bytes_at_kept := h3_sctba
         ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto, ecn_enabled_kept := h3_e1
         ece_owed_kept := h3_e2, has_rx_ack_window := h_rx1, last_rx_ack_window := h_rx2
-        flight_stage := ⟨_, flightStage, fun _ => rfl⟩
+        flight_stage := ⟨_, flightStage, fun _ => ⟨rfl, rfl⟩⟩
         receive_storage := recvStorage
         fin_transition := by
           dsimp only
@@ -597,7 +597,7 @@ theorem accept_ack_sync_detail_spec
           ts_bytes_at_kept := h3_sctba, ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto
           ecn_enabled_kept := h3_e1, ece_owed_kept := h3_e2, has_rx_ack_window := h_rx1
           last_rx_ack_window := h_rx2
-          flight_stage := ⟨_, flightStage, fun _ => rfl⟩
+          flight_stage := ⟨_, flightStage, fun _ => ⟨rfl, rfl⟩⟩
           receive_storage := recvStorage
           fin_transition := by
             dsimp only
@@ -674,7 +674,7 @@ theorem accept_ack_sync_detail_spec
           ecn_enabled_kept := (by rw [hc'_eq]; exact h3_e1), ece_owed_kept := (by rw [hc'_eq]; exact h3_e2)
           has_rx_ack_window := (by rw [hc'_eq]; exact h_rx1)
           last_rx_ack_window := (by rw [hc'_eq]; exact h_rx2)
-          flight_stage := ⟨r, flightStage, fun _ => by rw [hc'_eq]⟩
+          flight_stage := ⟨r, flightStage, fun _ => by rw [hc'_eq]; exact ⟨rfl, rfl⟩⟩
           receive_storage := by rw [hc'_eq]; exact recvStorage
           fin_transition := by
             dsimp only
@@ -735,7 +735,7 @@ theorem accept_ack_sync_detail_spec
           ecn_enabled_kept := (by rw [hc'_eq]; exact h3_e1), ece_owed_kept := (by rw [hc'_eq]; exact h3_e2)
           has_rx_ack_window := (by rw [hc'_eq]; exact h_rx1)
           last_rx_ack_window := (by rw [hc'_eq]; exact h_rx2)
-          flight_stage := ⟨r, flightStage, fun _ => by rw [hc'_eq]⟩
+          flight_stage := ⟨r, flightStage, fun _ => by rw [hc'_eq]; exact ⟨rfl, rfl⟩⟩
           receive_storage := by rw [hc'_eq]; exact recvStorage
           fin_transition := by
             dsimp only
