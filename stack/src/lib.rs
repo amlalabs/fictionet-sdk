@@ -13,6 +13,7 @@ mod compose;
 
 pub mod facade;
 mod tx;
+mod upper;
 
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
@@ -32,6 +33,7 @@ use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses}
 pub use tx::{
     EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
+pub use upper::Transports;
 
 /// High bit reserved on generation stamps so a facade can flag auxiliary
 /// (DNS / `DHCPv4`) sockets and detect both config changes and auxiliary
@@ -1246,9 +1248,10 @@ impl Stack {
     }
 
     /// Delivers one received frame on an Ethernet medium, taking a fast path
-    /// for unicast IPv4 frames addressed to this interface and falling back to
-    /// [`Self::deliver_frame`] for ARP, IPv6, broadcast, multicast, or short
-    /// frames.
+    /// for unicast IPv4 frames of at least the 60-octet minimum addressed to
+    /// this interface and falling back to [`Self::deliver_frame`] for ARP,
+    /// IPv6, broadcast, multicast, or short frames (IEEE 802.3 4.2.4.2.2:
+    /// a frame under the minimum is the link's to pad or drop, never IP's).
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll_medium<false> keeps Ethernet unicast IPv4 RX fused"
@@ -1257,7 +1260,7 @@ impl Stack {
     pub fn deliver_frame_eth<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
         let addr = self.link.address;
-        if (frame.len() >= fictionet_layer_link::HEADER)
+        if (frame.len() >= fictionet_layer_link::MIN_FRAME)
             && (frame.len() <= 1996)
             && (frame.len() <= self.link.receive_limit())
             && ((frame[12] == 0x08)
@@ -1284,6 +1287,9 @@ impl Stack {
         }
     }
 }
+
+#[cfg(test)]
+mod link_decision_tests;
 
 #[cfg(test)]
 mod tests {

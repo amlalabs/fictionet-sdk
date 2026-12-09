@@ -1368,6 +1368,120 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// The link's decision for IP's datagram to its next hop, the one
+    /// [`Layer::header`] answers and the fused stack's paths take through
+    /// [`Link::header_to`]: the answer, the destination link address under
+    /// `Now` on Ethernet (zero otherwise), and the IPv4 neighbour place it
+    /// was read from (`usize::MAX` for none).
+    #[allow(
+        clippy::inline_always,
+        reason = "the decision of every frame sent: part of the fused pass, not a call"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn decide(&self, request: &Frame<u32>) -> (Sending<Device, SendRefusal>, [u8; 6], usize) {
+        if !self.supports_family(&request.next_hop) {
+            return (
+                Sending::Never(SendRefusal::LocalNetwork),
+                [0; 6],
+                usize::MAX,
+            );
+        }
+        if !self.fits_mtu(request) {
+            return (Sending::Never(SendRefusal::TooLarge), [0; 6], usize::MAX);
+        }
+        if matches!(self.medium, Medium::Ip) {
+            return (
+                Sending::Now(Header {
+                    len: 0,
+                    requested: Device,
+                    least: 0,
+                }),
+                [0; 6],
+                usize::MAX,
+            );
+        }
+        // RFC 4291 sections 2.5.2 and 2.5.3: the unspecified and loopback
+        // addresses must never be sent on a link regardless of cache state.
+        if let Address::V6(a) = request.next_hop {
+            let addr = u128::from_be_bytes(a);
+            if (addr == 0) | (addr == 1) {
+                return (
+                    Sending::Never(SendRefusal::LocalNetwork),
+                    [0; 6],
+                    usize::MAX,
+                );
+            }
+        }
+        let (destination, slot) = self.destination_slot(&request.next_hop);
+        if let Some(to) = destination {
+            if self.stale_would_fill_active(request.next_hop) {
+                return (Sending::Later, [0; 6], usize::MAX);
+            }
+            return (
+                Sending::Now(Header {
+                    len: HEADER,
+                    requested: Device,
+                    least: MIN_FRAME,
+                }),
+                to,
+                slot,
+            );
+        }
+        (self.unresolved(request.next_hop), [0; 6], usize::MAX)
+    }
+
+    /// The decision for an Ethernet next hop `hop` with no link address yet:
+    /// never once its resolution failed (RFC 1122 2.3.2.1, RFC 4861 7.2.2)
+    /// or when there is no address to ask from (RFC 826, RFC 4861 7.2.2);
+    /// later otherwise, while it is resolved.
+    #[cold]
+    #[inline(never)]
+    fn unresolved(&self, hop: Address) -> Sending<Device, SendRefusal> {
+        if self.resolution_failed(hop) {
+            return Sending::Never(SendRefusal::LocalNetwork);
+        }
+        match hop {
+            Address::V4(_) => {
+                if self.addresses_len == 0 {
+                    return Sending::Never(SendRefusal::LocalNetwork);
+                }
+            }
+            Address::V6(_) => {
+                if (self.nd.assigned_source() == 0) & !self.nd.has_tentative() {
+                    return Sending::Never(SendRefusal::LocalNetwork);
+                }
+            }
+        }
+        Sending::Later
+    }
+
+    /// [`Layer::header`]'s answer for `request` with the destination link
+    /// address in place of the header's `Device`: the fused stack plans the
+    /// frame from it and writes it with [`Link::wrap_resolved`]. Remembers
+    /// the IPv4 neighbour place, as [`Link::destination_for_send`] does.
+    #[allow(
+        clippy::inline_always,
+        reason = "the decision of every frame sent: part of the fused pass, not a call"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn header_to(&mut self, request: &Frame<u32>) -> Sending<[u8; 6], SendRefusal> {
+        let (answer, to, slot) = self.decide(request);
+        match answer {
+            Sending::Now(header) => {
+                if slot != usize::MAX {
+                    self.remember_neighbour(slot);
+                }
+                Sending::Now(Header {
+                    len: header.len,
+                    requested: to,
+                    least: header.least,
+                })
+            }
+            Sending::Later => Sending::Later,
+            Sending::Never(why) => Sending::Never(why),
+        }
+    }
+
     /// Moves the link's clock to `now`, never back.
     #[inline]
     pub const fn advance(&mut self, now: u64) {
@@ -1875,55 +1989,10 @@ impl<M: Memory> Layer for Link<M> {
     /// an IPv4 hop ARP cannot resolve because the interface has no IPv4
     /// address to ask from (RFC 826), or to an IPv6 hop Neighbor Discovery
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
+    /// The link's one decision, [`Link::decide`].
     #[inline]
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
-        if !self.supports_family(&request.next_hop) {
-            return Sending::Never(SendRefusal::LocalNetwork);
-        }
-        if !self.fits_mtu(request) {
-            return Sending::Never(SendRefusal::TooLarge);
-        }
-        if matches!(self.medium, Medium::Ip) {
-            return Sending::Now(Header {
-                len: 0,
-                requested: Device,
-                least: 0,
-            });
-        }
-        // RFC 4291 sections 2.5.2 and 2.5.3: the unspecified and loopback
-        // addresses must never be sent on a link regardless of cache state.
-        if let Address::V6(a) = request.next_hop {
-            let addr = u128::from_be_bytes(a);
-            if (addr == 0) | (addr == 1) {
-                return Sending::Never(SendRefusal::LocalNetwork);
-            }
-        }
-        if self.destination(&request.next_hop).is_some() {
-            if self.stale_would_fill_active(request.next_hop) {
-                return Sending::Later;
-            }
-            return Sending::Now(Header {
-                len: HEADER,
-                requested: Device,
-                least: MIN_FRAME,
-            });
-        }
-        if self.resolution_failed(request.next_hop) {
-            return Sending::Never(SendRefusal::LocalNetwork);
-        }
-        match request.next_hop {
-            Address::V4(_) => {
-                if self.addresses_len == 0 {
-                    return Sending::Never(SendRefusal::LocalNetwork);
-                }
-            }
-            Address::V6(_) => {
-                if (self.nd.assigned_source() == 0) & !self.nd.has_tentative() {
-                    return Sending::Never(SendRefusal::LocalNetwork);
-                }
-            }
-        }
-        Sending::Later
+        self.decide(request).0
     }
 
     #[cold]

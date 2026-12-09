@@ -408,34 +408,36 @@ impl Stack {
                 return TcpEthStep::Retry;
             }
         };
-        if !self.link.fits_mtu(&ip_hdr.requested) {
-            tcp.unsent(now, SendRefusal::TooLarge);
-            return TcpEthStep::Retry;
-        }
-        if let Some(mac) = self.link.destination_for_send(&ip_hdr.requested.next_hop) {
-            let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
-            let total = hdr_len + unit.len;
-            let min_frame = fictionet_layer_link::MIN_FRAME;
-            let frame_len = if total < min_frame { min_frame } else { total };
-            return TcpEthStep::Emit(EthPlan {
-                hdr_len,
-                total,
-                frame_len,
-                mac,
-                ip_request: unit.requested,
-                link_request: ip_hdr.requested,
-            });
-        }
-        let hop = ip_hdr.requested.next_hop;
-        if matches!(hop, Address::V4(_)) & (self.link.addresses_len == 0) {
-            tcp.unsent(now, SendRefusal::LocalNetwork);
-            return TcpEthStep::Retry;
-        }
-        self.link.want(now, &ip_hdr.requested);
-        if self.defer_tcp_eth(tcp, now) {
-            TcpEthStep::DrainLink
-        } else {
-            TcpEthStep::None
+        match self.link.header_to(&ip_hdr.requested) {
+            Sending::Now(link_hdr) => {
+                let hdr_len = link_hdr.len + ip_hdr.len;
+                let total = hdr_len + unit.len;
+                let frame_len = if total < link_hdr.least {
+                    link_hdr.least
+                } else {
+                    total
+                };
+                TcpEthStep::Emit(EthPlan {
+                    hdr_len,
+                    total,
+                    frame_len,
+                    mac: link_hdr.requested,
+                    ip_request: unit.requested,
+                    link_request: ip_hdr.requested,
+                })
+            }
+            Sending::Later => {
+                self.link.want(now, &ip_hdr.requested);
+                if self.defer_tcp_eth(tcp, now) {
+                    TcpEthStep::DrainLink
+                } else {
+                    TcpEthStep::None
+                }
+            }
+            Sending::Never(why) => {
+                tcp.unsent(now, why);
+                TcpEthStep::Retry
+            }
         }
     }
 
@@ -577,26 +579,31 @@ impl Stack {
                 return UdpEthStep::Retry;
             }
         };
-        if !self.link.fits_mtu(&ip_hdr.requested) {
-            udp.unsent(now, SendRefusal::TooLarge);
-            drain_udp_pulls(udp, now);
-            return UdpEthStep::Retry;
+        match self.link.header_to(&ip_hdr.requested) {
+            Sending::Now(link_hdr) => {
+                let hdr_len = link_hdr.len + ip_hdr.len;
+                let total = hdr_len + unit.len;
+                let frame_len = if total < link_hdr.least {
+                    link_hdr.least
+                } else {
+                    total
+                };
+                UdpEthStep::Emit(EthPlan {
+                    hdr_len,
+                    total,
+                    frame_len,
+                    mac: link_hdr.requested,
+                    ip_request: unit.requested,
+                    link_request: ip_hdr.requested,
+                })
+            }
+            Sending::Later => self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested),
+            Sending::Never(why) => {
+                udp.unsent(now, why);
+                drain_udp_pulls(udp, now);
+                UdpEthStep::Retry
+            }
         }
-        if let Some(mac) = self.link.destination_for_send(&ip_hdr.requested.next_hop) {
-            let hdr_len = fictionet_layer_link::HEADER + ip_hdr.len;
-            let total = hdr_len + unit.len;
-            let min_frame = fictionet_layer_link::MIN_FRAME;
-            let frame_len = if total < min_frame { min_frame } else { total };
-            return UdpEthStep::Emit(EthPlan {
-                hdr_len,
-                total,
-                frame_len,
-                mac,
-                ip_request: unit.requested,
-                link_request: ip_hdr.requested,
-            });
-        }
-        self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested)
     }
 
     /// Consumes the notice after ordinary sender selection found no work,
@@ -622,8 +629,8 @@ impl Stack {
         }
     }
 
-    /// Refuses a datagram whose next hop failed resolution. Otherwise asks
-    /// the link to resolve the hop and defers the chosen socket.
+    /// The link answered `Later` for the datagram to `request`'s next hop:
+    /// asks the link to resolve the hop and defers the chosen socket.
     #[cold]
     #[inline(never)]
     fn prepare_udp_unresolved_eth<M: UdpMemory>(
@@ -632,14 +639,6 @@ impl Stack {
         now: u64,
         request: &Frame<u32>,
     ) -> UdpEthStep {
-        let hop = request.next_hop;
-        if self.link.resolution_failed(hop)
-            || (matches!(hop, Address::V4(_)) && self.link.addresses_len == 0)
-        {
-            udp.unsent(now, SendRefusal::LocalNetwork);
-            drain_udp_pulls(udp, now);
-            return UdpEthStep::Retry;
-        }
         self.link.want(now, request);
         self.sync_link_due();
         let was_chosen = udp.chosen != usize::MAX;
