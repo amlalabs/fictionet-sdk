@@ -83,14 +83,15 @@ theorem sentHasFin_val (plan : output.Plan) :
     unfold sentSynFin
     have hf : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
     have hs0 : arrive.SYN.val = 2 := arrive.SYN_val
+    have hf1 : arrive.FIN.val = 1 := arrive.FIN_val
     have narrow : ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) =
         (plan.flags &&& arrive.FIN) := by
       apply UScalar.eq_of_val_eq
-      simp only [UScalar.val_and, UScalar.val_or, hs0, hf]
+      simp only [UScalar.val_and, UScalar.val_or, hs0, hf1]
       apply Nat.eq_of_testBit_eq
       intro k
       simp only [Nat.testBit_and, Nat.testBit_or]
-      cases plan.flags.val.testBit k <;> cases (2 : Nat).testBit k <;> cases (2 ^ 0 : Nat).testBit k <;> rfl
+      cases plan.flags.val.testBit k <;> cases (2 : Nat).testBit k <;> cases (1 : Nat).testBit k <;> rfl
     rw [narrow]
     constructor
     · intro zero
@@ -120,7 +121,7 @@ theorem sentHasFin_val (plan : output.Plan) :
 that differs in the congestion window, the controller and the clock only,
 and with no resend owed and SND.NXT at SND.MAX a segment below SND.MAX is
 the path retry (`plan_owed_origin`). -/
-theorem PreparedRowReady.repair_selected {c : conn.Conn B E} {built : output.Built}
+theorem ready_repair_selected {c : conn.Conn B E} {built : output.Built}
     {len : Usize} (ready : PreparedRowReady bR bM eR eM c built len)
     (repair : sentRepairCond c built.plan = true) :
     output.Conn.plan_path_retry bR bM eR eM c = ok (some built.plan) := by
@@ -277,6 +278,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
         exact Nat.mod_eq_of_lt (by omega)
       omega
   have unaText : row.send.una.val ≤ textStart row := Nat.le_max_left _ _
+  have unaText' : row.incarnation.send.una.val ≤ textStart row := unaText
   have issText : row.send.iss.val + 1 ≤ textStart row := Nat.le_max_right _ _
   have segLen : packet.seg.segLen = built.plan.text.val + (sentHasSyn built.plan).val +
       (sentHasFin built.plan).val := by
@@ -284,7 +286,7 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
     rw [dataLen, synBit, finBit, synVal, finVal]
   refine retry.after_sent_run wf ready.max_lt room textLimit ready.plan_facts.seq_le_max fits
     small (fun positive => by have := (span positive).2.1; omega)
-    (fun repair => ready.repair_selected repair) run
+    (fun repair => ready_repair_selected ready repair) run
     (stream_of_plan rst seqEq dataLen (fun positive => (span positive).1)
       ready.plan_facts.seq_le_max room ready.una_max sync unsentSyn)
     ?_ (fun positive => by have := header positive; omega) (fun _ => by omega) outstanding
@@ -338,7 +340,12 @@ theorem RowPathRetry.after_emit {law : PoolProofs.Lawful eR eM}
         cases bit
       · rw [sb] at synVal
         simp only [↓reduceIte] at synVal
-        split at finVal <;> omega
+        cases fb : built.plan.flags.val.testBit 0
+        · rw [fb] at finVal
+          simp only [Bool.false_eq_true, ↓reduceIte] at finVal
+          omega
+        · have queued := finQueued fb
+          omega
   · -- A FIN sent before lies below SND.MAX and outside a segment without FIN.
     intro at_ sent low
     obtain ⟨atEnd, below⟩ := finSent at_ sent low
