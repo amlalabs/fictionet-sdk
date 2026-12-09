@@ -21,7 +21,7 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bound_to
-public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
+public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.ce_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
