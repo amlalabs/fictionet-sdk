@@ -97,8 +97,6 @@ for matched `SYN-RECEIVED` transport arrivals:
    outcomes (both sent and unsent), unconditionally.
 3. Carried (`TcpTopInvPlus` / `TakenArriveOblPlus` / `ArriveOblPlus`) step lemmas for
    `SYN-RECEIVED` arrival sub-arms:
-   * passive return to `LISTEN` (`endNext_step_plus`),
-   * reopened return to saved `TIME-WAIT` (`endNext_step_plus`),
    * active `<RST>` refusal (`synRecv_reset_step_plus`),
    * quiet drop / ACK / challenge-ACK (`synRecv_nonProcess_step_plus`),
    * `<RST>` reply to an unacceptable `<ACK>` (`synRecv_connRst_step_plus`),
