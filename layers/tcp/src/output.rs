@@ -2244,4 +2244,35 @@ mod tests {
         assert_eq!(row.incarnation.send.window, 4000);
         assert!(row.owes);
     }
+
+    #[test]
+    fn closing_or_listening_again_clears_the_flight_table() {
+        for listen in [false, true] {
+            let mut row: Conn<[u8; 4096], [Run; 8]> = Conn::closed_with_flight(
+                [0; 4096],
+                [0; 4096],
+                [Run::EMPTY; 8],
+                [Run::EMPTY; 8],
+                [Run::EMPTY; 8],
+            );
+            let base = CYCLE + 100;
+            row.incarnation.state = State::Established;
+            row.incarnation.send.iss = base - 1;
+            row.incarnation.send.una = base;
+            row.incarnation.send.next = base + 1200;
+            row.incarnation.send.max = base + 1200;
+            row.flight.record(base, base + 1200, base);
+            row.flight.begin_retry(base, base + 1200, 900, false);
+            assert!(row.flight.has_retry());
+            assert!(row.flight.oversized(base, base, 900).is_some());
+
+            if listen {
+                row.listen_again();
+            } else {
+                row.close_row();
+            }
+            assert!(!row.flight.has_retry());
+            assert_eq!(row.flight.oversized(base, base, 900), None);
+        }
+    }
 }
