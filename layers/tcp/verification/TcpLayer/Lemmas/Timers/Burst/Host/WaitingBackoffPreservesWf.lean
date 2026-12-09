@@ -37,6 +37,7 @@ import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.BackoffWaitingFirst
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -227,7 +228,7 @@ theorem PreparedRowReady.path_retry_selected {Bf Rn : Type}
       (fun _ _ => by rw [sendEq, repair.atMax]; exact ready.una_max)
       (fun _ => by rw [sendEq]; exact ready.next_max)
       (fun _ => by rw [sendEq]; exact ready.una_max) planned occupies with
-    atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, chosen⟩
+    atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, _, chosen⟩
   · have atEnd : built.plan.seq = c.incarnation.send.max := atNext.trans (atMax.trans (congrArg conn.Sending.max sendEq))
     rw [atEnd] at beforeMax
     exact (Nat.lt_irrefl _ beforeMax).elim
