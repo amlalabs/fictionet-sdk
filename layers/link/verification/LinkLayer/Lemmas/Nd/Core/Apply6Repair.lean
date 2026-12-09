@@ -317,10 +317,10 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
             have hres_q : ∃ en_q, q.nd.cache sol.ip.src = some en_q ∧ en_q.reach ≠ .incomplete ∧
                 en_q.linkAddr = some (macOf en.link) :=
               ⟨readEntry en, by rw [← hsrc_eq, hdeq, hcache], hre_ne, hre_link⟩
-            obtain ⟨q1, m1, hstep1, hsil1, hm1, hq1_eq, hperm1_mid⟩ :=
-              retarget_na_step hclk hknown hdis hperm hspec hres_q
+            obtain ⟨q1, hstep1, hsil1, hq1_eq, hperm1_mid⟩ :=
+              retarget_na_step (now := s.now.val) hknown hdis hperm hspec hres_q
             have hmd1 : q.nd.missedDeadline = true → q1.nd.missedDeadline = true := by
-              intro h; rw [hq1_eq]; exact hm1.mpr (Or.inl h)
+              intro h; rw [hq1_eq]; exact h
             have hq1_clk : q1.arp.clock = q.arp.clock := by rw [hq1_eq]
             have hq1_own : q1.nd.own = q.nd.own := by rw [hq1_eq]
             have hq1_cache : q1.nd.cache = q.nd.cache := by rw [hq1_eq]

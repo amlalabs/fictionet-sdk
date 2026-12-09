@@ -184,10 +184,9 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
   | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep
-    obtain ⟨_, _, m, hstep⟩ := hstep
-    have hmiss := hstep.missed
+    obtain ⟨_, _, hstep⟩ := hstep
     obtain rfl := hstep.next
-    exact hmiss.mpr (Or.inl hm)
+    exact hm
   | collectDest _ =>
     subst hstep
     exact hm
@@ -310,6 +309,27 @@ theorem overdue_mono {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdSta
   · right; right; right; right
     exact ⟨a, d, hr, Nat.lt_of_lt_of_le hlt hle⟩
 
+/-- Retargeting an owed advertisement keeps every deadline overdue: the
+advertisement keeps its receipt time, source and target. -/
+theorem overdue_retarget_forward {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {pre post : List _root_.Link.Calls.Solicited} {s0 : _root_.Link.Calls.Solicited}
+    {mac : _root_.Link.Eth.Mac}
+    (hsplit : n.owedNa = pre ++ s0 :: post) (h : n.Overdue c t) :
+    ({ n with owedNa := pre ++ { s0 with replyMac := some mac } :: post } :
+      _root_.Link.Calls.NdState).Overdue c t := by
+  rcases h with ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
+  · exact ⟨hen, Or.inl h1⟩
+  · exact ⟨hen, Or.inr (Or.inl h2)⟩
+  · exact ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
+  · refine ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl ?_)))⟩
+    rw [hsplit] at hx
+    rcases List.mem_append.mp hx with hpre | hcons
+    · exact ⟨x, List.mem_append_left _ hpre, hanyc, hres, hexp⟩
+    · rcases List.mem_cons.mp hcons with rfl | hpost
+      · exact ⟨{ x with replyMac := some mac }, List.mem_append_right _ List.mem_cons_self, hanyc, hres, hexp⟩
+      · exact ⟨x, List.mem_append_right _ (List.mem_cons_of_mem _ hpost), hanyc, hres, hexp⟩
+  · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
+
 theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev} {t : Nat}
     (hstep : _root_.Link.Calls.Step c q e q')
@@ -351,7 +371,11 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
   | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
-  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ | collectRouter _ _ | routerExpires _ _
+  | retargetNa s0 mac =>
+    obtain ⟨pre, post, hst⟩ := LinkStep.retargetNa_iff.mp hstep
+    obtain rfl := hst.next
+    exact overdue_retarget_forward hst.owed_split hod
+  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
 
@@ -396,7 +420,11 @@ theorem untimed_own_keeps_deferrals {c : _root_.Link.Calls.Config}
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
   | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
-  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ | collectRouter _ _ | routerExpires _ _
+  | retargetNa _ _ =>
+    obtain ⟨_, _, hst⟩ := LinkStep.retargetNa_iff.mp hstep
+    obtain rfl := hst.next
+    rfl
+  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
 
@@ -589,13 +617,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
   | retargetNa _ _ =>
-    have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
-    subst ht
-    replace hstep := LinkStep.retargetNa_iff.mp hstep
-    obtain ⟨_, _, m, hstep⟩ := hstep
-    have hmiss := hstep.missed
-    obtain rfl := hstep.next
-    exact hmiss.mpr (Or.inr hod)
+    simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime
   | collectRouter t _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht

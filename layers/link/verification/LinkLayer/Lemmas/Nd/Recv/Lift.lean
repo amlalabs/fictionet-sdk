@@ -453,7 +453,7 @@ theorem lift_runs_dest {c : _root_.Link.Calls.Config} {t : Nat}
       · simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hmiss
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
-      refine LinkStep.retargetNa_iff.mpr ⟨pre, post, m, { clock_le := hstep.clock_le, known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := hstep.owed_split, missed := by simpa [_root_.Link.Calls.missedAt, overdue_dest_irrel] using hstep.missed, specified := hstep.specified, resolved := hstep.resolved, next := by have hq' := hstep.next; subst hq'; rfl }⟩
+      refine LinkStep.retargetNa_iff.mpr ⟨pre, post, { known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := hstep.owed_split, specified := hstep.specified, resolved := hstep.resolved, next := by have hq' := hstep.next; subst hq'; rfl }⟩
 
 /-- Lift a run of `evict` / `nsUnsendable` / `retargetNa`
 steps at time `t` across appending a freshly received `sol` (`sol.received = t`)
@@ -497,8 +497,8 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
       rename_i qm qn
-      refine LinkStep.retargetNa_iff.mpr ⟨pre, post ++ [sol], m, { clock_le := hstep.clock_le, known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := by simp [hstep.owed_split, List.append_assoc], missed := by simpa [_root_.Link.Calls.missedAt, overdue_append_fresh_sol c _ t sol hrec] using hstep.missed, specified := hstep.specified, resolved := hstep.resolved, next := ?_ }⟩
-      have hq' := hstep.next; subst hq'; rcases qm with ⟨⟨_, _, _, _⟩, _, _, _⟩; simp [_root_.Link.Calls.State.at, List.append_assoc]
+      refine LinkStep.retargetNa_iff.mpr ⟨pre, post ++ [sol], { known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := by simp [hstep.owed_split, List.append_assoc], specified := hstep.specified, resolved := hstep.resolved, next := ?_ }⟩
+      have hq' := hstep.next; subst hq'; simp [List.append_assoc]
 
 theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {m : Bool}
@@ -722,11 +722,10 @@ theorem overdue_after_raLearn_or_na {c : _root_.Link.Calls.Config} {s : ArrayLin
 
 theorem overdue_after_retargetNa {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {pre post : List _root_.Link.Calls.Solicited} {s0 : _root_.Link.Calls.Solicited}
-    {mac : _root_.Link.Eth.Mac} {m : Bool}
+    {mac : _root_.Link.Eth.Mac}
     (hsplit : n.owedNa = pre ++ s0 :: post)
     (h : ({ n with
-        owedNa := pre ++ { s0 with replyMac := some mac } :: post
-        missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
+        owedNa := pre ++ { s0 with replyMac := some mac } :: post } : _root_.Link.Calls.NdState).Overdue c t) :
     n.Overdue c t := by
   rcases h with ⟨hen, h1 | h2 | h3 | ⟨x, hx, hanyc, hres, hexp⟩ | h5⟩
   · exact ⟨hen, Or.inl h1⟩
@@ -966,23 +965,21 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
       · subst hq'; rfl
     · replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨pre, post, hstep⟩ := hstep
       rename_i qm qn
-      let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
-        vars := vars', routers := routers', dest := dest',
-        ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m1 } }
-      obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
-      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.retargetNa_iff.mpr ⟨pre, post, m2, { clock_le := hstep.clock_le, known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := hstep.owed_split, missed := hm2, specified := hstep.specified, resolved := hstep.resolved, next := ?_ }⟩)⟩
-      · intro hqn
-        have hq' := hstep.next; subst hq'
-        have hm_t : m = true := hqn
-        rcases hstep.missed.mp hm_t with hmd | hov
-        · exact hm2.mpr (Or.inl (hm1 hmd))
-        · rcases hovm hov with hmd | hna
-          · exact hm2.mpr (Or.inl (hm1 hmd))
-          · exact hm2.mpr (Or.inr (overdue_of_anycastNa hna))
-      · intro hovn
-        have hq' := hstep.next; subst hq'
-        left
-        exact hstep.missed.mpr (Or.inr (overdue_after_retargetNa hstep.owed_split hovn))
-      · have hq' := hstep.next; subst hq'; rfl
+      have hq' := hstep.next; subst hq'
+      refine ⟨m1, hm1, ?_, .snoc hrun1 (LinkStep.retargetNa_iff.mpr ⟨pre, post,
+        { known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := hstep.owed_split,
+          specified := hstep.specified, resolved := hstep.resolved, next := rfl }⟩)⟩
+      intro hovn
+      rcases hovm (overdue_after_retargetNa hstep.owed_split hovn) with hmd | hna
+      · exact Or.inl hmd
+      · right
+        obtain ⟨hen, s1, hs1, ha, hr, hlt, hmv⟩ := hna
+        refine ⟨hen, ?_⟩
+        rw [hstep.owed_split] at hs1
+        rcases List.mem_append.mp hs1 with hpre | hcons
+        · exact ⟨s1, List.mem_append_left _ hpre, ha, hr, hlt, hmv⟩
+        · rcases List.mem_cons.mp hcons with rfl | hpost
+          · exact ⟨{ s1 with replyMac := some mac }, List.mem_append_right _ List.mem_cons_self, ha, hr, hlt, hmv⟩
+          · exact ⟨s1, List.mem_append_right _ (List.mem_cons_of_mem _ hpost), ha, hr, hlt, hmv⟩
 
 end LinkLayerNdRecv
