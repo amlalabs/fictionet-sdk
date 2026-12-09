@@ -127,7 +127,8 @@ theorem ipInv_of_hostSameCore
     (hq_acquiring4 : q'.acquiring4 = q.acquiring4 := by rfl)
     (hq_linkMtu6 : q'.linkMtu6 = q.linkMtu6 := by rfl)
     (hq_pmtu6Slots : q'.pmtu6Slots = q.pmtu6Slots := by rfl)
-    (hq_data4 : q'.reassembly_data4 = q.reassembly_data4 := by rfl) :
+    (hq_data4 : q'.reassembly_data4 = q.reassembly_data4 := by rfl)
+    (hq_aged : q'.aged = q.aged := by rfl) :
     IpInv mem c e4 e6 g4 g6 { s with host := h' } q' := by
   have hredir := hostSameCore_redirOf hcore
   have hnow := hcore.now_eq
@@ -142,7 +143,7 @@ theorem ipInv_of_hostSameCore
               hcore.groups4_len, hcore.groups6_len, hcore.groups4, hcore.groups6, hcore.pmtu6,
               hlinkMtu, hacquiring4, hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.has_pmtu6])
         (by ip_frame_same [hq_paths, hq_sent4, hq_reasm, hq_slots, hq_ring, hq_held, hq_acquiring4,
-              hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots, hq_data4])
+              hq_pmtu4, hq_linkMtu6, hq_pmtu6Slots, hq_data4, hq_aged])
         (by
           ip_frame_rest
           case owed => exact howes
