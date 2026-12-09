@@ -647,6 +647,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
               recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
               early := { c.early with len := 0#usize, dropped := 0#u64 },
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
+              flight := TcpEffect.flightCleared c.flight,
               incarnation.keep_alive_at := seq.FAR,
               incarnation.user_timeout_at := seq.FAR,
               incarnation.keep_alive_owed := conn.KeepAlive.No,

@@ -587,6 +587,32 @@ theorem psh_resend {B E : Type}
     | .planned (again_ok := hp0) .. =>
       exact psh_again bR bM eR eM _ _ _ p hp0
 
+/-- A path-MTU repair with text carries PSH: `plan_again`'s flags, FIN cleared or kept. -/
+theorem psh_path_retry {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (p : output.Plan)
+    (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) : PshOk p := by
+  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  cases payload with
+  | @data fin raw _ again result =>
+    have hraw := psh_again bR bM eR eM c _ _ raw again
+    cases fin with
+    | some _ =>
+      simp only [TcpEffect.pathRetryDataPlan, Option.isNone_some, Bool.false_eq_true,
+        ↓reduceIte] at result
+      subst result
+      exact hraw
+    | none =>
+      simp only [TcpEffect.pathRetryDataPlan, Option.isNone_none, ↓reduceIte] at result
+      subst result
+      intro hpos
+      have nf3 : ((~~~ arrive.FIN : U8).val.testBit 3) = true := by rw [arrive.FIN_eq]; decide
+      change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 3) = true
+      rw [UScalar.val_and, Nat.testBit_and, hraw hpos, nf3]
+      rfl
+  | fin _ _ _ empty _ _ _ _ => exact pshOk_zero empty
+
 theorem syn_ack_has_ack : ((arrive.SYN ||| arrive.ACK) &&& arrive.ACK) ≠ 0#u8 := by
   rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide
 

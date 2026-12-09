@@ -288,7 +288,8 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pos ack win : U64) :
     ∃ c', arrive.Conn.update_window_scaled bR bM eR eM c pos ack win = ok c' ∧
-      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+      c' = { c with
+        incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
         owes := c'.owes } ∧
       (c'.send.window = win ∨ c'.send.window = c.send.window) := by
   unfold arrive.Conn.update_window_scaled
@@ -335,7 +336,8 @@ theorem arrive_update_window_spec {B E : Type}
     (c : conn.Conn B E) (pos ack : U64) (field : U16)
     (hshift : c.agreed.send_shift.val ≤ 14) :
     ∃ c', arrive.Conn.update_window bR bM eR eM c pos ack field = ok c' ∧
-      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+      c' = { c with
+        incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
         owes := c'.owes } ∧
       (c'.send.window.val = field.val * 2 ^ c.agreed.send_shift.val ∨
         c'.send.window = c.send.window) ∧

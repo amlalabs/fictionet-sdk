@@ -414,7 +414,10 @@ theorem plan_psh {B E : Type}
     | syn _ ho h =>
       exact synTail _ (or_bit2_false syn_bit2_false ack_bit2_false) (or_bit_false syn_bit0_false ack_bit0_false)
         (or_bit_true_left syn_bit1_true) _ ho h
-    | fresh _ _ h => exact psh_new bR bM eR eM c pl h
+    | pathRetry _ _ _ retry _ => exact psh_path_retry bR bM eR eM c pl retry
+    | pathRetryAck _ _ _ _ _ ho1 =>
+      exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM _ _ ho1).1
+    | fresh _ _ _ h => exact psh_new bR bM eR eM c pl h
     | owed _ _ h =>
       cases (TcpEffect.plan_owed_effect bR bM eR eM c (.Segment pl)).mp h with
       | none _ hnew => exact psh_new bR bM eR eM _ pl hnew
