@@ -62,7 +62,10 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Ecn.EcnHoldClockAfterEmit
+import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SynCursorKept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Tos
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -156,7 +159,6 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     · exact e.symm.trans h'
     all_goals (rw [e] at h'; cases h')
   have hfour_back : HasFourTuple row'.state → HasFourTuple row.state := hcore.hasFourTuple_iff.mp
-  have hcong : row'.congestion = row.congestion := hpost.congestion_eq
   have huna' : row'.send.una = row.send.una := hcore.send_una_eq
   have hiss' : row'.send.iss = row.send.iss := hcore.send_iss_eq
   have hag' : row'.agreed = row.agreed := hcore.agreed_eq
@@ -255,7 +257,15 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hrst := ?hrst)
     (hsyn_timers := ?hsyn_timers)
     (hseat := ?hseat)
-    (hcong_keep := ?hcong_keep)
+    (hcong := hpost.congestion_eq)
+    (hprev_keep := ?hprev_keep)
+    (hsr_una := fun hsr => (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).1 (Or.inr hsr))
+    (hbounds := ⟨C.ready.iss_next, hnext_max⟩)
+    (hsyn_seq := fun hs => (hflags.syn_at_iss (C.hsyn.symm.trans hs)).1)
+    (hprior_max := ?hprior_max)
+    (hsyn_first := ?hsyn_first)
+    (hfin_owed := ?hfin_owed)
+    (hsr_ack_clear := ?hsr_ack_clear)
     (hfw1_keep := ?hfw1_keep)
     (hrto := ?hrto)
     (htimer_cursor := emit_timer_resend_cursor C)
@@ -265,6 +275,33 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     (hleaves := hleaves)
     (hfsa := hpost.first_syn_ack_eq)
     (hack_bit := hack_bit)
+  case hprior_max =>
+    intro prior
+    by_contra hnot
+    have hmi : row.send.max.val = row.send.iss.val := by
+      change ¬ row.incarnation.send.iss.val < row.incarnation.send.max.val at hnot
+      change row.incarnation.send.max.val = row.incarnation.send.iss.val
+      omega
+    rw [(C.hrm0.unsent_syn_no_syns hft hmi).1] at prior
+    simp at prior
+  case hsyn_first =>
+    intro _ hni
+    cases hb : s'.built.plan.flags.val.testBit 1
+    · exact Or.inr (TcpLayerTopTimersRowEmitResidual.end_eq_seq_of_no_syn C.ready hflags hcur hni hb)
+    · exact Or.inl (C.hsyn.trans hb)
+  case hfin_owed =>
+    intro owed
+    have hni := TcpLayerTopRowSynUnacked.owed_synAck_cursor C.hrm0 hft owed
+    change seg.header.flags.fin = false
+    rw [C.hfin]
+    cases hb : s'.built.plan.flags.val.testBit 1
+    · exact TcpLayerTopTimersRowEmitResidual.no_fin_of_no_syn_at_cursor C.ready hflags hni hb
+    · exact (hflags.syn_at_iss hb).2.2
+  case hsr_ack_clear =>
+    intro hsr'
+    have hsr : row.incarnation.state = .SynReceived := hsr_back hsr'
+    have hns : row.incarnation.state ≠ .SynSent := by rw [hsr]; intro c; cases c
+    exact (hpost.ack_set ((arrive.ack_mask_iff _).mpr (hflags.ack_unless_synSent hns))).1
   case hsyn_timers =>
     intro st'
     -- the old row was in the same SYN state (`state_step` moves only to FIN-WAIT-1 or LAST-ACK)
@@ -548,7 +585,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       (by omega) ?ourSyn
       (fun e => by
         show row'.incarnation.congestion.recover = row'.incarnation.send.iss
-        rw [hcore.send_iss_eq, show row'.incarnation.congestion = row.incarnation.congestion from hcong]
+        rw [hcore.send_iss_eq, hpost.recover_eq]
         exact e)
       (fun old hlt' => ?handoff) ?rewound hss'
     case ourSyn =>
@@ -987,18 +1024,21 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
           omega
   case hfast_una_le =>
     intro hf' hfast
-    rw [hcong] at hfast ⊢; rw [huna']
+    rw [show row'.congestion.recovery = row.congestion.recovery from hpost.recovery_eq] at hfast
+    rw [show row'.congestion.recover = row.congestion.recover from hpost.recover_eq, huna']
     exact h.fast_una_le (hfour_back hf') hfast
   case hcwnd_le =>
     intro hf'
-    rw [hcong]
-    exact h.cwnd_le_largest (hfour_back hf')
+    obtain ⟨window, threshold⟩ := h.cwnd_le_largest (hfour_back hf')
+    refine ⟨hpost.cwnd_le.trans window, ?_⟩
+    rw [show row'.congestion.ssthresh = row.congestion.ssthresh from hpost.ssthresh_eq]
+    exact threshold
   case hfast_recover_lt_ru =>
     intro hf' hon hfast
-    rw [hcong] at hfast ⊢
-    have hru : row'.ecn.reduced_until = row.ecn.reduced_until := hpost.ecn_reduced_eq
-    rw [hru]
-    exact h.fast_recover_lt_ru (hfour_back hf') (by rw [← hag']; exact hon) hfast
+    rw [show row'.congestion.recovery = row.congestion.recovery from hpost.recovery_eq] at hfast
+    rw [show row'.congestion.recover = row.congestion.recover from hpost.recover_eq]
+    exact Nat.lt_of_lt_of_le
+      (h.fast_recover_lt_ru (hfour_back hf') (by rw [← hag']; exact hon) hfast) hpost.ecn_reduced_le
   case hiss_guard =>
     -- at SND.UNA = ISS the row was SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 or CLOSING
     -- (`syn_una_iss_sync`) and sends no text; the data end grows at most to ISS + 1 (the SYN,
@@ -1023,7 +1063,28 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       · exact text0 (C.hrm0.syn_unacked_no_text hft hu e)
       · exact text0 (h.closing_no_text e hu)
     have htv : s'.built.plan.text.val = 0 := by rw [htext]; rfl
-    have hru : row'.ecn.reduced_until = row.ecn.reduced_until := hpost.ecn_reduced_eq
+    by_cases rep : TcpLayerTopTimersRowEmitResidual.RepeatsSynAck row s'.built.plan
+    · -- a repeated SYN,ACK: the boundary moves to the data end, and SND.MAX is past ISS
+      refine ⟨by rw [show row'.ecn.timer_hold = row.ecn.timer_hold from hpost.ecn_hold_kept]; exact hold,
+        fun _ => ?_, fun hm _ => ?_⟩
+      · change (TcpLayerTier1.eceDataEnd row'.incarnation.send).val ≤
+          row'.incarnation.ecn.reduced_until.val
+        rw [(hpost.repeat_fields rep).2, TcpEffect.greater_val]
+        exact Nat.le_max_right _ _
+      · exfalso
+        have below : s'.built.plan.seq.val < row.incarnation.send.max.val := rep.2.2.1
+        have hb1 : s'.built.plan.flags.val.testBit 1 = true := by
+          rw [← hsyn_b]; exact bne_iff_ne.mpr rep.2.1
+        have hseqv := congrArg UScalar.val (hflags.syn_at_iss hb1).1
+        have hmv := congrArg UScalar.val hm
+        have hiv := congrArg UScalar.val hiss'
+        have hml := hmax_le
+        change row'.incarnation.send.max.val = row'.incarnation.send.iss.val at hmv
+        change row'.incarnation.send.iss.val = row.incarnation.send.iss.val at hiv
+        change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val at hml
+        omega
+    have hcong : row'.congestion = row.congestion := hpost.congestion_kept rep
+    have hru : row'.ecn.reduced_until = row.ecn.reduced_until := hpost.ecn_reduced_kept rep
     have hsq := C.ready.plan_facts.seq_le_max
     have hev := hcur.end_val
     have hafter : ∀ at0, row.send.fin = conn.Fin.Sent at0 →
@@ -1104,11 +1165,13 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       exact wait hmv hc
   case hsst =>
     intro hss hr hu
-    rw [hcong] at hr ⊢
-    exact h.syn_sent_timeout (hsynsent_back hss) hr (by rw [← huna', ← hiss']; exact hu)
+    rw [show row'.congestion.recovery = row.congestion.recovery from hpost.recovery_eq] at hr
+    rw [show row'.congestion.mss = row.congestion.mss from hpost.mss_eq]
+    exact hpost.cwnd_le.trans
+      (h.syn_sent_timeout (hsynsent_back hss) hr (by rw [← huna', ← hiss']; exact hu))
   case hmss_pos =>
     intro hf'
-    rw [hcong]
+    rw [show row'.congestion.mss = row.congestion.mss from hpost.mss_eq]
     exact h.mss_pos (hfour_back hf')
   case hseat =>
     intro st' hm' due'
@@ -1131,7 +1194,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
       change row.incarnation.send.max.val ≤ row'.incarnation.send.max.val at this
       change row'.incarnation.send.max.val = row.incarnation.send.iss.val at h1
       omega
-  case hcong_keep =>
+  case hprev_keep =>
     -- a SYN-RECEIVED row sends no text; with no previous loss end (`SynRecvFresh`) the send
     -- keeps it (`sent_noText_fields`)
     intro hsr'
@@ -1139,7 +1202,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     have hpl0 := (h.syn_recv_fresh hsr).prev_loss_zero
     have nt := sent_noText_fields _ _ _ _ s'.clock row row' s'.built C.hsent
       (hflags.synRecv_no_text hsr) hpl0
-    exact ⟨by rw [hcong], nt.2.2.2.2.2, by rw [hcong], by rw [hcong]⟩
+    exact nt.2.2.2.2.2
   case hfw1_keep =>
     -- a FIN-WAIT-1 or CLOSING row at SND.UNA = ISS was FIN-WAIT-1, CLOSING or SYN-RECEIVED
     -- (`RowsInv.syn_una_iss_sync`; SYN-SENT sends no FIN); no text goes before the SYN is
@@ -1179,7 +1242,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
     have hsyn_next : s'.built.plan.flags.val.testBit 1 = true →
         row.incarnation.send.next = row.incarnation.send.iss := fun hb =>
       (hflags.syn_only_at_unacked hb).resolve_left hns
-    refine ⟨hstate, hu, hcong, nt.2.2.2.2.2, ?_, ?_, ?_⟩
+    refine ⟨hstate, hu, nt.2.2.2.2.2, ?_, ?_, ?_⟩
     · show (seg.header.flags.syn && !seg.header.flags.ack) = false
       rw [hack_bit, hack4]; simp
     · intro hs

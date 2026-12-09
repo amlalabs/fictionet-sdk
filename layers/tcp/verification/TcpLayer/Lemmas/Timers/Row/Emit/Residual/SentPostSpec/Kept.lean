@@ -74,6 +74,15 @@ theorem SentPost.congestion_kept (h : SentPost lwB c c1 b now end1)
   rw [TcpEffect.sentHandshakeFields_ordinary _ _ _ _ ordinary] at e
   exact e
 
+/-- `sent` never lowers the ECN boundary. -/
+theorem SentPost.ecn_reduced_le (h : SentPost lwB c c1 b now end1) :
+    c.incarnation.ecn.reduced_until.val ≤ c1.incarnation.ecn.reduced_until.val := by
+  rw [h.ecn_reduced_eq]
+  rcases TcpEffect.sentHandshakeFields_cases c b.plan c.incarnation.send.max c1.incarnation.send
+    with same | ⟨_, _, _, cap⟩
+  · rw [same]
+  · rw [cap, TcpEffect.greater_val]; exact Nat.le_max_left _ _
+
 /-- A segment that is not a repeated SYN,ACK keeps the ECN boundary. -/
 theorem SentPost.ecn_reduced_kept (h : SentPost lwB c c1 b now end1)
     (ordinary : ¬ RepeatsSynAck c b.plan) :

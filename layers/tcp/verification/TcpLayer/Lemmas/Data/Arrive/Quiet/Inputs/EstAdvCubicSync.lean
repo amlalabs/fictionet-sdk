@@ -366,8 +366,7 @@ theorem est_adv_saved_loss_flight {cs : Nat → List (Inc Msg)} {l : List (Calls
     c.send_cold.loss_flight.val ≤ 1073741821 := by
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  have valid := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
   obtain ⟨_, _, _, _, _, fastEq, recovery, episodeSync, _⟩ := hmatch0.cong_sync hft hestL
   have active : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true := by
     rcases fastEq.mp hfast with recovering | episode
