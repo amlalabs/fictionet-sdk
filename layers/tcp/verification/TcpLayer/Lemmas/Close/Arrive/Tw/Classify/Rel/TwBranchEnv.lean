@@ -46,22 +46,14 @@ namespace TwStayRel
 variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
 
 theorem recv_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat)
-    (inside : k < row.recv_buffer.len.val ∨ 0 < row.early.len.val) :
+    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x) (k : Nat) :
     ringByteAt lw c'.recv_buffer k = ringByteAt lw row.recv_buffer k := by
-  rcases h.recv_buffer with same | ⟨empty, early, _⟩
-  · rw [same]
-  · rw [empty, early] at inside
-    rcases inside with inside | inside <;> exact absurd inside (Nat.not_lt_zero _)
+  rw [h.recv_buffer]
 
 theorem recv_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (h : TwStayRel row c' now1 inc x)
     (wf : RingWf lw row.recv_buffer) : RingWf lw c'.recv_buffer := by
-  rcases h.recv_buffer with same | ⟨_, _, reset⟩
-  · rw [same]; exact wf
-  · rw [reset]
-    obtain ⟨half, _, _, _⟩ := wf
-    exact ⟨half, by simp, fun pos => by simpa using pos, fun _ => by simp⟩
+  rw [h.recv_buffer]; exact wf
 
 /-- A row without ECN keeps its ECN-Echo flag: the CWR clear and the CE set are both gated
 on `agreed.ecn = On`. -/
@@ -86,10 +78,10 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
     orphaned := hp.orphaned,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
-    recv := hp.recv, recv_buffer := .inl hp.recv_buffer, early := hp.early, settings := hp.settings,
+    recv := hp.recv, recv_buffer := hp.recv_buffer, early := hp.early, settings := hp.settings,
     last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
     send_una := hp.send_una, send_next := hp.send_next, send_max := hp.send_max,
-    send_fin := hp.send_fin, send_buf := .inl hp.send_buf, send_wl1 := hp.send_wl1,
+    send_fin := hp.send_fin, send_buf := hp.send_buf, send_wl1 := hp.send_wl1,
     send_wl2 := hp.send_wl2, send_window := hp.send_window,
     send_max_window_eq := hp.send_max_window_eq, send_max_window_le := hp.send_max_window_le,
     sacked := hp.sacked, nagle := hp.nagle, cc := hp.cc, retrans := hp.retrans,

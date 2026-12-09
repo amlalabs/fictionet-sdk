@@ -41,7 +41,7 @@ import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.OpenFields
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.RowMatch.PeerFinProcRowOkOfMatch
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.RowMatch.PeerFinRowMatchesIncOfAckTimer
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.SlotRows
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Backed.Fin.TakeTextReachesBackedFinWithBytes
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
