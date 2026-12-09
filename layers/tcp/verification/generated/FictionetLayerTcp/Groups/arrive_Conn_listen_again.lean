@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,6 +41,7 @@ def arrive.Conn.listen_again
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let f ← flight.Flight.clear self.flight
   let r ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
@@ -79,6 +81,7 @@ def arrive.Conn.listen_again
           },
         recovery_exit := none,
         reopen := { from_tw := false, prev_max := seq.CYCLE },
+        flight := f,
         send_buffer := r,
         recv_buffer := r1,
         early := r2

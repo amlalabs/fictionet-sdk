@@ -262,7 +262,7 @@ theorem sent_credit (now : U64) (old sent : conn.Conn B E) (built : output.Built
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder cold1 _karn keep
+    remainder cold1 _karn keep _cwnd5
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
@@ -425,7 +425,7 @@ theorem sent_limBit (now : U64) (old sent : conn.Conn B E) (built : output.Built
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tuple
     shape1 shape2 shape3 shape4 shape5 _resendNo _resendFrame _cursor _idle _probe _idleFields _lka
     _newState _reopen _established _finState _end _occupied _next _max _acked _unacked tupleRun
-    remainder _cold1 _karn _keep
+    remainder _cold1 _karn _keep _cwnd5
   have mask5 : self5.incarnation.cold_mask = old.incarnation.cold_mask := by
     rw [shape5, shape4, shape3, shape2, shape1]
   have T := tup_mask iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1 tuple

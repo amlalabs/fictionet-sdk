@@ -182,7 +182,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   have hkept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept _ _ _ _
-    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack env.cold env.send_buf env.sacked
+    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack env.cold env.send_buf env.flight.planning env.sacked
     env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -199,7 +199,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
   have hoff0 : c.agreed.stamps = .Off := by
     obtain ⟨_, _, _, hstep', hlift', hout, hin, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
+        (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
         env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -230,6 +230,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
     {c c2 : conn.Conn B E} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     (hcms : ColdMaskSound c) (hsend_buf : RingWf lwB c.send_buffer)
+    (hflightWf : RowFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmlim : c.send.max.val < seq.LIMIT.val)
     (hwfc : CongestionWf c.congestion c.cc.cubic)
@@ -256,7 +257,7 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
   | time_wait _ is_tw => exact False.elim (hest.takesText.ne_timeWait is_tw)
   | @active offered newSack eceBlock self1 self2 self3 self4 self5 self6 self7 _ _ _
       sack_step ece_step ack_step recovery_step window_step zwp_step idle_step after_ok =>
-    have hself1 : self1.ecn = c.ecn ∧ self1.congestion = c.congestion ∧
+    have hself1 : self1.flight = c.flight ∧ self1.ecn = c.ecn ∧ self1.congestion = c.congestion ∧
         self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧ self1.send.iss = c.send.iss ∧
         self1.rtt = c.rtt ∧ self1.rtt_config = c.rtt_config ∧ self1.cc = c.cc ∧
         self1.state = c.state ∧ self1.send_buffer = c.send_buffer ∧ ColdMaskSound self1 ∧
@@ -268,12 +269,12 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
             (TcpEffect.acceptAckStart c offered) sack sack_len _ hsacked hlim
         rw [hrun] at ingest_ok
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj ingest_ok)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩
-      | skip _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, hsacked⟩
-    obtain ⟨e1ecn, e1cong, e1una, e1max, e1iss, e1rtt, e1cfg, e1cc, e1st, e1buf, e1cms, e1runs⟩ :=
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsound, hinv⟩
+      | skip _ => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcms, hsacked⟩
+    obtain ⟨e1flight, e1ecn, e1cong, e1una, e1max, e1iss, e1rtt, e1cfg, e1cc, e1st, e1buf, e1cms, e1runs⟩ :=
       hself1
     have hwf1 : CongestionWf self1.congestion self1.cc.cubic := by rw [e1cong, e1cc]; exact hwfc
-    have hself2 : self2.send = self1.send ∧ self2.sacked = self1.sacked ∧
+    have hself2 : self2.flight = self1.flight ∧ self2.send = self1.send ∧ self2.sacked = self1.sacked ∧
         self2.send_buffer = self1.send_buffer ∧ self2.rtt = self1.rtt ∧
         self2.rtt_config = self1.rtt_config ∧ self2.state = self1.state ∧
         ColdMaskSound self2 ∧ CongestionWf self2.congestion self2.cc.cubic ∧
@@ -285,10 +286,10 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
           TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
         rw [hrun] at ece_ok
         obtain rfl := TcpLayerArrive.ok_inj ece_ok
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, hsnd e1cms, hwf', ho2 (by rw [e1ecn]; exact hhold)⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hsnd e1cms, hwf', ho2 (by rw [e1ecn]; exact hhold)⟩
       | plain _ =>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, e1cms, hwf1, by rw [e1ecn]; exact hhold⟩
-    obtain ⟨f1, f2, f3, f5, f6, f7, f8, f9, fhold⟩ := hself2
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, e1cms, hwf1, by rw [e1ecn]; exact hhold⟩
+    obtain ⟨f0, f1, f2, f3, f5, f6, f7, f8, f9, fhold⟩ := hself2
     have h3 : arrive.Conn.advance_una_inner iR iM eR eM self2 ack seg.stamps eceBlock = ok self3 := by
       cases ack_step with
       | advance _ _ adv_ok => exact adv_ok
@@ -308,7 +309,11 @@ private theorem est_arrive_ack_with_hold_kept {B E : Type}
       rw [UScalarTy.Usize_numBits_eq]
       rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
     obtain ⟨d1, -, -⟩ := TcpLayerTopDataGeneralGoAdvEcn.advance_una_inner_hold lwB lwE h3 f8
-      (by rw [f3, e1buf]; exact hsend_buf) (by rw [f2, f1]; exact e1runs)
+      (by rw [f3, e1buf]; exact hsend_buf)
+      (RowFlightWf.of_frame hflightWf (f0.trans e1flight)
+        ((congrArg conn.Sending.iss f1).trans e1iss) ((congrArg conn.Sending.una f1).trans e1una)
+        ((congrArg conn.Sending.max f1).trans e1max) (by rw [f3, e1buf]))
+      (by rw [f2, f1]; exact e1runs)
       (by rw [f1, e1iss]; exact hiss_lo) (by rw [f1, e1iss]; omega)
       (by rw [f1, e1iss, e1una]; exact Nat.le_of_lt hiu) (by rw [f1, e1una]; exact hadv)
       (by rw [f1, e1max]; exact hle) (by rw [f1, e1max]; omega) f9
@@ -408,14 +413,14 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   have hold2 : c2.ecn.timer_hold = true :=
-    est_arrive_ack_with_hold_kept (bufLaw laws) (runsLaw laws) env.cold env.send_buf env.sacked
+    est_arrive_ack_with_hold_kept (bufLaw laws) (runsLaw laws) env.cold env.send_buf env.flight.planning.bounds env.sacked
       env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded env.flight_le hest hiu hgo
       hlift hadv hrange.2 hold
   have hdl := (TcpLayerTopDataGeneralGoTakesText.advKept_ack_adv (bufLaw laws) (runsLaw laws) env
     hgo ⟨hest.1, hest.kept⟩ hlift hrange (fun _ => hiu)).2.1 hadv full (Or.inr hold2)
   obtain ⟨_, _, _, hstep', hlift', -, hin, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -508,7 +513,7 @@ theorem est_tail_alive_fields {B E : Type}
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', -, hout, hin2⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

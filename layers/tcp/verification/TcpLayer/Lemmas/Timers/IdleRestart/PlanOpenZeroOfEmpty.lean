@@ -40,6 +40,7 @@ import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -256,7 +257,17 @@ theorem plan_open_zero_of_empty {B E : Type}
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hempty]; rfl)
   cases (TcpEffect.plan_open_effect bR bM eR eM row _).mp hrun with
   | syn _ ho hseg => exact plan_text_zero_of_plan_syn bR bM eR eM row _ _ plan ho hseg
-  | fresh _ _ hrun => exact plan_new_zero_of_empty bR bM eR eM row plan hempty hrun
+  | pathRetry _ _ _ retry _ =>
+    apply UScalar.eq_of_val_eq
+    by_contra hne
+    have hpos : 0 < plan.text.val := by
+      have z : (0#u64 : U64).val = 0 := rfl
+      omega
+    obtain ⟨_, _, _, _, _, hheld, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry hpos
+    have hlen : row.send_buffer.len.val = 0 := by rw [hempty]; rfl
+    omega
+  | pathRetryAck _ _ _ _ _ ho1 => exact plan_text_zero_of_plan_ack bR bM eR eM _ (some _) _ ho1 rfl
+  | fresh _ _ _ hrun => exact plan_new_zero_of_empty bR bM eR eM row plan hempty hrun
   | owed _ _ hrun =>
     have goOwed : ∀ out, TcpEffect.PlanOwedRun bR bM eR eM row out →
         out = .Segment plan → plan.text = 0#u64 := by

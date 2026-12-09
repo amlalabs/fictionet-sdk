@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+import TcpLayer.Effect.Flight.Clear
 
 /-! # `Conn::listen_again`, the one place proofs read it
 
@@ -50,8 +51,9 @@ theorem listen_again_eq (self : conn.Conn B E) :
           reopen := { from_tw := false, prev_max := seq.CYCLE },
           send_buffer := { self.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { self.recv_buffer with start := 0#usize, len := 0#usize },
+          flight := flightCleared self.flight,
           early := { self.early with len := 0#usize, dropped := 0#u64 } } := by
   unfold arrive.Conn.listen_again ring.Ring.clear assemble.Runs.clear
-  simp only [lift, bind_ok]
+  simp only [lift, bind_ok, flight_clear_eq]
 
 end TcpEffect

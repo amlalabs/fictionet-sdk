@@ -37,6 +37,7 @@ import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFinNone
+import TcpLayer.Effect.Flight.Clear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -105,7 +106,8 @@ theorem start_sending_listen_readback {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hseat, bind_ok] at hs1
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
+    TcpEffect.capacity_lawful lw] at hs1
   obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at hs1
   have hrtt_ex : ∃ rt, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok rt ∧
@@ -193,7 +195,7 @@ theorem accept_syn_next_rtt_config {B E : Type}
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   have hinit : initial.next_rtt_config = c.next_rtt_config := by
     cases (TcpEffect.start_sending_effect bR bM eR eM _ initial).mp initialRun with
-    | @started seated _ _ _ _ _ _ _ _ settled idled _ hseat _ _ _ _ _ _ _ _ hsettle hidle hrcm =>
+    | @started seated _ _ _ _ _ _ _ _ _ settled idled _ hseat _ _ _ _ _ _ _ _ _ hsettle hidle hrcm =>
       obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ hrcm
       rw [TcpEffect.start_idle_arm] at hidle
       obtain ⟨_, _, _, _, harm, -⟩ := arm_idle_spec bR bM eR eM (TcpEffect.startedRow settled)

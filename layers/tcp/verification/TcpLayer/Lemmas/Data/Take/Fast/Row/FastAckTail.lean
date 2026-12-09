@@ -430,6 +430,7 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (lwE : PoolProofs.Lawful memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
       memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst)
     (hcms : TcpLayerTopInv.ColdMaskSound row) (hsend_buf : TcpLayerTopInv.RingWf lwB row.send_buffer)
+    (hflightWf : TcpLayerTopInv.RowFlightWf lwE row)
     (hsacked : TcpLayerSackInv.RunsInv lwE row.sacked (row.send.una.val + 1) row.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ row.send.iss.val) (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (hmax_lim : row.send.max.val < seq.LIMIT.val)
@@ -613,7 +614,7 @@ theorem fast_ack_tail (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec _ _ _ _ lwB lwE
         { c1 with incarnation.has_rx_ack_window := true, incarnation.last_rx_ack_window := seg.window, incarnation.send := { c1.send with max_window := mw }, recovery_exit := none }
         ack seg.stamps false (by rw [hc1]; exact hcms) (by rw [hc1]; exact hsend_buf)
-        (by rw [hc1]; exact hsacked) (by rw [hc1]; exact hiss_lo)
+        (by rw [hc1]; exact hflightWf) (by rw [hc1]; exact hsacked) (by rw [hc1]; exact hiss_lo)
         (by rw [hc1]; show row.send.iss.val < seq.LIMIT.val; omega)
         (by rw [hc1]; exact hiss_una) (by rw [hc1]; exact hltv) (by rw [hc1]; exact hlev)
         (by rw [hc1]; show row.send.max.val ≤ seq.LIMIT.val; omega)

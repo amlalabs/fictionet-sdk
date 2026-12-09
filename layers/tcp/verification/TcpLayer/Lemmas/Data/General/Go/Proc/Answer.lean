@@ -69,6 +69,7 @@ theorem proc_probe_answer
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (hflightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -88,7 +89,7 @@ theorem proc_probe_answer
     (c'.send.window = 0#u64 → c.retrans.probe_seen = true → c'.probe_answered = .Yes) := by
   obtain ⟨hans, hzero, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec iR iM eR eM lwB lwE
-      c seg sack sack_len hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
+      c seg sack sack_len hstate hcms hsend_buf hflightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max
       hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize hgo
   rw [hpa, hwin]
   exact ⟨hans, hzero rfl acked⟩
@@ -108,6 +109,7 @@ theorem proc_zwp
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (hflightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -129,7 +131,7 @@ theorem proc_zwp
       ((c'.send.window = 0#u64 ∧ c'.probe_answered = .Yes) ↔
         (adoptedZero inc.agreed (inc.proto ++ [.received x]) &&
           effProbeSent inc.agreed inc.proto) = true) := by
-  obtain ⟨hans, hzero⟩ := proc_probe_answer lwB lwE hstate hcms hsend_buf hsacked hiss_lo
+  obtain ⟨hans, hzero⟩ := proc_probe_answer lwB lwE hstate hcms hsend_buf hflightWf hsacked hiss_lo
     hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     hgo hpa hwin acked
   exact zwp_of_probeSync hold hft hans hzero hwnd

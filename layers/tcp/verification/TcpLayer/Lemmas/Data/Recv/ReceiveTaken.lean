@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -658,7 +659,7 @@ theorem receive_taken
           fun hst => by rw [hr_state] at hst; exact absurd hst hcl,
           fun hst => ⟨by rw [hr_timers]; exact (hwf0.listener (hr_state ▸ hst)).1,
                       by rw [hr_gen]; exact hgen_pos⟩,
-          fun hft => ?_⟩
+          fun hft => ?_, by rw [hrow'_eq]; exact hwf0.flight⟩
         have hfw := hwf0.connected (hr_state ▸ hft)
         have receiveRoom := hfw.window_storage
         have issCycle := hfw.iss_min
@@ -790,6 +791,9 @@ theorem receive_taken
           (by rw [hr_timers]) (by rw [hrow'_eq]) marker)
         (TcpLayerTopRowsInvPlusSteps.orphanDeadlineStep_dataUser hent_du hlogE rfl
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+        (fun r => r.of_silent_one (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+          (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
+          (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
   exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

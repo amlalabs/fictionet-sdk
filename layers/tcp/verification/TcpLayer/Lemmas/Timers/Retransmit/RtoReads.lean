@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.Constants
 
 /-! # What the retransmission timeout reads, stated on the row before it
 
@@ -40,6 +41,18 @@ theorem clearLimitedTransmit_run {B E : Type}
   simp only [lift, bind_ok]
   split <;> simp_all
 
+theorem clearLimitedTransmit_deferred {B E : Type} (row : conn.Conn B E) :
+    ((clearLimitedTransmit row).incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
+  unfold clearLimitedTransmit
+  dsimp only
+  split
+  · rw [UScalar.val_and, Nat.and_assoc]
+    congr 1
+    rewrite [conn.COLD_LIMITED_eq, conn.COLD_DEFERRED_eq]
+    decide
+  · rfl
+
 /-- The count immediately after this RTO, before either retry threshold is checked. -/
 def rtoExpiryCount (row : conn.Conn B E) : U8 :=
   let zwp := decide (row.send.una ≠ row.send.iss) && decide (row.send.window = 0#u64)
@@ -62,6 +75,23 @@ theorem rtoExpiryCount_of_eligible (row : conn.Conn B E)
     simp_all [UScalar.lt_equiv]
 
 open TcpLayerRetransmitTimeout
+
+/-- The row shared by all timeout outcomes, after cancelling selective repair
+and clearing limited-transmit bookkeeping. -/
+abbrev retransmitCleared (row : conn.Conn B E) : conn.Conn B E :=
+  clearLimitedTransmit (retransmitCancelled row)
+
+theorem retransmitCleared_run (row : conn.Conn B E)
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) :
+    conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) =
+      ok (retransmitCleared row) :=
+  clearLimitedTransmit_run iR iM eR eM (retransmitCancelled row)
+
+theorem retransmitCleared_deferred (row : conn.Conn B E) :
+    ((retransmitCleared row).cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      (row.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
+  clearLimitedTransmit_deferred (retransmitCancelled row)
 
 /-- When the retries started, read on the row before `clear_limited_transmit`. -/
 theorem since_clear (row : conn.Conn B E) :

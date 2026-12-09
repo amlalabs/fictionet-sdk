@@ -166,7 +166,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -, -, -, -, hwin2, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws)
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -201,7 +201,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   have afterFin := inRangeFacts.fin_transition
   have finKept : c2.send.fin = c.send.fin := by
     exact (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest
-      afterFin).2.2.2.2.2.1
+      afterFin).fin
   have finGeometry : ∀ at' : U64, c2.send.fin = conn.Fin.Sent at' →
       (c2.send.una.val ≤ at'.val → at'.val = textStart c2 + c2.send_buffer.len.val) ∧
       (at'.val < c2.send.una.val → c2.send_buffer.len.val = 0) := by
@@ -533,7 +533,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     · left; rw [howes]
       rcases howesAll with h | ⟨u, -, h⟩
       · exact h
-      · rw [h, h6owes, h5owes, ho]; rfl
+      · rw [h, h6owes, h5owes ho]; rfl
     · right; rw [hdef]; exact hd
   · rw [howes]
     rcases howesAll with h | ⟨u, -, h⟩

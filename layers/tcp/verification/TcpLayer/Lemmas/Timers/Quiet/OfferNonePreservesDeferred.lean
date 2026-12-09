@@ -36,6 +36,7 @@ import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -221,7 +222,12 @@ theorem plan_text_le_1460 {B E : Type}
     have hm := hmss hft hns hntw
     cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h => rw [plan_syn_text_zero iR iM eR eM c _ pl (hseg _ h ▸ ho)]; exact Nat.zero_le _
-    | fresh _ _ h => exact hnew c hm h
+    | pathRetry _ _ _ retry _ =>
+      obtain ⟨_, _, _, hmss, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      omega
+    | pathRetryAck _ _ _ _ _ ho1 =>
+      rw [plan_ack_text_zero iR iM eR eM _ _ ho1]; exact Nat.zero_le _
+    | fresh _ _ _ h => exact hnew c hm h
     | owed _ _ h =>
       have howed_run := (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h
       generalize howed_out : (output.Planned.Segment pl) = out at howed_run

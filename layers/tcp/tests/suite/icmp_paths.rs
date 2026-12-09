@@ -29,6 +29,10 @@ impl Memory for Heap {
 type Host = Tcp<Heap>;
 
 fn made(bytes: usize, seed: u32) -> Host {
+    made_with_flight(bytes, seed, fictionet_layer_tcp::flight_runs_for(bytes))
+}
+
+fn made_with_flight(bytes: usize, seed: u32, flight_runs: usize) -> Host {
     let config = Config {
         connections: 1,
         receive_bytes: bytes,
@@ -40,11 +44,12 @@ fn made(bytes: usize, seed: u32) -> Host {
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
-            Conn::closed(
+            Conn::closed_with_flight(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
                 vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; flight_runs],
             )
         })
         .collect();
@@ -118,12 +123,22 @@ fn ends(v6: bool) -> Ends {
 }
 
 fn pair(v6: bool, bytes: usize) -> (Host, Host) {
-    let mut a = made(bytes, 1000);
-    let mut b = made(bytes, 900_000);
+    pair_with_timestamps(v6, bytes, false)
+}
+
+fn pair_with_timestamps(v6: bool, bytes: usize, timestamps: bool) -> (Host, Host) {
+    open_pair(v6, made(bytes, 1000), made(bytes, 900_000), timestamps)
+}
+
+fn open_pair(v6: bool, mut a: Host, mut b: Host, timestamps: bool) -> (Host, Host) {
     b.rows[0]
         .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     a.connect(0, ends(v6), 1).unwrap();
+    if timestamps {
+        a.rows[0].set_timestamps(true);
+        b.rows[0].set_timestamps(true);
+    }
     settle(&mut a, &mut b, v6, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     (a, b)
@@ -548,6 +563,32 @@ fn too_big_segment_goes_again_at_the_new_size() {
     );
 }
 
+/// After a Packet Too Big that lowers the SMSS below a segment in flight,
+/// that segment is sent again at once at the new size (the immediate form
+/// RFC 1191 section 6.4 offers).
+#[test]
+fn too_big_segment_goes_again_at_once() {
+    let (mut a, _b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seq),
+        Effect::Kept
+    );
+    let mut sent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        sent.push((seq_of(&out[..n]), n));
+    }
+    assert!(
+        sent.first()
+            .is_some_and(|&(s, n)| s == seq && n <= 576 - 20),
+        "segments sent 1 ms after the Packet Too Big (seq, octets): {sent:?}"
+    );
+}
+
 /// RFC 1191 section 6.4, RFC 8201 section 5.4: IP refuses a segment
 /// larger than the path it holds for the destination, which no Packet Too
 /// Big told this connection about. The segment is cut to the path and
@@ -766,4 +807,701 @@ fn report_sets_too_big_only_for_in_window_fragmentation_needed() {
         specific: Specific::Destination,
     });
     assert!(a.too_big.is_none());
+}
+
+/// A Packet Too Big that lowers the SMSS sends again only segments that
+/// no longer fit; a smaller segment in flight waits for its timer or ACK.
+#[test]
+fn too_big_does_not_resend_a_segment_that_fits_the_new_size() {
+    let (mut a, _b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[5; 123]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    assert_eq!(n, 20 + 123);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
+    let mut sent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        sent.push((seq_of(&out[..n]), n));
+    }
+    assert!(
+        sent.is_empty(),
+        "segments sent 1 ms after the Packet Too Big (seq, octets): {sent:?}"
+    );
+}
+
+#[test]
+fn too_big_resends_oversized_segments_separated_by_fitting_segments() {
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    assert_eq!(
+        a.rows[0].incarnation.send.una,
+        a.rows[0].incarnation.send.max
+    );
+    a.rows[0].set_nagle(false);
+    let mut out = [0; 1600];
+    let mut flight = Vec::new();
+    for len in [123, 1200, 181, 900] {
+        crate::common::row_send(&mut a, 0, &[5; 1200][..len]).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+        assert_eq!(n, 20 + len);
+        flight.push((seq_of(&out[..n]), len));
+    }
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), flight[1].0),
+        Effect::Kept
+    );
+    let mut resent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 252) {
+        assert!(n <= 576 - 20);
+        let seq = seq_of(&out[..n]);
+        resent.extend((0..n - 20).map(|offset| seq.wrapping_add(offset as u32)));
+    }
+    let expected: Vec<_> = [flight[1], flight[3]]
+        .into_iter()
+        .flat_map(|(seq, len)| (0..len).map(move |offset| seq.wrapping_add(offset as u32)))
+        .collect();
+    assert_eq!(resent.len(), expected.len(), "the number of octets resent");
+    assert!(
+        resent == expected,
+        "only the oversized segments are resent in sequence order"
+    );
+}
+
+#[test]
+fn path_retry_leaves_a_separate_fin_that_fits() {
+    let (mut a, _b) = pair(false, 16384);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x18));
+
+    a.rows[0].close().unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 3).unwrap();
+    assert_eq!(
+        (seq_of(&out[..len]), len, out[13]),
+        (seq.wrapping_add(1460), 20, 0x11)
+    );
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    let mut repairs = Vec::new();
+    while let Some((len, _)) = crate::common::pull(&mut a, &mut out, 4) {
+        repairs.push((seq_of(&out[..len]), len, out[13]));
+    }
+    assert_eq!(
+        repairs,
+        [(seq, 980, 0x18), (seq.wrapping_add(960), 520, 0x18)]
+    );
+}
+
+/// A CLOSE made while a path repair is armed: every queued octet has been
+/// sent and the FIN is queued, yet the next segment is the repair of the
+/// oversized packet at its old sequence number, not the FIN at SND.NXT.
+#[test]
+fn close_during_a_path_retry_sends_the_repair_before_the_fin() {
+    let (mut a, _b) = pair(false, 16384);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x18));
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+
+    a.rows[0].close().unwrap();
+    let row = &a.rows[0];
+    let send = &row.incarnation.send;
+    assert_eq!(row.incarnation.state, State::FinWait1);
+    assert!(matches!(send.fin, fictionet_layer_tcp::Fin::Queued));
+    assert!(send.una + row.send_buffer.len as u64 <= send.next);
+    assert_ne!(send.next, send.iss);
+    assert!(matches!(
+        row.incarnation.resend,
+        fictionet_layer_tcp::conn::Resend::No
+    ));
+    assert!(!row.incarnation.ecn.timer_hold);
+    assert!(!matches!(
+        row.incarnation.congestion.recovery,
+        fictionet_layer_tcp::congestion::Recovery::Fast
+    ));
+
+    let mut segments = Vec::new();
+    while let Some((len, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        segments.push((seq_of(&out[..len]), len, out[13]));
+    }
+    assert_eq!(
+        segments,
+        [
+            (seq, 980, 0x18),
+            (seq.wrapping_add(960), 520, 0x18),
+            (seq.wrapping_add(1460), 20, 0x11)
+        ]
+    );
+}
+
+#[test]
+fn path_retry_includes_the_fin_of_an_oversized_data_packet() {
+    let (mut a, _b) = pair(false, 16384);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    a.rows[0].close().unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x19));
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    let mut repairs = Vec::new();
+    while let Some((len, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        repairs.push((seq_of(&out[..len]), len, out[13]));
+    }
+    assert_eq!(
+        repairs,
+        [(seq, 980, 0x18), (seq.wrapping_add(960), 520, 0x19)]
+    );
+}
+
+fn send_fin_with_three_sack_blocks(a: &mut Host, b: &mut Host) -> u32 {
+    let mut out = [0; 1600];
+    crate::common::row_send(b, 0, &[5]).unwrap();
+    let (len, peer_net) = crate::common::pull(b, &mut out, 2).unwrap();
+    let peer_seq = seq_of(&out[..len]);
+    for gap in [10, 20, 30] {
+        let segment =
+            crate::common::text_at(&peer_net, &out[..len], peer_seq.wrapping_add(gap), &[5]);
+        let _ = a.take(&peer_net, &segment, Syns::Taken, 2);
+    }
+    assert_eq!(a.rows[0].early.len, 3);
+
+    a.rows[0].close().unwrap();
+    let (len, _) = crate::common::pull(a, &mut out, 3).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (56, 0x11));
+    seq
+}
+
+#[test]
+fn path_retry_can_repair_an_oversized_fin_without_data() {
+    let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
+    let seq = send_fin_with_three_sack_blocks(&mut a, &mut b);
+    let mut out = [0; 1600];
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
+        Effect::Kept
+    );
+    let (len, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
+    assert_eq!((seq_of(&out[..len]), len, out[13]), (seq, 48, 0x11));
+    assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
+}
+
+#[test]
+fn an_empty_flight_arena_keeps_fin_on_ordinary_retransmission_timing() {
+    let (mut a, mut b) = open_pair(
+        false,
+        made_with_flight(16384, 1000, 0),
+        made(16384, 900_000),
+        true,
+    );
+    let seq = send_fin_with_three_sack_blocks(&mut a, &mut b);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
+        Effect::Kept
+    );
+    let mut out = [0; 1600];
+    assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
+}
+
+#[test]
+fn an_empty_flight_arena_discards_fin_history_on_the_first_payload_send() {
+    let (mut a, _b) = open_pair(
+        false,
+        made_with_flight(16384, 1000, 0),
+        made(16384, 900_000),
+        false,
+    );
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    a.rows[0].close().unwrap();
+    let mut out = [0; 1600];
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x19));
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    assert!(crate::common::pull(&mut a, &mut out, 3).is_none());
+}
+
+#[test]
+fn a_second_path_reduction_leaves_already_fitting_fragments_in_flight() {
+    let (mut a, _b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let mut out = [0; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    assert_eq!(n, 20 + 1460);
+    let seq = seq_of(&out[..n]);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    assert_eq!(
+        crate::common::pull(&mut a, &mut out, 3).unwrap().0,
+        20 + 960
+    );
+    assert_eq!(
+        crate::common::pull(&mut a, &mut out, 3).unwrap().0,
+        20 + 500
+    );
+    assert!(crate::common::pull(&mut a, &mut out, 3).is_none());
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(900), seq),
+        Effect::Kept
+    );
+    let (n, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
+    assert_eq!(seq_of(&out[..n]), seq);
+    assert_eq!(n, 20 + 860);
+    let (n, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
+    assert_eq!(seq_of(&out[..n]), seq.wrapping_add(860));
+    assert_eq!(n, 20 + 100);
+    assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
+}
+
+/// After a retransmission timeout coalesces unacknowledged octets into a
+/// larger segment from SND.UNA and the link refuses that resend, the
+/// immediate repair starts at SND.UNA rather than at the first send's
+/// later boundary.
+#[test]
+fn too_big_for_a_timer_resend_resends_the_refused_octets_from_snd_una() {
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle(false);
+    let una = a.rows[0].incarnation.send.una;
+    assert_eq!(una, a.rows[0].incarnation.send.max);
+    let mut out = [0; 1600];
+    for len in [8, 940] {
+        crate::common::row_send(&mut a, 0, &[5; 940][..len]).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+        assert_eq!(n, 20 + len);
+    }
+    // No ACK: the retransmission timer resends from SND.UNA.
+    let mut timer_resend = None;
+    for t in (300..10_000).step_by(10) {
+        a.fire_timers(t);
+        if let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
+            timer_resend = Some((t, seq_of(&out[..n]), n - 20));
+            while crate::common::pull(&mut a, &mut out, t).is_some() {}
+            break;
+        }
+    }
+    let (t, seq, len) = timer_resend.expect("the retransmission timer resent");
+    assert!(len > 536, "the timer resent {len} octets at once");
+    // The link refuses that resend: a Fragmentation Needed of 576 quoting it.
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seq),
+        Effect::Kept
+    );
+    let mut resent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, t + 1) {
+        resent.push((seq_of(&out[..n]), n - 20));
+    }
+    assert!(
+        resent.first().is_some_and(|&(s, _)| s == seq),
+        "the timer resent {len} octets at {seq} (refused); sent at once after the notice (seq, octets): {resent:?}"
+    );
+}
+
+#[test]
+fn path_mtu_retry_waits_for_fast_recovery_to_finish() {
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle(false);
+
+    let mut out = [0u8; 1600];
+    let mut segs = Vec::new();
+    for i in 0..4u8 {
+        crate::common::row_send(&mut a, 0, &[i + 1; 1000]).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+        assert_eq!(n, 20 + 1000);
+        segs.push(out[..n].to_vec());
+    }
+
+    // Drop segs[0]; deliver segs[1..4] to trigger 3 duplicate ACKs and fast recovery.
+    let mut acks = Vec::new();
+    for seg in &segs[1..] {
+        let _ = b.take(&net(false, true), seg, Syns::Taken, 252);
+        while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 252) {
+            acks.push(out[..n].to_vec());
+        }
+    }
+    assert!(acks.len() >= 3);
+
+    let mut recovery_sends = Vec::new();
+    for ack in &acks {
+        let _ = a.take(&net(false, false), ack, Syns::Taken, 253);
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 253) {
+            recovery_sends.push(out[..n].to_vec());
+        }
+    }
+    // Queue extra data once inside fast recovery to spend the remaining round budget.
+    crate::common::row_send(&mut a, 0, &[9; 1000]).unwrap();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 253) {
+        recovery_sends.push(out[..n].to_vec());
+    }
+    assert!(
+        a.rows[0].incarnation.send_cold.ep_seg_sent
+            >= a.rows[0].incarnation.send_cold.ep_seg_budget,
+        "round budget should be spent before PTB (sent={}, budget={})",
+        a.rows[0].incarnation.send_cold.ep_seg_sent,
+        a.rows[0].incarnation.send_cold.ep_seg_budget
+    );
+    let extra_seg = recovery_sends
+        .iter()
+        .find(|s| seq_of(s) == seq_of(&segs[3]).wrapping_add(1000))
+        .expect("second recovery send emitted the queued 1000-byte segment")
+        .clone();
+    assert_eq!(extra_seg.len(), 20 + 1000);
+
+    // PTB arrives while still in Fast Recovery with round budget spent.
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(600), seq_of(&extra_seg)),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 560);
+    assert!(
+        crate::common::pull(&mut a, &mut out, 254).is_none(),
+        "path retry must not emit while in fast recovery"
+    );
+
+    // Deliver the retransmitted first segment so peer ACKs through segs[3],
+    // exiting fast recovery while extra_seg (1000 bytes) remains unacknowledged.
+    let _ = b.take(&net(false, true), &segs[0], Syns::Taken, 255);
+    let mut exit_acks = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 255) {
+        exit_acks.push(out[..n].to_vec());
+    }
+    assert!(!exit_acks.is_empty());
+    for ack in &exit_acks {
+        let _ = a.take(&net(false, false), ack, Syns::Taken, 256);
+    }
+
+    let mut resent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 256) {
+        assert!(n <= 600 - 20);
+        resent.push((seq_of(&out[..n]), n - 20));
+    }
+    assert_eq!(
+        resent,
+        vec![
+            (seq_of(&extra_seg), 560),
+            (seq_of(&extra_seg).wrapping_add(560), 440),
+        ]
+    );
+}
+
+#[test]
+fn zero_window_probe_while_path_retry_is_pending_does_not_corrupt_retry() {
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle(false);
+
+    let mut out = [0u8; 1600];
+    crate::common::row_send(&mut a, 0, &[7; 1200]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+    assert_eq!(n, 20 + 1200);
+    let seq = seq_of(&out[..n]);
+
+    // Peer closes window to 0 while [seq, seq + 1200) is in flight; RTO schedules
+    // a zero-window probe.
+    a.rows[0].incarnation.send.window = 0;
+    let rto = a.rows[0].rto_ms();
+    let probe_t = 251 + rto + 10;
+    a.fire_timers(probe_t);
+
+    // PTB arrives while the zero-window probe is owed and window == 0.
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(600), seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 560);
+
+    // Pull emits the 1-byte zero-window probe (not a path retry).
+    let (n, _) = crate::common::pull(&mut a, &mut out, probe_t).unwrap();
+    assert_eq!(seq_of(&out[..n]), seq);
+    assert_eq!(n, 20 + 1);
+    assert!(crate::common::pull(&mut a, &mut out, probe_t).is_none());
+
+    // When the peer reopens the window, the remaining oversized octets
+    // [seq + 1, seq + 1200) go out in <= 560-byte fragments without resending
+    // the 1-byte probe at `seq`.
+    a.rows[0].incarnation.send.window = 4000;
+    a.rows[0].owes = true;
+    let mut resent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, probe_t + 1) {
+        assert!(n <= 600 - 20);
+        resent.push((seq_of(&out[..n]), n - 20));
+    }
+    assert_eq!(
+        resent,
+        vec![
+            (seq.wrapping_add(1), 560),
+            (seq.wrapping_add(561), 560),
+            (seq.wrapping_add(1121), 79),
+        ]
+    );
+}
+
+#[test]
+fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle(false);
+
+    let mut out = [0u8; 1600];
+    // Send 200 bytes; drop it so RTO enters timeout recovery.
+    crate::common::row_send(&mut a, 0, &[1; 200]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+    assert_eq!(n, 20 + 200);
+    let seg0 = out[..n].to_vec();
+
+    // Tick until RTO resends the 200 bytes (advancing send.next == send.max
+    // and timer_resent_end == una + 200 while staying in Recovery::Timeout).
+    let mut rto_t = 0;
+    for t in (300..10_000).step_by(10) {
+        a.fire_timers(t);
+        if let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
+            assert_eq!(n, 20 + 200);
+            rto_t = t;
+            break;
+        }
+    }
+    assert!(rto_t > 0);
+    assert_eq!(
+        a.rows[0].incarnation.send.next,
+        a.rows[0].incarnation.send.max
+    );
+
+    // While still in timeout recovery (no ACK yet), cwnd still holds 1260 bytes.
+    // Send a small 100-byte segment followed by an oversized 1000-byte segment.
+    crate::common::row_send(&mut a, 0, &[2; 100]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, rto_t + 1).unwrap();
+    assert_eq!(n, 20 + 100);
+    let seg1 = out[..n].to_vec();
+
+    crate::common::row_send(&mut a, 0, &[3; 1000]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, rto_t + 1).unwrap();
+    assert_eq!(n, 20 + 1000);
+    let seg2 = out[..n].to_vec();
+    let seq2 = seq_of(&seg2);
+
+    // PTB(600) arrives (new send_mss = 560) while still in timeout recovery.
+    // Because seg2 starts strictly past timer_resent_end, retrying it during
+    // timeout recovery would create a non-contiguous timer-resent hole.
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(600), seq2),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 560);
+    assert!(
+        crate::common::pull(&mut a, &mut out, rto_t + 2).is_none(),
+        "path retry during timeout recovery must not jump past timer_resent_end"
+    );
+
+    // Deliver seg0 and seg1 so the peer ACKs through seg1, exiting timeout
+    // recovery while seg2 remains unacknowledged; seg2 then retries at once.
+    let _ = b.take(&net(false, true), &seg0, Syns::Taken, rto_t + 3);
+    let _ = b.take(&net(false, true), &seg1, Syns::Taken, rto_t + 3);
+    let mut acks = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut b, &mut out, rto_t + 3) {
+        acks.push(out[..n].to_vec());
+    }
+    assert!(!acks.is_empty());
+    for ack in &acks {
+        let _ = a.take(&net(false, false), ack, Syns::Taken, rto_t + 4);
+    }
+
+    let mut resent = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, rto_t + 4) {
+        assert!(n <= 600 - 20);
+        resent.push((seq_of(&out[..n]), n - 20));
+    }
+    assert_eq!(resent, vec![(seq2, 560), (seq2.wrapping_add(560), 440)]);
+}
+
+#[test]
+fn path_mtu_retry_at_r1_waits_for_next_timeout_advice() {
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle(false);
+
+    let mut out = [0u8; 1600];
+    crate::common::row_send(&mut a, 0, &[9; 1000]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+    assert_eq!(n, 20 + 1000);
+    let seq = seq_of(&out[..n]);
+
+    // Drop every transmission until R1 (3 timeouts) has fired and the third
+    // timeout retransmission has gone out.
+    let mut t = 260u64;
+    let mut rtos = 0u8;
+    while rtos < 3 && t < 60_000 {
+        a.fire_timers(t);
+        if let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
+            assert_eq!(seq_of(&out[..n]), seq);
+            rtos += 1;
+            while crate::common::pull(&mut a, &mut out, t).is_some() {}
+        }
+        t += 10;
+    }
+    assert_eq!(rtos, 3);
+    assert!(a.rows[0].incarnation.retrans.retransmissions >= 3);
+
+    // PTB(600) arrives after R1 has been reached on SND.UNA. Retransmitting
+    // SND.UNA without fresh negative advice to IP would violate RFC 9293 §3.8.3 (b).
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(600), seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 560);
+    assert!(
+        crate::common::pull(&mut a, &mut out, t + 1).is_none(),
+        "path retry must not retransmit once R1 has been reached on SND.UNA"
+    );
+}
+
+#[test]
+fn path_mtu_retry_respects_cwnd() {
+    // Before any data is acknowledged (SND.UNA = ISS + 1), a PMTU drop lowers
+    // cwnd to the initial window at the smaller SMSS (RFC 5681 section 3.1).
+    // Path retry must not transmit octets past SND.UNA + cwnd (RFC 5681 section 2).
+    let (mut a, mut _b) = pair(false, 16384);
+    a.rows[0].set_nagle(false);
+
+    let mut out = [0u8; 1600];
+    crate::common::row_send(&mut a, 0, &[7; 3000]).unwrap();
+    let mut seqs = Vec::new();
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 2) {
+        seqs.push(seq_of(&out[..n]));
+    }
+    assert!(seqs.len() >= 3);
+    let una = a.rows[0].incarnation.send.una;
+
+    // PTB(576) reduces send_mss to 536 and lowers cwnd from 4*1460 to IW(536) = 4*536 = 2144.
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seqs[0]),
+        Effect::Kept
+    );
+    let cwnd = a.rows[0].incarnation.congestion.cwnd;
+    assert!(
+        cwnd < 3000,
+        "cwnd should have been lowered below flight size"
+    );
+
+    let mut max_end = una;
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        let len = (n - 20) as u64;
+        let start =
+            a.rows[0].incarnation.send.una + seq_of(&out[..n]).wrapping_sub(una as u32) as u64;
+        let end = start + len;
+        if end > max_end {
+            max_end = end;
+        }
+    }
+    assert!(
+        max_end <= una + cwnd,
+        "path retry sent up to {max_end}, past SND.UNA + cwnd = {}",
+        una + cwnd
+    );
+}
+
+#[test]
+fn path_mtu_retry_waits_for_post_timeout_recovery_point() {
+    // After a retransmission timeout with SACK enabled, RFC 6675 section 5.1
+    // forbids retransmitting past unresent earlier octets while SND.UNA has
+    // not reached RecoveryPoint (recover + 1).
+    let (mut a, mut b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[0; 1460]).unwrap();
+    settle(&mut a, &mut b, false, 2);
+    settle(&mut a, &mut b, false, 250);
+    a.rows[0].set_nagle(false);
+
+    let mut out = [0u8; 1600];
+    crate::common::row_send(&mut a, 0, &[1; 200]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+    assert_eq!(n, 20 + 200);
+    let seg0 = out[..n].to_vec();
+
+    crate::common::row_send(&mut a, 0, &[2; 400]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+    assert_eq!(n, 20 + 400);
+
+    crate::common::row_send(&mut a, 0, &[3; 1000]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).unwrap();
+    assert_eq!(n, 20 + 1000);
+    let seg2 = out[..n].to_vec();
+    let seq2 = seq_of(&seg2);
+
+    // Trigger RTO: SND.NXT rewinds to SND.UNA and recover is set to SND.MAX - 1.
+    let mut rto_t = 0;
+    for t in (300..10_000).step_by(10) {
+        a.fire_timers(t);
+        if a.rows[0].incarnation.send.next == a.rows[0].incarnation.send.una {
+            rto_t = t;
+            break;
+        }
+    }
+    assert!(rto_t > 0);
+    let fictionet_layer_tcp::Planned::Segment(plan) = a.rows[0].plan() else {
+        panic!("expected RTO retransmission plan");
+    };
+    a.rows[0].refused_after_sent(&plan);
+    assert_eq!(
+        a.rows[0].incarnation.send.next,
+        a.rows[0].incarnation.send.max
+    );
+
+    // Partial ACK for seg0 exits Recovery::Timeout while SND.UNA <= recover
+    // and the 400-byte segment was never resent after the timeout.
+    let _ = b.take(&net(false, true), &seg0, Syns::Taken, rto_t + 1);
+    while let Some((n, _)) = crate::common::pull(&mut b, &mut out, rto_t + 1) {
+        let _ = a.take(&net(false, false), &out[..n], Syns::Taken, rto_t + 2);
+    }
+    assert!(a.rows[0].incarnation.send.una <= a.rows[0].incarnation.congestion.recover);
+
+    // PTB(600) marks seg2 (1000 > 560) oversized while seg1 (400 <= 560) fits.
+    // Path retry must wait until SND.UNA passes recover rather than skipping seg1.
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(600), seq2),
+        Effect::Kept
+    );
+    assert!(
+        crate::common::pull(&mut a, &mut out, rto_t + 3).is_none(),
+        "path retry must not skip unresent post-timeout data before SND.UNA passes recover"
+    );
 }

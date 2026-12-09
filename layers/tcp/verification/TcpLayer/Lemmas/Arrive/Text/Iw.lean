@@ -27,6 +27,8 @@ import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.HoldEarly
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.CloseRow
 
 /-! # The `COLD_IW` bit across the receive side of an arrival (`TcpLayerTopArriveTextIw`)
 
@@ -276,18 +278,12 @@ theorem take_text_iw (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8
 
 theorem listen_again_iw (x d : conn.Conn B E)
     (h : arrive.Conn.listen_again iR iM eR eM x = ok d) : d.incarnation.state = .Listen := by
-  unfold arrive.Conn.listen_again at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
+  rw [TcpEffect.listen_again_eq] at h
   rw [← ok_inj h]
 
 theorem close_row_iw (x d : conn.Conn B E)
     (h : arrive.Conn.close_row iR iM eR eM x = ok d) : d.incarnation.state = .Closed := by
-  unfold arrive.Conn.close_row at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  rw [TcpEffect.close_row_eq] at h
   rw [← ok_inj h]
 
 /-- `arrive_text` keeps the `COLD_IW` bit of a row that is not SYN-RECEIVED and keeps its

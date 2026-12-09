@@ -123,7 +123,8 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hut_at : row1.user_timeout_at = seq.FAR)
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No)
     (hka_intvl : row1.settings.keep_alive_intvl_ms = row0.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption) :
+    (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption)
+    (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption) :
     SlotInv laws config key cs' l' clk ro' ao' i row1 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
@@ -165,7 +166,8 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
         by rw [hka_probes]; exact h0.slot_wf.keep_alive_probes_ok,
         by rw [hidle, hka_ms, hut_ms]; exact hidle0,
         fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
-        fun h => absurd h hnotL, fun h => absurd h hnot4⟩
+        fun h => absurd h hnotL, fun h => absurd h hnot4,
+        (FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq hflight⟩
       reopen_saved_sync := fun _ ha => absurd ha hnotA
       rto_floor := fun _ ha => absurd ha hnotA
       persist_floor := fun _ ha => absurd ha hnotA
@@ -236,7 +238,8 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hut_at : row1.user_timeout_at = seq.FAR)
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No)
     (hka_intvl : row1.settings.keep_alive_intvl_ms = row0.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption) :
+    (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption)
+    (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption) :
     SlotInv laws config key cs' l' clk ro' ao' i row1 := by
   apply slotInv_closed_of_challenge_count h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_

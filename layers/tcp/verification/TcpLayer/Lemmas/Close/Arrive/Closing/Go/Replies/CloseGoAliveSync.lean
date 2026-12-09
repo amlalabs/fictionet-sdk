@@ -165,14 +165,14 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨hans, hzero, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
-      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hflight hgo
   obtain ⟨ack, step', c2', hstep', -, hout, hin2, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -192,11 +192,11 @@ theorem close_go_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     cases hfa : (match c.send.fin with
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false)
-    · exact (hF hfa).2.2.2.1
+    · exact (hF hfa).2.2.1
     · rcases hst with h | h | h
       · exact ((hT hfa).2.2.2 (by rw [h]; intro h0; cases h0) (by rw [h]; intro h0; cases h0)
-          (by rw [h]; intro h0; cases h0)).2.2.2.1
-      · exact ((hT hfa).2.1 h).2.2.2.2.1
+          (by rw [h]; intro h0; cases h0)).2.2.1
+      · exact ((hT hfa).2.1 h).2.2.2.1
       · obtain ⟨hdrop, -⟩ := (hT hfa).2.2.1 h
         cases hdrop
   have hpa : c'.probe_answered = c2.probe_answered := by rw [hshape]

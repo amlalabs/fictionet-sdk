@@ -211,7 +211,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨a0, st0, r0, hs0, hl0, houtAck, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -339,7 +339,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       hgo hlift hpos hlo hhi hadv).2.2.2.2.2.1
   obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
-      (Or.inl hfw1) hui env.sacked env.send_buf env.cong env.iss_lo env.max_lim env.send_shift
+      (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 hlift hpos
       hlo hhi hadv hcover
   -- at SND.UNA = ISS there is no ECN-Echo cut (`handle_ece`'s guard, RFC 3168 section 6.1.1)
@@ -362,7 +362,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
     intro off cleared wasActive
     have offBefore : c.agreed.stamps = .Off := by rw [← ackKept.agreed_kept, ← t_agr]; exact off
     have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos env.send_buf env.flight.planning env.sacked
       env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
@@ -541,7 +541,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_syn_observation_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
           (TcpEffect.AckInside.of_window_unacked hui hlo hhi) env.state env.cold
-          env.send_buf env.sacked env.iss_lo
+          env.send_buf env.flight.planning env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
           (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

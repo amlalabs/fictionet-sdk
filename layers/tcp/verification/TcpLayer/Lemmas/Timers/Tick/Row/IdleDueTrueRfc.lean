@@ -70,7 +70,8 @@ theorem close_row_spec {B E : Type}
         incarnation.keep_alive_at := seq.FAR,
         incarnation.user_timeout_at := seq.FAR,
         incarnation.tw_at_far := false,
-        reopen := rs } ∧
+        reopen := rs,
+        flight := TcpEffect.flightCleared row.flight } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       rs.prev_max = seq.CYCLE ∧
       rs.from_tw = false ∧
@@ -103,7 +104,8 @@ theorem close_row_spec {B E : Type}
         incarnation.keep_alive_at := seq.FAR,
         incarnation.user_timeout_at := seq.FAR,
         incarnation.tw_at_far := false,
-        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE_eq]⟩
+        reopen := rs,
+        flight := TcpEffect.flightCleared row.flight }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE_eq]⟩
   rw [TcpEffect.close_row_eq, ← hrs_eq, reopenState_NONE_lit]
   cases hr : row.reset <;> simp [TcpEffect.closeRowOwes, hr]
 
@@ -442,6 +444,7 @@ theorem keep_alive_abort_row_spec {B E : Type}
         incarnation.user_timeout_at := seq.FAR,
         incarnation.tw_at_far := false,
         reopen := rs,
+        flight := TcpEffect.flightCleared row.flight,
         reset := conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
           row.settings.hop_limit
           (match row.incarnation.agreed.stamps with | .On => true | .Off => false)
@@ -541,6 +544,7 @@ theorem idle_due_spec {B E : Type}
             incarnation.user_timeout_at := seq.FAR,
             incarnation.tw_at_far := false,
             reopen := rs,
+            flight := TcpEffect.flightCleared row.flight,
             reset := row'.reset })) ∧
       (closed = false →
         (¬ (row.incarnation.user_timeout_at.val ≤ now.val ∧ row.incarnation.user_timeout_at.val < seq.FAR.val) ∧

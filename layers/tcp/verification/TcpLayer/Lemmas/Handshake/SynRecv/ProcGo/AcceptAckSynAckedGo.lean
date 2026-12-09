@@ -204,7 +204,7 @@ theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
       (by rcases openedState with e | f
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing (FlightSlotWf.planning (row := opened) wf.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨sameStep, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans run'))
   subst sameStep

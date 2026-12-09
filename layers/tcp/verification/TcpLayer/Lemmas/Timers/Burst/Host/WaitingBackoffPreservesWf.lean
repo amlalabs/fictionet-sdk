@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.RetransAllowed
+import TcpLayer.Lemmas.Flight.FinHistory
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
@@ -36,6 +37,7 @@ import TcpLayer.Effect.Tcp.TooLargeChosen
 import TcpLayer.Effect.Conn.ReopenNone
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.BackoffWaitingFirst
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -64,7 +66,7 @@ Completes the `retryBurst` termination measure for `Phase4Timers.progress_step`.
   length `≤ 65535`.
 - `offer_burst_le`, `choose_rows_cold_burst_le`, `choose_len_retryBurst_le`: host `retryBurst`
   never increases across `Tcp.choose_len`, and whenever `s'.prepared = .Row at_`, the
-  prepared row `c` is ready for `write_ok_of_built` and `sent_burst_lt`.
+  prepared row `c` is ready for `write_ok_of_built` and `sent_row_progress`.
 - `prepare_emit_burst_lt` (Clause 5) and `prepare_unsent_burst_lt` (Clause 6).
 -/
 
@@ -186,6 +188,57 @@ theorem PreparedRowReady.plan_source {Bf Rn : Type}
   · rw [text, ack, ack_bits_syn_fin] at occupies
     exact (occupies.elim (Nat.lt_irrefl 0) (fun h => h rfl)).elim
 
+theorem PreparedRowReady.path_retry_selected {Bf Rn : Type}
+    {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {c : conn.Conn Bf Rn} {built : output.Built} {len : Usize}
+    (ready : PreparedRowReady iR iM eR eM c built len)
+    (repair : TcpLayerTopTimersBurstSent.PlanPathRetryProgress c built.plan) :
+    output.Conn.plan_path_retry iR iM eR eM c = ok (some built.plan) := by
+  have occupies : 0 < built.plan.text.val ∨
+      (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := by
+    cases repair.occupies with
+    | data positive => exact Or.inl positive
+    | fin pending sent empty flags before =>
+      right
+      rw [flags, arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]
+      decide
+  have beforeMax : built.plan.seq.val < c.incarnation.send.max.val := by
+    cases repair.occupies with
+    | data positive =>
+      have noLater := repair.withinMax
+      omega
+    | fin pending sent empty flags before => exact before
+  obtain ⟨source, rowEq, cwndVal, planned⟩ := ready.plan_source occupies
+  have cwndEq : source.congestion.cwnd = c.congestion.cwnd := UScalar.eq_of_val_eq cwndVal
+  rw [← cwndEq] at rowEq
+  have sendEq : source.incarnation.send = c.incarnation.send := by
+    have read := congrArg (fun row : conn.Conn Bf Rn => row.incarnation.send) rowEq
+    exact read
+  have resendEq : source.incarnation.resend = c.incarnation.resend := by
+    have read := congrArg (fun row : conn.Conn Bf Rn => row.incarnation.resend) rowEq
+    exact read
+  have atMax : source.incarnation.send.next = source.incarnation.send.max := by
+    rw [sendEq]
+    exact repair.atMax
+  have noResend : source.incarnation.resend = .No := resendEq.trans repair.noResend
+  rcases TcpLayerTopTimersBurstSent.plan_owed_origin iR iM eR eM source built.plan
+      (fun _ => by rw [sendEq]; exact ready.iss_una)
+      (fun _ => by rw [sendEq]; exact ready.iss_next)
+      (fun _ _ => by rw [sendEq, repair.atMax]; exact ready.una_max)
+      (fun _ => by rw [sendEq]; exact ready.next_max)
+      (fun _ => by rw [sendEq]; exact ready.una_max) planned occupies with
+    atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, _, chosen⟩
+  · have atEnd : built.plan.seq = c.incarnation.send.max := atNext.trans (atMax.trans (congrArg conn.Sending.max sendEq))
+    rw [atEnd] at beforeMax
+    exact (Nat.lt_irrefl _ beforeMax).elim
+  · rw [noResend] at first
+    cases first
+  · rw [noResend] at lost
+    cases lost
+  · rw [← rowEq]
+    exact (TcpEffect.plan_path_retry_context_eq iR iM eR eM source c.now c.incarnation.cc).trans chosen
+
 /-- At the SYN cursor a prepared segment with SYN clear comes only from
 retransmission denial. The ordinary planner would have selected the SYN. -/
 theorem PreparedRowReady.denied_of_syn_cursor {B E : Type}
@@ -253,7 +306,9 @@ theorem idle_due_preserves_wf {B E : Type}
     (hwf : BurstRowWf lwE now row) (hft : HasFourTuple row.incarnation.state)
     (h : alive.Conn.idle_due iR iM eR eM row now = ok (b1, self1)) :
     BurstRowWf lwE now self1 ∧ (b1 = false → HasFourTuple self1.incarnation.state) ∧
-      rowMssBudget self1 ≤ rowMssBudget row := by
+      rowMssBudget self1 ≤ rowMssBudget row ∧
+      TcpLayerFlight.flightRetryWork self1.flight ≤ TcpLayerFlight.flightRetryWork row.flight ∧
+      (PlanningFlightWf lwE row → PlanningFlightWf lwE self1) := by
   obtain ⟨hcm, hiss, hiss_nx, huna, hnext, huna_mx, hmax_lt, hcfg, hbnd, hrto, hmin, hka_le, hidle, htx, hlost⟩ := hwf.ft hft
   obtain ⟨cl, r', hid_eq, hcl_t, hcl_f⟩ := TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM row now
     (fun _ => hiss) hwf.idle_exact
@@ -290,12 +345,17 @@ theorem idle_due_preserves_wf {B E : Type}
       fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
       by rw [hnow_r]; exact hwf.now_le,
       fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc)⟩,
-      fun hc => (by cases hc), ?_⟩
-    simp [rowMssBudget, hst]
+      fun hc => (by cases hc), ?_, ?_, ?_⟩
+    · simp [rowMssBudget, hst]
+    · rw [hr'_eq]
+      simp only [TcpLayerFlight.flightRetryWork_cancelled, Nat.zero_le]
+    · intro _
+      rw [hr'_eq]
+      exact ⟨FlightWf.of_clear _ _ _ _ _ _, fun _ => ⟨rfl, rfl⟩⟩
   | false =>
     obtain ⟨_, hbranch⟩ := hcl_f rfl
     rcases hbranch with ⟨_, rfl⟩ | ⟨row1, ⟨ka, ut, idle_t, wake_t⟩, hr'_eq, rearmed⟩
-    · exact ⟨hwf, (fun _ => hft), le_refl _⟩
+    · exact ⟨hwf, (fun _ => hft), le_refl _, le_refl _, id⟩
     · subst hr'_eq
       let updated : conn.Conn B E :=
         { row1 with
@@ -347,7 +407,9 @@ theorem idle_due_preserves_wf {B E : Type}
         unfold TxChecksumAndMtuOk at htx ⊢
         rwa [endsSame, sumSame, lengthSame]
       change BurstRowWf lwE now updated ∧ (false = false → HasFourTuple updated.state) ∧
-        rowMssBudget updated ≤ rowMssBudget row
+        rowMssBudget updated ≤ rowMssBudget row ∧
+        TcpLayerFlight.flightRetryWork updated.flight ≤ TcpLayerFlight.flightRetryWork row.flight ∧
+        (PlanningFlightWf lwE row → PlanningFlightWf lwE updated)
       refine ⟨{
         ka_ms_ok := ?_
         ut_ms_ok := ?_
@@ -358,7 +420,7 @@ theorem idle_due_preserves_wf {B E : Type}
         idle_exact := ?_
         ft := ?_
         now_le := ?_
-        rto_cap := ?_ }, ?_, ?_⟩
+        rto_cap := ?_ }, ?_, ?_, ?_, ?_⟩
       · rw [stateSame, kaSetting]
         exact hwf.ka_ms_ok
       · rw [stateSame, utSetting]
@@ -398,6 +460,9 @@ theorem idle_due_preserves_wf {B E : Type}
         exact hft
       · apply le_of_eq
         exact rowMssBudget_eq stateSame (congrArg conn.Agreed.send_mss agreedSame)
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact le_refl _
+      · intro flight
+        rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact flight.kept rfl rfl rfl
 
 theorem retransmit_timeout_idle_ok {B E : Type}
     (row c_res : conn.Conn B E)
@@ -468,7 +533,8 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     (_unheld : row.ecn.timer_hold = false)
     (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok after) :
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
-      rowMssBudget after = rowMssBudget row := by
+      rowMssBudget after = rowMssBudget row ∧ after.flight = row.flight ∧
+      (PlanningFlightWf lwE row → PlanningFlightWf lwE after) := by
   obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
   have extractRun : ∃ (rtt : fictionet_core.rtt.Tcp) (rto : U64),
       fictionet_core.rtt.Tcp.expire row.incarnation.rtt_config row.incarnation.rtt syn = ok rtt ∧
@@ -604,7 +670,8 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       incarnation.keep_alive_at := ka
       incarnation.user_timeout_at := ut }
   change BurstRowWf lwE clock armed ∧ ((armed.state = .Closed ∨ armed.state = .Listen) → armed.timers = conn.Timers.NONE) ∧
-    rowMssBudget armed = rowMssBudget row
+    rowMssBudget armed = rowMssBudget row ∧ armed.flight = row.flight ∧
+      (PlanningFlightWf lwE row → PlanningFlightWf lwE armed)
   have active : ¬ (armed.state = .Closed ∨ armed.state = .Listen) := by
     change ¬ (row.state = .Closed ∨ row.state = .Listen)
     rintro (st | st) <;> simp [HasFourTuple, st] at tuple
@@ -635,7 +702,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
     now_le := wf.now_le
-    rto_cap := fun _ => capNext }, (fun h => (active h).elim), rfl⟩
+    rto_cap := fun _ => capNext }, (fun h => (active h).elim), rfl, rfl, fun flight => flight.kept rfl rfl rfl⟩
 
 theorem retransmission_allowed_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

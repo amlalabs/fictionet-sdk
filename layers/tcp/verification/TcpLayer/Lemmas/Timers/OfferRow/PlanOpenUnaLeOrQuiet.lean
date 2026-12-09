@@ -44,6 +44,7 @@ import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Effect.Conn.UpdateStep
 import TcpLayer.Effect.Conn.WindowOffered
 import TcpLayer.Effect.Conn.WindowOfferedNearLimit
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -485,7 +486,13 @@ theorem plan_open_una_le_or_quiet (lwE : PoolProofs.Lawful eR eM)
   cases (TcpEffect.plan_open_effect bR bM eR eM row _).mp h with
   | syn _ ho h =>
     exact plan_syn_una_le_or_quiet bR bM eR eM row _ plan (by simp only [arrive.SYN_eq, arrive.ACK_eq]; decide) hIssUna hUnaNext (TcpEffect.segment_or_nothing_segment.mp h ▸ ho)
-  | fresh _ _ h => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
+  | pathRetry _ _ _ retry _ =>
+    obtain ⟨_, _, hu, _, _, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+    rcases TcpLayerPathRetryPlan.occupies retry with pos | ⟨fin, occ⟩
+    · exact Or.inl ⟨hu, Or.inr (Or.inl pos), Or.inl pos⟩
+    · exact Or.inl ⟨hu, Or.inr (Or.inr fin), Or.inr occ⟩
+  | pathRetryAck _ _ _ _ _ ho => exact Or.inr (plan_ack_quietAt bR bM eR eM _ _ ho)
+  | fresh _ _ _ h => exact plan_new_una_le_or_quiet bR bM eR eM row plan hUnaNext h
   | owed _ _ h =>
     have goOwed : ∀ out, TcpEffect.PlanOwedRun bR bM eR eM row out →
         out = .Segment plan → UnaLeHot row plan ∨ QuietAt row plan := by

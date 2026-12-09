@@ -36,6 +36,7 @@ import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.PlanOwed
+import TcpLayer.Lemmas.Flight.Query
 
 /-! # Row emit: the planner sets no URG, ECE or CWR bit
 
@@ -116,6 +117,28 @@ theorem nh_again {B E : Type}
     split
     · exact hbase
     · exact lt32_or hbase fin_lt
+
+/-- A path-MTU repair keeps the flags `plan_again` gives (less FIN), or is ACK|FIN alone. -/
+theorem nh_path_retry {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (p : output.Plan)
+    (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) : NoHigh p := by
+  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  cases payload with
+  | data _ again result =>
+    have hraw := nh_again bR bM eR eM c _ _ _ again
+    subst result
+    unfold NoHigh TcpEffect.pathRetryDataPlan
+    split
+    · show (_ &&& _ : U8).val < 32
+      rw [UScalar.val_and]
+      exact Nat.lt_of_le_of_lt Nat.and_le_left hraw
+    · exact hraw
+  | fin _ _ _ _ flags _ _ _ =>
+    unfold NoHigh
+    rw [flags]
+    exact lt32_or ack_lt fin_lt
 
 theorem nh_limited_transmit {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -402,7 +425,9 @@ theorem plan_noHigh {B E : Type}
   | opened _ run =>
     cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp run with
     | syn _ syn seg => exact synSeg _ _ (lt32_or syn_lt ack_lt) syn seg
-    | fresh _ _ h => exact nh_new bR bM eR eM _ pl h
+    | pathRetry _ _ _ retry _ => exact nh_path_retry bR bM eR eM c pl retry
+    | pathRetryAck _ _ _ _ _ ack => exact planAck_nh bR bM eR eM c _ ack
+    | fresh _ _ _ h => exact nh_new bR bM eR eM _ pl h
     | owed _ _ h =>
       have goOwed : ∀ out, TcpEffect.PlanOwedRun bR bM eR eM c out → out = .Segment pl → NoHigh pl := by
         intro out r heq

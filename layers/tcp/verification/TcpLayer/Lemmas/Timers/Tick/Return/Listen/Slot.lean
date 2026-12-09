@@ -194,7 +194,8 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       closed := fun h => by cases h
       listener := fun _ => ⟨htw, d, by rw [hid]; exact hlast, by rw [hid]; exact hm,
         by rw [show listener.generation = row.generation from hgen]; exact hgen0⟩
-      connected := fun h => absurd h hnft }
+      connected := fun h => absurd h hnft
+      flight := FlightSlotWf.of_cleared (runsLaw laws) X.flight _ _ _ _ }
   · show RingWf (bufLaw laws) { X.recv_buffer with start := 0#usize, len := 0#usize }
     rw [hrecvBuf]; exact ringWf_clear _ _ w.recv_ring
   · show RingWf (bufLaw laws) { X.send_buffer with start := 0#usize, len := 0#usize }

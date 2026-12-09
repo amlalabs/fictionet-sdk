@@ -198,7 +198,7 @@ theorem ack_go_fin_una
   obtain ⟨ack', step', c2', hrun', hlift', hout', hin', -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws)
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -213,9 +213,8 @@ theorem ack_go_fin_una
   have una := (hin' hrangeInside).una_after
   have inRangeFacts := hin' hrangeInside
   have afterFin := inRangeFacts.fin_transition
-  obtain ⟨-, st, -, -, -, fin, -⟩ :=
-    TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest afterFin
-  exact ⟨fin, una, st⟩
+  have after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest afterFin
+  exact ⟨after.fin, una, after.state⟩
 
 /-- **The receive fields of the CLOSING or TIME-WAIT row** a FIN-WAIT-1 / FIN-WAIT-2 receive leaves
 when its in-order text reaches a retained FIN (`KeptJoinTextFw`), on an established log or at SND.UNA = ISS (`sync_of_takesText`): the processed decision's queue

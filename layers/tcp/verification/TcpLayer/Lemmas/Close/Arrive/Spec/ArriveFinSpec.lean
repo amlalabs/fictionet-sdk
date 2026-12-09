@@ -96,6 +96,7 @@ theorem after_ack_spec (c : conn.Conn B E) :
             incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
             incarnation.keep_alive_owed := conn.KeepAlive.No,
             reopen := reopenStateNoneVal, incarnation.tw_at_far := false,
+            flight := TcpEffect.flightCleared c.flight,
             reports := { c.reports with close := .Normal, pending := true } }) ∧
         (c.incarnation.state ≠ .FinWait1 → c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → step = .Go ∧ c' = c)) := by
   cases hfin : c.incarnation.send.fin with
@@ -166,6 +167,42 @@ theorem after_ack_spec (c : conn.Conn B E) :
         rintro ⟨_, h, hlt⟩; rw [hfin] at h; cases h; exact hngtv hlt
       exact ⟨.Go, c, TcpEffect.after_ack_not_acked_eq iR iM eR eM hna,
         fun _ => ⟨rfl, rfl⟩, fun h => absurd (by simpa [hfin] using h) hngtv⟩
+
+/-- FIN acknowledgement preserves flight bounds, including when it closes the row. -/
+theorem after_ack_preserves_planning_flight
+    {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E} {step : arrive.Step}
+    (flight : PlanningFlightWf law before)
+    (native : arrive.Conn.after_ack iR iM eR eM before = ok (step, after)) :
+    PlanningFlightWf law after := by
+  obtain ⟨observedStep, observedRow, observed, untouched, accepted⟩ := after_ack_spec iR iM eR eM before
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (native.symm.trans observed))
+  let finAcked := match before.incarnation.send.fin with
+    | .Sent at_ => before.incarnation.send.una.val > at_.val
+    | _ => false
+  by_cases acknowledged : finAcked
+  · obtain ⟨finWait, closing, lastAck, other⟩ := accepted acknowledged
+    by_cases waiting : before.incarnation.state = .FinWait1
+    · obtain ⟨_, idleOff, idleOn⟩ := finWait waiting
+      obtain ⟨_, _, armed⟩ := TcpEffect.armedFinWait2_row_shape (TcpEffect.afterAckFinWait2 before)
+      cases idle : before.incarnation.idle with
+      | Off =>
+        obtain rfl := idleOff idle
+        rw [armed]
+        exact flight.kept rfl rfl rfl
+      | On =>
+        obtain ⟨_, _, rfl, _⟩ := idleOn idle
+        rw [armed]
+        exact flight.kept rfl rfl rfl
+    by_cases closes : before.incarnation.state = .Closing
+    · obtain ⟨_, _, rfl, _⟩ := closing closes
+      exact flight.kept rfl rfl rfl
+    by_cases ended : before.incarnation.state = .LastAck
+    · obtain ⟨_, rfl⟩ := lastAck ended
+      exact ⟨FlightWf.of_clear law before.flight _ _ _ _, fun _ => ⟨rfl, rfl⟩⟩
+    · obtain ⟨_, rfl⟩ := other waiting closes ended
+      exact flight
+  · obtain ⟨_, rfl⟩ := untouched acknowledged
+    exact flight
 
 theorem arrive_fin_spec (c : conn.Conn B E) (hrx_lim : c.incarnation.recv.next.val < seq.LIMIT.val) :
     ∃ c', arrive.Conn.arrive_fin iR iM eR eM c = ok c' ∧

@@ -30,6 +30,7 @@ import TcpLayer.Effect.User.ResetSettings
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.BoundOf
 import TcpLayer.Effect.Tcp.NetworkOf
@@ -341,7 +342,8 @@ theorem open_active_extra_spec {B E : Type}
       have hstart_eq : start = seq.CYCLE :=
         UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
       rw [hseat, bind_ok] at hs1
-      simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
+      simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq,
+        bind_ok, TcpEffect.capacity_lawful lw] at hs1
       obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
       rw [hsh, bind_ok] at hs1
       have htc_eq : c.next_rtt_config =
@@ -419,8 +421,9 @@ theorem open_active_next_rtt_config {B E : Type}
     obtain ⟨_, hrcm0, -⟩ := refresh_cold_mask_spec bR bM eR eM _
     rw [hrcm0] at refreshColdMask
     obtain rfl := ok_inj refreshColdMask
-    cases (TcpEffect.start_sending_effect bR bM eR eM _ s1).mp hs1 with
-    | @started seated _ _ _ _ _ _ _ _ settled idled _ hseat _ _ _ _ _ _ _ _ hsettle hidle hrcm =>
+    match (TcpEffect.start_sending_effect bR bM eR eM _ _).mp hs1 with
+    | .started (settled := settled) (seatIss := hseat) (settleIdle := hsettle)
+        (startIdle := hidle) (refreshColdMask := hrcm) .. =>
       obtain ⟨_, hrcm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
       rw [hrcm1] at hrcm
       obtain rfl := ok_inj hrcm

@@ -253,6 +253,8 @@ structure RtoBackoffEffects (row before after : conn.Conn Bf Rn) (now : U64) : P
   owes : after.owes = true
   ack_handled : after.timers.ack = row.timers.ack ∨ after.ack_owed = true
   preserved : ∀ p, p ∉ backoffChangedParts → p.Same before after
+  /-- `retransmit_timeout` cancels the path retry (`Flight::cancel_retry`). -/
+  flight : after.flight = TcpEffect.flightCancelled row.flight
 
 /-- The intermediate rows and timer values of a retransmission backoff tick. -/
 structure TickRtoBackoffValues (B E : Type) where
@@ -568,6 +570,10 @@ theorem tick_rto_shape_with_estimate
     rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨idleDelay, idleChallenge, idleTxBase, idleTxMax⟩ := idle_preserves_slot_constants hk
   have reopenEq : rowI.reopen = row.reopen := keptIdleFields.reopen
+  have idleFlight : rowI.flight = row.flight := by
+    rcases hk with rfl | ⟨prior, _, rfl, rearmed⟩
+    · rfl
+    rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have idleIsn : rowI.isn = row.isn := by
     have kept := idleKept_isn hk
     exact kept
@@ -654,7 +660,8 @@ theorem tick_rto_shape_with_estimate
           host := ?_
           owes := idleOwes
           ack_handled := ?_
-          preserved := ?_ }
+          preserved := ?_
+          flight := congrArg TcpEffect.flightCancelled idleFlight }
       · simpa only [keptIdleFields.rtt] using hbackoffRto
       · simpa only [keptIdleFields.rtt, keptIdleFields.send] using hshort
       · exact ⟨congrArg (·.una_since) keptIdleFields.retrans, congrArg (·.retry_since) keptIdleFields.retrans⟩
@@ -742,7 +749,8 @@ theorem tick_rto_shape_with_estimate
           host := ?_
           owes := idleOwes
           ack_handled := ?_
-          preserved := ?_ }
+          preserved := ?_
+          flight := congrArg TcpEffect.flightCancelled idleFlight }
       · simpa only [keptIdleFields.rtt] using hbackoffRto
       · simpa only [keptIdleFields.rtt, keptIdleFields.send] using hshort
       · exact ⟨congrArg (·.una_since) keptIdleFields.retrans, congrArg (·.retry_since) keptIdleFields.retrans⟩

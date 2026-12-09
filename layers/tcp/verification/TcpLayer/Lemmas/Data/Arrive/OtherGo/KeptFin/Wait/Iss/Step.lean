@@ -254,7 +254,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
       omega
   obtain ⟨n_mss, -, n_nf, -, n_cwnd, -⟩ :=
     TcpLayerTopCloseArriveClosingGoClassS.closing_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
-      (Or.inl hfw1) hui env.sacked env.send_buf env.cong env.iss_lo env.max_lim env.send_shift
+      (Or.inl hfw1) hui env.sacked env.send_buf env.flight.planning.bounds env.cong env.iss_lo env.max_lim env.send_shift
       env.rtt_valid env.rtt_bounded hflI hcong0I.not_fast hcong0I.prev_loss_zero hmax2I hlift hpos
       hlo0 hhi0 hadv hcover
   have hnc : ¬ eceCut c sg := TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss huiv
@@ -266,7 +266,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
   have k_una : c'.send.una = ack := by rw [htk.send, una2]; simp [hadv]
   obtain ⟨a0, st0, r0, hs0, hl0, hout, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

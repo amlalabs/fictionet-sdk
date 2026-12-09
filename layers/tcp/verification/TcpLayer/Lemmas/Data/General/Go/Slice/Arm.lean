@@ -161,7 +161,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -, -, hackk, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -178,7 +178,7 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have h2delay := inRangeFacts.ack_delay_kept
   have hfa := inRangeFacts.fin_transition
   have h2ack : c2.ack_owed = c.ack_owed :=
-    (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest hfa).2.2.2.1
+    (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest hfa).ack_owed
   -- `heard`, `note_timestamp` and the ECN steps keep the delayed-ACK bookkeeping.
   obtain ⟨c3', hc3', hc3eq, -, h3ack, -, -⟩ :=
     TcpLayerTopDataArriveAck.alive_heard_spec iR iM eR eM c2 c2.now

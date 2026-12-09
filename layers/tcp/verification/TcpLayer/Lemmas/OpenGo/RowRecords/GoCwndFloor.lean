@@ -168,7 +168,7 @@ theorem go_keeps
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
   refine TcpLayerTopOpenGoReads.goKeeps_of (bufLaw laws) (runsLaw laws) henv hack k ?_
-  rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
+  rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨-, -, out⟩
   · exact TcpLayerTopOpenGoReads.close_tail_keeps (bufLaw laws) (runsLaw laws) henv hcl hrfin hseg
       hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
   · exact TcpLayerTopOpenGoReads.open_tail_keeps (bufLaw laws) (runsLaw laws) henv hack out
@@ -203,7 +203,7 @@ theorem go_fw1SynCong
   intro hfw' hu'
   -- the row before the step: FIN-WAIT-1 or CLOSING at SND.UNA = ISS
   have hc2 : c2.state = .FinWait1 ∨ c2.state = .Closing := by
-    rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
+    rcases tail_out hRows hslot hst.four hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩
     · obtain ⟨-, -, hs', -⟩ :=
         TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) henv
           hcl hrfin hseg hflags.1 hflags.2.1 hflags.2.2 gv hack hrun
@@ -234,7 +234,7 @@ theorem go_fw1SynCong
   obtain ⟨ack, step', c2', hstep', hlift, hout', hin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
       (bufLaw laws) (runsLaw laws)
-      c sg sack sack_len henv.state henv.cold henv.send_buf henv.sacked henv.iss_lo
+      c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo
       (by have := henv.iss_le_una; have := henv.una_le_max; have := henv.max_lim; omega)
       henv.iss_le_una henv.una_le_max (le_of_lt henv.max_lim)
       (by have := henv.una_le_max; have := henv.max_lim; omega) henv.next_lim henv.send_shift
@@ -781,6 +781,37 @@ theorem ack_r1 (k : TailKeep c2 c')
           obtain ⟨w0, pa⟩ := ((hm.alive_sync four).2.2.1 notTw).mpr hp
           exact probe ⟨paIss pa, Or.inl w0⟩
 
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.recover_cover` of `c2` against `inc'`: the arrival and its reactions add no
+timeout; the ACK stage keeps `recover` (SND.UNA does not go down, SND.MAX is kept) or sets it to
+SND.MAX - 1 on entering loss recovery (`ack_cases`). -/
+theorem ack_recoverCover (hcong : c'.congestion = c2.congestion)
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.RecoverCover c2 inc' := by
+  have react : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have hagreed := go_agreed henv hout
+  obtain ⟨_, _, _, _, smax⟩ :=
+    ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  have hm2 : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
+  have quiet : ∀ e ∈ Entry.received x m :: es, ∀ t, e ≠ .timerExpired t := fun e he t => by
+    rcases List.mem_cons.mp he with rfl | he
+    · intro h; cases h
+    · exact (react e he).not_timer t
+  have kept : c2.congestion.recover = c.congestion.recover →
+      TcpLayerTopRowRecovery.RecoverCover c2 inc' := fun recover =>
+    hrec.1.recover_cover.of_step_quiet (fun _ z h1 h2 h3 =>
+      ⟨hst.four, by rw [← recover]; exact h1, Nat.le_trans unaLe h2, by omega⟩) hagreed
+      (.received x m :: es) hlog quiet
+  rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+      hcong segment notSyn ackFlag with
+    ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩
+  · exact kept recover
+  · exact kept recover
+  · exact TcpLayerTopRowRecovery.RecoverCover.of_recover (by omega)
+  · exact TcpLayerTopRowRecovery.RecoverCover.of_recover (by omega)
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -812,7 +843,9 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_r1 hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_iw_count hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_lt_credit hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag
-      options sackArg⟩
+      options sackArg,
+    ack_recoverCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment
+      notSyn ackFlag⟩
 
 omit hrel hNB hDue in
 /-- The processed open row preserves the recovery rounds through the ACK and receive tail. -/

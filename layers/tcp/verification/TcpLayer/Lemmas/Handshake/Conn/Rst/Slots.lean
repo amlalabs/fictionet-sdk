@@ -102,6 +102,9 @@ structure ConnRstStep (mem : memory.Memory M Bf Rn Rw Ow)
   owed_eq : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto
   snd_eq : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto
   proto_ext : ∃ x tx, x.d.action ≠ .process ∧ inc2.proto = inc.proto ++ [.received x, .sent tx]
+  /-- The record's last log grows by the bad ACK and the reset that answers it. -/
+  log_ext : ∃ x m tx more, tx.seg.header.flags.rst = true ∧
+    entries inc2.log = entries inc.log ++ [.received x m, .sent tx more]
   syns : TcpProtoSpec.crossingSyns inc2.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧

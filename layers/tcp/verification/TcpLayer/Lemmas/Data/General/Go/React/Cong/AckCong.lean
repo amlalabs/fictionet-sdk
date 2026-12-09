@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the congestion state through the steps of the ACK check -/
 
@@ -194,8 +195,8 @@ theorem cubic_duplicate_ack_epoch {c d : congestion.Congestion} {cb db : congest
 theorem update_window_scaled_cong_with_epoch {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  unfold TcpEffect.updateWindowScaled at h
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩)
 
 theorem update_window_scaled_cong {x d : conn.Conn B E} {p a w : U64}

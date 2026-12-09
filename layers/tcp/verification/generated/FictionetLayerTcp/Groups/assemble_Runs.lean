@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.flight_PacketRun
 public import FictionetLayerTcp.Groups.conn_RecoveryExit
 public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.congestion_Algorithm
@@ -53,6 +54,7 @@ structure conn.Conn (B : Type _) (E : Type _) where
   reports : conn.Reports
   reopen : conn.ReopenState
   sacked : assemble.Runs E
+  flight : flight.Flight E
   send_buffer : ring.Ring B
   recv_buffer : ring.Ring B
   early : assemble.Runs E

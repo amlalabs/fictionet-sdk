@@ -35,6 +35,7 @@ import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 /-! # The text a plan carries fits the effective send MSS (`plan_text_fits`)
 
@@ -359,7 +360,9 @@ theorem plan_text_fits (c : conn.Conn B E) (pl : output.Plan)
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
-    | fresh _ _ hs => exact nw hs
+    | pathRetry _ _ _ retry _ => exact TcpLayerPathRetryPlan.text_fits retry
+    | pathRetryAck _ _ _ _ _ ack => exact plan_ack_fits iR iM eR eM c _ ack
+    | fresh _ _ _ hs => exact nw hs
     | owed _ _ hs =>
       match (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp hs with
       | .none (new_ok := hnew) .. => exact nw hnew

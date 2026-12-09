@@ -31,6 +31,7 @@ theorem accept_ack_after_syn_spec
     (advancing : c.send.una.val < ack.val) (ackMax : ack.val ≤ c.send.max.val)
     (opened : c.state = .Established ∨ c.state = .FinWait1)
     (mask : ColdMaskSound c) (ring : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (board : TcpLayerSackInv.SackBoardInv lwE c)
     (issFloor : seq.CYCLE.val ≤ c.send.iss.val) (unaFloor : c.send.iss.val ≤ c.send.una.val)
     (maxLimit : c.send.max.val < seq.LIMIT.val) (recvLimit : c.recv.next.val < seq.LIMIT.val)
@@ -49,7 +50,7 @@ theorem accept_ack_after_syn_spec
   have unaMax := (Nat.le_of_lt advancing).trans ackMax
   have unaLimit := unaMax.trans_lt maxLimit
   obtain ⟨step, next, run, frame, _⟩ := accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-    c seg sack sackLen ack inRange state mask ring board issFloor (unaFloor.trans_lt unaLimit)
+    c seg sack sackLen ack inRange state mask ring flightWf board issFloor (unaFloor.trans_lt unaLimit)
     unaFloor unaMax (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestionOk rttConfig rtt flight
   have inRangeFacts := frame
   have nextMask := inRangeFacts.cold_mask_sound
@@ -90,6 +91,7 @@ private theorem arrive_ack_with_sync_take_spec
     (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -182,7 +184,7 @@ private theorem arrive_ack_with_sync_take_spec
       hProbe, _, _, repair, mss⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
     { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
-    seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+    seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
     huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   dsimp only at hin'
   obtain ⟨hup, -, hbadv, hbkeep⟩ := hwin
@@ -279,6 +281,10 @@ private theorem arrive_ack_with_sync_take_spec
       ece_owed_kept := hin'.ece_owed_kept
       has_rx_ack_window := hin'.has_rx_ack_window
       last_rx_ack_window := hin'.last_rx_ack_window
+      flight_stage := by
+        obtain ⟨beforeFin, post, owed⟩ := hin'.flight_stage
+        exact ⟨beforeFin, post.of_before_reads rfl rfl rfl, owed⟩
+      receive_storage := hin'.receive_storage
       fin_transition := hin'.fin_transition
     }, harmed, hpers, hAck, hTimeWait,
     ⟨hwin', fun hlt => absurd hlt hnot_low, hbadv, hbkeep⟩, hExactPersist, hProbe, repair, mss⟩
@@ -295,6 +301,7 @@ theorem arrive_ack_with_sync_total_detail_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -438,7 +445,7 @@ theorem arrive_ack_with_sync_total_detail_spec
     · -- The ACK of our SYN: `ack_of_syn` takes the window, then `accept_ack`.
       obtain ⟨step, c', hrun, hbig, harmed, hpers, hAck, hTimeWait, hwin, hExactPersist, _, repair, _⟩ :=
         arrive_ack_with_sync_take_spec iR iM eR eM
-        lwB lwE c seg sack sack_len ack hack hin hir ht hstate hsend_buf hsacked
+        lwB lwE c seg sack sack_len ack hack hin hir ht hstate hsend_buf flightWf hsacked
         hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
       exact ⟨ack, step, c', hrun, hack, (fun h => absurd hin h), fun _ => hbig, harmed, hpers,
@@ -454,7 +461,7 @@ theorem arrive_ack_with_sync_total_detail_spec
       obtain ⟨step, c', hacc, hin', harmed, hpers, hAck, hTimeWait, hwin, hSame, hDuplicate, hKarn,
           _, _, hExactPersist, _, _, _, repair, _⟩ :=
         accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-        c seg sack sack_len ack hir hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
+        c seg sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
       obtain ⟨hup, hlow', hbadv, hbkeep⟩ := hwin
       refine ⟨ack, step, c', (hnt_run ht).trans hacc, hack, (fun h => absurd hin h),
@@ -478,6 +485,7 @@ theorem accept_ack_probe_answer_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -493,7 +501,7 @@ theorem accept_ack_probe_answer_spec
     AckProbeAnswer c c' := by
   obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-    c seg sack sack_len ack hir hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
+    c seg sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
     huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hacc))
   exact hP
@@ -513,6 +521,7 @@ theorem arrive_ack_with_probe_answer_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -545,7 +554,7 @@ theorem arrive_ack_with_probe_answer_spec
       ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) hin.low, hin.high⟩
     by_cases ht : c.send.una = c.send.iss ∧ c.send.una.val < ack.val
     · obtain ⟨step', c'', hrun', _, _, _, _, _, _, _, hP, _, hM⟩ := arrive_ack_with_sync_take_spec iR iM eR eM
-        lwB lwE c seg sack sack_len ack hack hin hir ht hstate hsend_buf hsacked
+        lwB lwE c seg sack sack_len ack hack hin hir ht hstate hsend_buf flightWf hsacked
         hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hrun'))
@@ -557,7 +566,7 @@ theorem arrive_ack_with_probe_answer_spec
           sack_len ack hack hin hns
       obtain ⟨step', c'', hacc, _, _, _, _, _, _, _, _, _, _, _, _, hP, _, _, _, hM⟩ :=
         accept_ack_sync_detail_spec iR iM eR eM lwB lwE
-        c seg sack sack_len ack hir hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
+        c seg sack sack_len ack hir hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans ((hnt_run ht).trans hacc)))
       exact ⟨hP.1, fun _ => hP.2, hM⟩
@@ -572,6 +581,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -630,7 +640,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
         (¬ c.send.una.val < ack.val → c'.send_buffer = c.send_buffer)) := by
   obtain ⟨ack, step, final, run, lifted, outside, inside, armed, persist, _, _, window, _, _⟩ :=
     arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE c seg sack sack_len
-      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   exact ⟨ack, step, final, run, lifted, outside, inside, armed, persist, window⟩
 
@@ -642,6 +652,7 @@ theorem arrive_ack_with_sync_total_persist_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -699,7 +710,7 @@ theorem arrive_ack_with_sync_total_persist_spec
         (¬ c.send.una.val < ack.val → c'.send_buffer = c.send_buffer)) := by
   obtain ⟨ack, step, final, run, lifted, outside, inside, _, persist, window⟩ :=
     arrive_ack_with_sync_total_retransmit_spec iR iM eR eM lwB lwE c seg sack sack_len
-      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   exact ⟨ack, step, final, run, lifted, outside, inside, persist, window⟩
 
@@ -712,6 +723,7 @@ theorem arrive_ack_with_sync_total_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -733,9 +745,45 @@ theorem arrive_ack_with_sync_total_spec
         AckInRange iR iM eR eM lwB lwE c c' seg ack step) := by
   obtain ⟨ack, step, final, run, lifted, outside, inside, _⟩ :=
     arrive_ack_with_sync_total_persist_spec iR iM eR eM lwB lwE c seg sack sack_len
-      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
       huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   exact ⟨ack, step, final, run, lifted, outside, inside⟩
+
+/-- Both an accepted ACK and a rejected ACK on a synchronized row preserve
+flight bounds for the actual returned row. -/
+theorem arrive_ack_with_sync_preserves_planning_flight
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (seg : arrive.Seg)
+    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8)
+    (hstate : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
+              c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
+    (hcms : ColdMaskSound c)
+    (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
+    (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
+    (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
+    (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
+    (hmax_lim : c.send.max.val ≤ seq.LIMIT.val) (huna_lim : c.send.una.val < seq.LIMIT.val)
+    (hrx_lim : c.recv.next.val < seq.LIMIT.val)
+    (hsh : c.agreed.send_shift.val ≤ 14)
+    (hwf : CongestionWf c.congestion c.cc.cubic)
+    (hvalid : (RttProofs.config c.rtt_config).Valid)
+    (hbound : (RttProofs.tcp c.rtt).Bounded)
+    (hflight_usize : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits)
+    {step : arrive.Step} {out : conn.Conn B E}
+    (native : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, out)) :
+    PlanningFlightWf lwE out := by
+  obtain ⟨ack, observedStep, observedRow, observed, _, outside, inside⟩ :=
+    arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE c seg sack sack_len
+      hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim
+      huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (native.symm.trans observed))
+  by_cases accepted : TcpEffect.AckInside c ack
+  · obtain ⟨_, stage, _⟩ := (inside accepted).flight_stage
+    exact stage.afterFin
+  · obtain ⟨_, rfl⟩ := outside accepted
+    rw [TcpEffect.dropBadAckRow_frame]
+    exact flightWf.kept rfl rfl rfl
 
 end SyncAck
 

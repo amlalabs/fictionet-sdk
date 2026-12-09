@@ -59,6 +59,6 @@ theorem TwCoreEq.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
    h2.last_rx_ack_window.trans h1.last_rx_ack_window, h2.settings.trans h1.settings,
    h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send, h2.isn.trans h1.isn,
    h2.resend.trans h1.resend, h2.next_rtt_config.trans h1.next_rtt_config,
-   h2.orphaned.trans h1.orphaned⟩
+   h2.orphaned.trans h1.orphaned, h2.flight.trans h1.flight⟩
 
 end TcpLayerTopCloseArriveTwClassify
