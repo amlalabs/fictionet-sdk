@@ -149,7 +149,11 @@ fn run(source4: u32, seed: u64) -> (u64, u64) {
                     source,
                     destination,
                     dst_port: 4000,
-                    data: if rnd(2) == 0 { &b"xy"[..] } else { &[0u8; 1500][..] },
+                    data: if rnd(2) == 0 {
+                        &b"xy"[..]
+                    } else {
+                        &[0u8; 1500][..]
+                    },
                     options: &[],
                     ttl: None,
                     tos: None,
@@ -218,7 +222,10 @@ fn run(source4: u32, seed: u64) -> (u64, u64) {
             }
             assert!(work(&u, now) < before, "a move kept work at {now}");
             worst = worst.max(silent);
-            assert!(silent <= ticks, "{silent} silent moves at {now} (bound {ticks})");
+            assert!(
+                silent <= ticks,
+                "{silent} silent moves at {now} (bound {ticks})"
+            );
         }
     }
     (worst, moves)
