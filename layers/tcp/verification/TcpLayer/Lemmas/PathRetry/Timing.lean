@@ -1,4 +1,5 @@
 import TcpLayer.Inv.PathRetry.Def
+import TcpLayer.Lemmas.Flight.RetryFin
 
 /-! # The path-MTU arm of the retransmission timing rule
 
@@ -79,5 +80,30 @@ theorem path_retry_fin_arm {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
     PathRetryArm agreed tr (UInt32.ofNat at_.val) := by
   obtain ⟨j, limit, armed⟩ := retry.armed running
   exact armed.arm (armed.fin pending at_ sent outstanding)
+
+/-- Every position of a planned path retry meets the arm: a data position
+by the group it lies in, the FIN the plan carries by the pending FIN repair.
+This is the case `row_retxTim_new` needs for a plan `plan_owed_origin` gives
+from `plan_path_retry`. -/
+theorem path_retry_plan_arm {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
+    {agreed : Agreed} {tr : List (Entry Message)} {plan : output.Plan} {textBound : Nat}
+    (retry : RowPathRetry law row agreed tr)
+    (wf : FlightWf law row.flight row.send.iss.val row.send.una.val row.send.max.val textBound)
+    (maxInRange : row.send.max.val < seq.LIMIT.val)
+    (running : row.flight.retry_end ≠ 0#u64)
+    (chosen : output.Conn.plan_path_retry bR bM eR eM row = ok (some plan))
+    {pos : Nat} (low : plan.seq.val ≤ pos)
+    (high : pos < plan.seq.val + plan.text.val ∨
+      (plan.flags.val.testBit 0 = true ∧
+        ∃ at_ : U64, row.send.fin = .Sent at_ ∧ at_.val = pos)) :
+    PathRetryArm agreed tr (UInt32.ofNat pos) := by
+  rcases high with inText | ⟨finBit, at_, sent, atFin⟩
+  · exact path_retry_data_arm retry wf maxInRange chosen (by omega) low inText
+  · obtain ⟨pending, at', sent', outstanding⟩ :=
+      TcpLayerFlight.plan_path_retry_fin_pending chosen finBit
+    have same : at' = at_ := conn.Fin.Sent.inj (sent'.symm.trans sent)
+    subst same
+    rw [← atFin]
+    exact path_retry_fin_arm retry running pending sent outstanding
 
 end TcpLayerPathRetry

@@ -542,7 +542,8 @@ private theorem path_retry_fin_candidate_total {B E : Type}
       · exact ⟨none, rfl⟩
     · exact ⟨none, rfl⟩
 
-private structure PathRetryFinCandidateReads {B E : Type} (row : conn.Conn B E)
+/-- What an eligible FIN candidate of a path retry reads of the row. -/
+structure PathRetryFinCandidateReads {B E : Type} (row : conn.Conn B E)
     (edge position : U64) : Prop where
   sent : row.incarnation.send.fin = .Sent position
   pending : row.flight.retry_fin = true
@@ -550,7 +551,7 @@ private structure PathRetryFinCandidateReads {B E : Type} (row : conn.Conn B E)
   una : row.incarnation.send.una ≤ position
   within : position < edge
 
-private theorem path_retry_fin_candidate_some {B E : Type}
+theorem path_retry_fin_candidate_some {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {row : conn.Conn B E} {edge position : U64}
     (run : pathRetryFinCandidate eR eM row edge = ok (some position)) :

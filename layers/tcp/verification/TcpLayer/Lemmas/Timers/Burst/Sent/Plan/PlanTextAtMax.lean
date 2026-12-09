@@ -402,7 +402,7 @@ theorem plan_text_at_max {B E : Type}
 
 /-- **Where an occupying planned segment starts** (`output.Conn.plan`): at SND.NXT, or it is the
 segment `plan_first` gives with the first segment owed again, or the one `plan_lost` gives with the
-lost segments owed again, or a path-MTU retry from `plan_path_retry`. -/
+lost segments owed again, or a path-MTU retry from `plan_path_retry` with a retry armed. -/
 theorem plan_owed_origin {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -417,7 +417,8 @@ theorem plan_owed_origin {B E : Type}
     pl.seq = c.incarnation.send.next ∨
       (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
       (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) ∨
-      (c.incarnation.resend = .No ∧ output.Conn.plan_path_retry iR iM eR eM c = ok (some pl)) := by
+      (c.incarnation.resend = .No ∧ flight.Flight.has_retry c.flight = ok true ∧
+        output.Conn.plan_path_retry iR iM eR eM c = ok (some pl)) := by
   have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
     fun seg => TcpEffect.segment_or_nothing_segment.mp seg
   cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
@@ -459,8 +460,8 @@ theorem plan_owed_origin {B E : Type}
     | syn _ ho h =>
       cases segOf h
       exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho).2 occ).1
-    | pathRetry _ noResend _ hpr _ =>
-      exact Or.inr (Or.inr (Or.inr ⟨noResend, hpr⟩))
+    | pathRetry _ noResend hasRetry hpr _ =>
+      exact Or.inr (Or.inr (Or.inr ⟨noResend, hasRetry, hpr⟩))
     | pathRetryAck _ _ _ _ _ ho =>
       exact Or.inl ((plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho).2 occ).1
     | fresh _ _ _ h =>
