@@ -2783,3 +2783,35 @@ fn destination_arena_capacities_work_through_redirect_and_send() {
     assert_eq!(twelve.nd.first_hop(far(9)), Some(YOU));
     assert_eq!(twelve.nd.first_hop(far(12)), None);
 }
+
+/// An address test's solicitation the layer below answers "later" for at
+/// the time it is offered is not offered again at that time; the link asks
+/// to be polled at the next time, and offers it then.
+#[test]
+fn a_deferred_address_test_is_offered_again_at_the_next_time() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let mut at = None;
+    let mut now = 0;
+    'time: while now < 10_000 {
+        while let Some(h) = l.prepare(now) {
+            let mut out = vec![0xaa; h.len];
+            // Ethernet header 14, IPv6 40, solicitation 24, nonce option 8.
+            if h.len == 86 {
+                l.deferred(now);
+                at = Some(now);
+                break 'time;
+            }
+            l.emit(now, &mut out);
+        }
+        now = l.wake().max(now + 1);
+    }
+    let at = at.expect("the solicitation is offered");
+    assert!(l.prepare(at).is_none(), "not offered again at {at}");
+    assert_eq!(l.wake(), at + 1, "polled again at the next time");
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    let sent = not_rs(drain(&mut l, at + 1));
+    assert_eq!(sent.len(), 1, "offered again at {}", at + 1);
+    assert_eq!(sent[0].kind, 135);
+    assert_eq!(sent[0].target, Some(ME));
+}
