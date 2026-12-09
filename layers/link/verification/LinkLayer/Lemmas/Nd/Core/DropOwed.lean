@@ -15,6 +15,7 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -643,6 +644,10 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           exact Nat.le_trans hol' inv.owed_len_le
         case owedArpRel =>
           dsimp only; rw [harps']; exact inv.owed_arp_rel
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_sublist inv.deferred_now_fresh rfl rfl rfl (fun o ho => by
+            have ho' : o ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) := ho
+            rw [hnds'] at ho'; exact List.mem_of_mem_filter ho')
         case owedNdRel =>
           refine ⟨dropped0.filter p_sol, live0.filter p_sol, hperm',
             fun x hx => Or.inl (hdrop0_m x (List.mem_of_mem_filter hx)), ?_⟩
@@ -997,6 +1002,11 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           rw [hs'_keep1.owed_start]; exact hs1_ost
         case owedLenLe =>
           rw [hs'_keep1.owed_len]; exact hs1_olen
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_sublist inv.deferred_now_fresh hs'_keep.now hs'_keep.last_deferral
+            hs'_keep.prior_deferral (fun o ho => by
+              rw [hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len, hs1_nds] at ho
+              exact List.mem_of_mem_filter ho)
         case owedArpRel =>
           rw [hs'_keep.address, hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len, hs1_arps]; exact inv.owed_arp_rel
         case owedNdRel =>
@@ -1874,6 +1884,17 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_keep.now]; exact inv.clock_eq
         case deferredLe =>
           rw [hs'_keep.deferred, hs'_keep.now]; exact inv.deferred_le
+        case lastDeferralLe =>
+          rw [hs'_keep.last_deferral, hs'_keep.now]; exact inv.last_deferral_le
+        case deferralsRel =>
+          rw [hs'_keep.last_deferral, hs'_keep.prior_deferral, hs'_keep.now]; exact inv.deferrals_rel
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_sublist inv.deferred_now_fresh hs'_keep.now hs'_keep.last_deferral
+            hs'_keep.prior_deferral (fun o ho => by
+              rw [hs'_keep_a.owed, hs'_keep_a.owed_start, hs'_keep_a.owed_len, hs1a_nds] at ho
+              split at ho
+              · exact ho
+              · exact List.mem_of_mem_filter ho)
         case addrs4Len =>
           rw [hs'_keep.addresses_len]; exact inv.addrs4_len
         case addrs4Nodup =>
