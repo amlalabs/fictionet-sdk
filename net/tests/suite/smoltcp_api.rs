@@ -298,6 +298,24 @@ fn data_sent_before_the_next_listen_arrives_after_it() {
     assert_eq!(w.sb_(first).remote_endpoint(), w.ca(c1).local_endpoint());
 }
 
+/// Without a cookie key nothing changes: a client that connects while the
+/// port's only socket is established is reset (RFC 9293 3.10.7.1).
+#[test]
+fn without_a_cookie_key_a_busy_port_resets_the_next_client() {
+    let mut w = World::new();
+    let mut first = tcp_socket();
+    first.listen(80).unwrap();
+    let first = w.sb.add(first);
+    let _c1 = w.client(10001);
+    w.settle();
+    assert_eq!(w.sb_(first).state(), tcp::State::Established);
+
+    let c2 = w.client(10002);
+    let resets = w.settle_counting_resets_to(10002);
+    assert_eq!(resets, 1, "the server's answer to c2's SYN is a reset");
+    assert_eq!(w.ca(c2).state(), tcp::State::Closed);
+}
+
 /// A server closes its connection and listens again on the same socket,
 /// the loop every smoltcp server example runs.
 #[test]
