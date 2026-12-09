@@ -88,8 +88,7 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
     ((if s.owed_len ≥ places.len then _ else _) >>= fun (r : Bool × Tcp M Bf Rn Rw Ow) =>
       ok (r.1, { r.2 with rows := R }))
   by_cases full : s.owed_len ≥ places.len
-  · simp only [full, ↓reduceIte]
-    rfl
+  · simp only [full, ↓reduceIte, Std.bind_tc_ok]
   · simp only [full, ↓reduceIte, Std.bind_assoc]
     congr 1; funext tail
     simp only [Std.bind_assoc]
@@ -98,6 +97,6 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
     congr 1; funext p1
     simp only [Std.bind_assoc]
     congr 1; funext len
-    rfl
+    simp only [Std.bind_tc_ok]
 
 end TcpEffect
