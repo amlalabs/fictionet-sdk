@@ -178,7 +178,9 @@ def Recoverable (log : List E) (t : Nat) : Prop :=
 layer below's answer, an input from below, never this side's own event, so
 no log is finished by deferring. And whatever a deferral `d` at `c` lets the
 log be finished from, at `c + 1` or later, the log could be finished from
-without it, had this side made, at `c`, outputs that wait on `d`. So the
+without it, had this side made, at `c`, outputs that wait on `d` (with the
+untimed steps of its own that make nothing and that those outputs need
+first, such as retargeting an advertisement at a new link address). So the
 spec reads a deferral as moving the deadline `c` of the outputs asking what
 it deferred to `c + 1`, and nothing else: no other output's deadline, no
 deadline at another time. Each protocol whose spec has deferral events
@@ -187,7 +189,8 @@ def Worth : Prop :=
   (∀ d, r.Defers d → ¬ r.Own d) ∧
   ∀ (l : List E) (d : E) (c t : Nat), r.Defers d → r.time d = some c → c + 1 ≤ t →
     r.Recoverable (l ++ [d]) t →
-      ∃ es, (∀ e ∈ es, r.Own e ∧ r.time e = some c ∧ r.Waits d e) ∧
+      ∃ es, (∀ e ∈ es, r.Own e ∧
+          ((r.time e = some c ∧ r.Waits d e) ∨ (r.time e = none ∧ r.up e = [] ∧ r.down e = []))) ∧
         r.Recoverable (l ++ es) t
 
 variable {r}

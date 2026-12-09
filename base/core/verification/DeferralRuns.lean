@@ -210,8 +210,9 @@ theorem moves_all_not_worth : ¬ (toy true).Worth := by
   obtain ⟨es, wait, hrec'⟩ := w.2 [] (.later 0 0) 0 1 ⟨0, 0, rfl⟩ rfl le_rfl hrec
   have only0 : ∀ q t, Toy.send q t ∈ es → q = 0 := by
     intro q t hm
-    obtain ⟨-, -, q', c, t', hd, he⟩ := wait _ hm
-    cases hd; cases he; rfl
+    obtain ⟨-, ⟨-, q', c, t', hd, he⟩ | ⟨ht, -⟩⟩ := wait _ hm
+    · cases hd; cases he; rfl
+    · simp [toy] at ht
   have nolater : ∀ q c, Toy.later q c ∉ es := fun q c hm => later_not_own q c (wait _ hm).1
   refine missed (m := true) (q := 1) (by decide) ?_ ?_ hrec'
   · have e := deadline_append true [] es 1 nolater
