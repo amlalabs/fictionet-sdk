@@ -312,19 +312,18 @@ impl Stack {
     }
 
     /// The header of a transport's datagram as the layers answer it: IP's
-    /// header first, then, for a header IP answers `Now`, the link's refusal
-    /// of a family it cannot carry (`Link::header`, RFC 8200 5).
+    /// header first; a header IP answers `Now` to a family the link cannot
+    /// carry is the link's refusal (`Link::header`, RFC 8200 5; IP's next
+    /// hop is of the destination's family).
     #[inline]
     fn tx_ip_header(&self, request: &fictionet_layer_ip::Send) -> Sending<Frame<u32>, SendRefusal> {
-        match self.ip.header(request) {
-            Sending::Now(h) => {
-                if self.link.supports_family(&h.requested.next_hop) {
-                    Sending::Now(h)
-                } else {
-                    Sending::Never(SendRefusal::LocalNetwork)
-                }
-            }
-            other => other,
+        let answer = self.ip.header(request);
+        if self.link.supports_family(&request.destination) {
+            answer
+        } else if matches!(answer, Sending::Now(_)) {
+            Sending::Never(SendRefusal::LocalNetwork)
+        } else {
+            answer
         }
     }
 
@@ -574,7 +573,9 @@ impl Stack {
         now: u64,
         unit: &Header<fictionet_layer_udp::ToIp>,
     ) -> UdpEthStep {
-        let ip_hdr = match self.tx_ip_header(&unit.requested) {
+        // IP's header, then the link's decision (`send_to`, which refuses a
+        // family the link cannot carry).
+        let ip_hdr = match self.ip.header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
