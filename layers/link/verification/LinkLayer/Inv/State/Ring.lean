@@ -856,6 +856,7 @@ def linkReading :
     | .unit _ body => o = .frame (body.map _root_.Link.ofWire)
     | .request _ => o = .deviceRequest
     | .refusal _ => False
+  deferred _ := some .later
 
 /-- `LinkLayerState.linkReading` is equal to the shared `core/verification`
 reading `_root_.Link.Calls.linkReading`. -/

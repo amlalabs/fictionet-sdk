@@ -32,13 +32,59 @@ theorem wake_effect
     ∃ w, Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake mem s = ok w ∧
       WakeRun s w := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-  rw [deferred_now_eq, Std.bind_ok]
+  simp only [deferred_now_eq, Std.bind_ok]
+  obtain ⟨w, hw, run⟩ := wake_deferred_effect mem s
   cases hdef : deferredAt s.deferred s.now
   · refine ⟨plainWake s, ?_, .plain hdef⟩
     simp only [Bool.false_eq_true, ↓reduceIte, plainWake]
-    split <;> [rfl; (split <;> rfl)]
-  · obtain ⟨w, hw, run⟩ := wake_deferred_effect mem s
-    exact ⟨w, by simpa using hw, .held hdef run⟩
+    by_cases ho : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
+    · simp only [ho, ↓reduceIte]; split <;> rfl
+    · simp only [ho, Bool.false_eq_true, ↓reduceIte]
+      split <;> (simp only [Std.bind_ok]; split <;> rfl)
+  · refine ⟨w, ?_, .held hdef run⟩
+    simp only [↓reduceIte]
+    by_cases ho : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
+    · simp only [ho, ↓reduceIte]
+      by_cases hup : s.owed_up_len = 0#usize
+      · simp only [hup, ↓reduceIte, hw]
+      · simp only [hup, ↓reduceIte]
+        cases run with
+        | up _ => rfl
+        | next h _ _ => exact absurd (by scalar_tac) h
+        | timer h _ => exact absurd (by scalar_tac) h
+    · simp only [ho, Bool.false_eq_true, ↓reduceIte]
+      have hb : ¬ (s.owed_len > 0#usize) ∧ ¬ (s.owed_up_len > 0#usize) := by
+        simpa [Bool.or_eq_true, not_or] using ho
+      have hup : ¬ s.owed_up_len > 0#usize := hb.2
+      split
+      · simp only [Std.bind_ok]
+        split
+        · simp only [↓reduceIte, hw]
+        · rename_i hlt hle
+          cases run with
+          | up h => exact absurd h hup
+          | next _ hnow _ =>
+            exfalso; apply hle
+            rcases hnow with h | h | h
+            · exact absurd h hb.1
+            · exact h
+            · have : s.arp_due ≤ s.now := by scalar_tac
+              exact this
+          | timer _ _ => simp [hlt]
+      · simp only [Std.bind_ok]
+        split
+        · simp only [↓reduceIte, hw]
+        · rename_i hlt hle
+          cases run with
+          | up h => exact absurd h hup
+          | next _ hnow _ =>
+            exfalso; apply hle
+            rcases hnow with h | h | h
+            · exact absurd h hb.1
+            · have : s.due ≤ s.now := by scalar_tac
+              exact this
+            · exact h
+          | timer _ _ => simp [hlt]
 
 /-- `wake` when nothing is deferred at the link's time. -/
 theorem wake_plain
