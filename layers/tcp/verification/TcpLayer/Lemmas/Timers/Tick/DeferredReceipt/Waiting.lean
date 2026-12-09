@@ -371,7 +371,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
 `.listenCarried`, so `.SynSent` where `phase = .start` is covered directly and
 `syn_recv_listen_carried` is discharged under its own `row1.state = .SynReceived` hypothesis). -/
 def waitingBackoffKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
     .pfx, .pathRoom, .ackAllowance, .settingsRead, .probeLatch, .newest]
 
@@ -444,8 +444,10 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
       rfl
     · rw [appendOwn_log]
       exact TcpLayerTopTimersTickReads.listens_append_noOpen _ _ hnoOpen
-    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+    · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, lastCall_backoff, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, lastCall_backoff]
   case syns =>
     simp only [ourSyns_cw, peerSyns_cw, peerSyn_cw, passiveOpen_cw, crossingSyns_cw,
       crossingOptionsSettled_cw, established_cw, and_self]

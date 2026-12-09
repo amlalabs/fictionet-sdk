@@ -45,7 +45,7 @@ namespace TcpLayerTopHandshakeArriveIcmp
 
 /-- The groups of log observers an ICMP error entry keeps. -/
 def icmpKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa]
 
@@ -97,8 +97,10 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
   case calls =>
     refine ⟨listening_snoc_icmp _ t err, ?_, any_closeCall_snoc_icmp _ t err, ?_⟩
     · rw [TcpLayerTopFrame.appendOwn_log]; exact listens_snoc_icmp _ t err
-    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+    · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, lastCall_snoc_icmp, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, htr, lastCall_snoc_icmp]
   case syns => simp
   case stateFlags => simp
   case snd => simp

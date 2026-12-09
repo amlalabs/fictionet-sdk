@@ -723,7 +723,7 @@ theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
   cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq])
 
 def idleRestartKept : List Obs :=
-  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
    .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch,
    .newest]

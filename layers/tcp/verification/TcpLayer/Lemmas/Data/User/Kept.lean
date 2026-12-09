@@ -48,7 +48,7 @@ namespace TcpLayerTopDataUserKept
 
 /-- The groups of log observers a SEND or RECEIVE call keeps. -/
 def dataUserKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa, .invalidAckAt]
 
@@ -118,9 +118,12 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
   case calls =>
     rw [TcpLayerTopFrame.appendOwn_log]
     exact ⟨hlistening, hlistens, hclose, hnagle, hcubic, hr2, huser, hkeep, hreports, hdiffserv,
-      httl, hpassive, TcpLayerLogReleased.releasedIn_snoc_entry _ _ (by
-        rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
-          intro _ h <;> cases h)⟩
+      httl, hpassive⟩
+  case released =>
+    rw [TcpLayerTopFrame.appendOwn_log]
+    exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (by
+      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        intro _ h <;> cases h)
   case syns => simp
   case stateFlags => simp
   case snd => simp

@@ -164,6 +164,9 @@ theorem release_same_state_match
       | simp only [TcpLayerTopHandshakeStatusSet.sameStateUserRow, ↓reduceIte, TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, and_self, Nat.le_refl]
   · exact TcpLayerTopStatusSetFrame.release_log_kept nm l inc t obligations
   · frame_rest
+    case release_orphaned =>
+      intro _
+      simp [TcpEffect.releasedRow]
     case orphan_release =>
       intro _ _ _ _
       rw [TcpLayerTopFrame.appendOwn_entries, ← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]

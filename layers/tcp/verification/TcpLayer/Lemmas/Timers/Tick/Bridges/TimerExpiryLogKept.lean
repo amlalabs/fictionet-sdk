@@ -553,7 +553,7 @@ theorem rmi_ecn_hold_clear_expired_markerCovers {Bf Rn : Type} {row : conn.Conn 
 send). Not kept: congestion, CUBIC, ECN, Karn and stall observers, the stream closures and the
 listen observers; the expiry step proves the fields reading them. -/
 def timerExpiryKept : List TcpLayerTopFrame.Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt]
 
@@ -619,8 +619,10 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       rw [htr, List.reverse_append]
       rfl
     · rw [List.any_append]; simp [Entry.closeCall]
-    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+    · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, hlc_call, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, htr, hlc_call]
   case syns => simp
   case stateFlags => simp
   case snd => simp

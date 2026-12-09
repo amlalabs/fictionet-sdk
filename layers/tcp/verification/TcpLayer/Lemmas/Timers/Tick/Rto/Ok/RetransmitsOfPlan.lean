@@ -203,7 +203,7 @@ theorem rtoAfter_range {M : Type} (a : Agreed) (tr : List (Entry M)) :
 /-- The log observations kept by the emitted timer, congestion and report
 entries. The timer, congestion, ECN and Karn fields use their own step facts. -/
 def backoffKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
     .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch, .newest]
 

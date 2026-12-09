@@ -186,7 +186,7 @@ end
 
 /-- The groups of log observers the crossing SYN,ACK keeps under `a'`. -/
 def crossingKept : List Obs :=
-  [.names, .awaits, .live, .obl, .bytesSent, .phase, .calls, .stateFlags, .snd, .streams,
+  [.names, .awaits, .live, .obl, .bytesSent, .phase, .calls, .released, .stateFlags, .snd, .streams,
     .rcv, .sentAcks, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .settingsRead, .newest]
 
 section

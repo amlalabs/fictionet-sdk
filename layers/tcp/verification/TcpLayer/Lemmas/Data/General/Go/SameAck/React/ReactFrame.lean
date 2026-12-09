@@ -320,7 +320,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
-  [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
+  [.names, .live, .owed, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams,
     .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch,
     .newest, .pfx, .invalidAckAt]
 
@@ -375,9 +375,11 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     refine ⟨listening_react _ _ hreact, ?_, hcalls.1, ?_⟩
     · rw [appendOwn_log]
       exact TcpLayerTopTimersTickReads.listens_append_noOpen _ _ hnoOpen
-    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
+    · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively,
         TcpLayerTopDataGeneralGoLog.lastCall_append_burst _ _ hburst, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, TcpLayerTopDataGeneralGoLog.lastCall_append_burst _ _ hburst]
   case syns =>
     refine ⟨ourSyns_cwnd _ _ hws, hrecv.2.2.2.2.2.2.2.2.1, peerSyn_cwnd _ _ hws,
       cw_list passiveOpen (fun t p => passiveOpen_cw true t p) _ _ hws,

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnoc
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Log.ReleasedKept
 
 /-! # TcpLayerTopTimersRowEmitResidual: the observers an emit keeps (Obs.Kept) -/
 
@@ -135,7 +136,7 @@ theorem emitRepeatChangedParts_same {B E : Type}
 on a live row with `emitSendLocal` and `tx.seg.header.flags.rst = false`. -/
 def emitAllKeptObs : List Obs :=
   [.names, .awaits, .rxProc, .pfx, .pathRoom,
-   .live, .obl, .calls, .rcv, .listenLog, .settingsRead, .closures, .newest, .invalidAckAt]
+   .live, .obl, .calls, .released, .rcv, .listenLog, .settingsRead, .closures, .newest, .invalidAckAt]
 
 private theorem awaitingRstClose_snoc_sent (p : List Event) (tx : Tx) :
     awaitingRstClose (p ++ [.sent tx]) = false := by
@@ -369,9 +370,7 @@ theorem emit_obs_kept_all
       by simp only [reportsOn, settingsNow, hlc],
       by simp only [diffservNow, settingsNow, hlc],
       by simp only [ttlNow, settingsNow, hlc],
-      by unfold openedPassively; rw [hlc],
-      by simp only [TcpLayerLogReleased.releasedIn_eq_lastCall,
-        TcpLayerTopHandshakeSynRecvRstObsEnd.entries_snoc_sent, hlc]⟩
+      by unfold openedPassively; rw [hlc]⟩
     unfold listening at hlist0 ⊢
     rw [hlc, TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent,
       show proj (entries inc.log) = inc.proto from rfl, he',
@@ -384,6 +383,7 @@ theorem emit_obs_kept_all
     | true =>
       have hne_s : (ourSyns inc.proto ++ [tx.seg]).isEmpty = false := by cases ourSyns inc.proto <;> rfl
       simp [hsyn, hne_s, hlist0]
+  case released => released_kept
   case rcv =>
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hproto]
     refine ⟨hrcv_eq, by unfold peerFinSeq; rw [hrcv_eq], ?_, ?_, ?_, ?_, ?_⟩

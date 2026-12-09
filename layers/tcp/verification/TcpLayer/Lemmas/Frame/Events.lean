@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Stream.Closed.ClosuresKeptOne
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Log.ReleasedKept
 
 /-! # Event classes of the frame (`TcpLayerTopFrameEvents`)
 
@@ -185,7 +186,7 @@ structure RxQuiet (a : Agreed) (p : List Event) (x : Rx) : Prop where
 
 /-- The groups an arrival of `RxQuiet` keeps. -/
 def rxKept : List Obs :=
-  [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
+  [.closures, .live, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
     .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .karnF, .settingsRead, .probeLatch, .newest]
 
 theorem RxQuiet.ne_process {a : Agreed} {p : List Event} {x : Rx} (hx : RxQuiet a p x) :
@@ -280,11 +281,8 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case calls =>
     obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, -⟩ :=
       settings_snoc_rxQuiet hx tcpEndpointConfig (entries inc.log) m
-    exact ⟨s10, listens_snoc_rx _ x m, s11, s1, s2, s3, s4, s5, s6, s7, s8, s9,
-      (by first
-        | exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
-        | (rw [TcpLayerTopFrame.appendOwn_log]
-           exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)))⟩
+    exact ⟨s10, listens_snoc_rx _ x m, s11, s1, s2, s3, s4, s5, s6, s7, s8, s9⟩
+  case released => released_kept
   case syns =>
     refine ⟨TcpLayerTopDataRfcRx.ourSyns_snoc_received _ _,
       peerSyns_snoc_nonProcess _ _ hne hx.noCross, peerSyn_snoc_nonProcess _ _ hne,
@@ -425,7 +423,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 
 /-- The groups a reset of `TxQuiet` keeps. -/
 def txKept : List Obs :=
-  [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
+  [.closures, .live, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
     .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .probeLatch,
     .newest, .invalidAckAt]
 
@@ -466,11 +464,8 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case calls =>
     obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, -⟩ := hset
     exact ⟨s10, TcpLayerTopHandshakeSynRecvRstObsEnd.listens_snoc_sent (x := x) (m := m) inc.log,
-      s11, s1, s2, s3, s4, s5, s6, s7, s8, s9,
-      (by first
-        | exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
-        | (rw [TcpLayerTopFrame.appendOwn_log]
-           exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)))⟩
+      s11, s1, s2, s3, s4, s5, s6, s7, s8, s9⟩
+  case released => released_kept
   case syns =>
     exact ⟨TcpLayerTopHandshakeSynRecvRstObs.ourSyns_snoc_quiet inc.proto x hq,
       TcpLayerTopTimersSendRfc.peerSyns_snoc_sent _ _, TcpLayerTopTimersSendRfc.peerSyn_snoc_sent _ _,

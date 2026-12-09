@@ -105,7 +105,7 @@ theorem no_timeWait_of_rowReads_deferred {Bf Rn : Type} {row : conn.Conn Bf Rn} 
   cases hnone
 
 private def holdReleaseKept : List Obs :=
-  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
    .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead, .newest]
 
@@ -188,8 +188,10 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       obtain rfl := List.mem_singleton.mp member
       rfl
     · exact hany_eq Entry.closeCall rfl
-    · simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
+    · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, hlast_eq, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, hlast_eq]
   case syns => simp
   case stateFlags => simp
   case snd => simp

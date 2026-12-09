@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Log.ReleasedKept
 
 /-! # The log observers across a negative-advice entry
 
@@ -137,7 +138,7 @@ theorem streamClosed_snoc_advice {net? : Option Network} {a : Agreed} {tr : List
 /-- The log observers a negative-advice entry keeps. Not kept: the congestion, CUBIC and ECN
 fields and the LISTEN log; the step proves the fields reading them. -/
 def adviceKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt, .karnF, .listenCarried,
    .closures]
@@ -197,13 +198,11 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩ :=
       TcpLayerTopDataRfcTick.settings_snoc_timerOrAdvice tcpEndpointConfig (entries inc.log) _
         (isTimerOrAdvice t)
-    refine ⟨n10, ?_, ?_, n1, n2, n3, n4, n5, n6, n7, n8, n9, (by first
-        | exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
-        | (rw [TcpLayerTopFrame.appendOwn_log]
-           exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)))⟩
+    refine ⟨n10, ?_, ?_, n1, n2, n3, n4, n5, n6, n7, n8, n9⟩
     · unfold listens
       rw [htr, hlc_call]
     · rw [List.any_append]; simp [Entry.closeCall]
+  case released => released_kept
   case syns => simp
   case stateFlags => simp
   case snd => simp

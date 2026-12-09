@@ -1262,7 +1262,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     let observers : List TcpLayerTopFrame.Obs :=
       [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
         .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
-        .live, .streams, .rto, .calls, .awaits, .listenCarried, .alive, .stall, .probeLatch, .newest]
+        .live, .streams, .rto, .calls, .released, .awaits, .listenCarried, .alive, .stall, .probeLatch, .newest]
     have observerFrame (observer : TcpLayerTopFrame.Obs) (member : observer ∈ observers) :
         observer.KeptTo (slotRecordId at_ row) (l ++ [.clockTick t]) incPath
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current) next := by

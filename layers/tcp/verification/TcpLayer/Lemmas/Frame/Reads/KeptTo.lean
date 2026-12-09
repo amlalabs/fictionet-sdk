@@ -306,6 +306,8 @@ inductive Obs where
   | probeLatch
   | newest
   | invalidAckAt
+  /-- Whether the log released its name (RELEASE). -/
+  | released
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -346,8 +348,8 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     reportsOn tcpEndpointConfig (entries inc'.log) = reportsOn tcpEndpointConfig (entries inc.log) ∧
     diffservNow tcpEndpointConfig (entries inc'.log) = diffservNow tcpEndpointConfig (entries inc.log) ∧
     ttlNow tcpEndpointConfig (entries inc'.log) = ttlNow tcpEndpointConfig (entries inc.log) ∧
-    openedPassively (entries inc'.log) = openedPassively (entries inc.log) ∧
-    releasedIn inc'.log = releasedIn inc.log
+    openedPassively (entries inc'.log) = openedPassively (entries inc.log)
+  | .released => releasedIn inc'.log = releasedIn inc.log
   | .syns =>
     ourSyns inc'.proto = ourSyns inc.proto ∧
     peerSyns inc'.proto = peerSyns inc.proto ∧
@@ -504,7 +506,7 @@ def Fld.logReads : Fld → List Obs
   | .ka_owed_rxs_due => [.rxProc]
   | .invalid_ack_sync => [.invalidAckAt]
   | .passive_binding_sync => [.awaits, .calls]
-  | .release_orphaned => [.calls]
+  | .release_orphaned => [.released]
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
 the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1
