@@ -201,7 +201,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hresend : row'.incarnation.resend = row.incarnation.resend := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption) :
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hflight : row'.flight = row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -619,7 +620,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
         by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
         fun hcl => absurd (hstate ▸ hcl) hne_cl,
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
-        fun _ => ?_, by flight_kept⟩
+        fun _ => ?_, by rw [hflight, hsend, hsendBuf]; exact hwf0.flight⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)

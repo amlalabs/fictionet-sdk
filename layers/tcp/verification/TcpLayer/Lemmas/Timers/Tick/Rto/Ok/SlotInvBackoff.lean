@@ -127,7 +127,8 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     sendBuf.symm ▸ sendCap, early.symm ▸ runCap, ?_, sack, ?_, fields.ack_delay_eq.symm ▸ ackDelay,
     by rw [fields.challenge_eq, (backoff_kept slot branch run).1]; exact challenge, ?_, ?_, ?_, ?_, ?_,
     fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft live closed).elim,
-    fun listening => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft live listening).elim, ?_⟩
+    fun listening => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft live listening).elim, ?_,
+    by rw [backoffRun.effects.flight, iss, una, maxSent, sendBuf]; exact slot.slot_wf.flight.cancelled⟩
   · rw [fields.sacked_eq]; exact sackCap
   · rwa [early, recvNext, recvEdge, recvBuf]
   · exact (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).symm ▸ keepAlive

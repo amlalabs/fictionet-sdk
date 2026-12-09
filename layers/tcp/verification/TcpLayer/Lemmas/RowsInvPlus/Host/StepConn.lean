@@ -283,7 +283,7 @@ theorem step_status_or_setting_conn_plus
           hstep.idle_off_iff, fun hcl => absurd (hpres.state ▸ hcl) hne_cl,
           fun hli => ⟨hstep.listen_wake hli, inc', by rw [hid_eq]; simp [cs'], by rw [hid_eq]; exact hrm',
             by rw [hpres.generation]; exact hgen_pos⟩,
-          fun hft => ?_⟩
+          fun hft => ?_, by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight⟩
         have a1 := (hwf_i.connected (hpres.state ▸ hft)).iss_min
         have a2 := (hwf_i.connected (hpres.state ▸ hft)).iss_le_una
         have a3 := (hwf_i.connected (hpres.state ▸ hft)).una_le_next

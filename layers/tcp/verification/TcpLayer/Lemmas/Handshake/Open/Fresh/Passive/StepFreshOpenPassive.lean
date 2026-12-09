@@ -120,7 +120,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨rfl, hr'_st, hr'_lp, hr'_rp, hr'_bnd, hr'_op, hr'_gen, hr'_owes, hr'_now, hr'_nag, hr'_idl,
       hr'_ad, hr'_ka, hr'_ut, hr'_kaa, hr'_uta, hr'_ret, hr'_tos, hr'_hl, hr'_ch, hr'_ecn, hr'_cc,
       hr'_ts, hr'_rst, hr'_rep, hr'_tm, hr'_ack, hr'_sfin, hr'_rfin, hr'_sbs, hr'_sbst, hr'_sbl,
-      hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg⟩ := hop_cl hcl
+      hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg, hr'_flight⟩ := hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
   let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
@@ -453,7 +453,8 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc,
                   by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
-                (fun hft => by rw [hr'_st] at hft; exact False.elim hft), by flight_kept⟩
+                (fun hft => by rw [hr'_st] at hft; exact False.elim hft),
+                (by rw [hr'_flight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _)⟩
               · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
               · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,

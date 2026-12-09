@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfFrameFlight
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the backoff branch -/
 
@@ -374,6 +375,9 @@ theorem deferred_backoff_branch
           · simp only [marked, h1, ha, ↓reduceIte]; exact hz.trans hr
           · simp only [marked, h1, ha, ↓reduceIte, Bool.false_eq_true]; rw [hrxiw]; exact hz.trans hr
         · simp only [marked, h1, ↓reduceIte]; exact hz.trans hr
+      have mFlight : marked.flight = TcpEffect.flightCancelled row.flight := by
+        by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
+          exact congrArg TcpEffect.flightCancelled rr.flight
       rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, _, _, hko, _, _, rfl⟩ <;> rw [hafter] <;>
         exact {
           marked_credit_zero := hmz,
@@ -398,7 +402,7 @@ theorem deferred_backoff_branch
           ack_owed_mono := hackFacts.2.2,
           timers_persist_cases := hpers.imp id (fun h0 => h0.trans hpersRowRto),
           timers_wake_eq := hw, isn := mIsn, first_handoff := mFh, isn_chosen_at := mChosen,
-          next_rtt_config := mNextRtt, orphaned := mOwner }
+          next_rtt_config := mNextRtt, orphaned := mOwner, flight := mFlight }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
       · rw [hwf.cold_mask]
@@ -758,7 +762,7 @@ theorem deferred_backoff_branch
         slot_wf := by
           have w := hS.slot_wf
           exact
-            w.frame hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
+            w.frame_flight hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
               hwf.settings hwf.challenge hwf.keep_alive_ms hwf.user_timeout_ms hwf.idle
               (fun hc => absurd (hwf.state.symm.trans hc) hlive)
               (fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
@@ -769,6 +773,7 @@ theorem deferred_backoff_branch
                 (by rw [hwf.now]; exact hkeepFromNow)
                 (by rw [hwf.congestion, hwf.cc]; unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩)
                 ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
+              (by rw [hwf.flight, hwf.send, hwf.send_buffer]; exact w.flight.cancelled)
         reopen_saved_sync := fun inc0 ha htw' => by
           obtain rfl := hcur inc0 ha
           rw [hwf.reopen] at htw'
