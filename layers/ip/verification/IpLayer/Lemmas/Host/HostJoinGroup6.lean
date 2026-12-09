@@ -254,6 +254,7 @@ theorem host_add4_spec
       intro noRoom
       exact full (by simp [noRoom])
     have hlt : h.v4_len.val < s4.length := by scalar_tac
+    obtain ⟨kept, hkept, _⟩ := ok_of_spec (Slice.index_usize_spec s4 h.v4_len hlt)
     obtain ⟨s4', hupd, hs4'_eq⟩ := ok_of_spec (Slice.update_spec s4 h.v4_len cidr hlt)
     have hlen' : s4'.length = s4.length := by rw [hs4'_eq]; simp [Slice.set, Slice.length]
     have hval' : s4'.val = s4.val.set h.v4_len.val cidr := by
@@ -261,40 +262,62 @@ theorem host_add4_spec
     have hadd_spec : h.v4_len + 1#usize ⦃ i1 => i1.val = h.v4_len.val + 1 ⦄ := by
       step as ⟨i1, hi1⟩; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v4 := back s4', v4_len := i1 },
-        { run := ?_, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
-          last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
-          routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
-          path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
-          groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
-          added := fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩ }⟩
-    · rw [IpEffect.add4_eq, hmut, bind_ok]
+    obtain ⟨held, hheld, _⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := i1 } s4'
+        (by show i1.val ≤ s4'.length; omega))
+    have hheld' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)
+        s4' { «end» := i1 } = ok held := hheld
+    obtain ⟨valid, hvalid, _⟩ :=
+      ok_of_spec (addrs_valid_spec mem held (Array.to_slice (Std.Array.empty Cidr6)))
+    have hlt' : h.v4_len.val < s4'.length := by omega
+    obtain ⟨s4'', hupd', _⟩ := ok_of_spec (Slice.update_spec s4' h.v4_len kept hlt')
+    have hrun : Host.add4 mem h cidr = (if valid then ok (true, { h with v4 := back s4', v4_len := i1 })
+        else ok (false, { h with v4 := back s4'' })) := by
+      rw [IpEffect.add4_eq, hmut, bind_ok]
       change (if (decide (h.v4_len >= Slice.len s4) ||
           decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _
-      simp only [full, Bool.false_eq_true, ↓reduceIte, hupd, hi1, bind_ok]
-    rw [hi1v, hval']
-    have htake : (s4.val.set h.v4_len.val cidr).take (h.v4_len.val + 1) =
-        s4.val.take h.v4_len.val ++ [cidr] := by
-      apply List.ext_getElem
-      · simp only [List.length_take, List.length_set, List.length_append, List.length_singleton]
-        have : s4.val.length = s4.length := rfl
-        omega
-      · intro k hk1 hk2
-        simp only [List.length_take, List.length_set] at hk1
-        have hklt : k < h.v4_len.val + 1 := by omega
-        rw [List.getElem_take, List.getElem_set]
-        by_cases hkeq : k = h.v4_len.val
-        · subst hkeq
-          simp only [↓reduceIte]
-          rw [List.getElem_append_right (by simp only [List.length_take]; have : s4.val.length = s4.length := rfl; omega)]
-          simp [show h.v4_len.val - min h.v4_len.val s4.val.length = 0 by
-            have : s4.val.length = s4.length := rfl; omega]
-        · have hklt' : k < h.v4_len.val := by omega
-          have hne : h.v4_len.val ≠ k := Ne.symm hkeq
-          simp only [hne, ↓reduceIte]
-          rw [List.getElem_append_left (by simp only [List.length_take]; have : s4.val.length = s4.length := rfl; omega),
-              List.getElem_take]
-    rw [htake, heq]
+      simp only [full, Bool.false_eq_true, ↓reduceIte, hkept, hupd, hi1, hheld', hvalid, hupd',
+        bind_ok]
+    cases valid with
+    | false =>
+      exact ⟨false, { h with v4 := back s4'' },
+        { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl,
+          last4_eq := rfl, last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
+          payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
+          want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+          groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
+          acquiring4_eq := rfl, added := fun hc => Bool.noConfusion hc }⟩
+    | true =>
+      refine ⟨true, { h with v4 := back s4', v4_len := i1 },
+          { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
+            last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
+            routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
+            path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
+            groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
+            added := fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩ }⟩
+      rw [hi1v, hval']
+      have htake : (s4.val.set h.v4_len.val cidr).take (h.v4_len.val + 1) =
+          s4.val.take h.v4_len.val ++ [cidr] := by
+        apply List.ext_getElem
+        · simp only [List.length_take, List.length_set, List.length_append, List.length_singleton]
+          have : s4.val.length = s4.length := rfl
+          omega
+        · intro k hk1 hk2
+          simp only [List.length_take, List.length_set] at hk1
+          have hklt : k < h.v4_len.val + 1 := by omega
+          rw [List.getElem_take, List.getElem_set]
+          by_cases hkeq : k = h.v4_len.val
+          · subst hkeq
+            simp only [↓reduceIte]
+            rw [List.getElem_append_right (by simp only [List.length_take]; have : s4.val.length = s4.length := rfl; omega)]
+            simp [show h.v4_len.val - min h.v4_len.val s4.val.length = 0 by
+              have : s4.val.length = s4.length := rfl; omega]
+          · have hklt' : k < h.v4_len.val := by omega
+            have hne : h.v4_len.val ≠ k := Ne.symm hkeq
+            simp only [hne, ↓reduceIte]
+            rw [List.getElem_append_left (by simp only [List.length_take]; have : s4.val.length = s4.length := rfl; omega),
+                List.getElem_take]
+      rw [htake, heq]
 
 /-- What `Host.add6` keeps and changes: every field but the IPv6 address arena and count is kept;
 the address `cidr` is appended exactly when `b`. -/
@@ -355,9 +378,11 @@ theorem host_add6_readback_spec
     ∃ b h', HostAdd6ReadbackPost mem h e6 cidr b h' := by
   obtain ⟨s6, hs6, hle, heq⟩ := haddr
   obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
-  by_cases full : (decide (h.v6_len >= Slice.len s6) ||
-      decide (h.v6_len >= h.address_limits.snd)) = true
-  · refine ⟨false, { h with v6 := back s6 },
+  obtain ⟨valid, hvalid, _⟩ := ok_of_spec (addrs_valid_spec mem (Array.to_slice (Std.Array.empty Cidr4))
+    (Array.to_slice (Array.make 1#usize [cidr])))
+  cases valid with
+  | false =>
+    refine ⟨false, h,
       { run := ?_,
         frame :=
           { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
@@ -366,23 +391,13 @@ theorem host_add6_readback_spec
             want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
             groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
             redir_eq := rfl, refused_len := (fun _ => rfl), added := fun hc => Bool.noConfusion hc },
-        shape := rfl, readback := fun _ => ⟨s6, hback s6 rfl, heq⟩ }⟩
-    rw [IpEffect.add6_eq, hmut, bind_ok]
-    change (if (decide (h.v6_len >= Slice.len s6) ||
-        decide (h.v6_len >= h.address_limits.snd)) = true then _ else _) = _
-    simp only [full, ↓reduceIte]
-  · have arenaRoom : ¬ (h.v6_len >= Slice.len s6) := by
-      intro noRoom
-      exact full (by simp [noRoom])
-    have hlt : h.v6_len.val < s6.length := by scalar_tac
-    obtain ⟨s6', hupd, hs6'_eq⟩ := ok_of_spec (Slice.update_spec s6 h.v6_len cidr hlt)
-    have hlen' : s6'.length = s6.length := by rw [hs6'_eq]; simp [Slice.set, Slice.length]
-    have hval' : s6'.val = s6.val.set h.v6_len.val cidr := by
-      simp only [hs6'_eq, Slice.set, Slice.setAtNat, Slice.from_val]
-    have hadd_spec : h.v6_len + 1#usize ⦃ i1 => i1.val = h.v6_len.val + 1 ⦄ := by
-      step as ⟨i1, hi1⟩; omega
-    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
-    refine ⟨true, { h with v6 := back s6', v6_len := i1 },
+        shape := rfl, readback := fun _ => ⟨s6, hs6, heq⟩ }⟩
+    rw [IpEffect.add6_eq, hvalid, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+  | true =>
+    by_cases full : (decide (h.v6_len >= Slice.len s6) ||
+        decide (h.v6_len >= h.address_limits.snd)) = true
+    · refine ⟨false, { h with v6 := back s6 },
         { run := ?_,
           frame :=
             { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
@@ -390,36 +405,65 @@ theorem host_add6_readback_spec
               payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
               want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
               groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
-              redir_eq := rfl, refused_len := (fun hb => Bool.noConfusion hb),
-              added := fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩ },
-          shape := rfl, readback := fun hb => Bool.noConfusion hb }⟩
-    · rw [IpEffect.add6_eq, hmut, bind_ok]
+              redir_eq := rfl, refused_len := (fun _ => rfl), added := fun hc => Bool.noConfusion hc },
+          shape := rfl, readback := fun _ => ⟨s6, hback s6 rfl, heq⟩ }⟩
+      rw [IpEffect.add6_eq, hvalid, bind_ok]
+      simp only [↓reduceIte]
+      rw [hmut, bind_ok]
       change (if (decide (h.v6_len >= Slice.len s6) ||
           decide (h.v6_len >= h.address_limits.snd)) = true then _ else _) = _
-      simp only [full, Bool.false_eq_true, ↓reduceIte, hupd, hi1, bind_ok]
-    rw [hi1v, hval']
-    have htake : (s6.val.set h.v6_len.val cidr).take (h.v6_len.val + 1) =
-        s6.val.take h.v6_len.val ++ [cidr] := by
-      apply List.ext_getElem
-      · simp only [List.length_take, List.length_set, List.length_append, List.length_singleton]
-        have : s6.val.length = s6.length := rfl
-        omega
-      · intro k hk1 hk2
-        simp only [List.length_take, List.length_set] at hk1
-        have hklt : k < h.v6_len.val + 1 := by omega
-        rw [List.getElem_take, List.getElem_set]
-        by_cases hkeq : k = h.v6_len.val
-        · subst hkeq
-          simp only [↓reduceIte]
-          rw [List.getElem_append_right (by simp only [List.length_take]; have : s6.val.length = s6.length := rfl; omega)]
-          simp [show h.v6_len.val - min h.v6_len.val s6.val.length = 0 by
-            have : s6.val.length = s6.length := rfl; omega]
-        · have hklt' : k < h.v6_len.val := by omega
-          have hne : h.v6_len.val ≠ k := Ne.symm hkeq
-          simp only [hne, ↓reduceIte]
-          rw [List.getElem_append_left (by simp only [List.length_take]; have : s6.val.length = s6.length := rfl; omega),
-              List.getElem_take]
-    rw [htake, heq]
+      simp only [full, ↓reduceIte]
+    · have arenaRoom : ¬ (h.v6_len >= Slice.len s6) := by
+        intro noRoom
+        exact full (by simp [noRoom])
+      have hlt : h.v6_len.val < s6.length := by scalar_tac
+      obtain ⟨s6', hupd, hs6'_eq⟩ := ok_of_spec (Slice.update_spec s6 h.v6_len cidr hlt)
+      have hlen' : s6'.length = s6.length := by rw [hs6'_eq]; simp [Slice.set, Slice.length]
+      have hval' : s6'.val = s6.val.set h.v6_len.val cidr := by
+        simp only [hs6'_eq, Slice.set, Slice.setAtNat, Slice.from_val]
+      have hadd_spec : h.v6_len + 1#usize ⦃ i1 => i1.val = h.v6_len.val + 1 ⦄ := by
+        step as ⟨i1, hi1⟩; omega
+      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec hadd_spec
+      refine ⟨true, { h with v6 := back s6', v6_len := i1 },
+          { run := ?_,
+            frame :=
+              { config_mtu := ⟨rfl, rfl⟩, v4_eq := rfl, v4_len_eq := rfl, last4_eq := rfl,
+                last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
+                payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
+                want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
+                groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
+                redir_eq := rfl, refused_len := (fun hb => Bool.noConfusion hb),
+                added := fun _ => ⟨s6', hback s6' hlen', by show i1.val ≤ s6'.length; omega, ?_⟩ },
+            shape := rfl, readback := fun hb => Bool.noConfusion hb }⟩
+      · rw [IpEffect.add6_eq, hvalid, bind_ok]
+        simp only [↓reduceIte]
+        rw [hmut, bind_ok]
+        change (if (decide (h.v6_len >= Slice.len s6) ||
+            decide (h.v6_len >= h.address_limits.snd)) = true then _ else _) = _
+        simp only [full, Bool.false_eq_true, ↓reduceIte, hupd, hi1, bind_ok]
+      rw [hi1v, hval']
+      have htake : (s6.val.set h.v6_len.val cidr).take (h.v6_len.val + 1) =
+          s6.val.take h.v6_len.val ++ [cidr] := by
+        apply List.ext_getElem
+        · simp only [List.length_take, List.length_set, List.length_append, List.length_singleton]
+          have : s6.val.length = s6.length := rfl
+          omega
+        · intro k hk1 hk2
+          simp only [List.length_take, List.length_set] at hk1
+          have hklt : k < h.v6_len.val + 1 := by omega
+          rw [List.getElem_take, List.getElem_set]
+          by_cases hkeq : k = h.v6_len.val
+          · subst hkeq
+            simp only [↓reduceIte]
+            rw [List.getElem_append_right (by simp only [List.length_take]; have : s6.val.length = s6.length := rfl; omega)]
+            simp [show h.v6_len.val - min h.v6_len.val s6.val.length = 0 by
+              have : s6.val.length = s6.length := rfl; omega]
+          · have hklt' : k < h.v6_len.val := by omega
+            have hne : h.v6_len.val ≠ k := Ne.symm hkeq
+            simp only [hne, ↓reduceIte]
+            rw [List.getElem_append_left (by simp only [List.length_take]; have : s6.val.length = s6.length := rfl; omega),
+                List.getElem_take]
+      rw [htake, heq]
 
 /-- What `Host.add6` answers: `HostAdd6Frame` and the shape of the host after. -/
 structure HostAdd6StateFramePost

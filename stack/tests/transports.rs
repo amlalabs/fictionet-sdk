@@ -148,13 +148,13 @@ impl Node {
             address: v4(last),
             prefix: 24,
         };
-        stack.configure(
+        assert!(stack.configure(
             &addrs4,
             1,
             &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
             0,
             &Routing::NONE,
-        );
+        ));
         Self {
             stack,
             up: Transports::new(tcp(last), udp(last, udp_port), MTU),

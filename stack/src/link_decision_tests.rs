@@ -73,7 +73,7 @@ fn stack(medium: LinkMedium, v6: bool) -> Stack {
         address: ME6,
         prefix: 64,
     };
-    stack.configure(&addrs4, 1, &addrs6, usize::from(v6), &Routing::NONE);
+    assert!(stack.configure(&addrs4, 1, &addrs6, usize::from(v6), &Routing::NONE));
     stack
 }
 
