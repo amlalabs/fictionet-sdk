@@ -131,7 +131,7 @@ theorem nextStart_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M))
 
 theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {c : Inc M} {rs : List (Entry M)}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed _cookie : Bool}
     (hc : c.Ok cfgOf secret tolPpm cfg offer handed)
     (htr : ∀ net, network c.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened
