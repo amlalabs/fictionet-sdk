@@ -117,6 +117,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Flow.WithFlows
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1390,7 +1391,7 @@ theorem takenArrive_selected_of_general_step_unicast
     refine done (es := clockEvents ++ es) ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
-        tcpTopRel_of_obsEq obs post) ?_ ?_
+        TcpLayerTopInv.TcpTopInv.with_flows (tcpTopRel_of_obsEq obs post) folded.flows) ?_ ?_
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact clockAt event inClock at' time

@@ -25,6 +25,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Flow.TakeByFindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,7 +76,8 @@ theorem take_with_ce_phase3_to_general
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (hslot : SlotSome mem s i row)
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
-    (hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true)) :
+    (hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
+    (one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp := by one_connection) :
     let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
     ∃ rows', SameRows mem rows' s.rows ∧
@@ -95,8 +97,9 @@ theorem take_with_ce_phase3_to_general
   rw [TcpLayerTakeWithCe.take_with_ce_eq]
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    simp only [TcpEffect.Tcp.take_eq]
-    rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
+    rw [TcpLayerFlow.take_by_find_for laws.rows (by obtain ⟨n, hn, -⟩ := hslot; exact ⟨n, hn⟩) net one
+        bytes syns now, TcpLayerFlow.takeWith_of_clock _ hsc]
+    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
     obtain ⟨h20, -, -, -, hph⟩ := decode_ok_hdr_facts hdec
     have hge20 : Slice.len bytes >= 20#usize := by
       show (20#usize).val ≤ (Slice.len bytes).val; rw [Slice.len_val]; simpa using h20
@@ -119,7 +122,7 @@ theorem take_with_ce_phase3_to_general
         obtain ⟨_, _, _, hrow⟩ := hslot
         have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (some row) := hrow
         rw [hrow1] at ho; obtain rfl := ok_inj ho
-        rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
+        rw [TcpEffect.Tcp.take_fast_eq, hmut, bind_ok]; simp only [uncurry_apply_pair]
         have hwire : ∃ w, seq.wire row.recv.next = ok w := by exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨wr, hwr⟩ := hwire
         have hreach : ∃ b, seq.reached row.timers.wake now1 = ok b := by

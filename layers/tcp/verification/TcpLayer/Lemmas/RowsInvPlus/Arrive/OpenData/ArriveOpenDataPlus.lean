@@ -130,6 +130,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Flow.WithFlowsPlus
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -549,7 +550,7 @@ theorem finish_open_due_closed_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf next) :
+        TcpObsEq mem { sf with flows := next.flows } next) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', sy', _, input, addresses', network', data', syns', _,
     inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
@@ -710,7 +711,8 @@ theorem finish_open_due_closed_rst_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     {sf : Tcp M Bf Rn Rw Ow}
     (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf))
-    (obs : TcpObsEq mem sf { after with owed := owed }) :
+    (obs : TcpObsEq mem { sf with flows := ({ after with owed := owed } : Tcp M Bf Rn Rw Ow).flows }
+      { after with owed := owed }) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
@@ -819,7 +821,7 @@ theorem finish_open_due_listener_ignored_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
@@ -967,7 +969,7 @@ theorem finish_open_due_listener_reset_ack_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1150,7 +1152,7 @@ theorem finish_open_due_listener_zero_mss_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
@@ -1381,7 +1383,7 @@ theorem finish_open_due_listener_accept_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1483,7 +1485,7 @@ theorem finish_open_due_listener_accept_plus
         TcpObsEq mem base2 after ∧
         ∀ arr sg, Tcp.take_general mem base2 net bytes sy ce clock = ok (arr, sg) →
           ∃ sf2, (tcpTakes mem).arrive after clock (.Upward (.Transport proto dg)) = ok (.Done, sf2) ∧
-            TcpObsEq mem sf2 sg := by
+            TcpObsEq mem { sf2 with flows := sg.flows } sg := by
     cases ce with
     | true =>
       refine ⟨after, TcpObsEq.refl mem after, fun arr sg htk => ⟨sg, ?_, TcpObsEq.refl mem sg⟩⟩
@@ -1614,13 +1616,13 @@ theorem finish_open_due_listener_accept_plus
       decode unicast syns admitSyn next slot listens flRst flAck flSyn flFin usable
   rw [harr2] at harr2'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr2')
-  have obsTotal : TcpObsEq mem sf sf2 :=
+  have obsTotal :=
     tcpObsEq_trans obs (tcpObsEq_trans (tcpObsEq_symm hobs_sg2_final) (tcpObsEq_symm obsSf2))
   have suffixClock : (tcpHostForm config.receive_bytes key).clock (l ++ events) clock = clock.val := by
     unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime
-    arrived obsTotal related atTime onTime
+    arrived obsTotal (TcpLayerFlow.tcpTopInvPlus_with_flows related _) atTime onTime
 
 /-- Second-lookup listener after a closing tick, over `TcpTopInvPlus`: every listener arm
 (ignored, full-queue untaken, ACK reset, zero-MSS SYN reset, usable-MSS SYN accept).
@@ -1661,7 +1663,7 @@ theorem finish_after_closing_tick_listener_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final)
+        TcpObsEq mem { sf with flows := final.flows } final)
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key).controlOnly l
@@ -1788,7 +1790,7 @@ theorem finish_open_after_closing_tick_plus
       SlotSome mem start i row ∧ ce_of net dg = ok ce)
     (startTarget : TargetsRow mem start b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
-      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem sf final)
+      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
     (frame : TickFrame mem (stepped start startNow) after i)
@@ -1864,7 +1866,7 @@ theorem finish_open_after_closing_tick_plus
         have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start startNow) =
             ok (r, next)) :
             ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-              TcpObsEq mem sf next := by
+              TcpObsEq mem { sf with flows := next.flows } next := by
           apply publicRun r next; rw [restart ce (.inr full)]; exact run
         exact finish_open_due_closed_plus now (effNow start startNow) proto dg addresses network data
           decode segment syns keep broadcastFree resetFlag unmatched roomAfter clockAfter clockMatch
@@ -1910,7 +1912,7 @@ theorem arrive_open_tick_closed_plus
       SlotSome mem start i row ∧ ce_of net dg = ok ce)
     (startTarget : TargetsRow mem start b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
-      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem sf final)
+      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
     (frame : TickFrame mem (stepped start startNow) after i)
@@ -2304,7 +2306,7 @@ theorem openData_due_arrive_plus
         r.At t prelude ∧
         OnTime r l prelude t t ∧
         (∀ res final, Tcp.take_general mem start net bytes sy ce startNow = ok (res, final) →
-          ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem sf final) := by
+          ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final) := by
     cases hce_val : ce with
     | true =>
       have hce_true : ce_of net dg = ok true := by rw [← hce_val]; exact hce
@@ -2602,7 +2604,7 @@ theorem openData_due_arrive_plus
       · subst hj; rw [hrow_t, hat_f]
       · rw [hother_t j hj, hother_f j hj]
     obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htake
-    have obsTotal : TcpObsEq mem sf s' :=
+    have obsTotal :=
       tcpObsEq_trans obsSf hobs'
     have hplusS' : TcpTopInvPlus mem laws config key s' ((l ++ fullEvents) ++ es)
         (h ++ .below b :: answer .Done) :=

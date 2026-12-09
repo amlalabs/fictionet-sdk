@@ -18,6 +18,7 @@ import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Flow.FindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -670,6 +671,77 @@ theorem find_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
 
 #print axioms write_reset_rfc
 #print axioms closed_rfc
+/-- A row the flow table names for a segment is dispatched as the `some`
+answer of `find_dispatch_rfc` says: a record past LISTEN, and the segment's
+pair is a TCB. The table names only a place answering `Connection`, and the
+scan then names a place answering `Connection` too. -/
+theorem dispatch_of_filed {mem : memory.Memory M Bf Rn Rw Ow}
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
+    (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
+    (hends : ends_of network sp dp = ok ends)
+    (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (hlen : count.val = rs.length)
+    (hrow : ∀ i : Usize, i.val < rs.length →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
+    {idx : Usize} (filed : Tcp.find_filed mem s network sp dp = ok (some idx)) :
+    idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+      ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
+          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.tcb (endsPair ends))) ∨
+       (r.incarnation.state = .Listen ∧
+          TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.listen (rowAwaits r)))) := by
+  obtain ⟨count', counted', below, answer⟩ := TcpLayerFlow.find_filed_connection filed
+  rw [hcnt] at counted'
+  cases Result.ok_injective counted'
+  have hidx : idx.val < rs.length := hlen ▸ below
+  obtain ⟨row, hread, matched⟩ := TcpLayerFlow.conn_row_of_answers answer
+  rw [hrow idx hidx] at hread
+  have hjoin := Result.ok_injective hread
+  have hrs : rs[idx.val]? = some (some row) := by
+    cases h : rs[idx.val]? with
+    | none => rw [h] at hjoin; cases hjoin
+    | some o =>
+      rw [h] at hjoin
+      cases o with
+      | none => cases hjoin
+      | some r => cases hjoin; rfl
+  have live : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by
+    constructor
+    · intro closed
+      have four := matched.1
+      rw [show row.state = .Closed from closed] at four
+      exact four
+    · intro listening
+      have four := matched.1
+      rw [show row.state = .Listen from listening] at four
+      exact four
+  obtain ⟨res, hres, hdisp⟩ := find_dispatch_rfc s rs network sp dp ends hends arr hkept count hcnt hlen hrow
+  obtain ⟨count'', counted'', picks⟩ := (TcpLayerFindFor.find_for_effect s network sp dp res).mp hres
+  rw [hcnt] at counted''
+  cases Result.ok_injective counted''
+  cases picks with
+  | none all => cases TcpLayerFindFor.answers_unique answer (all idx below)
+  | @listener i _ listening before after =>
+    exfalso
+    rcases Nat.lt_trichotomy idx.val i.val with lower | same | higher
+    · cases TcpLayerFindFor.answers_unique answer (before idx lower)
+    · cases UScalar.eq_of_val_eq same
+      cases TcpLayerFindFor.answers_unique answer listening
+    · rcases after idx higher below with other | other <;>
+        cases TcpLayerFindFor.answers_unique answer other
+  | @connection i lt connected _ =>
+    obtain ⟨_, r', hr', hcase⟩ := hdisp
+    rcases hcase with ⟨_, _, tcb⟩ | ⟨listening, _⟩
+    · exact ⟨hidx, row, hrs, Or.inl ⟨live.1, live.2, tcb⟩⟩
+    · exfalso
+      obtain ⟨r2, hread2, matched2⟩ := TcpLayerFlow.conn_row_of_answers connected
+      rw [hrow i (hlen ▸ lt), hr'] at hread2
+      obtain rfl : r' = r2 := Option.some.inj (Result.ok_injective hread2)
+      have four := matched2.1
+      rw [show r'.state = .Listen from listening] at four
+      exact four
+
 #print axioms find_dispatch_rfc
+#print axioms dispatch_of_filed
 
 end TcpLayerDispatch

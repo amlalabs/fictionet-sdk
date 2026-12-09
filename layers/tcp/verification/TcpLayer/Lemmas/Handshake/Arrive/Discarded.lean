@@ -37,6 +37,7 @@ import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.Room
+import TcpLayer.Lemmas.Flow.TakeByFindFor
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -133,8 +134,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
   have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
   have hbne_u16 : ∀ a b : U16, a ≠ b → (a != b) = true := fun a b h => by simp [bne_iff_ne, h]
-  simp only [TcpEffect.Tcp.take_eq]
-  rw [hclk, bind_ok, uncurry_apply_pair]
+  rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_cnt, hcnt⟩ net
+      (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns now,
+    TcpLayerFlow.takeWith_of_clock _ hclk]
+  unfold TcpLayerFlow.takeAfterClock
+  -- A fast-path answer other than `Row` leaves the host `take_fast` gave.
+  have hafter := TcpLayerFlow.afterFast_of_not_row (self1 := { s with clock := eff }) laws.rows hcnt
+    (taken := Arrived.Dropped) (fun _ => nofun)
   by_cases h20 : Slice.len bytes >= 20#usize
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h20)]
     have hge : 20 ≤ bytes.length := by
@@ -181,6 +187,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) ||| arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) =
           arrive.ACK)) = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast)]
+      simp only [TcpLayerFlow.scanFast]
       obtain ⟨o, hfind, hsome, -⟩ := find_for_spec laws.rows s1 n_cnt hcnt net sp dp
       dsimp only [s1, sp, dp] at hfind
       rw [hfind, bind_ok]
@@ -209,7 +216,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
         have hmut1_s1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
             ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).rows at_ =
             ok (o1, back) := hmut1
-        rw [hmut1_s1, bind_ok, uncurry_apply_pair]
+        rw [TcpEffect.Tcp.take_fast_eq, hmut1_s1, bind_ok, uncurry_apply_pair]
         split
         · cases ho1_eq
         rename_i row'
@@ -218,11 +225,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
         -- Helper to close all 10 non-Established branches without duplicating the fast-path `then` body
         have hbind_false_drop :
             ∀ (st_v : conn.State) (m_fin : Result (conn.Fin × Bool)) (m_idl : Result (conn.Idle × Bool))
-              (A : conn.Fin → Bool → conn.Idle → Bool → Bool → Result (Arrived × Tcp M Bf Rn Rw Ow)),
+              (A : conn.Fin → Bool → conn.Idle → Bool → Bool → Result (Option Arrived × Tcp M Bf Rn Rw Ow))
+              (K : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)),
+              (∀ st, K (none, st) = Tcp.take_general mem st net bytes syns false eff) →
               row.state = st_v →
               (∃ b1, m_fin = ok (row.send.fin, b1)) →
               (∃ b2, m_idl = ok (row.idle, b2)) →
-              (do
+              Aeneas.Std.bind (do
                 let (f, b1) ← m_fin
                 let (i17, b2) ← m_idl
                 let b3 ← seq.reached row.timers.wake eff
@@ -230,16 +239,16 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                 then A f b1 i17 b2 b3
                 else
                   let t := back (some { row with incarnation.state := st_v, incarnation.idle := i17, incarnation.send := { row.send with fin := f } })
-                  Tcp.take_general mem
-                    { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := t }
-                    net bytes syns false eff) =
+                  ok (none, { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := t })) K =
               ok (.Dropped, { s1 with rows := back (some row) }) := by
-          rintro st_v m_fin m_idl A hst_e ⟨b1, hm_fin⟩ ⟨b2, hm_idl⟩
+          rintro st_v m_fin m_idl A K hK hst_e ⟨b1, hm_fin⟩ ⟨b2, hm_idl⟩
           rw [hm_fin, bind_ok, uncurry_apply_pair, hm_idl, bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
             Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
             ite_eq_right_of_eq_false _ _ Bool.false_eq_true, ← hst_e]
           have hrow_id : ({ row with incarnation.state := row.state, incarnation.idle := row.idle, incarnation.send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
           rw [hrow_id]
+          simp only [bind_ok]
+          rw [hK]
           exact htg_drop _ rfl
         -- Helper to close any non-fast branch where `if false then ... else take_general` fires
         have hfalse_close : ∀ (st_v : conn.State) (fin_v : conn.Fin) (idl_v : conn.Idle),
@@ -339,15 +348,18 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   fast_path_options_spec mem bytes row i3 flags header_len hdo_cases hhl_val hhl_le_len
                 dsimp only [flags] at hopt_eq
                 have hbind_ex : ∀ {α : Type} {m : Result α} {a : α}
-                    {f : α → Result (Arrived × Tcp M Bf Rn Rw Ow)} {P : Tcp M Bf Rn Rw Ow → Prop},
-                    m = ok a → (∃ x, f a = ok (.Dropped, x) ∧ P x) →
-                    ∃ x, Aeneas.Std.bind m f = ok (.Dropped, x) ∧ P x :=
+                    {f : α → Result (Option Arrived × Tcp M Bf Rn Rw Ow)}
+                    {K : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)}
+                    {P : Tcp M Bf Rn Rw Ow → Prop},
+                    m = ok a → (∃ x, Aeneas.Std.bind (f a) K = ok (.Dropped, x) ∧ P x) →
+                    ∃ x, Aeneas.Std.bind (Aeneas.Std.bind m f) K = ok (.Dropped, x) ∧ P x :=
                   fun hm ⟨x, hf, hp⟩ => ⟨x, by rw [hm, bind_ok]; exact hf, hp⟩
                 apply hbind_ex hopt_eq
                 simp only [uncurry_apply_pair, hrow_eta_ag]
                 cases opt_ok with
                 | false =>
                   rw [ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
+                  simp only [bind_ok, uncurry_apply_pair]
                   rw [htg_drop _ rfl]
                   exact ⟨_, rfl, Or.inl heq_row⟩
                 | true =>
@@ -366,7 +378,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                     (by rw [Slice.len_val]; exact hhl_le_len))
                   have htext_eq : text.val = bytes.length - header_len.val := by rw [htextv, Slice.len_val]
                   have hhdr_text_eval :
-                      ∀ (f : U64 → Usize → Result (Arrived × Tcp M Bf Rn Rw Ow)),
+                      ∀ (f : U64 → Usize → Result (Option Arrived × Tcp M Bf Rn Rw Ow)),
                         (let i18 := Slice.len bytes
                          do
                          let i19 ← lift (UScalar.cast .U64 i18)
@@ -439,9 +451,10 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hsum_hdr, bind_ok, Slice.index_SliceIndexRangeFromUsizeSliceInst, hs2, bind_ok,
                         hcopy, bind_ok, uncurry_apply_pair, hv, bind_ok,
                         hbne_u16 v 0#u16 hv_ne, ite_eq_left_of_eq_true _ _ (eq_true rfl), hrow_eta_recv]
+                      simp only [bind_ok, uncurry_apply_pair, hafter]
                       exact ⟨{ s1 with rows := back (some { row with recv_buffer := r_buf }) }, rfl,
                         Or.inr ⟨at_, row, r_buf, back, hslot, hearly0, hblen, hbst, hbrl, hblive, hmut1_row, rfl⟩⟩
-                    · rw [ite_eq_right_of_eq_false _ _ (eq_false hdata_cond), htg_drop _ rfl]
+                    · rw [ite_eq_right_of_eq_false _ _ (eq_false hdata_cond)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
                       exact ⟨_, rfl, Or.inl heq_row⟩
                   · rw [ite_eq_right_of_eq_false _ _ (eq_false htext_pos)]
                     have htext0 : text.val = 0 := by
@@ -464,15 +477,17 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                       have hv_ne : v ≠ 0#u16 := hval_ne0 sum_hdr v hholds_all hv
                       rw [hsum_hdr, bind_ok, hv, bind_ok,
                         hbne_u16 v 0#u16 hv_ne, ite_eq_left_of_eq_true _ _ (eq_true rfl)]
+                      simp only [bind_ok, uncurry_apply_pair, hafter]
                       exact ⟨_, rfl, Or.inl heq_row⟩
-                    · rw [ite_eq_right_of_eq_false _ _ (eq_false hack_cond), htg_drop _ rfl]
+                    · rw [ite_eq_right_of_eq_false _ _ (eq_false hack_cond)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
                       exact ⟨_, rfl, Or.inl heq_row⟩
-              · rw [ite_eq_right_of_eq_false _ _ (eq_false hrow_ok), htg_drop _ rfl]
+              · rw [ite_eq_right_of_eq_false _ _ (eq_false hrow_ok)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
                 exact ⟨_, rfl, Or.inl heq_row⟩
             case h_2 hidle_on =>
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
                 Bool.and_false, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
+              simp only [bind_ok, uncurry_apply_pair]
               exact hfalse_close _ _ _ hest hfin_n hidle_on
           all_goals (
             rename_i hfin_ne
@@ -482,13 +497,14 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
                 Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
+              simp only [bind_ok, uncurry_apply_pair]
               exact hfalse_close _ _ _ hest (by first | exact hfin_ne | rfl) hidl_e))
         all_goals (
           rename_i hst_ne
           rw [bind_ok, uncurry_apply_pair, hwire, bind_ok, Bool.and_false,
             Bool.false_and, Bool.false_and]
           refine ⟨{ s1 with rows := back (some row) }, ?_, Or.inl heq_row⟩
-          exact hbind_false_drop _ _ _ _ hst_ne
+          exact hbind_false_drop _ _ _ _ _ (fun st => by simp only [uncurry_apply_pair]) hst_ne
             (by split <;> (rename_i h; exact ⟨_, by rw [h]⟩))
             (by split <;> (rename_i h; exact ⟨_, by rw [show row.idle = _ from h]⟩)))
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast), htg_drop _ rfl]
