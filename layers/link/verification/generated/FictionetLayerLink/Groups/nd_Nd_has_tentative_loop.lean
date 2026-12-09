@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
@@ -16,7 +15,6 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.Link_fits_mtu
-public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
@@ -89,7 +87,7 @@ def Link.unresolved
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (hop : fictionet_core.addresses.Address) :
-  Result (fictionet_core.layer.Sending fictionet_interface_frames.Device
+  Result (fictionet_core.layer.Sending ((Array Std.U8 6#usize) × Std.Usize)
     fictionet_interface_datagrams.SendRefusal)
   := do
   let b ← Link.resolution_failed memoryMemoryInst self hop
@@ -126,9 +124,8 @@ def Link.decide
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((fictionet_core.layer.Sending fictionet_interface_frames.Device
-    fictionet_interface_datagrams.SendRefusal) × (Array Std.U8 6#usize) ×
-    Std.Usize)
+  Result (fictionet_core.layer.Sending ((Array Std.U8 6#usize) × Std.Usize)
+    fictionet_interface_datagrams.SendRefusal)
   := do
   let b ← Link.supports_family memoryMemoryInst self request.next_hop
   if b
@@ -144,8 +141,11 @@ def Link.decide
       then
         let a := Array.repeat 6#usize 0#u8
         ok (fictionet_core.layer.Sending.Now
-          { len := 0#usize, requested := (), least := 0#usize }, a,
-          core.num.Usize.MAX)
+          {
+            len := 0#usize,
+            requested := (a, core.num.Usize.MAX),
+            least := 0#usize
+          })
       else
         match request.next_hop with
         | fictionet_core.addresses.Address.V4 _ =>
@@ -154,99 +154,53 @@ def Link.decide
               request.next_hop
           match destination with
           | none =>
-            let s ←
-              Link.unresolved memoryMemoryInst { self with medium := m }
-                request.next_hop
-            let a := Array.repeat 6#usize 0#u8
-            ok (s, a, core.num.Usize.MAX)
+            Link.unresolved memoryMemoryInst { self with medium := m }
+              request.next_hop
           | some «to» =>
             let b3 ←
               Link.stale_would_fill_active memoryMemoryInst
                 { self with medium := m } request.next_hop
             if b3
-            then
-              let a := Array.repeat 6#usize 0#u8
-              ok (fictionet_core.layer.Sending.Later, a, core.num.Usize.MAX)
+            then ok fictionet_core.layer.Sending.Later
             else
               ok (fictionet_core.layer.Sending.Now
-                { len := HEADER, requested := (), least := MIN_FRAME }, «to»,
-                slot)
+                {
+                  len := HEADER,
+                  requested := («to», slot),
+                  least := MIN_FRAME
+                })
         | fictionet_core.addresses.Address.V6 a =>
           let addr ← lift (core.num.U128.from_be_bytes a)
           if (addr = 0#u128) || (addr = 1#u128)
           then
-            let a1 := Array.repeat 6#usize 0#u8
             ok (fictionet_core.layer.Sending.Never
-              fictionet_interface_datagrams.SendRefusal.LocalNetwork, a1,
-              core.num.Usize.MAX)
+              fictionet_interface_datagrams.SendRefusal.LocalNetwork)
           else
             let (destination, slot) ←
               Link.destination_slot memoryMemoryInst { self with medium := m }
                 request.next_hop
             match destination with
             | none =>
-              let s ←
-                Link.unresolved memoryMemoryInst { self with medium := m }
-                  request.next_hop
-              let a1 := Array.repeat 6#usize 0#u8
-              ok (s, a1, core.num.Usize.MAX)
+              Link.unresolved memoryMemoryInst { self with medium := m }
+                request.next_hop
             | some «to» =>
               let b3 ←
                 Link.stale_would_fill_active memoryMemoryInst
                   { self with medium := m } request.next_hop
               if b3
-              then
-                let a1 := Array.repeat 6#usize 0#u8
-                ok (fictionet_core.layer.Sending.Later, a1, core.num.Usize.MAX)
+              then ok fictionet_core.layer.Sending.Later
               else
                 ok (fictionet_core.layer.Sending.Now
-                  { len := HEADER, requested := (), least := MIN_FRAME },
-                  «to», slot)
+                  {
+                    len := HEADER,
+                    requested := («to», slot),
+                    least := MIN_FRAME
+                  })
     else
-      let a := Array.repeat 6#usize 0#u8
       ok (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.TooLarge, a,
-        core.num.Usize.MAX)
+        fictionet_interface_datagrams.SendRefusal.TooLarge)
   else
-    let a := Array.repeat 6#usize 0#u8
     ok (fictionet_core.layer.Sending.Never
-      fictionet_interface_datagrams.SendRefusal.LocalNetwork, a,
-      core.num.Usize.MAX)
-
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::header_to]:
-    Source: 'layers/link/src/lib.rs'
-    Visibility: public -/
-def Link.header_to
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((fictionet_core.layer.Sending (Array Std.U8 6#usize)
-    fictionet_interface_datagrams.SendRefusal) × (Link M Clause0_Addresses
-    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
-  := do
-  let (answer, «to», slot) ← Link.decide memoryMemoryInst self request
-  match answer with
-  | fictionet_core.layer.Sending.Now header =>
-    if slot != core.num.Usize.MAX
-    then
-      let self1 ← Link.remember_neighbour memoryMemoryInst self slot
-      ok (fictionet_core.layer.Sending.Now
-        { len := header.len, requested := «to», least := header.least },
-        self1)
-    else
-      ok (fictionet_core.layer.Sending.Now
-        { len := header.len, requested := «to», least := header.least },
-        self)
-  | fictionet_core.layer.Sending.Later =>
-    ok (fictionet_core.layer.Sending.Later, self)
-  | fictionet_core.layer.Sending.Never why =>
-    ok (fictionet_core.layer.Sending.Never why, self)
+      fictionet_interface_datagrams.SendRefusal.LocalNetwork)
 
 end fictionet_layer_link

@@ -5,9 +5,11 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
+public import FictionetLayerLink.Groups.MIN_FRAME
+public import FictionetLayerLink.Groups.SendTo
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
@@ -79,22 +81,22 @@ def tx.Stack.prepare_udp_eth_unit
   let s ← tx.Stack.tx_ip_header self unit.requested
   match s with
   | fictionet_core.layer.Sending.Now hdr =>
-    let (s1, l) ←
-      fictionet_layer_link.Link.header_to
+    let (st, l) ←
+      fictionet_layer_link.Link.send_to
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         self.link hdr.requested
-    match s1 with
-    | fictionet_core.layer.Sending.Now link_hdr =>
-      let hdr_len ← link_hdr.len + hdr.len
+    match st with
+    | fictionet_layer_link.SendTo.Now mac =>
+      let hdr_len ← fictionet_layer_link.HEADER + hdr.len
       let total ← hdr_len + unit.len
-      if total < link_hdr.least
+      if total < fictionet_layer_link.MIN_FRAME
       then
         ok (tx.UdpEthStep.Emit
           {
             hdr_len,
             total,
-            frame_len := link_hdr.least,
-            mac := link_hdr.requested,
+            frame_len := fictionet_layer_link.MIN_FRAME,
+            mac,
             ip_request := unit.requested,
             link_request := hdr.requested
           }, { self with link := l }, udp)
@@ -104,14 +106,14 @@ def tx.Stack.prepare_udp_eth_unit
             hdr_len,
             total,
             frame_len := total,
-            mac := link_hdr.requested,
+            mac,
             ip_request := unit.requested,
             link_request := hdr.requested
           }, { self with link := l }, udp)
-    | fictionet_core.layer.Sending.Later =>
+    | fictionet_layer_link.SendTo.Later =>
       tx.Stack.prepare_udp_unresolved_eth fictionet_layer_udpmemoryMemoryInst
         { self with link := l } udp now hdr.requested
-    | fictionet_core.layer.Sending.Never why =>
+    | fictionet_layer_link.SendTo.Never why =>
       let udp1 ←
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
           fictionet_layer_udpmemoryMemoryInst udp now why
