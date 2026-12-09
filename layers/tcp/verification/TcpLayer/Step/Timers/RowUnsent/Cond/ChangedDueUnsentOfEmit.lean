@@ -444,23 +444,6 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
          split
          · rfl
          · exact p0
-       case syn_recv_lost =>
-         intro st
-         obtain ⟨h1, h2⟩ := h.2.1.syn_recv_lost st
-         refine ⟨h1, fun hl => ?_⟩
-         rcases hl with hl | ⟨hnxt, hsa⟩
-         · exact h2 (Or.inl hl)
-         · have hlt := h1 hsa
-           dsimp only [refusedRow, conn.Conn.send] at hnxt
-           cases hrec : after.incarnation.congestion.recovery with
-           | Timeout =>
-             rw [hrec] at hnxt
-             have := congrArg UScalar.val hnxt
-             change after.send.max.val = after.send.iss.val at this
-             omega
-           | None | Fast =>
-             rw [hrec] at hnxt
-             exact h2 (Or.inr ⟨hnxt, hsa⟩)
        case syn_sent =>
          intro st
          have fresh := h.2.1.syn_sent st
