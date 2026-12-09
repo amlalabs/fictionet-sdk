@@ -70,6 +70,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
       Selectable law before.flight before.agreed.send_mss.val pos →
       occupies packet.seg (UInt32.ofNat pos) = false)
     (finOutside : after.flight.retry_fin = true → ∀ at_ : U64, after.send.fin = .Sent at_ →
+      before.send.una.val ≤ at_.val →
       before.flight.retry_fin = true ∧ before.send.fin = .Sent at_ ∧
         occupies packet.seg (UInt32.ofNat at_.val) = false) :
     RowPathRetry law after agreed (tr ++ [.sent packet mark]) := by
@@ -97,7 +98,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
     exact (armed.data pos low earlier).snoc_sent inside.le (outside pos low unsent earlier)
   · intro pending at_ sent low
     rw [una] at low
-    obtain ⟨earlier, sentBefore, clear⟩ := finOutside pending at_ sent
+    obtain ⟨earlier, sentBefore, clear⟩ := finOutside pending at_ sent low
     exact (armed.fin earlier at_ sentBefore low).snoc_sent inside.le clear
 
 end TcpLayerPathRetry

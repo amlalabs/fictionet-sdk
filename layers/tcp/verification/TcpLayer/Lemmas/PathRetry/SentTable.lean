@@ -101,10 +101,10 @@ theorem sent_table {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E
     unfold sentMaxSeq
     rw [midMax]
     by_cases advances : endSeq > before.incarnation.send.max
-    · rw [if_pos advances]
+    · rw [ite_eq_left advances]
       have later : before.incarnation.send.max.val < endSeq.val := advances
       omega
-    · rw [if_neg advances]
+    · rw [ite_eq_right advances]
       have earlier : ¬ before.incarnation.send.max.val < endSeq.val := advances
       omega
   · refine SentKeeps.join (SentKeeps.join (start := built.plan.seq.val)
