@@ -810,18 +810,20 @@ theorem lower_path_observed
           rw [ite_eq_left unicast]
           have climit : cc.limit link dst.bv = cache.limit link dst.bv := by
             rw [← IpLayerPmtu.limit_estimates4, est]
-          have hnamed : cc.named link dst.bv announced.val total.val headerLen.val = some mtu.val := by
+          have hnamed : cc.named link dst.bv 0 total.val headerLen.val = some mtu.val := by
             unfold Pmtu4Cache.named
-            rw [ite_eq_right small, ite_eq_left zero, climit, mtuVal, correction]
+            rw [ite_eq_right small]
+            simp only [↓reduceIte]
+            rw [climit, mtuVal, correction]
           refine IpLayerPmtu.times4_lower_pmtu4 post hexp4 est times ?_ ?_
           · rw [IpLayerPmtu.estimates4_learnAt, est, hcacheEq]
             unfold Pmtu4Cache.learn
-            rw [ite_eq_right small, ite_eq_left zero]
-            dsimp only
+            rw [ite_eq_right small]
+            simp only [↓reduceIte]
             rw [mtuVal, correction]
           · intro i
             rw [IpLayerPmtu.learnAt_tooBigAt, hnamed]
-            simp only [Option.any_some]
+            simp only [Option.any_some, decide_eq_true_eq]
       · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
         have hleg : ¬ (UScalar.cast .U16 t.mtu = 0#u16) := legacy
         simp only [hleg, ↓reduceIte, nzero]
@@ -862,7 +864,7 @@ theorem lower_path_observed
               rw [ite_eq_right small, ite_eq_right nzero, ite_eq_left lowerVal, mtuVal]
             · intro i
               rw [IpLayerPmtu.learnAt_tooBigAt, hnamed]
-              simp only [Option.any_some]
+              simp only [Option.any_some, decide_eq_true_eq]
         · have hlow : ¬ (UScalar.cast .U16 t.mtu < total) := lower
           refine ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hlow, ↓reduceIte], view,
             by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], bounds, fun _ _ => rfl,
@@ -870,7 +872,7 @@ theorem lower_path_observed
           rw [ite_eq_left unicast]
           have hnone : cc.named link dst.bv announced.val total.val headerLen.val = none := by
             unfold Pmtu4Cache.named
-            rw [ite_eq_right small, ite_eq_right nzero, ite_eq_right lower]
+            rw [ite_eq_right small, ite_eq_right nzero, ite_eq_right (show ¬ announced.val < total.val from lower)]
           rw [IpLayerPmtu.Times4, IpLayerPmtu.learnAt_tooBigAt_of_none _ hnone]
           exact times
   · have no : ¬ decide (dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14) = true :=
