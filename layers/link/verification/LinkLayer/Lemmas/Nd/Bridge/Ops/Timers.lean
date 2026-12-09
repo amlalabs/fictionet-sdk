@@ -303,10 +303,14 @@ theorem prepare_none_no_all_expired_probes {s₀ s : ArrayLink}
       LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
       (s.nd = s3.nd ∧ s.now = s3.now ∧ (s1.now < s3.due → s.due = s3.due)) := by
     cases run with
-    | held settle _ =>
+    | held settle _ held =>
       have clockStep : _ = s1 := Result.ok_injective (settle.advance.symm.trans (advance_spec s₀ s.now))
-      rw [clockStep] at settle
-      exact ⟨_, _, settle.timers, settle.prune, rfl, rfl, fun _ => rfl⟩
+      rw [clockStep] at settle held
+      cases held with
+      | due _ hge _ _ _ =>
+        exact ⟨_, _, settle.timers, settle.prune, rfl, rfl, fun hlt => absurd hge (by
+          have : s1.now.val < _ := hlt; intro h; have : _ ≤ s1.now.val := h; omega)⟩
+      | _ => exact ⟨_, _, settle.timers, settle.prune, rfl, rfl, fun _ => rfl⟩
     | due settle _ _ hge _ _ _ tail =>
       have clockStep : _ = s1 := Result.ok_injective (settle.advance.symm.trans (advance_spec s₀ s.now))
       rw [clockStep] at settle hge tail
