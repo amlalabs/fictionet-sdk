@@ -2818,6 +2818,8 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
               rw [hs'_nd]; exact inv.dad_one
             case clockEq =>
               rw [hqfin_arp, hs'_keep.now]; exact inv.clock_eq
+            case deferredLe =>
+              rw [hs'_keep.deferred, hs'_keep.now]; exact inv.deferred_le
             case addrs4Len =>
               rw [hs'_keep.addresses_len]; exact inv.addrs4_len
             case addrs4Nodup =>
