@@ -96,6 +96,15 @@ theorem sentHandshakeFields_retry (row : conn.Conn B E) (plan : output.Plan) (pr
     (sentHandshakeFields row plan prevMax sent).1.val ≤ row.incarnation.congestion.mss.val := by
   simp [sentHandshakeFields_eq, ack, syn, below, prior, lesser_val]
 
+/-- A window of at least one SMSS stays at least one SMSS: the cap is one SMSS. -/
+theorem sentHandshakeFields_mss_le (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64)
+    (sent : conn.Sending)
+    (floor : row.incarnation.congestion.mss.val ≤ row.incarnation.congestion.cwnd.val) :
+    row.incarnation.congestion.mss.val ≤ (sentHandshakeFields row plan prevMax sent).1.val := by
+  rcases sentHandshakeFields_cases row plan prevMax sent with same | ⟨_, _, _, cap⟩
+  · rw [same]; exact floor
+  · rw [cap, lesser_val]; exact Nat.le_min.mpr ⟨floor, Nat.le_refl _⟩
+
 /-- The handshake fields read the row's congestion window and SMSS, its ECN
 boundary and its first-SYN,ACK mark, and the send row passed in. -/
 theorem sentHandshakeFields_congr {row row' : conn.Conn B E} (plan : output.Plan) (prevMax : U64)

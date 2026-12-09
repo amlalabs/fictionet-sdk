@@ -59,6 +59,13 @@ theorem SentPost.cwnd_le (h : SentPost lwB c c1 b now end1) :
   rw [h.congestion_eq]
   exact TcpEffect.sentHandshakeFields_cwnd_le _ _ _ _
 
+/-- A window of at least one SMSS stays at least one SMSS. -/
+theorem SentPost.mss_le_cwnd (h : SentPost lwB c c1 b now end1)
+    (floor : c.incarnation.congestion.mss.val ≤ c.incarnation.congestion.cwnd.val) :
+    c1.incarnation.congestion.mss.val ≤ c1.incarnation.congestion.cwnd.val := by
+  rw [h.congestion_eq]
+  exact TcpEffect.sentHandshakeFields_mss_le _ _ _ _ floor
+
 /-- A segment that is not a repeated SYN,ACK keeps the congestion state. -/
 theorem SentPost.congestion_kept (h : SentPost lwB c c1 b now end1)
     (ordinary : ¬ RepeatsSynAck c b.plan) :
