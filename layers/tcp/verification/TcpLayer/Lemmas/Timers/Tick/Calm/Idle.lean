@@ -531,3 +531,15 @@ theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : 
   · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
 
 end TcpLayerTopTimersTickCalmIdle
+
+namespace TcpLayerTopHandshakeSynRecvDuePlus
+
+theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
+    (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
+      ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
+    rowI.now = now := by
+  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
+  · rfl
+  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+
+end TcpLayerTopHandshakeSynRecvDuePlus

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Row.Recovery.R1
 import TcpLayer.Lemmas.Row.Recovery.Retx
 import TcpLayer.Lemmas.Row.Recovery.Round
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -725,3 +726,32 @@ theorem GoBackPending.of_rewind {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc
       outstanding_of_lift hout' hnxt' hz1 hz2 (by omega)⟩)
 
 end TcpLayerTopRowRecovery
+
+namespace TcpLayerTopRowsInvPlusClose
+
+/-- `rtoStep` modifies `.estimate` only on `.rtt` or `.rttCleared`. -/
+theorem rtoStep_estimate_other {M : Type} (p : RtoProfile) (a : Agreed) (st : RtoState)
+    (pre : List (Entry M)) (e : Entry M)
+    (hrtt : ∀ t r, e ≠ .rtt t r) (hclr : ∀ t, e ≠ .rttCleared t) :
+    (rtoStep p a st (pre, e)).estimate = st.estimate := by
+  unfold rtoStep
+  cases e with
+  | rtt t r => exact absurd rfl (hrtt t r)
+  | rttCleared t => exact absurd rfl (hclr t)
+  | timerExpired _ =>
+    dsimp only
+    split <;> (try split) <;> (try split) <;> rfl
+  | _ =>
+    dsimp only
+    split <;> rfl
+
+/-- Appending any entry other than `.rtt` and `.rttCleared` preserves `(rtoAfter p a tr).estimate`. -/
+theorem rtoAfter_estimate_snoc {M : Type} (p : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (e : Entry M)
+    (hrtt : ∀ t r, e ≠ .rtt t r) (hclr : ∀ t, e ≠ .rttCleared t) :
+    (rtoAfter p a (tr ++ [e])).estimate = (rtoAfter p a tr).estimate := by
+  unfold rtoAfter
+  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  exact rtoStep_estimate_other p a _ tr e hrtt hclr
+
+end TcpLayerTopRowsInvPlusClose

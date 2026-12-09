@@ -112,14 +112,6 @@ theorem slot_row_eq
   exact Option.some.inj (Result.ok_injective readB)
 
 
-theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
-    (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
-      ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) rowI now) :
-    rowI.now = now := by
-  rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-  · rfl
-  · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-
 theorem idleKept_user_timeout_at {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hout : row.send.una.val < row.send.max.val)
     (hUtExact : row.idle = conn.Idle.On → row.user_timeout_at.val = userTimeoutDeadline row)

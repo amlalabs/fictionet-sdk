@@ -88,31 +88,6 @@ theorem closeEntries_snoc_entry {M : Type} (xs : List (Ev M)) (e : Entry M) :
   | cons x rest ih =>
     cases x <;> simp only [List.cons_append, entries, ih]
 
-/-- `rtoStep` modifies `.estimate` only on `.rtt` or `.rttCleared`. -/
-theorem rtoStep_estimate_other {M : Type} (p : RtoProfile) (a : Agreed) (st : RtoState)
-    (pre : List (Entry M)) (e : Entry M)
-    (hrtt : ∀ t r, e ≠ .rtt t r) (hclr : ∀ t, e ≠ .rttCleared t) :
-    (rtoStep p a st (pre, e)).estimate = st.estimate := by
-  unfold rtoStep
-  cases e with
-  | rtt t r => exact absurd rfl (hrtt t r)
-  | rttCleared t => exact absurd rfl (hclr t)
-  | timerExpired _ =>
-    dsimp only
-    split <;> (try split) <;> (try split) <;> rfl
-  | _ =>
-    dsimp only
-    split <;> rfl
-
-/-- Appending any entry other than `.rtt` and `.rttCleared` preserves `(rtoAfter p a tr).estimate`. -/
-theorem rtoAfter_estimate_snoc {M : Type} (p : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (e : Entry M)
-    (hrtt : ∀ t r, e ≠ .rtt t r) (hclr : ∀ t, e ≠ .rttCleared t) :
-    (rtoAfter p a (tr ++ [e])).estimate = (rtoAfter p a tr).estimate := by
-  unfold rtoAfter
-  rw [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  exact rtoStep_estimate_other p a _ tr e hrtt hclr
-
 /-- Appending a list of entries containing neither `.rtt` nor `.rttCleared` keeps `.estimate`. -/
 theorem rtoAfter_estimate_append {M : Type} (p : RtoProfile) (a : Agreed)
     (tr es : List (Entry M))
