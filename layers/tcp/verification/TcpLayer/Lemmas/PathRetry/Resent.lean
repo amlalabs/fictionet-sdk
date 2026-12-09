@@ -37,11 +37,11 @@ theorem RetransmittedCut.sentKeeps {law : PoolProofs.Lawful eR eM}
   · intro pos _ selectable
     obtain ⟨i, present, low, high, why⟩ := selectable
     rcases why with large | ⟨markSet, afterStart, beforeEnd, belowMark⟩
-    · exact cut.groups.large short present low high large
+    · exact CutOrigin.large cut.groups short present low high large
     · rcases cut.mark with cleared | ⟨same, uncovered⟩
       · rw [cleared] at markSet
         exact (markSet rfl).elim
-      · exact cut.groups.marked_kept same uncovered present low high markSet afterStart
+      · exact CutOrigin.marked_kept cut.groups same uncovered present low high markSet afterStart
           beforeEnd belowMark
   · intro partial_
     rcases cut.running with sameEnd | ⟨_, cleared⟩
@@ -81,7 +81,7 @@ theorem RepairedCut.sentKeeps {law : PoolProofs.Lawful eR eM}
     intro pos _ selectable
     obtain ⟨i, present, low, high, why⟩ := selectable
     rcases why with large | ⟨markSet, _, _, _⟩
-    · exact cut.groups.large short present low high large
+    · exact CutOrigin.large cut.groups short present low high large
     · rw [cleared] at markSet
       exact (markSet rfl).elim
   · obtain ⟨i, source, lo, hi, why⟩ := chosen
@@ -104,8 +104,8 @@ theorem RepairedCut.sentKeeps {law : PoolProofs.Lawful eR eM}
     · intro pos _ selectable
       obtain ⟨j, present, low, high, why⟩ := selectable
       rcases why with large | ⟨_, _, beforeEnd, belowMark⟩
-      · exact cut.groups.large short present low high large
-      · exact cut.groups.marked_packet positive mark rest selected present low beforeEnd belowMark
+      · exact CutOrigin.large cut.groups short present low high large
+      · exact CutOrigin.marked_packet cut.groups positive mark rest selected present low beforeEnd belowMark
     · intro _
       rcases cut.running with sameEnd | ⟨_, cleared⟩
       · rw [sameEnd]
