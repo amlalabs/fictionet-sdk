@@ -452,12 +452,12 @@ theorem go_closingNoText
     · rw [e] at e2; cases e2
     · rw [e] at e2; cases e2
 
-omit hrel hR hNB hDue hcs hx hes in
+omit hrel hR hNB hDue hcs hx in
 /-- SYN-unacknowledged FIN-WAIT-1 / CLOSING rows owe the <SYN,ACK> with an ACK
 owed: such a row was FIN-WAIT-1 or CLOSING before the step with SND.UNA = ISS
 (the ACK stage moves SND.UNA up only; `open_tail_synUnacked`, `close_tail_any`),
 the arrival and its reactions owe no new <SYN,ACK> after the peer's SYN
-(`mem_append_synced`), SND.MAX and ISS are kept (`ack_go_facts`, the tail keeps
+(`go_owedSynAck`), SND.MAX and ISS are kept (`ack_go_facts`, the tail keeps
 `send`), and an owed ACK stays owed (`ack_ackOwed`, `open_tail_ackOwed`,
 `close_tail_any`). -/
 theorem go_synackAck
@@ -485,7 +485,7 @@ theorem go_synackAck
   have hc := go_synUnackedBefore hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact
     hbytes hsu
   rcases hrec.2.1.synack_ack (hc.elim (fun e => Or.inr (Or.inl e)) (fun e => Or.inr (Or.inr e)))
-      (go_unaIss henv hack k hu) (go_owedSynAck henv hout x es hlog hm') with h | h
+      (go_unaIss henv hack k hu) (go_owedSynAck henv hout x es hlog hes hm') with h | h
   · exact Or.inl (by rw [k.send, hmax2, hiss2]; exact h)
   · exact Or.inr (tailAck
       ((TcpLayerTopOpenGoReads.ack_ackOwed (bufLaw laws) (runsLaw laws) henv hack hc).trans h))
@@ -537,7 +537,7 @@ theorem go_firstSynAck
   refine ⟨fun hsu hu hlt hm' => ?_, fun ho => ⟨st'.2.1, fun hsu hu => ?_⟩⟩
   · rw [fsa, go_ourSyns x es hlog hes]
     exact owedOld (before hsu) (go_unaIss henv hack k hu)
-      (by rw [k.send, hiss2, hmax2] at hlt; exact hlt) (go_owedSynAck henv hout x es hlog hm')
+      (by rw [k.send, hiss2, hmax2] at hlt; exact hlt) (go_owedSynAck henv hout x es hlog hes hm')
   · rw [go_ourSyns x es hlog hes]
     exact (goneOld (fsa.symm.trans ho)).2 (before hsu) (go_unaIss henv hack k hu)
 

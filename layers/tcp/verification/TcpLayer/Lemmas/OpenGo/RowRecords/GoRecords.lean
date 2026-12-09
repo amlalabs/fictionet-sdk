@@ -390,7 +390,7 @@ theorem go_rowReads
   case probe_sync => exact go_probeSync hst hrec henv hout x es hlog hes gk
   case fin_ack_owed => exact hfa
   case syn_unseen => exact go_synUnseen hst hrec henv gk
-  case synack_head => exact go_synackHead hst hrec henv hout x es hlog
+  case synack_head => exact go_synackHead hst hrec henv hout x es hlog hes
   case shift_off => exact go_shiftOff hst hrec henv hack k
   case closing_no_text => exact hcnt
   case synack_ack => exact hsa
@@ -904,7 +904,7 @@ theorem go_records
   have hfa := go_finAckOwed hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hra := go_rtoArmed hrec henv hack hout k four2 htmr gk
   have hcnt := go_closingNoText hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes k
-  have hsa := go_synackAck hRows hslot hst hm hrec henv hack hrun hout x es hlog hseg hflags hverd hact hbytes k
+  have hsa := go_synackAck hRows hslot hst hm hrec henv hack hrun hout x es hlog hes hseg hflags hverd hact hbytes k
   have hfc := go_fw1SynCong hRows hslot hst hm hrec henv hack hrun x hx es hlog hes hseg hflags hverd hact hbytes k
   have hred := tail_reduced hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have hres := tail_resend hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
