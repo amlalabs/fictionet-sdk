@@ -56,6 +56,8 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
   -- Step 1: `timers` on `s1`
   obtain ⟨s2, q2, hs2_exec, hs2_now, hs2_up, hs2_lt, hs2_quiet, inv2, capacity2, s3, q3, hs3_exec, hs3_now, hs3_up, hs3_quiet, inv3⟩ :=
     prepare_prefix_quiet inv cap now
+  replace hs3_now : s3.now = s1.now := hs3_now
+  replace hs2_now : s2.now = s1.now := hs2_now
   -- Step 3: `s3.owed_len = 0`
   have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
@@ -89,7 +91,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨c2, c3, -⟩ := qc n hn hnz live
       exact ⟨c2, c3⟩
     · intro r hr hnz
-      rw [hnd'] at hr ⊢; rw [hnow']
+      rw [hnd'] at hr; rw [hnow']
       exact qr r hr hnz
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_len : s3.owed_len = 0#usize
