@@ -95,7 +95,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨actual, step, result, selected, actualLift, _, _, armed, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight

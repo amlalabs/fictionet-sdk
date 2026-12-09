@@ -128,7 +128,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have huna_lim := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨ack, step', c2', hstep', hlift', hout, hin2, harmed, -, -, -, -, hsame, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim env.send_shift
       env.cong env.rtt_valid env.rtt_bounded hfl'
@@ -196,7 +196,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       · obtain ⟨step3, c3, r, hrun3, -, -, -, -, -, -, -, -, -, -, r_same, -, -, -, -, r_after⟩ :=
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_stage_detail_spec _ _ _ _
             (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrangeInside env.state env.cold
-            env.send_buf env.sacked env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
+            env.send_buf env.flight.planning env.sacked env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
             env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim
             env.send_shift env.cong env.rtt_valid env.rtt_bounded hfl'
         rw [hgo] at hrun3; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)

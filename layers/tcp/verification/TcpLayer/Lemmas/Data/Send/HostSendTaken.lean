@@ -585,7 +585,7 @@ theorem host_send_live_taken
             by rw [hr_recv, hr_rbuf]; exact ((hrows.connected hslot hft).window_storage),
             by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
                exact ((hrows.connected hslot hft).probe_since).imp id (fun h => Nat.le_trans h hnow_mono),
-            by rw [hr_gen]; exact hgen_pos⟩⟩)
+            by rw [hr_gen]; exact hgen_pos⟩, by flight_census⟩)
   obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm count urgent data [] hallowed
   have hlogE : entries last'.log = entries last.log ++ [ent] := by
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by

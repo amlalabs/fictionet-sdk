@@ -267,14 +267,15 @@ theorem plan_held_buffer_positive (mem : memory.Memory M Bf Rn Rw Ow)
 
 #print axioms plan_held_buffer_positive
 
-/-- Totality of `planOf mem row` for a well-formed slot and its flight store. -/
+/-- Totality of `planOf mem row` for a well-formed slot. -/
 theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l) (flightRows : RowsFlightWf laws s)
+    (hRows : RowsInv mem laws config key s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ p, planOf mem row = ok p := by
   have hwf := hRows.slot_wf i row hslot
+  have flightRows : RowsFlightWf laws s := hRows.flight_wf
   unfold planOf
   have hlim := seq.LIMIT_val
   have hcyc := seq.CYCLE_val

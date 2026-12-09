@@ -225,7 +225,7 @@ theorem entry_state_kept (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack', step', c3, hstep', hlift, hout, hin2, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf H.env.flight.planning
       H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)

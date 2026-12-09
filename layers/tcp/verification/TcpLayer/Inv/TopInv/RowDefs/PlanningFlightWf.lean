@@ -74,6 +74,54 @@ theorem FlightSlotWf.planning
     PlanningFlightWf law row :=
   ⟨wf.bounds, wf.beforeSyn⟩
 
+/-- A cleared table (`Flight::clear`: CLOSED, LISTEN and reopened rows). -/
+theorem FlightSlotWf.of_cleared
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (stored : flight.Flight Rn) (iss una top : U64)
+    (queued : Usize) :
+    FlightSlotWf law (TcpEffect.flightCleared stored) iss una top queued :=
+  ⟨FlightWf.of_clear law stored _ _ _ _, fun _ => ⟨rfl, rfl⟩⟩
+
+/-- A new table (`Flight::new`). -/
+theorem FlightSlotWf.of_new
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (arena : Option Rn) (iss una top : U64) (queued : Usize) :
+    FlightSlotWf law (TcpEffect.flightNew arena) iss una top queued :=
+  ⟨FlightWf.of_new law arena _ _ _ _, fun _ => by cases arena <;> exact ⟨rfl, rfl⟩⟩
+
+/-- A table with its retry cancelled (`Flight::cancel_retry`). -/
+theorem FlightSlotWf.cancelled
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {stored : flight.Flight Rn} {iss una top : U64}
+    {queued : Usize} (wf : FlightSlotWf law stored iss una top queued) :
+    FlightSlotWf law (TcpEffect.flightCancelled stored) iss una top queued :=
+  ⟨wf.bounds.of_cancel_retry, fun unsent => ⟨(wf.beforeSyn unsent).1, rfl⟩⟩
+
+/-- The table of a row whose SYN is not sent (SND.MAX at ISS) is empty, so
+it meets the clause at any send positions: the row a SYN is seated on. -/
+theorem FlightSlotWf.of_unsent
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {stored : flight.Flight Rn} {iss una top : U64}
+    {queued : Usize} (wf : FlightSlotWf law stored iss una top queued) (unsent : top = iss)
+    (iss' una' top' : U64) (queued' : Usize) :
+    FlightSlotWf law stored iss' una' top' queued' := by
+  obtain ⟨empty, idle⟩ := wf.beforeSyn unsent
+  exact ⟨FlightWf.of_empty wf.bounds.cap empty (wf.bounds.empty_tail empty) idle
+    wf.bounds.fin_storage _ _ _ _, fun _ => ⟨empty, idle⟩⟩
+
+/-- The clause for a row whose table is a given one. -/
+theorem FlightSlotWf.of_eq
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {stored stored' : flight.Flight Rn} {iss una top : U64}
+    {queued : Usize} (wf : FlightSlotWf law stored iss una top queued) (same : stored' = stored) :
+    FlightSlotWf law stored' iss una top queued :=
+  same ▸ wf
+
 theorem EmptyFlightBeforeSyn.of_frame {before after : conn.Conn Bf Rn}
     (initial : EmptyFlightBeforeSyn before)
     (max : after.send.max = before.send.max) (iss : after.send.iss = before.send.iss)
@@ -157,7 +205,9 @@ elab "flight_kept" : tactic =>
   TcpLayerTopInv.FlightKept.fromHypotheses #[
     fun h => `(tactic| exact $h),
     fun h => `(tactic| exact ($h).flight),
-    fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.slot $h)]
+    fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.slot $h),
+    fun h => `(tactic| exact (TcpLayerTopInv.FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq $h),
+    fun h => `(tactic| exact (TcpLayerTopInv.FlightSlotWf.of_new _ _ _ _ _ _).of_eq $h)]
 
 /-- `flight_kept`, or a census mark while the clause is being threaded. -/
 axiom censusTodo {p : Prop} : p

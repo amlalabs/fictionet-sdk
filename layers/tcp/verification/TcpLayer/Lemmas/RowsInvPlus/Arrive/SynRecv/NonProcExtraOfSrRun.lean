@@ -76,7 +76,8 @@ theorem nonProcExtra_of_sr_run {M : Type}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {act : RxAction} {ceHon throttled : Bool} (m : RecvMore)
     (env : SynRecvEnv lwB lwE c a (proj tr) rs)
-    (sendRing : RingWf lwB c.send_buffer) (board : TcpLayerSackInv.SackBoardInv lwE c)
+    (sendRing : RingWf lwB c.send_buffer)
+    (hflightWf : PlanningFlightWf lwE c) (board : TcpLayerSackInv.SackBoardInv lwE c)
     (cong : CongestionWf c.congestion c.cc.cubic)
     (rttConfig : (RttProofs.config c.rtt_config).Valid) (rtt : (RttProofs.tcp c.rtt).Bounded)
     (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -337,7 +338,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
                       rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> decide
                     obtain ⟨step', next, run, receipt⟩ :=
                       TcpLayerTopCloseArriveAckSyncSpec.accept_ack_after_syn_spec iR iM eR eM lwB lwE
-                        opened sg sack sack_len ack hpast hrange.2 hOpened hmask sendRing board
+                        opened sg sack sack_len ack hpast hrange.2 hOpened hmask sendRing (hflightWf.kept rfl rfl rfl) board
                         env.send_cycle env.send_iss_una env.send_max_lim env.recv_nxt_lim hsh cong rttConfig rtt flight
                     have same := Prod.mk.inj (ok_inj (run.symm.trans hstep))
                     have hRecvBound : c2.recv.next.val < seq.LIMIT.val := by

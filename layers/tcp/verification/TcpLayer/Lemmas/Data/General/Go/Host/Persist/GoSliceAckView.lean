@@ -84,7 +84,7 @@ theorem go_ack_persist_wake {B E : Type}
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨ack, step, actual, selected, lift, outside, inside, _, persist, _, timeWait, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -218,7 +218,7 @@ theorem go_slice_advancing_retransmit_armed_geometry {B E : Type}
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨actual, step, result, selected, actualLift, _, _, armed, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight
@@ -279,7 +279,7 @@ theorem go_slice_hold_source {B E : Type}
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨ack, step, result, selected, lifted, outRange, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight
@@ -290,7 +290,7 @@ theorem go_slice_hold_source {B E : Type}
     TcpEffect.AckInside.of_out outRange (by intro h; cases h)
   obtain ⟨step', result', selected', hold⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source
-      iR iM eR eM lwB lwE c sg sack sack_len ack lifted hirInside env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len ack lifted hirInside env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight

@@ -619,7 +619,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
         by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
         fun hcl => absurd (hstate ▸ hcl) hne_cl,
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
-        fun _ => ?_⟩
+        fun _ => ?_, by flight_census⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)

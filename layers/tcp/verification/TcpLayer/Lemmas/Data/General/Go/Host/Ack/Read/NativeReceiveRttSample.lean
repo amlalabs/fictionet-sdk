@@ -90,7 +90,7 @@ theorem advancing_ack_send_readback {B E : Type}
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨actual, step, result, selected, actualLift, outside, inside, _, _, _, _, window, _, _, karn, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c seg sack sackLen env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c seg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight

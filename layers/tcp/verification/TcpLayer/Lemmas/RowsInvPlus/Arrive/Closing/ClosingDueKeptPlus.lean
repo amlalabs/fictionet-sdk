@@ -752,7 +752,7 @@ theorem closing_due_kept_plus
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) (runsLaw laws) cT0 sg (runSack cT0 decoded sg (dgCeBit dg))
-          (runSackLen cT0 decoded sg (dgCeBit dg)) env.state env.cold env.send_buf env.sacked env.iss_lo
+          (runSackLen cT0 decoded sg (dgCeBit dg)) env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
           (Nat.lt_of_le_of_lt env.iss_le_una hU2) env.iss_le_una env.una_le_max (le_of_lt env.max_lim) hU2
           env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
       rw [hgo] at hgo'

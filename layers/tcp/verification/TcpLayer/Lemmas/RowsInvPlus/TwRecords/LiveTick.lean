@@ -117,7 +117,7 @@ theorem lastRecords_tw_preserved
     (hle : row.now.val ≤ now1.val)
     (huna_max : row.send.una = row.send.max) :
     LastRecords lwE r1 L := by
-  refine ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max, ?_⟩
+  refine ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max, ?_, by retry_census⟩
   intro _ _ _ state
   rw [keeps.state] at state
   cases state

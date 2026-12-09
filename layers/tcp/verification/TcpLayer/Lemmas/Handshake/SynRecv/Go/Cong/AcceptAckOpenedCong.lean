@@ -70,6 +70,7 @@ private theorem advance_una_inner_board (lwB : PoolProofs.Lawful bR bM)
     {c d : conn.Conn Bf Rn} {ack : U64} {stamps : Option (U32 × U32)} {ece : Bool}
     (h : arrive.Conn.advance_una_inner bR bM eR eM c ack stamps ece = ok d)
     (hcms : ColdMaskSound c) (hring : RingWf lwB c.send_buffer)
+    (hflightWf : RowFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_lt : c.send.una.val < ack.val)
@@ -82,7 +83,7 @@ private theorem advance_una_inner_board (lwB : PoolProofs.Lawful bR bM)
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
       -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hR, -, -, -, -, -, -, -⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bR bM eR eM lwB lwE c ack stamps
-      ece hcms hring hsacked hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound
+      ece hcms hring hflightWf hsacked hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound
       (Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le_sub_right (Nat.min_le_left _ _) _)
         (Nat.sub_le_sub_left (Nat.le_max_left _ _) _)) hspan)
   rw [hrun] at h

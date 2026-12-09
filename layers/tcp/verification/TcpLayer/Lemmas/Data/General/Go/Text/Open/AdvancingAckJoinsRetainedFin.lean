@@ -301,7 +301,7 @@ theorem advancing_ack_text_stage {B E : Type}
     rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> omega
   obtain ⟨ack', step, post, ackRun, lifted, _, inside⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
-      c sg sack sackLen env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
       env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight

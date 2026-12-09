@@ -716,7 +716,7 @@ theorem arrive_reset_step_with
         by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
         (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; rewrite [conn.Timers.NONE_eq]; rfl, hdef0⟩),
         (fun hlis => by rw [hstate] at hlis; cases hlis),
-        (fun hft' => by rw [hstate] at hft'; exact False.elim hft')⟩
+        (fun hft' => by rw [hstate] at hft'; exact False.elim hft'), by flight_census⟩
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']

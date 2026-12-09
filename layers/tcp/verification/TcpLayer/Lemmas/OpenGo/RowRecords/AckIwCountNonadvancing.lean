@@ -202,7 +202,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_hold_sack _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
       (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state henv.cold
-      henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width hack
   -- SND.UNA before (`U`) and after (`U'`), SND.MAX (`M`)
@@ -509,7 +509,7 @@ theorem ack_next :
   obtain ⟨ack, lifted, -, -, -, -, -, una, -, -⟩ := ack_stage henv hack
   obtain ⟨ack', step', c2', hstep', lifted', -, hin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning
       henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width
@@ -552,7 +552,7 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
   have una2 : c2.send.una = c.send.una := by rw [una, ite_eq_right notAdv]
   obtain ⟨ack', step', c2', hstep', lifted', -, hin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning
       henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width
@@ -567,7 +567,7 @@ theorem ack_timeout_cursor (hto : c2.congestion.recovery = .Timeout) :
   obtain ⟨step, c3, run, frame⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_resend_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack' lifted inside henv.state henv.cold
-      henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width notAdv
   rw [hack] at run

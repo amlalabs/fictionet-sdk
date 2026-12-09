@@ -234,7 +234,7 @@ theorem go_fw1SynCong
   obtain ⟨ack, step', c2', hstep', hlift, hout', hin⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
       (bufLaw laws) (runsLaw laws)
-      c sg sack sack_len henv.state henv.cold henv.send_buf henv.sacked henv.iss_lo
+      c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo
       (by have := henv.iss_le_una; have := henv.una_le_max; have := henv.max_lim; omega)
       henv.iss_le_una henv.una_le_max (le_of_lt henv.max_lim)
       (by have := henv.una_le_max; have := henv.max_lim; omega) henv.next_lim henv.send_shift

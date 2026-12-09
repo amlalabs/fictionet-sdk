@@ -214,7 +214,7 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain ⟨ack1, step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       _ _ _ _ (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold
-      H.env.send_buf H.env.sacked H.env.iss_lo
+      H.env.send_buf H.env.flight.planning H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
       (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift
@@ -636,7 +636,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       _ _ _ _ (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold
-      H.env.send_buf H.env.sacked H.env.iss_lo
+      H.env.send_buf H.env.flight.planning H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
       (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift

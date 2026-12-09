@@ -302,7 +302,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨a0, st0, r0, hs0, hl0, ho0, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf H.env.flight.planning
       H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
@@ -330,7 +330,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
     obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
         (bufLaw laws) (runsLaw laws) c sg sack sack_len a0 H.lift hrngInside H.env.state H.env.cold
-        H.env.send_buf H.env.sacked H.env.iss_lo
+        H.env.send_buf H.env.flight.planning H.env.sacked H.env.iss_lo
         (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
         H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
         (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift
@@ -414,7 +414,7 @@ theorem karn_iss (H : CTX) (hui : c.send.una = c.send.iss) :
   obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq hlt62)
   have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
-    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack0 pos H.env.send_buf H.env.sacked
+    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack0 pos H.env.send_buf H.env.flight.planning H.env.sacked
     H.env.iss_lo
     (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
     H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
@@ -455,7 +455,7 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨a0, st0, r0, hs0, hl0, ho0, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf H.env.flight.planning
       H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)

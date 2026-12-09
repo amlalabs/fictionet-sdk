@@ -509,7 +509,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
         have kept : TcpLayerTopCloseArriveAckSyncSpec.AckKarnKept c c2 ack := by
           by_cases acked : c.send.iss.val < c.send.una.val
           · exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept _ _ _ _
-              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack henv.cold henv.send_buf
+              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack henv.cold henv.send_buf henv.flight.planning
               henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
               (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
               henv.rtt_valid henv.rtt_bounded width c2 henv.state acked adv hi lifted hack
@@ -520,7 +520,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
             obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq
               (by have := henv.next_lim; rw [limit] at this; omega))
             exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
-              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos henv.send_buf
+              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos henv.send_buf henv.flight.planning
               henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
               (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
               henv.rtt_valid henv.rtt_bounded width c2 henv.state edge adv hi lifted hpos hack
@@ -543,7 +543,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_cleared _ _ _ _
             (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
             (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state
-            henv.cold henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una
+            henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
             henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
             henv.cong henv.rtt_valid henv.rtt_bounded width adv
         rw [hack] at run

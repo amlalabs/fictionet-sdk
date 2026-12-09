@@ -124,6 +124,7 @@ theorem output_tick_open_spec {B E : Type}
         { hwf with
           open_state := by rw [hc1eq]; exact hwf.open_state
           wf_tx := by rw [hc1eq]; exact hwf.wf_tx
+          flight := by rw [hc1eq]; exact hwf.flight
           wf_rx := by rw [hc1eq]; exact hwf.wf_rx
           sack_inv := by unfold SackBoardInv; rw [hc1eq]; exact hwf.sack_inv
           sack_sync := by intro hz; rw [hc1eq] at hz ⊢; exact hwf.sack_sync hz
@@ -259,6 +260,7 @@ theorem output_tick_open_spec {B E : Type}
                 { hwf1 with
                   open_state := by rw [hc2eq]; exact hwf1.open_state
                   wf_tx := by rw [hc2eq]; exact hwf1.wf_tx
+                  flight := by rw [hc2eq]; exact hwf1.flight
                   wf_rx := by rw [hc2eq]; exact hwf1.wf_rx
                   sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf1.sack_inv
                   sack_sync := hsync2
@@ -303,6 +305,7 @@ theorem output_tick_open_spec {B E : Type}
                   { hwf1 with
                     open_state := by rw [hc2eq]; exact hwf1.open_state
                     wf_tx := by rw [hc2eq]; exact hwf1.wf_tx
+                    flight := by rw [hc2eq]; exact hwf1.flight
                     wf_rx := by rw [hc2eq]; exact hwf1.wf_rx
                     sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf1.sack_inv
                     sack_sync := hsync2
@@ -418,6 +421,7 @@ theorem output_tick_open_spec {B E : Type}
                   { hwf1 with
                     open_state := by rw [hc2eq]; exact hwf1.open_state
                     wf_tx := by rw [hc2eq]; exact hwf1.wf_tx
+                    flight := by rw [hc2eq]; exact hwf1.flight
                     wf_rx := by rw [hc2eq]; exact hwf1.wf_rx
                     sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf1.sack_inv
                     sack_sync := hsync2
@@ -680,7 +684,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
     omega
   obtain ⟨ack, step, c', run, -, outside, inside, -, hpers0, hackt, htw, hwin, -, -, -, hpers_est, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec bR bM eR eM lwB lwE c seg
-      sack sack_len hstate sound hwf.wf_tx hwf.sack_inv hwf.send_cycle (by omega_c) h1 (by omega_c)
+      sack sack_len hstate sound hwf.wf_tx hwf.flight.planning hwf.sack_inv hwf.send_cycle (by omega_c) h1 (by omega_c)
       (Nat.le_of_lt h4) (by omega_c) hwf.recv_nxt_lim hwf.send_shift hwf.cong_wf hwf.rtt_cfg hwf.rtt_b
       hflight
   refine ⟨step, c', run, ?_⟩

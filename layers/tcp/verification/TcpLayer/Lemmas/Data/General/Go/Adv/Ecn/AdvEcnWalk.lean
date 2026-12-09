@@ -85,6 +85,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {x d : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)} {eb : Bool}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eb = ok d)
     (hcms : ColdMaskSound x) (hsend_buf : RingWf lwB x.send_buffer)
+    (hflightWf : RowFlightWf lwE x)
     (hsacked : TcpLayerSackInv.RunsInv lwE x.sacked (x.send.una.val + 1) x.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ x.send.iss.val) (hiss_hi : x.send.iss.val < seq.LIMIT.val)
     (hiss_una : x.send.iss.val ≤ x.send.una.val)
@@ -106,7 +107,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         d.timers.retransmit = x.timers.retransmit)) := by
   obtain ⟨d', hrun', -, -, -, -, -, -, -, -, -, hcmsD, -, -, hnowD, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hecnD, -, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec iR iM eR eM lwB lwE x ack stamps eb
-      hcms hsend_buf hsacked hiss_lo hiss_hi hiss_una hadv hle hmax_lim hwf hvalid
+      hcms hsend_buf hflightWf hsacked hiss_lo hiss_hi hiss_una hadv hle hmax_lim hwf hvalid
       hbound hacked_usize
   have hdd : d' = d := ok_inj (hrun'.symm.trans h)
   subst hdd

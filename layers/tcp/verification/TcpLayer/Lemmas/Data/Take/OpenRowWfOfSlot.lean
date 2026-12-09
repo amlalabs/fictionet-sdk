@@ -108,6 +108,9 @@ structure OpenRowWf {B E : Type}
   rtt_b         : (RttProofs.tcp c.incarnation.rtt).Bounded
   cong_wf       : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic
   tx_cache      : TxChecksumAndMtuOk c
+  /-- The flight table (`RowSlotWfWith.flight`). -/
+  flight        : FlightSlotWf lwE c.flight c.send.iss c.send.una c.send.max c.send_buffer.len := by
+    flight_census
 
 theorem open_ne_synr {s : conn.State} (h : IsOpenDataState s) : s ≠ .SynReceived := by
   cases s <;> simp [IsOpenDataState] at h ⊢
@@ -148,6 +151,7 @@ theorem openRowWf_with_meta {B E : Type}
     OpenRowWf lwB lwE c' :=
   { open_state := by rw [hst]; exact hwf.open_state
     wf_tx := by rw [hsb]; exact hwf.wf_tx
+    flight := by rw [hsb]; exact hwf.flight
     wf_rx := by rw [hrb]; exact hwf.wf_rx
     sack_inv := by unfold SackBoardInv; rw [hsack, hsnd]; exact hwf.sack_inv
     sack_sync := by intro hz; rw [hcm] at hz; rw [hsack]; exact hwf.sack_sync hz

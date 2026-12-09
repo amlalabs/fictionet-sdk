@@ -110,7 +110,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   by_cases h1 : c.state = .FinWait1
   · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, -, -, same, dup, -, -, -, fa⟩ :=
       arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
-        env.state env.cold env.send_buf env.sacked env.iss_lo
+        env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -125,7 +125,7 @@ theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
       times.imp (congrArg Prod.fst) (congrArg Prod.fst), probe, outstanding, idleOff, idleOn⟩, dup hna⟩
   · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, same, dup, -⟩ :=
       arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-        c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+        c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -174,7 +174,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   rcases hk.1 with h1 | h1
   · obtain ⟨ack', step, c', hrun, hlift', -, -, -, -, -, -, -, -, -, obs, persist, -⟩ :=
       arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-        c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+        c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -187,20 +187,20 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     refine ⟨fun hsa hadv => obs h1 hsa hadv rfl, fun hadv full hold => ?_, fun hadv => ?_,
       persist h1⟩
     · exact arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c sg sack sack_len ack (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
-        env.cold env.send_buf env.sacked env.iss_lo
+        env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 (hiu h1) hadv full hlift hgo hold
     · exact arrive_ack_with_advancing_timers iR iM eR eM lwB lwE c sg sack sack_len ack
-        env.cold env.send_buf env.sacked env.iss_lo
+        env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hflight c2 h1 (hiu h1) hadv hir.2 hlift hgo
   · obtain ⟨step, c', r, hrun, -, -, -, -, -, -, -, -, persist, -, -, -, obs, held, advT, fa⟩ :=
       arrive_ack_with_stage_detail_spec iR iM eR eM lwB lwE c sg sack sack_len ack hlift (TcpEffect.inside_of_go iR iM eR eM hgo hlift)
-        env.state env.cold env.send_buf env.sacked env.iss_lo
+        env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
         (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -215,7 +215,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       -- timers; the fields read here are the stage row's.
       obtain ⟨ack', step', c2', hrun', hlift', hout', hin', -⟩ :=
         arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-          c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+          c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
           (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
           env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
           (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -261,7 +261,7 @@ theorem ack_go_state (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack', step', c2', hrun', hlift', hout', hin', -⟩ :=
     arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -290,7 +290,7 @@ theorem ack_go_move (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, -, -, -, hlift, -⟩ :=
     arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
