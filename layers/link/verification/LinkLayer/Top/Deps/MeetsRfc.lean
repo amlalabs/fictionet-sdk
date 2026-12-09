@@ -18,6 +18,8 @@ import LinkLayer.Top.Deps.Calls
 import LinkLayer.Top.Deps.Header
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Top.Deps.Prepare
+import LinkLayer.Top.Deps.Mark
+import LinkLayer.Effect.Unblocked
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wake
 import LinkLayer.Top.Deps.Wrap
@@ -338,7 +340,8 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
       header := fun rq hrel => link_header_spec deps rq hrel
       want := fun now rq hrel => link_want_spec deps now rq hrel
       prepare := fun now hrel => link_prepare_spec deps now hrel
-      unblocked := fun hrel => ⟨_, rfl, hrel⟩
+      unblocked := fun {s _ _} hrel =>
+        ⟨_, LinkEffect.unblocked_eq Mem s, hrel.mark .Never (fun _ hn => nomatch hn)⟩
       wake := fun hrel => link_wake_spec hrel
       progress := link_progress_spec deps }
 

@@ -427,6 +427,15 @@ theorem PrepareRun.held_of {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : 
   rw [held_eq mem settle hdef, ok.injEq, Prod.mk.injEq] at h
   exact h
 
+/-- A run that answered a header read no deferral. -/
+theorem PrepareRun.not_held_of_some {s s1 s2 s3 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (run : PrepareRun mem s now (some hd) s') (settle : PrepareSettle mem s now s1 s2 s3) :
+    deferredAt s3.deferred s3.now = false := by
+  cases hdef : deferredAt s3.deferred s3.now
+  · rfl
+  · cases (run.held_of settle hdef).1
+
 /-- The timers step when the timers are due. -/
 theorem PrepareTimers.run_of {s1 s2 : Link M A N O N6 R6 D6 Ow OU} (h : PrepareTimers mem s1 s2)
     (hdue : s1.now >= s1.due) : discovery.Link.timers mem s1 s1.now = ok s2 := by
