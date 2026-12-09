@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -382,6 +383,8 @@ theorem adv_cut_reaction_ok_any
   refine TcpLayerTopEceCutReaction.adv_reaction_ece_cut initial (fun hc => ?_)
   obtain ⟨net', -, -, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names
+    (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)))
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts (seg := arv.segment)
     hmatch0 hrec.2.1 hft hnss
     (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv hnsr)

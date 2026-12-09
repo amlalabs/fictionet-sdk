@@ -140,6 +140,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -585,7 +586,8 @@ theorem arriveObl_of_open_tick_taken
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
+    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans hRel_after.clock_inv.cookies_none)
+      laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
   have hRel_s := tcpTopRel_of_rowsEquiv hobs_final hRel_final
@@ -678,7 +680,8 @@ theorem arriveObl_of_open_tick_owed_pos
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
+    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans hRel_after.clock_inv.cookies_none)
+      laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
   have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) eff = eff.val := by
@@ -812,7 +815,7 @@ theorem finish_synRecv_due_closed_case_of_control
         obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
         rw [readRow] at readAgain
         obtain rfl := Result.ok_injective readAgain
-        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
+        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans hRel_after.clock_inv.cookies_none) mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
           (fun tw => by cases listening.symm.trans tw) readEnds
@@ -876,7 +879,7 @@ theorem finish_synRecv_due_closed_case_of_control
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
       · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
+        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans hRel_after.clock_inv.cookies_none)
           mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
         have control := hcontrol resetFlag

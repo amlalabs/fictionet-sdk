@@ -78,7 +78,7 @@ theorem retained_time_wait_taken
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, sy, ce, decoded, seg, offers,
     events, hb_eq, haddr, hnet, hbytes, hsy, hce0, startHost, sameRows, startSlot, quietEvents,
     hdec, hseg, hign_seg, clockRead, hfind, tick, atClock, preserved, liveActive, related, reads1,
-    rows1, timing1, due1, records, clockTime, atEvents, onTime, notDue1, retained, publicRun⟩ := frame
+    rows1, timing1, due1, records, clockTime, atEvents, onTime, notDue1, -, retained, publicRun⟩ := frame
   dsimp only at haow quiet
   obtain rfl : ce = dgCeBit dg := Result.ok_injective (hce0.symm.trans (ce_of_eq_dgCeBit haddr hnet))
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw

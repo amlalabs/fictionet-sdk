@@ -79,6 +79,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -654,6 +655,7 @@ theorem peerFin_nonAdv_reaction_step
       have hcut : TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg := of_decide_eq_true hr
       have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
       obtain ⟨net', -, -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+      replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
       have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htr hmatch0 hft hism
         env.una_le_max env.flight_le
       obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts hmatch0 hrec.2.1 hft hns

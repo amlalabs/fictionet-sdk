@@ -94,6 +94,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -332,7 +333,7 @@ theorem rowEmitStepResidual_of_minimal
     rw [hcs_nm] at hrec0
     obtain ⟨net0, hnet0, _, htr⟩ := hrec0.2.2.2.2.2.2.2.2 inc (by simp)
     obtain rfl : net0 = rowNet row.ends.network := Option.some.inj (hnet0.symm.trans hnet_eq)
-    exact htr
+    exact htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hrm0.in_names (by rw [hcs_nm]; simp))
   rcases id htr0 with
     ⟨_, _, _, _, hvu0,
      _, _, _, _, _,

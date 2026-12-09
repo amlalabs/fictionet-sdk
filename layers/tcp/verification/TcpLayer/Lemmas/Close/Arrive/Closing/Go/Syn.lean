@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The processed CLOSING or LAST-ACK row with our SYN not yet acknowledged
 
@@ -233,6 +234,8 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     hmatch0
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
+  replace htr := htr.cookie_eq
+    (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names (List.mem_of_getLast? hlast))
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnoSynAck := noSynAck_of_head (bufLaw laws) (runsLaw laws)
