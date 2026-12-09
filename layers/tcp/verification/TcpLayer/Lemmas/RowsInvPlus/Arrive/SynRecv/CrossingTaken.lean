@@ -414,7 +414,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
   have hextra := TcpLayerTopRowsInvPlusArriveSynRecv.nonProcExtra_of_sr_run
     (net := netSwap (netOf net)) (rb := config.receive_bytes) (key := key) (tr := entries inc.log)
     (act := .replyAck) (ceHon := false) (throttled := false) (bts := segIn.bytes)
-    segIn.ip env sendRing board congestion rttConfig rtt hseg rfl hsent (Nat.le_trans hwin hle) hcnt
+    segIn.ip env sendRing wf0.planning board congestion rttConfig rtt hseg rfl hsent (Nat.le_trans hwin hle) hcnt
     hgen (Or.inr rfl) hdisc (fun e => by cases e)
     (congrArg (·.state) crossing.row.eq) (fun e => by cases e)
   have hn1 : c1.now = eff := congrArg (·.now) crossing.row.eq

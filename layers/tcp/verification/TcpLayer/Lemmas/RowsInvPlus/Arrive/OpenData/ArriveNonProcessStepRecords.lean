@@ -579,7 +579,7 @@ theorem arrive_nonProcess_step_records
           (TcpLayerTopDataGeneralGoTakesText.finWait2_record hmatch' waiting).1 hmatch'.not_ended rfl rfl⟩)
     (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc'
       (show sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto by
-        rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne]; rfl))
+        rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne]))
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopDataArriveRst.arrive_reset_step_with` + `arrive_reset_recordsStep`. -/
