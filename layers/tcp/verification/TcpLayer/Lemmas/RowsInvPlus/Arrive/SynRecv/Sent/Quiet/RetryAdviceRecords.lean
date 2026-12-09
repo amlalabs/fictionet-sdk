@@ -1,5 +1,9 @@
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.RetryRecords
 import TcpLayer.Lemmas.Advice.LogKept
+import TcpLayer.Lemmas.Row.Recovery.RetransOriginSyncSame
+import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
+import TcpLayer.Lemmas.Row.Recovery.Received
+import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 
 /-! # Row records across the passive SYN retry that reaches R1
 
