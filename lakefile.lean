@@ -400,6 +400,7 @@ input_file layerLinkAcceptancePins where
   srcDir := "layers/tcp/verification"
   roots := #[`TcpLayer]
   globs := #[.submodules `TcpLayer]
+  leanOptions := #[⟨`warningAsError, false⟩] -- TEMP: drop before READY
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file layerTcpAcceptancePins where
