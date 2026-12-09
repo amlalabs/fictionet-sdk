@@ -122,10 +122,19 @@ def TimersQuiescent (s : ArrayLink) : Prop :=
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
 
 /-- No queued anycast Neighbor Advertisement in `s.owed` has exceeded its
-`MAX_ANYCAST_DELAY_TIME` window at `s.now`. -/
+`MAX_ANYCAST_DELAY_TIME` window at `s.now`, unless the layer below answered
+"later" at the time before (that moved its deadline to `s.now`). -/
 def NoExpiredAnycast (s : ArrayLink) : Prop :=
   ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
-    ∀ t : U64, out.anycast_at = .At t → s.now.val < t.val + 1001
+    ∀ t : U64, out.anycast_at = .At t →
+      s.now.val < t.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
+
+/-- Every owed anycast advertisement of `n` is inside its window at `t`, or a
+deferral at `t - 1` moved it to `t`. -/
+def NaFresh (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
+  ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
+    t ≤ sol.received + 1000 ∨
+      n.Moved t (sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True)
 
 theorem activeAt_le (n : Nat) : activeAt n ≤ n := Nat.min_le_left _ _
 

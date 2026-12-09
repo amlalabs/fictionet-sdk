@@ -28,12 +28,10 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     (hstep : _root_.Link.Calls.Step c q₁ e q₂) (he : IsRecvCleanEv t e)
     (hnm : q₁.nd.missedDeadline = false) (hnod : ¬ q₁.nd.Overdue c t)
     (hcomp : OwedNsReachCompat q₁.nd)
-    (hnoexp : ∀ sol ∈ q₁.nd.owedNa, (q₁.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) :
+    (hnoexp : NaFresh q₁.nd t) :
     q₂.nd.missedDeadline = false ∧ ¬ q₂.nd.Overdue c t ∧
     OwedNsReachCompat q₂.nd ∧
-    (∀ sol ∈ q₂.nd.owedNa, (q₂.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) := by
+    (NaFresh q₂.nd t) := by
   have hm_false_of : ∀ {m : Bool}, _root_.Link.Calls.missedAt c q₁.nd t m → m = false := by
     intro m hm
     cases hm_v : m with
@@ -331,7 +329,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 (n'.missedDeadline || m) = false ∧
                 ¬ ({ n' with missedDeadline := n'.missedDeadline || m } : _root_.Link.Calls.NdState).Overdue c t' ∧
                 OwedNsReachCompat { n' with missedDeadline := n'.missedDeadline || m } ∧
-                (∀ sol ∈ n'.owedNa, (n'.own.any fun o => o.address == sol.target && o.anycast) = true → t' ≤ sol.received + 1000) := by
+                (NaFresh n' t') := by
               intro owedNa' hsub hn'
               subst hn'
               have hnoexp' : ∀ sol ∈ owedNa',
@@ -414,7 +412,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 (conf := solicited && (_root_.Link.Nd.Host.naUpdate router solicited overrides
                   (_root_.Link.Calls.tlla os) (q₁.nd.cache target)).1.any (·.reach == .reachable)) hcomp
             have hmd_se : n_se.missedDeadline = false := hnm
-            have hnoexp_se : ∀ sol ∈ n_se.owedNa, (n_se.own.any fun o => o.address == sol.target && o.anycast) = true → t' ≤ sol.received + 1000 := hnoexp
+            have hnoexp_se : NaFresh n_se t' := hnoexp
             change ((n_se.act target (_root_.Link.Nd.Host.naUpdate router solicited overrides (_root_.Link.Calls.tlla os) (q₁.nd.cache target)).2).missedDeadline || m) = false ∧ _
             refine ⟨by simp [_root_.Link.Calls.NdState.act, hmd_se, hmf], ?_, ?_, ?_⟩
             · intro hov; apply hnod_se'
@@ -454,8 +452,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q₁.nd.owedUp
                   (if vars'.parameters = q₁.nd.vars.parameters then [] else [.parameters vars'.parameters]) }
             (n_ra.missedDeadline || m) = false ∧ ¬ n_ra.Overdue c t' ∧ OwedNsReachCompat n_ra ∧
-              ∀ s ∈ n_ra.owedNa, (n_ra.own.any fun o => o.address == s.target && o.anycast) = true →
-                t' ≤ s.received + 1000 := by
+              NaFresh n_ra t' := by
           intro routers' dest' hrouter
           refine ⟨by simp [hnm, hmf], ?_, hcomp_se, by simpa using hnoexp⟩
           intro hov
@@ -514,12 +511,10 @@ theorem runs_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
     (hclean : ∀ e ∈ es, IsRecvCleanEv t e)
     (hnm : q₁.nd.missedDeadline = false) (hnod : ¬ q₁.nd.Overdue c t)
     (hcomp : OwedNsReachCompat q₁.nd)
-    (hnoexp : ∀ sol ∈ q₁.nd.owedNa, (q₁.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) :
+    (hnoexp : NaFresh q₁.nd t) :
     q₂.nd.missedDeadline = false ∧ ¬ q₂.nd.Overdue c t ∧
     OwedNsReachCompat q₂.nd ∧
-    (∀ sol ∈ q₂.nd.owedNa, (q₂.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) := by
+    (NaFresh q₂.nd t) := by
   induction hrun with
   | nil h => subst h; exact ⟨hnm, hnod, hcomp, hnoexp⟩
   | snoc _ hstep ih =>
@@ -530,8 +525,7 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (hnoexp : NoExpiredAnycast s)
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c s.now.val) :
-    ∀ sol ∈ q.nd.owedNa, (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
-      s.now.val ≤ sol.received + 1000 := by
+    NaFresh q.nd s.now.val := by
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
   have hdnil : dropped = [] := by
     cases hd : dropped with
@@ -564,8 +558,18 @@ theorem no_expired_of_clean_noExpiredAnycast {c : _root_.Link.Calls.Config}
   have hany_if := hrel.anycast_at_ok
   simp only [hany, ↓reduceIte] at hany_if
   obtain ⟨t0, ht0, ht0_val⟩ := hany_if
-  have hlt := hnoexp out hout_mem t0 ht0
-  omega
+  rcases hnoexp out hout_mem t0 ht0 with hlt | hdb
+  · left; omega
+  · by_cases hwin : s.now.val ≤ sol.received + 1000
+    · exact Or.inl hwin
+    · right
+      have hnow0 : s.now.val ≠ 0 := by omega
+      have hrel_d := inv.deferrals_rel (s.now.val - 1) (by omega)
+      simp only [LinkEffect.deferredBefore, ne_eq, hnow0, not_false_eq_true, decide_true,
+        Bool.true_and] at hdb
+      rw [hdb] at hrel_d
+      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hrel_d
+      exact ⟨b, hb, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega, trivial⟩
 
 theorem active_existing_of_find {s : ArrayLink} {addr : U128} {after : Option nd.Entry}
     (hres : ∀ en, after = some en → en.reach = .Stale ∨ en.reach = .Reachable ∨

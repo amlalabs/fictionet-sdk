@@ -256,11 +256,9 @@ theorem own_any_anycast_of_setTest (own : List _root_.Link.Nd.Host.OwnAddress)
 theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {a : _root_.Link.Nd.Ip6} {v : _root_.Link.Nd.Host.DadVerdict} {t : Nat}
     (hends : n.Ends c a v n') (hnod : ¬ n.Overdue c t)
-    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) :
+    (hnoexp : NaFresh n t) :
     ¬ n'.Overdue c t ∧
-    (∀ sol ∈ n'.owedNa, (n'.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) := by
+    (NaFresh n' t) := by
   obtain ⟨own', reports, hte, rfl⟩ := hends
   have hown_sub : ∀ o ∈ own', o ∈ n.own ∨
       ∃ o0 ∈ n.own, o0.address = o.address ∧ o0.anycast = o.anycast ∧
@@ -454,8 +452,7 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} {conf : Bool}
     (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
-    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000)
+    (hnoexp : NaFresh n t)
     (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
       ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
     ¬ (n.setEntry t a after conf).Overdue c t := by
@@ -553,8 +550,7 @@ theorem observation_clean {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} (declined : Bool)
     (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
-    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000)
+    (hnoexp : NaFresh n t)
     (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
       ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
     ¬ (n.observe t a after declined).Overdue c t ∧ OwedNsReachCompat (n.observe t a after declined) := by
