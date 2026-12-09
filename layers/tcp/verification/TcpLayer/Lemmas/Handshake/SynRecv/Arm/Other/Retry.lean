@@ -303,7 +303,7 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     show { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed } = _
     rw [hrow]
-  rw [hs']
+  rw [hs'] at harr ⊢
   exact ⟨harr, step⟩
 
 #print axioms synRecv_arm_retry_rewound
