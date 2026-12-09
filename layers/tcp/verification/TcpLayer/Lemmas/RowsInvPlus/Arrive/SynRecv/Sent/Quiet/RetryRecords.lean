@@ -268,6 +268,22 @@ theorem r1Advice_of_below {row : conn.Conn Bf Rn} {inc : Inc Msg}
     R1Advice row inc :=
   fun _ _ reached => absurd reached (Nat.not_le.mpr below)
 
+/-- Negative advice as the last entry follows every send. -/
+theorem adviceSince_snoc_advice {a : Agreed} {tr : List (Entry Msg)} {y : UInt32} {t : Nat} :
+    AdviceSince a (tr ++ [.negativeAdvice t]) y := by
+  intro i s n hi _ _ _
+  have hlt : i < tr.length := by
+    have bound := (List.getElem?_eq_some_iff.mp hi).1
+    rw [List.length_append, List.length_singleton] at bound
+    by_contra hge
+    have heq : i = tr.length := by omega
+    subst heq
+    rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hi
+    cases hi
+  refine ⟨tr.length, t, hlt, by simp, ?_⟩
+  rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+  rfl
+
 end TcpLayerTopRowsInvPlusArriveSynRecvRetry
 
 #print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowRecovery_synRecv_retry
