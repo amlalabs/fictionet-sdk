@@ -130,23 +130,6 @@ abbrev ArrayIpArenas :=
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
     (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
-/-- Every fixed-size `Std.Array α n` satisfies `Machines.Storage.SliceLawful`. -/
-theorem array_sliceLawful (α : Type) (n : Usize) :
-    Machines.Storage.SliceLawful
-      (Std.Array.Insts.CoreConvertAsRefSlice α n)
-      (Std.Array.Insts.CoreConvertAsMutSlice α n) := by
-  intro x
-  refine ⟨x.to_slice, LinkLayerState.arrayMutBack x, rfl, LinkLayerState.array_as_mut_eq x, ?_⟩
-  intro s' hs'
-  have hlen : s'.val.length = n.val := by
-    simpa [Slice.length, Std.Array.val_to_slice, x.property] using hs'
-  have hval := LinkLayerState.arrayMutBack_val x s' hlen
-  have heq : (LinkLayerState.arrayMutBack x s').to_slice = s' := by
-    rw [Slice.eq_iff, Std.Array.val_to_slice]
-    exact hval
-  change ok (LinkLayerState.arrayMutBack x s').to_slice = ok s'
-  rw [heq]
-
 /-- Empty slice helper for `Ip.build` initial address and multicast group lists. -/
 def emptySlice (α : Type) : Slice α :=
   Slice.from [] (by simp)
@@ -1639,11 +1622,11 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
   rw [hrouters] at m₁
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (stackIpConfig mtu loopback) stackIpLimits stackIpArenas
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       st.ip hip_build
@@ -1810,11 +1793,11 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   rw [hrouters] at m₁
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (stackIpConfig mtu loopback) stackIpLimits stackIpArenas
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       st.ip hip_build

@@ -493,7 +493,7 @@ fn kani_dhcp_dns_servers_push_no_panic() {
 
 #[cfg(feature = "socket-dns")]
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(17)]
 fn kani_dns_query_result_push_no_panic() {
     use crate::socket::dns::{DNS_MAX_RESULT_COUNT, QueryResult};
     use crate::wire::{IpAddress, Ipv4Address};
@@ -514,7 +514,7 @@ fn kani_dns_query_result_push_no_panic() {
 
 #[cfg(feature = "socket-dns")]
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(17)]
 fn kani_dns_socket_update_servers_no_panic() {
     use crate::socket::dns::{DNS_MAX_SERVER_COUNT, Socket as DnsSocket};
     use crate::wire::{IpAddress, Ipv4Address};
@@ -537,3 +537,326 @@ fn kani_dns_socket_update_servers_no_panic() {
     sock.update_servers(&servers[..len2]);
     assert!(sock.servers().len() == len2.min(DNS_MAX_SERVER_COUNT));
 }
+
+// The storage laws of the run tables and the UDP views, clause by clause
+// (`crate::storage::laws`; `SocketRows`'s are in `socket/tcp/rows.rs`).
+// The bound is in each harness name: `lenN` elements, `slotsN` places in
+// the set's storage, `keptK` sockets the set keeps.
+
+use core::mem::ManuallyDrop;
+
+use fictionet_layer_tcp::Run;
+
+use super::{Service, ServiceSocket, UdpQueues};
+use crate::socket::tcp::RunTable;
+use crate::storage::laws::{
+    Whole, rows_empty_write_back_keeps, rows_none_from_count, rows_row_mut_reads_row,
+    rows_write_back_reads_back, shape, slice_lawful,
+};
+
+/// The buffers one slot's socket may take.
+struct Bufs {
+    rx: [u8; 1],
+    tx: [u8; 1],
+    rx_meta: [udp::PacketMetadata; 1],
+    rx_payload: [u8; 1],
+    tx_meta: [udp::PacketMetadata; 1],
+    tx_payload: [u8; 1],
+}
+
+impl Bufs {
+    const NEW: Self = Self {
+        rx: [0; 1],
+        tx: [0; 1],
+        rx_meta: [udp::PacketMetadata::EMPTY; 1],
+        rx_payload: [0; 1],
+        tx_meta: [udp::PacketMetadata::EMPTY; 1],
+        tx_payload: [0; 1],
+    };
+}
+
+/// A UDP socket on `bufs` bound to a symbolic port.
+fn udp_socket(bufs: &mut Bufs) -> udp::Socket<'_> {
+    let mut socket = udp::Socket::new(
+        udp::PacketBuffer::new(&mut bufs.rx_meta[..], &mut bufs.rx_payload[..]),
+        udp::PacketBuffer::new(&mut bufs.tx_meta[..], &mut bufs.tx_payload[..]),
+    );
+    socket.row.port = kani::any();
+    socket
+}
+
+// ---- `RunTable`: a TCP row's run tables ----
+
+/// A run of symbolic positions.
+#[allow(
+    unsafe_code,
+    reason = "a run is two u64 positions; every pair of octet patterns is one"
+)]
+fn any_run() -> Run {
+    let positions: [u64; 2] = kani::any();
+    // SAFETY: `Run` is two `u64` fields, so the octets of any two `u64`s
+    // are a valid `Run`; `positions` is as large and as aligned.
+    unsafe { core::ptr::read(positions.as_ptr().cast::<Run>()) }
+}
+
+#[cfg(feature = "alloc")]
+#[kani::proof]
+#[kani::unwind(17)]
+fn run_table_len4_slice_lawful() {
+    let runs = [any_run(), any_run(), any_run(), any_run()];
+    let len: usize = kani::any_where(|n: &usize| *n <= 4);
+    let mut table: RunTable = runs[..len].to_vec();
+    let new = [any_run(), any_run(), any_run(), any_run()];
+    slice_lawful(&mut table, &new);
+}
+
+#[cfg(not(feature = "alloc"))]
+#[kani::proof]
+#[kani::unwind(17)]
+fn run_table_inline_slice_lawful() {
+    let mut table: RunTable = core::array::from_fn(|_| any_run());
+    let new: RunTable = core::array::from_fn(|_| any_run());
+    slice_lawful(&mut table, &new);
+}
+
+// ---- `UdpRowsMut`, `UdpRowsRef`: the UDP layer's rows in the set ----
+
+/// Places in the set's storage for the UDP harnesses.
+const UDP_SLOTS: usize = 2;
+/// Sockets the set keeps, for the UDP harnesses.
+const KEPT: usize = 1;
+
+/// What a slot shows the UDP rows: its kind (none, a UDP socket, another),
+/// where its row is, and the row's port.
+fn udp_slot(s: &SocketStorage<'_>) -> (u8, usize, u16) {
+    match &s.socket {
+        None => (0, 0, 0),
+        Some(Socket::Udp(socket)) => (1, core::ptr::from_ref(&socket.row).addr(), socket.row.port),
+        Some(_) => (2, 0, 0),
+    }
+}
+
+/// What a kept socket shows the UDP rows: where its row is, the row's port,
+/// and what it serves.
+fn kept_slot(s: &ServiceSocket<'_>) -> (usize, u16, bool) {
+    (
+        core::ptr::from_ref(&s.socket.row).addr(),
+        s.socket.row.port,
+        s.service == Service::Free,
+    )
+}
+
+/// A UDP row's port.
+const fn port(row: &UdpQueues<'_>) -> u16 {
+    row.port
+}
+
+/// The state of a UDP view: its slots and its kept sockets as the rows show
+/// them.
+type UdpWas = (
+    (usize, usize, [(u8, usize, u16); UDP_SLOTS]),
+    (usize, usize, [(usize, u16, bool); KEPT]),
+);
+
+impl<const REV: bool, const AUX: bool> Whole for UdpRowsMut<'_, '_, REV, AUX> {
+    type Was = UdpWas;
+    fn keep(&self) -> Self::Was {
+        (
+            shape(&*self.0, udp_slot, (0, 0, 0)),
+            shape(&*self.1, kept_slot, (0, 0, false)),
+        )
+    }
+}
+
+impl<const REV: bool, const AUX: bool> Whole for UdpRowsRef<'_, '_, REV, AUX> {
+    type Was = UdpWas;
+    fn keep(&self) -> Self::Was {
+        (
+            shape(&*self.0, udp_slot, (0, 0, 0)),
+            shape(&*self.1, kept_slot, (0, 0, false)),
+        )
+    }
+}
+
+/// A slot of a kind chosen symbolically: empty, a UDP socket or a TCP
+/// socket.
+fn any_udp_slot(bufs: &mut Bufs) -> SocketStorage<'_> {
+    let kind: u8 = kani::any_where(|k: &u8| *k < 3);
+    let socket = match kind {
+        0 => return SocketStorage::EMPTY,
+        1 => Socket::Udp(udp_socket(bufs)),
+        _ => Socket::Tcp(tcp::Socket::new(
+            tcp::SocketBuffer::new(&mut bufs.rx[..]),
+            tcp::SocketBuffer::new(&mut bufs.tx[..]),
+        )),
+    };
+    SocketStorage {
+        socket: Some(socket),
+    }
+}
+
+/// A UDP socket the set keeps.
+fn any_kept(bufs: &mut Bufs) -> ServiceSocket<'_> {
+    ServiceSocket {
+        socket: udp_socket(bufs),
+        service: Service::Free,
+    }
+}
+
+/// `$slots`, `$kept`: up to `UDP_SLOTS` slots of kinds chosen symbolically
+/// and up to `KEPT` kept UDP sockets, the counts symbolic. They are never
+/// dropped: a slot's drop glue covers every kind of socket, and Kani cannot
+/// bound the loops of the kinds never made.
+macro_rules! udp_storage {
+    ($slots:ident, $kept:ident) => {
+        let mut b0 = Bufs::NEW;
+        let mut b1 = Bufs::NEW;
+        let mut k0 = Bufs::NEW;
+        let mut storage = ManuallyDrop::new([any_udp_slot(&mut b0), any_udp_slot(&mut b1)]);
+        let mut kept = ManuallyDrop::new([any_kept(&mut k0)]);
+        let n: usize = kani::any_where(|n: &usize| *n <= UDP_SLOTS);
+        let k: usize = kani::any_where(|k: &usize| *k <= KEPT);
+        let $slots = &mut storage[..n];
+        let $kept = &mut kept[..k];
+    };
+}
+
+/// The four `RowsLawful` harnesses of `UdpRowsMut::<REV, AUX>`.
+macro_rules! udp_rows_mut_lawful {
+    ($rev:literal, $aux:literal, $reads:ident, $write:ident, $none:ident, $keeps:ident) => {
+        #[kani::proof]
+        fn $reads() {
+            udp_storage!(slots, kept);
+            let mut rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            rows_row_mut_reads_row(&mut rows, kani::any());
+        }
+
+        #[kani::proof]
+        fn $write() {
+            let mut fresh = Bufs::NEW;
+            udp_storage!(slots, kept);
+            let new = udp_socket(&mut fresh).row;
+            let mut rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            rows_write_back_reads_back(&mut rows, kani::any(), kani::any(), new, port);
+        }
+
+        #[kani::proof]
+        fn $none() {
+            udp_storage!(slots, kept);
+            let rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            rows_none_from_count(&rows, kani::any());
+        }
+
+        #[kani::proof]
+        fn $keeps() {
+            udp_storage!(slots, kept);
+            let mut rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            rows_empty_write_back_keeps(&mut rows, kani::any());
+        }
+    };
+}
+
+/// The four `RowsLawful` harnesses of `UdpRowsRef::<REV, AUX>`. The view
+/// reads only: its `row_mut` gives no row, so the first clause (`row` and
+/// `row_mut` read the same row) fails wherever a UDP row is, and its
+/// harness says so (`should_panic`, named `_fails`); the second clause
+/// holds with no row ever written.
+macro_rules! udp_rows_ref_lawful {
+    ($rev:literal, $aux:literal, $reads:ident, $write:ident, $none:ident, $keeps:ident) => {
+        #[kani::proof]
+        #[kani::should_panic]
+        fn $reads() {
+            udp_storage!(slots, kept);
+            let mut rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            rows_row_mut_reads_row(&mut rows, kani::any());
+        }
+
+        #[kani::proof]
+        fn $write() {
+            let mut fresh = Bufs::NEW;
+            udp_storage!(slots, kept);
+            let new = udp_socket(&mut fresh).row;
+            let mut rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            rows_write_back_reads_back(&mut rows, kani::any(), kani::any(), new, port);
+        }
+
+        #[kani::proof]
+        fn $none() {
+            udp_storage!(slots, kept);
+            let rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            rows_none_from_count(&rows, kani::any());
+        }
+
+        #[kani::proof]
+        fn $keeps() {
+            udp_storage!(slots, kept);
+            let mut rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            rows_empty_write_back_keeps(&mut rows, kani::any());
+        }
+    };
+}
+
+udp_rows_mut_lawful!(
+    false,
+    false,
+    udp_rows_mut_fwd_slots2_rows_row_mut_reads_row,
+    udp_rows_mut_fwd_slots2_rows_write_back_reads_back,
+    udp_rows_mut_fwd_slots2_rows_none_from_count,
+    udp_rows_mut_fwd_slots2_rows_empty_write_back_keeps
+);
+udp_rows_mut_lawful!(
+    true,
+    false,
+    udp_rows_mut_rev_slots2_rows_row_mut_reads_row,
+    udp_rows_mut_rev_slots2_rows_write_back_reads_back,
+    udp_rows_mut_rev_slots2_rows_none_from_count,
+    udp_rows_mut_rev_slots2_rows_empty_write_back_keeps
+);
+udp_rows_mut_lawful!(
+    false,
+    true,
+    udp_rows_mut_fwd_aux_slots2_kept1_rows_row_mut_reads_row,
+    udp_rows_mut_fwd_aux_slots2_kept1_rows_write_back_reads_back,
+    udp_rows_mut_fwd_aux_slots2_kept1_rows_none_from_count,
+    udp_rows_mut_fwd_aux_slots2_kept1_rows_empty_write_back_keeps
+);
+udp_rows_mut_lawful!(
+    true,
+    true,
+    udp_rows_mut_rev_aux_slots2_kept1_rows_row_mut_reads_row,
+    udp_rows_mut_rev_aux_slots2_kept1_rows_write_back_reads_back,
+    udp_rows_mut_rev_aux_slots2_kept1_rows_none_from_count,
+    udp_rows_mut_rev_aux_slots2_kept1_rows_empty_write_back_keeps
+);
+udp_rows_ref_lawful!(
+    false,
+    false,
+    udp_rows_ref_fwd_slots2_rows_row_mut_reads_row_fails,
+    udp_rows_ref_fwd_slots2_rows_write_back_reads_back,
+    udp_rows_ref_fwd_slots2_rows_none_from_count,
+    udp_rows_ref_fwd_slots2_rows_empty_write_back_keeps
+);
+udp_rows_ref_lawful!(
+    true,
+    false,
+    udp_rows_ref_rev_slots2_rows_row_mut_reads_row_fails,
+    udp_rows_ref_rev_slots2_rows_write_back_reads_back,
+    udp_rows_ref_rev_slots2_rows_none_from_count,
+    udp_rows_ref_rev_slots2_rows_empty_write_back_keeps
+);
+udp_rows_ref_lawful!(
+    false,
+    true,
+    udp_rows_ref_fwd_aux_slots2_kept1_rows_row_mut_reads_row_fails,
+    udp_rows_ref_fwd_aux_slots2_kept1_rows_write_back_reads_back,
+    udp_rows_ref_fwd_aux_slots2_kept1_rows_none_from_count,
+    udp_rows_ref_fwd_aux_slots2_kept1_rows_empty_write_back_keeps
+);
+udp_rows_ref_lawful!(
+    true,
+    true,
+    udp_rows_ref_rev_aux_slots2_kept1_rows_row_mut_reads_row_fails,
+    udp_rows_ref_rev_aux_slots2_kept1_rows_write_back_reads_back,
+    udp_rows_ref_rev_aux_slots2_kept1_rows_none_from_count,
+    udp_rows_ref_rev_aux_slots2_kept1_rows_empty_write_back_keeps
+);
