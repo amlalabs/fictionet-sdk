@@ -303,4 +303,20 @@ theorem runs_keeps_deferrals {c : _root_.Link.Calls.Config}
     rw [step_keeps_deferrals hstep (hne _ (List.mem_append_right _ (List.mem_singleton_self _))),
       ih (fun e he => hne e (List.mem_append_left _ he))]
 
+/-- Events that take no "later" from below record no deferral. -/
+theorem no_deferred_of_flatMap_below {c : _root_.Link.Calls.Config} {es : List _root_.Link.Calls.Ev}
+    {bs : List _root_.Link.Calls.Below} (hb : es.flatMap (_root_.Link.Calls.rfc c).below = bs)
+    (hbs : _root_.Link.Calls.Below.later ∉ bs) : ∀ e ∈ es, ∀ t, e ≠ .deferred t := by
+  rintro e he t rfl
+  apply hbs
+  rw [← hb]
+  exact List.mem_flatMap.mpr ⟨_, he, by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]⟩
+
+/-- Silent events record no deferral. -/
+theorem no_deferred_of_below_nil {c : _root_.Link.Calls.Config} {es : List _root_.Link.Calls.Ev}
+    (hb : ∀ e ∈ es, (_root_.Link.Calls.rfc c).below e = []) : ∀ e ∈ es, ∀ t, e ≠ .deferred t := by
+  rintro e he t rfl
+  have := hb _ he
+  simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
+
 end LinkLayerProgress
