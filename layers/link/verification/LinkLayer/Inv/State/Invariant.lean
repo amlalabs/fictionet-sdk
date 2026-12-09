@@ -538,7 +538,8 @@ theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Cal
       n.Overdue c t := by
   rcases Nat.eq_zero_or_pos t with rfl | ht
   · exact ⟨fun h => absurd h (not_overdue_zero c _), fun h => absurd h (not_overdue_zero c _)⟩
-  · exact overdue_with_deferrals c n _ m t (by simp only; rw [if_neg (by omega)])
+  · exact overdue_with_deferrals c n _ m t
+      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])
 
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
