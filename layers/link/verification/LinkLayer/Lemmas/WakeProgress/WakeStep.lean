@@ -238,29 +238,32 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
   suffices h : ∃ o s', LinkEffect.PrepareRun Mem s now o s' by
     obtain ⟨o, s', run⟩ := h
     exact ⟨o, s', (LinkEffect.prepare_effect Mem s now o s').mpr run⟩
+  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+  · exact ⟨_, _, .held settle hheld⟩
+  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_len : s3.owed_len = 0#usize
   · by_cases hge3 : s1.now >= s3.due
     · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
       have hlen_ok := nd_ready_len_post.len_run
       by_cases hpos_l : len > 0#usize
-      · exact ⟨_, _, .nd settle hreq_len hge3 hlen_ok hpos_l⟩
+      · exact ⟨_, _, .nd settle hdef hreq_len hge3 hlen_ok hpos_l⟩
       · obtain ⟨d, hd, hdb_d, -⟩ := next_due_spec s3 inv3.own_len_le
         by_cases ha : s1.now < s3.arp_due
-        · exact ⟨_, _, .due settle hreq_len hge3 hlen_ok hpos_l hd (.quiet ha)⟩
+        · exact ⟨_, _, .due settle hdef hreq_len hge3 hlen_ok hpos_l hd (.quiet ha)⟩
         · have inv3d : StateInv c { s3 with due := d } q3 := inv3.with_due hdb_d
           obtain ⟨o, s', _, _, request_header_post⟩ := request_header_spec inv3d
           have hreq := request_header_post.run
-          exact ⟨o, s', .due settle hreq_len hge3 hlen_ok hpos_l hd (.request ha hreq)⟩
+          exact ⟨o, s', .due settle hdef hreq_len hge3 hlen_ok hpos_l hd (.request ha hreq)⟩
     · by_cases ha : s1.now < s3.arp_due
-      · exact ⟨_, _, .idle settle hreq_len hge3 (.quiet ha)⟩
+      · exact ⟨_, _, .idle settle hdef hreq_len hge3 (.quiet ha)⟩
       · obtain ⟨o, s', _, _, request_header_post⟩ := request_header_spec inv3
         have hreq := request_header_post.run
-        exact ⟨o, s', .idle settle hreq_len hge3 (.request ha hreq)⟩
+        exact ⟨o, s', .idle settle hdef hreq_len hge3 (.request ha hreq)⟩
   · obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
       (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
         (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    exact ⟨_, _, .owed settle hreq_len (mem_owed_ref s3.owed) ho holen⟩
+    exact ⟨_, _, .owed settle hdef hreq_len (mem_owed_ref s3.owed) ho holen⟩
 
 /-- `pureNextDue` is unchanged when all `nd` fields that contribute to `next_due` are equal. -/
 private theorem pureNextDue_eq_of_nd_fields {s1 s2 : ArrayLink}

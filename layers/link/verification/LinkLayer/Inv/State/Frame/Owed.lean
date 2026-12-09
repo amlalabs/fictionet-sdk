@@ -21,13 +21,14 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive OwedFld where
-  | owedStartLt | owedLenLe | owedArpRel | owedNdRel | owedUpStartLt | owedUpLenLe | owedUpEq
+  | owedStartLt | owedLenLe | deferredLe | owedArpRel | owedNdRel | owedUpStartLt | owedUpLenLe | owedUpEq
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
 def OwedFld.reads : OwedFld → List Part
   | .owedStartLt => [.owedStart]
   | .owedLenLe => [.owedLen]
+  | .deferredLe => [.deferred, .now]
   | .owedArpRel => [.address, .owed, .owedStart, .owedLen]
   | .owedNdRel => [.now, .address, .owed, .owedStart, .owedLen]
   | .owedUpStartLt => [.owedUpStart]
@@ -38,6 +39,7 @@ def OwedFld.reads : OwedFld → List Part
 def OwedFld.specReads : OwedFld → List SpecPart
   | .owedStartLt => []
   | .owedLenLe => []
+  | .deferredLe => []
   | .owedArpRel => [.arpOwed]
   | .owedNdRel => [.arpClock, .ndOwn, .ndCache, .ndOwedNa, .ndMissedDeadline]
   | .owedUpStartLt => []
@@ -53,6 +55,7 @@ def OwedFld.holds (f : OwedFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   match f with
   | .owedStartLt => s.owed_start.val < 8
   | .owedLenLe => s.owed_len.val ≤ 8
+  | .deferredLe => ∀ t : U64, s.deferred = .At t → t.val ≤ s.now.val
   | .owedArpRel => List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
         (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   | .owedNdRel => ∃ dropped live,
@@ -77,6 +80,7 @@ theorem OwedFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   cases f with
   | owedStartLt => exact h.owed_start_lt
   | owedLenLe => exact h.owed_len_le
+  | deferredLe => exact h.deferred_le
   | owedArpRel => exact h.owed_arp_rel
   | owedNdRel => exact h.owed_nd_rel
   | owedUpStartLt => exact h.owed_up_start_lt
@@ -98,6 +102,12 @@ theorem OwedFld.frame (f : OwedFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have e0 : s'.owed_len = s.owed_len := ha .owedLen (by decide)
     simp only [OwedFld.holds] at h ⊢
     simp only [e0]
+    exact h
+  | deferredLe =>
+    have e0 : s'.deferred = s.deferred := ha .deferred (by decide)
+    have e1 : s'.now = s.now := ha .now (by decide)
+    simp only [OwedFld.holds] at h ⊢
+    simp only [e0, e1]
     exact h
   | owedArpRel =>
     have e0 : s'.address = s.address := ha .address (by decide)

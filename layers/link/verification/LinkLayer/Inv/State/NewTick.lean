@@ -314,6 +314,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 exact absurd (by unfold NeighbourHint.EMPTY; rfl) hnz
               owed_start_lt := by simp
               owed_len_le := by simp
+              deferred_le := fun _ ht => by cases ht
               owed_arp_rel := by simp [ringElems, owedArps, _root_.Link.Calls.State.initial]
               owed_nd_rel := ⟨[], [], .refl _, by simp, by simp [ringElems, owedNds]⟩
               owed_up_start_lt := by simp
@@ -544,6 +545,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         state_frame_rest
         case clockEq =>
           exact rfl
+        case deferredLe =>
+          exact fun t ht => Nat.le_trans (inv.deferred_le t ht) hle
         case nbResolvedInTable =>
           exact fun n hn hr hlt =>
               inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
