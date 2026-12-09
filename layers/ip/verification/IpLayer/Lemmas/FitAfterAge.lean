@@ -88,4 +88,4 @@ theorem fit_after_age
     rw [slB, estB, slot_held6_nat]
     generalize IpLayerPmtu.slot tbl (IpLayerPmtu.slotOf q.pmtu6Slots k.destination) = x at hfit ⊢
     simp only [IpLayerPmtu.none6] at hfit ⊢
-    split_ifs at hfit ⊢ <;> first | omega | (simp_all <;> omega)
+    split_ifs at hfit ⊢ <;> first | omega | simp_all
