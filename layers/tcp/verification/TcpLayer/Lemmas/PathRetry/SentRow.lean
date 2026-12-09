@@ -162,8 +162,9 @@ theorem RowPathRetry.after_sent_run {law : PoolProofs.Lawful eR eM}
           rfl
         · rw [table.finStored noFin stored]
           exact finBytes noFin
-  have pendingAfter : PendingWf law after.flight after.send.max.val :=
-    table.pending.mono (by omega)
+  have pendingAfter : PendingWf law after.flight after.send.max.val := by
+    have sameMax : before.incarnation.send.max.val = before.send.max.val := rfl
+    exact table.pending.mono (by omega)
   refine retry.after_sent history table.keeps pendingAfter una mss ?_ ?_
   · intro pos low outside selectable
     have below := selectable.below wf
