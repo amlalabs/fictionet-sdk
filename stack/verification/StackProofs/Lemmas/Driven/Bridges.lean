@@ -20,8 +20,8 @@ Calls outside `MeetsRfc`, hypotheses here:
 * `ExpireKeeps` (bridge I1, `IpLayerDriven.ip_expire_keeps` over IP's own
   relation): `Ip::expire` at a time not before IP's clock.
 * `PullKeepsPlan`: `prepare_link` pulls the link's notices between the
-  link's `prepare` and the `emit` of the frame it planned. The plan stays
-  settled through the pulls: `prepare` at that time answers the same
+  link's `prepare` and the `emit` of the frame it planned. From the first
+  pull on, the plan is settled: `prepare` at that time answers the same
   header and changes nothing. Native: `layers/link/src/instant_tests.rs`
   (56019 plans, 30358 with notices pulled first), and
   `driven_step_tests.rs`.
@@ -213,17 +213,19 @@ abbrev Emits (r₁ : Rfc E₁ B₁ U₁ W₁ D₁) (Rel₁ : LinkState → List 
   EmitsAt linkTakes r₁ Rel₁ s l h hd now
 
 /-- **Bridge: the link's plan stays settled through its pulls.** From a
-related link, `prepare` leaves a state at which `prepare` at the same time
-answers the same header and changes nothing (`settled`); and a `pull` at
-that time from such a state leaves another (`pulled`): the timers and the
-ARP failure pass a pull runs again at the plan's instant change nothing the
+related link whose `prepare` plans a frame and leaves notices owed up, a
+`pull` at that time leaves a state at which `prepare` at the same time
+answers the same header and changes nothing (`first`); and a `pull` at that
+time from such a state leaves another (`pulled`): the timers and the ARP
+failure pass a pull runs again at the plan's instant change nothing the
 plan reads. So the frame the link planned is still the one its `emit`
 writes after the pulls (`emits_of_settled`). Native:
 `layers/link/src/instant_tests.rs`. -/
 structure PullKeepsPlan (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop where
-  settled : ∀ {s l h} (now : U64) {hd s'}, Rel₁ s l h →
-    linkTakes.LayerInst.prepare s now = ok (some hd, s') →
-    linkTakes.LayerInst.prepare s' now = ok (some hd, s')
+  first : ∀ {s l h} (now : U64) {hd s' p s''}, Rel₁ s l h →
+    linkTakes.LayerInst.prepare s now = ok (some hd, s') → 0 < s'.owed_up_len.val →
+    linkTakes.pull s' now = ok (p, s'') →
+    linkTakes.LayerInst.prepare s'' now = ok (some hd, s'')
   pulled : ∀ {s l h} (now : U64) {hd p s'}, Rel₁ s l h →
     linkTakes.LayerInst.prepare s now = ok (some hd, s) → linkTakes.pull s now = ok (p, s') →
     linkTakes.LayerInst.prepare s' now = ok (some hd, s')
