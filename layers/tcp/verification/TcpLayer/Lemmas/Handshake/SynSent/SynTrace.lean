@@ -253,7 +253,8 @@ before it (`SynRequiresOpenOk`), and no `openPassive` can follow on a live log
 theorem openedActively_of_phase_synSent {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hps : peerSyn (proj tr) = none)
     (hph : phase a (proj tr) = .synSent)
     (hended : ended (proj tr) = false) :

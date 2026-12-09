@@ -20,7 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
+import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
@@ -340,7 +340,8 @@ theorem take_general_open_ticked
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := now1 } s.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 =
+      decoded.fields.source_port decoded.fields.destination_port ce
+      (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
@@ -396,7 +397,8 @@ theorem take_general_open_ticked_closed
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := now1 } s.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 =
+      decoded.fields.source_port decoded.fields.destination_port ce
+      (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state = .Closed) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
