@@ -9,8 +9,7 @@ not receive an ICMP Port Unreachable reply: because `destination` is a group
 or directed broadcast address, the link delivery was non-unicast, or `source`
 is `not_single_host`.
 
-`unanswerable_effect` states its run as `UnanswerableRun`, summing the call
-step with `group4`/`group6` and `not_single_host`. This is the only file that
+`unanswerable_effect` states its run as `UnanswerableRun`. This is the only file that
 unfolds `unanswerable`. -/
 
 open Aeneas Aeneas.Std Result
@@ -26,47 +25,24 @@ def linkIsUnicast : fictionet_interface_packets.LinkCast → Bool
   | .Multicast => false
   | .Broadcast => false
 
-/-- What a run of `unanswerable` answers and the steps it takes. -/
+/-- What a run of `unanswerable` answers. -/
 inductive UnanswerableRun (source : fictionet_core.addresses.Address) :
     fictionet_core.addresses.Address →
-    fictionet_interface_datagrams.Datagram (Slice U8) → Bool → Nat → Prop
+    fictionet_interface_datagrams.Datagram (Slice U8) → Bool → Prop
   /-- IPv4 destination: runs `group4` on destination and `not_single_host` on source. -/
   | v4 {dst : Std.Array U8 4#usize} {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-      {grp nsh : Bool} {w_nsh : Nat}
+      {grp nsh : Bool}
       (group : group4 (core.num.U32.from_be_bytes dst) = ok grp)
-      (not_single_run : NotSingleHostRun source d nsh w_nsh) :
+      (not_single_run : NotSingleHostRun source d nsh) :
       UnanswerableRun source (.V4 dst) d
         (((grp || d.directed_broadcast) || (¬ linkIsUnicast d.link)) || nsh)
-        (1 + 1 + w_nsh)
   /-- IPv6 destination: runs `group6` on destination and `not_single_host` on source. -/
   | v6 {dst : Std.Array U8 16#usize} {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-      {grp nsh : Bool} {w_nsh : Nat}
+      {grp nsh : Bool}
       (group : group6 (core.num.U128.from_be_bytes dst) = ok grp)
-      (not_single_run : NotSingleHostRun source d nsh w_nsh) :
+      (not_single_run : NotSingleHostRun source d nsh) :
       UnanswerableRun source (.V6 dst) d
         (((grp || d.directed_broadcast) || (¬ linkIsUnicast d.link)) || nsh)
-        (1 + 1 + w_nsh)
-
-/-- Every run of `unanswerable` produces the same boolean and step count. -/
-theorem UnanswerableRun.det {source destination : fictionet_core.addresses.Address}
-    {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {b1 b2 : Bool} {s1 s2 : Nat}
-    (r1 : UnanswerableRun source destination d b1 s1)
-    (r2 : UnanswerableRun source destination d b2 s2) :
-    b1 = b2 ∧ s1 = s2 := by
-  match r1 with
-  | .v4 (group := hg1) (not_single_run := hn1) =>
-    match r2 with
-    | .v4 (group := hg2) (not_single_run := hn2) =>
-      rw [hg1, Result.ok.injEq] at hg2; subst hg2
-      obtain ⟨rfl, rfl⟩ := NotSingleHostRun.det hn1 hn2
-      exact ⟨rfl, rfl⟩
-  | .v6 (group := hg1) (not_single_run := hn1) =>
-    match r2 with
-    | .v6 (group := hg2) (not_single_run := hn2) =>
-      rw [hg1, Result.ok.injEq] at hg2; subst hg2
-      obtain ⟨rfl, rfl⟩ := NotSingleHostRun.det hn1 hn2
-      exact ⟨rfl, rfl⟩
 
 private theorem datagram_with_link_eq {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {lc : fictionet_interface_packets.LinkCast} (h : d.link = lc) :
@@ -79,7 +55,7 @@ private theorem datagram_with_link_eq {d : fictionet_interface_datagrams.Datagra
 theorem unanswerable_to_run {source destination : fictionet_core.addresses.Address}
     {d : fictionet_interface_datagrams.Datagram (Slice U8)} {out : Bool}
     (h : unanswerable source destination d = ok out) :
-    UnanswerableRun source destination d out (1 + 1 + (1 + 1)) := by
+    UnanswerableRun source destination d out := by
   unfold unanswerable at h
   obtain ⟨grp, hgrp, h1⟩ := Library.bind_ok_inv h
   have h1' : (do
@@ -101,8 +77,8 @@ theorem unanswerable_to_run {source destination : fictionet_core.addresses.Addre
     exact .v6 hgrp hrn
 
 theorem unanswerable_of_run {source destination : fictionet_core.addresses.Address}
-    {d : fictionet_interface_datagrams.Datagram (Slice U8)} {out : Bool} {steps : Nat}
-    (run : UnanswerableRun source destination d out steps) :
+    {d : fictionet_interface_datagrams.Datagram (Slice U8)} {out : Bool}
+    (run : UnanswerableRun source destination d out) :
     unanswerable source destination d = ok out := by
   unfold unanswerable
   match run with
@@ -125,7 +101,7 @@ theorem unanswerable_of_run {source destination : fictionet_core.addresses.Addre
 theorem unanswerable_effect (source destination : fictionet_core.addresses.Address)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (out : Bool) :
     unanswerable source destination d = ok out ↔
-      UnanswerableRun source destination d out (1 + 1 + (1 + 1)) :=
+      UnanswerableRun source destination d out :=
   ⟨unanswerable_to_run, unanswerable_of_run⟩
 
 end UdpEffect

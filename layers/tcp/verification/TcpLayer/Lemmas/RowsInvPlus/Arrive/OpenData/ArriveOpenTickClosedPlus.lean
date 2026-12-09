@@ -227,7 +227,7 @@ theorem finish_after_closing_tick_listener_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem sf final)
+        TcpObsEq mem { sf with flows := final.flows } final)
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key).controlOnly l
@@ -355,7 +355,7 @@ theorem finish_open_after_closing_tick_plus
       SlotSome mem start i row ∧ ce_of net dg = ok ce)
     (startTarget : TargetsRow mem start b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
-      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem sf final)
+      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
     (frame : TickFrame mem (stepped start startNow) after i)
@@ -431,7 +431,7 @@ theorem finish_open_after_closing_tick_plus
         have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start startNow) =
             ok (r, next)) :
             ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-              TcpObsEq mem sf next := by
+              TcpObsEq mem { sf with flows := next.flows } next := by
           apply publicRun r next; rw [restart ce (.inr full)]; exact run
         exact finish_open_due_closed_plus now (effNow start startNow) proto dg addresses network data
           decode segment syns keep broadcastFree resetFlag unmatched roomAfter clockAfter clockMatch
@@ -477,7 +477,7 @@ theorem arrive_open_tick_closed_plus
       SlotSome mem start i row ∧ ce_of net dg = ok ce)
     (startTarget : TargetsRow mem start b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
-      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem sf final)
+      ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
     (frame : TickFrame mem (stepped start startNow) after i)

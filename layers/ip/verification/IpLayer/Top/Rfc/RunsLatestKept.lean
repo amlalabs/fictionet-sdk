@@ -204,6 +204,12 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
     | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
       obtain ⟨_, _, hq1⟩ := hstep
       intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
+    | pathTooBig _ _ =>
+      obtain ⟨_, _, _, hq1⟩ := hstep
+      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
+    | age _ _ _ =>
+      obtain ⟨_, _, hq1⟩ := hstep
+      intro kr hm; rw [hq1] at hm; exact le_trans (ih kr hm) hle_prev
 
 theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
@@ -235,8 +241,8 @@ abbrev IpEv :=
         (fictionet_interface_datagrams.Datagram (Slice U8))))
     (fictionet_interface_packets.Frame U32)
     fictionet_interface_packets.Taken
-    (U32 × U32 × U8)
-    (U32 × U32)
+    RfcFormIpReading.IpCall
+    RfcFormIpReading.IpAnswer
     fictionet_interface_datagrams.SendRefusal
 
 theorem kept_step {cfg : HostConfig} {l es : List Whole.Ev} {q' : Whole.State}

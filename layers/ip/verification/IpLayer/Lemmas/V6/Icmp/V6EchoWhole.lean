@@ -50,6 +50,7 @@ theorem v6_echo_whole_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
     (h40 : 40 ≤ d.length) (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ d.length) (hend32 : h.end.val ≤ U32.max)
@@ -195,7 +196,7 @@ theorem v6_echo_whole_spec
             outcome := Or.inl ⟨.discard, [], { answer := hans, upward := trivial, inv := by cases q; simpa using hinv }⟩ }⟩
       · have hmd_f : multicast6 (natBytes 16 h.destination.val) = false := Bool.eq_false_iff.mpr hmd
         obtain ⟨h', hecho⟩ :=
-          v6_echo_spec mem c e4 e6 g4 g6 s q now hinv h at_ req d h40 h40_at hle hend_le hend32
+          v6_echo_spec mem c e4 e6 g4 g6 s q now hinv aged h at_ req d h40 h40_at hle hend_le hend32
             hlim hsrc hdst haddr hmd_f hno_err hmean true
         have hecho_ok := hecho.echo_ok
         have hcore' := hecho.core

@@ -59,14 +59,14 @@ theorem IpInv.toPmtuInv
     (hdata : s.reasm.data_max.val < 2 ^ 32) :
     PmtuInv mem s := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries4, view4, _, _⟩ := hinv.pmtu4
+  obtain ⟨entries4, view4, _, floor4, -⟩ := hinv.pmtu4
   obtain ⟨entries6, view6, hcnt6, _, htbl6⟩ := hinv.pmtu
   refine ⟨hinv.memLaws, by rw [hinv.cfgEq]; exact hlo, by rw [hinv.cfgEq]; exact hhi,
     by rw [hinv.cfgEq]; exact hinv.pmax.payload4,
     by rw [hinv.cfgEq, ← hinv.pmax.mtu6_eq]; exact hinv.pmax.mtu6_le,
     hinv.nowBelowMax, hexp4, hexp6, hdata, ?_, ?_⟩
   · refine ⟨entries4, view4, fun row hmem hne => ?_⟩
-    exact absurd (view4.empty hinv.noPmtu4 row hmem) hne
+    exact (floor4 row (List.mem_of_mem_take hmem) hne)
   · refine ⟨entries6, view6, ?_⟩
     rw [hinv.cfgEq, ← hcnt6]
     exact htbl6
@@ -247,7 +247,7 @@ theorem ip_path_too_big_v4_spec
   have hexp4Pos : 0 < s.host.config.path_mtu_expiry_ms.1.val := by
     have := hinv.expiry4Min; omega
   obtain ⟨entries, view, bounds⟩ := hinv.pmtu4
-  obtain ⟨p4, learned, updated, hlower, view', cacheEq', bounds', hother⟩ :=
+  obtain ⟨p4, learned, updated, hlower, view', cacheEq', bounds', hother, -, -⟩ :=
     lower_path_observed mem hinv.memLaws { s.host with now := eff } dst t s.host.config.mtu.val
       (by have := hinv.mtuLo; omega) hinv.mtuHi hinv.payload4 hexp4Pos entries view bounds
   let h2 := { s.host with now := eff, pmtu4 := p4, has_pmtu4 := learned }

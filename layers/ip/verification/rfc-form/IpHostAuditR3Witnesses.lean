@@ -3018,7 +3018,7 @@ private def fragNeededForPeer : List UInt8 :=
 private def ip4SizeQuery : PathKey := ⟨false, hostIp4, peerIp4, 0⟩
 
 private def observedFragNeeded : State :=
-  { initState with pmtu4 := initState.pmtu4.observeIcmp testCfg fragNeededForPeer .unicast }
+  { initState with pmtu4 := initState.pmtu4.observeIcmp testCfg 0 fragNeededForPeer .unicast }
 
 theorem ipv4_query_answers_the_learned_path_size :
     Step testCfg testCh observedFragNeeded (.maxSizes ip4SizeQuery 1480 1180) observedFragNeeded :=

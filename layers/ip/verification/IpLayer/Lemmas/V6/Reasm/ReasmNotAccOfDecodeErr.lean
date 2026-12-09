@@ -263,6 +263,10 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
   | linkUnreachable _ | linkMtu _ | setAcquiring4 _ => rw [hstep]; exact hinv6
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | pathTooBig _ _ =>
+    obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
+  | age _ _ _ =>
+    obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
 
 
 /-- Saving the per-fragment header changes no destination octet. -/

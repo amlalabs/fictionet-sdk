@@ -340,9 +340,8 @@ theorem transport_network_readback {α : Type}
         then ok (some (fictionet_proto_tcp.segment.Network.V4 source destination)) else ok none
       k net) = k (if transportLocalGroup n then none else some n) := by
   have group := destination_group_eq network
-  have hrun : ∃ steps, DatagramsEffect.DatagramAddressesRun d (s, t) steps :=
-    ⟨_, DatagramsEffect.datagram_addresses_to_run addresses⟩
-  obtain ⟨_, hrun⟩ := hrun
+  have hrun : DatagramsEffect.DatagramAddressesRun d (s, t) :=
+    DatagramsEffect.datagram_addresses_to_run addresses
   clear addresses
   generalize hp : (s, t) = p at hrun
   revert network group hp

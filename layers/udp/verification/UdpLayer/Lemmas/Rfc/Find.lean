@@ -112,25 +112,25 @@ theorem find_spec
       | none => ∀ j : Usize, (0#usize).val ≤ j.val → j.val < count.val → ∀ s,
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) →
             ¬ Takes s port dest src sport := by
-  obtain ⟨r, _, hloop⟩ := Loop.LoopSearchSteps.total (n := count)
+  obtain ⟨r, hloop⟩ := Loop.LoopFirst.exists_of_step (n := count)
     (Skip := UdpEffect.FindSkip mem self.rows port dest src sport)
     (Hit := UdpEffect.FindHit mem self.rows port dest src sport)
     (dflt := none) (start := 0#usize) (fun i _ _ => by
       obtain ⟨o, ho⟩ := hrow i
       rcases o with _ | s
-      · exact Or.inr ⟨0, .empty ho⟩
+      · exact Or.inl (.empty ho)
       · obtain ⟨b, hb, -⟩ := takes_spec s.address dest
         obtain ⟨b1, hb1, -⟩ := from_remote_spec s.remote src sport
         have htr := UdpEffect.takes_to_run hb
         have hfr := UdpEffect.from_remote_to_run hb1
         cases hcond : (((s.port = port) && (port != 0#u16)) && b) && b1 with
-        | true => exact Or.inl ⟨some i, _, .found ho htr hfr hcond⟩
-        | false => exact Or.inr ⟨_, .mismatch ho htr hfr hcond⟩)
+        | true => exact Or.inr ⟨some i, .found ho htr hfr hcond⟩
+        | false => exact Or.inl (.mismatch ho htr hfr hcond))
   refine ⟨r, UdpEffect.find_of_run (.mk hcount hloop), ?_⟩
-  match hloop.toFirst with
+  match hloop with
   | .none (all := hall) =>
     intro j hj1 hj2 s hs hT
-    obtain ⟨_, hsk⟩ := hall j hj1 hj2
+    have hsk := hall j hj1 hj2
     match hsk with
     | .empty (row := hnone) =>
       rw [hnone] at hs; simp at hs
@@ -143,7 +143,7 @@ theorem find_spec
       rw [h4, Result.ok.injEq] at hbr; subst hbr
       simp [h1, h2] at hno
   | .hit (from_start := hfrom) (below := hbelow) (at_i := hat) .. =>
-    obtain ⟨_, hh⟩ := hat
+    have hh := hat
     match hh with
     | .found (sk := s) (row := hsome) (takes_run := htr) (remote_run := hfr) (hit := hhit) =>
       simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hhit

@@ -33,7 +33,8 @@ import TcpLayer.Lemmas.Frame.Rows.Same
   `take_with_ce` runs `take_general`), or, from some host observationally
   equal to the clock-stepped one, whatever `Tcp.take_general` answers is
   also what `Tcp.take` answers, ending in a host observationally equal to
-  `take_general`'s end.
+  `take_general`'s end once its flow table is put back (a fast-path answer
+  may have filed the row).
   The fast-path module proves `GeneralTake` for every Phase 2 arrival.
 -/
 
@@ -78,7 +79,8 @@ def GeneralTake (mem : memory.Memory M Bf Rn Rw Ow)
         ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
           ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
               (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
-            ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧ TcpObsEq mem sf sg))
+            ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧
+              TcpObsEq mem { sf with flows := sg.flows } sg))
 
 set_option hygiene false in
 /-- Moves one invariant field across `TcpObsEq` (rewriting `SlotSome`,

@@ -125,7 +125,7 @@ theorem listen_tick_records
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   have hs0_self : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by
     have hclk : s0.clock = eff := hs0_clk_eq
-    cases s0; simp only [Tcp.mk.injEq, true_and]; exact hclk.symm
+    cases s0; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk.symm
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
     rw [hs0_self]; exact TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hfind_s0' : Tcp.find_for mem { s0 with clock := eff } net decoded.fields.source_port

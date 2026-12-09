@@ -35,6 +35,7 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Flow.TakeByFindFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -626,8 +627,10 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [UScalarTy.numBits]
         rw [Nat.mod_mod, hw0_eq]; simp only [Nat.reducePow]; omega
       exact ⟨w0, i2, by rwa [hbe0], hi2, UScalar.eq_of_val_eq hsp_nat, UScalar.eq_of_val_eq hdp_nat⟩
-    simp only [TcpEffect.Tcp.take_eq]
-    rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+    rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_cnt, hcnt⟩ net
+        (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns now,
+      TcpLayerFlow.takeWith_of_clock _ hclk]
+    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
     by_cases h20 : Slice.len bytes >= 20#usize
     · simp only [h20, ↓reduceIte]
       have hge : 20 ≤ bytes.length := by
@@ -671,10 +674,11 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
         | some at_ =>
           dsimp only
           obtain ⟨o1, back, ho1, hmut1⟩ := laws.rows.1 s1.rows at_
-          rw [hmut1, bind_ok]; simp only [uncurry_apply_pair]
+          rw [TcpEffect.Tcp.take_fast_eq, hmut1, bind_ok]; simp only [uncurry_apply_pair]
           cases o1 with
           | none =>
             have hb := laws.rows.2.2.2 s1.rows at_ back hmut1
+            simp only [bind_ok, uncurry_apply_pair]
             rw [hb]; exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
           | some row =>
             dsimp only

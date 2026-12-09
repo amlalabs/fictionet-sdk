@@ -22,6 +22,7 @@ import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Flow.Sound
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,6 +172,37 @@ theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
     have listen := (hmL.mp rfl).1
     rw [hst] at listen
     cases listen
+
+/-- A row the flow table names in ESTABLISHED has the segment's ends: the
+table names only a place whose row `matches_peer` reads as `Connection`. -/
+theorem filed_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
+    (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
+    (hends : ends_of network sp dp = ok ends) (idx : Usize) (row : conn.Conn Bf Rn)
+    (hrow : ∀ i : Usize, i.val < rs.length →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
+    (filed : Tcp.find_filed mem s network sp dp = ok (some idx))
+    (hidx : rs[idx.val]? = some (some row))
+    (hst : row.state = .Established) :
+    row.ends = ends := by
+  obtain ⟨_, -, -, ans⟩ := TcpLayerFlow.find_filed_connection filed
+  obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.mp hidx
+  have hm : matches_row row ends = ok .Connection := by
+    rcases ans with ⟨hn, -⟩ | ⟨r, hr, hm⟩
+    · rw [hrow idx hi, hidx] at hn; simp at hn
+    · rw [hrow idx hi, hidx] at hr
+      have same : row = r := by simpa using ok_inj hr
+      subst same
+      rw [← TcpLayerCalls.matches_peer_eq_matches_row row network sp dp ends hends]
+      exact hm
+  change row.incarnation.state = .Established at hst
+  simp only [TcpEffect.matches_row_eq] at hm
+  rw [hst] at hm
+  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
+  obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
+  cases b2 with
+  | false => simp at hm
+  | true => exact same_ends_true _ _ hb2
 
 theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (row_tx_base_sum : U64) (row_tx_max_len : Usize) (pc : U64)

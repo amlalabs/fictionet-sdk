@@ -28,6 +28,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Effect.Tcp.TakeFast
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -811,15 +814,20 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (now : U64)
     (arrived : Arrived) (idx : Usize) (sp dp : U16) (ends : conn.Ends)
     (header_len : Usize) (os : List TcpProtoSpec.TcpOption)
-    (hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+    (_hcnt1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
       (TcpLayerStepClock.stepped s now).rows = ok count)
-    (hlen : count.val = rs.length)
-    (hrow1 : ∀ i : Usize, i.val < rs.length →
+    (_hlen : count.val = rs.length)
+    (_hrow1 : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
         (TcpLayerStepClock.stepped s now).rows i = ok (rs[i.val]?.join))
     (hends : ends_of network sp dp = ok ends)
     (admitted : UnicastDestination dgram network)
-    (ho : Tcp.find_for mem (TcpLayerStepClock.stepped s now) network sp dp = ok (some idx))
+    (hdispAt : ∀ arr : TcpProtoSpec.Arrival, TcpProtoSpec.Lookup.discardsIngress arr = false →
+      idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+        ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
+            TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.tcb (endsPair ends))) ∨
+         (r.incarnation.state = .Listen ∧
+            TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.listen (rowAwaits r)))))
     (h20 : 20 ≤ bytes.length)
     (hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network))
     (hhl_cases : header_len.val = 20 ∨ header_len.val = 32)
@@ -887,12 +895,8 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
   have eidx : idx = idx' := by
     have := harr.symm.trans hrow'; injection this
   subst eidx
-  obtain ⟨f2, hf2, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc
-    (TcpLayerStepClock.stepped s now) rs network sp dp ends hends
-    inArrival(dgram, network, seg0)
-    ((ingress_of_unicast dgram network seg0 admitted).trans hdisc_false) count hcnt1 hlen hrow1
-  rw [ho] at hf2; obtain rfl := ok_inj hf2
-  dsimp only at hdisp
+  have hdisp := hdispAt inArrival(dgram, network, seg0)
+    ((ingress_of_unicast dgram network seg0 admitted).trans hdisc_false)
   have hpair_eq : ∀ (x : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address),
       x = endsPair ends → x = inPair(network, seg0) := fun x hx => by
     rw [hx]
@@ -1021,20 +1025,88 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   swap
   · exact from_general htake
   · obtain ⟨o, ho, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
-    cases o with
-    | none => exact from_general htake
-    | some idx =>
-      let sp : U16 := UScalar.cast UScalarTy.U16 i2
-      let dp : U16 := UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)
-      obtain ⟨ends, hends⟩ : ∃ ends, ends_of network sp dp = ok ends := by
-        cases network <;> exact ⟨_, rfl⟩
-      have hidx_lt : idx.val < rs.length := by
-        obtain ⟨f, hf, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs network sp dp ends hends
-          { segment := TcpProtoSpec.Segment.mk (TcpProtoSpec.parseHeader ⟪bytes.val⟫) [] [] }
-          (by simp [TcpProtoSpec.Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, TcpProtoSpec.discardsSyn]) count hcnt1 hlen hrow1
-        rw [ho] at hf
-        obtain rfl := ok_inj hf
-        exact hdisp.1
+    let sp : U16 := UScalar.cast UScalarTy.U16 i2
+    let dp : U16 := UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)
+    obtain ⟨ends, hends⟩ : ∃ ends, ends_of network sp dp = ok ends := by
+      cases network <;> exact ⟨_, rfl⟩
+    -- The row the header-predicted branch runs `take_fast` on: the one the flow table
+    -- names, or else the one the scan names; and how `take` finishes each answer.
+    obtain hgen | ⟨idx, hdispAt, hendsAt, of, sf, hfast, fast_none, fast_some⟩ :
+        Tcp.take_general mem sClk network bytes syns false (TcpLayerStepClock.effNow s now) =
+          ok (arrived, s') ∨
+        ∃ idx, (∀ arr : TcpProtoSpec.Arrival, TcpProtoSpec.Lookup.discardsIngress arr = false →
+            idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+              ((r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.tcb (endsPair ends))) ∨
+               (r.incarnation.state = .Listen ∧
+                  TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.listen (rowAwaits r))))) ∧
+          (∀ row, rs[idx.val]? = some (some row) → row.state = .Established → row.ends = ends) ∧
+          ∃ of sf, Tcp.take_fast mem sClk idx bytes seq_wire ack_wire w3 w4 (UScalar.cast UScalarTy.Usize i4)
+              header_len (UScalar.cast UScalarTy.U8 (i5 &&& 255#u32))
+              (UScalar.cast UScalarTy.U16 (w3 &&& 65535#u32)) (TcpLayerStepClock.effNow s now) = ok (of, sf) ∧
+            (∀ st0, (ok (none, st0) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) = ok (of, sf) →
+              Tcp.take_general mem st0 network bytes syns false (TcpLayerStepClock.effNow s now) =
+                ok (arrived, s')) ∧
+            (∀ a st0, (ok (some a, st0) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) = ok (of, sf) →
+              arrived = a ∧ ((∀ i, a ≠ Arrived.Row i) → st0 = s')) := by
+      cases o with
+      | none =>
+        try dsimp only at htake
+        rw [TcpEffect.Tcp.take_scanned_eq] at htake
+        obtain ⟨o', ho', htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
+        cases o' with
+        | none => exact Or.inl htake
+        | some idx =>
+          obtain ⟨⟨of, sf⟩, hfast, hk⟩ := bind_ok_inv htake
+          simp only [uncurry_apply_pair] at hk
+          refine Or.inr ⟨idx, fun arr hkept => ?_,
+            fun row hidx hst => find_established_ends sClk rs network sp dp ends hends idx row hrow1 ho' hidx hst,
+            of, sf, hfast, ?_, ?_⟩
+          · obtain ⟨f, hf, hdisp⟩ := TcpLayerDispatch.find_dispatch_rfc sClk rs network sp dp ends hends
+              arr hkept count hcnt1 hlen hrow1
+            rw [ho'] at hf
+            obtain rfl := ok_inj hf
+            exact hdisp
+          · intro st0 h
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+            exact hk
+          · intro a st0 h
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+            cases a <;>
+              simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, eq_self_iff_true, TcpEffect.flow_of_eq] at hk
+            all_goals first
+              | (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hk); exact ⟨rfl, fun _ => rfl⟩)
+              | (obtain ⟨_, -, hk⟩ := bind_ok_inv hk
+                 obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hk)
+                 exact ⟨rfl, fun h => absurd rfl (h _)⟩)
+      | some idx =>
+        try dsimp only at htake
+        obtain ⟨⟨of, sf⟩, hfast, hk⟩ := bind_ok_inv htake
+        simp only [uncurry_apply_pair] at hk
+        refine Or.inr ⟨idx, fun arr hkept => TcpLayerDispatch.dispatch_of_filed sClk rs network sp dp ends
+            hends arr hkept count hcnt1 hlen hrow1 ho,
+          fun row hidx hst => filed_established_ends sClk rs network sp dp ends hends idx row hrow1 ho hidx hst,
+          of, sf, hfast, ?_, ?_⟩
+        · intro st0 h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          exact hk
+        · intro a st0 h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hk)
+          exact ⟨rfl, fun _ => rfl⟩
+    · exact from_general hgen
+    · rename' hfast => htake
+      rw [TcpEffect.Tcp.take_fast_eq] at htake
+      dsimp only at htake
+      simp only [lift, bind_ok] at htake
+      have fast_drop : ∀ st0, (ok (some Arrived.Dropped, st0) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) =
+          ok (of, sf) → Arrived.Dropped = arrived ∧ st0 = s' := fun st0 h =>
+        ⟨(fast_some _ _ h).1.symm, (fast_some _ _ h).2 (fun _ => nofun)⟩
+      have fast_row : ∀ st0, (ok (some (Arrived.Row idx), st0) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) =
+          ok (of, sf) → arrived = .Row idx := fun st0 h => (fast_some _ _ h).1
+      have hidx_lt : idx.val < rs.length :=
+        (hdispAt { segment := TcpProtoSpec.Segment.mk (TcpProtoSpec.parseHeader ⟪bytes.val⟫) [] [] }
+          (by simp [TcpProtoSpec.Lookup.discardsIngress, TcpProtoSpec.discardsBroadcast, TcpProtoSpec.discardsSyn])).1
       obtain ⟨back, hrm_eq, hrm_back⟩ := hrm idx hidx_lt
       obtain ⟨⟨o1, back'⟩, hrm', htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
       rw [hsClk_rows, hrm_eq] at hrm'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrm')
@@ -1043,7 +1115,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrs_idx] at htake hrm_back
         simp only [uncurry_apply_pair] at htake
         rw [hrm_back, ← hsClk_rows] at htake
-        exact from_general htake
+        exact from_general (fast_none _ htake)
       | some row =>
         rw [hrs_idx] at htake hrm_back hrm_eq
         obtain ⟨⟨s1, b⟩, hsb, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -1062,7 +1134,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrow_same] at htake
         rcases hite_cases htake with ⟨hfast_cond, htake⟩ | ⟨-, htake⟩
         swap
-        · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
+        · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
         have hst_est : row.incarnation.state = .Established := by
           simp only [Bool.and_eq_true] at hfast_cond
           exact hs1_eq.2 hfast_cond.1.1.1.1.1.1.1.1.2
@@ -1082,7 +1154,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrow_same2] at htake
         rcases hite_cases htake with ⟨hopt_true, htake⟩ | ⟨-, htake⟩
         swap
-        · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
+        · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
         have hopt3 := hopt3_fn hopt_true
         obtain ⟨i19, hi19, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
         obtain ⟨i21, hi21, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -1102,7 +1174,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         have hmem_row : some row ∈ rs := List.mem_of_getElem? hrs_some
         obtain ⟨⟨pc, hpc, htxsum⟩, htxmax⟩ := hcache row hmem_row hst_est
         have hrow_ends : row.incarnation.ends = ends :=
-          find_established_ends sClk rs network sp dp ends hends idx row hrow1 ho hrs_some hst_est
+          hendsAt row hrs_some hst_est
         rw [hrow_ends] at hpc htxsum htxmax
         rw [pseudo_const_flip network sp dp ends hends] at hpc
         rw [max_segment_len_flip network sp dp ends hends] at htxmax
@@ -1123,7 +1195,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
             hi4 hi5 hw4 hhlen hhdr_ok htxsum _ hopt3 hhdr_do
         have finish_bad := take_fast_finish_bad network bytes header_len h20 hmax hhl_cases hhl_le_len hdo_eq
         have finish_good := take_fast_finish_good lw s s' rs count dgram network bytes now arrived idx
-          sp dp ends header_len os hcnt1 hlen hrow1 hends admitted ho h20 hmax hhl_cases hhl_le_len hsrc hdst
+          sp dp ends header_len os hcnt1 hlen hrow1 hends admitted hdispAt h20 hmax hhl_cases hhl_le_len hsrc hdst
           hdo_eq hsyn_false hos
         have htextv : text.val = bytes.length - header_len.val := by
           have := (TcpLayerArrive.sub_ok _ _ _ htext).2
@@ -1137,7 +1209,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨i33, hi33, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           rcases hite_cases htake with ⟨hdata_cond, htake⟩ | ⟨-, htake⟩
           swap
-          · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
+          · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
           have htext_le_room : text.val ≤ i31.val := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hdata_cond
             have := (TcpLayerArrive.uscalar_le_iff _ _).mp hdata_cond.1.2
@@ -1180,7 +1252,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨i32, hi32, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           rcases hite_cases htake with ⟨hne0, htake⟩ | ⟨heq0, htake⟩
           · have hne0' : i32 ≠ 0#u16 := by simpa using hne0
-            obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
+            obtain ⟨e1, e2⟩ := fast_drop _ htake
             have hdec_err := finish_bad sum1 i32 hholds_all hi32 hne0'
             refine Or.inl ⟨.badChecksum, e1.symm, Or.inr ⟨idx, row, back, st', hidx_lt, hrs_some, hrm_eq, ?_⟩,
               decode_err_received _ _ _ hdec_err⟩
@@ -1198,14 +1270,14 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
             obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
             have harr : arrived = .Row idx := by
               rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩
-              · exact (Prod.mk.inj (ok_inj htake)).1.symm
+              · exact fast_row _ htake
               · obtain ⟨_, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
                 obtain ⟨⟨_, _⟩, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
                 simp only [uncurry_apply_pair] at htake
                 obtain ⟨⟨_, _⟩, _, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
                 simp only [uncurry_apply_pair] at htake
                 rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩ <;>
-                  exact (Prod.mk.inj (ok_inj htake)).1.symm
+                  exact fast_row _ htake
             exact finish_good sum1 i32 hholds_all hi32 heq0' harr
         · -- Fast path B: PURE ACK (`text = 0`)
           have htext0 : text.val = 0 := by
@@ -1216,7 +1288,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨ack, hack, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩
           swap
-          · rw [hrm_back, hsClk_eta] at htake; exact from_general htake
+          · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
           obtain ⟨i29, hi29, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           obtain ⟨i30, hi30, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           have hholds_all : CodecMeaning.Holds i29 (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) := by
@@ -1224,7 +1296,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           rcases hite_cases htake with ⟨hne0, htake⟩ | ⟨heq0, htake⟩
           · have hne0' : i30 ≠ 0#u16 := by simpa using hne0
             rw [hrm_back, hsClk_eta] at htake
-            obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj htake)
+            obtain ⟨e1, e2⟩ := fast_drop _ htake
             have hdec_err := finish_bad i29 i30 hholds_all hi30 hne0'
             exact Or.inl ⟨.badChecksum, e1.symm, Or.inl e2.symm, decode_err_received _ _ _ hdec_err⟩
           · have heq0' : i30 = 0#u16 := by by_contra h; exact heq0 (by simp [h])
@@ -1242,7 +1314,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [uncurry_apply_pair] at htake
             have harr : arrived = .Row idx := by
               rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩ <;>
-                exact (Prod.mk.inj (ok_inj htake)).1.symm
+                exact fast_row _ htake
             exact finish_good i29 i30 hholds_all hi30 heq0' harr
 
 /-! ## Layer egress pipeline for queued resets (`wake`, `prepare`, `emit`) -/

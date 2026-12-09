@@ -77,6 +77,7 @@ theorem Tcp.new_eq
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
                   clock := 0#u64
+                  flows := Array.repeat 256#usize (Array.repeat 4#usize FLOW_NONE)
                 })
             else ok none
       ) : Result (Option (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl

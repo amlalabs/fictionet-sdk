@@ -118,6 +118,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Flow.WithFlows
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -466,7 +467,7 @@ theorem arrive_take_unicast_inv
   obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hstep')
   have hclkEq : ({ after with clock := eff } : Tcp M Bf Rn Rw Ow) = after := by
     have hclk' : after.clock = eff := hclk
-    cases after; simp only [Tcp.mk.injEq, true_and]; exact hclk'.symm
+    cases after; simp only [Tcp.mk.injEq, true_and, and_true]; exact hclk'.symm
   rw [hclkEq] at heq0
   rw [htg_eq] at htk
   exact ⟨ha, res, after0, heq0, htk⟩
@@ -1401,7 +1402,7 @@ theorem takenArrive_selected_of_general_step_unicast
     refine done (es := clockEvents ++ es) ce
       (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
-        tcpTopRel_of_obsEq obs post) ?_ ?_
+        TcpLayerTopInv.TcpTopInv.with_flows (tcpTopRel_of_obsEq obs post) folded.flows) ?_ ?_
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact clockAt event inClock at' time

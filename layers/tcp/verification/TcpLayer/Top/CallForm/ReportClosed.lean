@@ -27,6 +27,8 @@ import DatagramsInterface.Effect.ErroredQuoted
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Lemmas.Flow.FindFor
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ClearDeferred
@@ -428,6 +430,9 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     have hite : ∀ {P : Prop} [Decidable P] {a b : Result (Arrived × Tcp M Bf Rn Rw Ow)},
         a = b → (if P then a else b) = b := fun {P _ a b} h => by by_cases hP : P <;> simp [hP, h]
     apply hite
+    rw [TcpLayerFlow.find_filed_none_of_find_for (at_ := 0#usize)
+      (Or.inl (find_for_closed hRows sClk n hcl1 _ _ _)), bind_ok]
+    simp only [TcpEffect.Tcp.take_scanned_eq]
     rw [find_for_closed hRows sClk n hcl1, bind_ok]
   · simp only [h20, ↓reduceIte]
 

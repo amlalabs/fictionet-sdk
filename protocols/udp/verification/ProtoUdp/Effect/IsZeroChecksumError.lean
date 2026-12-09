@@ -10,8 +10,8 @@ least a header, its checksum field is zero, and `tunnels` does not enable the
 destination port.
 
 `is_zero_checksum_error_effect` states all four outcomes as
-`IsZeroChecksumErrorRun`, carrying the one step the call takes. This is the
-only file that unfolds `datagram.is_zero_checksum_error`. -/
+`IsZeroChecksumErrorRun`. This is the only file that unfolds
+`datagram.is_zero_checksum_error`. -/
 
 @[expose] public section
 
@@ -37,81 +37,31 @@ inductive ZeroErrPortCheck {T : Type} (inst : datagram.ReceiveTunnels T) (bytes 
       (port_ok : inst.port_enabled tunnels dst_port = ok enabled) :
       ZeroErrPortCheck inst bytes tunnels (!enabled)
 
-/-- What a run of `datagram::is_zero_checksum_error` answers and the step it takes. -/
+/-- What a run of `datagram::is_zero_checksum_error` answers. -/
 inductive IsZeroChecksumErrorRun {T : Type} (inst : datagram.ReceiveTunnels T) (bytes : Slice U8) :
-    datagram.Addresses → T → Bool → Nat → Prop
+    datagram.Addresses → T → Bool → Prop
   | v4 {source destination : Std.Array U8 4#usize} {tunnels : T} :
-      IsZeroChecksumErrorRun inst bytes (.V4 source destination) tunnels false 1
+      IsZeroChecksumErrorRun inst bytes (.V4 source destination) tunnels false
   | short {source destination : Std.Array U8 16#usize} {tunnels : T}
       (below_hdr : Slice.len bytes < udp.HEADER_LEN) :
-      IsZeroChecksumErrorRun inst bytes (.V6 source destination) tunnels false 1
+      IsZeroChecksumErrorRun inst bytes (.V6 source destination) tunnels false
   | nonzero {source destination : Std.Array U8 16#usize} {tunnels : T} {csum : Std.U16}
       (at_least_hdr : ¬ Slice.len bytes < udp.HEADER_LEN)
       (csum_field : ZeroErrField bytes 6#usize 7#usize csum)
       (is_nonzero : (csum != 0#u16) = true) :
-      IsZeroChecksumErrorRun inst bytes (.V6 source destination) tunnels false 1
+      IsZeroChecksumErrorRun inst bytes (.V6 source destination) tunnels false
   | zero_v6 {source destination : Std.Array U8 16#usize} {tunnels : T} {csum : Std.U16}
       {out : Bool}
       (at_least_hdr : ¬ Slice.len bytes < udp.HEADER_LEN)
       (csum_field : ZeroErrField bytes 6#usize 7#usize csum)
       (is_zero : (csum != 0#u16) = false)
       (port_check : ZeroErrPortCheck inst bytes tunnels out) :
-      IsZeroChecksumErrorRun inst bytes (.V6 source destination) tunnels out 1
-
-private theorem zero_err_field_det {bytes : Slice U8} {i0 i1 : Usize} {v1 v2 : Std.U16}
-    (r1 : ZeroErrField bytes i0 i1 v1) (r2 : ZeroErrField bytes i0 i1 v2) : v1 = v2 := by
-  match r1, r2 with
-  | .mk (hi_byte := h0a) (lo_byte := h1a), .mk (hi_byte := h0b) (lo_byte := h1b) =>
-    rw [h0a, Result.ok.injEq] at h0b; subst h0b
-    rw [h1a, Result.ok.injEq] at h1b; subst h1b
-    rfl
-
-private theorem zero_err_port_det {T : Type} {inst : datagram.ReceiveTunnels T}
-    {bytes : Slice U8} {tunnels : T} {o1 o2 : Bool}
-    (r1 : ZeroErrPortCheck inst bytes tunnels o1)
-    (r2 : ZeroErrPortCheck inst bytes tunnels o2) : o1 = o2 := by
-  match r1, r2 with
-  | .mk (dst_field := hd1) (port_ok := hp1), .mk (dst_field := hd2) (port_ok := hp2) =>
-    have hdeq := zero_err_field_det hd1 hd2
-    subst hdeq
-    rw [hp1, Result.ok.injEq] at hp2
-    subst hp2
-    rfl
-
-/-- Every run of `datagram::is_zero_checksum_error` produces the same result and step count. -/
-theorem IsZeroChecksumErrorRun.det {T : Type} {inst : datagram.ReceiveTunnels T}
-    {bytes : Slice U8} {addresses : datagram.Addresses} {tunnels : T}
-    {out1 out2 : Bool} {s1 s2 : Nat}
-    (r1 : IsZeroChecksumErrorRun inst bytes addresses tunnels out1 s1)
-    (r2 : IsZeroChecksumErrorRun inst bytes addresses tunnels out2 s2) :
-    out1 = out2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .v4, .v4 => exact ⟨rfl, rfl⟩
-  | .short (below_hdr := _), .short (below_hdr := _) => exact ⟨rfl, rfl⟩
-  | .short (below_hdr := h1), .nonzero (at_least_hdr := h2) .. => exact absurd h1 h2
-  | .short (below_hdr := h1), .zero_v6 (at_least_hdr := h2) .. => exact absurd h1 h2
-  | .nonzero (at_least_hdr := h1) .., .short (below_hdr := h2) => exact absurd h2 h1
-  | .nonzero .., .nonzero .. => exact ⟨rfl, rfl⟩
-  | .nonzero (csum_field := hf1) (is_nonzero := hn1) ..,
-    .zero_v6 (csum_field := hf2) (is_zero := hz2) .. =>
-    have heq := zero_err_field_det hf1 hf2
-    subst heq
-    rw [hn1] at hz2
-    exact absurd hz2 (by decide)
-  | .zero_v6 (at_least_hdr := h1) .., .short (below_hdr := h2) => exact absurd h2 h1
-  | .zero_v6 (csum_field := hf1) (is_zero := hz1) ..,
-    .nonzero (csum_field := hf2) (is_nonzero := hn2) .. =>
-    have heq := zero_err_field_det hf1 hf2
-    subst heq
-    rw [hz1] at hn2
-    exact absurd hn2 (by decide)
-  | .zero_v6 (port_check := hp1) .., .zero_v6 (port_check := hp2) .. =>
-    exact ⟨zero_err_port_det hp1 hp2, rfl⟩
+      IsZeroChecksumErrorRun inst bytes (.V6 source destination) tunnels out
 
 theorem is_zero_checksum_error_to_run {T : Type} {inst : datagram.ReceiveTunnels T}
     {bytes : Slice U8} {addresses : datagram.Addresses} {tunnels : T} {out : Bool}
     (h : datagram.is_zero_checksum_error inst bytes addresses tunnels = ok out) :
-    IsZeroChecksumErrorRun inst bytes addresses tunnels out 1 := by
+    IsZeroChecksumErrorRun inst bytes addresses tunnels out := by
   unfold datagram.is_zero_checksum_error at h
   cases addresses with
   | V4 _ _ =>
@@ -158,8 +108,8 @@ private theorem zero_err_field_eval {bytes : Slice U8} {i0 i1 : Usize} {v : Std.
 
 theorem is_zero_checksum_error_of_run {T : Type} {inst : datagram.ReceiveTunnels T}
     {bytes : Slice U8} {addresses : datagram.Addresses} {tunnels : T}
-    {out : Bool} {steps : Nat}
-    (run : IsZeroChecksumErrorRun inst bytes addresses tunnels out steps) :
+    {out : Bool}
+    (run : IsZeroChecksumErrorRun inst bytes addresses tunnels out) :
     datagram.is_zero_checksum_error inst bytes addresses tunnels = ok out := by
   unfold datagram.is_zero_checksum_error
   match run with
@@ -184,7 +134,7 @@ theorem is_zero_checksum_error_of_run {T : Type} {inst : datagram.ReceiveTunnels
 theorem is_zero_checksum_error_effect {T : Type} (inst : datagram.ReceiveTunnels T)
     (bytes : Slice U8) (addresses : datagram.Addresses) (tunnels : T) (out : Bool) :
     datagram.is_zero_checksum_error inst bytes addresses tunnels = ok out ↔
-      IsZeroChecksumErrorRun inst bytes addresses tunnels out 1 :=
+      IsZeroChecksumErrorRun inst bytes addresses tunnels out :=
   ⟨is_zero_checksum_error_to_run, is_zero_checksum_error_of_run⟩
 
 end ProtoUdpEffect
