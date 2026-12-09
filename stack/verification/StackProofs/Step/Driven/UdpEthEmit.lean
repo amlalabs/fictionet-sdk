@@ -278,7 +278,7 @@ theorem udp_eth_emit_keeps
     obtain ⟨e1, e2, wv⟩ := written _ _ he
     rw [e1, e2]
     obtain ⟨due₂, arp₂⟩ := lw.2 ⟨a, hnh⟩
-    refine ⟨_, Grown.finish (grown _ rfl rfl) (own_after o enow rfl lw.1 (ko.wrap _ _ _ _ _ _ hw) ?_),
+    refine ⟨_, Grown.finish (grown _ rfl rfl) (own_after o rfl rfl lw.1 (ko.wrap _ _ _ _ _ _ hw) ?_),
       by simp, hd₁.requested, ?_⟩
     · show st₁.link_due.val = min link₂.due.val link₂.arp_due.val
       rw [edue, due₂, arp₂]
