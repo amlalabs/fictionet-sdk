@@ -393,6 +393,21 @@ private theorem sentAfterTuple_of_runs {B E : Type}
       cases hrst : self9.reset <;>
       simpa only [hfin, hres, hka, hrst, bind_ok, uncurry_apply_pair] using final
 
+/-- The row after the native ACK stage, with its chosen send cursor and committed handshake fields. -/
+abbrev sentWalkAckRow {B E : Type} (before after : conn.Conn B E) (plan : output.Plan)
+    (prevMax next max : U64) : conn.Conn B E :=
+  let fields := TcpEffect.sentHandshakeFields before plan prevMax after.incarnation.send
+  { before with
+    incarnation.ack_owed := after.incarnation.ack_owed
+    incarnation.last_ack_sent := after.incarnation.last_ack_sent
+    incarnation.timers.ack := after.incarnation.timers.ack
+    incarnation.send.next := next
+    incarnation.send.max := max
+    incarnation.recv := after.incarnation.recv
+    incarnation.congestion.cwnd := fields.1
+    incarnation.ecn.reduced_until := fields.2
+    incarnation.send_cold.first_syn_ack := after.incarnation.send_cold.first_syn_ack }
+
 open Classical in
 theorem sent_walk_prefix_karn {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -613,7 +628,7 @@ theorem sent_walk_prefix_karn {B E : Type}
         exact ⟨by cases self4; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_0, next1, max1], fun hne => absurd hack_0 hne,
           fun _ => ⟨by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq], by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq],
             by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩⟩
-      | ack_syn hack_ne _ hc_ack =>
+      | ack_syn hack_ne hsyn hc_ack =>
         have hf := offered_syn_fields iR iM eR eM _ self5 _ hc_ack
         refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn, next1, max1, TcpEffect.sentSynAckFields], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
       | ack hack_ne hsyn hc_ack =>

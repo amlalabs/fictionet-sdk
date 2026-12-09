@@ -86,7 +86,7 @@ theorem sent_total_and_core {B E : Type}
     (hcms : ColdMaskSound c)
     (hsack : TcpLayerSackInv.SackBoardInv lwE c)
     (hspan_max : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
-    (hspan_txt : TcpLayerSegmentFin.PlanTextSpan c b.plan)
+    (htxt65 : b.plan.text.val ≤ 65535)
     (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hrx_edge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
     (hrx_nxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
@@ -99,19 +99,6 @@ theorem sent_total_and_core {B E : Type}
       SentCorePreserved c c1 ∧ SentFlightPost lwE bR bM c c1 b.plan := by
   have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hu64_max : UScalar.max .U64 = 18446744073709551615 := by rw [UScalar.max_def]; decide
-  obtain ⟨_, htot_le, hmax_le, _, _⟩ :=
-    build_header_and_len bR bM eR eM c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
-  have htxt65 : b.plan.text.val ≤ 65535 := by
-    by_cases h0 : b.plan.text.val = 0
-    · omega
-    · have hp := Nat.pos_of_ne_zero h0
-      have htv : (UScalar.cast .Usize b.plan.text).val = b.plan.text.val := by
-        rw [UScalar.cast_val_eq]
-        have h1 := (hspan_txt hp).1
-        have h2 := (hspan_txt hp).2.1
-        have h3 := c.send_buffer.len.hBounds
-        exact Nat.mod_eq_of_lt (by omega)
-      omega
   have hseq_le : b.plan.seq.val ≤ c.incarnation.send.max.val := ready.plan_facts.seq_le_max
   have hmax_lt : c.incarnation.send.max.val < seq.LIMIT.val := ready.max_lt
   have huna_ts : c.incarnation.send.una.val ≤ textStart c := Nat.le_max_left _ _
@@ -246,7 +233,7 @@ theorem sent_total_and_core {B E : Type}
         have maxKept : self2.incarnation.send.max = c.incarnation.send.max := congrArg conn.Sending.max hsend2
         refine ⟨_, end1, .with_fin hsf hfin hi3 packetLenOk recordOk haf hi4 hend1,
           ?_, ?_, hmss2, hrecv2, unaKept, maxKept, historyWf⟩
-        · refine hp2.trans { SentCorePreserved.refl self2 with state_step := ?_, reopen_prev_max_eq := ?_, fresh_back := ?_ }
+        · refine hp2.trans { SentCorePreserved.refl self2 with state_step := ?_, fresh_back := ?_ }
           · cases self2.incarnation.state <;> simp
           · cases self2.incarnation.state <;> rfl
           · intro hs
@@ -375,12 +362,12 @@ theorem sent_total_and_core {B E : Type}
       · obtain ⟨_, hof, _⟩ := TcpLayerTopTimersEmitSent.offered_spec bR bM eR eM
           (TcpEffect.sentPreOffered self4 b.plan end1 f1) b.window
           (by change self4.incarnation.agreed.receive_shift.val ≤ 14; rw [hp4.agreed_eq]; exact hrx_sh)
-          (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; omega)
+          (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; exact next_lt)
         exact ⟨_, TcpEffect.sentAckTimerChanged self4 idle, .ack haf hsf hof,
           (hp4.trans (by sent_core_rfl)).trans (by sent_core_rfl), hcms4, rfl, rfl⟩
       · obtain ⟨_, how, _⟩ := TcpLayerTopTimersEmitSent.offered_syn_spec bR bM eR eM
-          (TcpEffect.sentPreOfferedSyn self4 b.plan end1 c.incarnation.send.max f1) b.window
-          (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; omega)
+          (TcpEffect.sentPreOfferedSyn self4 b.plan end1 c.incarnation.send.max) b.window
+          (by change self4.incarnation.recv.next.val < seq.LIMIT.val - 1; rw [hrecv4]; exact next_lt)
         exact ⟨_, TcpEffect.sentAckTimerChanged self4 idle, .ack_syn haf hsf how,
           (hp4.trans (by sent_core_rfl)).trans (by sent_core_rfl), hcms4, rfl, rfl⟩
   obtain ⟨self5, tc0, hack_run, hp5, hcms5, flight5, max5⟩ := hs5_ex
@@ -616,6 +603,40 @@ theorem sent_total_and_core {B E : Type}
   exact ⟨c1, (TcpEffect.sent_effect bR bM eR eM c b now c1).mpr
     (.mk hrep_run hres_run hidle_run hend_run hkarn_run hrec_run hack_run hretrans_run hsf_cold_run htail_run),
     hp_fin, ⟨flightFinal, beforeSyn, repairShrinks⟩⟩
+
+/-- Combined totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row. -/
+theorem sent_total_and_core {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lwE : PoolProofs.Lawful eR eM)
+    (c : conn.Conn B E) (b : output.Built) (len : Usize) (now : U64)
+    (ready : PreparedRowReady bR bM eR eM c b len)
+    (hcms : ColdMaskSound c)
+    (hsack : TcpLayerSackInv.SackBoardInv lwE c)
+    (hspan_max : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ 1073741826)
+    (hspan_txt : TcpLayerSegmentFin.PlanTextSpan c b.plan)
+    (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
+    (hrx_edge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
+    (hrx_nxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
+    (hmss : c.incarnation.congestion.mss.val ≤ 65535) :
+    ∃ c1 : conn.Conn B E,
+      output.Conn.sent bR bM eR eM c b now = ok c1 ∧
+      SentCorePreserved c c1 := by
+  obtain ⟨_, htot_le, hmax_le, _, _⟩ :=
+    build_header_and_len bR bM eR eM c b.plan b ready.cold_tx_sound ready.tx_ok ready.built_ok
+  have htxt65 : b.plan.text.val ≤ 65535 := by
+    by_cases h0 : b.plan.text.val = 0
+    · omega
+    · have hp := Nat.pos_of_ne_zero h0
+      have htv : (UScalar.cast .Usize b.plan.text).val = b.plan.text.val := by
+        rw [UScalar.cast_val_eq]
+        have h1 := (hspan_txt hp).1
+        have h2 := (hspan_txt hp).2.1
+        have h3 := c.send_buffer.len.hBounds
+        exact Nat.mod_eq_of_lt (by omega)
+      omega
+  exact sent_total_and_core_of_bounds bR bM eR eM lwE c b len now ready hcms hsack hspan_max
+    htxt65 hrx_sh (Nat.lt_of_le_of_lt hrx_nxt_le hrx_edge_lt) hmss
 
 end WriteSentEmitTotal
 

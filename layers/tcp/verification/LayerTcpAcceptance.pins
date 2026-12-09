@@ -2333,7 +2333,7 @@ spec SerialArithmetic SerialArithmetic.instDecidableValid 9076233473406060398
 spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675
 spec SerialArithmetic SerialArithmetic.tcpBits 1210962411058730897
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
-spec TcpProtoSpec TcpProtoSpec.ActionOk 1113953959239402392
+spec TcpProtoSpec TcpProtoSpec.ActionOk 14042924053730235964
 spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
@@ -2386,7 +2386,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqSackBlock 17097656377204410499
 spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
 spec TcpProtoSpec TcpProtoSpec.invalidAckAt 12330515872610683133
 spec TcpProtoSpec TcpProtoSpec.invalidAckAtStep 11623102002544752934
-spec TcpProtoSpec TcpProtoSpec.invalidAckPaceEligible 14301936222787302318
+spec TcpProtoSpec TcpProtoSpec.invalidAckPaceEligible 8766545544805202716
 spec TcpProtoSpec TcpProtoSpec.invalidAckPaced 7180246975732769095
 spec TcpProtoSpec TcpProtoSpec.isHandshakeSyn 4110666102355988034
 spec TcpProtoSpec TcpProtoSpec.keepAliveForm 552796911466544530
@@ -2400,7 +2400,6 @@ spec TcpProtoSpec TcpProtoSpec.ourSynAcked 12951779659653856049
 spec TcpProtoSpec TcpProtoSpec.ourSyns 11576375919115036237
 spec TcpProtoSpec TcpProtoSpec.ourTsOffered 5026514920392378486
 spec TcpProtoSpec TcpProtoSpec.passiveOpen 11811498076222883374
-spec TcpProtoSpec TcpProtoSpec.passiveSynRetry 16825694525914982994
 spec TcpProtoSpec TcpProtoSpec.paws 12614334105563244485
 spec TcpProtoSpec TcpProtoSpec.pawsRecords 3229604082613148641
 spec TcpProtoSpec TcpProtoSpec.peerFinSeq 12870843823190037768
@@ -2486,7 +2485,6 @@ spec TcpWireSpec TcpProtoSpec.Flags.ack 17526489933632858452
 spec TcpWireSpec TcpProtoSpec.Flags.fin 13245258916353839509
 spec TcpWireSpec TcpProtoSpec.Flags.mk 3002964516766917233
 spec TcpWireSpec TcpProtoSpec.Flags.ofNat 4601022994952237856
-spec TcpWireSpec TcpProtoSpec.Flags.psh 2129797289696792216
 spec TcpWireSpec TcpProtoSpec.Flags.rst 7080962324328982832
 spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
@@ -3621,7 +3619,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.AbortCloseOk 13442116042431620782
 spec TcpProtoSpec TcpProtoSpec.AckCountOk 15677852945505106882
 spec TcpProtoSpec TcpProtoSpec.AckDeadlinesOk 16430982533062725266
 spec TcpProtoSpec TcpProtoSpec.AckTrigger 5620677686588594546
-spec TcpProtoSpec TcpProtoSpec.ActionOk 1113953959239402392
+spec TcpProtoSpec TcpProtoSpec.ActionOk 14042924053730235964
 spec TcpProtoSpec.Endpoint TcpProtoSpec.ActiveOpenSentOk 3612788313662686521
 spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.AgreedOk 103466270941731511
@@ -3893,7 +3891,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
 spec TcpProtoSpec TcpProtoSpec.instDecidableRstFormOk 16937592768029630292
 spec TcpProtoSpec TcpProtoSpec.invalidAckAt 12330515872610683133
 spec TcpProtoSpec TcpProtoSpec.invalidAckAtStep 11623102002544752934
-spec TcpProtoSpec TcpProtoSpec.invalidAckPaceEligible 14301936222787302318
+spec TcpProtoSpec TcpProtoSpec.invalidAckPaceEligible 8766545544805202716
 spec TcpProtoSpec TcpProtoSpec.invalidAckPaced 7180246975732769095
 spec TcpProtoSpec.Endpoint TcpProtoSpec.ipOptionUnderstood 9519629944746451619
 spec TcpProtoSpec.Endpoint TcpProtoSpec.isDuplicateAck 3093343063146403866
@@ -3980,7 +3978,6 @@ spec TcpWireSpec TcpProtoSpec.parseHeader 13550858616613196247
 spec TcpWireSpec TcpProtoSpec.parseOptions 70638805271855535
 spec TcpProtoSpec TcpProtoSpec.passiveOpen 11811498076222883374
 spec TcpProtoSpec.Endpoint TcpProtoSpec.passiveSynOffer 9236893320981038411
-spec TcpProtoSpec TcpProtoSpec.passiveSynRetry 16825694525914982994
 spec TcpProtoSpec.Endpoint TcpProtoSpec.pathConfirmedSinceRecord 4687479294324372632
 spec TcpProtoSpec TcpProtoSpec.pathLimit 17395815268248868166
 spec TcpProtoSpec TcpProtoSpec.paws 12614334105563244485

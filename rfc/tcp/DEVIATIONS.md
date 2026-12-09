@@ -62,6 +62,13 @@ Kinds:
   The first crossing still requires its physical reply or connection
   termination. The initial window is capped at one SMSS when the repeated
   SYN,ACK is sent, as specified by RFC 5681 section 3.1.
+- **ECN reduction history.** The earlier scan recorded timer and loss
+  events but omitted the congestion response on an early resend. The scan
+  now records the sent-data offset when a SYN,ACK actually repeats our
+  still-unacknowledged SYN at its original sequence number. A timer-driven
+  repeat records the same offset. A first SYN,ACK, standalone ACK, or
+  blocked send contributes no reduction through this rule. A later ECE in
+  the same window does not cut the window again (RFC 3168 section 6.1.2).
 - **Goes away:** no.
 
 ## Reno fast-recovery inflation capped
@@ -199,9 +206,22 @@ Kinds:
 
 - **Does:** if the peer's MSS leaves no room for any data, the connection is
   reset instead of using a floor (no 48-octet send MSS floor, no 552-octet path
-  MTU floor).
+  MTU floor). A TIME-WAIT connection keeps its tuple when the selected
+  listener has no send room. The SYN retains the freshness decision made
+  with the listener's Timestamp offer. The donor applies its own receive
+  checks and sends its ordinary TIME-WAIT ACK when those checks allow it.
 - **RFC 9293 MUST-16 / RFC 1191:** set the limits on MSS and path MTU; neither
   says what to do when nothing fits.
+- **Kind:** Chooses.
+- **Goes away:** no.
+
+## A TIME-WAIT donor checks for negotiated Timestamps before answering a SYN
+
+- **Does:** on the TIME-WAIT receive path for a bare SYN eligible for
+  handoff, a donor that negotiated Timestamps discards a SYN missing that
+  option. This applies whenever the donor keeps the connection.
+- **RFC 7323 section 3.2:** a connection that negotiated Timestamps should
+  silently discard segments missing the option, aside from RST.
 - **Kind:** Chooses.
 - **Goes away:** no.
 

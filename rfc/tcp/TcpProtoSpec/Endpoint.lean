@@ -2769,8 +2769,7 @@ receiver"). So a position that was outstanding
 when a retransmission timer expired with data outstanding, and has not been
 sent since, may be sent again once, whenever the window lets it, even before
 its own last transmission plus RTO. -/
-def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
-    (delayedPathMtuRetry : Bool := false) : Prop :=
+def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let q := proj pe.1
@@ -2799,19 +2798,8 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
               (match e with | .timerExpired _ => True | _ => False) ∧
               ∀ j, k < j → j < pe.1.length → ∀ s m, pe.1[j]? = some (.sent s m) →
                 occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)) ∨
-        (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧
-          (if delayedPathMtuRetry then
-             (inResponse pe.1 j pe.1.length = true ∧
-               ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
-             (j < pe.1.length ∧
-               (∀ k t' n', j < k → k < pe.1.length → pe.1[k]? ≠ some (.wire (.pathMtuConfirmed t' n'))) ∧
-               outstanding (sndState a (proj (pe.1.take j))) y = true ∧
-               (∃ s, lastTxOf a (pe.1.take j) y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∧
-               ∀ k z m, j < k → k < pe.1.length → pe.1[k]? = some (.sent z m) →
-                 streamSend a (proj (pe.1.take k)) z.seg = true → occupies z.seg y = false)
-           else
-             inResponse pe.1 j pe.1.length = true ∧
-             ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)) ∨
+        (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧ inResponse pe.1 j pe.1.length = true ∧
+          ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
         (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
         (∃ k t, k < pe.1.length ∧ pe.1[k]? = some (.timerExpired t) ∧
           earliestOutstanding a (proj (pe.1.take k)) ≠ none ∧
@@ -6458,6 +6446,11 @@ def congestionSignal (a : Agreed) (pre : List (Entry Message)) : Bool :=
   | some (_, .timerExpired _) | some (_, .lossDetected _ _) => true
   | _ => false
 
+/-- A committed SYN,ACK repeats our outstanding handshake at its original wire sequence. -/
+def repeatsOutstandingSynAck (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  s.isSynAck && !(sndState a p).synAcked &&
+    (ourSyns p).any (fun previous => previous.isSynAck && previous.header.seq == s.header.seq)
+
 /-- Unbounded stream offset (`sentNew`) at the most recent congestion window
 reduction in `tr` (`.timerExpired _`, `.lossDetected _ _`, and, when they
 answer a congestion signal (`congestionSignal`), `.wire (.cwndReduced _)` and
@@ -6475,6 +6468,8 @@ they add no sent octets, so a reduction among them leaves the same offset
 either way. -/
 def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
   (prefixes tr).foldl (fun acc pe => match pe.2 with
+    | .sent tx _ =>
+        if repeatsOutstandingSynAck a (proj pe.1) tx.seg then some (sentNew a pe.1) else acc
     | .wire (.cwndReduced _) =>
         if congestionSignal a pe.1 then some (sentNew a pe.1) else acc
     | .timerExpired _ | .lossDetected _ _ =>
@@ -6497,6 +6492,13 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
           if strictDrop || floorEce then some (sentNew a pe.1) else acc
         | none => acc
     | _ => acc) none
+
+theorem lastReductionOffset_sent (a : Agreed) (p : List (Entry Message)) (tx : Tx) (more : SendMore) :
+    lastReductionOffset a (p ++ [.sent tx more]) =
+      if repeatsOutstandingSynAck a (proj p) tx.seg then some (sentNew a p) else lastReductionOffset a p := by
+  unfold lastReductionOffset
+  rw [prefixes_append_singleton, List.foldl_append]
+  rfl
 
 /-- Whether a congestion reduction has already occurred in the current flight
 window: either bytes from that window remain unacknowledged

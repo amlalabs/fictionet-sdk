@@ -126,6 +126,12 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .recvColdLast, r, r' => r'.recv_cold.early_last = r.recv_cold.early_last
   | .recvColdInvalidAck, r, r' => r'.incarnation.recv_cold.invalid_ack_at = r.incarnation.recv_cold.invalid_ack_at
 
+theorem Part.prevLossEnd {B E : Type} {row next : conn.Conn B E}
+    (same : Part.sendColdLoss.Same row next) :
+    next.send_cold.prev_loss_end = row.send_cold.prev_loss_end := by
+  obtain ⟨_, _, _, _, _, _, kept⟩ := same
+  exact kept
+
 theorem Part.settingsRead_of_eq {B E : Type} {row next : conn.Conn B E}
     (same : next.settings = row.settings) : Part.settingsRead.Same row next := by
   simp [Part.Same, same]

@@ -26,8 +26,6 @@ import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
-import TcpLayer.Effect.Output.PlanPathRetry
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
