@@ -136,12 +136,6 @@ theorem Part.settingsRead_of_eq {B E : Type} {row next : conn.Conn B E}
     (same : next.settings = row.settings) : Part.settingsRead.Same row next := by
   simp [Part.Same, same]
 
-theorem Part.prevLossEnd {B E : Type} {row next : conn.Conn B E}
-    (same : Part.sendColdLoss.Same row next) :
-    next.send_cold.prev_loss_end = row.send_cold.prev_loss_end := by
-  obtain ⟨flight, budget, sent, lastSeq, round, lossStart, lossEnd⟩ := same
-  exact lossEnd
-
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def RowAgree {Bf Rn : Type} (ps : List Part) (row row' : conn.Conn Bf Rn) : Prop :=
   ∀ p ∈ ps, p.Same row row'
