@@ -917,7 +917,8 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                             (q_r.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
                             (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                               Option.any (fun x => x.reach != _root_.Link.Nd.Host.Reach.incomplete) (q_r.nd.cache x.ip.src) = true) ∧
-                            x.received + 1000 < s3.now.val) ∧
+                            x.received + 1000 < s3.now.val ∧
+          ∀ t, s3.now.val ≤ t + 1 → q_r.nd.deferrals t = none) ∧
                           List.Forall₂ (NdNaRel c q_r s3.address) (owedNds (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8)) live
                         rw [howed_nds'']; exact inv_r.owed_nd_rel))
               have hsol'' : SolicitAtInv s'' := by rw [hs''_eq]; exact hsol_r

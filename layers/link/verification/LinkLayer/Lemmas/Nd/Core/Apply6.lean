@@ -524,7 +524,8 @@ private theorem apply6_none_branch {c : _root_.Link.Calls.Config} {s : ArrayLink
             ((q_base.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
               (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                 (q_base.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-              x.received + 1000 < s'.now.val)) ∧
+              x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q_base.nd.deferrals t = none)) ∧
           List.Forall₂ (NdNaRel c q_base s'.address) (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live := by
         obtain ⟨dr, lv, hp, hd, hl⟩ := hs2_nd
         refine ⟨dr, lv, hp, fun x hx => Or.inl (by rw [hqb_keep.missed_deadline]; exact hd x hx), ?_⟩
@@ -2536,7 +2537,8 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           ((q_ns.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
             (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
               (q_ns.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-            x.received + 1000 < s5.now.val)) ∧
+            x.received + 1000 < s5.now.val ∧
+          ∀ t, s5.now.val ≤ t + 1 → q_ns.nd.deferrals t = none)) ∧
         List.Forall₂ (NdNaRelPending q_ns (ip6Of address) s5.address)
           (owedNds (ringElems s5.owed.val s5.owed_start.val s5.owed_len.val 8)) live := by
       refine ⟨dr2, lv2, by rw [hqns_f.owed_na]; exact hp2,

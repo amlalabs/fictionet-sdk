@@ -605,7 +605,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val ∧ q.nd.deferrals (s.now.val - 1) = none)) ∧
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none)) ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
   -- 6. Owed-up ring

@@ -853,7 +853,8 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         ((q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q_w.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s.now.val)) ∧
+          x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q_w.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q_w s.address)
         (owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8)) live := by
     obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
@@ -868,7 +869,8 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         ((q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q_w.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s.now.val) := by
+          x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q_w.nd.deferrals t = none) := by
       intro x hx
       obtain ⟨hx_dr, hx_p⟩ := List.mem_filter.mp hx
       rcases hd x hx_dr with hmd | ⟨hany, hsrc, hexp⟩
@@ -1635,7 +1637,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s'.now.val)) ∧
+          x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q' s'.address)
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live := by
     obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
@@ -1656,7 +1659,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s'.now.val) := by
+          x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none) := by
       intro x hx
       obtain ⟨hx_dr, hx_pc⟩ := List.mem_filter.mp hx
       have hx_p : p_new x = true := (Bool.and_eq_true _ _).mp hx_pc |>.2

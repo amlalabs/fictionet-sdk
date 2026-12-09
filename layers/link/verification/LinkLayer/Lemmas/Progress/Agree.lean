@@ -792,7 +792,8 @@ theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     ∀ t, s.now.val ≤ t → ¬ (_root_.Link.Calls.rfc c).Recoverable l t := by
   intro t ht ⟨ext, hown, hfrom, q_fin, hrun_all, hdone⟩

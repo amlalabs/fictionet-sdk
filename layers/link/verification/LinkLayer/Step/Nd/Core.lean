@@ -50,7 +50,8 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {t : Nat} (ht : s.now.val ≤ t) {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd t m)
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     m = true := by

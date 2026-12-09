@@ -375,7 +375,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       have hs_eta : (Link.mk s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
           s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint
           s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-          s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred : ArrayLink) = s := rfl
+          s.owed_up_len s.upward_notices s.now s.due s.arp_due s.deferred s.last_deferral s.prior_deferral : ArrayLink) = s := rfl
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,
           (if n.sent = ARP_ATTEMPTS then spaced_from n.asked else
             fictionet_layer_link.Link.ready_at Mem s at') = ok rdy ∧

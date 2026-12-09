@@ -669,7 +669,8 @@ theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink} {
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     m = true := by
   unfold _root_.Link.Calls.missedAt at hm
@@ -677,7 +678,8 @@ theorem missedAt_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink} {
   rcases hdrop x hx with hmd | ⟨hanyc, hres, hexp⟩
   · exact Or.inl hmd
   · right
-    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp⟩)))⟩
+    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp.1,
+      fun ⟨_, hs, _⟩ => by rw [hexp.2 _ (by omega)] at hs; cases hs⟩)))⟩
     exact hperm.symm.subset (List.mem_append_left live hx)
 
 theorem report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}

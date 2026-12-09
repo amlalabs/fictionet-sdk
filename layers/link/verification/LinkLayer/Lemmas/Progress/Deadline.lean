@@ -68,6 +68,9 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep
     obtain rfl := hstep.next
     exact hm
+  | deferred t =>
+    obtain ⟨-, m, hmiss, src, -, rfl⟩ := hstep
+    exact hmiss.mpr (Or.inl hm)
   | tick t =>
     obtain ⟨-, m, hmiss, rfl⟩ := hstep
     exact hmiss.mpr (Or.inl hm)
@@ -271,16 +274,29 @@ theorem missedDeadline_not_finishable {c : _root_.Link.Calls.Config}
   rw [hm'] at hf
   cases hf
 
+/-- A frame not moved at `t₁` is not moved at a later `t₂` when the state
+records no deferral at `t₁` or later. -/
+theorem not_moved_mono {n : _root_.Link.Calls.NdState} {t₁ t₂ d : Nat} {src : Bool → Prop}
+    (hnd : ∀ x, t₁ ≤ x → n.deferrals x = none) (hle : t₁ ≤ t₂)
+    (h₁ : ¬ n.Moved t₁ d src) : ¬ n.Moved t₂ d src := by
+  rintro ⟨s, hs, hd, hsrc⟩
+  by_cases heq : t₂ = t₁
+  · subst heq; exact h₁ ⟨s, hs, hd, hsrc⟩
+  · rw [hnd (t₂ - 1) (by omega)] at hs; cases hs
+
+/-- Overdue at `t₁` stays overdue later while the state records no deferral
+at `t₁` or later (a deferral at `t₂ - 1` moves a frame due by then to `t₂`). -/
 theorem overdue_mono {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
-    {t₁ t₂ : Nat} (hod : n.Overdue c t₁) (hle : t₁ ≤ t₂) :
+    {t₁ t₂ : Nat} (hod : n.Overdue c t₁) (hle : t₁ ≤ t₂)
+    (hnd : ∀ x, t₁ ≤ x → n.deferrals x = none) :
     n.Overdue c t₂ := by
   refine ⟨hod.1, ?_⟩
-  rcases hod.2 with ⟨a, d, htest, hcase⟩ | ⟨a, en, hcache, hcase⟩ | ⟨a, act, hmem, hlt⟩ |
-    ⟨s, hs, hany, hready, hlt⟩ | ⟨a, d, hr, hlt⟩
+  rcases hod.2 with ⟨a, d, htest, hcase⟩ | ⟨a, en, hcache, hcase⟩ | ⟨a, act, hmem, hlt, hmv⟩ |
+    ⟨s, hs, hany, hready, hlt, hmv⟩ | ⟨a, d, hr, hlt⟩
   · left
     refine ⟨a, d, htest, ?_⟩
-    rcases hcase with ⟨hlt1, hlt2⟩ | ⟨heq, hlt2⟩
-    · exact Or.inl ⟨hlt1, Nat.lt_of_lt_of_le hlt2 hle⟩
+    rcases hcase with ⟨hlt1, hlt2, hmv⟩ | ⟨heq, hlt2⟩
+    · exact Or.inl ⟨hlt1, Nat.lt_of_lt_of_le hlt2 hle, not_moved_mono hnd hle hmv⟩
     · exact Or.inr ⟨heq, Nat.lt_of_lt_of_le hlt2 hle⟩
   · right; left
     refine ⟨a, en, hcache, ?_⟩
@@ -288,9 +304,9 @@ theorem overdue_mono {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdSta
     · exact Or.inl ⟨hr, Nat.lt_of_lt_of_le hlt hle⟩
     · exact Or.inr ⟨hr, h1, h2, Nat.lt_of_lt_of_le hlt hle⟩
   · right; right; left
-    exact ⟨a, act, hmem, Nat.lt_of_lt_of_le hlt hle⟩
+    exact ⟨a, act, hmem, Nat.lt_of_lt_of_le hlt hle, not_moved_mono hnd hle hmv⟩
   · right; right; right; left
-    exact ⟨s, hs, hany, hready, Nat.lt_of_lt_of_le hlt hle⟩
+    exact ⟨s, hs, hany, hready, Nat.lt_of_lt_of_le hlt hle, not_moved_mono hnd hle hmv⟩
   · right; right; right; right
     exact ⟨a, d, hr, Nat.lt_of_lt_of_le hlt hle⟩
 
@@ -328,6 +344,8 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
     exact hod
   | ipv6DisabledDrop _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
     have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
+  | deferred _ =>
+    simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
   | address4 _ | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _ | bareIpOut _ =>
     have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
   | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
@@ -369,6 +387,11 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     (hod : q.nd.Overdue c t') :
     q'.nd.missedDeadline = true := by
   cases e with
+  | deferred t =>
+    have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
+    subst ht
+    obtain ⟨-, m, hmiss, src, -, rfl⟩ := hstep
+    exact hmiss.mpr (Or.inr hod)
   | station se =>
     replace hstep := LinkStep.station_iff.mp hstep
     obtain ⟨arp', m, hstep⟩ := hstep
@@ -670,7 +693,8 @@ theorem dropped_not_finishable {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped)
     {t : Nat} (ht : s.now.val ≤ t) :
     ∀ ext q', Machines.Rfc.Runs (fun y => y = q) (_root_.Link.Calls.Step c) ext q' →

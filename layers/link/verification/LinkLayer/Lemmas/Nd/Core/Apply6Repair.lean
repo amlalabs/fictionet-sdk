@@ -58,7 +58,8 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
           ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
             (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
               (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-            x.received + 1000 < s.now.val)) ∧
+            x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none)) ∧
         List.Forall₂ (NdNaRel c q s.address)
           (owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val)) live1 ∧
         List.Forall₂ (NdNaRelPending q (ip6Of dst) s.address)
@@ -87,7 +88,8 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
             ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
               (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                 (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-              x.received + 1000 < s'.now.val)) ∧
+              x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
           List.Forall₂ (NdNaRel c q' s'.address)
             (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live) := by
   intro m
@@ -329,7 +331,8 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                 ((q1.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
                   (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
                     (q1.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-                  x.received + 1000 < s1.now.val) := by
+                  x.received + 1000 < s1.now.val ∧
+          ∀ t, s1.now.val ≤ t + 1 → q1.nd.deferrals t = none) := by
               intro x hx
               rcases hdrop x hx with hm0 | h2
               · exact Or.inl (hmd1 hm0)
@@ -401,7 +404,8 @@ structure ResolveOwedNaRepairSpecPost (c : _root_.Link.Calls.Config) (s : ArrayL
         ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s'.now.val)) ∧
+          x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q' s'.address)
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live)
 
@@ -420,7 +424,8 @@ theorem resolve_owed_na_repair_spec {c : _root_.Link.Calls.Config} {s : ArrayLin
         ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s.now.val)) ∧
+          x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRelPending q (ip6Of dst) s.address)
         (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (hcache : q.nd.cache (ip6Of dst) = some (readEntry en))
