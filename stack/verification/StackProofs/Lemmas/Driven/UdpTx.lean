@@ -169,6 +169,16 @@ theorem joins_link_never (j : DJoins h₁ h₂ hp h₃ h₄ H) (rq : IpReq) (rq'
   ⟨_, by simpa [Item.lift, Item.asked] using
     ((((j.secondDown (.request rq)).ipDown (.request rq')).linkNever f).ipNeverSecond f)⟩
 
+/-- The joins after UDP's unit went down through IP and the link and out of
+the stack. -/
+theorem joins_unit_down (j : DJoins h₁ h₂ hp h₃ h₄ H) (rq : IpReq) (o₄ : List U8) (rq' : LinkReq)
+    (o₂ : List U8) (d : Device) (o₁ : List U8) :
+    ∃ ep, DJoins (h₁ ++ [.above (.unit rq' o₂), .down (.unit d o₁)])
+      (h₂ ++ [.above (.unit rq o₄), .down (.unit rq' o₂)]) (hp ++ ep) h₃ (h₄ ++ [.down (.unit rq o₄)])
+      (H ++ [.down (.unit d o₁)]) :=
+  ⟨_, by simpa [Item.lift, Item.asked] using
+    (((j.secondDown (.unit rq o₄)).ipDown (.unit rq' o₂)).linkDown (.unit d o₁))⟩
+
 end RefusedJoins
 
 end StackDriven
