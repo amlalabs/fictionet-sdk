@@ -19,7 +19,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
@@ -82,7 +81,9 @@ theorem lastAck_fin_acked
         ∃ (x : Rx) (rsE : List (Entry Msg)),
           x.t = (arrivalClock s now).val ∧ x.bytes = tcpOcts bytes.val ∧
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
-          FinAckedLog config.receive_bytes key net dst inc x rsE) :
+          FinAckedLog config.receive_bytes key net dst inc x rsE
+        (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc)) :
     ArriveObl mem laws config key s l h now b := by
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
