@@ -171,8 +171,10 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     set optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport
       ({ row with now := eff } : conn.Conn Bf Rn) c' sg
     -- No reaction after the receive's own (`no_further_reactions`).
-    have hrstep := fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key
-      (netSwap (netOf net)) inc.agreed inc.start.isReopened tr
+    have hrstep : ∀ tr, TcpLayerTopDataGeneralGoReact.ReactionStep config.receive_bytes key
+        (netSwap (netOf net)) inc.agreed inc.start.isReopened tr [] :=
+      fun tr => TcpLayerTopDataGeneralGoReact.reactionStep_nil config.receive_bytes key
+        (netSwap (netOf net)) inc.agreed inc.start.isReopened tr
     -- The ACK deadlines of the old log (`old_ack_deadlines`).
     have hfresh := TcpLayerTopDataGeneralGoAckInputs.old_ack_deadlines (now := now) hRel hR hRows
       hslot (by rw [hsr]; intro h0; cases h0) hcs_nm hm

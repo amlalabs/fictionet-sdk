@@ -242,8 +242,9 @@ theorem goRowReads : GoRowReads := by
     rw [hiss']
     omega
   case synack_head =>
-    exact TcpLayerTopOpenGoReads.reads_synackHead hftE hntwE oldE hag
-      (es := [.received x] ++ proj es) (by rw [hproto, List.append_assoc]) hps
+    -- the processed ACK is no answered segment, so no passive SYN retry
+    exact TcpLayerTopOpenGoReads.reads_synackHead hftE hntwE oldE hag hproto hps
+      (fun answered => nomatch answered) (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
   case closing_no_text => exact fun _ hu => absurd hu hpast
   case first_syn_ack =>
     -- the ACK of our SYN,ACK moves SND.UNA past the ISS and leaves SYN-RECEIVED
