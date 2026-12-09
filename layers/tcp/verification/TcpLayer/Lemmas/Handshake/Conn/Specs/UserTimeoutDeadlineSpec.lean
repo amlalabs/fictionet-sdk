@@ -112,6 +112,7 @@ structure PassiveOpenInitialized {B E : Type} (row row' : conn.Conn B E)
   keep_alive_owed : row'.keep_alive_owed = conn.KeepAlive.No
   reopen_from_tw : row'.reopen.from_tw = false
   rtt_config : row'.rtt_config = row.rtt_config
+  listener_port : row'.listener_port = some port
 
 /-! ## `output.shift_for` -/
 

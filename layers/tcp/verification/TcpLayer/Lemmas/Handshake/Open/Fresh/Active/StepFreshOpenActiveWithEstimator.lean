@@ -56,6 +56,7 @@ import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.RowsInvPlus.Host.ActiveFields
+import TcpLayer.Lemmas.Frame.Outer.UserConnOpenActive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -581,8 +582,11 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>
-      -- P1 (active OPEN of a fresh record) proves `passive_binding_sync` here.
-      sorry
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      have hli : listens inc.log = false := by
+        simp only [listens, hinc_log, lastCall]; rfl
+      exact ⟨fun ht => absurd (hli.symm.trans ht) (by decide),
+        fun _ => TcpLayerOuter.user_Conn_open_active_listener_none _ _ _ _ row ends eff g hoa⟩
     case early_last_newest =>
       exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hr'_el]; rfl)
     case ka_owed_rxs_due =>

@@ -115,7 +115,7 @@ theorem step_fresh_open_passive_plus
   obtain ⟨rfl, hr'_st, hr'_lp, hr'_rp, hr'_bnd, hr'_op, hr'_gen, hr'_owes, hr'_now, hr'_nag, hr'_idl,
       hr'_ad, hr'_ka, hr'_ut, hr'_kaa, hr'_uta, hr'_ret, hr'_tos, hr'_hl, hr'_ch, hr'_ecn, hr'_cc,
       hr'_ts, hr'_rst, hr'_rep, hr'_tm, hr'_ack, hr'_sfin, hr'_rfin, hr'_sbs, hr'_sbst, hr'_sbl,
-      hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg⟩ := hop_cl hcl
+      hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg, hr'_lport⟩ := hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     TcpLayerTopHandshakeOpen.open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
   let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
@@ -306,8 +306,12 @@ theorem step_fresh_open_passive_plus
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>
-      -- P1 (passive OPEN of a fresh record) proves `passive_binding_sync` here.
-      sorry
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      have hli : listens inc.log = true := by
+        simp only [listens, hinc_log, lastCall]; rfl
+      refine ⟨fun _ => ⟨lp, hr'_lport, ?_⟩, fun hf => absurd (hli.symm.trans hf) (by decide)⟩
+      rw [hthl, TcpLayerTopHandshakeHostLog.awaitsAt_snoc_passive nm (toHostLog l) tg aw rfl rfl]
+      simp [aw, hr'_bnd, hba_eq, la]
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with

@@ -212,8 +212,21 @@ theorem listenRow_match_of {Bf Rn : Type}
     rw [hop]
     exact hlistens
   case passive_binding_sync =>
-    -- P1 (unseat: SYN-RECEIVED back to LISTEN) proves `passive_binding_sync` here.
-    sorry
+    -- The row keeps its listener port and bound address (`listen_again` writes
+    -- neither); the record still awaits what its passive OPEN awaited.
+    have hpas : listens inc.log = true := by
+      obtain ⟨-, -, -, -, -, -, -, -, -, opened⟩ := hss
+      show openedPassively (entries inc.log) = true
+      rw [opened, hop]
+    obtain ⟨p, hp, hawait_l⟩ := hm.passive_binding_sync.1 hpas
+    obtain ⟨-, -, -, -, hawait_srl, -⟩ := hm.syn_recv_listen_carried hst hop
+    rw [hawait_l] at hawait_srl
+    have hport : UInt16.ofNat p.val = UInt16.ofNat row.ends.local_port.val := by
+      have h := congrArg (Option.map (·.port)) hawait_srl
+      simpa using h
+    refine ⟨fun _ => ⟨p, hp, ?_⟩, fun hf => ?_⟩
+    · rw [hawait, hport]; rfl
+    · rw [hlog, hlistens] at hf; cases hf
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the
 SYN, with the listener settings made since. -/
