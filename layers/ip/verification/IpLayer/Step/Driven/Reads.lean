@@ -1,9 +1,8 @@
 import IpLayer.Inv.IpInv
 import IpLayer.Effect.PayloadMax6
 import IpLayer.Lemmas.Host.IsDirect4Loop
-import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Lemmas.MaxSizes6
 import IpLayer.Top.Rfc.IpRelCore
-import FictionetLayerIp.Groups.Ip_max_sizes6
 
 /-! # Bridge I3: IP's size reads return
 
@@ -71,26 +70,11 @@ theorem max_sizes4_returns (hinv : IpInv mem c e4 e6 g4 g6 s q) (now : U64) (qy 
 theorem max_sizes6_returns (hinv : IpInv mem c e4 e6 g4 g6 s q) (d : U128) :
     ∃ recv r, Ip.max_sizes6 mem s d = ok (recv, r) ∧ Host.payload_max6 mem s.host d = ok r := by
   obtain ⟨pay, hpay, _⟩ := payload_max6_returns hinv d
-  have hdata : s.reasm.data_max.val ≤ U32.max := by
+  have hdata : s.reasm.data_max.val < 2 ^ 32 := by
     have := hinv.reasm.wf.dataMaxBound
-    have hm : U32.max = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
     omega
-  obtain ⟨hln, _⟩ := IpLayerQueue.length_u32_ok s.reasm.data_max hdata
-  unfold Ip.max_sizes6
-  rcases hp : s.host.payload_max with ⟨v4, link⟩
-  simp only [Std.uncurry_apply_pair]
-  rw [hln, bind_ok]
-  let reasm := UScalar.cast .U32 s.reasm.data_max
-  let recv0 := if reasm > link then reasm else link
-  have hrecv0 : (if reasm > link then ok reasm else ok link) = ok recv0 := by
-    by_cases h : reasm > link <;> simp [recv0, h]
-  rw [hrecv0, bind_ok, lift, bind_ok]
-  let cap := UScalar.cast .U32 LENGTH_MAX
-  let recv1 := if recv0 > cap then cap else recv0
-  have hrecv1 : (if recv0 > cap then ok cap else ok recv0) = ok recv1 := by
-    by_cases h : recv0 > cap <;> simp [recv1, h]
-  rw [hrecv1, bind_ok, hpay, bind_ok]
-  exact ⟨recv1, pay, rfl, rfl⟩
+  obtain ⟨recv, hrun⟩ := IpLayerPmtu.max_sizes6_of_payload_max6 mem s d pay hdata hpay
+  exact ⟨recv, pay, hrun, hpay⟩
 
 end Inv
 
