@@ -564,6 +564,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             let group = self.group(offset);
             assert!(0 < group.packet_len && group.packet_len <= 1_073_741_826);
             assert!(group.start < group.end, "empty group");
+            assert!(iss < group.start, "group at or below the ISS");
             assert!(
                 (group.end - group.start) % group.packet_len == 0,
                 "ragged group"

@@ -83,6 +83,8 @@ structure FlightWf {E : Type _}
     PacketGroupWf (flightGroupAt lw f offset) maxBound textBound
   groups_sorted : ∀ i j, i < j → j < f.len.val →
     (flightGroupAt lw f i).2.1 ≤ (flightGroupAt lw f j).1
+  /-- Every stored group starts past the ISS: the table records text, never the SYN. -/
+  groups_past_iss : ∀ offset, offset < f.len.val → iss < (flightGroupAt lw f offset).1
   retry_end_le : f.retry_end.val ≤ maxBound
   retry_after_syn : f.retry_end.val ≠ 0 → iss < una
   fin_storage : f.fin_packet_len ≠ 0#u64 ∨ f.retry_fin = true → FlightStoresFin lw f
@@ -197,6 +199,8 @@ theorem FlightWf.of_new {E : Type _}
     cases arena <;> simp [TcpEffect.flightNew] at hlt
   groups_sorted := fun i j hij hlt => by
     cases arena <;> simp [TcpEffect.flightNew] at hlt
+  groups_past_iss := fun off hlt => by
+    cases arena <;> simp [TcpEffect.flightNew] at hlt
   retry_end_le := by
     cases arena <;> simp [TcpEffect.flightNew]
   retry_after_syn := fun hne => by
@@ -214,6 +218,7 @@ theorem FlightWf.of_clear {E : Type _}
   empty_tail := fun _ => by simp
   groups_wf := fun off hlt => by simp at hlt
   groups_sorted := fun i j hij hlt => by simp at hlt
+  groups_past_iss := fun off hlt => by simp at hlt
   retry_end_le := by simp
   retry_after_syn := fun hne => by simp at hne
   fin_storage := fun tracked => by simp at tracked
@@ -230,6 +235,7 @@ theorem FlightWf.of_clear_groups {E : Type _}
   empty_tail := fun _ => by simp
   groups_wf := fun off hlt => by simp at hlt
   groups_sorted := fun i j hij hlt => by simp at hlt
+  groups_past_iss := fun off hlt => by simp at hlt
   retry_end_le := h.retry_end_le
   retry_after_syn := h.retry_after_syn
   fin_storage := h.fin_storage
@@ -248,6 +254,8 @@ theorem FlightWf.of_cancel_retry {E : Type _}
     simpa [flightGroupAt] using h.groups_wf off hlt
   groups_sorted := fun i j hij hlt => by
     simpa [flightGroupAt] using h.groups_sorted i j hij hlt
+  groups_past_iss := fun off hlt => by
+    simpa [flightGroupAt] using h.groups_past_iss off hlt
   retry_end_le := by simp
   retry_after_syn := fun hne => by simp at hne
   fin_storage := fun tracked => by
@@ -268,6 +276,7 @@ theorem FlightWf.of_empty {E : Type _}
   empty_tail := fun _ => htail
   groups_wf := fun _ hlt => by omega
   groups_sorted := fun _ _ _ hlt => by omega
+  groups_past_iss := fun _ hlt => by omega
   retry_end_le := by omega
   retry_after_syn := fun hne => by omega
   fin_storage := finStorage
@@ -279,7 +288,8 @@ theorem FlightWf.mono {E : Type _}
     {iss una maxBound textBound iss' una' maxBound' textBound' : Nat}
     (h : FlightWf lw f iss una maxBound textBound)
     (hmax : maxBound ≤ maxBound') (htext : textBound ≤ textBound')
-    (hsyn : iss < una → iss' < una') :
+    (hsyn : iss < una → iss' < una')
+    (hiss : iss' ≤ iss := by first | exact Nat.le_refl _ | omega) :
     FlightWf lw f iss' una' maxBound' textBound' where
   cap := h.cap
   empty_tail := h.empty_tail
@@ -287,6 +297,7 @@ theorem FlightWf.mono {E : Type _}
     obtain ⟨h1, h2, h3, hdiv, h4, h5⟩ := h.groups_wf off hlt
     exact ⟨h1, h2, h3, hdiv, le_trans h4 hmax, le_trans h5 htext⟩
   groups_sorted := h.groups_sorted
+  groups_past_iss := fun off hlt => Nat.lt_of_le_of_lt hiss (h.groups_past_iss off hlt)
   retry_end_le := le_trans h.retry_end_le hmax
   retry_after_syn := fun hne => hsyn (h.retry_after_syn hne)
   fin_storage := h.fin_storage
