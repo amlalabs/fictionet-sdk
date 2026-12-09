@@ -39,6 +39,9 @@ import LinkLayer.Step.Nd.Core
 import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Tx.PrepareIpLoop
+import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Effect.Tx.PrepareIp
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -161,20 +164,20 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         ↓reduceIte, Std.bind_ok, ip1]
     have hloop_done : tx.Stack.prepare_ip_loop s.last_now s.link ip1 none true =
         ok (s.link, ip1, none) := by
-      rw [tx.Stack.prepare_ip_loop]; simp
+      rw [StackEffect.Tx.prepare_ip_loop_eq]; simp
     have hloop : tx.Stack.prepare_ip_loop s.last_now s.link s.ip none false =
         ok (s.link, ip1, none) := by
-      conv_lhs => rw [tx.Stack.prepare_ip_loop]
+      conv_lhs => rw [StackEffect.Tx.prepare_ip_loop_eq]
       dsimp only [memInst] at hprep
       simp only [Bool.false_eq_true, ↓reduceIte, hprep, Std.bind_ok]
       exact hloop_done
     let ld := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due
     let s' : Stack := { s with link := s.link, ip := ip1, link_due := ld }
     have hsync : Stack.sync_link_due { s with link := s.link, ip := ip1 } = ok s' := by
-      unfold Stack.sync_link_due
+      rw [StackEffect.sync_link_due_eq]
       by_cases hlt : s.link.due < s.link.arp_due <;> simp [s', ld, hlt]
     have hstack_prep : tx.Stack.prepare_ip s = ok (none, s') := by
-      unfold tx.Stack.prepare_ip
+      rw [StackEffect.Tx.prepare_ip_eq]
       rw [bind_triple_ok hloop, hsync, Std.bind_ok]
     refine ⟨s', hstack_prep, by change h1.want_wake = _; exact hwant1,
       by change _ ≤ h1.config.mtu.val; rw [hclk_frame]; exact hmtu, ?_⟩

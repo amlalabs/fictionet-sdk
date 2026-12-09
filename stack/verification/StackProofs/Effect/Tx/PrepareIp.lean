@@ -39,6 +39,8 @@ import LinkLayer.Step.Nd.Core
 import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Tx.PrepareIpLoop
+import StackProofs.Effect.Stack.SyncLinkDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -75,18 +77,18 @@ theorem prepare_ip_ready_from_current_header (s : Stack)
   let plan : tx.IpOnlyPlan := { link_len := linkHeader.len, total := total, frame_len := if total < linkHeader.least then linkHeader.least else total, request := ipHeader.requested }
   have loop : tx.Stack.prepare_ip_loop s.last_now s.link s.ip none false =
       ok (s.link, ip, some (.Emit plan)) := by
-    conv_lhs => rw [tx.Stack.prepare_ip_loop]
+    conv_lhs => rw [StackEffect.Tx.prepare_ip_loop_eq]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [prepared, Std.bind_ok]
     simp only [uncurry_apply_pair, resolved, Std.bind_ok, added]
     by_cases padding : total < linkHeader.least
-    · rw [ite_eq_left padding, tx.Stack.prepare_ip_loop]
+    · rw [ite_eq_left padding, StackEffect.Tx.prepare_ip_loop_eq]
       simp only [↓reduceIte, plan, padding]
-    · rw [ite_eq_right padding, tx.Stack.prepare_ip_loop]
+    · rw [ite_eq_right padding, StackEffect.Tx.prepare_ip_loop_eq]
       simp only [↓reduceIte, plan, padding]
   let next : Stack := { s with ip := ip, link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due }
   have sync : Stack.sync_link_due { s with ip := ip } = ok next := by
-    by_cases h : s.link.due < s.link.arp_due <;> simp [Stack.sync_link_due, next, h]
+    by_cases h : s.link.due < s.link.arp_due <;> simp [StackEffect.sync_link_due_eq, next, h]
   have frame : plan.frame_len.val = max total.val linkHeader.least.val := by
     by_cases h : total < linkHeader.least
     · have hv : total.val < linkHeader.least.val := h
