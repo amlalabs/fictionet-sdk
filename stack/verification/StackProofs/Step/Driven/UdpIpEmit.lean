@@ -237,7 +237,7 @@ theorem udp_ip_emit_keeps
     (LinkDriven.header_bare_iff _ s.stack.link hmed ipHd.requested).mpr ⟨sup, fits⟩
   obtain ⟨o₁, ho₁, nowL, -, -⟩ := m₁.header ipHd.requested i₁
   rw [lh] at ho₁
-  have eo₁ : Sending.Now LinkDriven.bareHeader = o₁ := Result.ok_injective ho₁
+  have eo₁ : fictionet_core.layer.Sending.Now LinkDriven.bareHeader = o₁ := Result.ok_injective ho₁
   subst eo₁
   obtain ⟨-, -, wrapL, -⟩ := nowL _ rfl
   have szk : sz₁ ipHd.requested ((back₂ pOut).length - LinkDriven.bareHeader.len.val) := by
