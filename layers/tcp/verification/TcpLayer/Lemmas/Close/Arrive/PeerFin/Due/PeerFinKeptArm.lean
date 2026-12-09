@@ -19,7 +19,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
-import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.Due.Close.ClosingTickClosesIff
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
@@ -135,7 +134,7 @@ theorem take_general_open_after_kept_tick_row
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
@@ -183,7 +182,7 @@ theorem take_general_open_after_kept_tick_closed
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
     (hfinal : final.state = .Closed) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =

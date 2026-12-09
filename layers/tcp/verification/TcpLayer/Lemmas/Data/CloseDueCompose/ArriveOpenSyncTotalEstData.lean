@@ -21,7 +21,6 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
-import TcpLayer.Lemmas.Data.Arrive.Due.Keep.TakeGeneralRetake
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Fast.ArriveSackRecoverySpec
 import TcpLayer.Lemmas.Data.General.RowWith
@@ -49,7 +48,7 @@ open TcpLayerTopCloseArrivalRoute
 open TcpLayerTopCloseArriveClosingLastAck
 open TcpLayerTopCloseArriveClosingGo TcpLayerTopCloseArriveClosingDueClose
 open TcpLayerTopCloseArrivePeerFin TcpLayerTopCloseArrivePeerFinDue
-open TcpLayerTopDataGeneralDefs TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
+open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 open TcpLayerTopDataGeneralClassify TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopDataGeneralGo (segRel_of_take)
 open TcpLayerTopDataArriveDueKeep
@@ -163,7 +162,7 @@ theorem take_general_open_fixed_row
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce effective =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final))
     (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem base net bytes sy ce effective =
@@ -238,7 +237,7 @@ theorem take_general_open_fixed_closed
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce effective =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final))
     (hfinal : final.state = .Closed) :
     ∃ rows_final, Tcp.take_general mem base net bytes sy ce effective =
