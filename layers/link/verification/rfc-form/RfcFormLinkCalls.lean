@@ -1854,7 +1854,8 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1, []�
   refine ⟨by decide, rfl, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
     simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, State.initial]
-  · refine ⟨id, Function.injective_id, fun i => ?_⟩
+  · left
+    refine ⟨id, Function.injective_id, fun i => ?_⟩
     fin_cases i
     refine ⟨by decide, ?_, false, ?_⟩
     · intro h; exact absurd h (by simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn])
