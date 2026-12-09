@@ -1304,6 +1304,9 @@ mod link_decision_tests;
 mod own_tests;
 
 #[cfg(test)]
+mod driven_step_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
