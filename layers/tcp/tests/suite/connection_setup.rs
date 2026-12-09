@@ -417,6 +417,47 @@ fn a_cookie_syn_ack_offers_no_window() {
     assert_eq!(update.fields.window, 65535);
 }
 
+/// A server that closes first keeps its port through TIME-WAIT: while its
+/// only accepted row waits out 2 MSL, a SYN from another peer gets a cookie,
+/// the confirmation is held while no row listens, and the next row to
+/// listen takes it. The TIME-WAIT row is untouched.
+#[test]
+fn a_row_in_time_wait_keeps_its_port_for_other_peers() {
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b2();
+    b.set_cookie_key(fictionet_core::CookieKey::new([11; 32]));
+    a.connect(0, a_ends(), 0).unwrap();
+    settle(&mut a, &mut b, 0);
+    assert_eq!(b.rows[0].incarnation.state, State::Established);
+    b.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 10);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, 20);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+
+    let syn = to_listener(10001, 200, 0, F_SYN);
+    assert_eq!(
+        b.take(&A_TO_B, &syn, Syns::Taken, 1_000),
+        Arrived::Cookie,
+        "a SYN from another peer while the port's only row is in TIME-WAIT"
+    );
+    let [(cookie, 0)] = drain(&mut b, 1_000)[..] else {
+        panic!("the port owes a payload-free SYN,ACK");
+    };
+    assert_eq!(cookie.fields.flags, F_SYN | F_ACK);
+    assert_eq!(cookie.fields.acknowledgment, 201);
+    assert_eq!(cookie.fields.window, 0);
+
+    let ack = to_listener(10001, 201, cookie.fields.sequence.wrapping_add(1), F_ACK);
+    assert_eq!(b.take(&A_TO_B, &ack, Syns::Taken, 1_001), Arrived::Dropped);
+    assert!(drain(&mut b, 1_001).is_empty());
+
+    b.listen(1, 80, Bound::Any).unwrap();
+    assert_eq!(b.take(&A_TO_B, &ack, Syns::Taken, 1_002), Arrived::Row(1));
+    assert_eq!(b.rows[1].incarnation.state, State::Established);
+    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+}
+
 /// As `passive_b`, with room for a second record.
 fn passive_b2() -> Host {
     let mut b = made(2, 65536, 9);
