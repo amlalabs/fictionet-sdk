@@ -95,10 +95,9 @@ theorem udp_ip_emit_keeps
         ⟨st', { s.up with udp := udp' }⟩ H' ∧ Crossed (.wrote out') H H' := by
   obtain ⟨⟨l₁, l₂, l₃, l₄, h₁, h₂, hpl, h₃, h₄, i₁, i₂, i₃, i₄, j, t₁, t₂, t₃, t₄⟩, o⟩ :=
     Grown.start (r₁ := r₁) (r₂ := r₂) (r₃ := r₃) (r₄ := r₄) s.stack.last_now hr
-  set T := s.stack.last_now
-  obtain ⟨ou, u₁, es, hpr, i₄₁, at', clSome, -⟩ := m₄.prepare T i₄
+  obtain ⟨ou, u₁, es, hpr, i₄₁, at', clSome, -⟩ := m₄.prepare s.stack.last_now i₄
   have hpr' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      umem s.up.udp T = ok (ou, u₁) := hpr
+      umem s.up.udp s.stack.last_now = ok (ou, u₁) := hpr
   rw [StackEffect.Tx.prepare_udp_ip_eq, hpr', bind_ok] at hp
   cases ou with
   | none =>
@@ -166,7 +165,7 @@ theorem udp_ip_emit_keeps
     omega
   obtain ⟨u₂, bOut, es', hem, bOutLen, i₄₂, at'', on''⟩ := emitC body bodyLen
   have hem' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-      umem u₁ T body = ok (u₂, bOut) := hem
+      umem u₁ s.stack.last_now body = ok (u₂, bOut) := hem
   rw [idx₁, bind_ok] at he
   simp only [Aeneas.Std.uncurry, hem', bind_ok] at he
   have out1Val : (back₁ bOut).val = out.val.take ipHd.len.val ++ bOut.val := by
@@ -196,7 +195,7 @@ theorem udp_ip_emit_keeps
       have : out.val.length = out.length := rfl
       omega)]
     rw [List.drop_take, Nat.sub_self, List.take_zero, List.nil_append]
-    sorry
+  trace_state
   sorry
 
 
