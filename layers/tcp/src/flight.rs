@@ -789,6 +789,18 @@ mod tests {
                 assert!(previous_end <= group.start && group.start < group.end);
                 assert!(group.end <= max);
                 previous_end = group.end;
+                // The pending mark is a packet boundary of the group it lies in.
+                let pending = flight.pending_packet_end;
+                assert!(pending <= max, "pending mark past SND.MAX");
+                if group.start < pending && pending <= group.end {
+                    assert!(
+                        (group.end - pending) % group.packet_len == 0,
+                        "pending mark inside a packet"
+                    );
+                    if group.end != pending {
+                        eprintln!("PENDING_MID_GROUP");
+                    }
+                }
                 let mut position = max64(group.start, una);
                 while position < group.end {
                     let (last_len, since_cut) = octets.at(position);
