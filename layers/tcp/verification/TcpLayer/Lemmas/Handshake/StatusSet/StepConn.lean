@@ -728,7 +728,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
                 exact (sameStateUserRow_close_fields uc shape noArm).2.2.trans (hstep.listen_wake hlis), inc',
                 by rw [hslot_id_eq]; simp [cs'], by rw [hslot_id_eq]; exact hrm',
                 by rw [hpres.generation]; exact hgen_pos⟩,
-              fun hft => ?_, by flight_census⟩
+              fun hft => ?_, by flight_kept⟩
             rcases hwf_i.connected (hst_eq ▸ hft) with
               ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15,
                a16, a17, a18, a19, a20, _, a22, _, _, a25, a26, a27, a28, a29, _⟩

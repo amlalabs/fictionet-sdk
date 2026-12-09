@@ -648,7 +648,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [hA_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_probes_ok,
         by rw [hA_idle, hA_kam, hA_utm]; exact o_iff,
         fun h => absurd h hA_ne.1, fun h => absurd h hA_ne.2.1,
-        fun _ => ?_, by flight_census⟩
+        fun _ => ?_, by flight_kept⟩
       have hv_iss : after.send.iss.val = row.send.iss.val := by rw [hA_iss]
       have hv_una : after.send.una.val = ack.val := by rw [hA_una]
       have hv_max : after.send.max.val = row.send.max.val := by rw [hA_max]

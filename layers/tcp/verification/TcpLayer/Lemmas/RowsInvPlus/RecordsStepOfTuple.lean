@@ -183,7 +183,7 @@ structure LastRecords {Bf Rn : Type}
   /-- The path retry of the flight table against the last log. A step that
   keeps the table, SND.UNA, SND.MAX, the sent FIN, the MSS and the log leaves
   this clause to its default. -/
-  retry : RowRetry lwE row L := by retry_census
+  retry : RowRetry lwE row L := by retry_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -433,7 +433,7 @@ theorem LastRecords.snoc_last {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {i
 theorem LastRecords.snoc {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (h : RowRecords lwE row inc)
     (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc)
-    (retry : RowRetry lwE row (init ++ [inc]) := by retry_census) :
+    (retry : RowRetry lwE row (init ++ [inc]) := by retry_kept) :
     LastRecords lwE row (init ++ [inc]) := by
   have same (inc0 : Inc Msg) (last : (init ++ [inc]).getLast? = some inc0) : inc = inc0 :=
     Option.some.inj (by simpa using last)
@@ -444,7 +444,7 @@ theorem LastRecords.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     {inc inc' : Inc Msg} (h : LastRecords lwE row (init ++ [inc]))
     (hnew : RowRecords lwE row inc → RowRecords lwE row' inc')
     (arming : OrphanDeadlineStep row row' inc inc')
-    (retry : RowRetry lwE row (init ++ [inc]) → RowRetry lwE row' (init ++ [inc']) := by retry_census) :
+    (retry : RowRetry lwE row (init ++ [inc]) → RowRetry lwE row' (init ++ [inc']) := by retry_kept) :
     LastRecords lwE row' (init ++ [inc']) :=
   LastRecords.snoc (hnew h.snoc_last) (arming (h.orphan_deadline inc (by simp))) (retry h.retry)
 
@@ -455,7 +455,7 @@ theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (arming : OrphanDeadlineRead L row → OrphanDeadlineRead L row' := by
       intro read
       exact read.of_frame rfl rfl rfl rfl)
-    (retry : RowRetry lwE row L → RowRetry lwE row' L := by retry_census) :
+    (retry : RowRetry lwE row L → RowRetry lwE row' L := by retry_kept) :
     LastRecords lwE row' L :=
   ⟨fun inc last => hnew inc last (h.last inc last), arming h.orphan_deadline, retry h.retry⟩
 
@@ -470,7 +470,7 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     (hold : RecordsInv laws s cs) (hnew : RowRecords (runsLaw laws) row' inc2)
     (arming : OrphanDeadlineStep row row' inc inc2)
     (retry : RowRetry (runsLaw laws) row (init ++ [inc]) →
-      RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_census) :
+      RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
     RecordsInv laws s' cs' := by
   intro i r0 slot
   rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩

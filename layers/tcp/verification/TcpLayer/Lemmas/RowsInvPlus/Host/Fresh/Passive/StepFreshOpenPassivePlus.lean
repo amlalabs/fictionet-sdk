@@ -452,7 +452,7 @@ theorem step_fresh_open_passive_plus
             (fun h0 => by rw [hr'_st] at h0; cases h0),
             (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc,
               by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
-            (fun hft => by rw [hr'_st] at hft; exact False.elim hft), by flight_census⟩
+            (fun hft => by rw [hr'_st] at hft; exact False.elim hft), by flight_kept⟩
           · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
               fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
           · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,

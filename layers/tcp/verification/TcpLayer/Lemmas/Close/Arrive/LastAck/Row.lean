@@ -178,7 +178,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       recv_storage := by show c2.recv_buffer.storage = _; rw [hrecvBuf]
       recv_window := by show c2.recv.edge.val - c2.recv.next.val ≤ _; rw [h15]; exact env.wnd_le
       slot_wf := fun cs l => by
-        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
+        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [hrecvBuf]; exact a1
         · rw [hrecvBuf]; exact a3
         · rw [h7]; exact a4
@@ -198,7 +198,9 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
           · rw [htimers]; simp [conn.Timers.NONE_eq]
           · rw [h2, hcl]
         · intro hl; rw [hcl] at hl; cases hl
-        · intro hf; rw [hcl] at hf; exact hf.elim }
+        · intro hf; rw [hcl] at hf; exact hf.elim
+        · obtain ⟨_, post, _⟩ := inRangeFacts.flight_stage
+          exact post.afterFin.slot }
 
 theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config)

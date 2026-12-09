@@ -55,12 +55,11 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpTopRel mem laws config key s' (l ++ es) h)
-    (flightRows : RowsPlanningFlightWf laws s)
     (hlen : out.length = hd.len.val)
     (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
     retryBurst mem s'' < retryBurst mem s := by
   change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
-  obtain ⟨preparedFlight, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
+  obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
   · exact (retryBurst_lt_of_burst mem
       (write_chosen_reset_progress mem s' s'' now out out' reset hemit).burst_lt).trans_le bound
@@ -72,7 +71,7 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         ready.cold_tx_sound ready.tx_ok ready.built_ok (by rw [hlen, ready.len_eq]) hwr)
       (fun _ sent => prepared_sent_row_progress ready sent
         (TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd hRel hprep nextRel
-          selected keepSlot (preparedFlight flightRows at_ row keepSlot).bounds sent))
+          selected keepSlot (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row keepSlot).planning.bounds) sent))
       hemit).trans_le bound
 
 theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
@@ -83,18 +82,17 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpTopRel mem laws config key s' (l ++ es) h)
-    (flightRows : RowsPlanningFlightWf laws s)
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
   change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
-  obtain ⟨preparedFlight, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
+  obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
   · have terminal : Tcp.unsent_chosen mem s' now = ok s'' := hunsent
     exact lt_of_lt_of_le
       (retryBurst_lt_of_burst mem (unsent_chosen_reset_progress mem s' s'' now reset terminal).burst_lt) bound
   · exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready
       (fun _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd hRel hprep nextRel
-        selected present (preparedFlight flightRows at_ row present).bounds sent) hunsent).1 bound
+        selected present (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row present).planning.bounds) sent) hunsent).1 bound
 
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt

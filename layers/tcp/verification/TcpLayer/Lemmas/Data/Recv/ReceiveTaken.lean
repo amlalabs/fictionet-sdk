@@ -657,7 +657,7 @@ theorem receive_taken
           fun hst => by rw [hr_state] at hst; exact absurd hst hcl,
           fun hst => ⟨by rw [hr_timers]; exact (hwf0.listener (hr_state ▸ hst)).1,
                       by rw [hr_gen]; exact hgen_pos⟩,
-          fun hft => ?_, by flight_census⟩
+          fun hft => ?_, by flight_kept⟩
         have hfw := hwf0.connected (hr_state ▸ hft)
         have receiveRoom := hfw.window_storage
         have issCycle := hfw.iss_min

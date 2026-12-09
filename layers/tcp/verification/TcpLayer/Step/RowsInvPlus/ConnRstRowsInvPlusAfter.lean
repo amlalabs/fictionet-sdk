@@ -134,7 +134,9 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (cs'_at : (cs' (slotRecordId at_ row)).getLast? = some inc2)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hnew : RowRecords (runsLaw laws) row' inc2)
-    (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row') : RecordsInv laws s' cs' := by
+    (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row')
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs' (slotRecordId at_ row))) :
+    RecordsInv laws s' cs' := by
   intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
   by_cases hi : i = at_
@@ -144,7 +146,7 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     have hid : slotRecordId i row' = slotRecordId i row := by
       unfold slotRecordId; rw [generation]
     rw [hid]
-    refine ⟨fun inc0 last => ?_, arming⟩
+    refine ⟨fun inc0 last => ?_, arming, retry⟩
     rw [cs'_at] at last
     cases last
     exact hnew

@@ -452,7 +452,6 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
-    (flightRows : RowsFlightWf laws s')
     (hout : out.length = hd.len.val) :
     ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
       (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
@@ -488,6 +487,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨_, _, rows, _, _⟩ := rel'.witness
   have rowWf := rows.slot_wf at_ row hslot
+  have flightRows : RowsFlightWf laws s' := rows.flight_wf
   obtain ⟨out', hwr, hout'_len⟩ := write_total_of_ready
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

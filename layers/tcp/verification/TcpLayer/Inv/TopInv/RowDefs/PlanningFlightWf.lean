@@ -148,6 +148,21 @@ theorem RowFlightWf.of_frame
   rw [tracked, iss, una, max, len]
   exact wf
 
+/-- The frame of `PlanningFlightWf` over the fields it reads: the table, ISS,
+SND.UNA, SND.MAX and the length of the send buffer. -/
+theorem PlanningFlightWf.frame
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before after : conn.Conn Bf Rn}
+    (wf : PlanningFlightWf law before)
+    (tracked : after.flight = before.flight) (iss : after.send.iss = before.send.iss)
+    (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
+    (len : after.send_buffer.len = before.send_buffer.len) :
+    PlanningFlightWf law after :=
+  ⟨RowFlightWf.of_frame wf.bounds tracked iss una max len,
+    EmptyFlightBeforeSyn.of_frame wf.beforeSyn max iss
+      (congrArg flight.Flight.len tracked) (by rw [tracked])⟩
+
 theorem PlanningFlightWf.buffer_grows
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -209,8 +224,3 @@ elab "flight_kept" : tactic =>
     fun h => `(tactic| exact (TcpLayerTopInv.FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq $h),
     fun h => `(tactic| exact (TcpLayerTopInv.FlightSlotWf.of_new _ _ _ _ _ _).of_eq $h)]
 
-/-- `flight_kept`, or a census mark while the clause is being threaded. -/
-axiom censusTodo {p : Prop} : p
-
-macro "flight_census" : tactic =>
-  `(tactic| first | flight_kept | (trace "FLIGHT_TODO"; exact censusTodo))

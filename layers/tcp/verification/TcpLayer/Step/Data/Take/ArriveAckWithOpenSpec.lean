@@ -483,7 +483,7 @@ theorem output_tick_open_spec {B E : Type}
         ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2, hgen2, hends2, hrep2, ?_⟩, hnow2⟩
       rcases hdisj2 with hcl2 | ⟨hwf2, hdef2, hack2⟩
       · exact Or.inl hcl2
-      · refine Or.inr ⟨openRowWf_with_meta hwf2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+      · refine Or.inr ⟨openRowWf_with_meta hwf2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
           hdef2, fun h => by dsimp only [b5]; unfold TcpEffect.tickAckOwed; split <;> [rfl; exact hack2 h], Or.inl ?_⟩
         show t'.wake.val = min t'.retransmit.val (min t'.ack.val (min t'.time_wait.val (min t'.persist.val t'.idle.val)))
         rw [ht'eq]; exact hwake'
@@ -493,7 +493,7 @@ theorem output_tick_open_spec {B E : Type}
         (.quiet htw_due hwake_false),
       ⟨hwf.wf_tx, hwf.wf_rx, rfl, rfl, rfl, rfl, hwf.sack_sync, hwf.rtt_cfg, hwf.rtt_b,
        rfl, rfl, fun h => h,
-       Or.inr ⟨openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
+       Or.inr ⟨openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
          rfl, fun h => h, Or.inr rfl⟩⟩, hnow'v⟩
 
 variable {M Bf Rn Rw Ow : Type}
@@ -543,7 +543,7 @@ theorem tcp_tick_row_for_take_open_spec
     · have : row.now.val < now1.val := h; simp only [h, ↓reduceIte]; omega
     · have : ¬ row.now.val < now1.val := h; simp only [h, ↓reduceIte]; omega
   have hwf_now : OpenRowWf (bufLaw laws) (runsLaw laws) { row with now := now' } :=
-    openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
   have hstep : ∃ row1,
       (if ((row.incarnation.timers.wake <= now1) && (row.incarnation.timers.wake < seq.FAR)) = true then
          output.Conn.tick
@@ -702,7 +702,7 @@ theorem arrive_ack_with_open_spec {B E : Type}
     exact ⟨Or.inr rfl,
       openRowWf_with_meta hwf (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
         (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
-        (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]),
+        (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]),
       (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
       (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
       (by rw [hfr]), (by rw [hfr]), Or.inl (by rw [hfr]),

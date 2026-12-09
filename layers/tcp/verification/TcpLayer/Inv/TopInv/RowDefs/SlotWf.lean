@@ -94,7 +94,7 @@ structure RowSlotWfWith
   /-- The flight table, in every state. A step that keeps the table, the
   send positions and the send buffer leaves this clause to its default. -/
   flight : FlightSlotWf (runsLaw laws) row.flight row.send.iss row.send.una row.send.max
-    row.send_buffer.len := by flight_census
+    row.send_buffer.len := by flight_kept
 
 variable {M Bf Rn Rw Ow : Type}
 

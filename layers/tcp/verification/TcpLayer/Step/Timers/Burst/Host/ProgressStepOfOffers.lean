@@ -117,10 +117,8 @@ theorem prepare_unsent_retransmit_armed
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
     change Tcp.unsent_chosen mem s' now = ok s'' at unsent
-    refine ⟨old, present, ?_⟩
-    rcases (refused_prepared_row laws.rows hp present ready unsent).2 with retry | terminal
-    · exact Or.inl retry
-    · exact Or.inr (terminal occupied)
+    exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
+      (old := old) present hp ready.rto_ge occupied unsent)⟩
 
 #print axioms prepare_emit_retransmit_armed
 #print axioms prepare_unsent_retransmit_armed
@@ -331,9 +329,16 @@ theorem progress_step_of_prepare_step
     fun now _ hRel hpull => progress_clause2 now hRel hpull,
     fun now _ hRel hprep => progress_clause3 now hRel hprep,
     ?_,
-    fun now hd _ out _ out' hRel hprep hlen hemit =>
-      retryBurst_lt_of_burst mem (prepare_emit_burst_lt now hd out out' hRel hprep hlen hemit),
-    fun now hd _ f _ hRel hprep hunsent => prepare_unsent_burst_lt now hd f hRel hprep hunsent⟩
+    fun now hd _ out _ out' hRel hprep hlen hemit => by
+      obtain ⟨_, _, _, hprep0, hRel0⟩ := hprep_rel now hRel
+      rw [hprep] at hprep0
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
+      exact retryBurst_lt_of_burst mem (prepare_emit_burst_lt now hd out out' hRel hprep hRel0 hlen hemit),
+    fun now hd _ f _ hRel hprep hunsent => by
+      obtain ⟨_, _, _, hprep0, hRel0⟩ := hprep_rel now hRel
+      rw [hprep] at hprep0
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
+      exact prepare_unsent_burst_lt now hd f hRel hprep hRel0 hunsent⟩
   intro s l h now s' _ w hRel hprep _ hwake hw_ne hclk_lt
   obtain ⟨o0, s0, es0, hprep0, hRel0⟩ := hprep_rel now hRel
   rw [hprep] at hprep0
