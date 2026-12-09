@@ -142,14 +142,14 @@ theorem payload_max6_spec
       have : IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val) = IpLayerPmtu.none6 := by
         unfold IpLayerPmtu.slot; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
       rw [this] at holds; exact holds.1 rfl
-    have hbound := bounds _ (IpLayerPmtu.slot_mem hin) holds.1
-    rw [if_pos holds] at hrv ⊢
-    rw [if_neg holds.1]
+    have bounds' : IpLayerPmtu.TableOk c.mtu.val t := by simpa [t, sameCount] using bounds
+    have hbound := bounds' _ (IpLayerPmtu.slot_mem hin) holds.1
+    simp only [holds, ↓reduceIte, holds.1] at hrv ⊢
     have hlo' := hinv.cfgOk.mtu_ge
     have hc := hinv.cfgEq
     split at hlo' <;> omega
-  · rw [if_neg holds] at hrv ⊢
-    rw [if_pos (show IpLayerPmtu.none6.mtu.val = 0 from rfl)]
+  · simp only [holds, ↓reduceIte] at hrv ⊢
+    simp only [show IpLayerPmtu.none6.mtu.val = 0 from rfl, ↓reduceIte]
     omega
 
 theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
