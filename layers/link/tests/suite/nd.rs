@@ -2815,3 +2815,90 @@ fn a_deferred_address_test_is_offered_again_at_the_next_time() {
     assert_eq!(sent[0].kind, 135);
     assert_eq!(sent[0].target, Some(ME));
 }
+
+/// An anycast advertisement the layer below answers "later" for up to the
+/// end of its delay window (`MAX_ANYCAST_DELAY_TIME` after the solicitation)
+/// is offered at the next time, not dropped as expired: the deferral moves
+/// its deadline to the next time, as for every other frame.
+#[test]
+fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_is_sent_at_the_next_time() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1100u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    let sent = not_rs(drain(&mut l, 1101));
+    assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
+    assert_eq!(sent[0].kind, 136);
+    assert_eq!(sent[0].target, Some(ME));
+    assert!(not_rs(drain(&mut l, 1102)).is_empty(), "sent once");
+}
+
+/// Deferred to the end of its window and not deferred at the next time,
+/// the advertisement is not kept past that time.
+#[test]
+fn an_anycast_advertisement_not_deferred_at_the_end_of_its_delay_expires() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1099u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    assert!(not_rs(drain(&mut l, 1101)).is_empty(), "expired at 1101: no deferral at 1100");
+}
+
+/// The same when the layer below says it is unblocked after the deferral:
+/// the deadline was still moved to the next time.
+#[test]
+fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_is_sent_after_unblocked() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1100u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    l.unblocked();
+    let sent = not_rs(drain(&mut l, 1101));
+    assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
+    assert_eq!(sent[0].kind, 136);
+}
