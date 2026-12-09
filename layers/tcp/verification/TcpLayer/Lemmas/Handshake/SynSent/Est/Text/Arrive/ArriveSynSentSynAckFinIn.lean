@@ -678,7 +678,7 @@ theorem arrive_synSent_synAck_finIn
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) :=
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good

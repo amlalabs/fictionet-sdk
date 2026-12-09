@@ -350,6 +350,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                   refine arrive_icmp_matched_quiet
                       (hs'_gen := by dsimp only [s']; split <;> rfl)
+                      (hs'_ck := by dsimp only [s']; split <;> rfl)
                       now eff p e at_ row msg v6 row.changed row.soft_error
                     hRel hreadsW hrows hnbW hdueW heff (harr_of s' hrep_ok) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading ?_ ?_
                   · rcases hignored with hquench | ⟨pos, hlift, houtside⟩
@@ -400,7 +401,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         have write := hback_of closed
                         have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
                           refine { clock := ?_, owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_,
-                                   generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
+                                   generation := ?_, cookies := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
                                    other := ?_, at_row := ?_ }
                           all_goals dsimp [final, writeback]; split
                           all_goals first
@@ -497,13 +498,13 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           obtain ⟨generation, ends, bound, reset, afterDeferred, afterReports, advice⟩ := frame
                           have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ after := by
                             refine { clock := ?_, owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_,
-                                     generation := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
+                                     generation := ?_, cookies := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
                                      other := ?_, at_row := ?_ }
                             all_goals dsimp [final]; split
                             all_goals first
                               | exact written.clock | exact written.owed | exact written.owed_start
                               | exact written.owed_len | exact written.key_eq | exact written.generation | exact written.turn
-                              | exact written.deferred_mask | exact written.deferred_at
+                              | exact written.deferred_mask | exact written.deferred_at | exact written.cookies
                               | exact written.count | exact written.other | exact written.at_row
                           have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
                             intro owed
@@ -676,6 +677,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         refine arrive_icmp_matched_quiet
                             (hs'_gen := by dsimp only [s']; split <;> rfl)
+                            (hs'_ck := by dsimp only [s']; split <;> rfl)
                             now eff p e at_ row msg v6 true (some msg)
                           hRel hreadsW hrows hnbW hdueW heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
                           hreading (Or.inr (Or.inr (Or.inl ⟨ordinary, settings, rfl, rfl⟩))) ?_

@@ -65,6 +65,7 @@ import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -413,6 +414,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
+  have hs0_noKey : s0.cookies = none := hck0.trans hRel.clock_inv.cookies_none
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
@@ -566,6 +568,12 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       | true => rw [hrf_ack hrst ha]; simp
       | false => obtain ⟨a, heq, -⟩ := hrf_noack hrst ha; rw [heq]; simp
     obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ := hs2_some hrep_ne
+    have hitem_mss : item.syn_mss = 0#u16 :=
+      owe_with_ts_item_syn_mss laws (by rw [ho0]; exact hRel.clock_inv.owed_cap_pos)
+        (by rw [ho0]; exact hRel.clock_inv.owed_cap_ok) (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
+        (by rw [ho0, hol0]; exact hlt_cap) howe hrep_ne hs2_new
+    have hs2_ck : s2.cookies = s.cookies := by
+      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
     have hitem_pair : endsToPair item.ends = arr.pair := by
       rw [hitem_ends, hpair_eq]
       cases srcA with
@@ -591,7 +599,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         (by cases rep <;> exact hitem_rep) hsp hdp hsq hak hfl
     let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2, hrow2, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2, hrow2, rfl, rfl⟩
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by
@@ -865,7 +873,7 @@ theorem arrive_transport_listener_zero_mss_records
         ⟨selected, by rw [listen]; exact conn.State.noConfusion, latest, matched⟩ read
       rw [listen] at conflicting; cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
@@ -889,7 +897,7 @@ theorem arrive_transport_listener_zero_mss_records
     { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
   obtain ⟨queued, enqueueRun, _, nextKey, nextTurn, _, _, nextReports, nextAdvice, nextMask,
     nextDeferred, nextHead, nextCap, _, queuedMarks⟩ :=
-    owe_with_ts_spec laws writes (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_pos)
+    owe_with_ts_spec_full laws writes (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_pos)
       (by rw [show writes.owed = host.owed from owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [show writes.owed = host.owed from owed, show writes.owed_start = host.owed_start from head];
           exact rel.clock_inv.owed_start_lt)
@@ -897,7 +905,7 @@ theorem arrive_transport_listener_zero_mss_records
   have enqueue : Tcp.owe_with_ts mem writes ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo = ok next := enqueue
   have queuedEq := ok_inj (enqueueRun.symm.trans enqueue)
   subst queued
-  obtain ⟨nextLen, oldItems, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, _⟩ :=
+  obtain ⟨nextLen, oldItems, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, itemMss, _⟩ :=
     queuedMarks (by intro h; cases h)
   have itemEq := Option.some.inj (itemStored.symm.trans stored)
   subst queuedItem
@@ -943,6 +951,11 @@ theorem arrive_transport_listener_zero_mss_records
   obtain ⟨baseRel, atTime, onTime, hreads', hrows_base, hnb_base, hdue_base⟩ := step_host_reply_owe_with
     (s' := base) (xs := [.below (.Upward (.Transport proto dg))])
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue).trans (tick.generation.trans startGen))
+    (hs'_ck := by
+      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show next.cookies = host.cookies
+      rw [h]
+      exact tick.cookies.trans startCookies)
     now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)
@@ -1116,6 +1129,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
+  have hs0_noKey : s0.cookies = none := hck0.trans hRel.clock_inv.cookies_none
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
@@ -1423,6 +1437,12 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
       obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
         hs2_some (by simp)
+      have hitem_mss : item.syn_mss = 0#u16 :=
+        owe_with_ts_item_syn_mss laws (by rw [ho0]; exact hRel.clock_inv.owed_cap_pos)
+          (by rw [ho0]; exact hRel.clock_inv.owed_cap_ok) (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
+          (by rw [ho0, hol0]; exact hlt_cap) howe (by simp) hs2_new
+      have hs2_ck : s2.cookies = s.cookies := by
+        obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
       have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
           else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
         rw [htk_eq]

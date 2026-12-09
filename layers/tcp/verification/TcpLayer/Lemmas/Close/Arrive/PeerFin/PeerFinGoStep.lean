@@ -346,7 +346,8 @@ theorem take_general_open_ticked
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
+    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := now1
@@ -403,7 +404,8 @@ theorem take_general_open_ticked_closed
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed) :
+    (hfinal : final.state = .Closed)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := now1

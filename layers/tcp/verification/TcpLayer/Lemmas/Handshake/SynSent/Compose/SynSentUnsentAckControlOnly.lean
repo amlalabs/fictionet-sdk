@@ -278,54 +278,25 @@ theorem listenCarried_proj_eq {Message : Type} {a : Agreed} {l : List (Ev Messag
   unfold listenCarried
   rw [TcpProtoSpec.HostCalls.Uniq.entries_append, TcpProtoSpec.HostCalls.Uniq.proj_append,
     hclean, List.nil_append]
-  have hgo : ∀ xs : List (Ev Message),
-      proj (entries (xs.filter fun
-        | .entry (.user _ c) => isListenerSetting c
-        | .rebuilt (.user _ c) => isListenerSetting c
-        | _ => false)) = [] := by
-    intro xs
+  have hgo : ∀ (p : Ev Message → Bool), (∀ x, p x = true → proj (entries [x]) = []) →
+      ∀ xs : List (Ev Message), proj (entries (xs.filter p)) = [] := by
+    intro p hp xs
     induction xs with
     | nil => rfl
     | cons x rest ih =>
-      cases x with
-      | entry e =>
-        cases e with
-        | user t c =>
-          by_cases hc : isListenerSetting c = true
-          · have hcons : proj (entries (Ev.entry (Entry.user t c) ::
-                rest.filter fun | .entry (.user _ c) => isListenerSetting c
-                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) =
-                proj (entries (rest.filter fun | .entry (.user _ c) => isListenerSetting c
-                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) := by
-              cases c <;> simp only [isListenerSetting] at hc <;> first | exact Bool.noConfusion hc | rfl
-            simp only [List.filter_cons, hc, ↓reduceIte, hcons]
-            exact ih
-          · simp only [List.filter_cons, hc, Bool.false_eq_true, ↓reduceIte]
-            exact ih
-        | _ =>
-          simp only [List.filter_cons]
-          exact ih
-      | rebuilt e =>
-        cases e with
-        | user t c =>
-          by_cases hc : isListenerSetting c = true
-          · have hcons : proj (entries (Ev.rebuilt (Entry.user t c) ::
-                rest.filter fun | .entry (.user _ c) => isListenerSetting c
-                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) =
-                proj (entries (rest.filter fun | .entry (.user _ c) => isListenerSetting c
-                  | .rebuilt (.user _ c) => isListenerSetting c | _ => false)) := by
-              cases c <;> simp only [isListenerSetting] at hc <;> first | exact Bool.noConfusion hc | rfl
-            simp only [List.filter_cons, hc, ↓reduceIte, hcons]
-            exact ih
-          · simp only [List.filter_cons, hc, Bool.false_eq_true, ↓reduceIte]
-            exact ih
-        | _ =>
-          simp only [List.filter_cons]
-          exact ih
-      | _ =>
-        simp only [List.filter_cons]
-        exact ih
-  exact hgo _
+      rw [List.filter_cons]
+      split
+      · rename_i hx
+        rw [show x :: rest.filter p = [x] ++ rest.filter p from rfl,
+          TcpProtoSpec.HostCalls.Uniq.entries_append, TcpProtoSpec.HostCalls.Uniq.proj_append,
+          hp x hx, ih]
+        rfl
+      · exact ih
+  exact hgo _ (fun x hx => by
+    cases x with
+    | entry e => cases e <;> first | rfl | (simp at hx)
+    | rebuilt e => cases e <;> first | rfl | (simp at hx)
+    | _ => simp at hx) _
 
 theorem linked_suffix {Message : Type} {b : Option (Conn Message)}
     {xs ys : List (Conn Message)} (h : Linked b (xs ++ ys)) :

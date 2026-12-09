@@ -55,6 +55,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -198,6 +200,9 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     have lengths := congrArg UScalar.val full
     rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
+  have startingNoKey : starting.cookies = none :=
+    ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds true roomNe
@@ -217,7 +222,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     { after with rows := back (some ready), reports_owed := ready.reports.pending || after.reports_owed }
   obtain ⟨final, enqueue, finalRows, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
     finalDeferred, finalStart, finalCap, _, queued⟩ :=
-    owe_with_ts_spec laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
+    owe_with_ts_spec_full laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
       prior.clock_inv.owed_start_lt room ends (.Reset seg.ack) 0#u8 none present 0#u32 echo
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
@@ -233,7 +238,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have arrived := publicRun _ _ run
   have finalClock : final.clock = clock :=
     (owe_with_ts_clock enqueue).trans clockAfter
-  obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemReply⟩ :=
+  obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemMss, itemReply⟩ :=
     queued (by intro impossible; cases impossible)
   have itemPair : endsToPair item.ends = arriving.pair := by
     rw [itemEnds, pair]
@@ -262,6 +267,11 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
+    (hs'_ck := by
+      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show final.cookies = after.cookies
+      rw [h]
+      try rfl)
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -510,6 +520,9 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     have lengths := congrArg UScalar.val full
     rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
+  have startingNoKey : starting.cookies = none :=
+    ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false roomNe
@@ -525,11 +538,11 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     { after with rows := back (some listener), reports_owed := listener.reports.pending || after.reports_owed }
   obtain ⟨queued, enqueueRun, _, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
     finalDeferred, finalStart, finalCap, _, queuedMarks⟩ :=
-    owe_with_ts_spec laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
+    owe_with_ts_spec_full laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
       prior.clock_inv.owed_start_lt room ends (.ResetAck answerAck) 0#u8 none present 0#u32 echo
   have queuedEq := Result.ok_injective (enqueueRun.symm.trans enqueue)
   subst queued
-  obtain ⟨finalLen, finalOld, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, _⟩ :=
+  obtain ⟨finalLen, finalOld, queuedItem, itemStored, _, itemTos, itemHop, _, _, _, itemMss, _⟩ :=
     queuedMarks (by intro impossible; cases impossible)
   have itemEq := Option.some.inj (itemStored.symm.trans stored)
   subst queuedItem
@@ -570,6 +583,11 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with
     (s' := base) (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation enqueue :))
+    (hs'_ck := by
+      obtain ⟨_, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show final.cookies = after.cookies
+      rw [h]
+      try rfl)
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -853,6 +871,9 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       readRow listens]
     rw [usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
+  have startingNoKey : starting.cookies = none :=
+    ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false false
