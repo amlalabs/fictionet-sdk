@@ -448,7 +448,7 @@ def solicitingDeferred (src : Bool) : NdState :=
   { soliciting (fun _ => none) [] (fun _ => []) (fun _ => 0) with deferred := some (2000, src) }
 
 /-- Positive: the deferral at 2000 moves the retransmission due at 2000 to
-2001, as in the native run on #215 (a solicitation due, deferred, offered
+2001, as in the native run (a solicitation due, deferred, offered
 again at the next time). -/
 theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Checks.x 2001 := by
   rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
@@ -471,6 +471,30 @@ theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Che
 theorem deferral_moves_one_time : (solicitingDeferred true).Overdue Checks.x 2002 :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
     by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+
+/-- The retransmission due at 2000, deferred at 2000 and again at 2001. -/
+def solicitingDeferredTwice : NdState :=
+  { soliciting (fun _ => none) [] (fun _ => []) (fun _ => 0) with deferred := some (2001, true) }
+
+/-- Positive: the layer below deferred at 2000 and again at 2001; the
+retransmission due at 2000 may still go at 2002 (backpressure for two times
+in a row). -/
+theorem deferral_twice_moves_retransmission :
+    ¬ solicitingDeferredTwice.Overdue Checks.x 2002 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
+  · by_cases ha : a = yLl
+    · subst ha
+      rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+      · simp [solicitingDeferredTwice, soliciting] at h; subst h; cases hr
+      · simp [solicitingDeferredTwice, soliciting] at hm
+    · simp [solicitingDeferredTwice, soliciting, ha] at h
+  · simp only [solicitingDeferredTwice, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    exact hmv ⟨true, rfl, by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x], rfl⟩
+  · simp [solicitingDeferredTwice, soliciting, State.initial] at h
+  · simp [solicitingDeferredTwice, soliciting, State.initial] at h
 
 /-- Negative: with no address assigned at the deferral the solicitation
 could not have gone then (`nsUnsendable` makes no frame), so the deferral

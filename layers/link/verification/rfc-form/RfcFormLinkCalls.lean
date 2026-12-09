@@ -870,16 +870,19 @@ its own times only, so solicitations to other neighbors never put it off. -/
 /-
 A deferral moves a frame's deadline, and only a frame's: the layer below
 answered "later" at `t - 1` (`Ev.deferred`), so a solicitation, Duplicate
-Address Detection solicitation or anycast advertisement whose deadline was
-`t - 1` may go at `t`. A solicitation is moved only when an address was
-assigned at `t - 1` to send it from: without one it could not have gone
-then (`nsUnsendable` makes no frame), and the deferral did not delay it.
-No other timer moves, and nothing moves past `t`.
+Address Detection solicitation or anycast advertisement due by `t - 1` may
+go at `t`. A frame due before `t - 1` is moved only when the layer below
+deferred at every time since its deadline: the deferral's own step reads the
+deadlines at `t - 1` first (`missedAt`), and a frame not moved there was
+missed then. A solicitation is moved only when an address was assigned at
+`t - 1` to send it from: without one it could not have gone then
+(`nsUnsendable` makes no frame), and the deferral did not delay it. No other
+timer moves, and nothing moves past the time after the last deferral.
 -/
-/-- The layer below deferred at `t - 1`, a frame due at `due` was due then,
-and `src` held at the deferral. -/
+/-- The layer below deferred at `t - 1`, a frame due by `due` was due by
+then, and `src` held at the deferral. -/
 def NdState.Moved (n : NdState) (t due : Nat) (src : Bool → Prop) : Prop :=
-  ∃ s, n.deferred = some (t - 1, s) ∧ due = t - 1 ∧ src s
+  ∃ s, n.deferred = some (t - 1, s) ∧ due ≤ t - 1 ∧ src s
 
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
