@@ -1,10 +1,3 @@
-import StackProofs.Effect.Stack.AdvanceClock
-import StackProofs.Effect.Stack.ClampedNow
-import StackProofs.Effect.Tx.EmitLink
-import StackProofs.Effect.Tx.EmitIp
-import StackProofs.Effect.Tx.EmitTcpIp
-import StackProofs.Effect.Tx.EmitUdpIp
-import StackProofs.Effect.Ingress.DeliverFrameIp
 module
 
 public import FictionetStack
@@ -12,6 +5,13 @@ public import CallTime
 public import StorageLaws
 public import Table
 public import OctetsProofs
+public import StackProofs.Effect.Stack.AdvanceClock
+public import StackProofs.Effect.Stack.ClampedNow
+public import StackProofs.Effect.Tx.EmitLink
+public import StackProofs.Effect.Tx.EmitIp
+public import StackProofs.Effect.Tx.EmitTcpIp
+public import StackProofs.Effect.Tx.EmitUdpIp
+public import StackProofs.Effect.Ingress.DeliverFrameIp
 
 @[expose] public section
 
