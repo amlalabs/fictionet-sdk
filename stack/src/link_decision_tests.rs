@@ -1,4 +1,4 @@
-//! The fused paths decide as `Link::header` decides (#338).
+//! The fused paths decide as `Link::header` decides.
 //!
 //! Each test drives the fused entrances `net` calls and compares what they
 //! do with the answer `Layer::header` gives for the same request.
@@ -253,7 +253,7 @@ fn frame_to(hop: Address, bytes: u32) -> Frame<u32> {
     }
 }
 
-/// Row 1 of the #338 table, from Fable's probe: a TCP active open to an
+/// A TCP active open to an
 /// on-link IPv4 neighbour that answers no ARP. Once resolution has
 /// failed, `Link::header` refuses the SYN (`Never(LocalNetwork)`, RFC 1122
 /// 2.3.2.1 and 4.2.3.9), so the fused path must hand TCP the refusal, not
