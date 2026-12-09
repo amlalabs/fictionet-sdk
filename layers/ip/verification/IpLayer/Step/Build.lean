@@ -477,6 +477,7 @@ theorem ip_build_spec
       anyIpOff := hany
       routes4Empty := hr4l_eq
       routes6Empty := hr6l_eq
+      agedLe := Nat.zero_le _
       expiry6Min := by
         have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
         have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by unfold PATH_MTU_EXPIRY_MIN6_MS; rfl

@@ -28,7 +28,7 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | slotsFrozen | ringFrozen
+  | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4
   deriving DecidableEq, Repr
 
@@ -64,15 +64,16 @@ def Fld.reads : Fld → List Part
   | .anyIpOff => []
   | .routes4Empty => [.routes4Len]
   | .routes6Empty => [.routes6Len]
-  | .expiry6Min => [.config]
+  | .expiry6Min => []
+  | .agedLe => [.now]
   | .slotsFrozen => [.reasmCount]
   | .ringFrozen => [.icmpCount]
   | .dataRoom => [.reasmDataMax]
   | .reassemblyData4 => [.reasmDataMax]
   | .sound => []
   | .v4Live => []
-  | .pmtu => [.pmtu6, .pathMtuEntries, .hasPmtu6, .now, .config]
-  | .pmtu4 => [.pmtu4, .pathMtuEntries, .hasPmtu4, .now, .config]
+  | .pmtu => [.pmtu6, .pathMtuEntries, .hasPmtu6, .config]
+  | .pmtu4 => [.pmtu4, .pathMtuEntries, .hasPmtu4, .config]
   | .acquiring4 => [.acquiring4]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
@@ -108,14 +109,15 @@ def Fld.specReads : Fld → List SpecPart
   | .routes4Empty => []
   | .routes6Empty => []
   | .expiry6Min => []
+  | .agedLe => [.aged]
   | .slotsFrozen => [.slots]
   | .ringFrozen => [.ring]
   | .dataRoom => []
   | .reassemblyData4 => [.reassemblyData4]
   | .sound => [.reasm]
   | .v4Live => [.reasm]
-  | .pmtu => [.paths, .pmtu6Slots]
-  | .pmtu4 => [.pmtu4]
+  | .pmtu => [.paths, .pmtu6Slots, .aged]
+  | .pmtu4 => [.pmtu4, .aged]
   | .acquiring4 => [.acquiring4]
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
@@ -168,14 +170,15 @@ def Fld.holds (f : Fld)
   | .routes4Empty => s.host.routes4_len = 0#usize
   | .routes6Empty => s.host.routes6_len = 0#usize
   | .expiry6Min => 300000 ≤ c.path_mtu_expiry_ms.2.val
+  | .agedLe => q.aged ≤ s.host.now.val
   | .slotsFrozen => q.slots = s.reasm.count.val
   | .ringFrozen => q.ring = s.host.icmp.count.val
   | .dataRoom => FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
   | .reassemblyData4 => q.reassembly_data4 = some s.reasm.data_max.val
   | .sound => ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
   | .v4Live => ∀ s d p i r, (Key.v4 s d p i, r) ∈ q.reasm → r.abandoned = false
-  | .pmtu => Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.paths.paths
-  | .pmtu4 => Pmtu4Related mem s.host q.pmtu4
+  | .pmtu => Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
+  | .pmtu4 => Pmtu4Related mem s.host q.aged q.pmtu4
   | .acquiring4 => q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
 
 /-- Every field holds of a state satisfying `IpInv0`. -/
@@ -217,6 +220,7 @@ theorem Fld.ofInv
   | routes4Empty => exact h.routes4Empty
   | routes6Empty => exact h.routes6Empty
   | expiry6Min => exact h.expiry6Min
+  | agedLe => exact h.agedLe
   | slotsFrozen => exact h.slotsFrozen
   | ringFrozen => exact h.ringFrozen
   | dataRoom => exact h.dataRoom
@@ -415,6 +419,12 @@ theorem Fld.frame (f : Fld)
     exact h
   | expiry6Min =>
     exact h
+  | agedLe =>
+    have e0 : s'.host.now = s.host.now := ha .now (by decide)
+    have g0 : q'.aged = q.aged := hq .aged (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0, g0]
+    exact h
   | slotsFrozen =>
     have e0 : s'.reasm.count = s.reasm.count := ha .reasmCount (by decide)
     have g0 : q'.slots = q.slots := hq .slots (by decide)
@@ -451,21 +461,21 @@ theorem Fld.frame (f : Fld)
     have cache : s'.host.pmtu6 = s.host.pmtu6 := ha .pmtu6 (by decide)
     have counts : s'.host.path_mtu_entries = s.host.path_mtu_entries := ha .pathMtuEntries (by decide)
     have active : s'.host.has_pmtu6 = s.host.has_pmtu6 := ha .hasPmtu6 (by decide)
-    have clock : s'.host.now = s.host.now := ha .now (by decide)
     have conf : s'.host.config = s.host.config := ha .config (by decide)
     have slots : q'.pmtu6Slots = q.pmtu6Slots := hq .pmtu6Slots (by decide)
     have paths : q'.paths = q.paths := hq .paths (by decide)
+    have aged : q'.aged = q.aged := hq .aged (by decide)
     simp only [Fld.holds, Pmtu6Related, IpLayerPmtu.Pmtu6View] at h ⊢
-    simpa only [cache, counts, active, clock, conf, slots, paths] using h
+    simpa only [cache, counts, active, conf, slots, paths, aged] using h
   | pmtu4 =>
     have cache : s'.host.pmtu4 = s.host.pmtu4 := ha .pmtu4 (by decide)
     have counts : s'.host.path_mtu_entries = s.host.path_mtu_entries := ha .pathMtuEntries (by decide)
     have active : s'.host.has_pmtu4 = s.host.has_pmtu4 := ha .hasPmtu4 (by decide)
-    have clock : s'.host.now = s.host.now := ha .now (by decide)
     have conf : s'.host.config = s.host.config := ha .config (by decide)
     have model : q'.pmtu4 = q.pmtu4 := hq .pmtu4 (by decide)
+    have aged : q'.aged = q.aged := hq .aged (by decide)
     simp only [Fld.holds, Pmtu4Related, IpLayerPmtu.Pmtu4View] at h ⊢
-    simpa only [cache, counts, active, clock, conf, model] using h
+    simpa only [cache, counts, active, conf, model, aged] using h
   | acquiring4 =>
     have e0 : s'.host.acquiring4 = s.host.acquiring4 := ha .acquiring4 (by decide)
     have g0 : q'.acquiring4 = q.acquiring4 := hq .acquiring4 (by decide)

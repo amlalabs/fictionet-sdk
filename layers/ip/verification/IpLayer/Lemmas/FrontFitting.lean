@@ -70,7 +70,8 @@ theorem ipInv_with_now
       (by
         ip_frame_rest
         case limitLeNow => exact Nat.le_trans hinv.limitLeNow hge
-        case nowBelowMax => exact hlt)
+        case nowBelowMax => exact hlt
+        case agedLe => exact Nat.le_trans hinv.agedLe hge)
 
 end IpLayerV4
 

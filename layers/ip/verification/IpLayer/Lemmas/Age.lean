@@ -18,55 +18,55 @@ namespace IpLayerAge
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The RFC state `qa` after the host's clock moved from `s.host.now` to `now'` and the silent
-event `ev` at `now'` forgot the learned estimates that expired by then. -/
+/-- The RFC state `qa` after the silent event `ev` at `t` forgot the learned estimates that
+expired by `t`. -/
 structure AgeAt
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now' : U64)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat)
     (ev : Whole.Ev) (qa : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev qa
   below_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = []
   above_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = []
   up_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
   down_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = []
-  time_eq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some now'.val
-  inv : IpInv mem c e4 e6 g4 g6 { s with host := { s.host with now := now' } } qa
-  /-- Only the learned estimates change. -/
-  state_eq : qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths } }
+  time_eq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t
+  inv : IpInv mem c e4 e6 g4 g6 s qa
+  aged_eq : qa.aged = t
+  /-- Only the learned estimates and the time they were aged change. -/
+  state_eq : qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
+                           aged := t }
 
-/-- **The clock moves on.** From `IpInv`, moving the host clock to a later `now'` below
-`u64::MAX` is one silent `age` event at `now'` that forgets exactly the learned estimates
-expired by `now'`, and `IpInv` holds after it. -/
+/-- **The host ages its estimates.** From `IpInv`, at any `t` between the time the estimates
+were last aged and the host clock, one silent `age` event at `t` forgets exactly the learned
+estimates expired by `t`, and `IpInv` holds after it. -/
 theorem ip_age
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (now' : U64) (hge : s.host.now.val ≤ now'.val)
-    (hlt : now'.val < U64.max) :
-    ∃ ev qa, AgeAt mem c e4 e6 g4 g6 s q now' ev qa := by
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat) (after : q.aged ≤ t)
+    (by_now : t ≤ s.host.now.val) :
+    ∃ ev qa, AgeAt mem c e4 e6 g4 g6 s q t ev qa := by
   obtain ⟨entries4, view4, cache4, floor4⟩ := hinv.pmtu4
   obtain ⟨entries6, view6, count6, paths6, table6⟩ := hinv.pmtu
-  let exp4 := s.host.config.path_mtu_expiry_ms.1
-  let exp6 := s.host.config.path_mtu_expiry_ms.2
-  let keep4 := IpLayerPmtu.keep4At entries4 now' exp4
-  let keep6 := IpLayerPmtu.keep6At now' exp6
+  let keep4 := IpLayerPmtu.keep4At entries4 t s.host.config.path_mtu_expiry_ms.1
+  let keep6 := IpLayerPmtu.keep6At t s.host.config.path_mtu_expiry_ms.2
   let qa : Whole.State :=
     { q with pmtu4 := Whole.Pmtu4Cache.keep q.pmtu4 keep4
-             paths := { q.paths with paths := q.paths.paths.filter keep6 } }
-  have floor6 : 300000 ≤ exp6.val := by
+             paths := { q.paths with paths := q.paths.paths.filter keep6 }
+             aged := t }
+  have floor6 : 300000 ≤ s.host.config.path_mtu_expiry_ms.2.val := by
     have := hinv.expiry6Min; rw [← hinv.cfgEq] at this; exact this
-  have aged : Whole.Aged q now'.val keep4 keep6 qa := by
+  have aged : Whole.Aged q t keep4 keep6 qa := by
     refine ⟨fun e he hdrop => ?_, rfl⟩
     rw [paths6] at he
     exact IpLayerPmtu.keep6At_dropped floor6 _ 0 e he hdrop
-  refine ⟨.age now'.val keep4 keep6, qa,
+  refine ⟨.age t keep4 keep6, qa,
     { step := aged, below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl,
-      time_eq := rfl, inv := ?_, state_eq := rfl }⟩
-  refine IpInvFrame.inv_frame hinv [.now] [.paths, .pmtu4] (by ip_frame_same) (by ip_frame_same) ?_
+      time_eq := rfl, inv := ?_, aged_eq := rfl, state_eq := rfl }⟩
+  refine IpInvFrame.inv_frame hinv [] [.paths, .pmtu4, .aged] (by ip_frame_same) (by ip_frame_same) ?_
   ip_frame_rest
-  case limitLeNow => exact Nat.le_trans hinv.limitLeNow hge
-  case nowBelowMax => exact hlt
+  case agedLe => exact by_now
   case paths =>
     obtain ⟨failed, shape, routes, redirect⟩ := hinv.paths
     exact ⟨failed, fun e he => shape e (List.mem_of_mem_filter he), routes, redirect⟩
@@ -74,11 +74,11 @@ theorem ip_age
     refine ⟨entries6, view6, count6, ?_, table6⟩
     change q.paths.paths.filter keep6 = _
     rw [paths6]
-    exact (IpLayerPmtu.pmtuPaths_held6_age hge _).symm
+    exact (IpLayerPmtu.pmtuPaths_held6_age after _).symm
   case pmtu4 =>
     refine ⟨entries4, view4, ?_, floor4⟩
     change Whole.Pmtu4Cache.keep q.pmtu4 keep4 = _
     rw [cache4]
-    exact (IpLayerPmtu.ipv4CacheAt_age hge _ _ _).symm
+    exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm
 
 end IpLayerAge

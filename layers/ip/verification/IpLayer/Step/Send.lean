@@ -261,6 +261,7 @@ theorem emit_spec
             case owed => exact howes'
             case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
             case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
+            case agedLe => exact Nat.le_trans hinv.agedLe heff_ge
             case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
             case pmtu => exact hinv.pmtu.withPaths hcache.2.2.1)
@@ -295,6 +296,7 @@ theorem emit_spec
             case owed => exact howes'
             case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
             case limitLeNow => exact Nat.le_trans hinv.limitLeNow heff_ge
+            case agedLe => exact Nat.le_trans hinv.agedLe heff_ge
             case nowBelowMax => exact by show eff.val < U64.max; have := hinv.nowBelowMax; omega
             case paths => exact hpaths'
             case sent4Atomic =>

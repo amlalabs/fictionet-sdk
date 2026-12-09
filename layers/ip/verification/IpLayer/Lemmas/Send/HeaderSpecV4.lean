@@ -473,6 +473,8 @@ theorem header_spec_v4
                         case owedOk => exact howedOk_fin
                         case limitLeNow =>
                           simp only [s', hw4.limit]; have := hinv.limitLeNow; have := hw4.now_val; omega
+                        case agedLe =>
+                          simp only [s', q']; have := hinv.agedLe; have := hw4.now_val; omega
                         case nowBelowMax =>
                           simp only [s']; have := hinv.nowBelowMax; have := hw4.now_val; omega
                         case paths => exact hpaths_fin

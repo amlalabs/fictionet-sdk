@@ -195,6 +195,8 @@ structure State where
   /-- Octets of IPv4 payload backed by one configured reassembly slot. When the
   backing storage is unspecified, the host configuration supplies EMTU_R. -/
   reassembly_data4 : Option Nat := none
+  /-- When the host last aged its learned estimates (`Ev.age`); no rule reads it. -/
+  aged : Nat := 0
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -536,13 +538,14 @@ def PathReported (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat) (r : 
 6.3, RFC 8201 5.3): the IPv4 buckets `keep4` rejects are emptied, and the
 IPv6 records `keep6` rejects are dropped, each only once its path may
 increase (`Ipv6PmtuIncreaseAllowed`: five minutes after its last Packet Too
-Big, RFC 8201 4). Nothing else changes. -/
+Big, RFC 8201 4). The state records when (`aged`); nothing else changes. -/
 def Aged (q : State) (now : Nat) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool)
     (q' : State) : Prop :=
   (∀ e ∈ q.paths.paths, keep6 e = false →
     e.key.ipv6 = true ∧ Ipv6PmtuIncreaseAllowed now e.tooBigAt) ∧
   q' = { q with pmtu4 := q.pmtu4.keep keep4,
-                paths := { q.paths with paths := q.paths.paths.filter keep6 } }
+                paths := { q.paths with paths := q.paths.paths.filter keep6 },
+                aged := now }
 
 /-- An ineligible transport quote can still contain an IPv6 header and path. -/
 def discardPaths6 (cfg : HostConfig) (st : HostPaths) (now : Nat)

@@ -129,6 +129,8 @@ private theorem header_spec_v6_now
             case last6 => exact hw6.last6
             case limitLeNow =>
               show s.host.limit.last.val ≤ eff.val; have := hinv.limitLeNow; have := hw6.now_val; omega
+            case agedLe =>
+              show q.aged ≤ eff.val; have := hinv.limitLeNow; have := hinv.agedLe; have := hw6.now_val; omega
             case nowBelowMax =>
               show eff.val < U64.max; have := hinv.nowBelowMax; have := hw6.now_val; omega
             case paths => exact hpaths'
