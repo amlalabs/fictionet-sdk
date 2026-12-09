@@ -22,7 +22,8 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore) (kind : PreEstRxKind)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
@@ -48,7 +49,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
       (kind = .resetClose → x.d.action = .reset) ∧
       (kind ≠ .resetClose → x.d.action ≠ .reset))
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened := by
   let suf := kind.suffix M x m (resetReport a (proj tr))
   let tr' := tr ++ suf
@@ -816,14 +817,14 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
           · simp only [resetReport, hph, ↓reduceIte]
             exact Or.inl ⟨tr.length, x, m, inResponse_next _ tr.length,
               by simp [tr', suf, PreEstRxKind.suffix, List.getElem?_append_right], hact_kind.1 rfl⟩
-    · have receivedOffer : TimestampOfferOk a (tr ++ [.received x m]) reopened :=
-        timestampOfferOk_snoc (fun _ _ h => nomatch h)
+    · have receivedOffer : TimestampOfferOkWith staleOffer a (tr ++ [.received x m]) reopened :=
+        timestampOfferOkWith_snoc (fun _ _ h => nomatch h)
           (fun _ _ eq h => by
             injection eq with rxEq _
             subst rxEq
             rcases h with htw | ⟨hph, hinit, hrst⟩
             · rw [hntw] at htw; cases htw
-            · exact hts_start hph hinit hrst) hTsOffer
+            · simpa [isTwSynDrop, hntw] using hts_start hph hinit hrst) hTsOffer
       have receivedThrottle : ChallengeThrottleOk (cfgOf secret) cfg a (tr ++ [.received x m]) :=
         hThrottle.snoc (fun _ _ found => by cases found; exact hchallenge)
       have receivedIsn := hIsn.1.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
@@ -835,7 +836,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
         rw [show tr ++ [.received x m, .report x.t (resetReport a (proj tr))] =
           (tr ++ [.received x m]) ++ [.report x.t (resetReport a (proj tr))] by
             rw [List.append_assoc]; rfl]
-        exact ⟨timestampOfferOk_snoc (fun _ _ h => nomatch h)
+        exact ⟨timestampOfferOkWith_snoc (fun _ _ h => nomatch h)
             (fun _ _ h => nomatch h) receivedOffer,
           receivedThrottle.snoc_nonReceive (fun _ _ h => nomatch h),
           receivedIsn.snoc_nonSend (fun _ _ h => nomatch h),
