@@ -53,7 +53,7 @@ theorem write_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
   obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
   simp only [lift, bind_ok] at hwr
-  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
+  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr
   rcases Prod.mk.inj (ok_inj hwr) with ⟨hs2, _⟩; subst hs2
   have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
   exact (take_owed_rows mem (stepped s now) htake).trans steppedRows
