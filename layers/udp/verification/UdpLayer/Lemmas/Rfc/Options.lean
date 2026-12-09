@@ -55,7 +55,7 @@ theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     · rw [ite_eq_left_of_eq_true _ _ (eq_true h6), ite_eq_left_of_eq_true _ _ (eq_true (by rw [← hzv, h6]; rfl))]; rfl
     · rw [ite_eq_right_of_eq_false _ _ (eq_false h6), ite_eq_right_of_eq_false _ _ (eq_false (by intro e; exact h6 (UScalar.eq_of_val_eq (by rw [hzv, e]; rfl))))]; rfl
   have hro := UdpEffect.octet_to_run (octet0_spec dg.packet)
-  have hfix_run : UdpEffect.OptionsFixed dg fixed _ := .mk hro hz
+  have hfix_run : UdpEffect.OptionsFixed dg fixed := .mk hro hz
   have hpl := slice_len_val dg.packet
   have hL6 : LENGTH6_MAX.val = 65535 := by unfold LENGTH6_MAX; rfl
   by_cases h1 : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length
