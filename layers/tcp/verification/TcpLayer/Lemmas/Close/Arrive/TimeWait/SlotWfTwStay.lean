@@ -412,7 +412,9 @@ theorem slotWf_tw_stay
         rw [hstay.send_una, hstay.send_iss, hstay.send_buf_len]; exact f27 at' hfin,
       by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len]; exact f28,
       by rw [hstay.retrans, hstay.now]; exact f29.imp_right (fun h => Nat.le_trans h hnow_le),
-      _, hlast', hrmi', by rw [hstay.generation]; obtain ⟨_, _, _, hg⟩ := f30; exact hg⟩⟩
+      _, hlast', hrmi', by rw [hstay.generation]; obtain ⟨_, _, _, hg⟩ := f30; exact hg⟩,
+    by rw [hstay.flight, hstay.send_iss, hstay.send_una, hstay.send_max, hstay.send_buf_len]
+       exact hwf0.flight⟩
 
 /-- The segment `decode_received` accepts: what `Tcp.take_general` decodes, read as the RFC
 segment the octets are received as (`decode_received_rfc_with_options`), with the fields

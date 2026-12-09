@@ -301,7 +301,7 @@ theorem advancing_ack_text_stage {B E : Type}
     rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> omega
   obtain ⟨ack', step, post, ackRun, lifted, _, inside⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
-      c sg sack sackLen env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
       env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
@@ -321,16 +321,10 @@ theorem advancing_ack_text_stage {B E : Type}
   have ackAdvice := inRangeFacts.negative_advice_kept
   have after := inRangeFacts.fin_transition
   obtain ⟨state, ackReports⟩ : c2.state = .Established ∧ c2.reports = c.reports := by
-    have notFinWait : c.state ≠ .FinWait1 := by rw [established]; intro h; cases h
-    have notClosing : c.state ≠ .Closing := by rw [established]; intro h; cases h
-    have notLastAck : c.state ≠ .LastAck := by rw [established]; intro h; cases h
-    by_cases finished : (match c.send.fin with
-      | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false) = true
-    · obtain ⟨_, state, _, _, reports, _⟩ := (after.2 finished).2.2.2 notFinWait notClosing notLastAck
-      exact ⟨state.trans established, reports⟩
-    · obtain ⟨_, state, _, _, reports, _⟩ := after.1 (Bool.eq_false_iff.mpr finished)
-      exact ⟨state.trans established, reports⟩
+    have taken := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)
+      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established established) after
+    exact ⟨taken.state.trans (TcpLayerTopDataGeneralGoTakesText.ackedState_established established),
+      taken.reports⟩
   have inactive : c.state ≠ .SynReceived := by
     rw [established]
     exact conn.State.noConfusion

@@ -485,6 +485,8 @@ structure SynAckRowFacts {B E : Type}
   resend : row.incarnation.resend = c.incarnation.resend
   last_send : row.incarnation.last_send = c.incarnation.last_send
   idle : row.incarnation.idle = c.incarnation.idle
+  /-- The flight table is untouched: no step of the SYN,ACK's arrival reads it. -/
+  flight : row.flight = c.flight := by rfl
   /-- The ACK's RTT sample (`syn_acked`'s `sample_from_ack`, RFC 6298 section
   3, RFC 7323 section 4.1) runs on the row after `agree`: the estimator in its
   data phase, Timestamps as agreed, Karn's marker as `agree` leaves it, SND.UNA

@@ -470,6 +470,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
   · have bounds := h.slot_wf.connected
     refine { h.slot_wf with
         sack_board := hSack
+        flight := h.slot_wf.flight.of_unsent hMaxIss _ _ _ _
         closed := fun hc => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim
         listener := fun hl => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim
         connected := ?_ }

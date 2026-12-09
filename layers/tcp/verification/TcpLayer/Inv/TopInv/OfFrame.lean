@@ -158,6 +158,15 @@ while the initial SYN is unacknowledged, `una` once synchronized). -/
 def textStart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   max row.send.una.val (row.send.iss.val + 1)
 
+/-- An advancing send acknowledgement cannot move the first buffered
+position backwards. The first buffered position is at or above SND.UNA. -/
+theorem textStart_bounds_of_ack {Bf Rn : Type} {before after : conn.Conn Bf Rn}
+    (iss : after.send.iss = before.send.iss) (una : before.send.una.val ≤ after.send.una.val) :
+    textStart before ≤ textStart after ∧ after.send.una.val ≤ textStart after := by
+  unfold textStart
+  rw [iss]
+  exact ⟨max_le (una.trans (Nat.le_max_left _ _)) (Nat.le_max_right _ _), Nat.le_max_left _ _⟩
+
 /-- The flight bound of `RowsInv.slot_wf` without the FIN's octet. -/
 theorem span_of_room {m u f : Nat} {P : Prop} (h : m - u + f ≤ 1073741826 ∧ P) :
     m - u ≤ 1073741826 := by

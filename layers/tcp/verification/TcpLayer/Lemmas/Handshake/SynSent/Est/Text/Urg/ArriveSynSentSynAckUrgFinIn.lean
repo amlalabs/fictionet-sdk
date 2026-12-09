@@ -108,6 +108,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.PathRetry.Unacked
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -884,7 +885,7 @@ theorem arrive_synSent_synAck_urgPast
   obtain ⟨-, stateA, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hirsv, hnxtv, hnextO, hedge,
       hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK, hkaK,
       hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, hfinA, hisnK, hrtxK,
-      hresK, hsetK, matchedOf⟩ :=
+      hresK, hsetK, hflightK, matchedOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urg_run_rowMatchesInc
       (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (rowR.2.1.syn_sent state)
         rowR.2.1.timer_resend_cursor rowR.2.2.2.first_owed rowR.1.lost_owed state una sent
@@ -1072,6 +1073,22 @@ theorem arrive_synSent_synAck_urgPast
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_not_fin hfinA)
         hisnK hrtxK (fun e' => nomatch e'.symm.trans stateA),
         .of_state (by rw [stateA]; exact conn.State.noConfusion)⟩)
+      (TcpLayerPathRetry.RowRetry.of_unacked (rows.slot_wf at_ row slot).flight fourTuple
+        (le_of_eq (congrArg UScalar.val una)) (by omega) (hflightK.trans hf.flight)
+        (fun _ at_ sent _ => by
+          have sendEq : after.incarnation.send = offered.incarnation.send := hsendK
+          have finEq : offered.incarnation.send.fin = row.incarnation.send.fin := by rw [hf.send]
+          rw [sendEq, finEq] at sent
+          exact (TcpLayerPathRetry.fin_unsent_of_ourFinSeq_none matched fourTuple hfin0 at_
+            sent).elim)
+        (fun _ _ pos low high => by
+          have sendEq : after.incarnation.send = offered.incarnation.send := hsendK
+          have u : after.send.una.val = offered.send.una.val := by
+            show after.incarnation.send.una.val = offered.incarnation.send.una.val; rw [sendEq]
+          have mx : after.send.max.val = offered.send.max.val := by
+            show after.incarnation.send.max.val = offered.incarnation.send.max.val; rw [sendEq]
+          have e := congrArg UScalar.val heq
+          omega))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 
@@ -1561,7 +1578,7 @@ theorem arrive_synSent_synAck_urgFinIn
       hnextO,
       hedgeO, hcongA, hrttA, textRun, nextLim, repBig, repSmall, hsmss, hfinO, hsendK, hscK, hagK,
       hkaK, hprK, hecnK, hchK, hpaK, hkarnK, hlsK, hsackK, hendsK, hnowK, hretK, haoK, hisnK, hrtxK,
-      hresK, hsetK, matchOf⟩ :=
+      hresK, hsetK, hflightK, matchOf⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_urgFin_run_rowMatchesInc
       (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (rowR.2.1.syn_sent state)
         rowR.2.1.timer_resend_cursor rowR.2.2.2.first_owed rowR.1.lost_owed state una sent
@@ -1737,6 +1754,22 @@ theorem arrive_synSent_synAck_urgFinIn
         hchK hpaK hkarnK hrttK hlsK hsackK (TcpLayerTopRowReads.finAckOwed_of_owed haoK)
         hisnK hrtxK (fun _ => finTaken),
         .of_state (by rw [closeWait]; exact conn.State.noConfusion)⟩)
+      (TcpLayerPathRetry.RowRetry.of_unacked (rows.slot_wf at_ row slot).flight fourTuple
+        (le_of_eq (congrArg UScalar.val una)) (by omega) (hflightK.trans hf.flight)
+        (fun _ at_ sent _ => by
+          have sendEq : after.incarnation.send = offered.incarnation.send := hsendK
+          have finEq : offered.incarnation.send.fin = row.incarnation.send.fin := by rw [hf.send]
+          rw [sendEq, finEq] at sent
+          exact (TcpLayerPathRetry.fin_unsent_of_ourFinSeq_none matched fourTuple hfin0 at_
+            sent).elim)
+        (fun _ _ pos low high => by
+          have sendEq : after.incarnation.send = offered.incarnation.send := hsendK
+          have u : after.send.una.val = offered.send.una.val := by
+            show after.incarnation.send.una.val = offered.incarnation.send.una.val; rw [sendEq]
+          have mx : after.send.max.val = offered.send.max.val := by
+            show after.incarnation.send.max.val = offered.incarnation.send.max.val; rw [sendEq]
+          have e := congrArg UScalar.val heq
+          omega))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

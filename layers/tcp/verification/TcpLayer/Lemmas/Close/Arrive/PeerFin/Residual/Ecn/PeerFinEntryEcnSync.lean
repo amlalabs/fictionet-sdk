@@ -165,7 +165,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -190,18 +190,18 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
   -- LAST-ACK is a `Drop`, not `Go`).
   have fin2 : c2.send.fin = c.send.fin := by
     obtain ⟨hF, hT⟩ := a_fa
-    refine TcpLayerTopDataGeneralGoAdvCong.bool_cases' (fun h => (hF h).2.2.2.2.2.1) (fun h => ?_)
+    refine TcpLayerTopDataGeneralGoAdvCong.bool_cases' (fun h => (hF h).2.2.2.2.1) (fun h => ?_)
     have hT' := hT h
     by_cases h1 : c.state = .FinWait1
-    · exact (hT'.1 h1).2.2.2.2.2.2.1
+    · exact (hT'.1 h1).2.2.2.2.2.1
     · by_cases h2 : c.state = .Closing
-      · exact (hT'.2.1 h2).2.2.2.2.2.2.1
+      · exact (hT'.2.1 h2).2.2.2.2.2.1
       · by_cases h3 : c.state = .LastAck
         · exact absurd (hT'.2.2.1 h3).1 (by intro hh; cases hh)
-        · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.2.1
+        · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.1
   obtain ⟨w1, w2, w3, w4, w7, w6, -⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
-      env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
+      env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
   have hrto2 : TcpEffect.rtoMs c2 = TcpEffect.rtoMs c' := by
     simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hrtt ⊢; rw [hrtt]
@@ -401,7 +401,7 @@ theorem peerFin_entry_marker_max
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨ack', step, actual, selected, liftAck, outside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -421,7 +421,7 @@ theorem peerFin_entry_marker_max
     omega
   obtain ⟨-, -, -, -, -, -, hmark⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
-      env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
+      env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
   exact (hmark hent.1 hent.2 hon hsum).2.2.2.2
 

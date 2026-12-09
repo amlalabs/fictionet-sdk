@@ -421,6 +421,9 @@ structure FastRow {mem : memory.Memory M Bf Rn Rw Ow}
   rtt_v : (RttProofs.config row.rtt_config).Valid
   rtt_b : (RttProofs.tcp row.rtt).Bounded
   tx_cache : TxChecksumAndMtuOk row
+  /-- The flight table (`RowSlotWfWith.flight`). -/
+  table : FlightSlotWf (runsLaw laws) row.flight row.send.iss row.send.una row.send.max
+    row.send_buffer.len
 
 theorem fastRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -453,7 +456,8 @@ theorem fastRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
       cong := hcong
       rtt_v := hrtt_v
       rtt_b := hrtt_b
-      tx_cache := htx_ok }
+      tx_cache := htx_ok
+      table := hwf.flight }
 
 end TcpLayerTopDataTakeFastHost
 

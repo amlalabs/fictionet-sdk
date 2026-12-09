@@ -125,7 +125,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
   · unfold RttClearOk; rw [forall_snoc]; refine ⟨hRttClear, ?_⟩
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOk; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
+  · unfold RetransmitTimingOkFor; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> trivial
   -- 8. TimeoutResendOk
   · intro i j t hij hi hout

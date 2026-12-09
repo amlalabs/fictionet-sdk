@@ -572,7 +572,7 @@ theorem AcceptedHandoff.listener_slot_wf
   refine ordinary.frame (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape])
-    (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_
+    (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_ (by rw [shape])
   intro connected
   have before := ordinary.connected (by rw [shape] at connected; exact connected)
   have matched := liftMatch before.matched

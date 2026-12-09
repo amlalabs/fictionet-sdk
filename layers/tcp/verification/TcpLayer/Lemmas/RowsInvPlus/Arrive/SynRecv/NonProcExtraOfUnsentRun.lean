@@ -310,6 +310,9 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       intro _ he _ _
       rw [hest2] at he
       cases he
+    case recover_cover =>
+      exact TcpLayerTopRowRecovery.RecoverCover.of_same hrec1.1.recover_cover id rfl rfl rfl hag2 _ hent2
+        (by simp)
     case go_back =>
       exact TcpLayerTopRowRecovery.GoBackCover.of_same hrec1.1.go_back id rfl hag2 _ hent2
         (by simp)

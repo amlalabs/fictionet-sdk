@@ -71,6 +71,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Lemmas.PathRetry.Empty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -325,6 +326,11 @@ theorem offer_tail_single_pass_plus
               (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
             (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
         (by rw [hSeatNowEq])
+        (retry := fun retry fourSeat inc0 lastInc0 =>
+          have before := (nextRows.1.slot_wf i row nextSlot).flight.beforeSyn hSeats.2.2
+          (retry (by rw [hSeatNowEq] at fourSeat; exact fourSeat) inc0 lastInc0).seat
+            (by rw [hSeatNowEq]) before.1 before.2 (by rw [hSeatNowEq])
+            (fun at_ sent => hFinUnsent at_ (by rw [hSeatNowEq] at sent; exact sent)))
       exact ⟨0#u8, seatedNow, s.built, none, after, es, hPlanRun, Or.inl rfl,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
@@ -383,6 +389,11 @@ theorem offer_tail_single_pass_plus
               (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
             (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
         (by rw [hSeatNowEq])
+        (retry := fun retry fourSeat inc0 lastInc0 =>
+          have before := (nextRows.1.slot_wf i row nextSlot).flight.beforeSyn hSeats.2.2
+          (retry (by rw [hSeatNowEq] at fourSeat; exact fourSeat) inc0 lastInc0).seat
+            (by rw [hSeatNowEq]) before.1 before.2 (by rw [hSeatNowEq])
+            (fun at_ sent => hFinUnsent at_ (by rw [hSeatNowEq] at sent; exact sent)))
       exact ⟨1#u8, seatedNow, built, some len, after, es, hPlanRun, Or.inr rfl,
         fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,
         fun _ => ⟨len, hlen, rfl, rfl⟩,

@@ -87,7 +87,7 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) (runsLaw laws) opened seg sack sackLen ack advancing ackMax openedState mask
-    sendRing board issCycle issUna maxLimit recvLimit shift congestion rttConfig rtt flight
+    sendRing (FlightSlotWf.planning (row := opened) wf.flight) board issCycle issUna maxLimit recvLimit shift congestion rttConfig rtt flight
 
 #print axioms arrive_open_with_syn_received_total_spec
 

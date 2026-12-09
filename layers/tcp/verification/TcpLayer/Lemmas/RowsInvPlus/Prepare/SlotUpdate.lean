@@ -251,7 +251,9 @@ theorem rel_of_slot_update_in_cs_plus
     (hreopen : row'.reopen = row.reopen)
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by retry_kept) :
     TcpTopInvPlus mem laws config key s' l h := by
   have hall : ∀ j r, SlotSome mem s' j r →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed j r := by
@@ -431,7 +433,7 @@ theorem rel_of_slot_update_in_cs_plus
     refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_
     intro old
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
-    exact old.of_kept (fun inc last => hrec_new inc last) arming
+    exact old.of_kept (fun inc last => hrec_new inc last) arming retry
   exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, ⟨hRows', hRec'⟩, hnb', hdue'⟩,
     hRel.no_wire_close, hRel.no_rtt_cleared, hRel.open_first⟩
 

@@ -29,6 +29,12 @@ import IpLayer.Effect.HostNew
 import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.New
+import StackProofs.Effect.Stack.Configure6
+import StackProofs.Effect.Stack.Configure6Loop
+import StackProofs.Effect.Stack.New
+import StackProofs.Effect.Stack.Configure
+import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # Core bridges & parameterized stack proofs for `fictionet-net` (`NetTopCore`)
 
@@ -129,23 +135,6 @@ abbrev ArrayIpArenas :=
     (Std.Array U8 7280#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
     (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
-
-/-- Every fixed-size `Std.Array α n` satisfies `Machines.Storage.SliceLawful`. -/
-theorem array_sliceLawful (α : Type) (n : Usize) :
-    Machines.Storage.SliceLawful
-      (Std.Array.Insts.CoreConvertAsRefSlice α n)
-      (Std.Array.Insts.CoreConvertAsMutSlice α n) := by
-  intro x
-  refine ⟨x.to_slice, LinkLayerState.arrayMutBack x, rfl, LinkLayerState.array_as_mut_eq x, ?_⟩
-  intro s' hs'
-  have hlen : s'.val.length = n.val := by
-    simpa [Slice.length, Std.Array.val_to_slice, x.property] using hs'
-  have hval := LinkLayerState.arrayMutBack_val x s' hlen
-  have heq : (LinkLayerState.arrayMutBack x s').to_slice = s' := by
-    rw [Slice.eq_iff, Std.Array.val_to_slice]
-    exact hval
-  change ok (LinkLayerState.arrayMutBack x s').to_slice = ok s'
-  rw [heq]
 
 /-- Empty slice helper for `Ip.build` initial address and multicast group lists. -/
 def emptySlice (α : Type) : Slice α :=
@@ -677,10 +666,10 @@ private theorem stack_configure6_preserves (s : Stack)
     {self1 : Stack}
     (hc6 : Stack.configure6 s = ok self1) :
     self1.link = s.link ∧ self1.ip = s.ip ∧ self1.last_now = s.last_now := by
-  unfold Stack.configure6 at hc6
+  rw [StackEffect.configure6_eq] at hc6
   obtain ⟨host_c6, hc6_loop_call, hc6⟩ := bind_eq_ok_elim hc6
   have hc6_loop : Stack.configure6_loop s.addrs6 0#usize s.link s.ip.host 0#usize = ok s.ip.host := by
-    rw [Stack.configure6_loop]; simp
+    rw [StackEffect.configure6_loop_eq]; simp
   rw [ha6_len, host_v6_zero_id s.ip.host hv6, hc6_loop, Result.ok.injEq] at hc6_loop_call
   subst hc6_loop_call
   obtain ⟨⟨link_c6, gw_c6⟩, hpair_rt, hc6⟩ := bind_eq_ok_elim hc6
@@ -753,7 +742,7 @@ theorem stack_new_parts
     st.last_now = 0#u64 ∧
     ∃ ip, fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
       ok (some ip) ∧ fictionet_layer_ip.Ip.configured IpMem ip = ok st.ip := by
-  unfold Stack.new at start
+  rw [StackEffect.new_eq] at start
   obtain ⟨maxMtu, _, start⟩ := bind_eq_ok_elim start
   obtain ⟨maxUsize, _, start⟩ := bind_eq_ok_elim start
   split at start
@@ -799,7 +788,7 @@ theorem stack_new_parts
         change ok (some stack_out) = ok (some st) at start
         simp only [Result.ok.injEq, Option.some.injEq] at start
         subst start
-        unfold Stack.configure at hconf
+        rw [StackEffect.configure_eq] at hconf
         have himax_eq : IFACE_MAX_ADDR_COUNT = ok 8#usize := by
           unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES
           obtain ⟨v, hv, hvv⟩ := ok_of_spec
@@ -848,7 +837,7 @@ theorem stack_new_parts
              link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms, link.unreachable_ms, link.nd,
              link.owed, link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
              link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due) := by
-          rw [Stack.configure_loop0]
+          rw [StackEffect.configure_loop0_eq]
           simp [hl_alen]
         obtain ⟨⟨m0, rlim0, dmtu0, a0, a1, i0, a2, ibc0, ibl0, a3, nbu0, nbh0, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8⟩, hc0_call, hconf⟩ :=
           bind_eq_ok_elim hconf
@@ -856,7 +845,7 @@ theorem stack_new_parts
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
             ip.host link (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize =
             ok (ip.host, link, Std.Array.repeat 4#usize 0#u32, 0#usize) := by
-          rw [Stack.configure_loop1]
+          rw [StackEffect.configure_loop1_eq]
           simp
         obtain ⟨⟨host0, link0, bcast1, bcastCount⟩, hc1_call, hconf⟩ := bind_eq_ok_elim hconf
         rw [hc0, Result.ok.injEq] at hc0_call
@@ -885,7 +874,7 @@ theorem stack_new_parts
         have hc2 : Stack.configure_loop2
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#u64 0#usize link 0#usize =
             ok link := by
-          rw [Stack.configure_loop2]
+          rw [StackEffect.configure_loop2_eq]
           simp
         obtain ⟨link2, hc2_call, hconf⟩ := bind_eq_ok_elim hconf
         rw [hc2, Result.ok.injEq] at hc2_call
@@ -904,7 +893,7 @@ theorem stack_new_parts
              link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
              link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
              link.arp_due) := by
-          rw [Stack.configure_loop3]
+          rw [StackEffect.configure_loop3_eq]
           simp [hl_own]
         obtain ⟨⟨m1, rlim1, dmtu1, a6, a7, i9, a8, ibc1, ibl1, a9, nbu1, nbh1, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
                  i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
@@ -955,7 +944,7 @@ theorem stack_new_parts
           rw [hself1_link, hl_up]; decide +revert
         simp only [hnot_up, ↓reduceIte, Result.ok.injEq] at hself2
         subst hself2
-        unfold Stack.sync_link_due at hconf
+        rw [StackEffect.sync_link_due_eq] at hconf
         have hst_fields : stack_out.link = self1.link ∧ stack_out.ip = self1.ip ∧ stack_out.last_now = self1.last_now := by
           by_cases hlt_due : self1.link.due < self1.link.arp_due
           · simp only [hlt_due, ↓reduceIte, Std.bind_ok, Result.ok.injEq, Prod.mk.injEq] at hconf
@@ -1639,11 +1628,11 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
   rw [hrouters] at m₁
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (stackIpConfig mtu loopback) stackIpLimits stackIpArenas
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       st.ip hip_build
@@ -1810,11 +1799,11 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   rw [hrouters] at m₁
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
-      (array_sliceLawful _ _) (array_sliceLawful _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
+      (Machines.Storage.sliceLawful_array _ _) (Machines.Storage.sliceLawful_array _ _)
       (stackIpConfig mtu loopback) stackIpLimits stackIpArenas
       (emptySlice _) (emptySlice _) (emptySlice _) (emptySlice _)
       st.ip hip_build

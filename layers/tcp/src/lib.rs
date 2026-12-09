@@ -24,6 +24,7 @@ mod assemble;
 mod congestion;
 mod conn;
 pub mod cookie;
+mod flight;
 mod icmp;
 mod memory;
 mod output;
@@ -89,6 +90,7 @@ pub(crate) use conn::{
 };
 #[cfg(any(test, feature = "trace"))]
 pub(crate) use conn::{Ecn, Nagle, Settings};
+pub use flight::flight_runs_for;
 pub(crate) use icmp::Effect;
 pub use memory::{Arenas, Config, EARLY_RUNS, Layout, MAX_HALF, Memory, layout, runs_for};
 #[cfg(test)]
@@ -916,6 +918,8 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::report))]
     pub(crate) fn report(&mut self, e: Errored<&[u8]>) {
+        #[cfg(test)]
+        self.assert_flights();
         self.too_big = None;
         if e.protocol != 6 || e.bytes().len() < 2 {
             return;
@@ -1084,6 +1088,8 @@ impl<M: Memory> Tcp<M> {
         now: u64,
         mtu: u32,
     ) -> Arrived {
+        #[cfg(test)]
+        self.assert_flights();
         let now = self.step_clock(now);
         if bytes.len() >= 20 {
             let w0 = be32(bytes, 0);
@@ -2013,6 +2019,8 @@ impl<M: Memory> Tcp<M> {
     /// and records that it went.
     #[cfg_attr(feature = "trace", traced(host::write_chosen, out))]
     pub(crate) fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
+        #[cfg(test)]
+        self.assert_flights();
         let now = self.step_clock(now);
         match self.prepared {
             Prepared::Reset => self.write_reset(out),
@@ -2045,6 +2053,8 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::unsent_chosen))]
     pub(crate) fn unsent_chosen(&mut self, now: u64) {
+        #[cfg(test)]
+        self.assert_flights();
         let now = self.step_clock(now);
         match self.prepared {
             Prepared::Reset => {
@@ -2083,6 +2093,8 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::too_large_chosen))]
     pub fn too_large_chosen(&mut self, now: u64, mtu: u32) {
+        #[cfg(test)]
+        self.assert_flights();
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
         {
@@ -2130,6 +2142,8 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::deferred_chosen))]
     pub(crate) fn deferred_chosen(&mut self, now: u64) {
+        #[cfg(test)]
+        self.assert_flights();
         let now = self.step_clock(now);
         match self.prepared {
             Prepared::Row(row) => {
@@ -2200,6 +2214,8 @@ impl<M: Memory> Tcp<M> {
     /// start; else the earliest deadline of its rows.
     #[must_use]
     pub(crate) fn earliest(&self) -> u64 {
+        #[cfg(test)]
+        self.assert_flights();
         if (self.owed_len > 0) & ((self.deferred_mask & DEFERRED_OWED) == 0) {
             return 0;
         }
@@ -2446,6 +2462,8 @@ impl<M: Memory> Tcp<M> {
     #[inline(always)]
     #[cfg_attr(feature = "trace", traced(host::host_call_with_mtu))]
     pub fn host_call_with_mtu(&mut self, now: u64, call: TcpHostCall, mtu: u32) -> TcpHostAnswer {
+        #[cfg(test)]
+        self.assert_flights();
         let now = self.step_clock(now);
         match call {
             TcpHostCall::OpenActive {
@@ -2806,6 +2824,38 @@ impl<M: Memory> Tcp<M> {
         TcpHostAnswer::Taken
     }
 
+    /// Checks every seated row's flight table against the host invariant
+    /// (`Flight::assert_host_invariant`), in every state.
+    #[cfg(test)]
+    pub(crate) fn assert_flights(&self) {
+        let count = self.rows.count();
+        let mut at = 0;
+        while at < count {
+            if let Some(row) = self.rows.row(at) {
+                let send = &row.incarnation.send;
+                let text_start = seq::max64(send.una, send.iss + 1);
+                row.flight.assert_host_invariant(
+                    send.iss,
+                    send.una,
+                    send.max,
+                    text_start + row.send_buffer.len as u64,
+                );
+                // Lean `RowRecovery.recover_cover`: every position from SND.UNA
+                // above `recover` and below SND.MAX was first sent after the
+                // last retransmission timeout with data outstanding.
+                let low = seq::max64(
+                    send.una,
+                    row.incarnation.congestion.recover.saturating_add(1),
+                );
+                assert!(
+                    send.max <= low || row.incarnation.rto_max <= low,
+                    "a position above recover was sent before the last timeout"
+                );
+            }
+            at += 1;
+        }
+    }
+
     /// Pulls the next pending upward asynchronous report across all rows
     /// (RFC 9293 sections 3.6, 3.8.3, 3.8.5, 3.9.1.8). Out of line so
     /// steady-state `Takes::pull` pays zero cycles when `!self.reports_owed`.
@@ -2813,6 +2863,8 @@ impl<M: Memory> Tcp<M> {
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::pull_report))]
     pub(crate) fn pull_report(&mut self) -> Pulled<ToUser> {
+        #[cfg(test)]
+        self.assert_flights();
         let count = self.rows.count();
         let mut at = 0;
         while at < count {

@@ -46,11 +46,9 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
-by `Tcp.new`, under ONLY the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`),
-the constructed host `s₀` satisfies `TcpTopRel` on the empty log `[]` and empty
-history `[]`. -/
-theorem tcp_new_inv
+/-- A new TCP host satisfies the empty-trace relation and has a cleared flight
+store in each seated row. -/
+theorem tcp_new_inv_with_planning_flight
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -66,7 +64,8 @@ theorem tcp_new_inv
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] := by
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] ∧
+      RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
   let lwE := runsLaw laws
@@ -116,7 +115,7 @@ theorem tcp_new_inv
             rw [ht] at hrow'
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             exact initialRowFacts_of_reset laws hneed (hfit_all i hi_lt row0 hrow0) hres
-          -- Assemble `TcpTopInv`!
+          refine ⟨?_, fun i row slot => (hrow_facts i row _ slot rfl).flight_wf⟩
           refine
             { kept := ⟨HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩
               clock_inv := by
@@ -203,7 +202,7 @@ theorem tcp_new_inv
                     ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
                     (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
                     (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
-                    by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
+                    by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_, facts.flight_wf.slot⟩
                   · rw [facts.ack_delay]; decide
                   · rw [facts.default_settings.1, facts.default_settings.2]
                     (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
@@ -285,6 +284,52 @@ theorem tcp_new_inv
                 pending_report_pullable := fun i row _ hact =>
                   absurd (hrow_facts i row _ hact.1 rfl).state hact.2.1 }
         · cases ok_inj start
+
+theorem tcp_new_inv_with_flight
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (hBuf : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (hRuns : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hRows : Machines.Storage.RowsLawful
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (hOwed : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (start : Tcp.new mem config arenas key = ok (some s₀)) :
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] ∧
+      RowsFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
+  obtain ⟨host, flight⟩ :=
+    tcp_new_inv_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
+  exact ⟨host, flight.bounds⟩
+
+/-- For every configuration `config`, arenas `arenas`, and ISN key `key` accepted
+by `Tcp.new`, under ONLY the four `StorageLaws` (`SliceLawful` × 3 + `RowsLawful`),
+the constructed host `s₀` satisfies `TcpTopRel` on the empty log `[]` and empty
+history `[]`. -/
+theorem tcp_new_inv
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (hBuf : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (hRuns : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hRows : Machines.Storage.RowsLawful
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (hOwed : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
+    (start : Tcp.new mem config arenas key = ok (some s₀)) :
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] := by
+  obtain ⟨host, _⟩ := tcp_new_inv_with_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
+  exact host
 
 #print axioms tcp_new_inv
 end TcpLayerTopStart

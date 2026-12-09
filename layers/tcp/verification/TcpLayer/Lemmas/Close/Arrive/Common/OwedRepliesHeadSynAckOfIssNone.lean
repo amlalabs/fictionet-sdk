@@ -485,8 +485,21 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     resend := h2.resend.trans h1.resend,
     cold_limited := h2.cold_limited.trans h1.cold_limited,
     next_rtt_config := h2.next_rtt_config.trans h1.next_rtt_config,
-    orphaned := h2.orphaned.trans h1.orphaned,
-    listener_port := h2.listener_port.trans h1.listener_port }
+    orphaned := h2.orphaned.trans h1.orphaned
+    listener_port := h2.listener_port.trans h1.listener_port
+    flight := h2.flight.trans h1.flight }
+
+/-- The tail of `Conn::tick` on a live TIME-WAIT row (the delayed-ACK check
+and the settled timers) keeps `TwPreserved` when it keeps the TIME-WAIT
+deadline. -/
+theorem TwPreserved.tick_tail {row : conn.Conn B E} {now1 : U64} {ackDue : Bool}
+    {settled : conn.Timers} (state : row.state = .TimeWait) (now : row.now = now1)
+    (timeWait : settled.time_wait = row.timers.time_wait)
+    (inactive : (TcpEffect.tickAckOwed row ackDue = false ∧ settled.ack = seq.FAR) ↔
+      (row.ack_owed = false ∧ row.timers.ack = seq.FAR)) :
+    TwPreserved row (TcpEffect.tickTailRow row ackDue settled) now1 := by
+  constructor <;>
+    first | exact state | exact now | exact timeWait | exact inactive | exact Nat.le_refl _ | exact id | rfl
 
 theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.incarnation.state = conn.State.TimeWait)
@@ -537,10 +550,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       exact fun due => Nat.lt_irrefl _ due.1
     have hNotRto : seq.reached s2.incarnation.timers.retransmit now1 = ok false := by
       rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false noRetry]
-    have htp2 : TwPreserved c s2 now1 :=
-      ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have htp2 : TwPreserved c s2 now1 := TwPreserved.with_clock now1 true htw
     set ackDue := decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val)
     have hack_due : seq.reached s2.incarnation.timers.ack now1 = ok ackDue := by
       rw [TcpLayerTier1.reached_eq_set_first]
@@ -566,17 +576,9 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
           (by simp [TcpEffect.isFinWait2Due, TcpEffect.finWait2State, htw]) hidle_due (.not_due hNotRto)
           (.mk hack_due hpersist_due hu hw))
     refine ⟨_, htick,
-      ⟨htw, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
-       htp2.ts_recent, htp2.recv_cold, htp2.agreed, htp2.tos, htp2.hop_limit, htp2.nagle,
-       htp2.retrans, htp2.user_timeout_ms, htp2.keep_alive_ms, htp2.cc, htp2.opened, htp2.reopen,
-       htp2.time_wait, htp2.sacked, htp2.idle, htp2.ack_delay_ms, htp2.challenge, htp2.rtt,
-       htp2.rtt_config, htp2.congestion, htp2.karn, htp2.send_cold, htp2.last_ack_sent,
-       htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
-       htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
-       htp2.probe_answered, ?_, htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early,
-       htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited, htp2.next_rtt_config, htp2.orphaned, htp2.listener_port⟩,
+      htp2.trans (TwPreserved.tick_tail htw htp2.now rfl
+        (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1)),
       hka_far, rfl, rfl, ?_, hnot_idle, id, fun due => (noRetry due).elim⟩
-    · exact (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive
     · unfold isTimeWaitDue TcpEffect.tickTailRow at *
       dsimp only [s2, conn.Conn.state, conn.Conn.timers, conn.Conn.tw_at_far] at *
       rw [htw] at hnot_tw ⊢
@@ -591,9 +593,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       simpa only [hclocked] using
         (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
           (.quiet htw_due hwake_not_due)
-    exact ⟨{ c with now := now1 }, htick, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
+    exact ⟨{ c with now := now1 }, htick, TwPreserved.with_clock now1 c.owes htw, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩
 
 end liveTw
@@ -680,9 +680,7 @@ theorem tick_row_for_take_timeWait_live_spec
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row now1 hw notFar
       rw [clock] at quiet
-      exact ⟨{ row with now := now1 }, quiet, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
+      exact ⟨{ row with now := now1 }, quiet, TwPreserved.with_clock now1 row.owes htw, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩
   obtain ⟨row1, run, htp1, hka1, hut1, hid1, hntw1, hnidl1, farRto, heldRto⟩ := hrow1
   obtain ⟨hcnt1, hrow_upd1⟩ := hupd row1

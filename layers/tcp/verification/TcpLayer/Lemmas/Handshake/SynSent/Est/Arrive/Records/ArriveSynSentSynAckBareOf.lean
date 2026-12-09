@@ -93,6 +93,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.PathRetry.Unacked
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -763,6 +764,16 @@ theorem arrive_synSent_synAck_bare_records_of
         maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinR
         rtoEst,
         .of_state (by rw [show after.state = .Established from hf.state]; exact conn.State.noConfusion)⟩)
+      (TcpLayerPathRetry.RowRetry.of_unacked (rows.slot_wf at_ row slot).flight fourTuple
+        (le_of_eq (congrArg UScalar.val una)) (by omega) (hf.flight)
+        (fun _ at_ sent _ => by
+          have finEq : after.incarnation.send.fin = row.incarnation.send.fin := by rw [hf.send]
+          rw [finEq] at sent
+          exact (TcpLayerPathRetry.fin_unsent_of_ourFinSeq_none matched fourTuple hfin0 at_
+            sent).elim)
+        (fun _ _ pos low high => by
+          rw [heq] at low
+          omega))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

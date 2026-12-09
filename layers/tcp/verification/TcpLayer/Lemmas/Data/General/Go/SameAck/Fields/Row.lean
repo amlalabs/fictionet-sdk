@@ -282,7 +282,7 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨ack, step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -314,8 +314,8 @@ theorem same_ack_ecn_row_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         unfold TcpLayerTopDataGeneralGoTakesText.finAckedBy
         simp only [noAdvance, ↓reduceIte]
         exact finAcked
-      exact ((acknowledged finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.2.1
-    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.2.1
+      exact ((acknowledged finAcked).2.2.2 notFinWait notClosing notLast).2.2.2.2.1
+    · exact (ordinary (Bool.eq_false_iff.mpr finAcked)).2.2.2.2.1
   simp only [noAdvance, ↓reduceIte] at una2
   have hsame : c'.send.una = c.send.una := by rw [vsend, una2]
   obtain ⟨rt1, _⟩ := TcpLayerTopDataGeneralGoSameAck.same_ack_retransmit_tail lwB lwE env hgo hest hkf1
@@ -641,7 +641,7 @@ theorem same_ack_iss_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   obtain ⟨ack, step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

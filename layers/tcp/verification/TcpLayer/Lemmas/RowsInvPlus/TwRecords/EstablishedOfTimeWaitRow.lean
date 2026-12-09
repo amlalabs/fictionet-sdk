@@ -336,6 +336,22 @@ theorem lastRecords_tw_stay
   old.of_snoc
     (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
     (.of_state (by rw [stay.state]; exact conn.State.noConfusion))
+    (fun r => r.of_quiet stay.flight stay.send_una stay.send_max stay.send_fin
+      (by rw [stay.agreed]) (fun _ => four_of_timeWait htw) rfl
+      (by
+        show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
+          entries (inc.carried ++ inc.own) ++ [.received x m]
+        rw [← List.append_assoc, closeEntries_snoc_entry])
+      (fun _ pos low high => by
+        rw [stay.send_una, huna_max] at low
+        rw [stay.send_max] at high
+        omega)
+      (fun e member z m' same => by
+        rw [List.mem_singleton.mp member] at same
+        cases same)
+      (fun e member t n same => by
+        rw [List.mem_singleton.mp member] at same
+        cases same))
 
 /-- `RecordsInv` preserved across a single-slot `TwStayRel` update. -/
 theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

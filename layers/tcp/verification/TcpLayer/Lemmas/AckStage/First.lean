@@ -302,6 +302,8 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have ky : RK x y := by

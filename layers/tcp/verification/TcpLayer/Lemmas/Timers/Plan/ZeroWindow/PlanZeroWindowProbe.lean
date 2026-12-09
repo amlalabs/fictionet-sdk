@@ -16,6 +16,7 @@ import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,7 +77,13 @@ theorem plan_open_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E} {p 
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
   cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp h with
   | syn _ ho h => exact seg_or_nothing_zero h (plan_syn_text ho)
-  | fresh _ _ h => exact plan_new_zero h hw hun
+  | pathRetry _ _ _ retry _ =>
+    have := TcpLayerPathRetryPlan.window_pos retry; omega
+  | pathRetryAck _ _ _ retry _ _ =>
+    have := TcpLayerPathRetryPlan.window_pos retry; omega
+  | pathRetryHeld _ _ _ retry _ _ =>
+    have := TcpLayerPathRetryPlan.window_pos retry; omega
+  | fresh _ _ _ h => exact plan_new_zero h hw hun
   | owed _ _ h => exact plan_owed_zero lwE h hlen hw hun
 
 /-- **Text planned into a zero send window** (RFC 9293 section 3.8.6.1). On a

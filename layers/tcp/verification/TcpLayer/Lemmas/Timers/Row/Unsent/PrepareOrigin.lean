@@ -36,7 +36,6 @@ open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built
   prepare_some_spec)
 open TcpLayerTopTimersBurst (unsentAfterSent planOccupies refused_after_sent_eq rowAtClock_same rowAtClock_result_same)
-open TcpLayerTopTimersBurstSent (SentCursor unsent_chosen_row_initial_count)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

@@ -637,6 +637,29 @@ theorem user_send_written_spec {B E : Type}
 #print axioms user_send_written_spec
 /-! ## Companion `ColdMaskSound`, `recv_cold`, and `Tcp.step_clock` specs -/
 
+/-- Application SEND extends the buffered text or leaves the row intact. -/
+theorem user_send_written_preserves_planning_flight {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {bufferLaw : PoolProofs.Lawful bR bM} {flightLaw : PoolProofs.Lawful eR eM}
+    {before after : conn.Conn B E} {count : Usize} {urgent : Bool} {res : core.result.Result Unit user.CallError}
+    (buffer : RingWf bufferLaw before.send_buffer) (flight : PlanningFlightWf flightLaw before)
+    (native : user.Conn.send_written_urgent bR bM eR eM before count urgent = ok (res, after)) :
+    PlanningFlightWf flightLaw after := by
+  obtain ⟨_, _, observed, _, _, _, _, refused, committed⟩ :=
+    user_send_written_spec eR eM bufferLaw before count urgent buffer
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (native.symm.trans observed))
+  cases res with
+  | Err reason =>
+    obtain ⟨rfl, _⟩ := refused reason rfl
+    exact flight
+  | Ok written =>
+    cases written
+    obtain ⟨_, _, _, shape, _, length, _⟩ := committed rfl
+    have tracked := congrArg conn.Conn.flight shape
+    have send := congrArg conn.Conn.send shape
+    exact flight.buffer_grows tracked send (by omega)
+
 theorem refresh_cold_mask_sound {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

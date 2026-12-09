@@ -148,15 +148,15 @@ theorem sent_static_frame {B E : Type}
     | first => exact hc_s
     | other => exact hc_s
   match (TcpEffect.sent_effect iR iM eR eM row b now after).mp hsent with
-  | .mk (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
-      (self6 := self6) (self7 := self7) resend_run idle_run end_run karn_run ack_run retrans_run
+  | .mk (f0 := f0) (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
+      (self6 := self6) (self7 := self7) _ resend_run idle_run end_run karn_run _ ack_run retrans_run
       syn_fin_cold_run tail_run =>
     have h1_s : SendStaticEq row self1 := by
       cases resend_run with
       | no_resend => exact h0_s
-      | resent_text _ _ hres => exact h_resent_static _ _ _ _ _ h0_s hres
+      | resent_text _ _ hres => exact h_resent_static { row with flight := f0 } _ _ _ _ h0_s hres
       | waits => exact h0_s
-      | resent_empty _ _ _ hres => exact h_resent_static _ _ _ _ _ h0_s hres
+      | resent_empty _ _ _ hres => exact h_resent_static { row with flight := f0 } _ _ _ _ h0_s hres
     have h2_s : SendStaticEq row self2 := by
       cases idle_run with
       | on _ hidle =>
@@ -168,7 +168,7 @@ theorem sent_static_frame {B E : Type}
       cases end_run with
       | plain => exact h2_s
       | syn_only => exact h2_s
-      | with_fin _ _ _ hs3f _ _ =>
+      | with_fin _ _ _ _ _ hs3f _ _ =>
         rw [TcpLayerTopTimersEmitSent.after_fin_sent_spec] at hs3f
         obtain rfl := ok_inj hs3f
         refine ⟨h2_s.1, h2_s.2.1, h2_s.2.2.1, h2_s.2.2.2.1, h2_s.2.2.2.2.1,

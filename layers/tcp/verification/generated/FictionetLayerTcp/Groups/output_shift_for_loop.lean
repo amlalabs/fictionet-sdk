@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -105,6 +106,7 @@ def user.Conn.start_sending
   let r1 ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1.send_buffer
+  let f ← flight.Flight.clear self1.flight
   let r2 ←
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1.recv_buffer
@@ -190,6 +192,7 @@ def user.Conn.start_sending
                 cc := { cubic := congestion.Cubic.INITIAL }
             },
           sacked := r,
+          flight := f,
           send_buffer := r1,
           recv_buffer := r2,
           early := r3

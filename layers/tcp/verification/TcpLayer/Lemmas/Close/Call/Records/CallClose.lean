@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.RowsInvPlus.Host.Setting.Fields
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.SameFields
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -376,7 +377,25 @@ private theorem release_prefix_step
     rw [oldList] at previous
     rw [sameName, newList]
     change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) next (init ++ [extended])
-    refine previous.of_snoc (fun record => ?_) ?_
+    have keeps : next.flight = row.flight ∧ next.send = row.send ∧ next.agreed = row.agreed ∧
+        next.state = row.state := by
+      rw [show next = TcpEffect.releasedRow stamped from
+        TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
+      unfold TcpEffect.releasedRow
+      dsimp only
+      split
+      · obtain ⟨timers, marker, shape⟩ :=
+          TcpEffect.armedFinWait2_row_shape ({ stamped with orphaned := true } : conn.Conn Bf Rn)
+        rw [shape]
+        exact ⟨rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl⟩
+    refine previous.of_snoc
+      (retry := fun r => r.of_silent_one (e := .user t .release) keeps.1 (congrArg conn.Sending.una keeps.2.1)
+        (congrArg conn.Sending.max keeps.2.1) (congrArg conn.Sending.fin keeps.2.1)
+        (congrArg conn.Agreed.send_mss keeps.2.2.1)
+        (fun four => by rw [keeps.2.2.2] at four; exact four) rfl
+        (by rw [TcpLayerTopFrame.appendOwn_entries]; simp [entries]) rfl)
+      (fun record => ?_) ?_
     · have stampStep := TcpLayerTopHandshakeStatusSet.rowStepOk_of_clock (t := t) rows nb slot earlier
       have recorded := TcpLayerTopRowsInvPlusHost.rowRecords_of_rowStepOk (inc' := extended) record stampStep
         (show TcpLayerTopRowsInvPlusHost.SettingRecordsKept row stamped from

@@ -39,6 +39,7 @@ import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 /-! # TcpLayerTopTimersRowUnsent: the planned text fits the unsent bytes -/
 
@@ -369,7 +370,11 @@ theorem plan_text_le_unsent {B E : Type}
         exact ⟨ht.1, by omega⟩
     cases (TcpEffect.plan_open_effect iR iM eR eM source _).mp hopn with
     | syn _ ho hopn => exact (hsyn_text0 source _ (son _ hopn ▸ ho)).elim
-    | fresh _ _ hopn =>
+    | pathRetry _ _ _ retry _ =>
+      obtain ⟨_, _, hu, _, _, hheld, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry hpos
+      exact ⟨hu, hheld⟩
+    | pathRetryAck _ _ _ _ _ ho1 => exact (hack_text0 _ ho1).elim
+    | fresh _ _ _ hopn =>
       obtain ⟨hseq, htu⟩ := hnew_case hopn
       rw [hseq]
       have hdiff_le : source.incarnation.send.next.val - source.incarnation.send.una.val ≤

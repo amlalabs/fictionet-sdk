@@ -117,7 +117,7 @@ private theorem prefixesAux_append_singleton {α : Type} (pre init : List α) (e
     simp only [List.cons_append, prefixesAux]
     rw [ih (pre ++ [x]), List.append_assoc, List.singleton_append]
 
-private theorem prefixes_append_singleton {α : Type} (init : List α) (e : α) :
+theorem prefixes_append_singleton {α : Type} (init : List α) (e : α) :
     prefixes (init ++ [e]) = prefixes init ++ [(init, e)] := by
   simpa [prefixes] using prefixesAux_append_singleton [] init e
 
@@ -1634,6 +1634,12 @@ sent and not yet acknowledged. -/
 def retransmits (a : Agreed) (p : List Event) (s : Segment) (y : UInt32) : Bool :=
   streamSend a p s && occupies s y && outstanding (sndState a p) y
 
+/-- A retransmission occupies a position already outstanding in the stream. -/
+theorem retransmits_eq_true_iff (a : Agreed) (p : List Event) (s : Segment) (y : UInt32) :
+    retransmits a p s y = true ↔
+      streamSend a p s = true ∧ occupies s y = true ∧ outstanding (sndState a p) y = true := by
+  simp only [retransmits, Bool.and_eq_true, and_assoc]
+
 /-- The earliest position not yet acknowledged, SND.UNA, if anything is
 outstanding. -/
 def earliestOutstanding (a : Agreed) (p : List Event) : Option UInt32 :=
@@ -2693,6 +2699,13 @@ def lastTxOf (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option Tx :
     | .sent x _ => if streamSend a (proj pe.1) x.seg && occupies x.seg y then some x else acc
     | _ => acc) none
 
+/-- A path-MTU retry can use a position that was outstanding at the
+reduction and whose last transmission before that cut exceeded the new limit. -/
+structure PathMtuRetryCut (a : Agreed) (beforeCut : List (Entry Message))
+    (y : UInt32) (limit : Nat) : Prop where
+  outstandingAtCut : outstanding (sndState a (proj beforeCut)) y = true
+  oversizedBeforeCut : ∃ s, lastTxOf a beforeCut y = some s ∧ limit < s.bytes.length + s.loc.ipOptionSize
+
 /-- RFC 6298 §5: "An implementation MUST manage the retransmission timer(s)
 in such a way that a segment is never retransmitted too early, i.e., less
 than one RTO after the previous transmission of that segment."
@@ -2800,6 +2813,67 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
           ∀ j, k < j → j < pe.1.length → ∀ s m', pe.1[j]? = some (.sent s m') →
             occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)
     | _ => True
+
+/-- Timing of a retransmission at the next send. -/
+def RetransmitTimingAtSend {M : Type} (rto : RtoProfile) (a : Agreed)
+    (tr : List (Entry M)) (x : Tx) (delayedPathMtuRetry : Bool := false) : Prop :=
+  let q := proj tr
+  fastRetransmit a tr x = false →
+  ∀ y, retransmits a q x.seg y = true →
+    ((lossEpisode a tr).1.isSome = true ∧
+      ((episodeRetransmitted a tr y = false ∧
+        (sackIsLost a tr y = true ∨
+         (x.seg.firstDataSeq = (sndState a q).una ∧
+           (3 ≤ dupAcks a tr ∨
+            ∃ k t z, k < tr.length ∧ tr[k]? = some (.lossDetected t z) ∧
+              (lossEpisode a (tr.take k)).1.isNone = true ∧
+              (∀ j, k < j → j ≤ tr.length → (lossEpisode a (tr.take j)).1.isSome = true) ∧
+              sackIsLost a (tr.take k) (sndState a q).una = true ∧
+              (sndState a (proj (tr.take k))).una = (sndState a q).una)))) ∨
+       (x.seg.firstDataSeq = (sndState a q).una ∧
+         ∃ j r m', j < tr.length ∧ tr[j]? = some (.received r m') ∧
+           (lossEpisode a (tr.take j)).1.isSome = true ∧
+           acksNew a (proj (tr.take j)) r = true ∧
+           (sndState a (proj (tr.take (j + 1)))).una = (sndState a q).una ∧
+           ∀ i s n, j < i → i < tr.length → tr[i]? = some (.sent s n) →
+             retransmits a (proj (tr.take i)) s.seg y = false))) ∨
+    (∃ t0 r0, lastSend rto a tr y = some (t0, r0) ∧ (t0 : Rat) + r0 ≤ x.t ∧
+      (isProbe a q x.seg = false →
+        ∃ k e, k < tr.length ∧ tr[k]? = some e ∧ t0 ≤ e.time ∧
+          (match e with | .timerExpired _ => True | _ => False) ∧
+          ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
+            occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)) ∨
+    (∃ j t n, tr[j]? = some (.wire (.pathMtuReduced t n)) ∧
+      (if delayedPathMtuRetry then
+        PathMtuRetryCut a (tr.take j) y n ∧
+        (inResponse tr j tr.length = true ∨
+          (j < tr.length ∧
+            ∀ k t' n', j < k → k < tr.length → tr[k]? ≠ some (.wire (.pathMtuConfirmed t' n')))) ∧
+        (∀ k z m, j < k → k < tr.length → tr[k]? = some (.sent z m) →
+          streamSend a (proj (tr.take k)) z.seg = true → occupies z.seg y = false)
+      else
+        inResponse tr j tr.length = true ∧
+        ∃ s, lastTxOf a tr y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)) ∨
+    (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+    (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ Reply.synAck ∈ owedReplies a q) ∨
+    (∃ k t, k < tr.length ∧ tr[k]? = some (.timerExpired t) ∧
+      earliestOutstanding a (proj (tr.take k)) ≠ none ∧
+      outstanding (sndState a (proj (tr.take k))) y = true ∧
+      ∀ j, k < j → j < tr.length → ∀ s m', tr[j]? = some (.sent s m') →
+        occupies s.seg y = false ∨ streamSend a (proj (tr.take j)) s.seg = false)
+
+/-- Retransmission timing with the selected path-MTU retry rule. Enabling the
+profile requires the position to have been outstanding in an oversized packet
+at the cut. A later stream transmission of that position uses up the evidence. -/
+def RetransmitTimingOkFor (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
+    (delayedPathMtuRetry : Bool) : Prop :=
+  ∀ pe ∈ prefixes tr, match pe.2 with
+    | .sent x _ => RetransmitTimingAtSend p a pe.1 x delayedPathMtuRetry
+    | _ => True
+
+theorem retransmitTimingOkFor_default (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) :
+    RetransmitTimingOkFor p a tr false ↔ RetransmitTimingOk p a tr :=
+  Iff.rfl
 
 /-- A log with no path-MTU reduction has no entry at any index that is one;
 the RFC 1191 §6.4 branch of `RetransmitTimingOk` is then closed. -/
@@ -8738,7 +8812,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
-  RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
+  RttClearOk cfg.rto a tr ∧ RetransmitTimingOkFor cfg.rto a tr (cfgOf secret).delayedPathMtuRetry ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOkWith cookie a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧

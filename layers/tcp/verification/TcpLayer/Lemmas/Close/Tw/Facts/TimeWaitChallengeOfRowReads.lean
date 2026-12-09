@@ -53,6 +53,7 @@ import TcpLayer.Effect.Conn.ResetClosedInPlace
 
 import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Flight.Clear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -167,6 +168,7 @@ theorem reset_closed_in_place_twFacts {B E : Type}
   obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   rewrite [conn.Incarnation.EMPTY_eq] at incarnationRun
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
@@ -200,6 +202,7 @@ theorem reset_closed_in_place_runs_cleared {B E : Type}
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj earlyRun
@@ -480,7 +483,8 @@ theorem start_sending_tw_challenge_facts {B E : Type}
   simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at h
   obtain ⟨start, _, hs1, _⟩ := seat_iss_spec bR bM eR eM c 0#u32
   rw [hs1, bind_ok] at h
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at h
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
+    TcpEffect.capacity_lawful lw] at h
   obtain ⟨_, hsh, _⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at h
   have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok t := by

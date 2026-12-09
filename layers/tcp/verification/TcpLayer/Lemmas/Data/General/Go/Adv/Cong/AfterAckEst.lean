@@ -36,6 +36,7 @@ import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Congestion.HystartOn
 import TcpLayer.Lemmas.Congestion.HyStartOnly
 import TcpLayer.Lemmas.Log.LastCallAppendNoUser
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -326,8 +327,8 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
 
 theorem update_window_scaled_cc {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : CcKeep x d := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  unfold TcpEffect.updateWindowScaled at h
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
 
 /-! ### CUBIC's state kept (`CcKeep` leaves out `cc`) -/
@@ -350,8 +351,8 @@ theorem sample_from_ack_cubic {x d : conn.Conn B E} {stamps : Option (U32 × U32
 
 theorem update_window_scaled_cubic {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : d.cc = x.cc := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  unfold TcpEffect.updateWindowScaled at h
   split at h <;> (rw [← ok_inj h])
 
 theorem after_ack_est {x d : conn.Conn B E} {st : arrive.Step}

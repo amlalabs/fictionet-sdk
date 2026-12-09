@@ -347,9 +347,10 @@ theorem sent_synOnly_fields {B E : Type}
   have cold5 : self5.incarnation.send_cold = { self1.incarnation.send_cold with
       first_syn_ack := self5.incarnation.send_cold.first_syn_ack } := by
     rw [shape5, shape4, shape3, shape2]
-  have ecn5 : self5.incarnation.ecn = c.incarnation.ecn := by
+  have ece5 : self5.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed := by
     rw [shape5, shape4, shape3, shape2, shape1]
-    simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, noAck]
+  have hold5 : self5.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold := by
+    rw [shape5, shape4, shape3, shape2, shape1]
   have retrans5 : self5.incarnation.retrans = c.incarnation.retrans := by
     rw [shape5, shape4, shape3, shape2, shape1]
   obtain ⟨tAck, tRecv, tCold, tEcn, tProbe⟩ := sent_tup_noText_fields iR iM eR eM self5 built.plan
@@ -360,15 +361,14 @@ theorem sent_synOnly_fields {B E : Type}
   obtain ⟨fAck, fRecv, fProbe, fEce, fHold, fTs, fAt, fLoss, fCredit⟩ := sent_after_tuple_syn_fields iR iM eR eM
     (tupToConn tuple) c1 built.plan _ _ _ _ _ _ syn noText loss0 remainder
   have recvAll := fRecv.trans (tRecv.trans recv5)
-  have ecnAll := tEcn.trans ecn5
   exact ⟨fAck.trans (tAck.trans ack5),
     congrArg conn.Receiving.unacknowledged recvAll,
     congrArg conn.Receiving.edge recvAll,
     fTs.trans ((congrArg conn.SendCold.ts_bytes tupCold).trans cursor.2.2.2.1),
     fAt.trans ((congrArg conn.SendCold.ts_bytes_at tupCold).trans cursor.2.2.2.2.1),
     fLoss.trans ((congrArg conn.SendCold.prev_loss_end tupCold).trans cursor.2.2.2.2.2),
-    fEce.trans (congrArg conn.EcnState.ece_owed ecnAll),
-    fHold.trans (congrArg conn.EcnState.timer_hold ecnAll),
+    fEce.trans ((congrArg conn.EcnState.ece_owed tEcn).trans ece5),
+    fHold.trans ((congrArg conn.EcnState.timer_hold tEcn).trans hold5),
     fProbe.trans (tProbe.trans (congrArg conn.RetransLimits.probe_since retrans5)),
     fCredit.trans ((congrArg conn.SendCold.limited_credit tupCold).trans hs1cold.2.2.1)⟩
 

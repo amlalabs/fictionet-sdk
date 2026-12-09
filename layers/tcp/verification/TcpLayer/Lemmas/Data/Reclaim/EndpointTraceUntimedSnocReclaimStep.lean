@@ -101,7 +101,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
   · unfold RttClearOk; rw [forall_snoc]; refine ⟨hRttClear, ?_⟩
     rcases he with rfl | rfl | ⟨_, rfl, _⟩ <;> trivial
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOk; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
+  · unfold RetransmitTimingOkFor; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
     rcases he with rfl | rfl | ⟨_, rfl, _⟩
     · trivial
     · dsimp only

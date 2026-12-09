@@ -79,7 +79,7 @@ theorem sync_ack_text_input
   have recvLim : c.recv.next.val < seq.LIMIT.val := by omega
   obtain ⟨ack, step, next, run, _, outside, inside⟩ :=
     arrive_ack_with_sync_total_spec _ _ _ _ (bufLaw laws) (runsLaw laws) c seg sack sackLen state
-      sound ring board iss issLim issUna unaMax
+      sound ring wf.flight.planning board iss issLim issUna unaMax
       (Nat.le_of_lt maxLimit) unaLim recvLim shift congestion rttConfig rtt flight
   refine ⟨step, next, run, ?_⟩
   by_cases range : TcpEffect.AckInside c ack

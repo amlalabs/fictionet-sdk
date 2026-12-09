@@ -210,6 +210,16 @@ theorem takesText_ackedState {c : conn.Conn B E} {ack : U64}
     · rw [ackedState_of_acked hs hf]; exact takesText_finWait2
   · rw [ackedState_of_not_finWait1 hs]; exact h
 
+/-- What `after_ack` leaves on a row that takes text: the step, the state `ackedState`, and the
+bits and fields the receive chain reads. -/
+structure TakesTextAfterAck (c c' : conn.Conn B E) (ack : U64) (step : arrive.Step) : Prop where
+  go : step = .Go
+  state : c'.state = ackedState c ack
+  ack_owed : c'.ack_owed = c.ack_owed
+  reports : c'.reports = c.reports
+  fin : c'.send.fin = c.send.fin
+  keep_alive_owed : c'.keep_alive_owed = c.keep_alive_owed
+
 /-- **`after_ack` on a row that takes text** goes on with the state
 `ackedState` and keeps the bits and fields the receive chain reads, read from
 the `after_ack` clauses of
@@ -220,30 +230,29 @@ theorem takesText_after_ack {c c' : conn.Conn B E} {ack : U64} {step : arrive.St
     (h : TakesText c.state)
     (afterFin :
       (finAckedBy c ack = false →
-        step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+        step = .Go ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed ∧
         c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
         c'.keep_alive_owed = c.keep_alive_owed) ∧
       (finAckedBy c ack = true →
         (c.state = .FinWait1 →
-          step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+          step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧
           c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
           c'.keep_alive_owed = c.keep_alive_owed) ∧
         closing ∧ lastAck ∧
         (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
-          step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+          step = .Go ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed ∧
           c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
           c'.keep_alive_owed = c.keep_alive_owed))) :
-    step = .Go ∧ c'.state = ackedState c ack ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
-      c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
-      c'.keep_alive_owed = c.keep_alive_owed := by
+    TakesTextAfterAck c c' ack step := by
   cases hf : finAckedBy c ack
-  · obtain ⟨go, st, rest⟩ := afterFin.1 hf
-    exact ⟨go, st.trans (ackedState_of_not_acked hf).symm, rest⟩
+  · obtain ⟨go, st, ackOwed, reports, fin, keepAlive⟩ := afterFin.1 hf
+    exact ⟨go, st.trans (ackedState_of_not_acked hf).symm, ackOwed, reports, fin, keepAlive⟩
   · by_cases hs : c.state = .FinWait1
-    · obtain ⟨go, st, -, rest⟩ := (afterFin.2 hf).1 hs
-      exact ⟨go, st.trans (ackedState_of_acked hs hf).symm, rest⟩
-    · obtain ⟨go, st, rest⟩ := (afterFin.2 hf).2.2.2 hs h.ne_closing h.ne_lastAck
-      exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, rest⟩
+    · obtain ⟨go, st, -, ackOwed, reports, fin, keepAlive⟩ := (afterFin.2 hf).1 hs
+      exact ⟨go, st.trans (ackedState_of_acked hs hf).symm, ackOwed, reports, fin, keepAlive⟩
+    · obtain ⟨go, st, ackOwed, reports, fin, keepAlive⟩ :=
+        (afterFin.2 hf).2.2.2 hs h.ne_closing h.ne_lastAck
+      exact ⟨go, st.trans (ackedState_of_not_finWait1 hs).symm, ackOwed, reports, fin, keepAlive⟩
 
 /-- **On FIN-WAIT-1 an ACK that does not advance SND.UNA leaves our FIN unacknowledged, and on
 FIN-WAIT-2 the ACK does not advance SND.UNA** (nothing is in flight there, `finWait2_una_eq_max`).

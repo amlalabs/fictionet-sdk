@@ -71,6 +71,8 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
   obtain ⟨acked, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have hy1 : CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max := by

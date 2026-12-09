@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Flight.New
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -223,6 +224,7 @@ private def sampleConn
     reports := conn.Reports.EMPTY
     reopen := conn.ReopenState.NONE
     sacked := { rows := (), len := 0#usize, dropped := 0#u64 }
+    flight := TcpEffect.flightNew none
     send_buffer := { storage := (), start := 0#usize, len := 0#usize }
     recv_buffer := { storage := (), start := 0#usize, len := 0#usize }
     early := { rows := (), len := 0#usize, dropped := 0#u64 } }

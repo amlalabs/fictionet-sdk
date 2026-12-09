@@ -28,6 +28,7 @@ import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Tcp.Listen
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.User.SeatIss
@@ -113,6 +114,8 @@ structure PassiveOpenInitialized {B E : Type} (row row' : conn.Conn B E)
   reopen_from_tw : row'.reopen.from_tw = false
   rtt_config : row'.rtt_config = row.rtt_config
   listener_port : row'.listener_port = some port
+  /-- `listen_again` clears the flight table. -/
+  flight : row'.flight = TcpEffect.flightCleared row.flight
 
 /-! ## `output.shift_for` -/
 

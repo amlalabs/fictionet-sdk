@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Flight.FinHistory
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -109,18 +110,34 @@ noncomputable def L2 (s : Tcp M Bf Rn Rw Ow) : Nat := s.owed_len.val + sumRows m
 noncomputable def burst (s : Tcp M Bf Rn Rw Ow) : Nat :=
   lex6 B1 B2 B3 B4 B5 (L6 s) (L5 s) (L4 mem s) (L3 mem s) (L2 mem s) (L1 mem s)
 
-/-- A path-MTU retry consumes MSS budget while keeping every earlier tier. -/
+/-- Outstanding path repair work over all allocated rows. -/
+noncomputable def repairBudget (s : Tcp M Bf Rn Rw Ow) : Nat :=
+  sumRows mem s.rows (fun row => TcpLayerFlight.flightRetryWork row.flight)
+
+def B_REPAIR : Nat := (Usize.max + 1) * (2 * (U64.max + 1))
+
+theorem repairBudget_lt (s : Tcp M Bf Rn Rw Ow) : repairBudget mem s < B_REPAIR := by
+  let rowBound := 2 * (U64.max + 1)
+  have rows := sumRows_le_mul mem s.rows (fun row => TcpLayerFlight.flightRetryWork row.flight)
+    rowBound (fun row => (TcpLayerFlight.flightRetryWork_lt row.flight).le)
+  have positive : 0 < rowBound := by dsimp [rowBound]; omega
+  have bound : Usize.max * rowBound < (Usize.max + 1) * rowBound := by
+    rw [Nat.add_mul, Nat.one_mul]
+    omega
+  exact rows.trans_lt bound
+
+/-- The timer loop counts ordinary progress, path MSS, and pending repair work. -/
 noncomputable def retryBurst (s : Tcp M Bf Rn Rw Ow) : Nat :=
-  burst mem s * B_MSS + mssBudget mem s
+  (burst mem s * B_MSS + mssBudget mem s) * B_REPAIR + repairBudget mem s
 
 theorem retryBurst_le {s s' : Tcp M Bf Rn Rw Ow}
-    (previous : burst mem s' ≤ burst mem s) (mss : mssBudget mem s' ≤ mssBudget mem s) :
-    retryBurst mem s' ≤ retryBurst mem s :=
-  lex2_le previous mss
+    (previous : burst mem s' ≤ burst mem s) (mss : mssBudget mem s' ≤ mssBudget mem s)
+    (repair : repairBudget mem s' ≤ repairBudget mem s) : retryBurst mem s' ≤ retryBurst mem s :=
+  lex2_le (lex2_le previous mss) repair
 
 theorem retryBurst_lt_of_burst {s s' : Tcp M Bf Rn Rw Ow}
     (previous : burst mem s' < burst mem s) : retryBurst mem s' < retryBurst mem s :=
-  lex2_lt_left previous (mssBudget_lt mem s')
+  lex2_lt_left (lex2_lt_left previous (mssBudget_lt mem s')) (repairBudget_lt mem s')
 
 theorem burst_le_of_retryBurst_le {s s' : Tcp M Bf Rn Rw Ow}
     (bound : retryBurst mem s' ≤ retryBurst mem s) : burst mem s' ≤ burst mem s := by
@@ -131,8 +148,14 @@ theorem retryBurst_lt_of_mss {s s' : Tcp M Bf Rn Rw Ow}
     (previous : burst mem s' = burst mem s) (mss : mssBudget mem s' < mssBudget mem s) :
     retryBurst mem s' < retryBurst mem s := by
   unfold retryBurst
+  apply lex2_lt_left _ (repairBudget_lt mem s')
   rw [previous]
   exact Nat.add_lt_add_left mss _
+
+theorem retryBurst_lt_of_repair {s s' : Tcp M Bf Rn Rw Ow}
+    (previous : burst mem s' ≤ burst mem s) (mss : mssBudget mem s' ≤ mssBudget mem s)
+    (repair : repairBudget mem s' < repairBudget mem s) : retryBurst mem s' < retryBurst mem s :=
+  Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_right B_REPAIR (lex2_le previous mss)) repair
 
 theorem L1_lt (s : Tcp M Bf Rn Rw Ow) : L1 mem s < B1 := by
   unfold L1 B1
@@ -293,6 +316,41 @@ theorem burst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2
   · exact burst_lt_of_L1 mem hclk hL5 (by unfold L4; omega) (by rw [hL3_eq]; unfold L3; omega)
       (by unfold L2; omega) (by unfold L1; omega)
 
+/-- A terminal row write either advances the ordinary timer order or consumes repair work. -/
+inductive RowRetryProgress (clk : U64) (before after : conn.Conn Bf Rn) : Prop where
+  | ordinary (less : rowBurstLt clk before after)
+  | repair (otherWork : rowBurstLe clk before after)
+      (mss : rowMssBudget after ≤ rowMssBudget before)
+      (work : TcpLayerFlight.flightRetryWork after.flight < TcpLayerFlight.flightRetryWork before.flight)
+
+theorem retryBurst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize}
+    {before after : conn.Conn Bf Rn}
+    (clock : s'.clock = s.clock)
+    (deferred : L5 s' ≤ L5 s)
+    (owed : s'.owed_len.val ≤ s.owed_len.val)
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
+    (newCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows = ok n)
+    (bound : at_.val < n.val)
+    (oldRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some before))
+    (newRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some after))
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (progress : RowRetryProgress s.clock before after) :
+    retryBurst mem s' < retryBurst mem s := by
+  cases progress with
+  | ordinary less =>
+    exact retryBurst_lt_of_burst mem
+      (burst_lt_of_row_update mem clock deferred owed counted newCount bound oldRead newRead other less)
+  | repair otherWork mss work =>
+    apply retryBurst_lt_of_repair mem
+    · exact burst_le_of_row_update mem clock deferred owed counted newCount bound oldRead newRead other otherWork
+    · have sum := mssBudget_update mem counted newCount bound oldRead newRead other
+      omega
+    · have sum := sumRows_update mem s.rows s'.rows (fun row => TcpLayerFlight.flightRetryWork row.flight)
+        n at_ before after counted newCount bound oldRead newRead other
+      unfold repairBudget
+      omega
+
 theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
     (h : Tcp.take_owed mem s = ok (owed, s1)) :
     burst mem s1 < burst mem s := by
@@ -413,7 +471,10 @@ theorem offer_reset_burst_and_retry_le
             rfl (le_refl _) (le_refl _) hcnt (hc1.trans hcnt) hat hrow0 selected other (rowBurstLe_refl s.clock row)
           have mss := mssBudget_update mem (s := s) (s' := { s with rows := back0 (some row) })
             hcnt (hc1.trans hcnt) hat hrow0 selected other
-          exact ⟨previous, retryBurst_le mem previous (by omega)⟩
+          have work := sumRows_update mem s.rows (back0 (some row))
+            (fun row => TcpLayerFlight.flightRetryWork row.flight) n at_ row row
+            hcnt (hc1.trans hcnt) hat hrow0 selected other
+          exact ⟨previous, retryBurst_le mem previous (by omega) (by unfold repairBudget; dsimp; omega)⟩
         | Owed ends sq tos hop ts_p ts_v ts_e =>
           simp only [hr] at h
           obtain ⟨⟨st', b⟩, hst', h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -468,7 +529,10 @@ theorem offer_reset_burst_and_retry_le
           have mss := mssBudget_update mem (s := s) (s' := { s2 with prepared := Prepared.Reset })
             hcnt hcnt2 hat hrow0 hhr2 hother
           have same : rowMssBudget r2 = rowMssBudget row := rfl
-          exact ⟨previous, retryBurst_le mem previous (by omega)⟩
+          have work := sumRows_update mem s.rows s2.rows (fun row => TcpLayerFlight.flightRetryWork row.flight)
+            n at_ row r2 hcnt hcnt2 hat hrow0 hhr2 hother
+          have sameWork : TcpLayerFlight.flightRetryWork r2.flight = TcpLayerFlight.flightRetryWork row.flight := rfl
+          exact ⟨previous, retryBurst_le mem previous (by omega) (by unfold repairBudget; dsimp; omega)⟩
 
 private def refusalClearsPersist {B E : Type} (sent : conn.Conn B E) : Bool :=
   match sent.incarnation.congestion.recovery with
@@ -664,26 +728,36 @@ theorem refusedRow_timersWake {B E : Type} {sent : conn.Conn B E}
     omega
   · simpa only [clears, Bool.false_eq_true, ↓reduceIte] using wake
 
-private theorem rowBurstLt_refusedRow {B E : Type} {clk : U64} {old sent : conn.Conn B E}
-    (bound : sent.send.next.val ≤ sent.send.max.val)
-    (less : rowBurstLt clk old sent) :
-    rowBurstLt clk old (refusedRow sent) := by
-  cases phase : sent.incarnation.congestion.recovery <;>
-    simp only [refusedRow, phase]
-  case None => exact less
-  case Fast => exact less
+private theorem refusedRow_burst_frame {B E : Type} (clk : U64) (sent : conn.Conn B E)
+    (bound : sent.send.next.val ≤ sent.send.max.val) :
+    probeAnsBit (refusedRow sent) = probeAnsBit sent ∧
+      tickingCount clk (refusedRow sent) = tickingCount clk sent ∧
+      resetBit (refusedRow sent) = resetBit sent ∧
+      rowSendProgress (refusedRow sent) ≤ rowSendProgress sent := by
+  cases phase : sent.incarnation.congestion.recovery <;> simp only [refusedRow, phase]
+  case None => exact ⟨rfl, rfl, rfl, le_refl _⟩
+  case Fast => exact ⟨rfl, rfl, rfl, le_refl _⟩
   case Timeout =>
+    refine ⟨rfl, rfl, rfl, ?_⟩
     have distance : seq.LIMIT.val - min sent.incarnation.send.max.val seq.LIMIT.val ≤
         seq.LIMIT.val - min sent.incarnation.send.next.val seq.LIMIT.val :=
       Nat.sub_le_sub_left (min_le_min bound (Nat.le_refl _)) _
     have rank := Nat.mul_le_mul_right (4 * (seq.LIMIT.val + 4)) distance
-    rcases less with probe | ⟨probe, timers | ⟨timers, reset | ⟨reset, sends⟩⟩⟩
-    · exact Or.inl probe
-    · exact Or.inr ⟨probe, Or.inl timers⟩
-    · exact Or.inr ⟨probe, Or.inr ⟨timers, Or.inl reset⟩⟩
-    · refine Or.inr ⟨probe, Or.inr ⟨timers, Or.inr ⟨reset, ?_⟩⟩⟩
-      simp only [rowSendProgress, synUnsentBit, resendRank] at sends ⊢
-      omega
+    simp only [rowSendProgress, synUnsentBit, resendRank]
+    omega
+
+private theorem rowBurstLt_refusedRow {B E : Type} {clk : U64} {old sent : conn.Conn B E}
+    (bound : sent.send.next.val ≤ sent.send.max.val)
+    (less : rowBurstLt clk old sent) :
+    rowBurstLt clk old (refusedRow sent) := by
+  obtain ⟨probe, timers, reset, progress⟩ := refusedRow_burst_frame clk sent bound
+  unfold rowBurstLt at less ⊢
+  rw [probe, timers, reset]
+  rcases less with probeLt | ⟨probeEq, timersLt | ⟨timersEq, resetLt | ⟨resetEq, sendLt⟩⟩⟩
+  · exact Or.inl probeLt
+  · exact Or.inr ⟨probeEq, Or.inl timersLt⟩
+  · exact Or.inr ⟨probeEq, Or.inr ⟨timersEq, Or.inl resetLt⟩⟩
+  · exact Or.inr ⟨probeEq, Or.inr ⟨timersEq, Or.inr ⟨resetEq, progress.trans_lt sendLt⟩⟩⟩
 
 theorem unsentAfterSent_persist {B E : Type} {occ : Bool} {sent : conn.Conn B E}
     (bound : sent.send.next.val ≤ sent.send.max.val) :
@@ -717,6 +791,26 @@ theorem unsentAfterSent_timersWake {B E : Type} {occ : Bool} {sent : conn.Conn B
   cases occ
   · exact wake
   · exact refusedRow_timersWake wake
+
+theorem rowRetryProgress_unsentAfterSent {B E : Type} {clk : U64} {occ : Bool}
+    {old sent : conn.Conn B E}
+    (bound : sent.send.next.val ≤ sent.send.max.val)
+    (progress : RowRetryProgress clk old sent) :
+    RowRetryProgress clk old (unsentAfterSent occ sent) := by
+  cases occ
+  · exact progress
+  · cases progress with
+    | ordinary less => exact .ordinary (rowBurstLt_refusedRow bound less)
+    | repair otherWork mss work =>
+      obtain ⟨probe, timers, reset, send⟩ := refusedRow_burst_frame clk sent bound
+      have refusal : rowBurstLe clk sent (refusedRow sent) :=
+        Or.inr ⟨probe, Or.inr ⟨timers, Or.inr ⟨reset, send⟩⟩⟩
+      have fields : rowMssBudget (refusedRow sent) = rowMssBudget sent ∧
+          (refusedRow sent).flight = sent.flight := by
+        cases phase : sent.incarnation.congestion.recovery <;>
+          simp only [refusedRow, phase] <;> exact ⟨rfl, trivial⟩
+      obtain ⟨mssSame, flightSame⟩ := fields
+      exact .repair (rowBurstLe_trans otherWork refusal) (mssSame ▸ mss) (flightSame ▸ work)
 
 theorem rowBurstLt_unsentAfterSent {B E : Type} {clk : U64} {occ : Bool}
     {old sent : conn.Conn B E}

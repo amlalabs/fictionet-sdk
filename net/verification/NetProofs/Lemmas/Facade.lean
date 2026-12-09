@@ -5,6 +5,13 @@ public import CallTime
 public import StorageLaws
 public import Table
 public import OctetsProofs
+public import StackProofs.Effect.Stack.AdvanceClock
+public import StackProofs.Effect.Stack.ClampedNow
+public import StackProofs.Effect.Tx.EmitLink
+public import StackProofs.Effect.Tx.EmitIp
+public import StackProofs.Effect.Tx.EmitTcpIp
+public import StackProofs.Effect.Tx.EmitUdpIp
+public import StackProofs.Effect.Ingress.DeliverFrameIp
 
 @[expose] public section
 
@@ -335,7 +342,7 @@ theorem facade_clock_forwarding_sound (s : Stack) (prev_micros raw_micros : I64)
     clamp_micros_spec prev_micros s.last_now raw_micros
   have hadv : ∃ h1, Stack.advance_clock s ct.ms =
       ok (ct.ms, { s with last_now := ct.ms, ip := { s.ip with host := h1 } }) := by
-    unfold Stack.advance_clock Stack.clamped_now
+    rw [StackEffect.advance_clock_eq, StackEffect.clamped_now_eq]
     have hnot : ¬ (ct.ms < s.last_now) := by
       intro hlt; have : ct.ms.val < s.last_now.val := hlt; omega
     simp only [hnot, ↓reduceIte, Std.bind_ok]
@@ -1086,7 +1093,7 @@ theorem config_gen_hash_valid (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
 theorem emit_link_short_buf_safe (s : Stack) (plan : tx.LinkPlan) (out : Slice U8)
     (hbad : ¬ (plan.len ≤ plan.frame_len ∧ plan.frame_len ≤ Slice.len out)) :
     tx.Stack.emit_link s plan out = ok (s, out) := by
-  unfold tx.Stack.emit_link
+  rw [StackEffect.Tx.emit_link_eq]
   dsimp only
   split
   · rename_i hok
@@ -1100,7 +1107,7 @@ theorem emit_ip_short_buf_safe (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U
     (hbad : ¬ (plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len ∧
       plan.frame_len ≤ Slice.len out)) :
     tx.Stack.emit_ip s plan out = ok (s, out) := by
-  unfold tx.Stack.emit_ip
+  rw [StackEffect.Tx.emit_ip_eq]
   dsimp only
   split
   · rename_i hok
@@ -1116,7 +1123,7 @@ theorem emit_tcp_ip_short_buf_safe
     (plan : tx.IpPlan) (out : Slice U8)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_tcp_ip mem s tcp plan out = ok (s, tcp, out) := by
-  unfold tx.Stack.emit_tcp_ip
+  rw [StackEffect.Tx.emit_tcp_ip_eq]
   by_cases h1 : plan.hdr_len ≤ plan.total
   · have h2 : ¬ (plan.total ≤ Slice.len out) := fun h2 => hbad ⟨h1, h2⟩
     simp [h1, h2]
@@ -1130,7 +1137,7 @@ theorem emit_udp_ip_short_buf_safe
     (plan : tx.IpPlan) (out : Slice U8)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_udp_ip mem s udp plan out = ok (s, udp, out) := by
-  unfold tx.Stack.emit_udp_ip
+  rw [StackEffect.Tx.emit_udp_ip_eq]
   by_cases h1 : plan.hdr_len ≤ plan.total
   · have h2 : ¬ (plan.total ≤ Slice.len out) := fun h2 => hbad ⟨h1, h2⟩
     simp [h1, h2]
@@ -1142,7 +1149,7 @@ theorem deliver_frame_ip_empty_safe
     {U : Type _} (inst : Upper U) (s : Stack) (upper : U) (frame : Slice U8)
     (hempty : frame.val = []) :
     Stack.deliver_frame_ip inst s upper frame = ok (s, upper) := by
-  unfold Stack.deliver_frame_ip
+  rw [StackEffect.deliver_frame_ip_eq]
   have his : core.slice.Slice.is_empty frame = ok true := by
     simp [core.slice.Slice.is_empty, hempty]
   simp only [his, Std.bind_ok, ↓reduceIte]

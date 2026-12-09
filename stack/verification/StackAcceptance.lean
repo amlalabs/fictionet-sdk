@@ -1,7 +1,12 @@
 import LinkLayer.Effect.Prepare
 import RfcAcceptance
 import TcpLayer.Effect.Conn.Constants
-import StackProofs.Top.Difftest
+import StackProofs.Effect.Stack.DrainLinkUp
+import StackProofs.Effect.Tx.NeedsLinkDrain
+import StackProofs.Effect.Tx.HasLinkOwed
+import StackProofs.Effect.Ingress.IsCompleteShortEth
+import StackProofs.Effect.Tx.NeedsIpDrain
+import StackProofs.Effect.Stack.IpLayer
 
 /-! # RFC acceptance: `fictionet-stack` differential-testing fixes
 

@@ -552,7 +552,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [hsegq, hseq_eq]; exact hwire) hflg' hearly hsw (by rw [hsegw]; exact hwin)
       (by rw [hsegs]; exact hts_r) hpaws1 (by rw [hsegt]; exact htp)
       (by rw [hsegk]; exact hlift_ack) hack_lt hack_le hrw.send_shift hrw.next_lim
-      (bufLaw laws) (runsLaw laws) hrw.cold hrw.tx_wf hrw.sacked hrw.iss_lo hrw.iss_una hrw.max_lim
+      (bufLaw laws) (runsLaw laws) hrw.cold hrw.tx_wf hrw.table.bounds hrw.sacked hrw.iss_lo hrw.iss_una hrw.max_lim
       hrw.flight hrw.cong hrw.rtt_v hrw.rtt_b hX
     obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hcnt1 { s1 with rows := back (some X) } net
       (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ (Arrived.Row at_)

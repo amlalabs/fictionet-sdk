@@ -74,7 +74,7 @@ def passiveResetRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenS
   { reported with incarnation.cold_mask := m, changed := true }
 
 /-- The row `reset` makes of an actively opened `SYN-RECEIVED` row
-(`reset_syn_recv_spec`): CLOSED, buffers flushed, a "connection refused" report. -/
+(`reset_syn_recv_spec`): CLOSED, buffers and flight table flushed, a "connection refused" report. -/
 def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
   { c with
     incarnation.state := .Closed
@@ -94,7 +94,8 @@ def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState)
     incarnation.tw_at_far := false
     reports := { c.reports with close := .Refused, pending := true }
     reopen := rs
-    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
+    sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
+    flight := TcpEffect.flightCleared c.flight }
 
 end TcpLayerTopHandshakeSynRecvClassifyEnv
 

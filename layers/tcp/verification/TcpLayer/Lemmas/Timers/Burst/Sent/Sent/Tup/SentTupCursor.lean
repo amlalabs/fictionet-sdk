@@ -57,7 +57,7 @@ def sentTupStep {B E : Type}
       let (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, «at», i35, i36, i37, i38, i39, s5, r11, c2, t1, minRtt, tc1, o2, i40,
         i41, a3, b11, i42, i43, iLka, i44, i45, i46, o3, rl1, kr1, cl1, es1, sc1, rc1, c3,
-        isnChosenAt, rexB, s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, r15, r16, r17,
+        isnChosenAt, rexB, s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, fl1, r15, r16, r17,
         tc_in2) ←
         if plan.text > 0#u64
         then
@@ -187,7 +187,7 @@ def sentTupStep {B E : Type}
       ok (s4, b9, i27, r10, ka1, i28, i29, b10, i30, i31, i32, e1, i33, i34,
         a2, i49, i35, i36, i37, i38, i39, s7, r11, c2, t1, minRtt, tc1, o2, i40, i41,
         a3, b11, i42, i43, iLka, i44, i45, i46, o3, rl2, kr1, cl1, es2, sc1, rc1, c3, isnChosenAt, rexB,
-        s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, r15, r16, r17, b15)
+        s6, nextRttB, orphaned, b12, b13, i47, b14, lp1, r12, i48, r13, rs1, r14, fl1, r15, r16, r17, b15)
     else ok (sentTupOfConn self5 tc_in)
 
 theorem sent_tup_settings {B E : Type}

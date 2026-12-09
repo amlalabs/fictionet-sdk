@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -480,7 +481,8 @@ theorem synRecv_nonProcess_step_plus
             rfl hent_inc' hextra.1 hpeer ordinary hack_mono flagSource hextra.2 hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))
-          (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))
+          (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))
+          (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 

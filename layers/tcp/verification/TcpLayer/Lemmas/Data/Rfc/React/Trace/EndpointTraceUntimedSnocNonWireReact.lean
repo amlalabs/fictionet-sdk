@@ -52,8 +52,8 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    (he : IsNonWireReactEntry e)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (he : IsNonWireReactEntry e)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (htime : ∀ y ∈ tr, y.time ≤ e.time)
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
@@ -226,7 +226,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   · unfold RttClearOk; rw [forall_snoc]; refine ⟨hRttClear, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOk; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
+  · unfold RetransmitTimingOkFor; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   -- 8. TimeoutResendOk
   · intro i j t hij hi hout
@@ -1134,7 +1134,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   · exact timestampOfferOkWith_snoc (fun x m h => (nwr_ne_sent he x m h).elim)
       (fun x m h => (nwr_ne_received he x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (nwr_ne_received he)
-  · exact ⟨hIsn.1.snoc_nonSend (nwr_ne_sent he),
+  · exact ⟨IsnClockDrivenOkWith.snoc_nonSend hIsn.1 (nwr_ne_sent he),
       hIsn.2.snoc (fun t => nwr_ne_wire he (.closed t .orphanExpired))⟩
 
 #print axioms endpointTraceUntimed_snoc_nonWireReact

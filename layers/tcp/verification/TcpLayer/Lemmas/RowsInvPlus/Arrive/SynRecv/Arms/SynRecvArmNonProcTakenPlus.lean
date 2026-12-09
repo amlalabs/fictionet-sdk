@@ -174,7 +174,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rttConfig, rtt, _, _, _, _, _, _, _,
     congestion, _⟩ := hConnected (by show HasFourTuple row.state; exact hft0)
   have hextra := nonProcExtra_of_sr_run (net := netSwap (netOf net))
-    (rb := config.receive_bytes) (key := key) segIn.ip env sendRing board congestion rttConfig rtt
+    (rb := config.receive_bytes) (key := key) segIn.ip env sendRing wf0.planning board congestion rttConfig rtt
     hsegrel rfl hsent (Nat.le_trans hwin hle0) hcnt hgen hact hdisc (fun _ => hrecvN)
     (show c'.state = _ from congrArg (·.state) hrow.eq) hthrottle
   have hft : HasFourTuple row.state := by rw [hsr]; trivial

@@ -76,7 +76,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     (hon : x.d.ceHonored = true → row.agreed.ecn = conn.Ecn.On) :
     TwStayRel row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
-    orphaned := hp.orphaned, listener_port := hp.listener_port,
+    orphaned := hp.orphaned, listener_port := hp.listener_port, flight := hp.flight,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
     recv := hp.recv, recv_buffer := hp.recv_buffer, early := hp.early, settings := hp.settings,
     last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,

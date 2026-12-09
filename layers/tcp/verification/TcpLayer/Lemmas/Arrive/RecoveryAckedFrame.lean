@@ -98,14 +98,24 @@ theorem sample_karn_frame (x d : conn.Conn B E)
   obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
   exact ⟨rfl, rfl, rfl⟩
 
+theorem sample_from_ack_storage_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
+    AckStorageFrame full x d := by
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
+  | echoed _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ sample
+    rfl
+  | unechoed => rfl
+  | timed _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ sample
+    rfl
+  | untimed => rfl
+
 theorem sample_from_ack_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ _ sample => have kept := sample_frame iR iM eR eM _ _ _ sample; exact kept
-  | unechoed => exact ⟨rfl, rfl, rfl⟩
-  | timed _ _ sample => have kept := sample_karn_frame iR iM eR eM _ _ sample; exact kept
-  | untimed => exact ⟨rfl, rfl, rfl⟩
+  have frame := sample_from_ack_storage_frame iR iM eR eM true x d stamps ack h
+  exact ⟨frame.recv, frame.state, frame.send⟩
 
 /-- `Conn::sack_recovery` changes `resend`, cwnd (`congestion.sack_window`),
 `send_cold.room`, and clears `send_cold.sack_resent`. -/
@@ -200,17 +210,25 @@ theorem recovery_acked_cases (x d : conn.Conn B E)
     rw [hx _ hr] at h
     rw [← ok_inj h]
 
-theorem recovery_acked_frame (x d : conn.Conn B E)
+theorem recovery_acked_storage_frame (x d : conn.Conn B E)
     (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :
-    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
+    AckStorageFrame full x d := by
   obtain ⟨h1, h2, h3⟩ := recovery_acked_cases iR iM eR eM x d h
   cases hr : x.incarnation.congestion.recovery with
   | Fast =>
     cases hp : x.incarnation.congestion.repair with
-    | Partial => rw [h2 hr hp]; exact ⟨rfl, rfl, rfl⟩
-    | Sack => exact sack_recovery_frame iR iM eR eM x d (h3 hr hp)
+    | Partial => rw [h2 hr hp]
+    | Sack =>
+      obtain ⟨_, _, _, rfl, _⟩ := sack_recovery_changes iR iM eR eM x d (h3 hr hp)
+      rfl
   | None | Timeout =>
-    rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]; exact ⟨rfl, rfl, rfl⟩
+    rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]
+
+theorem recovery_acked_frame (x d : conn.Conn B E)
+    (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :
+    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
+  have frame := recovery_acked_storage_frame iR iM eR eM true x d h
+  exact ⟨frame.recv, frame.state, frame.send⟩
 
 theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.finish_fast_recovery iR iM eR eM x ack = ok d) :
@@ -282,40 +300,15 @@ theorem note_timestamp_full_frame (x d : conn.Conn B E) (sg : arrive.Seg)
     d.recv_buffer = x.recv_buffer ∧ d.early = x.early := by
   cases (TcpEffect.note_timestamp_effect iR iM eR eM x sg d).mp h <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem sample_ack_storage (x d : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ h
-  rfl
-
-private theorem sample_karn_ack_storage (x d : conn.Conn B E)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
-  rfl
-
 theorem sample_from_ack_ack_storage (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ _ sample => have kept := sample_ack_storage iR iM eR eM full _ _ _ sample; exact kept
-  | unechoed => rfl
-  | timed _ _ sample => have kept := sample_karn_ack_storage iR iM eR eM full _ _ sample; exact kept
-  | untimed => rfl
+    ackReceiveStorage full d = ackReceiveStorage full x :=
+  (sample_from_ack_storage_frame iR iM eR eM full x d stamps ack h).receiveStorage
 
 theorem recovery_acked_ack_storage (x d : conn.Conn B E)
     (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  obtain ⟨h1, h2, h3⟩ := recovery_acked_cases iR iM eR eM x d h
-  cases hr : x.incarnation.congestion.recovery with
-  | Fast =>
-    cases hp : x.incarnation.congestion.repair with
-    | Partial => rw [h2 hr hp]
-    | Sack =>
-      obtain ⟨_, _, _, e, -⟩ := sack_recovery_changes iR iM eR eM x d (h3 hr hp)
-      rw [e]
-  | None | Timeout =>
-    rw [h1 (by rw [hr]; exact fun hf => nomatch hf)]
+    ackReceiveStorage full d = ackReceiveStorage full x :=
+  (recovery_acked_storage_frame iR iM eR eM full x d h).receiveStorage
 
 theorem arm_idle_ef (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=

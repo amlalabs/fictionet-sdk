@@ -48,13 +48,16 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 open TcpLayerScoreboard (ok_inj)
 
-/-- Read the selected native PMTU write and separate it from the optional congestion window rescale. -/
+/-- Read the selected native PMTU write and separate it from the optional congestion window rescale.
+The row after the step is the path-MTU row with its `owes` and flight table as
+the retry arm left them (`IcmpPathRowFrame`). -/
 theorem selected_too_big_native_effect {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {row reduced after : conn.Conn B E} {mtu : U32} {total ihl : U16}
     (path : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (capped : after = reduced) :
+    (shape : after = { reduced with owes := after.owes, flight := after.flight })
+    (keepsOwed : reduced.owes = true → after.owes = true) :
     (reduced = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
       PathMtuWrite row reduced reported.val
         (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
@@ -83,8 +86,8 @@ theorem selected_too_big_native_effect {B E : Type}
       · exact mssBound
   obtain ⟨reports, state, ends, send, soft, owes, window, threshold, mssBound⟩ := stable
   refine ⟨observed, ?_⟩
-  subst after
-  exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, owes,
+  rw [shape]
+  exact ⟨reports, state, ends, send, soft, rfl, rfl, rfl, fun old => keepsOwed (owes old),
     (fun _ => window), threshold, mssBound⟩
 
 theorem path_reduction_no_congestion_before_established {M Secret : Type}

@@ -11,6 +11,7 @@ import Pool
 import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -89,6 +90,7 @@ def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
     early := { row.early with len := 0#usize, dropped := 0#u64 },
     reopen := rs,
     recovery_exit := none,
+    flight := TcpEffect.flightCleared row.flight,
     incarnation := { row.incarnation with
       state := conn.State.Listen,
       ack_owed := false,

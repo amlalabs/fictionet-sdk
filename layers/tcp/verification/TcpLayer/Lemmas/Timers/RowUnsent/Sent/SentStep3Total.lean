@@ -335,6 +335,7 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
       reports := c.reports,
       reopen := c.reopen,
       sacked := c.sacked,
+      flight := c.flight,
       send_buffer := c.send_buffer,
       recv_buffer := c.recv_buffer,
       early := c.early

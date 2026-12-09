@@ -52,6 +52,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 1/3: a matched ICMP error the row keeps without a report -/
 
@@ -863,6 +864,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
           TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_quiet
             (event := .icmp t ie) (rest := []) (old.orphan_deadline inc (by simp) released waiting)
             hinc'_ent rfl rfl rfl rfl rfl)
+        (old.retry.of_silent_one rfl rfl rfl rfl rfl id rfl hinc'_ent rfl)
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

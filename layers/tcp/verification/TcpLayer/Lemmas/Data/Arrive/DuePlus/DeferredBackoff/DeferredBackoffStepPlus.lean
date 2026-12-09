@@ -76,6 +76,8 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Inv.TopInv.RowDefs.SlotWfFrameFlight
+import TcpLayer.Lemmas.PathRetry.Cancel
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -229,20 +231,20 @@ theorem deferred_backoff_step_plus
   dsimp only at hwait
   let marked : conn.Conn Bf Rn :=
     @ite _ (TcpLayerTopTimersTickReturnRun.R1Hit ready clk) (Classical.propDecidable _)
-      { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
+      { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
         reports := match ready.retrans.r1_advised, ready.settings.reports with
           | false, conn.ReportSwitch.On => { ready.reports with r1 := true, pending := true }
           | _, _ => ready.reports
-        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation with
+        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).incarnation with
           retrans := { ready.retrans with
             r1_advised := true
             negative_advice_owed := true
             retransmissions := rtoExpiryCount ready }
           cold_mask := if ready.retrans.r1_advised = true then
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask else
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX } }
-      { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
-        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation with
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask else
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask ||| conn.COLD_RX } }
+      { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
+        incarnation := { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).incarnation with
           retrans := { ready.retrans with
             retransmissions := rtoExpiryCount ready } } }
   have hwaitM : TcpLayerTopTimersTickRto.WaitingBackoff
@@ -316,16 +318,16 @@ theorem deferred_backoff_step_plus
         · rw [hrI]
           exact hS.cold_mask_sound.2 (by unfold coldRx at hr ⊢; rw [hrI] at hr; exact hr)
       · exact hs
-    have hcmCleared := TcpLayerTopTimersTickCloseR2Row.coldMaskSound_clearLimitedTransmit ready hcmReady
-    have hdefCleared : ((TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask.val &&&
+    have hcmCleared := TcpLayerTopTimersTickCloseR2Row.coldMaskSound_clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) hcmReady
+    have hdefCleared : ((TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask.val &&&
         conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
-      (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred ready).trans hdefReady
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred (TcpLayerRetransmitTimeout.retransmitCancelled ready)).trans hdefReady
     by_cases hr1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk
     · simp only [marked, hr1, ↓reduceIte]
       refine ⟨⟨fun ht => ?_, fun hr => ?_⟩,
         (TcpLayerTopTimersTickRto.r1_cold_mask_deferred ready.retrans.r1_advised
-          (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask).trans hdefCleared⟩
-      · have htx0 : ((TcpLayerTopTimersTickRto.clearLimitedTransmit ready).cold_mask.val &&&
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask).trans hdefCleared⟩
+      · have htx0 : ((TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask.val &&&
             conn.COLD_TX.val) ≠ 0 := hcmCleared.1 (by simpa [coldTx] using ht)
         cases hra : ready.retrans.r1_advised
         · have htx_disj : (conn.COLD_RX.val &&& conn.COLD_TX.val) = 0 := by
@@ -342,7 +344,7 @@ theorem deferred_backoff_step_plus
           intro hzero
           exact hrx_self (Nat.or_eq_zero_iff.1 hzero).2
         · simp only [↓reduceIte]
-          have hr0 : coldRx (TcpLayerTopTimersTickRto.clearLimitedTransmit ready) = true := by
+          have hr0 : coldRx (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)) = true := by
             unfold coldRx; rw [hra]; simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
           exact hcmCleared.2 hr0
     · simp only [marked, hr1, ↓reduceIte]
@@ -492,6 +494,10 @@ theorem deferred_backoff_step_plus
           exact hz.trans hr
       · simp only [marked, h1, ↓reduceIte]
         exact hz.trans hr
+    have mFlight : marked.flight = TcpEffect.flightCancelled row.flight := by
+      by_cases hit : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, hit, ↓reduceIte] <;>
+        exact congrArg TcpEffect.flightCancelled readyFrame.flight
     rcases hidleCases with ⟨_, rfl⟩ | ⟨hon, ko, _, _, _, _, _, _, hko, _, _, rfl⟩ <;> rw [hrow1Eq] <;>
       exact {
         marked_credit_zero := hmz,
@@ -518,7 +524,7 @@ theorem deferred_backoff_step_plus
         timers_persist_cases := hpers.imp id (fun h0 => h0.trans hpersRowRto),
         timers_wake_eq := hwake, isn := mIsn, isn_chosen_at := mChosen,
         next_rtt_config := markedFrame.1, orphaned := markedFrame.2.1,
-        first_handoff := markedFrame.2.2 }
+        first_handoff := markedFrame.2.2, flight := mFlight }
   have hcold1 : ColdMaskSound row1 := by
     refine ⟨fun ht => ?_, fun hr => ?_⟩
     · rw [hwf.cold_mask]
@@ -950,7 +956,7 @@ theorem deferred_backoff_step_plus
       slot_wf := by
         have w := hS.slot_wf
         exact
-          w.frame hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
+          w.frame_flight hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
             hwf.settings hwf.challenge hwf.keep_alive_ms hwf.user_timeout_ms hwf.idle
             (fun hc => absurd (hwf.state.symm.trans hc) hlive)
             (fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
@@ -961,6 +967,7 @@ theorem deferred_backoff_step_plus
               (by rw [hwf.now]; exact hkeepFromNow)
               (by rw [hwf.congestion, hwf.cc]; unfold CongestionWf; exact ⟨hcw.1, h1.trans hiss, Nat.lt_of_le_of_lt (h3.trans h4) h5⟩)
               ⟨inc', hlast', hrm1', by rw [hwf.generation]; exact hgen⟩)
+            (by rw [hwf.flight, hwf.send, hwf.send_buffer]; exact w.flight.cancelled)
       reopen_saved_sync := fun inc1 ha htw' => by
         obtain rfl := hcur inc1 ha
         rw [hwf.reopen] at htw'
@@ -1213,17 +1220,38 @@ theorem deferred_backoff_step_plus
       have hlast_nm : (cs' nm).getLast? = some inc' := by
         simp [cs', TcpLayerTopTimersTickReads.csAppend,
           TcpLayerTopTimersTickReads.extendMany, inc', Inc.appendOwn]
-      refine ⟨(fun c hc => by
-        rw [hid, hlast_nm] at hc
-        obtain rfl := Option.some.inj hc
-        exact hrowRec1), ?_⟩
-      intro current latest released waiting
-      rw [hid, hlast_nm] at latest
-      obtain rfl := Option.some.inj latest
       have logEq : entries inc'.log = entries inc.log ++
           rtoBackoffEntries clk.val none false na rep := by
         change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
         rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
+      refine ⟨(fun c hc => by
+        rw [hid, hlast_nm] at hc
+        obtain rfl := Option.some.inj hc
+        exact hrowRec1), ?_, ?_⟩
+      swap
+      · -- The RTO backoff cancels the path retry (`Flight::cancel_retry`) and logs
+        -- only timer, report and advice entries.
+        have hcs' : cs' (slotRecordId at_ row1) = pre ++ [inc'] := by
+          rw [hid]; simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc']; rfl
+        rw [hcs']
+        have old := (hRecs at_ row hslot).retry
+        rw [hcs] at old
+        exact TcpLayerPathRetry.RowRetry.cancelled old hwf.flight
+          (congrArg conn.Sending.una hwf.send) (congrArg conn.Sending.max hwf.send)
+          (congrArg conn.Sending.fin hwf.send) (fun four => hwf.state ▸ four) rfl logEq
+          (fun _ pos lo hi => by
+            rw [logEq, TcpLayerTopTimersRtoRfc.proj_rtoBackoffEntries]
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            rw [hwf.send] at lo hi
+            exact (old.last hft).history.outstanding pos lo hi)
+          (fun e he z m sent => by
+            rcases hE e he with h1 | ⟨_, h1⟩ | ⟨_, h1⟩ | h1 | h1 <;> rw [h1] at sent <;> cases sent)
+          (fun e he t n confirmed => by
+            rcases hE e he with h1 | ⟨_, h1⟩ | ⟨_, h1⟩ | h1 | h1 <;> rw [h1] at confirmed <;>
+              cases confirmed)
+      intro current latest released waiting
+      rw [hid, hlast_nm] at latest
+      obtain rfl := Option.some.inj latest
       exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned hwf.timers_time_wait hwf.tw_at_far
         ((hRecs at_ row hslot).orphan_deadline inc hlast) released waiting)
   have hPlus1 : TcpTopInvPlus mem laws config key installed (l ++ es) h :=

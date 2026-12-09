@@ -159,7 +159,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption)
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
-      first | exact fun _ _ _ flag => flag | assumption) :
+      first | exact fun _ _ _ flag => flag | assumption)
+    (hflight : row'.flight = row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -181,7 +182,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'
       (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned)
-      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport)
+      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport) (hflight := hflight)
   exact ⟨rel, atTime, onTime⟩
 
 end TcpLayerTopDataArriveRfcCore

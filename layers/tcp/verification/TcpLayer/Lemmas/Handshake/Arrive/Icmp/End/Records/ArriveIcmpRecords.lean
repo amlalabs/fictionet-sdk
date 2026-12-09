@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.HardReads.PassiveHardIcmpListen
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.HardReads.PassiveHardIcmpListenSlotInv
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Opening
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Effect
+import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Retry
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Report
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Shapes
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig
@@ -319,7 +320,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  row msg v6 qseq qtl qihl huna_lt
+                  row msg v6 qseq qtl qihl huna_lt hwf_i.flight.bounds hf_i.max_lt_limit
                 let pos_tb := TcpEffect.liftSeq row.incarnation.send.una qseq
                 have hsu : icmp.Conn.sent_unacknowledged
                     mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -703,7 +704,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     | Hard => exact (ordinary (Or.inl rfl)).elim
                     | Soft => exact (ordinary (Or.inr rfl)).elim
                     | TooBig mtu =>
-                      obtain ⟨effectKept, reduced, path, _, capped⟩ := hcases
+                      obtain ⟨effectKept, reduced, path, _, run, frame, flightAfter⟩ := hcases
                       have legacyQuote (ipv4 : v6 = false) :
                           qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
                           qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) := by
@@ -716,8 +717,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         exact hv6_eq_b.symm.trans ipv4
                       have legacySelection (ipv4 : v6 = false) (zero : mtu = 0#u32) :=
                         path_mtu_legacy_plateau _ _ _ _ (selectedIPv4 ipv4) (zero ▸ path)
-                      have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
-                      have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
+                      have nativeEffect := selected_too_big_native_effect _ _ _ _ path
+                        frame.afterShape frame.keepsOwed
                       let final : Tcp M Bf Rn Rw Ow :=
                         if row.reports.pending then
                           { s1 with rows := row_mut_back (some row1), reports_owed := true, too_big := tb }
@@ -731,9 +732,6 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         rw [hends_eq]
                         change b = v6
                         exact hv6_eq_b.symm
-                      have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
-                          TcpLayerTopRowPath.RowPathCong row1 inc := by
-                        rwa [capped]
                       have originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length := by
                         rw [← horig_read]
                         simpa only [tcpOcts, List.length_map] using Nat.le_trans (by decide : 4 ≤ 20) hqe_len
@@ -754,9 +752,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           row mtu qtl qihl
                           (by rw [selectedFamily]; exact below)
                         have reducedEq : reduced = row := ok_inj (path.symm.trans unchanged)
-                        have rowEq : row1 = row := by
-                          rw [reducedEq] at capped
-                          simpa using capped
+                        have rowEq : row1 = row := frame.unchanged reducedEq
                         have notSoft : (tcpErroredOf e).soft = false := by
                           obtain ⟨said, read, _, _, isMtu⟩ := icmp_reading_spec msg v6
                           have kind := isMtu mtu (ok_inj (read.symm.trans hreading))
@@ -807,7 +803,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             (hback_of row).1, (hback_of row).2⟩
                       · exact arrive_icmp_too_big_records now eff p e hRel hreadsW hrows hnbW hdueW hrec heff
                           harr_of hproto6 at_ row reduced row1 row_mut_back hslot hft hqpair_row qseq hqseq_spec
-                          msg hmsg hback_of mtu qtl qihl pos hlift huna_le hpos_lt hreading path capped
+                          msg hmsg hback_of mtu qtl qihl pos hlift huna_le hpos_lt hreading path frame
+                          (too_big_run_cases _ _ _ _ hreading hlift ⟨huna_le, hpos_lt⟩ path run) flightAfter
                           legacyQuote selectedIPv4 tb reportRun selectedFamily originalComplete controlBounds below
 
 #print axioms arrive_icmp_records

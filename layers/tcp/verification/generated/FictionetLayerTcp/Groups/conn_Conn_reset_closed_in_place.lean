@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
@@ -52,6 +53,7 @@ def conn.Conn.reset_closed_in_place
   let r3 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.sacked
+  let f ← flight.Flight.clear self.flight
   ok
     {
       incarnation := i,
@@ -69,6 +71,7 @@ def conn.Conn.reset_closed_in_place
       reports := conn.Reports.EMPTY,
       reopen := conn.ReopenState.NONE,
       sacked := r3,
+      flight := f,
       send_buffer := r,
       recv_buffer := r1,
       early := r2

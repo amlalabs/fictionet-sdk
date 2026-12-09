@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -268,6 +269,7 @@ theorem receive_closing
           hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl)
         (TcpLayerTopRowsInvPlusSteps.orphanDeadlineStep_dataUser hent_du hlogE rfl
           rfl rfl rfl rfl)
+        (fun r => r.of_silent_one rfl rfl rfl rfl rfl id rfl hlogE rfl)
     exact key _ (ite_eq_left hid')
   exact ⟨(.Refused .ConnectionClosing, []), s2, [ev], hcall_ok,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

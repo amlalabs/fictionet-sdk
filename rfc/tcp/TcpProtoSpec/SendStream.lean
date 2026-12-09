@@ -65,6 +65,11 @@ theorem inRange32_toNat (lo : UInt32) (n : Nat) (x : UInt32) :
     inRange32 lo n x = decide ((x - lo).toNat < n) := by
   rw [← SerialEquivalence.inRange32_eq]; rfl
 
+/-- The offset from the wire sequence number selects the positions occupied by a segment. -/
+theorem occupies_toNat (s : Segment) (y : UInt32) :
+    occupies s y = decide ((y - s.header.seq).toNat < s.segLen) := by
+  exact inRange32_toNat s.header.seq s.segLen y
+
 theorem pos_add (s : UInt32) (a b : Nat) : s + UInt32.ofNat a + UInt32.ofNat b = s + UInt32.ofNat (a + b) := by
   rw [UInt32.add_assoc]
   congr 1

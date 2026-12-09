@@ -464,7 +464,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                     by rw [hpres.recv, hpres.recv_buffer]; exact a28,
                     by rw [hwf.retrans_probe]; exact a29.imp id (fun hle => Nat.le_trans hle hnow_ge),
                     c0, by rw [hslot_id_eq]; exact hlast, hrm_row'_mpr c0 hm,
-                    by rw [hpres.generation]; exact hgp⟩⟩
+                    by rw [hpres.generation]; exact hgp⟩,
+                by rw [hpres.flight, hpres.send, hpres.send_buffer]; exact hwf_i.flight⟩
             · have hwf_j := hrows.slot_wf j rj hsj
               exact { hwf_j with
                   listener := fun hlis => by

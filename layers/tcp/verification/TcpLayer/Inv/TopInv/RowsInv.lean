@@ -56,6 +56,21 @@ namespace TcpLayerTopInv
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- Every seated row has valid flight bounds. -/
+def RowsFlightWf {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ i row, SlotSome mem s i row → RowFlightWf (runsLaw laws) row
+
+/-- Every seated row has valid packet history, including before SYN seating. -/
+def RowsPlanningFlightWf {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ i row, SlotSome mem s i row → PlanningFlightWf (runsLaw laws) row
+
+theorem RowsPlanningFlightWf.bounds {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
+    (wf : RowsPlanningFlightWf laws s) : RowsFlightWf laws s :=
+  fun i row present => (wf i row present).bounds
+
 /-- The clauses of `RowsBody` that read one row only, for row `row`: cold mask,
 no reset or close report while live, FIN and shift bounds, `MUST-41`
 retransmission limit, ISS / timestamp offset (`TsOffsetSync`) / window-shift links, the clean
@@ -267,5 +282,19 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     row.reopen.from_tw = true →
     hostHandedOff (toHostLog l) cs (slotRecordId i row) inc = true
   handoff_isn_floor : HandoffIsnFloor mem laws s cs l
+
+/-- Every seated row's flight table, from the slot clauses. -/
+theorem RowsBody.planning_flight {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (h : RowsBody mem laws config key s cs l) : RowsPlanningFlightWf laws s :=
+  fun i row slot => (h.slot_wf i row slot).planning
+
+/-- Every seated row's flight bounds, from the slot clauses. -/
+theorem RowsBody.flight_wf {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (h : RowsBody mem laws config key s cs l) : RowsFlightWf laws s :=
+  h.planning_flight.bounds
 
 end TcpLayerTopInv

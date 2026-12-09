@@ -189,12 +189,12 @@ theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
     (noFin : row.incarnation.send.fin = conn.Fin.None)
     {now elapsed : U64} {returned : conn.Conn Bf Rn}
     (elapsedRead : seq.sub0 now
-      (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
+      (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row))) =
       ok elapsed)
     (reached : TcpLayerRetransmitTimeout.r2Due
-      (TcpLayerTopTimersTickRto.clearLimitedTransmit row) elapsed = true)
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row)) elapsed = true)
     (returnedRead : arrive.Conn.passive_back_to_listen bR bM eR eM
-      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row))) =
       ok returned)
     (networkRead : network inc.pair = some net)
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
@@ -203,12 +203,12 @@ theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
     output.Conn.retransmit_timeout bR bM eR eM row now = ok returned ∧
       (listenAfter inc).Ok cfgOf secret 0 tcpEndpointConfig := by
   have back : arrive.Conn.returns_to_listen bR bM eR eM
-      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row))) =
       ok true := by
     rw [TcpLayerReturnsToListen.returns_to_listen_eq]
     exact congrArg Result.ok ((TcpLayerReturnsToListen.returnsToListen_iff _).mpr ⟨passive, noFin⟩)
   exact ⟨(TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now returned).mpr
-      (.listen (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM row)
+      (.listen (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled row))
         elapsedRead reached state back returnedRead),
     incOk_listenAfter cfgOf secret net matched state passive networkRead timestamps valid localAddress⟩
 
@@ -250,7 +250,7 @@ theorem listenRow_r1_match {l' : List (CallsEv Msg)} {rowI : conn.Conn Bf Rn}
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr rowI.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm
-      (listenRow { (TcpLayerTopTimersTickRto.clearLimitedTransmit rowI) with
+      (listenRow { (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled rowI)) with
         incarnation.retrans := { rowI.incarnation.retrans with
           retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount rowI,
           r1_advised := true, negative_advice_owed := true },

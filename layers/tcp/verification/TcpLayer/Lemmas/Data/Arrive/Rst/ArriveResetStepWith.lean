@@ -150,7 +150,8 @@ theorem arrive_reset_step_with
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -722,7 +723,8 @@ theorem arrive_reset_step_with
         by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
         (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; rewrite [conn.Timers.NONE_eq]; rfl, hdef0⟩),
         (fun hlis => by rw [hstate] at hlis; cases hlis),
-        (fun hft' => by rw [hstate] at hft'; exact False.elim hft')⟩
+        (fun hft' => by rw [hstate] at hft'; exact False.elim hft'),
+        by rw [hflight]; exact FlightSlotWf.of_cleared _ _ _ _ _ _⟩
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']

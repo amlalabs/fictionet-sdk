@@ -152,7 +152,7 @@ theorem peerFin_go_host {B E : Type}
     rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> omega
   obtain ⟨ack, step, post, ackRun, lifted, outside, inside⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec iR iM eR eM lwB lwE
-      c sg sack sackLen env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (env.iss_le_una.trans_lt (env.una_le_max.trans_lt env.max_lim))
       env.iss_le_una env.una_le_max env.max_lim.le (env.una_le_max.trans_lt env.max_lim)
       env.next_lim env.send_shift env.cong env.rtt_valid env.rtt_bounded flight
@@ -189,11 +189,11 @@ theorem peerFin_go_host {B E : Type}
     cases fin : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false)
-    · exact (after.1 fin).2.2.2.2.1
+    · exact (after.1 fin).2.2.2.1
     · obtain ⟨wait, -, -, other⟩ := after.2 fin
       by_cases fw1 : c.state = .FinWait1
-      · exact (wait fw1).2.2.2.2.2.1
-      · exact (other fw1 notClosing notLastAck).2.2.2.2.1
+      · exact (wait fw1).2.2.2.2.1
+      · exact (other fw1 notClosing notLastAck).2.2.2.1
   have storage := TcpLayerArrive.arrive_ack_with_go_receive_storage iR iM eR eM c c2 sg sack sackLen go
   have good2 : Synced c2.state = true := by
     rcases state2 with e | e

@@ -114,6 +114,9 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
     | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
+  /-- The flight table (`RowSlotWfWith.flight`). -/
+  flight : FlightSlotWf lwE c.flight c.send.iss c.send.una c.send.max c.send_buffer.len := by
+    flight_kept
 
 /-- While our SYN is not acknowledged the fifth check reaches back MAX.SND.WND. -/
 theorem ackReach_of_unacked (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)

@@ -453,10 +453,7 @@ theorem coldaudit_row8_ptb_immediate_retransmit_accepted :
   · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
   · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
   · intro _ y hy
-    have hocc : occupies (small 13).seg y = true := by
-      unfold retransmits at hy
-      simp only [Bool.and_eq_true] at hy
-      exact hy.1.2
+    obtain ⟨_, hocc, _⟩ := (retransmits_eq_true_iff _ _ _ _).mp hy
     have hsz := forall_occupies (small 13).seg
       (fun y => (lastTxOf agreed (onPtb.take 5) y).map
         (fun s => s.bytes.length + s.loc.ipOptionSize) = some 120)
@@ -523,6 +520,274 @@ theorem rfc6298_5_late_ptb_retransmit_rejected :
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
       rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [ptbBase, ptbAt] at hj)
     all_goals first | (cases hj; revert hresp; decide +kernel) | cases hj
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
+
+/-- A second 100-octet segment right after `big` (120 octets on the wire). -/
+def big2 (t : Nat) : Tx :=
+  { mkTx t 1101 5001 fAck (data := List.replicate 100 2) with bytes := List.replicate 120 0 }
+/-- The remaining 40 octets of `big` after `small` (60 octets on the wire). -/
+def smallTail (t : Nat) : Tx :=
+  { mkTx t 1061 5001 fAck (data := List.replicate 40 1) with bytes := List.replicate 60 0 }
+/-- The first 60 octets of `big2` (80 octets on the wire). -/
+def small2 (t : Nat) : Tx :=
+  { mkTx t 1101 5001 fAck (data := List.replicate 60 2) with bytes := List.replicate 80 0 }
+/-- An ignored ICMP Fragmentation Needed notice for `big2`. -/
+def ignoredIcmp (t : Nat) : Entry Unit := .icmp t (mkIcmp false 3 4 (some 1101))
+
+/-- Multi-packet delayed path-MTU retry across an intervening partial ACK,
+window update, and ignored ICMP notice. -/
+def delayedPtbMulti : List (Entry Unit) :=
+  ptbBase ++ [
+    .sent (big2 12) sMore,
+    ptbAt 13,
+    .sent (small 13) sMore,
+    .received (mkRx 14 5001 1061 fAck 1000) rMore,
+    .received (mkRx 14 5001 1061 fAck 5000) rMore,
+    ignoredIcmp 14,
+    .sent (smallTail 15) sMore,
+    .sent (small2 15) sMore
+  ]
+
+/-- With `delayedPathMtuRetry := true`, retransmitting the remaining oversized
+packets after an intervening partial ACK, window update, and ignored ICMP
+notice satisfies `RetransmitTimingOkFor` (RFC 1191 §6.4). -/
+theorem delayed_pmtu_retry_across_inputs_accepted :
+    RetransmitTimingOkFor rtoStd agreed delayedPtbMulti true := by
+  have hpre : prefixes delayedPtbMulti =
+      [([], .sent openSyn sMore),
+       (delayedPtbMulti.take 1, .received peerSynAck rMore),
+       (delayedPtbMulti.take 2, .sent synAckAck sMore),
+       (delayedPtbMulti.take 3, .sent big sMore),
+       (delayedPtbMulti.take 4, .sent (big2 12) sMore),
+       (delayedPtbMulti.take 5, ptbAt 13),
+       (delayedPtbMulti.take 6, .sent (small 13) sMore),
+       (delayedPtbMulti.take 7, .received (mkRx 14 5001 1061 fAck 1000) rMore),
+       (delayedPtbMulti.take 8, .received (mkRx 14 5001 1061 fAck 5000) rMore),
+       (delayedPtbMulti.take 9, ignoredIcmp 14),
+       (delayedPtbMulti.take 10, .sent (smallTail 15) sMore),
+       (delayedPtbMulti.take 11, .sent (small2 15) sMore)] := rfl
+  unfold RetransmitTimingOkFor
+  rw [hpre]
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  refine ⟨?_, trivial, ?_, ?_, ?_, trivial, ?_, trivial, trivial, trivial, ?_, ?_⟩
+  · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
+  · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
+  · intro _ y hy; rw [retransmits_none _ _ _ (by decide +kernel) y] at hy; cases hy
+  · intro _ y hy
+    obtain ⟨_, hocc, outstandingNow⟩ := (retransmits_eq_true_iff _ _ _ _).mp hy
+    have hno := forall_occupies (big2 12).seg
+      (fun y => outstanding (sndState agreed (proj (delayedPtbMulti.take 4))) y = false)
+      (by decide +kernel) y hocc
+    rw [hno] at outstandingNow
+    cases outstandingNow
+  · intro _ y hy
+    obtain ⟨_, hocc, _⟩ := (retransmits_eq_true_iff _ _ _ _).mp hy
+    have hout := forall_occupies (small 13).seg
+      (fun y => outstanding (sndState agreed (proj (delayedPtbMulti.take 5))) y = true)
+      (by decide +kernel) y hocc
+    have hsz := forall_occupies (small 13).seg
+      (fun y => (lastTxOf agreed (delayedPtbMulti.take 5) y).map
+        (fun s => s.bytes.length + s.loc.ipOptionSize) = some 120)
+      (by decide +kernel) y hocc
+    obtain ⟨s, hs, hlen⟩ := Option.map_eq_some_iff.1 hsz
+    refine Or.inr (Or.inr (Or.inl ⟨5, 13, 80, rfl,
+      ⟨hout, s, hs, by omega⟩, Or.inl (by decide +kernel), ?_⟩))
+    intro k _ _ hlo hhi
+    have prefixLength : (delayedPtbMulti.take 6).length = 6 := rfl
+    omega
+  · intro _ y hy
+    obtain ⟨_, hocc, _⟩ := (retransmits_eq_true_iff _ _ _ _).mp hy
+    have hout := forall_occupies (smallTail 15).seg
+      (fun y => outstanding (sndState agreed (proj ((delayedPtbMulti.take 10).take 5))) y = true)
+      (by decide +kernel) y hocc
+    have hsz := forall_occupies (smallTail 15).seg
+      (fun y => (lastTxOf agreed ((delayedPtbMulti.take 10).take 5) y).map
+        (fun s => s.bytes.length + s.loc.ipOptionSize) = some 120)
+      (by decide +kernel) y hocc
+    obtain ⟨s, hs, hlen⟩ := Option.map_eq_some_iff.1 hsz
+    have hno6 := forall_occupies (smallTail 15).seg
+      (fun y => occupies (small 13).seg y = false)
+      (by decide +kernel) y hocc
+    have hlen10 : (delayedPtbMulti.take 10).length = 10 := rfl
+    refine Or.inr (Or.inr (Or.inl ⟨5, 13, 80, rfl, ⟨hout, s, hs, by omega⟩, Or.inr ⟨by omega, ?_⟩, ?_⟩))
+    · intro k t' n' hlo hhi hk
+      rcases (show k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 by omega) with rfl | rfl | rfl | rfl <;>
+        (dsimp only [delayedPtbMulti, ptbBase, ptbAt, ignoredIcmp] at hk; cases hk)
+    · intro k z m hlo hhi hk _
+      rcases (show k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 by omega) with rfl | rfl | rfl | rfl <;>
+        (dsimp only [delayedPtbMulti, ptbBase, ptbAt, ignoredIcmp] at hk)
+      · cases hk; exact hno6
+      · cases hk
+      · cases hk
+      · cases hk
+  · intro _ y hy
+    obtain ⟨_, hocc, _⟩ := (retransmits_eq_true_iff _ _ _ _).mp hy
+    have hout := forall_occupies (small2 15).seg
+      (fun y => outstanding (sndState agreed (proj ((delayedPtbMulti.take 11).take 5))) y = true)
+      (by decide +kernel) y hocc
+    have hsz := forall_occupies (small2 15).seg
+      (fun y => (lastTxOf agreed ((delayedPtbMulti.take 11).take 5) y).map
+        (fun s => s.bytes.length + s.loc.ipOptionSize) = some 120)
+      (by decide +kernel) y hocc
+    obtain ⟨s, hs, hlen⟩ := Option.map_eq_some_iff.1 hsz
+    have hno6 := forall_occupies (small2 15).seg
+      (fun y => occupies (small 13).seg y = false)
+      (by decide +kernel) y hocc
+    have hno10 := forall_occupies (small2 15).seg
+      (fun y => occupies (smallTail 15).seg y = false)
+      (by decide +kernel) y hocc
+    have hlen11 : (delayedPtbMulti.take 11).length = 11 := rfl
+    refine Or.inr (Or.inr (Or.inl ⟨5, 13, 80, rfl, ⟨hout, s, hs, by omega⟩, Or.inr ⟨by omega, ?_⟩, ?_⟩))
+    · intro k t' n' hlo hhi hk
+      rcases (show k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 by omega) with
+        rfl | rfl | rfl | rfl | rfl <;>
+        (dsimp only [delayedPtbMulti, ptbBase, ptbAt, ignoredIcmp] at hk; cases hk)
+    · intro k z m hlo hhi hk _
+      rcases (show k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 by omega) with
+        rfl | rfl | rfl | rfl | rfl <;>
+        (dsimp only [delayedPtbMulti, ptbBase, ptbAt, ignoredIcmp] at hk)
+      · cases hk; exact hno6
+      · cases hk
+      · cases hk
+      · cases hk
+      · cases hk; exact hno10
+
+/-- The standalone/default profile (`delayedPathMtuRetry := false`) rejects
+the delayed multi-packet retry after intervening inputs. -/
+theorem delayed_pmtu_retry_rejected_by_default_profile :
+    ¬ RetransmitTimingOkFor rtoStd agreed delayedPtbMulti false := by
+  intro h
+  have hpre : prefixes delayedPtbMulti =
+      [([], .sent openSyn sMore),
+       (delayedPtbMulti.take 1, .received peerSynAck rMore),
+       (delayedPtbMulti.take 2, .sent synAckAck sMore),
+       (delayedPtbMulti.take 3, .sent big sMore),
+       (delayedPtbMulti.take 4, .sent (big2 12) sMore),
+       (delayedPtbMulti.take 5, ptbAt 13),
+       (delayedPtbMulti.take 6, .sent (small 13) sMore),
+       (delayedPtbMulti.take 7, .received (mkRx 14 5001 1061 fAck 1000) rMore),
+       (delayedPtbMulti.take 8, .received (mkRx 14 5001 1061 fAck 5000) rMore),
+       (delayedPtbMulti.take 9, ignoredIcmp 14),
+       (delayedPtbMulti.take 10, .sent (smallTail 15) sMore),
+       (delayedPtbMulti.take 11, .sent (small2 15) sMore)] := rfl
+  have := h (delayedPtbMulti.take 10, .sent (smallTail 15) sMore) (by rw [hpre]; simp)
+  rcases this (by decide +kernel) 1061 (by decide +kernel) with
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hresp, _⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
+  · exact absurd hep (by decide +kernel)
+  · have hls' : lastSend rtoStd agreed (delayedPtbMulti.take 10) 1061 = some (12, 1000) := by
+      decide +kernel
+    rw [hls'] at hls; cases hls; revert hle; decide +kernel
+  · have hjlt : j < 10 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (dsimp only [delayedPtbMulti, ptbBase, ptbAt, ignoredIcmp] at hj)
+    all_goals first | (cases hj; revert hresp; decide +kernel) | cases hj
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
+
+/-- Even with `delayedPathMtuRetry := true`, an intervening `.pathMtuConfirmed`
+closes the earlier reduction cut. -/
+theorem delayed_pmtu_retry_after_confirmation_rejected :
+    ¬ RetransmitTimingOkFor rtoStd agreed
+      (ptbBase ++ [ptbAt 13, .wire (.pathMtuConfirmed 14 1480), .sent (small 15) sMore]) true := by
+  intro h
+  have := h (ptbBase ++ [ptbAt 13, .wire (.pathMtuConfirmed 14 1480)], .sent (small 15) sMore) (by
+    show _ ∈ prefixes ((ptbBase ++ [ptbAt 13, .wire (.pathMtuConfirmed 14 1480)]) ++ [.sent (small 15) sMore])
+    exact mem_prefixes_last _ _)
+  rcases this (by decide +kernel) 1001 (by decide +kernel) with
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hbranch⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
+  · exact absurd hep (by decide +kernel)
+  · have hls' : lastSend rtoStd agreed (ptbBase ++ [ptbAt 13, .wire (.pathMtuConfirmed 14 1480)]) 1001 =
+        some (12, 1000) := by decide +kernel
+    rw [hls'] at hls; cases hls; revert hle; decide +kernel
+  · have hjlt : j < 6 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [ptbBase, ptbAt] at hj)
+    all_goals try cases hj
+    obtain ⟨_, timing, _⟩ := hbranch
+    rcases timing with hresp | ⟨_, hnoc⟩
+    · revert hresp; decide +kernel
+    · exact hnoc 5 14 1480 (by omega) (by decide +kernel) rfl
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
+
+/-- A position already repaired after the cut cannot use it again, even
+while still in the immediate response to the same reduction. -/
+theorem delayed_pmtu_retry_already_repaired_rejected :
+    inResponse onPtb 4 6 = true ∧
+    ¬ RetransmitTimingOkFor rtoStd agreed (onPtb ++ [.sent (small 15) sMore]) true := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro h
+  have timing := h (onPtb, .sent (small 15) sMore) (mem_prefixes_last _ _)
+  rcases timing (by decide +kernel) 1001 (by decide +kernel) with
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, _, _, noRepair⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
+  · exact absurd hep (by decide +kernel)
+  · have sentAt : lastSend rtoStd agreed onPtb 1001 = some (13, 1000) := by decide +kernel
+    rw [sentAt] at hls; cases hls; revert hle; decide +kernel
+  · have hjlt : j < 6 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [onPtb, ptbBase, ptbAt] at hj)
+    all_goals try cases hj
+    have hocc := noRepair 5 (small 13) sMore (by omega) (by decide +kernel) rfl (by decide +kernel)
+    revert hocc; decide +kernel
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
+
+/-- Even with `delayedPathMtuRetry := true`, data first sent after a cut cannot
+use that earlier cut to justify a retransmission before one RTO. -/
+theorem delayed_pmtu_retry_data_sent_after_cut_rejected :
+    ¬ RetransmitTimingOkFor rtoStd agreed
+      (ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, ignoredIcmp 14, .sent (small2 15) sMore]) true := by
+  intro h
+  have := h (ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, ignoredIcmp 14], .sent (small2 15) sMore) (by
+    show _ ∈ prefixes ((ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, ignoredIcmp 14]) ++ [.sent (small2 15) sMore])
+    exact mem_prefixes_last _ _)
+  rcases this (by decide +kernel) 1101 (by decide +kernel) with
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, hbranch⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
+  · exact absurd hep (by decide +kernel)
+  · have hls' : lastSend rtoStd agreed (ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, ignoredIcmp 14]) 1101 =
+        some (13, 1000) := by decide +kernel
+    rw [hls'] at hls; cases hls; revert hle; decide +kernel
+  · have hjlt : j < 7 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [ptbBase, ptbAt, ignoredIcmp] at hj)
+    all_goals try cases hj
+    obtain ⟨cut, _⟩ := hbranch
+    have hout := cut.outstandingAtCut
+    revert hout; decide +kernel
+  · exact absurd hsa (by decide +kernel)
+  · exact absurd hsr (by decide +kernel)
+  · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)
+
+/-- An immediate response cannot use a reduction cut for a position first
+sent after that cut. -/
+theorem immediate_pmtu_retry_data_sent_after_cut_rejected :
+    inResponse (ptbBase ++ [ptbAt 13, .sent (big2 13) sMore]) 4 6 = true ∧
+    ¬ RetransmitTimingOkFor rtoStd agreed
+      (ptbBase ++ [ptbAt 13, .sent (big2 13) sMore, .sent (small2 15) sMore]) true := by
+  refine ⟨by decide +kernel, ?_⟩
+  intro h
+  let beforeRetry := ptbBase ++ [ptbAt 13, .sent (big2 13) sMore]
+  have timing := h (beforeRetry, .sent (small2 15) sMore) (by
+    show _ ∈ prefixes (beforeRetry ++ [.sent (small2 15) sMore])
+    exact mem_prefixes_last _ _)
+  rcases timing (by decide +kernel) 1101 (by decide +kernel) with
+    ⟨hep, _⟩ | ⟨t0, r0, hls, hle, _⟩ | ⟨j, t, n, hj, cut, _⟩ | ⟨hsa, _⟩ | ⟨hsr, _⟩ | ⟨gk, gt, _, hgk, _⟩
+  · exact absurd hep (by decide +kernel)
+  · have sentAt : lastSend rtoStd agreed beforeRetry 1101 = some (13, 1000) := by
+      decide +kernel
+    rw [sentAt] at hls; cases hls; revert hle; decide +kernel
+  · have hjlt : j < 6 := (List.getElem?_eq_some_iff.1 hj).1
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 by omega) with
+      rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only [beforeRetry, ptbBase, ptbAt] at hj)
+    all_goals try cases hj
+    have hout := cut.outstandingAtCut
+    revert hout; decide +kernel
   · exact absurd hsa (by decide +kernel)
   · exact absurd hsr (by decide +kernel)
   · exact absurd hgk (getElem?_ne_timerExpired (by decide +kernel) _ _)

@@ -218,7 +218,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption)
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
-      first | exact fun _ _ _ flag => flag | assumption) :
+      first | exact fun _ _ _ flag => flag | assumption)
+    (hflight : row'.flight = row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -585,7 +586,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
         by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
         fun hcl => absurd (hstate ▸ hcl) hne_cl,
         fun hlis => absurd (hstate ▸ hlis) hnot_lis,
-        fun _ => ?_⟩
+        fun _ => ?_, by rw [hflight, hs_iss, hs_una, hs_max, hsendBuf]; exact hwf0.flight⟩
       have hfw := hwf0.connected hft
       have clocks := (hRows.connected hslot hft)
       have receiveBounds := (hRows.connected hslot hft)

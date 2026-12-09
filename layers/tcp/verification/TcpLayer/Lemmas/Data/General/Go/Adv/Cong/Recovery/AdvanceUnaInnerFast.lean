@@ -104,6 +104,8 @@ theorem advance_una_inner_fast {x d : conn.Conn B E} {ack : U64}
     rw [TcpLayerCongestion.sub0_val hacked, TcpEffect.min64_val hte, htsv, hfav]
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨y, hy, h⟩ := bind_ok_inv h
   have hy1 : CcKeep x y ∧ y.settings = x.settings ∧ y.send.max = x.send.max ∧

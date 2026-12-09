@@ -555,25 +555,35 @@ theorem finish_tw_reset
     have h11 := hwf0.keep_alive_ms_ok
     have h12 := hwf0.user_timeout_ms_ok
     have h13 := hwf0.idle_off_iff
-    refine ⟨by rw [hrst.recv_buf]; exact ringWf_clear h1,
-      by rw [hrst.send_buf]; exact ringWf_clear h2,
-      by rw [hrst.recv_buf]; exact h3, by rw [hrst.send_buf]; exact h4,
-      by rw [hrst.recv_early]; exact h5, by rw [hrst.sacked]; exact h6,
-      by
+    exact {
+      recv_ring := by rw [hrst.recv_buf]; exact ringWf_clear h1,
+      send_ring := by rw [hrst.send_buf]; exact ringWf_clear h2,
+      recv_storage := by rw [hrst.recv_buf]; exact h3,
+      send_storage := by rw [hrst.send_buf]; exact h4,
+      early_rows := by rw [hrst.recv_early]; exact h5,
+      sacked_rows := by rw [hrst.sacked]; exact h6,
+      sack_board := by
         unfold TcpLayerSackInv.SackBoardInv
         rw [hrst.sacked]
         exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.sacked _ _ _ rfl,
-      by
+      early_runs := by
         rw [hrst.recv_early]
         exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl,
-      by rw [hrst.ack_delay_ms]; exact h9, by rw [hrst.challenge, hrst.settings]; exact h10,
-      by rw [hrst.keep_alive_ms]; exact h11, by rw [hrst.user_timeout_ms]; exact h12,
-      by rw [hrst.settings]; exact hwf0.keep_alive_intvl_ms_ok,
-      by rw [hrst.settings]; exact hwf0.keep_alive_probes_ok,
-      by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
-      fun _ => ⟨by rw [hrst.owes, hrst.reset], by rw [hrst.timers]; rewrite [conn.Timers.NONE_eq]; rfl, hrst.cold_def0⟩,
-      (fun h0 => by rw [hrst.state] at h0; cases h0),
-      (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
+      ack_delay_le := by rw [hrst.ack_delay_ms]; exact h9,
+      challenge_le := by rw [hrst.challenge, hrst.settings]; exact h10,
+      keep_alive_ms_ok := by rw [hrst.keep_alive_ms]; exact h11,
+      user_timeout_ms_ok := by rw [hrst.user_timeout_ms]; exact h12,
+      keep_alive_intvl_ms_ok := by rw [hrst.settings]; exact hwf0.keep_alive_intvl_ms_ok,
+      keep_alive_probes_ok := by rw [hrst.settings]; exact hwf0.keep_alive_probes_ok,
+      idle_off_iff := by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
+      closed := fun _ => ⟨by rw [hrst.owes, hrst.reset],
+        by rw [hrst.timers]; rewrite [conn.Timers.NONE_eq]; rfl, hrst.cold_def0⟩,
+      listener := (fun h0 => by rw [hrst.state] at h0; cases h0),
+      connected := (fun h0 => by rw [hrst.state] at h0; cases h0),
+      flight := by
+        obtain ⟨_, cleared⟩ := hrst.flight_cleared
+        rw [cleared]
+        exact FlightSlotWf.of_cleared _ _ _ _ _ _ }
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       ∀ y0 m0, (inc0.start = .reopened ∧

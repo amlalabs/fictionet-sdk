@@ -14,6 +14,7 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
@@ -139,12 +140,13 @@ private theorem owe_with_rows_clock
   obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem h
   exact ⟨rfl, rfl⟩
 
-/-- Structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through
+/-- Planning flight and structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through
 `clock_at`. -/
-theorem offer_reset_facts_at
+theorem offer_reset_facts_at_with_flight
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
+    (∀ laws : TcpStorageLaws mem, RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s1) ∧
     s.clock.val ≤ s1.clock.val ∧
     s1.clock.val ≤ max (callTime now) s.clock.val ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
@@ -158,7 +160,7 @@ theorem offer_reset_facts_at
   obtain ⟨places, _, h⟩ := bind_ok_inv h
   split at h
   · rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-    exact ⟨le_refl _, Nat.le_max_right _ _, rfl, (fun _ hc => by cases hc),
+    exact ⟨fun _ keep => keep, le_refl _, Nat.le_max_right _ _, rfl, (fun _ hc => by cases hc),
       fun _ => ⟨rfl, rfl, rfl, rfl, fun _ _ => rfl⟩⟩
   · rw [TcpLayerStepClock.step_clock_eq, bind_ok] at h
     simp only [uncurry_apply_pair] at h
@@ -176,19 +178,23 @@ theorem offer_reset_facts_at
     | none =>
       have hbn : back0 none = s.rows := hRows.2.2.2 s.rows at_ back0 hmut0
       rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-      refine ⟨by change s.clock.val ≤ (stepped s now).clock.val; omega, le_of_eq hst_clk,
+      refine ⟨?_, by change s.clock.val ≤ (stepped s now).clock.val; omega, le_of_eq hst_clk,
         by rw [hbn], (fun _ hc => by cases hc),
         fun _ => ⟨hst_owed, hst_dm, hst_da, hst_turn, fun j _ => by rw [hbn]⟩⟩
+      intro laws keep
+      exact TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq keep hbn
     | some row =>
       cases hr : row.reset with
       | None =>
         simp only [hr] at h
         obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
         rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-        refine ⟨by change s.clock.val ≤ (stepped s now).clock.val; omega, le_of_eq hst_clk,
+        refine ⟨?_, by change s.clock.val ≤ (stepped s now).clock.val; omega, le_of_eq hst_clk,
           hc1, (fun _ hc => by cases hc), fun _ => ⟨hst_owed, hst_dm, hst_da, hst_turn, fun j hj => ?_⟩⟩
-        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
-        rw [hread1 j]; simp [hj]
+        · intro laws keep
+          exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut0 rfl (keep at_ row)
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _
+          rw [hread1 j]; simp [hj]
       | Owed ends sq tos hop ts_p ts_v ts_e =>
         simp only [hr] at h
         obtain ⟨⟨st', b⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -197,14 +203,37 @@ theorem offer_reset_facts_at
         obtain ⟨hc1, _⟩ := hRows.2.1 s.rows at_ row back0 hmut0
           { row with incarnation.state := st', owes := b1, reset := conn.Reset.None }
         obtain ⟨hrows2, hclk2⟩ := owe_with_rows_clock mem _ s2 ends (.Reset sq) tos hop ts_p ts_v ts_e hs2
+        have flightFrame : ∀ laws : TcpStorageLaws mem,
+            RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s2 := by
+          intro laws keep
+          exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut0 hrows2
+            fun present => (keep at_ row present).kept rfl rfl rfl
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨o1, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-        refine ⟨by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
+        refine ⟨flightFrame, by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
           by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
           by rw [hrows2]; exact hc1,
           fun _ _ => rfl, (fun hc => by cases hc)⟩
+
+/-- Structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through
+`clock_at`. -/
+theorem offer_reset_facts_at
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (o : Option Usize)
+    (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
+    s.clock.val ≤ s1.clock.val ∧
+    s1.clock.val ≤ max (callTime now) s.clock.val ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+    (∀ len, o = some len → s1.prepared = Prepared.Reset) ∧
+    (o = none → s1.owed_len = s.owed_len ∧ s1.deferred_mask = s.deferred_mask ∧
+      s1.deferred_at = s.deferred_at ∧ s1.turn = s.turn ∧
+      ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
+  obtain ⟨_, facts⟩ := offer_reset_facts_at_with_flight mem hRows s s1 at_ now o h
+  exact facts
 
 /-- Structural facts for `Tcp.offer_reset` at `clock_at now`, the time the row walks ask. -/
 theorem offer_reset_facts
@@ -494,7 +523,7 @@ theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     obtain rfl := ok_inj ho
     rw [TcpEffect.segment_or_nothing_eq] at run
     cases ok_inj run
-  | fresh _ _ run => exact plan_new_empty_fin_nothing_cap mem row queued empty run
+  | fresh _ _ _ run => exact plan_new_empty_fin_nothing_cap mem row queued empty run
   | owed _ _ run => exact plan_owed_empty_fin_nothing_cap mem row queued empty run
 
 #print axioms plan_owed_empty_fin_nothing_cap

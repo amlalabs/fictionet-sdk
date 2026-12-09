@@ -41,7 +41,9 @@ namespace TcpLayerTopTimersBurstSent
 
 /-! # TcpLayerTopTimersBurstSent: the burst, the cursor, the FIN frame and the retransmit timer after sent -/
 
-theorem sent_burst_lt {B E : Type}
+/-- A send consumes an ordinary burst component (`rowBurstLt`), or commits a path repair
+with no ordinary component grown (`SentRowProgress.pathRepair`). -/
+theorem sent_row_progress {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (c c1 : conn.Conn B E) (built : output.Built)
@@ -57,7 +59,7 @@ theorem sent_burst_lt {B E : Type}
     (hidle : IdleDeadlineOk c)
     (hpf : PlanFacts c built.plan)
     (h : output.Conn.sent iR iM eR eM c built now = ok c1) :
-    rowBurstLt now c c1 := by
+    SentRowProgress now c c1 built.plan := by
   exact (sent_walk iR iM eR eM now c c1 built h).2 hnext_lt hmax_lt _hiss_una hiss_next hnext_max
     huna_max hrto hka_ms hut_ms hidle hpf
 
@@ -376,7 +378,7 @@ theorem sent_cursor_timeout {B E : Type}
   rw [cur.resent_end, ite_eq_left active]
   simp only [timeout]
 
-#print axioms sent_burst_lt
+#print axioms sent_row_progress
 
 #print axioms sent_cursor
 

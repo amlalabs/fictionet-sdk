@@ -544,10 +544,15 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ row
         have t : row.incarnation.congestion.recovery = .Timeout := inTiff.mp on
         have hrr : TcpLayerTopRowReads.RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
         obtain ⟨noRes, cur⟩ := hrr.timer_resend_cursor C.hfour t
-        have atNext := (C.ready.plan_start noRes occ').1
-        have nv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [atNext]
-        rw [nv] at below ⊢
-        exact cur below
+        rcases C.ready.plan_start noRes occ' with ⟨atNext, -⟩ | retry
+        · have nv : s'.built.plan.seq.val = row.incarnation.send.next.val := by rw [atNext]
+          rw [nv] at below ⊢
+          exact cur below
+        · -- a path repair after a timeout ends at or below the timer's resent end
+          have after := retry.afterTimeout t
+          change s'.built.plan.seq.val ≤ max row.incarnation.send.una.val
+            row.incarnation.send_cold.timer_resent_end.val
+          omega
       have rng := TcpLayerTopTimersTickRtoOk.timer_resent_range_sent (row := row')
         (after := Inc.appendOwn inc [.entry (.sent tx more)])
         C.hrm0 C.hfour hiu (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega) span'

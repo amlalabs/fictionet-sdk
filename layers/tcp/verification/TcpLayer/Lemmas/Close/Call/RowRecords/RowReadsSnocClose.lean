@@ -274,7 +274,8 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       (by simp) (by simp)
       (fun pa => by rw [hproto, agreed, probesAnswered_snoc_closeRequested] at pa; exact pa)
       (fun s => by rw [hproto, peerSyn_snoc_closeRequested]; exact s)
-      (by rw [hproto]; simp [ourSyns, txs, List.filterMap_append, Event.tx?]), iwCount h.iw_count, ltCredit h.lt_credit⟩
+      (by rw [hproto]; simp [ourSyns, txs, List.filterMap_append, Event.tx?]), iwCount h.iw_count, ltCredit h.lt_credit,
+    h.recover_cover.of_same four una smax (by rw [congestion]) agreed _ log (by simp)⟩
   · intro hf hsyn
     rw [agreed, log, newRenoRecoveryEnd_snoc_close, una, smax, congestion]
     rw [iss, smax] at hsyn

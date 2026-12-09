@@ -154,7 +154,7 @@ variable {B E : Type}
 theorem update_window_scaled_reports (x y : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) : y.reports = x.reports := by
   rcases TcpLayerTopDataGeneralPredictedWindow.update_window_scaled_cases iR iM eR eM x y p a w h with
-    e | e <;> subst e <;> rfl
+    ⟨_, e⟩ | e <;> subst e <;> rfl
 
 /-- `take_window` leaves the reports. -/
 theorem take_window_reports (x y : conn.Conn B E) (p u a w : U64)

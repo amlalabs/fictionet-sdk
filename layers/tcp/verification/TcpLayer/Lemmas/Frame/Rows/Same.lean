@@ -22,6 +22,63 @@ namespace TcpLayerTopFrameRows
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- The planning flight facts depend only on the host's row table. -/
+theorem RowsPlanningFlightWf.of_rows_eq {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn Rw Ow}
+    (flightRows : RowsPlanningFlightWf laws s) (rows : s'.rows = s.rows) :
+    RowsPlanningFlightWf laws s' := by
+  intro i row present
+  obtain ⟨count, counted, bound, observed⟩ := present
+  rw [rows] at counted observed
+  exact flightRows i row ⟨count, counted, bound, observed⟩
+
+/-- A readback that replaces one occupied slot transports the planning flight facts. -/
+theorem RowsPlanningFlightWf.of_row_update {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {after : conn.Conn Bf Rn}
+    (flightRows : RowsPlanningFlightWf laws s)
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (readback : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i =
+      if i = at_ then ok (some after) else
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
+    (flightAfter : SlotSome mem s' at_ after → PlanningFlightWf (runsLaw laws) after) :
+    RowsPlanningFlightWf laws s' := by
+  intro i row slot
+  have present := slot
+  obtain ⟨n, counted, bound, observed⟩ := slot
+  rw [count] at counted
+  rw [readback] at observed
+  by_cases selected : i = at_
+  · rw [ite_eq_left selected] at observed
+    obtain rfl := Option.some.inj (Result.ok_injective observed)
+    subst i
+    exact flightAfter present
+  · rw [ite_eq_right selected] at observed
+    exact flightRows i row ⟨n, counted, bound, observed⟩
+
+/-- Replacing one occupied slot transports flight bounds using the checked
+row mutation. Every other slot is read back unchanged. -/
+theorem RowsPlanningFlightWf.write_row_mut {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn Rw Ow}
+    {at_ : Usize} {before after : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (flightRows : RowsPlanningFlightWf laws s)
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
+      ok (some before, back))
+    (written : s'.rows = back (some after))
+    (flightAfter : SlotSome mem s at_ before → PlanningFlightWf (runsLaw laws) after) :
+    RowsPlanningFlightWf laws s' := by
+  obtain ⟨sameCount, readback⟩ := laws.write_row_mut s.rows at_ before back read after
+  refine RowsPlanningFlightWf.of_row_update flightRows (by rw [written]; exact sameCount)
+    (fun i => by rw [written]; exact readback i) ?_
+  intro selected
+  obtain ⟨count, counted, bound, _⟩ := selected
+  rw [written, sameCount] at counted
+  obtain ⟨_, _, beforeRead, beforeMut⟩ := laws.rows.1 s.rows at_
+  rw [read] at beforeMut
+  obtain ⟨rfl, _⟩ := Prod.mk.inj (Result.ok_injective beforeMut)
+  exact flightAfter ⟨count, counted, bound, beforeRead⟩
+
 /-- A slot's well-formedness keeps every clause but `matched`, which it maps. -/
 theorem RowSlotWfWith.map_matched {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {matched matched' : Prop}

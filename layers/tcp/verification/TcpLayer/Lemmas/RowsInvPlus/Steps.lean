@@ -115,14 +115,17 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
       OrphanDeadlineRead (cs (slotRecordId at_ row)) row' := by
       intro read
-      exact read.of_frame rfl rfl rfl rfl) :
+      exact read.of_frame rfl rfl rfl rfl)
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by
+      retry_kept) :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   obtain ⟨rel, rows, notBefore, due⟩ := H
   refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
   intro old
   rw [recordId_of_generation hgen]
-  exact old.of_kept hnew arming
+  exact old.of_kept hnew arming retry
 
 theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -136,10 +139,13 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
       OrphanDeadlineRead (cs (slotRecordId at_ row)) row' := by
       intro read
-      exact read.of_frame rfl rfl rfl rfl) :
+      exact read.of_frame rfl rfl rfl rfl)
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by
+      retry_kept) :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
-  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming
+  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming retry
 
 /-! ## One slot rewritten, its record's logs grown -/
 

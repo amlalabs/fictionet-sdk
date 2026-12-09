@@ -35,6 +35,7 @@ import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
+import TcpLayer.Lemmas.Flight.Query
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -392,12 +393,17 @@ theorem plan_ok (c : conn.Conn B E) (pl : output.Plan)
       exact handle_text u _ (sendable_unsent_val iR iM eR eM c u c.incarnation.agreed.send_mss _ ht1) htext
   have opn : output.Conn.plan_open iR iM eR eM c = ok (.Segment pl) → PlanOk c pl := by
     intro hs
-    cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp hs with
-    | syn _ planned seg =>
+    match (TcpEffect.plan_open_effect iR iM eR eM c _).mp hs with
+    | .syn (syn := planned) (seg := seg) .. =>
       have := son _ seg; subst this
       exact syn _ planned
-    | fresh _ _ hs => exact nw hs
-    | owed _ _ hs =>
+    | .pathRetry (retry := retry) .. =>
+      obtain ⟨_, _, aboveUna, mssBound, _, withinMax, _⟩ :=
+        TcpLayerFlight.plan_path_retry_some_pure retry
+      exact Or.inr (Or.inr (Or.inl ⟨aboveUna, by omega, mssBound, Or.inr withinMax⟩))
+    | .pathRetryAck (ackOk := ack) .. => exact plan_ack_ok iR iM eR eM _ _ ack
+    | .fresh (run := next) .. => exact nw next
+    | .owed (run := hs) .. =>
       match (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp hs with
       | .none (new_ok := hnew) .. => exact nw hnew
       | .direct (resend_some := ho) .. =>

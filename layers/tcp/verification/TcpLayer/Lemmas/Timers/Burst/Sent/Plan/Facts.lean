@@ -30,9 +30,36 @@ namespace TcpLayerTopTimersBurstSent
 
 /-! ## 1. `PlanFacts` classification of `output.Conn.plan` -/
 
+/-- A repair occupies sequence space as buffered data or as the pending FIN. -/
+inductive PathRetryOccupation (send : conn.Sending) (finPending : Bool) (pl : output.Plan) : Prop where
+  | data (positive : 0 < pl.text.val)
+  | fin (pending : finPending = true) (sent : send.fin = .Sent pl.seq)
+      (empty : pl.text = 0#u64) (flags : pl.flags = arrive.ACK ||| arrive.FIN)
+      (before_max : pl.seq.val < send.max.val)
+
+abbrev PlanRetryOccupies {B E : Type} (row : conn.Conn B E) (pl : output.Plan) : Prop :=
+  PathRetryOccupation row.incarnation.send row.flight.retry_fin pl
+
+/-- An outstanding path-MTU retry advances the flight cursor instead of SND.NXT. -/
+structure PathRetryProgress (send : conn.Sending) (resend : conn.Resend)
+    (recovery : congestion.Recovery) (retryAt retryEnd : U64) (finPending : Bool)
+    (pl : output.Plan) : Prop where
+  noResend : resend = .No
+  atMax : send.next = send.max
+  windowOpen : send.window > 0#u64
+  notFast : recovery ≠ .Fast
+  retryActive : retryEnd ≠ 0#u64
+  afterRetryCursor : retryAt.val ≤ pl.seq.val
+  occupies : PathRetryOccupation send finPending pl
+  withinMax : pl.seq.val + pl.text.val ≤ send.max.val
+
+abbrev PlanPathRetryProgress {B E : Type} (row : conn.Conn B E) (pl : output.Plan) : Prop :=
+  PathRetryProgress row.incarnation.send row.incarnation.resend row.incarnation.congestion.recovery
+    row.flight.retry_at row.flight.retry_end row.flight.retry_fin pl
+
 /-- Exact progress property of a planned segment `pl` on row `c`:
 at least one strictly decreasing component in `output.Conn.sent` (`send.next`,
-`resend`, `keep_alive_owed`, or `ack_owed`). -/
+`resend`, `keep_alive_owed`, `ack_owed`, or the unprocessed path-MTU retry range). -/
 structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop where
   seq_ge_una_or_ka :
     c.incarnation.send.iss.val ≤ pl.seq.val ∨
@@ -52,7 +79,8 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
       pl.text = 0#u64 ∧ (pl.flags &&& arrive.FIN) = 0#u8 ∧
       (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 ∧ c.incarnation.send.max = c.incarnation.send.una ∧
       c.incarnation.state ≠ .TimeWait) ∨
-    (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64)
+    (c.incarnation.ack_owed = true ∧ (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧ pl.text = 0#u64) ∨
+    PlanPathRetryProgress c pl
   /-- A segment below SND.NXT with no text and no FIN is a keep-alive (`plan_new`,
   RFC 9293 section 3.8.4: SEG.SEQ = SND.NXT - 1): every other plan carries text or the
   FIN, or starts at SND.NXT or SND.MAX. An owed acknowledgment goes ahead of it, so it goes
@@ -63,8 +91,15 @@ structure PlanFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop w
       c.incarnation.ack_owed = false
 
 theorem PlanFacts.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
-    (facts : PlanFacts row plan) (clock : U64) : PlanFacts (rowAtClock clock row) plan :=
-  ⟨facts.seq_ge_una_or_ka, facts.seq_le_max, facts.progress, facts.ka_exact⟩
+    (facts : PlanFacts row plan) (clock : U64) : PlanFacts (rowAtClock clock row) plan := by
+  refine ⟨facts.seq_ge_una_or_ka, facts.seq_le_max, ?_, facts.ka_exact⟩
+  rcases facts.progress with advances | first | lost | keepalive | ack | retry
+  · exact Or.inl advances
+  · exact Or.inr (Or.inl first)
+  · exact Or.inr (Or.inr (Or.inl lost))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl keepalive)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ack))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr retry))))
 
 /-- The source kind of an occupying segment that `output.Conn.plan` gives
 (`layers/tcp/src/output.rs`): a SYN; new or rewound text taken by `sendable_unsent`,
@@ -82,11 +117,27 @@ def PlanKind {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (TcpLayerSegmentOut.LimitedTransmitPlan c pl ∧
     (c.incarnation.cold_mask &&& ((conn.COLD_TX ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) ≠ 0#u8)
 
+/-- A path-MTU retry segment planned with `SND.NXT = SND.MAX` and no resend owed. -/
+structure PathRetryBounds (send : conn.Sending) (recovery : congestion.Recovery)
+    (timerResentEnd : U64) (finPending : Bool) (pl : output.Plan) : Prop where
+  atMax : send.next = send.max
+  aboveUna : send.una.val ≤ pl.seq.val
+  occupies : PathRetryOccupation send finPending pl
+  withinMax : pl.seq.val + pl.text.val ≤ send.max.val
+  windowOpen : 0 < send.window.val
+  afterTimeout : recovery = .Timeout →
+    pl.seq.val + pl.text.val ≤ max send.una.val timerResentEnd.val
+
+abbrev PlanPathRetry {B E : Type} (row : conn.Conn B E) (pl : output.Plan) : Prop :=
+  PathRetryBounds row.incarnation.send row.incarnation.congestion.recovery
+    row.incarnation.send_cold.timer_resent_end row.flight.retry_fin pl
+
 /-- The planner side of a send: with no resend owed, a planned segment that uses
-sequence space starts at SND.NXT and has one of the `PlanKind` sources. -/
+sequence space starts at SND.NXT and has one of the `PlanKind` sources, or is a
+path-MTU retry (`PlanPathRetry`). -/
 def PlanCursor {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   c.incarnation.resend = .No → (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
-    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+    (pl.seq = c.incarnation.send.next ∧ PlanKind c pl) ∨ PlanPathRetry c pl
 
 /-- A planned segment that uses sequence space starts at SND.NXT and has one of the `PlanKind`
 sources, whatever resend is owed (the plans of `plan_new`, `plan_syn`, `plan_ack`). -/
@@ -95,15 +146,16 @@ def PlanNew {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
     pl.seq = c.incarnation.send.next ∧ PlanKind c pl
 
 /-- `PlanNew` for a plan with no resend owed, or with text at SND.MAX: a resend owed plans a
-segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_new`. -/
+segment again below SND.MAX (`plan_first`, `plan_lost`) or falls back to `plan_new`, and a
+path-MTU retry plans below SND.MAX with `SND.NXT = SND.MAX`. -/
 def PlanAtMax {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
     (c.incarnation.resend = .No ∨ (0 < pl.text.val ∧ pl.seq = c.incarnation.send.max)) →
-    pl.seq = c.incarnation.send.next ∧ PlanKind c pl
+    (pl.seq = c.incarnation.send.next ∧ PlanKind c pl) ∨ PlanPathRetry c pl
 
 theorem planAtMax_of_new {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
     (h : PlanFacts c pl ∧ PlanNew c pl) : PlanFacts c pl ∧ PlanAtMax c pl :=
-  ⟨h.1, fun occ _ => h.2 occ⟩
+  ⟨h.1, fun occ _ => Or.inl (h.2 occ)⟩
 
 theorem quiet_new {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     (ht : pl.text = 0#u64) (hf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
@@ -118,43 +170,46 @@ theorem quiet_new {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
 theorem PlanCursor.at_clock {B E : Type} {row : conn.Conn B E} {plan : output.Plan}
     (cursor : PlanCursor row plan) (clock : U64) : PlanCursor (rowAtClock clock row) plan := by
   intro noResend occupied
-  obtain ⟨start, kind⟩ := cursor noResend occupied
-  refine ⟨start, ?_⟩
-  rcases kind with syn | text | fin | reached | limited
-  · exact Or.inl syn
-  · exact Or.inr (Or.inl text)
-  · exact Or.inr (Or.inr (Or.inl fin))
-  · obtain ⟨reached, atUna⟩ := reached
-    refine Or.inr (Or.inr (Or.inr (Or.inl ⟨?_, atUna⟩)))
-    simp only [TcpLayerTier1.reached_eq_le_lt, Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq,
-      UScalar.le_equiv, UScalar.lt_equiv] at reached ⊢
-    exact ⟨reached.1.trans (rowAtClock_mono clock row), reached.2⟩
-  · exact Or.inr (Or.inr (Or.inr (Or.inr limited)))
+  rcases cursor noResend occupied with ⟨start, kind⟩ | retry
+  · refine Or.inl ⟨start, ?_⟩
+    rcases kind with syn | text | fin | reached | limited
+    · exact Or.inl syn
+    · exact Or.inr (Or.inl text)
+    · exact Or.inr (Or.inr (Or.inl fin))
+    · obtain ⟨reached, atUna⟩ := reached
+      refine Or.inr (Or.inr (Or.inr (Or.inl ⟨?_, atUna⟩)))
+      simp only [TcpLayerTier1.reached_eq_le_lt, Result.ok.injEq, Bool.and_eq_true, decide_eq_true_eq,
+        UScalar.le_equiv, UScalar.lt_equiv] at reached ⊢
+      exact ⟨reached.1.trans (rowAtClock_mono clock row), reached.2⟩
+    · exact Or.inr (Or.inr (Or.inr (Or.inr limited)))
+  · exact Or.inr retry
 
 /-- The start of an occupying plan with no resend owed, without the congestion window: it starts
 at SND.NXT and is a SYN, text within the send window from SND.UNA, a FIN alone, a persist probe
-(SND.MAX = SND.UNA) or Limited Transmit (SND.NXT = SND.MAX). -/
+(SND.MAX = SND.UNA) or Limited Transmit (SND.NXT = SND.MAX), or is a path-MTU retry. -/
 def PlanStart {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Prop :=
   c.incarnation.resend = .No → (0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
-    pl.seq = c.incarnation.send.next ∧
-    ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
-      (0 < pl.text.val ∧
-        c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val) ∨
-      (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) ∨
-      c.incarnation.send.max = c.incarnation.send.una ∨
-      c.incarnation.send.next = c.incarnation.send.max)
+    (pl.seq = c.incarnation.send.next ∧
+      ((((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true ∨
+        (0 < pl.text.val ∧
+          c.incarnation.send.next.val + pl.text.val ≤ c.incarnation.send.una.val + c.incarnation.send.window.val) ∨
+        (pl.text = 0#u64 ∧ (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true) ∨
+        c.incarnation.send.max = c.incarnation.send.una ∨
+        c.incarnation.send.next = c.incarnation.send.max)) ∨
+    PlanPathRetry c pl
 
 theorem planStart_of_cursor {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
     (cursor : PlanCursor c pl) : PlanStart c pl := by
   intro noResend occupied
-  obtain ⟨start, kind⟩ := cursor noResend occupied
-  refine ⟨start, ?_⟩
-  rcases kind with syn | ⟨pos, bound⟩ | fin | ⟨_, atUna⟩ | limited
-  · exact Or.inl syn
-  · exact Or.inr (Or.inl ⟨pos, Nat.le_trans bound (Nat.add_le_add_left (Nat.min_le_left _ _) _)⟩)
-  · exact Or.inr (Or.inr (Or.inl ⟨fin.1, fin.2.1⟩))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl atUna)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr limited.1.1)))
+  rcases cursor noResend occupied with ⟨start, kind⟩ | retry
+  · refine Or.inl ⟨start, ?_⟩
+    rcases kind with syn | ⟨pos, bound⟩ | fin | ⟨_, atUna⟩ | limited
+    · exact Or.inl syn
+    · exact Or.inr (Or.inl ⟨pos, Nat.le_trans bound (Nat.add_le_add_left (Nat.min_le_left _ _) _)⟩)
+    · exact Or.inr (Or.inr (Or.inl ⟨fin.1, fin.2.1⟩))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl atUna)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr limited.1.1)))
+  · exact Or.inr retry
 
 theorem planStart_of_quiet {B E : Type} {c : conn.Conn B E} {pl : output.Plan}
     (ht : pl.text = 0#u64) (hf : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :

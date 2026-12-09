@@ -67,6 +67,9 @@ import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Lemmas.PathRetry.EmitRow
+import TcpLayer.Lemmas.Emit.Send.WireLen
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -734,6 +737,20 @@ theorem timer_row_unsent_plus_of_minimal :
           decide
         rw [h0] at hocc
         cases hocc)
+      (fun old =>
+        have bounds := hCR_e.slot_wf.connected hft_after
+        TcpLayerPathRetry.RowRetry.after_emit_row hRows hslot hrm0
+          (by
+            obtain ⟨_, reads, _, _⟩ := (hRowsP.2 at_ row hslot).last inc hlast_inc
+            exact reads)
+          (TcpLayerTopTimersRowEmitResidual.prepare_row_plan_facts laws now hd at_ row prep selected
+            hslot).1
+          ready0 hfinOk0 hspan0 hsent
+          hrm_emit hft_after bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
+          hno_rst hseq hdlen hsyn hfin
+          (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out0 out'
+            ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
+          old)
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ [ev]) = some ost := by
     unfold owedState at host0 ⊢

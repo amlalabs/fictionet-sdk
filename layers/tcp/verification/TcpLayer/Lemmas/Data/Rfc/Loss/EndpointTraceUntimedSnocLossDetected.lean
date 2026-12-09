@@ -80,7 +80,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
         rw [List.getElem?_eq_none this] at hj; cases hj
   · rw [hproj]; exact hValid
   · unfold RttClearOk; rw [forall_snoc]; exact ⟨hRttClear, trivial⟩
-  · unfold RetransmitTimingOk; rw [forall_snoc]; exact ⟨hRetrans, trivial⟩
+  · unfold RetransmitTimingOkFor; rw [forall_snoc]; exact ⟨hRetrans, trivial⟩
   · intro i j t0 hij hi hout
     dsimp only
     intro x m hj hsack hmid hltuna hdata hret z hz

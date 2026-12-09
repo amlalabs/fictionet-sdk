@@ -27,12 +27,17 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
 public import FictionetLayerTcp.Groups.arrive_Conn_first_syn_ack_owed
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
+public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
+public import FictionetLayerTcp.Groups.flight_Flight_retries_fin
+public import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
+public import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_data_mss
@@ -189,48 +194,326 @@ def output.Conn.sent
   :
   Result (conn.Conn B E)
   := do
-  let (r, b) ←
-    match self.incarnation.resend with
-    | conn.Resend.No => ok (conn.Resend.No, true)
-    | conn.Resend.First => ok (conn.Resend.First, false)
-    | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-  let (self1, plan) ←
+  let data_end ← built.plan.seq + built.plan.text
+  let (r, a, c, f, repairs_fin) ←
+    if built.plan.seq < self.incarnation.send.max
+    then
+      if built.plan.text > 0#u64
+      then
+        do
+        let b ← flight.Flight.has_retry self.flight
+        if b
+        then
+          if self.incarnation.send.next = self.incarnation.send.max
+          then
+            if self.incarnation.send.window > 0#u64
+            then
+              let (r1, b1) ←
+                match self.incarnation.resend with
+                | conn.Resend.No => ok (conn.Resend.No, true)
+                | conn.Resend.First => ok (conn.Resend.First, false)
+                | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+              let (a1, c1, f1, b2) ←
+                if b1
+                then
+                  do
+                  let (r2, b3) ←
+                    match self.incarnation.congestion.recovery with
+                    | congestion.Recovery.None =>
+                      ok (congestion.Recovery.None, false)
+                    | congestion.Recovery.Fast =>
+                      ok (congestion.Recovery.Fast, true)
+                    | congestion.Recovery.Timeout =>
+                      ok (congestion.Recovery.Timeout, false)
+                  let (a2, f2, b4) ←
+                    if b3
+                    then
+                      do
+                      let f3 ←
+                        if built.plan.text > 0#u64
+                        then
+                          do
+                          let i ←
+                            seq.min64 data_end self.incarnation.send.max
+                          flight.Flight.retransmitted
+                            coreconvertAsRefESliceRunInst
+                            coreconvertAsMutESliceRunInst self.flight
+                            built.plan.seq i self.incarnation.send.una
+                        else ok self.flight
+                      ok (self.incarnation.agreed, f3, false)
+                    else
+                      do
+                      let repairs_fin1 ←
+                        flight.Flight.retries_fin self.flight
+                      let (a3, f3) ←
+                        if built.plan.text > 0#u64
+                        then
+                          do
+                          let f4 ←
+                            flight.Flight.repaired
+                              coreconvertAsRefESliceRunInst
+                              coreconvertAsMutESliceRunInst self.flight
+                              self.incarnation.send.una built.plan.seq data_end
+                              self.incarnation.agreed.send_mss
+                          ok (self.incarnation.agreed, f4)
+                        else ok (self.incarnation.agreed, self.flight)
+                      ok (a3, f3, repairs_fin1)
+                  ok (a2, { self.incarnation.congestion with recovery := r2 },
+                    f2, b4)
+                else
+                  do
+                  let f2 ←
+                    if built.plan.text > 0#u64
+                    then
+                      do
+                      let i ← seq.min64 data_end self.incarnation.send.max
+                      flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                        coreconvertAsMutESliceRunInst self.flight
+                        built.plan.seq i self.incarnation.send.una
+                    else ok self.flight
+                  ok (self.incarnation.agreed, self.incarnation.congestion, f2,
+                    false)
+              ok (r1, a1, c1, f1, b2)
+            else
+              let f1 ←
+                if built.plan.text > 0#u64
+                then
+                  do
+                  let i ← seq.min64 data_end self.incarnation.send.max
+                  flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self.flight built.plan.seq i
+                    self.incarnation.send.una
+                else ok self.flight
+              ok (self.incarnation.resend, self.incarnation.agreed,
+                self.incarnation.congestion, f1, false)
+          else
+            let f1 ←
+              if built.plan.text > 0#u64
+              then
+                do
+                let i ← seq.min64 data_end self.incarnation.send.max
+                flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self.flight built.plan.seq i
+                  self.incarnation.send.una
+              else ok self.flight
+            ok (self.incarnation.resend, self.incarnation.agreed,
+              self.incarnation.congestion, f1, false)
+        else
+          let f1 ←
+            if built.plan.text > 0#u64
+            then
+              do
+              let i ← seq.min64 data_end self.incarnation.send.max
+              flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self.flight built.plan.seq i
+                self.incarnation.send.una
+            else ok self.flight
+          ok (self.incarnation.resend, self.incarnation.agreed,
+            self.incarnation.congestion, f1, false)
+      else
+        do
+        let i ← lift (built.plan.flags &&& arrive.FIN)
+        if i != 0#u8
+        then
+          let b ← flight.Flight.has_retry self.flight
+          if b
+          then
+            if self.incarnation.send.next = self.incarnation.send.max
+            then
+              if self.incarnation.send.window > 0#u64
+              then
+                let (r1, b1) ←
+                  match self.incarnation.resend with
+                  | conn.Resend.No => ok (conn.Resend.No, true)
+                  | conn.Resend.First => ok (conn.Resend.First, false)
+                  | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+                let (a1, c1, f1, b2) ←
+                  if b1
+                  then
+                    do
+                    let (r2, b3) ←
+                      match self.incarnation.congestion.recovery with
+                      | congestion.Recovery.None =>
+                        ok (congestion.Recovery.None, false)
+                      | congestion.Recovery.Fast =>
+                        ok (congestion.Recovery.Fast, true)
+                      | congestion.Recovery.Timeout =>
+                        ok (congestion.Recovery.Timeout, false)
+                    let (a2, f2, b4) ←
+                      if b3
+                      then
+                        do
+                        let f3 ←
+                          if built.plan.text > 0#u64
+                          then
+                            do
+                            let i1 ←
+                              seq.min64 data_end self.incarnation.send.max
+                            flight.Flight.retransmitted
+                              coreconvertAsRefESliceRunInst
+                              coreconvertAsMutESliceRunInst self.flight
+                              built.plan.seq i1 self.incarnation.send.una
+                          else ok self.flight
+                        ok (self.incarnation.agreed, f3, false)
+                      else
+                        do
+                        let repairs_fin1 ←
+                          flight.Flight.retries_fin self.flight
+                        let (a3, f3) ←
+                          if built.plan.text > 0#u64
+                          then
+                            do
+                            let f4 ←
+                              flight.Flight.repaired
+                                coreconvertAsRefESliceRunInst
+                                coreconvertAsMutESliceRunInst self.flight
+                                self.incarnation.send.una built.plan.seq
+                                data_end self.incarnation.agreed.send_mss
+                            ok (self.incarnation.agreed, f4)
+                          else ok (self.incarnation.agreed, self.flight)
+                        ok (a3, f3, repairs_fin1)
+                    ok (a2,
+                      { self.incarnation.congestion with recovery := r2 }, f2,
+                      b4)
+                  else
+                    do
+                    let f2 ←
+                      if built.plan.text > 0#u64
+                      then
+                        do
+                        let i1 ← seq.min64 data_end self.incarnation.send.max
+                        flight.Flight.retransmitted
+                          coreconvertAsRefESliceRunInst
+                          coreconvertAsMutESliceRunInst self.flight
+                          built.plan.seq i1 self.incarnation.send.una
+                      else ok self.flight
+                    ok (self.incarnation.agreed, self.incarnation.congestion,
+                      f2, false)
+                ok (r1, a1, c1, f1, b2)
+              else
+                let f1 ←
+                  if built.plan.text > 0#u64
+                  then
+                    do
+                    let i1 ← seq.min64 data_end self.incarnation.send.max
+                    flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst self.flight built.plan.seq
+                      i1 self.incarnation.send.una
+                  else ok self.flight
+                ok (self.incarnation.resend, self.incarnation.agreed,
+                  self.incarnation.congestion, f1, false)
+            else
+              let f1 ←
+                if built.plan.text > 0#u64
+                then
+                  do
+                  let i1 ← seq.min64 data_end self.incarnation.send.max
+                  flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self.flight built.plan.seq i1
+                    self.incarnation.send.una
+                else ok self.flight
+              ok (self.incarnation.resend, self.incarnation.agreed,
+                self.incarnation.congestion, f1, false)
+          else
+            let f1 ←
+              if built.plan.text > 0#u64
+              then
+                do
+                let i1 ← seq.min64 data_end self.incarnation.send.max
+                flight.Flight.retransmitted coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self.flight built.plan.seq i1
+                  self.incarnation.send.una
+              else ok self.flight
+            ok (self.incarnation.resend, self.incarnation.agreed,
+              self.incarnation.congestion, f1, false)
+        else
+          ok (self.incarnation.resend, self.incarnation.agreed,
+            self.incarnation.congestion, self.flight, false)
+    else
+      ok (self.incarnation.resend, self.incarnation.agreed,
+        self.incarnation.congestion, self.flight, false)
+  let b ←
+    match r with
+    | conn.Resend.No => ok true
+    | conn.Resend.First => ok false
+    | conn.Resend.Lost => ok false
+  let self1 ←
     if b
     then
-      ok ({ self with incarnation := { self.incarnation with resend := r } },
-        built.plan)
+      ok
+        {
+          self
+            with
+            incarnation :=
+              { self.incarnation with resend := r, agreed := a, congestion := c
+              },
+            flight := f
+        }
     else
-      do
-      let c ←
-        if built.plan.text > 0#u64
+      if built.plan.text > 0#u64
+      then
+        output.Conn.resent coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    resend := r, agreed := a, congestion := c
+                },
+              flight := f
+          } built.plan.seq built.plan.text self.incarnation.send.max
+      else
+        do
+        let b1 ←
+          output.Conn.resend_waits coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      resend := r, agreed := a, congestion := c
+                  },
+                flight := f
+            } built.plan
+        if b1
         then
+          ok
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      resend := r, agreed := a, congestion := c
+                  },
+                flight := f
+            }
+        else
           output.Conn.resent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
-            { self with incarnation := { self.incarnation with resend := r } }
-            built.plan.seq built.plan.text self.incarnation.send.max
-        else
-          do
-          let b1 ←
-            output.Conn.resend_waits coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self with incarnation := { self.incarnation with resend := r }
-              } built.plan
-          if b1
-          then
-            ok
-              { self with incarnation := { self.incarnation with resend := r }
-              }
-          else
-            output.Conn.resent coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self with incarnation := { self.incarnation with resend := r }
-              } built.plan.seq built.plan.text self.incarnation.send.max
-      ok (c, built.plan)
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      resend := r, agreed := a, congestion := c
+                  },
+                flight := f
+            } built.plan.seq built.plan.text self.incarnation.send.max
   let i ← lift (arrive.SYN ||| arrive.FIN)
-  let syn_fin ← lift (plan.flags &&& i)
+  let syn_fin ← lift (built.plan.flags &&& i)
   let idle ←
     alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -240,13 +523,11 @@ def output.Conn.sent
     then
       alive.Conn.idle_sent coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self1 plan now
+        coreconvertAsMutESliceRunInst self1 built.plan now
     else ok self1
   let (self3, «end») ←
     if syn_fin = 0#u8
-    then do
-         let end1 ← plan.seq + plan.text
-         ok (self2, end1)
+    then ok (self2, data_end)
     else
       do
       let i1 ← lift (syn_fin &&& arrive.FIN)
@@ -257,7 +538,11 @@ def output.Conn.sent
         if fin != 0#u64
         then
           do
-          let i3 ← plan.seq + plan.text
+          let i3 ← lift (UScalar.cast .U64 built.header)
+          let i4 ← built.plan.text + i3
+          let f1 ←
+            flight.Flight.record_fin coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self2.flight i4 repairs_fin
           output.Conn.after_fin_sent coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -269,32 +554,51 @@ def output.Conn.sent
                     self2.incarnation
                       with
                       send :=
-                        { self2.incarnation.send with fin := (conn.Fin.Sent i3)
+                        {
+                          self2.incarnation.send
+                            with
+                            fin := (conn.Fin.Sent data_end)
                         }
-                  }
+                  },
+                flight := f1
             }
         else ok self2
-      let i3 ← plan.seq + plan.text
-      let i4 ← i3 + syn
-      let end1 ← i4 + fin
+      let i3 ← data_end + syn
+      let end1 ← i3 + fin
       ok (self4, end1)
   let self4 ←
-    if «end» != plan.seq
+    if «end» != built.plan.seq
     then
       output.Conn.sent_karn coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self3 plan.seq «end»
+        coreconvertAsMutESliceRunInst self3 built.plan.seq «end»
         self.incarnation.send.max now
     else ok self3
   let i1 ←
-    if («end» != plan.seq) && («end» > self4.incarnation.send.next)
+    if («end» != built.plan.seq) && («end» > self4.incarnation.send.next)
     then ok «end»
     else ok self4.incarnation.send.next
-  let i2 ←
+  let (i2, f1) ←
     if «end» > self4.incarnation.send.max
-    then ok «end»
-    else ok self4.incarnation.send.max
-  let i3 ← lift (plan.flags &&& arrive.ACK)
+    then
+      do
+      let i3 ← flight.SMALLEST_MSS
+      let f2 ←
+        if built.plan.text > i3
+        then
+          if built.plan.seq >= self.incarnation.send.max
+          then
+            flight.Flight.record_packet coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self4.flight built.plan.seq
+              data_end self4.incarnation.send.una built.plan.text
+          else
+            flight.Flight.record coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self4.flight
+              self.incarnation.send.max data_end self4.incarnation.send.una
+        else ok self4.flight
+      ok («end», f2)
+    else ok (self4.incarnation.send.max, self4.flight)
+  let i3 ← lift (built.plan.flags &&& arrive.ACK)
   let (self5, timer_changed) ←
     if i3 != 0#u8
     then
@@ -304,12 +608,12 @@ def output.Conn.sent
         then ok (seq.FAR, true)
         else ok (self4.incarnation.timers.ack, idle)
       let i5 ← lift (syn_fin &&& arrive.SYN)
-      let c ←
+      let c1 ←
         if i5 != 0#u8
         then
           do
-          let (c1, es) ←
-            if plan.seq < self.incarnation.send.max
+          let (c2, es) ←
+            if built.plan.seq < self.incarnation.send.max
             then
               do
               let b1 ←
@@ -339,7 +643,8 @@ def output.Conn.sent
                                   with
                                   unacknowledged := 0#u8
                               }
-                        }
+                        },
+                      flight := f1
                   }
               if b1
               then ok (self4.incarnation.congestion, self4.incarnation.ecn)
@@ -371,7 +676,7 @@ def output.Conn.sent
                         { self4.incarnation.send with next := i1, max := i2 },
                       recv :=
                         { self4.incarnation.recv with unacknowledged := 0#u8 },
-                      congestion := c1,
+                      congestion := c2,
                       ecn := es,
                       send_cold :=
                         {
@@ -379,7 +684,8 @@ def output.Conn.sent
                             with
                             first_syn_ack := conn.FirstSynAck.Gone
                         }
-                  }
+                  },
+                flight := f1
             } built.window
         else
           arrive.Conn.offered coreconvertAsRefBSliceU8Inst
@@ -399,9 +705,10 @@ def output.Conn.sent
                         { self4.incarnation.send with next := i1, max := i2 },
                       recv :=
                         { self4.incarnation.recv with unacknowledged := 0#u8 }
-                  }
+                  },
+                flight := f1
             } built.window
-      ok (c, timer_changed1)
+      ok (c1, timer_changed1)
     else
       ok
         ({
@@ -413,34 +720,36 @@ def output.Conn.sent
                    with
                    send :=
                      { self4.incarnation.send with next := i1, max := i2 }
-               }
+               },
+             flight := f1
          }, idle)
-  let (s, b1, i4, r1, ka, i5, i6, b2, i7, i8, i9, e, i10, i11, a, i12, i13,
-    i14, i15, i16, i17, s1, r2, c, t, o, tc, o1, i18, i19, a1, b3, i20, i21,
-    i22, i23, i24, i25, o2, rl, kr, cl, es, sc, rc, c1, i26, o3, s2, tc1, b4,
-    b5, b6, i27, b7, o4, r3, i28, r4, rs, r5, r6, r7, r8, timer_changed1) ←
-    if ((plan.text > 0#u64) || ((«end» != plan.seq) &&
+  let (s, b1, i4, r1, ka, i5, i6, b2, i7, i8, i9, e, i10, i11, a1, i12, i13,
+    i14, i15, i16, i17, s1, r2, c1, t, o, tc, o1, i18, i19, a2, b3, i20, i21,
+    i22, i23, i24, i25, o2, rl, kr, cl, es, sc, rc, c2, i26, o3, s2, tc1, b4,
+    b5, b6, i27, b7, o4, r3, i28, r4, rs, r5, f2, r6, r7, r8, timer_changed1)
+    ←
+    if ((built.plan.text > 0#u64) || ((«end» != built.plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (self.incarnation.send.max = self5.incarnation.send.una)))) || (((«end»
-      != plan.seq) && (plan.seq = self5.incarnation.send.una)) && (plan.seq <
-      self.incarnation.send.max))
+      != built.plan.seq) && (built.plan.seq = self5.incarnation.send.una)) &&
+      (built.plan.seq < self.incarnation.send.max))
     then
       do
       let rto ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
-      let (s3, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a2,
-        «at», i37, i38, i39, i40, i41, s4, r10, c2, t1, o5, tc2, o6, i42,
-        i43, a3, b10, i44, i45, i46, i47, i48, i49, o7, rl1, kr1, cl1, es1,
-        sc1, rc1, c3, i50, o8, s5, tc3, b11, b12, b13, i51, b14, o9, r11, i52,
-        r12, rs1, r13, r14, r15, r16, timer_changed2) ←
-        if plan.text > 0#u64
+      let (s3, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a3,
+        «at», i37, i38, i39, i40, i41, s4, r10, c3, t1, o5, tc2, o6, i42,
+        i43, a4, b10, i44, i45, i46, i47, i48, i49, o7, rl1, kr1, cl1, es1,
+        sc1, rc1, c4, i50, o8, s5, tc3, b11, b12, b13, i51, b14, o9, r11, i52,
+        r12, rs1, r13, f3, r14, r15, r16, timer_changed2) ←
+        if built.plan.text > 0#u64
         then
           do
           let i53 ←
             seq.max64 self5.incarnation.send_cold.largest_flight_segment
-              plan.text
+              built.plan.text
           let i54 ← lift (conn.COLD_TX ||| conn.COLD_IW)
           let i55 ← lift (i54 ||| conn.COLD_LIMITED)
           let i56 ← lift (self5.incarnation.cold_mask &&& i55)
@@ -464,7 +773,7 @@ def output.Conn.sent
                                 largest_flight_segment := i53
                             }
                       }
-                } plan self.incarnation.send.max «end» now
+                } built.plan self.incarnation.send.max «end» now
             else
               ok
                 {
@@ -514,8 +823,8 @@ def output.Conn.sent
             self6.settings, self6.next_rtt_config, self6.orphaned, self6.owes,
             self6.changed, self6.now, self6.bound, self6.listener_port,
             self6.reset, self6.generation, self6.reports, self6.reopen,
-            self6.sacked, self6.send_buffer, self6.recv_buffer, self6.early,
-            b15)
+            self6.sacked, self6.flight, self6.send_buffer, self6.recv_buffer,
+            self6.early, b15)
         else
           ok (self5.incarnation.state, self5.incarnation.ack_owed,
             self5.incarnation.idle, self5.incarnation.resend,
@@ -547,11 +856,12 @@ def output.Conn.sent
             self5.settings, self5.next_rtt_config, self5.orphaned, self5.owes,
             self5.changed, self5.now, self5.bound, self5.listener_port,
             self5.reset, self5.generation, self5.reports, self5.reopen,
-            self5.sacked, self5.send_buffer, self5.recv_buffer, self5.early,
-            timer_changed)
+            self5.sacked, self5.flight, self5.send_buffer, self5.recv_buffer,
+            self5.early, timer_changed)
       let (i53, s6, rl2, es2, b15) ←
-        if («end» != plan.seq) && ((self5.incarnation.timers.retransmit =
-          seq.FAR) || (self.incarnation.send.max = self5.incarnation.send.una))
+        if («end» != built.plan.seq) && ((self5.incarnation.timers.retransmit
+          = seq.FAR) || (self.incarnation.send.max =
+          self5.incarnation.send.una))
         then
           do
           let (fh, first_deferred) ←
@@ -614,8 +924,8 @@ def output.Conn.sent
         else
           do
           let (i54, b16) ←
-            if ((«end» != plan.seq) && (plan.seq =
-              self5.incarnation.send.una)) && (plan.seq <
+            if ((«end» != built.plan.seq) && (built.plan.seq =
+              self5.incarnation.send.una)) && (built.plan.seq <
               self.incarnation.send.max)
             then
               do
@@ -625,11 +935,11 @@ def output.Conn.sent
               else ok («at», timer_changed2)
             else ok («at», timer_changed2)
           ok (i54, s4, rl1, es1, b16)
-      ok (s3, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a2,
-        i53, i37, i38, i39, i40, i41, s6, r10, c2, t1, o5, tc2, o6, i42, i43,
-        a3, b10, i44, i45, i46, i47, i48, i49, o7, rl2, kr1, cl1, es2, sc1,
-        rc1, c3, i50, o8, s5, tc3, b11, b12, b13, i51, b14, o9, r11, i52, r12,
-        rs1, r13, r14, r15, r16, b15)
+      ok (s3, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a3,
+        i53, i37, i38, i39, i40, i41, s6, r10, c3, t1, o5, tc2, o6, i42, i43,
+        a4, b10, i44, i45, i46, i47, i48, i49, o7, rl2, kr1, cl1, es2, sc1,
+        rc1, c4, i50, o8, s5, tc3, b11, b12, b13, i51, b14, o9, r11, i52, r12,
+        rs1, r13, f3, r14, r15, r16, b15)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
         self5.incarnation.idle, self5.incarnation.resend,
@@ -658,11 +968,12 @@ def output.Conn.sent
         self5.next_rtt_config, self5.orphaned, self5.owes, self5.changed,
         self5.now, self5.bound, self5.listener_port, self5.reset,
         self5.generation, self5.reports, self5.reopen, self5.sacked,
-        self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
+        self5.flight, self5.send_buffer, self5.recv_buffer, self5.early,
+        timer_changed)
   let self6 ←
     if syn_fin != 0#u8
     then
-      if plan.text = 0#u64
+      if built.plan.text = 0#u64
       then
         do
         let i29 ← lift (i6 &&& conn.COLD_TX)
@@ -688,7 +999,7 @@ def output.Conn.sent
                   ends := e,
                   tx_base_sum := i10,
                   tx_max_len := i11,
-                  agreed := a,
+                  agreed := a1,
                   timers :=
                     {
                       retransmit := i12,
@@ -700,14 +1011,14 @@ def output.Conn.sent
                     },
                   send := s1,
                   recv := r2,
-                  congestion := c,
+                  congestion := c1,
                   rtt := t,
                   min_rtt_sample := o,
                   rtt_config := tc,
                   opened := o1,
                   isn := i18,
                   probes_unanswered := i19,
-                  probe_answered := a1,
+                  probe_answered := a2,
                   tw_at_far := b3,
                   last_heard := i20,
                   keep_alive_from := i21,
@@ -722,7 +1033,7 @@ def output.Conn.sent
                   ecn := es,
                   send_cold := sc,
                   recv_cold := rc,
-                  cc := c1,
+                  cc := c2,
                   isn_chosen_at := i26
                 },
               recovery_exit := o3,
@@ -739,10 +1050,11 @@ def output.Conn.sent
               reports := r4,
               reopen := rs,
               sacked := r5,
+              flight := f2,
               send_buffer := r6,
               recv_buffer := r7,
               early := r8
-            } plan self.incarnation.send.max «end» now
+            } built.plan self.incarnation.send.max «end» now
         else
           ok
             ({
@@ -762,7 +1074,7 @@ def output.Conn.sent
                    ends := e,
                    tx_base_sum := i10,
                    tx_max_len := i11,
-                   agreed := a,
+                   agreed := a1,
                    timers :=
                      {
                        retransmit := i12,
@@ -774,14 +1086,14 @@ def output.Conn.sent
                      },
                    send := s1,
                    recv := r2,
-                   congestion := c,
+                   congestion := c1,
                    rtt := t,
                    min_rtt_sample := o,
                    rtt_config := tc,
                    opened := o1,
                    isn := i18,
                    probes_unanswered := i19,
-                   probe_answered := a1,
+                   probe_answered := a2,
                    tw_at_far := b3,
                    last_heard := i20,
                    keep_alive_from := i21,
@@ -796,7 +1108,7 @@ def output.Conn.sent
                    ecn := es,
                    send_cold := sc,
                    recv_cold := rc,
-                   cc := c1,
+                   cc := c2,
                    isn_chosen_at := i26
                  },
                recovery_exit := o3,
@@ -813,6 +1125,7 @@ def output.Conn.sent
                reports := r4,
                reopen := rs,
                sacked := r5,
+               flight := f2,
                send_buffer := r6,
                recv_buffer := r7,
                early := r8
@@ -836,7 +1149,7 @@ def output.Conn.sent
                  ends := e,
                  tx_base_sum := i10,
                  tx_max_len := i11,
-                 agreed := a,
+                 agreed := a1,
                  timers :=
                    {
                      retransmit := i12,
@@ -848,14 +1161,14 @@ def output.Conn.sent
                    },
                  send := s1,
                  recv := r2,
-                 congestion := c,
+                 congestion := c1,
                  rtt := t,
                  min_rtt_sample := o,
                  rtt_config := tc,
                  opened := o1,
                  isn := i18,
                  probes_unanswered := i19,
-                 probe_answered := a1,
+                 probe_answered := a2,
                  tw_at_far := b3,
                  last_heard := i20,
                  keep_alive_from := i21,
@@ -870,7 +1183,7 @@ def output.Conn.sent
                  ecn := es,
                  send_cold := sc,
                  recv_cold := rc,
-                 cc := c1,
+                 cc := c2,
                  isn_chosen_at := i26
                },
              recovery_exit := o3,
@@ -887,6 +1200,7 @@ def output.Conn.sent
              reports := r4,
              reopen := rs,
              sacked := r5,
+             flight := f2,
              send_buffer := r6,
              recv_buffer := r7,
              early := r8
@@ -910,7 +1224,7 @@ def output.Conn.sent
                ends := e,
                tx_base_sum := i10,
                tx_max_len := i11,
-               agreed := a,
+               agreed := a1,
                timers :=
                  {
                    retransmit := i12,
@@ -922,14 +1236,14 @@ def output.Conn.sent
                  },
                send := s1,
                recv := r2,
-               congestion := c,
+               congestion := c1,
                rtt := t,
                min_rtt_sample := o,
                rtt_config := tc,
                opened := o1,
                isn := i18,
                probes_unanswered := i19,
-               probe_answered := a1,
+               probe_answered := a2,
                tw_at_far := b3,
                last_heard := i20,
                keep_alive_from := i21,
@@ -944,7 +1258,7 @@ def output.Conn.sent
                ecn := es,
                send_cold := sc,
                recv_cold := rc,
-               cc := c1,
+               cc := c2,
                isn_chosen_at := i26
              },
            recovery_exit := o3,
@@ -961,6 +1275,7 @@ def output.Conn.sent
            reports := r4,
            reopen := rs,
            sacked := r5,
+           flight := f2,
            send_buffer := r6,
            recv_buffer := r7,
            early := r8
@@ -1034,26 +1349,27 @@ def output.Conn.sent
         (((unsent >= self8.incarnation.agreed.send_mss) || b8) ||
         (self8.incarnation.send.next = self8.incarnation.send.una)) || b9)
     else ok (self8, false)
-  let (f, b8) ←
+  let b8 ← flight.Flight.has_retry self9.flight
+  let (f3, b9) ←
     match self9.incarnation.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, true)
     | conn.Fin.Queued => ok (conn.Fin.Queued, false)
     | conn.Fin.Sent _ => ok (self9.incarnation.send.fin, false)
-  let (r9, b9) ←
+  let (r9, b10) ←
     match self9.incarnation.resend with
     | conn.Resend.No => ok (conn.Resend.No, true)
     | conn.Resend.First => ok (conn.Resend.First, false)
     | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-  let (ka1, b10) ←
+  let (ka1, b11) ←
     match self9.incarnation.keep_alive_owed with
     | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
     | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-  let (r10, b11) ←
+  let (r10, b12) ←
     match self9.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self9.reset, false)
-  if ((((((¬ self9.incarnation.ack_owed) && (¬ more_text)) && b8) && b9) &&
-    (¬ b10)) && b11) && (self9.incarnation.send.next !=
+  if (((((((¬ self9.incarnation.ack_owed) && (¬ b8)) && (¬ more_text)) &&
+    b9) && b10) && (¬ b11)) && b12) && (self9.incarnation.send.next !=
     self9.incarnation.send.iss)
   then
     ok
@@ -1066,7 +1382,7 @@ def output.Conn.sent
                 with
                 resend := r9,
                 keep_alive_owed := ka1,
-                send := { self9.incarnation.send with fin := f }
+                send := { self9.incarnation.send with fin := f3 }
             },
           owes := false,
           reset := r10
@@ -1082,7 +1398,7 @@ def output.Conn.sent
                 with
                 resend := r9,
                 keep_alive_owed := ka1,
-                send := { self9.incarnation.send with fin := f }
+                send := { self9.incarnation.send with fin := f3 }
             },
           reset := r10
       }

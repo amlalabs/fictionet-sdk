@@ -244,7 +244,7 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -368,7 +368,7 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', -, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -390,15 +390,15 @@ theorem peerFin_send_max_le_buf_and_fin_wf {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
   have hfin2 : c2.send.fin = c.send.fin := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false) (fun h => (hfa.1 h).2.2.2.2.2.1) (fun h => ?_)
+      | _ => false) (fun h => (hfa.1 h).2.2.2.2.1) (fun h => ?_)
     rcases (open_data_state6 hst) with h0 | h0 | h0 | h0 | h0 | h0
     · exact ((hfa.2 h).2.2.2 (by rw [h0]; intro e; cases e) (by rw [h0]; intro e; cases e)
-        (by rw [h0]; intro e; cases e)).2.2.2.2.2.1
-    · exact ((hfa.2 h).1 h0).2.2.2.2.2.2.1
+        (by rw [h0]; intro e; cases e)).2.2.2.2.1
+    · exact ((hfa.2 h).1 h0).2.2.2.2.2.1
     · exact ((hfa.2 h).2.2.2 (by rw [h0]; intro e; cases e) (by rw [h0]; intro e; cases e)
-        (by rw [h0]; intro e; cases e)).2.2.2.2.2.1
+        (by rw [h0]; intro e; cases e)).2.2.2.2.1
     · exact ((hfa.2 h).2.2.2 (by rw [h0]; intro e; cases e) (by rw [h0]; intro e; cases e)
-        (by rw [h0]; intro e; cases e)).2.2.2.2.2.1
+        (by rw [h0]; intro e; cases e)).2.2.2.2.1
     · simp [IsOpenDataState, h0] at hst
     · simp [IsOpenDataState, h0] at hst
   have hfin' : c'.send.fin = c.send.fin := by rw [htk.send]; exact hfin2

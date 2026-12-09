@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Lemmas.PathRetry.Empty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -461,7 +462,11 @@ theorem seat_unsent_synSent_on_base
               hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent
               (TcpLayerTopRowsInvPlusPrepare.earliestOutstanding_none_of_unsent
                 (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rows slot four
-                  lastInc).2.2.2 four maxIss)))
+                  lastInc).2.2.2 four maxIss))
+            (retry := fun retry fourSeat inc0 lastInc0 =>
+              have before := ((rows.slot_wf at_ row slot).flight.beforeSyn maxIss)
+              (retry fourSeat inc0 lastInc0).seat rfl before.1 before.2 rfl
+                (fun at_ sent => hFinUnsent at_ sent)))
     have scEq : rowSeat.send_cold.ts_bytes = row.send_cold.ts_bytes ∧
         rowSeat.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at ∧
         rowSeat.send_cold.path_mss = row.send_cold.path_mss ∧

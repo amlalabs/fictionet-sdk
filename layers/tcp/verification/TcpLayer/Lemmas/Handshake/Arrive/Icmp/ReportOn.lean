@@ -1274,6 +1274,10 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
           TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_quiet
             (event := .icmp t ie) (rest := [.report t rep]) (old.orphan_deadline inc (by simp) released waiting)
             hinc'_ent rfl rfl rfl rfl rfl)
+        (old.retry.of_silent rfl rfl rfl rfl rfl id rfl hinc'_ent
+          (fun e member => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl <;> rfl))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

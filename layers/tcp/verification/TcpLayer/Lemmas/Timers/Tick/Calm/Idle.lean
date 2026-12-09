@@ -165,6 +165,7 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   last_send : row'.last_send = row.last_send
   probes_unanswered : row'.probes_unanswered = row.probes_unanswered
   challenge : row'.challenge = row.challenge
+  flight : row'.flight = row.flight
 
 theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
@@ -222,7 +223,8 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         settings := rfl
         last_send := rfl
         probes_unanswered := rfl
-        challenge := rfl }
+        challenge := rfl
+        flight := rfl }
 
 /-- `RowMatchesInc` across `idle_due` with `closed = false`. -/
 theorem rmi_idle_kept {Bf Rn : Type}

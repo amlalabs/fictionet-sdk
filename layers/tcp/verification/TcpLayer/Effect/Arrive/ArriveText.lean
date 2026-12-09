@@ -2,6 +2,7 @@ import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Arrive.HoldEarly
 import TcpLayer.Effect.Arrive.JoinEarlyHeld
 import TcpLayer.Effect.Arrive.RecordSackRecent
@@ -79,7 +80,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv_cold.invalid_ack_at c.incarnation.cc
       c.incarnation.isn_chosen_at c.recovery_exit c.settings c.next_rtt_config c.orphaned c.owes c.changed
       c.now c.bound c.listener_port c.reset c.generation c.reports c.reopen
-      c.sacked c.send_buffer c.recv_buffer c.early at_ i
+      c.sacked c.flight c.send_buffer c.recv_buffer c.early at_ i
 
 /-- The scan's outcomes, by shape: the row unchanged; the FIN kept at `at_`
 with the run table rewritten and cut after the run that reaches it; or the
@@ -900,11 +901,7 @@ private theorem hold_fin_invalid_ack_at {row row' : conn.Conn B E} {at_ : U64}
 theorem close_row_invalid_ack_at {row row' : conn.Conn B E}
     (h : arrive.Conn.close_row iR iM eR eM row = ok row') :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at := by
-  unfold arrive.Conn.close_row at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+  rw [close_row_eq] at h
   obtain rfl := Result.ok_injective h
   rfl
 

@@ -187,7 +187,7 @@ theorem close_go_karn_covered (H : CTX) (hiu : c.send.iss.val < c.send.una.val) 
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by
     rcases H.st with h0 | h0 | h0 <;> simp [h0]
   have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept _ _ _ _
-    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack0 H.env.cold H.env.send_buf H.env.sacked
+    (bufLaw laws) (runsLaw laws) c sg sack sack_len ack0 H.env.cold H.env.send_buf H.env.flight.planning H.env.sacked
     H.env.iss_lo
     (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
     H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
@@ -245,7 +245,7 @@ theorem adv_tail (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨a0, st0, r0, hs0, hl0, ho0, hi0, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold H.env.send_buf H.env.flight.planning
       H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
@@ -652,7 +652,7 @@ theorem classE3_sack_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   obtain ⟨ack', step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       _ _ _ _ (bufLaw laws) (runsLaw laws) c sg sack sack_len H.env.state H.env.cold
-      H.env.send_buf H.env.sacked H.env.iss_lo
+      H.env.send_buf H.env.flight.planning H.env.sacked H.env.iss_lo
       (by have := H.env.iss_le_una; have := H.env.una_le_max; have := H.env.max_lim; omega)
       H.env.iss_le_una H.env.una_le_max (le_of_lt H.env.max_lim)
       (by have := H.env.una_le_max; have := H.env.max_lim; omega) H.env.next_lim H.env.send_shift

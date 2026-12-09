@@ -319,6 +319,8 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
   next_rtt_config : row1.next_rtt_config = row.next_rtt_config
   orphaned : row1.orphaned = row.orphaned
+  /-- `retransmit_timeout` cancels the path retry (`Flight::cancel_retry`). -/
+  flight : row1.flight = TcpEffect.flightCancelled row.flight
 
 theorem WaitingRowFields.ka_owed_rxs_due {laws : TcpStorageLaws mem}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}

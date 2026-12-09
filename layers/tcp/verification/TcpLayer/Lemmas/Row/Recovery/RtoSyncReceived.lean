@@ -162,7 +162,7 @@ theorem RowRecovery.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
     RxtHigh.of_idle idle, LostFast.of_idle idle, h.spec_round, by
       by_cases four : HasFourTuple row.state
       · exact h.r1 four
-      · exact R1Row.of_not_four four, h.iw_count, h.lt_credit⟩
+      · exact R1Row.of_not_four four, h.iw_count, h.lt_credit, RecoverCover.of_idle idle⟩
 
 /-- **A row before its SYN is sent.** No Limited Transmit octets, nothing
 outstanding, no first segment held below TCP: a fresh OPEN, a LISTEN row. -/

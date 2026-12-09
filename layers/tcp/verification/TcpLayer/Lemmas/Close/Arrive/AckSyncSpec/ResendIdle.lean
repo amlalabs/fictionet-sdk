@@ -60,6 +60,7 @@ theorem arrive_ack_with_resend_idle
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (hflightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -75,14 +76,14 @@ theorem arrive_ack_with_resend_idle
     c2.incarnation.resend = c.incarnation.resend := by
   obtain ⟨ack, step', c2', run', lifted, outside, -⟩ :=
     arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE c seg sack sack_len hstate hcms
-      hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+      hsend_buf hflightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
       hvalid hbound hflight_usize
   rw [run] at run'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run')
   by_cases hir : TcpEffect.AckInside c ack
   · obtain ⟨step3, c3, r, run3, after, stage, -⟩ :=
       arrive_ack_with_sack_stage_spec iR iM eR eM lwB lwE c seg sack sack_len ack lifted hir
-        hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim
+        hstate hcms hsend_buf hflightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim
         hrx_lim hsh hwf hvalid hbound hflight_usize
     rw [run] at run3
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run3)

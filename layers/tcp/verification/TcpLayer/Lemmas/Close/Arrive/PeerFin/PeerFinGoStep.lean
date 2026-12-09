@@ -583,7 +583,8 @@ theorem open_data_ack_facts
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) c sg sack sackLen (open_data_sync_state openRow)
-      sound ring board iss issLim issUna unaMax (Nat.le_of_lt maxLimit) unaLim recvLim
+      sound ring (TcpLayerTopInv.FlightSlotWf.planning (row := c) wf.flight) board iss issLim issUna
+      unaMax (Nat.le_of_lt maxLimit) unaLim recvLim
       shift congestion rttConfig rtt flight
   rw [hgo] at hrun'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hrun')
@@ -605,7 +606,7 @@ theorem open_data_ack_facts
   cases fin : (match c.send.fin with
     | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
     | _ => false)
-  · obtain ⟨go, same, _, _, reports, localFin, _⟩ := transition.1 fin
+  · obtain ⟨go, same, _, reports, localFin, _⟩ := transition.1 fin
     exact {
       step_go := go, state_after := by cases state : c.state <;> simp [fin, same, state]
       recv_kept := recvRead, fin_kept := localFin, una_after := unaRead
@@ -613,13 +614,13 @@ theorem open_data_ack_facts
   · obtain ⟨wait, _, _, other⟩ := transition.2 fin
     cases state : c.state with
     | FinWait1 =>
-      obtain ⟨go, next, _, _, _, reports, localFin, _⟩ := wait state
+      obtain ⟨go, next, _, _, reports, localFin, _⟩ := wait state
       exact {
         step_go := go, state_after := by simp [state, fin, next]
         recv_kept := recvRead, fin_kept := localFin, una_after := unaRead
         iss_kept := issRead, max_kept := maxRead, clock_kept := clockRead, reports_kept := reports }
     | Established | FinWait2 | CloseWait =>
-      obtain ⟨go, same, _, _, reports, localFin, _⟩ :=
+      obtain ⟨go, same, _, reports, localFin, _⟩ :=
         other (by simp [state]) (by simp [state]) (by simp [state])
       exact {
         step_go := go, state_after := by simp [state, fin, same]

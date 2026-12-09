@@ -611,7 +611,7 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
   | nil =>
     constructor
     · simp [EndpointTraceUntimed, ShapeOk, EntryTimesOk, proj, hcfg, hts, hvalid,
-        RttClearOk, RetransmitTimingOk, TimeoutResendOk, RttSamplesOk, RttPerRttOk, RttPerRttOkWith,
+        RttClearOk, RetransmitTimingOkFor, RetransmitTimingOk, TimeoutResendOk, RttSamplesOk, RttPerRttOk, RttPerRttOkWith,
         R1Ok, R2Ok, TimeoutCloseOk, KeepAliveOk, CongestionRecordsOk, CaPerRttOk,
         CwndBoundOk, EceTimerOk, EcnResponseOk, CwndReducedOk, CloseReportOk,
         UrgentReportOk, SendUrgentOk, WindowUpdateBackedOk, UserCallsStateOk, OpenOk,
