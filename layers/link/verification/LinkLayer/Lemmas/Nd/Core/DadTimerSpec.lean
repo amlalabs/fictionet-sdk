@@ -318,7 +318,7 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred)
+       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
@@ -483,7 +483,9 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     now := clocks.1
     due := clocks.2.1
     arp_due := clocks.2.2.1
-    deferred := clocks.2.2.2 }
+    deferred := clocks.2.2.2.1
+    last_deferral := clocks.2.2.2.2.1
+    prior_deferral := clocks.2.2.2.2.2 }
 
 /-- What `timers_loop2_spec` gives about `n'`, `es`, `q'`. -/
 structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (r : Usize) (n' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

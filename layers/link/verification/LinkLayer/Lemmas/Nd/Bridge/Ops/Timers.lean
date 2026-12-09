@@ -37,7 +37,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
       HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
   unfold discovery.Link.timers at htim
   obtain ⟨r0, hr0, htim⟩ := result_bind_eq_ok htim
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0⟩
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
     broadcasts_capacity := bc, broadcasts_len := bl,
@@ -48,16 +48,18 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
       solicitations := i9, solicit_at := i10, random := i11, nonces := nc, generation := i12, dests := a1, enabled := e,
       enabled_at := i13, rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 },
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a2, owed_up_start := i18, owed_up_len := i19,
-    upward_notices := unot, now := i20, due := i21, arp_due := i22, deferred := dfr0 }
+    upward_notices := unot, now := i20, due := i21, arp_due := i22, deferred := dfr0,
+    last_deferral := ldf0, prior_deferral := pdf0 }
   have hs0_p := timers_loop0_preserves_cache_now x.nd.own_len.val x s0 now 0#usize (Nat.zero_le _) (by simp) hr0
   obtain ⟨r1, hr1, htim⟩ := result_bind_eq_ok htim
-  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31, dfr⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a3, addresses := t6, addresses_len := i23, ipv4_broadcasts := ab1,
     broadcasts_capacity := bc1, broadcasts_len := bl1,
     neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1,
     nd := n1, owed := t8, owed_start := i25, owed_len := i26, owed_up := a4, owed_up_start := i27, owed_up_len := i28,
-    upward_notices := unot1, now := i29, due := i30, arp_due := i31, deferred := dfr }
+    upward_notices := unot1, now := i29, due := i30, arp_due := i31, deferred := dfr,
+    last_deferral := ldf, prior_deferral := pdf }
   have hs1_p := timers_loop1_no_expired 8 s0 s1 now 0#usize (by decide) rfl
     (fun _ => Or.inr (fun j hj => by simp at hj)) hr1
   obtain ⟨n2, hl2, htim⟩ := result_bind_eq_ok htim
@@ -174,7 +176,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
         (b.medium, b.receive_limit, b.device_mtu, b.address, b.addresses, b.addresses_len, b.ipv4_broadcasts, b.broadcasts_capacity, b.broadcasts_len, b.neighbours, b.neighbours_used, b.neighbour_hint, b.keep_ms,
          b.unreachable_ms, b.nd, b.owed, b.owed_start, b.owed_len, b.owed_up, b.owed_up_start, b.owed_up_len,
          b.upward_notices,
-         b.now, b.due, b.arp_due, b.deferred) →
+         b.now, b.due, b.arp_due, b.deferred, b.last_deferral, b.prior_deferral) →
       b.nd = a.nd ∧ b.now = a.now ∧ b.due = a.due := by
     intro m; induction m with
     | zero =>
@@ -373,7 +375,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
         ok (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
             y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
             y.upward_notices,
-            y.now, y.due, y.arp_due, y.deferred) →
+            y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       (∀ nb ∈ y.nd.cache.val, nb.address ≠ addr) ∧
       (y.owed_up_len.val = 0 → ∀ nb ∈ y.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → y.now.val < nb.deadline.val) := by
   intro m; induction m with

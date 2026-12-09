@@ -625,7 +625,7 @@ private theorem expire_anycast_owed_loop_rank :
            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.upward_notices,
-           s'.now, s'.due, s'.arp_due, s'.deferred) ∧
+           s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         knownNdCount s' ≤ knownNdCount s := by

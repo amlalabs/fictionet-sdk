@@ -1214,7 +1214,7 @@ theorem prune_owed_noop {s : ArrayLink} {now : U64}
           s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours,
           s.neighbours_used, s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd, s.owed,
           s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
-          s.upward_notices, s.now, s.due, s.arp_due, s.deferred) := by
+          s.upward_notices, s.now, s.due, s.arp_due, s.deferred, s.last_deferral, s.prior_deferral) := by
     intro m; induction m with
     | zero =>
       intro k hk hm
@@ -2946,7 +2946,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                 s1.ipv4_broadcasts, s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours,
                 s1.neighbours_used, s1.neighbour_hint, s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed,
                 s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
-                s1.upward_notices, s1.now, s1.due, s1.arp_due, s1.deferred) := by
+                s1.upward_notices, s1.now, s1.due, s1.arp_due, s1.deferred, s1.last_deferral, s1.prior_deferral) := by
             intro m; induction m with
             | zero =>
               intro k hk hm

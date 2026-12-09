@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.DrawFrom
+import LinkLayer.Effect.DeferredBefore
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -586,6 +587,16 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   owed_len_le : s.owed_len.val ≤ 8
   /-- A deferral mark is at a time the link has reached. -/
   deferred_le : ∀ t : U64, s.deferred = .At t → t.val ≤ s.now.val
+  /-- The last "later" is at a time the link has reached. -/
+  last_deferral_le : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val
+  /-- The "later" before the last one is at an earlier time. -/
+  prior_deferral_lt : ∀ u : U64, s.prior_deferral = .At u →
+    ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val
+  /-- From the time before the link's on, the RFC state's "later"s are at
+  the times of the last two the link keeps. -/
+  deferrals_rel : ∀ t : Nat, s.now.val ≤ t + 1 →
+    ((q.nd.deferrals t).isSome =
+      (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
@@ -594,7 +605,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val)) ∧
+        x.received + 1000 < s.now.val ∧ q.nd.deferrals (s.now.val - 1) = none)) ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
   -- 6. Owed-up ring

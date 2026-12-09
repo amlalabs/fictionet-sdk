@@ -542,7 +542,7 @@ structure TimersLoop1QuiescentPurePost (s : ArrayLink) (place : Usize) (s' : Arr
           s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
           s'.upward_notices,
-          s'.now, s'.due, s'.arp_due, s'.deferred)
+          s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
   cache_pure : CachePure s'
   now_eq : s'.now = s.now
   nd_own_eq : s'.nd.own = s.nd.own
@@ -812,7 +812,7 @@ theorem timers_loop1_quiescent_pure :
               s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
-              s'.now, s'.due, s'.arp_due, s'.deferred) := by
+              s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) := by
         intro x hx; rw [hx, Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop'
       apply hbind_eq
       rw [← hs1_exec]

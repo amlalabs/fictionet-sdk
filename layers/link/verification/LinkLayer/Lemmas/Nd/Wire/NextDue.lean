@@ -165,7 +165,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
               owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
               upward_notices := s.upward_notices,
-              now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred }
+              now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral }
             n.ns_spaced_from = ok ra := hra
         obtain ⟨act, hact, hactv, -⟩ := active_at_val ra
         simp only [hra', hact, Std.bind_ok]
@@ -211,7 +211,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
               owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
               upward_notices := s.upward_notices,
-              now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred }
+              now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral }
             n.ns_spaced_from = ok ra := hra
         obtain ⟨act, hact, hactv, -⟩ := active_at_val ra
         simp only [hra', hact, Std.bind_ok]
@@ -535,7 +535,7 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
           owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
           owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
           upward_notices := s.upward_notices,
-          now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred }
+          now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral }
         n.ns_spaced_from now =
         ok (match n.ns_spaced_from with
           | .Never => true

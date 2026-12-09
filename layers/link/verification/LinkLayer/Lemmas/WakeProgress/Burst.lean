@@ -144,7 +144,7 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred) →
+         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
       dadUnsentCount s' ≤ dadUnsentCount s := by
   intro k; induction k with
   | zero =>
@@ -326,7 +326,7 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred) →
+         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
       dadRetryRank s' ≤ dadRetryRank s := by
   intro k; induction k with
   | zero =>
@@ -436,7 +436,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
       owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
       upward_notices := s1.upward_notices,
-      now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred } : ArrayLink) = s1 := by
+      now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred, last_deferral := s1.last_deferral, prior_deferral := s1.prior_deferral } : ArrayLink) = s1 := by
       cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -453,7 +453,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
       owed_len := s2.owed_len, owed_up := s2.owed_up, owed_up_start := s2.owed_up_start,
       owed_up_len := s2.owed_up_len, upward_notices := s2.upward_notices, now := s2.now, due := s2.due,
-      arp_due := s2.arp_due, deferred := s2.deferred } : ArrayLink) = s4_pre := by
+      arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) = s4_pre := by
       cases s2; rfl
     rw [hs4_re, hd4, Std.bind_ok]
   rw [ht_exec, ok.injEq] at htm; subst htm

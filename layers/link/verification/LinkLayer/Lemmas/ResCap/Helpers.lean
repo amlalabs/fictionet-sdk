@@ -402,7 +402,7 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred) →
+         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧
       y.upward_notices = x.upward_notices := by
     intro m; induction m with
@@ -451,7 +451,7 @@ private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U12
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred) →
+         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧
       y.owed_len.val ≤ x.owed_len.val ∧ y.upward_notices = x.upward_notices := by
     intro m; induction m with
@@ -525,7 +525,7 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due, y.deferred) →
+         y.now, y.due, y.arp_due, y.deferred, y.last_deferral, y.prior_deferral) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧
       y.upward_notices = x.upward_notices := by
     intro m; induction m with
