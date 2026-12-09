@@ -89,13 +89,14 @@ SND.UNA = ISS the cut follows `PathMtuWindow` (at most one SMSS stays so; above 
 `min cwnd (initialWindow cmss)`), the data end and marker are kept. Needs `0 < cmss` when the
 cut lowers the congestion MSS (`hcpos`; icmp.rs `room > ip + 20 + options`). -/
 theorem issGuard_of_path_cut {Bf Rn : Type} {row after : conn.Conn Bf Rn}
-    {pmss smss cmss cwnd : U64} {owes : Bool}
+    {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
     (old : TcpLayerTopRowReads.IssGuard row)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
-      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss },
+      flight := stored })
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val) :
@@ -113,13 +114,14 @@ new row against the new log. -/
 theorem rowRecords_of_path_cut {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool}
+    {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
     (hr0 : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss },
-      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss } })
+      incarnation.congestion := { row.congestion with cwnd := cwnd, mss := cmss },
+      flight := stored })
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
@@ -661,10 +663,9 @@ theorem cut_cmss_pos {Bf Rn : Type}
     (path : TcpLayerTopRowPath.RowPathCong row inc) (four : HasFourTuple row.state)
     (liveRow : row.state ≠ .TimeWait) (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
-    (capped : row1 = reduced)
+    (same : row1.congestion.mss = reduced.congestion.mss)
     (shape : row1.congestion.mss = cmss) :
     cmss.val < row.congestion.mss.val → 0 < cmss.val := by
-  have same : row1.congestion.mss = reduced.congestion.mss := by rw [capped]
   rw [← shape, same]
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four liveRow mtu total ihl run
 
