@@ -774,13 +774,15 @@ theorem missedDeadline_not_recoverable {c : _root_.Link.Calls.Config}
 theorem overdue_not_recoverable {c : _root_.Link.Calls.Config}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State} {t : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c) (_root_.Link.Calls.Step c) l q)
-    (hod : q.nd.Overdue c t) :
+    (hod : q.nd.Overdue c t) (hnd : ∀ x, t ≤ x → q.nd.deferrals x = none) :
     ¬ (_root_.Link.Calls.rfc c).Recoverable l t := by
   rintro ⟨ext, hown, hfrom, q_fin, hrun_all, hdone⟩
   obtain ⟨q₁, hrun₁, hrun_ext⟩ := runs_split_append hrun_all
   have hag := runs_agree hrun hrun₁
   have hod₁ : q₁.nd.Overdue c t := (hag.overdue_iff t).mp hod
-  exact overdue_not_finishable hod₁ ext q_fin hrun_ext hown hfrom hdone
+  have hnd₁ : ∀ x, t ≤ x → q₁.nd.deferrals x = none := by
+    rw [← hag.deferrals_eq]; exact hnd
+  exact overdue_not_finishable hod₁ hnd₁ ext q_fin hrun_ext hown hfrom hdone
 
 theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
@@ -799,14 +801,19 @@ theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
   intro t ht ⟨ext, hown, hfrom, q_fin, hrun_all, hdone⟩
   obtain ⟨q₁, hrun₁, hrun_ext⟩ := runs_split_append hrun_all
   have hag := runs_agree hrun hrun₁
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt⟩
+  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
   · have hm₁ : q₁.nd.missedDeadline = true := by rw [← hag.missedDeadline_eq]; exact hm
     exact missedDeadline_not_finishable hm₁ ext q_fin hrun_ext hdone
   · have hod : q.nd.Overdue c t := by
-      refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_⟩)))⟩
+      refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
       · exact hperm.mem_iff.mpr (List.mem_append_left live hx)
       · have hmax : maxAnycastDelayTime = 1000 := rfl
         omega
-    exact overdue_not_finishable ((hag.overdue_iff t).mp hod) ext q_fin hrun_ext hown hfrom hdone
+      · rintro ⟨s', hs', -⟩
+        rw [hnod (t - 1) (by omega)] at hs'
+        cases hs'
+    have hnd₁ : ∀ y, t ≤ y → q₁.nd.deferrals y = none := by
+      rw [← hag.deferrals_eq]; exact fun y hy => hnod y (by omega)
+    exact overdue_not_finishable ((hag.overdue_iff t).mp hod) hnd₁ ext q_fin hrun_ext hown hfrom hdone
 
 end LinkLayerProgress

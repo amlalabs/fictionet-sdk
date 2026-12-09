@@ -355,6 +355,51 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
 
+/-- An untimed own step records no deferral. -/
+theorem untimed_own_keeps_deferrals {c : _root_.Link.Calls.Config}
+    {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
+    (hstep : _root_.Link.Calls.Step c q e q')
+    (hown : (_root_.Link.Calls.rfc c).Own e)
+    (huntimed : (_root_.Link.Calls.rfc c).time e = none) :
+    q'.nd.deferrals = q.nd.deferrals := by
+  cases e with
+  | station se =>
+    cases se with
+    | reply _ _ | forget _ _ =>
+      replace hstep := LinkStep.station_iff.mp hstep
+      obtain ⟨arp', m, hstep⟩ := hstep
+      obtain rfl := hstep.missed
+      obtain rfl := hstep.next
+      rfl
+    | bad _ _ | ip _ _ _ | arpBad _ _ _ | arpIgnored _ _ =>
+      have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
+    | send _ _ | taken =>
+      have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
+    | arp _ _ _ _ _ | request _ _ _ _ _ | flush _ _ _ =>
+      simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
+  | arpResolutionFailed _ =>
+    replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
+    obtain rfl := hstep.next
+    rfl
+  | collectDest d =>
+    subst hstep
+    rfl
+  | up u =>
+    obtain ⟨pre, post, -, rfl⟩ := hstep
+    rfl
+  | ipv6DisabledDrop _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
+    have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
+  | deferred _ =>
+    simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
+  | address4 _ | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _ | bareIpOut _ =>
+    have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
+  | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+  | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
+  | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
+  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ _ | collectRouter _ _ | routerExpires _ _
+  | age _ _ _ | request _ _ _ _ | confirm _ _ =>
+    simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
+
 theorem overdue_not_done {c : _root_.Link.Calls.Config}
     {q : _root_.Link.Calls.State} {t : Nat}
     (hod : q.nd.Overdue c t) :
@@ -658,7 +703,8 @@ theorem runs_cons_split {Q E : Type} {step : Q → E → Q → Prop} {q q' : Q} 
       exact ⟨q₁, hs1, .snoc hr1 s⟩
 
 theorem overdue_not_finishable {c : _root_.Link.Calls.Config}
-    {q : _root_.Link.Calls.State} {t : Nat} (hod : q.nd.Overdue c t) :
+    {q : _root_.Link.Calls.State} {t : Nat} (hod : q.nd.Overdue c t)
+    (hnd : ∀ x, t ≤ x → q.nd.deferrals x = none) :
     ∀ ext q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ext q' →
       (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e) →
       (_root_.Link.Calls.rfc c).From t ext →
@@ -677,11 +723,13 @@ theorem overdue_not_finishable {c : _root_.Link.Calls.Config}
     cases htime : (_root_.Link.Calls.rfc c).time e with
     | none =>
       have hod₁ := untimed_own_preserves_overdue hstep hown_e htime hod
-      exact ih hod₁ q' hruns₁ (fun x hx => hown x (by simp [hx]))
+      have hnd₁ : ∀ x, t ≤ x → q₁.nd.deferrals x = none := by
+        rw [untimed_own_keeps_deferrals hstep hown_e htime]; exact hnd
+      exact ih hod₁ hnd₁ q' hruns₁ (fun x hx => hown x (by simp [hx]))
         (fun x hx t' ht' => hfrom x (by simp [hx]) t' ht') hdone
     | some t' =>
       have hle : t ≤ t' := hfrom e (by simp) t' htime
-      have hod' := overdue_mono hod hle
+      have hod' := overdue_mono hod hle hnd
       have hm₁ := timed_step_sets_missed hstep htime hod'
       exact missedDeadline_not_finishable hm₁ rest q' hruns₁ hdone
 
@@ -701,14 +749,17 @@ theorem dropped_not_finishable {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (∀ e ∈ ext, (_root_.Link.Calls.rfc c).Own e) →
       (_root_.Link.Calls.rfc c).From t ext →
       ¬ _root_.Link.Calls.Done c q' := by
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt⟩
+  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
   · intro ext q' hruns _ _
     exact missedDeadline_not_finishable hm ext q' hruns
   · have hod : q.nd.Overdue c t := by
-      refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_⟩)))⟩
+      refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
       · exact hperm.mem_iff.mpr (List.mem_append_left live hx)
       · have hmax : maxAnycastDelayTime = 1000 := rfl
         omega
-    exact overdue_not_finishable hod
+      · rintro ⟨s', hs', -⟩
+        rw [hnod (t - 1) (by omega)] at hs'
+        cases hs'
+    exact overdue_not_finishable hod (fun y hy => hnod y (by omega))
 
 end LinkLayerProgress

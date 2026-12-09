@@ -509,13 +509,13 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
-  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31, dfr⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31, dfr, ldf, pdf⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a4, addresses := t6, addresses_len := i23, ipv4_broadcasts := a5,
     broadcasts_capacity := bc1, broadcasts_len := bl1,
     neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1, nd := n, owed := t8, owed_start := i25, owed_len := i26,
     owed_up := a6, owed_up_start := i27, owed_up_len := i28, upward_notices := unot1, now := i29, due := i30,
-    arp_due := i31, deferred := dfr }
+    arp_due := i31, deferred := dfr, last_deferral := ldf, prior_deferral := pdf }
   have hrs1 : ResCapInv s1 := hloop1 8 s0 s1 0#usize (by decide) rfl hrs0 hr1
   simp only [uncurry_apply_pair] at h
   obtain ⟨n1, hn1, h⟩ := result_bind_eq_ok h

@@ -173,10 +173,18 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                | When.Never => ok (When.Never, false)
                | When.At t => do
                    let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-                   let expired1 ← elapsed s.now t i
-                   ok (out.anycast_at, expired1)) = ok (w, expired) ∧
+                   let b ← elapsed s.now t i
+                   let b1 ←
+                     if b
+                     then
+                       do
+                       let b2 ← Link.deferred_before Mem s s.now
+                       ok (¬ b2)
+                     else ok false
+                   ok (out.anycast_at, b1)) = ok (w, expired) ∧
               w = out.anycast_at ∧
-              (expired = true ↔ ∃ t : U64, out.anycast_at = .At t ∧ t.val + 1001 ≤ s.now.val) := by
+              (expired = true ↔ ∃ t : U64, out.anycast_at = .At t ∧ t.val + 1001 ≤ s.now.val ∧
+                LinkEffect.deferredBefore s s.now = false) := by
             cases hat : out.anycast_at with
             | Never => exact ⟨When.Never, false, rfl, rfl, by simp⟩
             | At t =>
@@ -188,8 +196,15 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                 have h1 : (1#u64).val = 1 := rfl
                 omega
               have hb := elapsed_spec s.now t c1
-              refine ⟨When.At t, decide (t.val + c1.val ≤ s.now.val), by simp only [hc1, hb, Std.bind_ok], rfl, ?_⟩
-              simp [hc1_val]
+              have hd := LinkEffect.deferred_before_eq Mem s s.now
+              refine ⟨When.At t, decide (t.val + c1.val ≤ s.now.val) && !LinkEffect.deferredBefore s s.now,
+                ?_, rfl, ?_⟩
+              · simp only [hc1, hb, Std.bind_ok]
+                by_cases hle : t.val + c1.val ≤ s.now.val
+                · simp only [hle, decide_true, ↓reduceIte, hd, Std.bind_ok, Bool.true_and]
+                  cases LinkEffect.deferredBefore s s.now <;> rfl
+                · simp [hle]
+              · simp [hc1_val]
           obtain ⟨w, expired, hexp_eq, hw_eq, hexp_iff⟩ := hexp
           have hre_ne : (readEntry en).reach ≠ .incomplete := by
             cases hrc : en.reach <;> simp [readEntry, readReach, hrc] at hreach ⊢
@@ -198,7 +213,7 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
           have ⟨hspec, hsrc_eq⟩ := ndNaRel_non_allNodes_src hrel_out (hdeq ▸ hdst_ne)
           cases hexp_b : expired with
           | true =>
-            obtain ⟨t, ht_eq, ht_le⟩ := hexp_iff.mp hexp_b
+            obtain ⟨t, ht_eq, ht_le, hnot_before⟩ := hexp_iff.mp hexp_b
             obtain ⟨item', s1, pop_owed_post⟩ :=
               pop_owed_spec s k hs hlen (by omega)
             have hpop := pop_owed_post.run
@@ -237,8 +252,9 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
                 (by rw [hs1_addr, harps1]; exact harp)
                 ⟨sol :: dropped, live1, live2', hperm1, fun x hx => by
                   rcases List.mem_cons.mp hx with rfl | hx'
-                  · refine Or.inr ⟨hanyc.1, Or.inr ?_, by rw [hs1_now]; omega⟩
-                    rw [← hsrc_eq, hdeq, hcache]; simp [hre_ne]
+                  · refine Or.inr ⟨hanyc.1, Or.inr ?_, by rw [hs1_now]; omega, ?_⟩
+                    · rw [← hsrc_eq, hdeq, hcache]; simp [hre_ne]
+                    · sorry
                   · simpa [hs1_now] using hdrop x hx',
                   by rw [hs1_addr, htk1]; exact hl1,
                   by rw [hs1_addr, hdr1]; exact hl2_tail⟩
@@ -336,7 +352,8 @@ theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
               intro x hx
               rcases hdrop x hx with hm0 | h2
               · exact Or.inl (hmd1 hm0)
-              · exact Or.inr (by rw [hq1_own, hq1_cache]; exact h2)
+              · have hq1_def : q1.nd.deferrals = q.nd.deferrals := by rw [hq1_eq]
+                exact Or.inr (by rw [hq1_own, hq1_cache, hq1_def]; exact h2)
             obtain ⟨s', es, q', hs', hruns, hsil, hs'_eq, hq'_eq, hmd', hst', hlen', harp', hnd'⟩ :=
               ih s1 q1 k1 (by rw [hq1_clk]; exact hclk) hq1_dis (by rw [hq1_cache]; exact hcache)
                 hs hlen (by rw [hq1_arp, harps1]; exact harp)

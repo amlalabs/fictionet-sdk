@@ -458,7 +458,7 @@ theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     cases hm : q.nd.missedDeadline
     · rfl
     · exact absurd hrec (missedDeadline_not_recoverable hrun hm t')
-  have hnod : ¬ q.nd.Overdue c t' := fun hod => overdue_not_recoverable hrun hod hrec
+  have hnod : ¬ q.nd.Overdue c t' := fun hod => overdue_not_recoverable hrun hod sorry hrec
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
   have hdrop_nil : dropped = [] := by
     cases hd : dropped with

@@ -575,7 +575,8 @@ def OverdueAnycastNa (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
   ∃ s0 ∈ n.owedNa, (n.own.any fun o => o.address == s0.target && o.anycast) = true ∧
     (_root_.Link.Nd.isUnspecified s0.ip.src = true ∨
       (n.cache s0.ip.src).any (·.reach != .incomplete) = true) ∧
-    s0.received + _root_.Link.Nd.Host.maxAnycastDelayTime < t
+    s0.received + _root_.Link.Nd.Host.maxAnycastDelayTime < t ∧
+    ¬ n.Moved t (s0.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True)
 
 theorem overdue_of_anycastNa {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     (h : OverdueAnycastNa n t) : n.Overdue c t :=

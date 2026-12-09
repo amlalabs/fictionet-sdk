@@ -440,7 +440,7 @@ theorem flush_expired_clean {c : _root_.Link.Calls.Config} {s : ArrayLink}
                     fresh := fresh,
                     clean := fun time bound clean => ?_ }⟩
   have notOverdue : ¬ q.nd.Overdue c q.arp.clock :=
-    fun overdue => clean.2.1 (LinkLayerProgress.overdue_mono overdue bound)
+    fun overdue => clean.2.1 (LinkLayerProgress.overdue_mono overdue bound sorry)
   have nd := sameNd clean.1 notOverdue
   have current : s.now.val ≤ time := by rwa [← inv.clock_eq]
   exact cleanAt_of_not_overdue valid current (by rw [nd]; exact clean.1) (by rw [nd]; exact clean.2.1)

@@ -50,11 +50,12 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   dadRefused_eq : q₁.nd.dadRefused = q₂.nd.dadRefused
   dadNonce_sent_eq : ∀ o ∈ q₁.nd.own, ∀ d, o.status = .tentative d → d.sent ≠ 0 →
     q₁.nd.dadNonce o.address = q₂.nd.dadNonce o.address
+  deferrals_eq : q₁.nd.deferrals = q₂.nd.deferrals
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
-    fun _ _ _ _ _ => rfl⟩
+    fun _ _ _ _ _ => rfl, rfl⟩
 
 theorem StateAgree.test_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
     q₁.nd.test = q₂.nd.test := by
@@ -106,8 +107,8 @@ theorem StateAgree.assigned_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateA
 theorem StateAgree.overdue_iff {c : _root_.Link.Calls.Config}
     {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) (t : Nat) :
     q₁.nd.Overdue c t ↔ q₂.nd.Overdue c t := by
-  unfold _root_.Link.Calls.NdState.Overdue
-  rw [h.ipv6Disabled_eq, h.test_eq, h.dadTimes_eq, h.started_eq, h.retransTimer_eq,
+  unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
+  rw [h.deferrals_eq, h.ipv6Disabled_eq, h.test_eq, h.dadTimes_eq, h.started_eq, h.retransTimer_eq,
     h.retransChangedAt_eq, h.cache_eq, h.since_eq, h.nsTimes_eq, h.own_eq, h.routers_eq,
     show q₁.nd.dadRetryAt = q₂.nd.dadRetryAt by
       funext a; simp [_root_.Link.Calls.NdState.dadRetryAt, h.dadRefused_eq, h.retransTimer_eq]]
