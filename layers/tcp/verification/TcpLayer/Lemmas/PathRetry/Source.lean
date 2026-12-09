@@ -1,3 +1,4 @@
+import TcpLayer.Inv.PathRetry.Frame
 import TcpLayer.Lemmas.PathRetry.Timing
 import TcpLayer.Effect.Flight.HasRetry
 
@@ -57,7 +58,8 @@ theorem PlanSource.active {row src : conn.Conn B E} {plan : output.Plan}
   rw [TcpEffect.flight_has_retry_eq, source.tracked] at running
   intro stopped
   rw [stopped] at running
-  cases running
+  have same := Result.ok.inj running
+  simp at same
 
 /-- Every position of the planned retry, data or FIN, meets the path-MTU arm
 against the row's log. -/
@@ -109,7 +111,6 @@ theorem PlanSource.first_arm {law : PoolProofs.Lawful eR eM} {row src : conn.Con
     refine Or.inr ⟨?_, plan.seq, ?_, rfl⟩
     · rw [flags, arrive.ACK_eq, arrive.FIN_eq]
       decide
-    · rw [← source.send]
-      exact sent
+    · exact (congrArg conn.Sending.fin source.send).symm.trans sent
 
 end TcpLayerPathRetry
