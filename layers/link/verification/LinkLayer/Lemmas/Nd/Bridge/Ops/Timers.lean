@@ -383,7 +383,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
     intro x _ pl hle hm hpre _ y hy
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hy
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     refine ⟨fun nb hnb => ?_, fun hup0 nb hnb => ?_⟩
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb

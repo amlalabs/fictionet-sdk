@@ -280,7 +280,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       intro x _ pl hle hm hxk y hy
       have hnot : ¬ (pl < 8#usize) := fun h => by have : pl.val < 8 := h; omega
       rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_right hnot, ok.injEq] at hy
-      have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
       subst this; exact hxk
     | succ m ih =>
       intro x hcp pl hle hm hxk y hy

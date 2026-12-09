@@ -264,7 +264,7 @@ theorem prepare_none_owed_len_before_due {c : _root_.Link.Calls.Config}
       Mem s now = ok (none, next))
     (und : LinkLayerDeferred.Undeferred s (max s.now.val (min now.val (U64.max - 1)))) :
     next.owed_len = 0#usize := by
-  rcases (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl with h | ⟨_, _, settle, hdef⟩
+  rcases (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl with h | ⟨_, _, _, settle, hdef⟩
   · exact h
   · rw [LinkLayerDeferred.settle_not_deferred inv settle und] at hdef
     cases hdef
