@@ -252,7 +252,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
           omega
       have count := (recovery.retrans_origin_sync four flight).2.2
       unfold r1Pos at reached
-      have cap : (3 : Nat) ≤ U8.max := by decide
+      have cap : (3 : Nat) ≤ U8.max := by scalar_tac
       have counted : 3 ≤ row.retrans.retransmissions.val := by
         rw [count]
         exact Nat.le_min.mpr ⟨reached, cap⟩
