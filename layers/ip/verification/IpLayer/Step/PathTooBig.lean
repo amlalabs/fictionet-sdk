@@ -22,7 +22,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4 IpLayerV6
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
-set_option warningAsError false -- WIP D-I2, removed before READY
 
 namespace IpLayerPmtu
 
@@ -60,15 +59,14 @@ theorem IpInv.toPmtuInv
     (hdata : s.reasm.data_max.val < 2 ^ 32) :
     PmtuInv mem s := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries4, view4, _, _⟩ := hinv.pmtu4
+  obtain ⟨entries4, view4, _, floor4⟩ := hinv.pmtu4
   obtain ⟨entries6, view6, hcnt6, _, htbl6⟩ := hinv.pmtu
   refine ⟨hinv.memLaws, by rw [hinv.cfgEq]; exact hlo, by rw [hinv.cfgEq]; exact hhi,
     by rw [hinv.cfgEq]; exact hinv.pmax.payload4,
     by rw [hinv.cfgEq, ← hinv.pmax.mtu6_eq]; exact hinv.pmax.mtu6_le,
     hinv.nowBelowMax, hexp4, hexp6, hdata, ?_, ?_⟩
   · refine ⟨entries4, view4, fun row hmem hne => ?_⟩
-    rw [hinv.cfgEq.symm ▸ rfl]
-    exact sorry
+    exact (floor4 row (List.mem_of_mem_take hmem) hne)
   · refine ⟨entries6, view6, ?_⟩
     rw [hinv.cfgEq, ← hcnt6]
     exact htbl6
