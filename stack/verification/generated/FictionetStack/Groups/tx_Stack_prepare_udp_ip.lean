@@ -3,9 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
-public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
-public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
@@ -54,34 +51,11 @@ def tx.Stack.prepare_udp_ip
   | some unit =>
     let s ← tx.Stack.tx_ip_header self unit.requested
     match s with
-    | fictionet_core.layer.Sending.Now hdr =>
-      let (s1, l) ←
-        fictionet_layer_link.Link.header_to
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          self.link hdr.requested
-      match s1 with
-      | fictionet_core.layer.Sending.Now _ =>
-        let i ← hdr.len + unit.len
-        ok (tx.UdpIpStep.Emit
-          { hdr_len := hdr.len, total := i, request := unit.requested },
-          { self with link := l }, udp1)
-      | fictionet_core.layer.Sending.Later =>
-        let l1 ←
-          fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            l self.last_now hdr.requested
-        let udp2 ←
-          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
-            fictionet_layer_udpmemoryMemoryInst udp1 self.last_now
-        ok (tx.UdpIpStep.None, { self with link := l1 }, udp2)
-      | fictionet_core.layer.Sending.Never why =>
-        let udp2 ←
-          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-            fictionet_layer_udpmemoryMemoryInst udp1 self.last_now why
-        let udp3 ←
-          tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp2
-            self.last_now
-        ok (tx.UdpIpStep.Retry, { self with link := l }, udp3)
+    | fictionet_core.layer.Sending.Now ip_hdr =>
+      let i ← ip_hdr.len + unit.len
+      ok (tx.UdpIpStep.Emit
+        { hdr_len := ip_hdr.len, total := i, request := unit.requested }, self,
+        udp1)
     | fictionet_core.layer.Sending.Later =>
       let i ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
