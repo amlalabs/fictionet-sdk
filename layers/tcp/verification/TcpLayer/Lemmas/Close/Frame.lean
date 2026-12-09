@@ -69,6 +69,7 @@ structure Step (mem : memory.Memory M Bf Rn Rw Ow)
   reports_owed : s'.reports_owed = s.reports_owed
   advice_owed : s'.advice_owed = s.advice_owed
   generation : s'.generation = s.generation := by first | rfl | assumption
+  cookies : s'.cookies = s.cookies := by first | rfl | assumption
   clock_le : s.clock.val ≤ s'.clock.val
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
@@ -211,9 +212,10 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have postClock : ClockInv mem laws config.receive_bytes key s' l' := by
-    refine hc.frame [.log, .clock, .rows] ?_ ?_
+    refine hc.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hs.key
+      case cookies => exact hs.cookies
       case clockLe => exact hs.clock_le
       case owed => exact hs.owed
       case owedLen => exact hs.owed_len

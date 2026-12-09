@@ -244,11 +244,14 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
         exact TcpLayerTopTimersTickReads.isOpen_eq_false_of_openCall (facts e he).2.2.1
       · intro ev hev
         obtain ⟨e, he, hEvent⟩ := List.mem_filterMap.mp hev
-        rcases TcpLayerTopTimersTickReads.mem_entries he with fromEntry | ⟨_, _, _, rfl⟩
+        rcases TcpLayerTopTimersTickReads.mem_entries he with fromEntry | fromRebuilt | ⟨_, _, _, rfl⟩
         · obtain ⟨x, hx, shape⟩ := List.mem_map.mp fromEntry
           obtain ⟨e', he', rfl⟩ := List.mem_map.mp (hpref.subset hx)
           cases shape
           exact (facts e he').2.2.2.1 ev hEvent
+        · obtain ⟨x, hx, shape⟩ := List.mem_map.mp fromRebuilt
+          obtain ⟨e', he', rfl⟩ := List.mem_map.mp (hpref.subset hx)
+          cases shape
         · cases hEvent)
     complete
     (by

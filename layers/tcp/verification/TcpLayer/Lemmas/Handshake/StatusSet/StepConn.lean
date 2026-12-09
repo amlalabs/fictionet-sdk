@@ -308,7 +308,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t (slotRecordId i row) false])
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false
@@ -540,7 +541,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hstep.reports_urg_rem,
       hpres.reports_icmp, hpres.reports_r1, hpres.reports_abandoned]
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
-    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+    refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
     · clock_rest

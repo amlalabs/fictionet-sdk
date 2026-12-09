@@ -218,7 +218,12 @@ theorem hostReads_append_finish {Secret : Type}
     obtain ⟨tag, present, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
     obtain rfl := (HostEv.conn.inj same).2
     exact (ordinaryTag tag present time closes).elim
-  have hevs := TcpLayerTopTimersTickReads.hostReads_append_entries hR hnm hcs xs ht hxs_time
+  have hevs := TcpLayerTopTimersTickReads.hostReads_append_entries
+    (notRebuilt := fun x hx en h => by
+      have hmem : x.ev ∈ xs.map (·.ev) := List.mem_map_of_mem hx
+      rw [hxs_ev, h] at hmem
+      simp at hmem)
+    hR hnm hcs xs ht hxs_time
     hxs_tag hxs_noCall hxs_evOk
     (by rw [hxs_ev]; exact fun _ => hnext)
     (fun ys hys _ q hq => by

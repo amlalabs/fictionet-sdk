@@ -112,6 +112,7 @@ theorem entry_mem_entries {e : Entry Message} :
       | entry y => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries hl)
       | dropped _ _ _ => simp only [entries]; exact entry_mem_entries hl
       | reset _ _ _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries hl)
+      | rebuilt _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries hl)
 
 /-! ## Quiet entries leave the phase, the OPEN calls and the pair -/
 
@@ -168,11 +169,13 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 theorem mem_proj_entries_map {E : List (Entry Message)} {ev : Event}
     (h : ev ∈ proj (entries (E.map Ev.entry))) : ∃ e ∈ E, e.event? = some ev := by
   obtain ⟨a, ha, hav⟩ := List.mem_filterMap.1 h
-  rcases mem_entries ha with ha | ⟨_, _, _, rfl⟩
+  rcases mem_entries ha with ha | fromRebuilt | ⟨_, _, _, rfl⟩
   · obtain ⟨e, he, hea⟩ := List.mem_map.1 ha
     simp only [Ev.entry.injEq] at hea
     subst hea
     exact ⟨e, he, hav⟩
+  · obtain ⟨_, _, same⟩ := List.mem_map.1 fromRebuilt
+    cases same
   · simp [Entry.event?] at hav
 
 /-- The quiet entries of a log that meets the endpoint rules send and
@@ -299,11 +302,13 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
     exact ordinary u (by rwa [← Ev.entry.inj same])
   have noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry) := by
     intro r m mem
-    rcases mem_entries mem with before | ⟨_, _, _, impossible⟩
+    rcases mem_entries mem with before | fromRebuilt | ⟨_, _, _, impossible⟩
     · obtain ⟨e, member, same⟩ := List.mem_map.mp before
       have eq := Ev.entry.inj same
       subst e
       exact (hEq (.received r m) member : False)
+    · obtain ⟨_, _, same⟩ := List.mem_map.mp fromRebuilt
+      cases same
     · cases impossible
   have okAfter := incOk_extendMany_tickTags_no_receive
     (hR.1 nm hnm) hcs complete ordinary noReceive hok
@@ -331,18 +336,26 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
       exact hnext h)
     (fun ys hys _ q hq => by
       refine tcbs_extendMany_sub pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
+        (fun e he en same => by
+          subst same
+          obtain ⟨y, hy, hya⟩ := List.mem_map.1 he
+          obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
+          exact Ev.noConfusion hya)
       · intro e he
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
         obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
         exact isOpen_eq_false_of_openCall (openCall_tickTag (hEq e' he'))
       · intro ev hev
         obtain ⟨a, ha, hav⟩ := List.mem_filterMap.1 hev
-        rcases mem_entries ha with ha | ⟨_, _, _, rfl⟩
+        rcases mem_entries ha with ha | fromRebuilt | ⟨_, _, _, rfl⟩
         · obtain ⟨y, hy, hya⟩ := List.mem_map.1 ha
           obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
           simp only [tickTag, Ev.entry.injEq] at hya
           subst hya
           exact hEnt e' he' ev hav
+        · obtain ⟨y, hy, hya⟩ := List.mem_map.1 fromRebuilt
+          obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
+          exact Ev.noConfusion hya
         · simp [Entry.event?] at hav)
     complete ordinaryTag
     (by rw [tickTag_ev]; exact HandoffIssChange.of_eq sameIss)

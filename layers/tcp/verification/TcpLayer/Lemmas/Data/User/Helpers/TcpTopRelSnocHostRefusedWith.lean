@@ -71,7 +71,8 @@ theorem tcpTopRel_snoc_hostRefused_with
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i) ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i0 =
           ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
-    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
@@ -121,7 +122,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
   have hclock'_clean : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
-    refine hrel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+    refine hrel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
       case non_decreasing => exact hkept'.allowed.2.2.2.1

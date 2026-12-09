@@ -89,10 +89,12 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
     have appended : entries (endIncWith c E last).log = entries c.log ++ entries ((E ++ [last]).map Ev.entry) := by
       rw [endIncWith, extendMany_log, Uniq.entries_append]
     rw [appended, List.getElem?_append_right after] at read
-    rcases mem_entries (List.mem_of_getElem? read) with member | ⟨_, _, _, wrong⟩
+    rcases mem_entries (List.mem_of_getElem? read) with member | fromRebuilt | ⟨_, _, _, wrong⟩
     · obtain ⟨e, he, same⟩ := List.mem_map.mp member
       obtain rfl := Ev.entry.inj same
       exact False.elim ((entryNoPacket (.received r m) he (.received r) rfl).2 r rfl)
+    · obtain ⟨_, _, same⟩ := List.mem_map.mp fromRebuilt
+      cases same
     · cases wrong
 
 theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}

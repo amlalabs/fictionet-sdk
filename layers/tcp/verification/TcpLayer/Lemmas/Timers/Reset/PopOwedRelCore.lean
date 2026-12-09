@@ -505,7 +505,8 @@ theorem pop_owed_rel_core
     (hrec_back : (tcpHostForm config.receive_bytes key).Recoverable (l ++ [ev])
       ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l)) :
+        ((tcpHostForm config.receive_bytes key).latest l))
+    (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption) :
     let s'' : Tcp M Bf Rn Rw Ow :=
       { stepped s now with
         owed_start := a, owed_len := d,
@@ -554,7 +555,7 @@ theorem pop_owed_rel_core
     rw [pendingReportsFrom_append, hprs]
     simp only [Option.bind_some, pendingReportsFrom, hev_rep prs]
   have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) := by
-    refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt] ?_ ?_
+    refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le
       case count =>

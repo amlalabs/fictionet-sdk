@@ -622,7 +622,8 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          exact hdisp reply hcl
        | cookie _ overflow =>
          cases Result.ok_injective
-           ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ keyClk).symm.trans overflow)
+           ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (by rw [← hs]; exact keyClk)).symm.trans
+             overflow)
        | row find => subst hs; rw [hfind'] at find; cases ok_inj find
        | gone find => subst hs; rw [hfind'] at find; cases ok_inj find
        | goneClosed find => subst hs; rw [hfind'] at find; cases ok_inj find
@@ -695,7 +696,7 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
          exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
        | goneCookie find tick _ overflow =>
          cases Result.ok_injective ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
-           (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans overflow)
+           (TcpLayerCookie.key_after_tick mem (by rw [← hs]; exact keyClk) tick)).symm.trans overflow)
        | moved find tick _ confirm atRow =>
          subst hs
          rw [hfind'] at find

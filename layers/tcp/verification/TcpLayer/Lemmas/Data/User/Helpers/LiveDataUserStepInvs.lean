@@ -173,7 +173,8 @@ theorem live_dataUser_step_invs
     (hr_slot_wf' :
       RowSlotWfWith laws config (row'.generation.val > 0) row')
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
+    (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
@@ -286,7 +287,7 @@ theorem live_dataUser_step_invs
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
     old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
   have hclock' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
-    refine hclock.frame [.log, .clock, .rows] ?_ ?_
+    refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
       case non_decreasing => exact hnd'
@@ -413,7 +414,12 @@ theorem live_dataUser_step_invs
           ⟨none, none, .entry e⟩
           (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl)]
         exact h4
-      passive_binding_sync := by simpa only [hto_snoc, hev, awaitsAt_snoc_nonOpen (slotRecordId i r0) (tcpNameId nm) (toHostLog l) ⟨none, none, .entry e⟩ hno] using hm.passive_binding_sync
+      passive_binding_sync := by
+        have hno : (Ev.entry e).isOpen = false := by
+          rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
+        simpa only [hto_snoc, hev,
+          awaitsAt_snoc_nonOpen (slotRecordId i r0) (tcpNameId nm) (toHostLog l)
+            ⟨none, none, .entry e⟩ hno] using hm.passive_binding_sync
       syn_recv_listen_carried := fun hst hop => by
         have hno : (Ev.entry e).isOpen = false := by
           rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl

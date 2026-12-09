@@ -599,7 +599,8 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   have sameClock : s.clock.val = s'.clock.val := congrArg UScalar.val hup.clock.symm
   have arrivalUpdate : SlotUpdate mem { s with clock := s'.clock } s' at_ row' :=
-    { clock := rfl
+    { hup with
+      clock := rfl
       owed := hup.owed
       owed_start := hup.owed_start
       owed_len := hup.owed_len

@@ -28,13 +28,12 @@ theorem write_reset_frame {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   obtain ⟨⟨o, s1⟩, h1, h⟩ := bind_ok_inv h
   refine ⟨o, s1, h1, ?_⟩
   obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s2, _⟩, hif, h⟩ := bind_ok_inv h
-  have hs2 : s2 = s1 := by
+  obtain ⟨p, hif, h⟩ := bind_ok_inv h
+  have hp : p.1 = s1 := by
     split at hif
-    · exact ((Prod.mk.inj (ok_inj hif)).1).symm
+    · rw [← ok_inj hif]
     · obtain ⟨_, -, hif⟩ := bind_ok_inv hif
-      exact ((Prod.mk.inj (ok_inj hif)).1).symm
-  subst hs2
+      rw [← ok_inj hif]
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
@@ -42,8 +41,14 @@ theorem write_reset_frame {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   simp only [Aeneas.Std.uncurry_apply_pair] at h
   split at h
   · split at h
-    · exact Or.inr ((Prod.mk.inj (ok_inj h)).1).symm
-    · exact Or.inl ((Prod.mk.inj (ok_inj h)).1).symm
-  · exact Or.inl ((Prod.mk.inj (ok_inj h)).1).symm
+    · have e := ((Prod.mk.inj (ok_inj h)).1).symm
+      rw [hp] at e
+      exact Or.inr e
+    · have e := ((Prod.mk.inj (ok_inj h)).1).symm
+      rw [hp] at e
+      exact Or.inl e
+  · have e := ((Prod.mk.inj (ok_inj h)).1).symm
+    rw [hp] at e
+    exact Or.inl e
 
 end TcpEffect

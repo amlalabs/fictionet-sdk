@@ -98,7 +98,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
       row'.settings.challenge_limit = row.settings.challenge_limit ∧
       row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms ∧
       row'.settings.fin_timeout_ms = row.settings.fin_timeout_ms)
-    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -282,7 +283,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
         no_rtt_cleared := hthl.symm ▸ hRel.no_rtt_cleared
         open_first := hthl.symm ▸ hRel.open_first
         clock_inv := by
-          refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+          refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => rw [hf_clk]; exact hclk_le
           · clock_rest

@@ -104,11 +104,13 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     exact ordinary u ((Ev.entry.inj same) ▸ he)
   have noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry) := by
     intro r m mem
-    rcases mem_entries mem with before | ⟨_, _, _, impossible⟩
+    rcases mem_entries mem with before | fromRebuilt | ⟨_, _, _, impossible⟩
     · obtain ⟨e, member, same⟩ := List.mem_map.mp before
       have eq := Ev.entry.inj same
       subst e
       exact (hEq (.received r m) member : False)
+    · obtain ⟨_, _, same⟩ := List.mem_map.mp fromRebuilt
+      cases same
     · cases impossible
   have count : (subLog nm L).length = total pre + c.own.length := by
     have length := congrArg List.length hrec_nm.ownEvents
@@ -160,12 +162,16 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
         exact isOpen_eq_false_of_openCall (openCall_quiet (hEq e' he'))
       · intro ev hev
         obtain ⟨a, ha, hav⟩ := List.mem_filterMap.1 hev
-        rcases mem_entries ha with ha | ⟨_, _, _, rfl⟩
+        rcases mem_entries ha with ha | fromRebuilt | ⟨_, _, _, rfl⟩
         · obtain ⟨y, hy, hya⟩ := List.mem_map.1 ha
           obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
           rw [read] at hya
           have eq := Ev.entry.inj hya
           exact hEnt e' he' ev (by rw [eq]; exact hav)
+        · obtain ⟨y, hy, hya⟩ := List.mem_map.1 fromRebuilt
+          obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
+          rw [read] at hya
+          cases hya
         · simp [Entry.event?] at hav)
     complete ordinaryTag
     (by rw [hxs]; exact HandoffIssChange.of_eq sameIss)

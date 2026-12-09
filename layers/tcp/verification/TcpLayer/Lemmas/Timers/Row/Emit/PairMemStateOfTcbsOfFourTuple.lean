@@ -503,6 +503,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   orphaned_eq := h2.orphaned_eq.trans h1.orphaned_eq
   ends_eq := h2.ends_eq.trans h1.ends_eq
   bound_eq := h2.bound_eq.trans h1.bound_eq
+  listener_port_eq := h2.listener_port_eq.trans h1.listener_port_eq
   reset_eq := h2.reset_eq.trans h1.reset_eq
   reports_eq := h2.reports_eq.trans h1.reports_eq
   now_eq := h2.now_eq.trans h1.now_eq
@@ -593,6 +594,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | ends => exact h.ends_eq
   | recvColdInvalidAck => exact congrArg conn.RecvCold.invalid_ack_at h.recv_cold_eq
   | bound => exact h.bound_eq
+  | listenerPort => exact h.listener_port_eq
   | orphaned => exact h.orphaned_eq
   | now => simp only [Part.Same]; rw [h.now_eq]
   | opened => exact h.opened_eq

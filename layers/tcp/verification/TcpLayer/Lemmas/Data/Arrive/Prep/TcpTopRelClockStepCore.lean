@@ -126,10 +126,11 @@ theorem tcpTopRel_clock_step_core_with
     have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now
     rw [← hclk.clock_eq] at this; exact this
   have hclk' : ClockInv mem laws config.receive_bytes key sClk (l ++ [.clockTick t]) := by
-    refine hclk.frame [.log, .clock] ?_ ?_
+    refine hclk.frame [.log, .clock, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hsClk_val]; exact ht_ge
       case count => rw [hsClk_rows]
+      case cookies => simp only [sClk, TcpLayerStepClock.stepped_eq]
     · clock_rest
       case clock_lt_far => rw [hsClk_val]; exact hclk.call_lt_far now
       case non_decreasing => exact hnd'

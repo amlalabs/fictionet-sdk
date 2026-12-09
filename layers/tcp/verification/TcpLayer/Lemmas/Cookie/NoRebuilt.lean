@@ -20,9 +20,12 @@ macro "no_rebuilt_tags" : tactic =>
              first
              | (simp only [List.mem_map] at hx
                 obtain ⟨_, -, rfl⟩ := hx
-                cases h)
+                first | cases h | exact Ev.noConfusion h)
              | (simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
-                rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;> cases h)))
+                rcases hx with rfl | rfl | rfl | rfl | rfl | rfl <;>
+                  first | cases h | exact Ev.noConfusion h)
+             | (simp only [List.mem_cons, List.mem_map] at hx
+                rcases hx with rfl | ⟨_, -, rfl⟩ <;> first | cases h | exact Ev.noConfusion h)))
 
 /-- Closes `∀ e ∈ es, ∀ en, e ≠ .rebuilt en` for events written out or mapped
 from entries: none of them is rebuilt. -/

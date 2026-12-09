@@ -714,8 +714,10 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         selected updated record rfl rfl rfl rfl
         (by change next.own = _; rw [← extension]; rfl) ?_ pathRows.1.handOffs_complete ?_ frame nextOk
       · intro rx more member
-        rcases TcpLayerTopTimersTickReads.mem_entries member with before | ⟨_, _, _, impossible⟩
+        rcases TcpLayerTopTimersTickReads.mem_entries member with before | fromRebuilt | ⟨_, _, _, impossible⟩
         · obtain ⟨tag, present, same⟩ := List.mem_map.mp before
+          rcases tagged tag present with rfl | rfl | ⟨_, rfl⟩ <;> dsimp only [notice, reduction] at same <;> cases same
+        · obtain ⟨tag, present, same⟩ := List.mem_map.mp fromRebuilt
           rcases tagged tag present with rfl | rfl | ⟨_, rfl⟩ <;> dsimp only [notice, reduction] at same <;> cases same
         · cases impossible
       · intro i donor x stamp y outside found closes paired
