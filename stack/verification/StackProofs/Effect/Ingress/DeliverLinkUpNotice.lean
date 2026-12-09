@@ -148,3 +148,30 @@ theorem deliver_link_up_notice_unreachable_filter
     simp [hkeep]
 
 end StackDifftest
+
+namespace StackEffect
+
+/-- `deliver_link_up_notice`: IP's `arrive` of the notice, and whether IP
+answered `Done`. -/
+theorem deliver_link_up_notice_eq
+    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+      (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+      (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+      (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
+      (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+    (now : U64) (record : fictionet_interface_packets.ToIp (Slice U8)) :
+    deliver_link_up_notice ip now record = (do
+      let (a, ip1) ←
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          ip now record
+      match a with
+      | .Done => ok (true, ip1)
+      | .Up _ => ok (false, ip1)
+      | .Held => ok (false, ip1)
+      | .Refused _ => ok (false, ip1)) := by
+  rfl
+
+end StackEffect
