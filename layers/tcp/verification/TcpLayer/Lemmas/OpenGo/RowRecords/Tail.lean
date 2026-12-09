@@ -517,7 +517,7 @@ theorem go_recvFinState
   · exact TcpLayerTopOpenGoReads.reads_recvFinState_open h2st'
       (TcpLayerTopOpenGoReads.open_tail_fin (bufLaw laws) (runsLaw laws) henv hack hrfin out)
 
-omit hrel hR hNB hDue hcs hx in
+omit hrel hR hNB hDue hcs hout hx in
 /-- `first_syn_ack` of the final row: the ACK stage (`arrive_ack_with_go_first_syn_ack`) and the
 tail (`TailKeep`) keep it and the send sequence's ISS and SND.MAX; a SYN-unacknowledged final row
 was FIN-WAIT-1 or CLOSING at SND.UNA = ISS before the step (`go_synUnackedBefore`,

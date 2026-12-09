@@ -76,7 +76,8 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
     {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat} {reduced : Bool}
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig staleOffer handedOff)
     (hwf : RingWf (bufLaw laws) c.recv_buffer)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val

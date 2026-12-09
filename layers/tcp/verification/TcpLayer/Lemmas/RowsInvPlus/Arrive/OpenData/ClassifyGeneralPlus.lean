@@ -509,6 +509,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
               simp [act, oowReplyActionOf, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
                 env.phase, env.time_wait, hwp,
           passiveSynRetry_of_synchronized a p _ env.phase]
+              exact passiveSynRetry_of_synchronized a p _ env.phase
           · intro rb' k'
             have hzw_f : zeroWindowAllowed (openRxWithThrottle c t bts arv act false rs.queued none false) = false := by
               cases h : zeroWindowAllowed (openRxWithThrottle c t bts arv act false rs.queued none false) with
