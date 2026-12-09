@@ -63,12 +63,20 @@ theorem RowPathRetry.after_ack {law : PoolProofs.Lawful eR eM} {before after : c
     (origin : FlightAcknowledgeOrigin law before.flight after.flight ack)
     (retryFin : after.flight.retry_fin = true → before.flight.retry_fin = true)
     (una : before.send.una.val ≤ after.send.una.val)
+    (max : before.send.max.val ≤ after.send.max.val)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (fin : ∀ at_ : U64, after.send.fin = .Sent at_ → before.send.fin = .Sent at_)
     (unsent : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
     (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
     RowPathRetry law after agreed (tr ++ es) := by
-  refine ⟨history, ?_, ?_⟩
+  have mark : after.flight.pending_packet_end = before.flight.pending_packet_end ∨
+      after.flight.pending_packet_end = 0#u64 := by
+    rcases origin.retry with ⟨unchanged, _⟩ | ⟨_, whole⟩ | ⟨_, _, whole | ⟨_, samePending⟩⟩
+    · exact Or.inl (by rw [unchanged])
+    · exact Or.inr whole
+    · exact Or.inr whole
+    · exact Or.inl samePending
+  refine ⟨history, ?_, ?_, retry.pending.of_groups max mark origin.groups⟩
   · intro partial_
     rcases origin.retry with ⟨unchanged, _⟩ | ⟨_, whole⟩ | ⟨sameEnd, _, whole | ⟨_, samePending⟩⟩
     · rw [unchanged] at partial_ ⊢

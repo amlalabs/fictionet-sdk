@@ -53,7 +53,9 @@ theorem CutBacks.snoc_sent {agreed : Agreed} {tr : List (Entry Message)} {j limi
 
 /-- The row after a sent segment. `history` is the packet history of the new
 row; `outside` and `finOutside` say which positions the segment on the wire
-does not carry. -/
+does not carry; `pending` is the pending mark's place in the new table, which
+`FlightRecordPost.pending`, `RetransmittedCut.sentKeeps` and
+`RepairedCut.sentKeeps` give. -/
 theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : conn.Conn B E}
     {agreed : Agreed} {tr : List (Entry Message)} {packet : Tx} {mark : SendMore}
     {start finish : Nat}
@@ -61,6 +63,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
     (history : FlightAtWireCut law after agreed (tr ++ [.sent packet mark]))
     (keeps : SentKeeps law before.flight after.flight before.send.una.val
       before.agreed.send_mss.val start finish)
+    (pending : PendingWf law after.flight after.send.max.val)
     (una : after.send.una = before.send.una)
     (mss : after.agreed.send_mss = before.agreed.send_mss)
     (outside : ∀ pos, before.send.una.val ≤ pos → (pos < start ∨ finish ≤ pos) →
@@ -70,7 +73,7 @@ theorem RowPathRetry.after_sent {law : PoolProofs.Lawful eR eM} {before after : 
       before.flight.retry_fin = true ∧ before.send.fin = .Sent at_ ∧
         occupies packet.seg (UInt32.ofNat at_.val) = false) :
     RowPathRetry law after agreed (tr ++ [.sent packet mark]) := by
-  refine ⟨history, keeps.marked, ?_⟩
+  refine ⟨history, keeps.marked, ?_, pending⟩
   intro active
   obtain ⟨j, limit, armed⟩ := retry.armed (keeps.running active)
   have inside := armed.index_lt

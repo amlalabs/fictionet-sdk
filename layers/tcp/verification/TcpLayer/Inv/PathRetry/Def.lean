@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
+import TcpLayer.Inv.PathRetry.Pending
 
 /-! # The wire log behind an armed path retry
 
@@ -68,12 +69,14 @@ def ArmedCut (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agr
   ∃ j limit, ArmedAt law row agreed tr j limit
 
 /-- The flight table of `row` against its log: stored packet lengths are
-those of the last packets on the wire, and an armed retry has its reduction. -/
+those of the last packets on the wire, an armed retry has its reduction, and
+the pending mark is on a packet boundary at or below SND.MAX. -/
 structure RowPathRetry (law : PoolProofs.Lawful eR eM) (row : conn.Conn B E) (agreed : Agreed)
     (tr : List (Entry Message)) : Prop where
   history : FlightAtWireCut law row agreed tr
   marked : row.flight.pending_packet_end ≠ 0#u64 → row.flight.retry_end ≠ 0#u64
   armed : row.flight.retry_end ≠ 0#u64 → ArmedCut law row agreed tr
+  pending : PendingWf law row.flight row.send.max.val
 
 /-- A table with no retry armed asks for no reduction. -/
 theorem RowPathRetry.of_idle {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
@@ -81,6 +84,7 @@ theorem RowPathRetry.of_idle {law : PoolProofs.Lawful eR eM} {row : conn.Conn B 
     (history : FlightAtWireCut law row agreed tr)
     (stopped : row.flight.retry_end = 0#u64) (whole : row.flight.pending_packet_end = 0#u64) :
     RowPathRetry law row agreed tr :=
-  ⟨history, fun partial_ => (partial_ whole).elim, fun active => (active stopped).elim⟩
+  ⟨history, fun partial_ => (partial_ whole).elim, fun active => (active stopped).elim,
+    .of_unmarked whole⟩
 
 end TcpLayerPathRetry

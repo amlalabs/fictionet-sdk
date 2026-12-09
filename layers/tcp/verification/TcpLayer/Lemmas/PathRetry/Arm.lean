@@ -62,6 +62,7 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
     (history : FlightAtWireCut law reduced agreed tr)
     (sameFlight : reduced.flight = before.flight)
     (sameUna : reduced.send.una = before.send.una)
+    (sameMax : reduced.send.max = before.send.max)
     (lowered : reduced.agreed.send_mss.val < before.agreed.send_mss.val)
     (wf : FlightWf law reduced.flight reduced.send.iss.val reduced.send.una.val
       reduced.send.max.val textBound)
@@ -80,6 +81,15 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
   have origin := icmp_path_repair_origin wf maxInRange run
   obtain ⟨groups, retryCase⟩ := TcpLayerFlight.flight_begin_retry_origin wf maxInRange run
   have finLength := begin_retry_fin_length run
+  have pendingAfter : PendingWf law after.flight after.send.max.val := by
+    rw [tracked, max, sameMax]
+    refine PendingWf.of_groups retry.pending (Nat.le_refl _) ?_ ?_
+    · rcases retryCase with ⟨_, whole⟩ | ⟨_, _, same⟩
+      · exact Or.inr whole
+      · exact Or.inl (by rw [same, sameFlight])
+    · intro i present
+      obtain ⟨k, old, group⟩ := groups i present
+      exact ⟨k, by rw [← sameFlight]; exact old, by rw [group, sameFlight]⟩
   have unsentNew : ∀ e ∈ [Entry.icmp time error, Entry.wire (Event.pathMtuReduced time limit)],
       ∀ z m, e ≠ Entry.sent (Message := Message) z m := by
     intro e member z m same
@@ -116,7 +126,7 @@ theorem RowPathRetry.after_reduction {law : PoolProofs.Lawful eR eM}
       rw [tracked, finLength] at kept ⊢
       rw [lastTxOf_append_unsent agreed tr _ _ unsentNew]
       exact history.finLast at_ sent low kept
-  refine ⟨newHistory, ?_, ?_⟩
+  refine ⟨newHistory, ?_, ?_, pendingAfter⟩
   · rw [tracked]
     intro partial_
     rcases retryCase with ⟨_, whole⟩ | ⟨_, stop, samePending⟩
