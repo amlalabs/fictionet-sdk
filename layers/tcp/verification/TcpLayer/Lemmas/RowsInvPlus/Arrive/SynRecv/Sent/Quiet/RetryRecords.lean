@@ -185,7 +185,7 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
       (old.synack_head hft (by rw [hsr]; nofun))
   case synack_ack =>
     intro _ _
-    refine ⟨fun _ owedFirst => nomatch gone.symm.trans owedFirst,
+    refine ⟨fun _ owedFirst => (nomatch gone.symm.trans owedFirst),
       fun past _ _ flag => ?_⟩
     obtain ⟨n, member⟩ := (old.synack_ack unacked una).2 past gone hsr flag
     refine ⟨n, ?_⟩
