@@ -147,6 +147,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu qtl qihl = ok reduced)
     (capped : row1 = reduced)
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (legacyQuote : (tcpErroredOf e).ipv6 = false →
       qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
       qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
@@ -2097,6 +2099,6 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
       selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
       (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
-      path cut capped (hback_of row1)
+      path cut noRetry capped (hback_of row1)
 
 end TcpLayerTopHandshakeArriveIcmpEnd

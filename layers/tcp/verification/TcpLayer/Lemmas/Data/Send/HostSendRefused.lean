@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.LiveDataUserStepInvs
 import TcpLayer.Lemmas.Data.User.Kept
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.RowsInvPlus.Steps
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # SEND in place on a live row, refused
 
@@ -411,6 +412,9 @@ theorem host_send_live_refused
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
         (TcpLayerTopRowsInvPlusSteps.orphanDeadlineStep_dataUser hent_du hlogE rfl
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
+        (fun r => r.of_silent_one (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+          (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
+          (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
   exact ⟨.Refused te, s2, [ev], hhost,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

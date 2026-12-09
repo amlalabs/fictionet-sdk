@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -572,6 +573,9 @@ theorem arrive_nonProcess_step_records
         exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
           (deadline released waiting) hent_inc' rfl rfl (fun _ member => by cases member)
           (TcpLayerTopDataGeneralGoTakesText.finWait2_record hmatch' waiting).1 hmatch'.not_ended rfl rfl⟩)
+    (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc'
+      (show sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto by
+        rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne]; rfl))
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopDataArriveRst.arrive_reset_step_with` + `arrive_reset_recordsStep`. -/

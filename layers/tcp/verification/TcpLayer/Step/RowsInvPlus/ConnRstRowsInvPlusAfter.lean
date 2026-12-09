@@ -60,10 +60,11 @@ variable
 
 theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)} {inc : Inc Msg}
     (hL : L = init ++ [inc]) (h : RowRecords lwE row inc)
-    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc) :
+    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc)
+    (retry : TcpLayerPathRetry.RowRetry lwE row (init ++ [inc]) := by retry_kept) :
     LastRecords lwE row L := by
   subst hL
-  exact LastRecords.snoc h arming
+  exact LastRecords.snoc h arming retry
 
 end
 
@@ -115,10 +116,12 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (hnew : RowRecords (runsLaw laws) row' inc2)
-    (arming : OrphanDeadlineStep row row' inc inc2) :
+    (arming : OrphanDeadlineStep row row' inc inc2)
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
     RowsInvPlus mem laws config key s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
-    recordsInv_after H hRows.2 hnew arming⟩
+    recordsInv_after H hRows.2 hnew arming retry⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
