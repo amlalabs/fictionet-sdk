@@ -309,7 +309,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [s'', s1]; split <;> (unfold TcpLayerStepClock.stepped; split <;> rfl)
   refine ⟨row, after, row', tos, hop, out', TcpProtoSpec.WireRoundTrip.sent net⟦row.ends.network⟧ s_w,
     endSeq, s'', hslot_keep, hready, htx_ip, hrq, hwrite, hout'_len, hencs, ?_, ?_, hdl', ?_, ?_,
-    hunsent_layer, hsent, hcore, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
+    hunsent_layer, hsent, hcore.1, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
     hrow_s''.1, hrow_s''.2.1, hrow_s''.2.2.1, hrow_s''.2.2.2.1, hrow_s''.2.2.2.2.1, hrow_s''.2.2.2.2.2.1,
     hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen''⟩
   · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] using hseq

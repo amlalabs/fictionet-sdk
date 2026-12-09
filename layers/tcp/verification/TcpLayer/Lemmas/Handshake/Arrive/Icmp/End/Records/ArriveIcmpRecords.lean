@@ -319,7 +319,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                   mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst
                   mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  row msg v6 qseq qtl qihl huna_lt
+                  row msg v6 qseq qtl qihl huna_lt hwf_i.flight.bounds hf_i.max_lt_limit
                 let pos_tb := TcpEffect.liftSeq row.incarnation.send.una qseq
                 have hsu : icmp.Conn.sent_unacknowledged
                     mem.coreconvertAsRefSelf_BufferSliceU8Inst

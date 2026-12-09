@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Data.User.Kept
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
 
 /-! # SEND in place on a live row, taken
 
@@ -585,7 +586,11 @@ theorem host_send_live_taken
             by rw [hr_recv, hr_rbuf]; exact ((hrows.connected hslot hft).window_storage),
             by rw [show row0'.retrans = row.retrans from by rw [hrow'_eq], hr_now]
                exact ((hrows.connected hslot hft).probe_since).imp id (fun h => Nat.le_trans h hnow_mono),
-            by rw [hr_gen]; exact hgen_pos⟩, by flight_kept⟩)
+            by rw [hr_gen]; exact hgen_pos⟩, by
+              have kept : FlightSlotWf (runsLaw laws) row0'.flight row0'.send.iss row0'.send.una
+                  row0'.send.max row.send_buffer.len := by
+                rw [hrow'_eq]; exact hwf0.flight
+              exact kept.una_grows (Nat.le_refl _) (by omega)⟩)
   obtain ⟨hkept', hat'⟩ := kept_snoc_call_send hrel.kept t nm count urgent data [] hallowed
   have hlogE : entries last'.log = entries last.log ++ [ent] := by
     have hlog_eq : last'.log = last.log ++ [.entry ent] := by

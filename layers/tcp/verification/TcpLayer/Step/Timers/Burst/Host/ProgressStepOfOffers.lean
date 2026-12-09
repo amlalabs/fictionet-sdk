@@ -333,7 +333,7 @@ theorem progress_step_of_prepare_step
       obtain ⟨_, _, _, hprep0, hRel0⟩ := hprep_rel now hRel
       rw [hprep] at hprep0
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep0)
-      exact retryBurst_lt_of_burst mem (prepare_emit_burst_lt now hd out out' hRel hprep hRel0 hlen hemit),
+      exact prepare_emit_burst_lt now hd out out' hRel hprep hRel0 hlen hemit,
     fun now hd _ f _ hRel hprep hunsent => by
       obtain ⟨_, _, _, hprep0, hRel0⟩ := hprep_rel now hRel
       rw [hprep] at hprep0
