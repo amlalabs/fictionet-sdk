@@ -146,6 +146,7 @@ theorem tx_ip_header_returns {st : Stack} {rq : IpReq} {a}
     bind_ok, ha', bind_ok]
   split
   · exact ⟨_, rfl⟩
-  · cases a <;> simp <;> split <;> exact ⟨_, rfl⟩
+  · cases a <;> simp
+    split <;> exact ⟨_, rfl⟩
 
 end StackDriven
