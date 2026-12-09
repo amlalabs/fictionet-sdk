@@ -494,10 +494,12 @@ theorem lastRecords_close_open_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hinv : SlotInv laws config key cs l clk ro ao slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecords (runsLaw laws) row inc)
-    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      staleOffer handedOff)
     (hco : IsCloseOrOpenState row.state)
     (hst1 : row1.state = row.state)
     (hbr : TickRtoBackoff row clk)

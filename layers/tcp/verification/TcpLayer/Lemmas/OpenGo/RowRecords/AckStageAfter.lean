@@ -578,15 +578,18 @@ theorem go_ourSyns : ourSyns inc'.proto = ourSyns inc.proto := by
   unfold ourSyns
   rw [TcpLayerTopDataGeneralGoSameAckFields.txs_snoc_rx]
 
-omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hack hrun hx hes in
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hack hrun hx in
 /-- The arrival and its reactions owe no new <SYN,ACK>: the peer's SYN is in the log
-before them (`mem_append_synced`). -/
+before them (`mem_snoc_received_synced`, `owedReplies_cwnd`). -/
 theorem go_owedSynAck : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto →
     Reply.synAck ∈ owedReplies inc.agreed inc.proto := by
   intro hm'
-  rw [go_agreed henv hout, go_proto x es hlog, List.append_assoc] at hm'
-  exact TcpLayerTopRowSynUnacked.mem_append_synced _ _
-    (TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ henv.phase) hm'
+  rw [go_agreed henv hout, go_proto x es hlog,
+    TcpLayerTopRowSynUnacked.owedReplies_cwnd _ _ _
+      (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)] at hm'
+  exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced
+    (TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ henv.phase)
+    (fun _ => by simp [passiveSynRetry, relistens, henv.phase]) hm'
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hack hrun hout x hx es hlog hes in
 /-- The old row is not in TIME-WAIT (an open row). -/
