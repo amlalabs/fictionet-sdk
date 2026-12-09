@@ -53,7 +53,7 @@ def discovery.Link.ready_ns_loop
   (i19 : Std.U64) (w : When) (w1 : When) (i20 : Std.Usize) (t7 : Clause0_Owed)
   (i21 : Std.Usize) (i22 : Std.Usize) (t8 : Clause0_OwedUp) (i23 : Std.Usize)
   (i24 : Std.Usize) (i25 : Std.Usize) (i26 : Std.U64) (i27 : Std.U64)
-  (i28 : Std.U64) (now : Std.U64) (count : Std.Usize)
+  (i28 : Std.U64) (w2 : When) (now : Std.U64) (count : Std.Usize)
   (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.Usize
   := do
@@ -116,7 +116,8 @@ def discovery.Link.ready_ns_loop
           upward_notices := i25,
           now := i26,
           due := i27,
-          arp_due := i28
+          arp_due := i28,
+          deferred := w2
         } n.ns_spaced_from now
     if ((n.address != 0#u128) && (¬ b)) && b1
     then ok place
@@ -124,8 +125,8 @@ def discovery.Link.ready_ns_loop
       let place1 ← place + 1#usize
       discovery.Link.ready_ns_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2
         i5 nh i6 i7 t3 i8 t4 t5 i9 i10 i11 i12 i13 i14 i15 i16 s s1 i17 t6 e
-        i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 now count cache
-        place1
+        i18 i19 w w1 i20 t7 i21 i22 t8 i23 i24 i25 i26 i27 i28 w2 now count
+        cache place1
   else ok count
 partial_fixpoint
 
@@ -163,7 +164,7 @@ def discovery.Link.ready_ns
       self.nd.dests self.nd.enabled self.nd.enabled_at self.nd.rs_delay
       self.nd.last_rs self.nd.ns_unheld self.nd.dest_next self.owed
       self.owed_start self.owed_len self.owed_up self.owed_up_start
-      self.owed_up_len self.upward_notices self.now self.due self.arp_due now
-      count cache 0#usize
+      self.owed_up_len self.upward_notices self.now self.due self.arp_due
+      self.deferred now count cache 0#usize
 
 end fictionet_layer_link

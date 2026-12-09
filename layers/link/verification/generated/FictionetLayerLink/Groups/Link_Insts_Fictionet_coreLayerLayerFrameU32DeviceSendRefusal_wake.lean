@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.Link_deferred_now
+public import FictionetLayerLink.Groups.Link_wake_deferred
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,10 +37,14 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
   Clause0_OwedUp) :
   Result Std.U64
   := do
-  if (self.owed_len > 0#usize) || (self.owed_up_len > 0#usize)
-  then ok 0#u64
-  else if self.arp_due < self.due
-       then ok self.arp_due
-       else ok self.due
+  let b ← Link.deferred_now memoryMemoryInst self
+  if b
+  then Link.wake_deferred memoryMemoryInst self
+  else
+    if (self.owed_len > 0#usize) || (self.owed_up_len > 0#usize)
+    then ok 0#u64
+    else if self.arp_due < self.due
+         then ok self.arp_due
+         else ok self.due
 
 end fictionet_layer_link

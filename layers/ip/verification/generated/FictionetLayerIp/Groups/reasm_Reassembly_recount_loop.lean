@@ -176,7 +176,7 @@ def Ip.end_slot
           self.reasm «at» now1
     else ok { self.host with now := now1 }
   let r ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
-  ok { host := h, reasm := r }
+  ok { self with host := h, reasm := r }
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::expire]: loop 0:
     Source: 'layers/ip/src/lib.rs'
@@ -199,7 +199,7 @@ def Ip.expire_loop
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
-    × Std.U64)
+    × Std.U64 × Std.U64)
   := do
   if «at» < self.reasm.count
   then
@@ -212,7 +212,8 @@ def Ip.expire_loop
     Ip.expire_loop memoryMemoryInst self1 now at1
   else
     ok (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
-      self.reasm.data_max, self.reasm.holding, self.reasm.earliest)
+      self.reasm.data_max, self.reasm.holding, self.reasm.earliest,
+      self.deferred_at)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::expire]:
@@ -235,7 +236,7 @@ def Ip.expire
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let now1 ← fictionet_core.layer.call_time now
-  let (h, t, t1, i, i1, i2, i3) ←
+  let (h, t, t1, i, i1, i2, i3, i4) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
   ok
     {
@@ -248,7 +249,8 @@ def Ip.expire
           data_max := i1,
           holding := i2,
           earliest := i3
-        }
+        },
+      deferred_at := i4
     }
 
 end fictionet_layer_ip

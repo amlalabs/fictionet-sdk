@@ -21,6 +21,8 @@ public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_write_request
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unblocked
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_deferred
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_unsent
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_prepare
@@ -213,12 +215,12 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M : Type _}
     memoryMemoryInst
   unsent := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
     memoryMemoryInst
-  deferred := fictionet_core.layer.Layer.deferred.default
-    (fictionet_interface_packets.Frame Std.U32)
-    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
-  unblocked := fictionet_core.layer.Layer.unblocked.default
-    (fictionet_interface_packets.Frame Std.U32)
-    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
+  deferred :=
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
+    memoryMemoryInst
+  unblocked :=
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked
+    memoryMemoryInst
   wrap := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
     memoryMemoryInst
   wake := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
