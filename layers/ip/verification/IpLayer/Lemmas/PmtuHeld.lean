@@ -54,7 +54,9 @@ theorem slot_held6 (now expiry : U64) (t : List Pmtu6) (i : Nat) :
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map]
   cases t[i]? with
   | none => simp [holds6Spec, none6]
-  | some e => simp only [Option.map_some, Option.getD_some, holds6Spec]
+  | some e =>
+    simp only [Option.map_some, Option.getD_some, holds6Spec]
+    exact if_congr Iff.rfl rfl rfl
 
 /-- With nothing learned, the entries read the same at every time. -/
 theorem pmtuPathsFrom_held6_of_unlearned {now : Nat} {expiry : U64} :
@@ -88,10 +90,10 @@ theorem pmtuPathsFrom_held6_age {a b : Nat} {expiry : U64} (hab : a ≤ b) :
     congr 1
     by_cases hb : e.mtu.val ≠ 0 ∧ b - e.too_big_at.val < expiry.val
     · have ha : e.mtu.val ≠ 0 ∧ a - e.too_big_at.val < expiry.val := ⟨hb.1, by have := hb.2; omega⟩
-      simp [ha, hb, entryOf, keep6At, hb.1, hb.2]
+      simp [ha, hb, entryOf, keep6At]
     · by_cases ha : e.mtu.val ≠ 0 ∧ a - e.too_big_at.val < expiry.val
       · have hlate : ¬ b - e.too_big_at.val < expiry.val := fun h => hb ⟨ha.1, h⟩
-        simp [ha, hb, entryOf, keep6At, ha.1, hlate, none6]
+        simp [ha, entryOf, keep6At, hlate, none6]
       · simp [ha, hb, entryOf, none6]
 
 theorem pmtuPaths_held6_age {a b : Nat} {expiry : U64} (hab : a ≤ b) (t : List Pmtu6) :
