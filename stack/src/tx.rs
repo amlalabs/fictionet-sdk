@@ -311,13 +311,21 @@ impl Stack {
         }
     }
 
-    /// Plans a transport datagram only when the device supports its family.
+    /// The header of a transport's datagram as the layers answer it: IP's
+    /// header first, then, for a header IP answers `Now`, the link's refusal
+    /// of a family it cannot carry (`Link::header`, RFC 8200 5).
     #[inline]
     fn tx_ip_header(&self, request: &fictionet_layer_ip::Send) -> Sending<Frame<u32>, SendRefusal> {
-        if !self.link.supports_family(&request.destination) {
-            return Sending::Never(SendRefusal::LocalNetwork);
+        match self.ip.header(request) {
+            Sending::Now(h) => {
+                if self.link.supports_family(&h.requested.next_hop) {
+                    Sending::Now(h)
+                } else {
+                    Sending::Never(SendRefusal::LocalNetwork)
+                }
+            }
+            other => other,
         }
-        self.ip.header(request)
     }
 
     /// IP refused the TCP segment to `destination` with `why`. A segment
