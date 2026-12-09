@@ -497,8 +497,8 @@ theorem TwPreserved.tick_tail {row : conn.Conn B E} {now1 : U64} {ackDue : Bool}
     (inactive : (TcpEffect.tickAckOwed row ackDue = false ∧ settled.ack = seq.FAR) ↔
       (row.ack_owed = false ∧ row.timers.ack = seq.FAR)) :
     TwPreserved row (TcpEffect.tickTailRow row ackDue settled) now1 := by
-  constructor <;> first | exact state | exact now | exact timeWait | exact inactive
-    | exact Nat.le_refl _ | exact id | rfl
+  constructor <;>
+    first | exact state | exact now | exact timeWait | exact inactive | exact Nat.le_refl _ | exact id | rfl
 
 theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
     (htw : c.incarnation.state = conn.State.TimeWait)
@@ -592,9 +592,7 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       simpa only [hclocked] using
         (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
           (.quiet htw_due hwake_not_due)
-    exact ⟨{ c with now := now1 }, htick, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
+    exact ⟨{ c with now := now1 }, htick, TwPreserved.with_clock now1 c.owes htw, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩
 
 end liveTw
@@ -681,9 +679,7 @@ theorem tick_row_for_take_timeWait_live_spec
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row now1 hw notFar
       rw [clock] at quiet
-      exact ⟨{ row with now := now1 }, quiet, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
+      exact ⟨{ row with now := now1 }, quiet, TwPreserved.with_clock now1 row.owes htw, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩
   obtain ⟨row1, run, htp1, hka1, hut1, hid1, hntw1, hnidl1, farRto, heldRto⟩ := hrow1
   obtain ⟨hcnt1, hrow_upd1⟩ := hupd row1
