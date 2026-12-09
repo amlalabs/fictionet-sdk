@@ -414,7 +414,7 @@ theorem step_clock {c : _root_.Link.Calls.Config}
       dsimp only [_root_.Link.Calls.State.at]
       split <;> rfl
   | retargetNa _ _ =>
-    replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; obtain rfl := hs.next; rfl
   | evict t claim _ =>
     replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; have hb := hs.body
     cases claim with

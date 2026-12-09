@@ -232,7 +232,7 @@ theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
 def IsRecvCleanEv (t : Nat) : _root_.Link.Calls.Ev → Prop
   | .nd _ _ t' _ _ _ _ _ => t' = t
   | .evict t' _ _ => t' = t
-  | .retargetNa _ _ => t' = t
+  | .retargetNa _ _ => True
   | .nsUnsendable t' _ _ => t' = t
   | .collectRouter t' _ => t' = t
   | .resolve t' _ => t' = t

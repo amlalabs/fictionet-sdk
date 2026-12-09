@@ -747,7 +747,9 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         obtain ⟨_, _, step⟩ := LinkStep.retargetNa_iff.mp hst
         have next := step.next
         subst next
-        exact htick_proj t rfl rfl rfl step.clock_le rfl rfl rfl rfl rfl
+        refine ⟨es_m, hrun_m, by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hbm, ham, hum,
+          by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hdm,
+          fun e' he' => by obtain ⟨e0, he0, ht0⟩ := htm e' he'; exact ⟨e0, List.mem_append_left _ he0, ht0⟩⟩
       | evict t _ a =>
         obtain ⟨clock, arp, addresses, duplicates, failed, owed⟩ := evict_frame hst
         exact htick_proj t rfl rfl rfl clock arp addresses duplicates failed (onlyIPv4 a owed)

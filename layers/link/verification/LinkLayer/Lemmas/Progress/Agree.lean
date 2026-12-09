@@ -348,10 +348,9 @@ theorem step_agree {c : _root_.Link.Calls.Config}
       · exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
   | retargetNa s mac =>
     replace h1 := LinkStep.retargetNa_iff.mp h1
-    obtain ⟨pre1, post1, m₁, h1⟩ := h1
+    obtain ⟨pre1, post1, h1⟩ := h1
     replace h2 := LinkStep.retargetNa_iff.mp h2
-    obtain ⟨pre2, post2, m₂, h2⟩ := h2
-    have hmd := h.missedAt_eq t h1.missed h2.missed
+    obtain ⟨pre2, post2, h2⟩ := h2
     have hs1 := h1.owed_split
     have hs2 := h2.owed_split
     obtain rfl := h1.next
@@ -366,9 +365,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
         exact ha.trans (hmid.trans hb)
       have hpp := (List.perm_cons s).mp hp1
       exact List.perm_middle.trans (((List.perm_cons _).mpr hpp).trans List.perm_middle.symm)
-    exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
-                   owedNa_perm := hperm,
-                   missedDeadline_eq := hmd }
+    exact { h with owedNa_perm := hperm }
   | collectDest d =>
     subst h1; subst h2
     exact { h with dest_eq := by dsimp only; rw [h.dest_eq] }

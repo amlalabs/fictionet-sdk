@@ -843,7 +843,7 @@ theorem step_evict_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Lin
   | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
 theorem step_retargetNa_dadRefused {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
-    {t : Nat} {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
+    {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
     (h : _root_.Link.Calls.Step c q (.retargetNa sol mac) q'') :
     q''.nd.dadRefused = q.nd.dadRefused := by
   replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
@@ -875,7 +875,7 @@ theorem step_evict_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.C
   exact read.frame.2.1
 
 theorem step_retargetNa_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
-    {t : Nat} {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
+    {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
     (h : _root_.Link.Calls.Step c q (.retargetNa sol mac) q'') :
     q''.failed4 = q.failed4 := by
   replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl

@@ -92,7 +92,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
   | retargetNa _ _ =>
     replace hstep := LinkStep.retargetNa_iff.mp hstep
-    obtain ⟨_, _, _, hstep⟩ := hstep
+    obtain ⟨_, _, hstep⟩ := hstep
     have hq' := hstep.next
     rw [hq']
   | evict _ cl _ =>

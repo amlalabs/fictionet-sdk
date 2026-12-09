@@ -386,9 +386,9 @@ theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.S
       · exact Or.inr (Or.inl ⟨en, hc, hr, rfl⟩)
       · exact Or.inr (Or.inr ⟨hc, hfu, rfl⟩)
   · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨pre, post, h⟩ := h; obtain rfl := h.next
-    exact LinkStep.retargetNa_iff.mpr ⟨pre, post, m, {
-      clock_le := h.clock_le, known_only := h.known_only, ipv6_on := h.ipv6_on,
-      owed_split := h.owed_split, missed := h.missed, specified := h.specified,
+    exact LinkStep.retargetNa_iff.mpr ⟨pre, post, {
+      known_only := h.known_only, ipv6_on := h.ipv6_on,
+      owed_split := h.owed_split, specified := h.specified,
       resolved := h.resolved, next := rfl }⟩
 
 theorem runs_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}

@@ -344,12 +344,11 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
           · obtain ⟨m, hm⟩ := si.cache_link s.ip.src en hc hinc
             let s1 : _root_.Link.Calls.Solicited := { s with replyMac := some m }
             let q_mid : _root_.Link.Calls.State :=
-              { q.at cur_t with nd := { q.nd with owedNa := pre ++ s1 :: post, missedDeadline := false } }
+              { q with nd := { q.nd with owedNa := pre ++ s1 :: post } }
             have hstep_rt : _root_.Link.Calls.Step c q (.retargetNa s m) q_mid :=
-              LinkStep.retargetNa_iff.mpr ⟨pre, post, false,
-                { clock_le := si.clock_le, known_only := hkn, ipv6_on := si.ipv6_enabled,
+              LinkStep.retargetNa_iff.mpr ⟨pre, post,
+                { known_only := hkn, ipv6_on := si.ipv6_enabled,
                   owed_split := hsplit,
-                  missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, si.not_overdue],
                   specified := hu, resolved := ⟨en, hc, hinc, hm⟩, next := rfl }⟩
             have hnod_mid : ¬ q_mid.nd.Overdue c cur_t := by
               rintro ⟨-, h1 | h2 | h3 | ⟨s', hs', hany', hready', hlt'⟩ | h5⟩

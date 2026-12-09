@@ -72,10 +72,9 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
           owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
       · exact ⟨hmf, hnod, hcomp, hnoexp⟩
   | retargetNa sol mac =>
-    subst he
     replace hstep := LinkStep.retargetNa_iff.mp hstep
-    obtain ⟨pre, post, m, hstep⟩ := hstep
-    have hmf := hm_false_of hstep.missed
+    obtain ⟨pre, post, hstep⟩ := hstep
+    have hmf : q₁.nd.missedDeadline = false := hnm
     have hsplit := hstep.owed_split
     obtain rfl := hstep.next
     refine ⟨hmf, fun hov => hnod (overdue_after_retargetNa hsplit hov), hcomp, ?_⟩
