@@ -93,7 +93,7 @@ structure RowSlotWfWith
   connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
   /-- The flight table, in every state. A step that keeps the table, the
   send positions and the send buffer leaves this clause to its default. -/
-  flight : PlanningFlightWf (runsLaw laws) row := by first | flight_kept | (trace "FLIGHT_TODO"; sorry)
+  flight : PlanningFlightWf (runsLaw laws) row := by flight_census
 
 variable {M Bf Rn Rw Ow : Type}
 

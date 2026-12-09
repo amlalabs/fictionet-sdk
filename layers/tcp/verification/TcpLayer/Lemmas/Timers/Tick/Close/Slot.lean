@@ -165,7 +165,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
         by rw [hka_probes]; exact h0.slot_wf.keep_alive_probes_ok,
         by rw [hidle, hka_ms, hut_ms]; exact hidle0,
         fun _ => ⟨howes, by rw [htimers, hN6], hdef⟩,
-        fun h => absurd h hnotL, fun h => absurd h hnot4⟩
+        fun h => absurd h hnotL, fun h => absurd h hnot4, by flight_census⟩
       reopen_saved_sync := fun _ ha => absurd ha hnotA
       rto_floor := fun _ ha => absurd ha hnotA
       persist_floor := fun _ ha => absurd ha hnotA

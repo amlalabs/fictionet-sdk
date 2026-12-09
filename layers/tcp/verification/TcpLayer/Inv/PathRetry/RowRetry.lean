@@ -168,3 +168,7 @@ elab "retry_kept" : tactic => do
       fun h => `(tactic| exact ($h).retry),
       fun h => `(tactic| exact TcpLayerPathRetry.RowRetry.of_kept ($h).retry rfl rfl rfl rfl rfl id)]
   (do Lean.Elab.Tactic.evalTactic (← `(tactic| intro old)); frame) <|> frame
+
+/-- `retry_kept`, or a census mark while the clause is being threaded. -/
+macro "retry_census" : tactic =>
+  `(tactic| first | retry_kept | (trace "RETRY_TODO"; sorry))

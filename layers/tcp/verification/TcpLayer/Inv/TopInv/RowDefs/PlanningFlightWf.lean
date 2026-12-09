@@ -38,13 +38,24 @@ abbrev RowFlightWf
 def EmptyFlightBeforeSyn (row : conn.Conn Bf Rn) : Prop :=
   row.send.max = row.send.iss → row.flight.len.val = 0 ∧ row.flight.retry_end.val = 0
 
-/-- Flight facts the planner needs when it can change the initial sequence number. -/
-structure PlanningFlightWf
+/-- The flight facts of a table against the row fields they read: the
+bounds of its groups and retry cursor, and no history before the SYN. Stated
+over the fields so that a row that keeps them keeps the clause by `rfl`. -/
+structure FlightSlotWf
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    (law : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) : Prop where
-  bounds : RowFlightWf law row
-  beforeSyn : EmptyFlightBeforeSyn row
+    (law : PoolProofs.Lawful eR eM) (stored : flight.Flight Rn) (iss una top : U64)
+    (queued : Usize) : Prop where
+  bounds : FlightWf law stored iss.val una.val top.val (max una.val (iss.val + 1) + queued.val)
+  beforeSyn : top = iss → stored.len.val = 0 ∧ stored.retry_end.val = 0
+
+/-- Flight facts the planner needs when it can change the initial sequence
+number: `RowFlightWf` (`bounds`) and `EmptyFlightBeforeSyn` (`beforeSyn`). -/
+abbrev PlanningFlightWf
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) : Prop :=
+  FlightSlotWf law row.flight row.send.iss row.send.una row.send.max row.send_buffer.len
 
 theorem EmptyFlightBeforeSyn.of_frame {before after : conn.Conn Bf Rn}
     (initial : EmptyFlightBeforeSyn before)
@@ -130,3 +141,7 @@ elab "flight_kept" : tactic =>
     fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.kept $h rfl rfl rfl),
     fun h => `(tactic| exact ($h).flight),
     fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.kept ($h).flight rfl rfl rfl)]
+
+/-- `flight_kept`, or a census mark while the clause is being threaded. -/
+macro "flight_census" : tactic =>
+  `(tactic| first | flight_kept | (trace "FLIGHT_TODO"; sorry))
