@@ -1282,7 +1282,10 @@ four-part RFC log `g` and outer boundary trace `H` such that:
 2. Outer wire frames and transport calls/answers in `H` match the link wire
    side and transport user sides (`belows`, `came`, `downs`, `aboves`, `outs`);
 3. None of the four RFC specs (Link, IP, TCP, UDP) missed any deadline up to
-   time `T` (`OnTimeAt` holds on all four projected logs). -/
+   time `T` (`OnTimeAt` holds on all four projected logs), the deadlines
+   being the ones each spec sets, deferrals in its log included;
+4. Every deferral recorded in `H` and in what crossed each part's sides is
+   one the run made (`D`). -/
 def StackOnTime
     {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
     {L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB
@@ -1307,7 +1310,7 @@ def StackOnTime
       (Machines.Calls.Asked Rq₂ Ur₂ Q₄) (Machines.Calls.Item Rq₀ Rf'))
     (s : Machines.Calls.StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂
       Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB)
-    (T : Nat) : Prop :=
+    (T : Nat) (D : List Nat) : Prop :=
   ∃ (g : List (Machines.Calls.Part E₁ E₂ E₃ E₄))
     (H : List (Machines.Calls.StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N))
     (h₁ : _) (h₂ : _) (h₃ : _) (h₄ : _)
@@ -1325,6 +1328,9 @@ def StackOnTime
     Machines.Calls.aboves H = Machines.Calls.aboves Hp ∧
     Machines.Calls.outs H = Machines.Calls.ups hI ∧
     Machines.Calls.outs hI = Machines.Calls.ups Hp ∧
+    Machines.Calls.deferreds H ⊆ D ∧ Machines.Calls.deferreds h₁ ⊆ D ∧
+    Machines.Calls.deferreds h₂ ⊆ D ∧ Machines.Calls.deferreds h₃ ⊆ D ∧
+    Machines.Calls.deferreds h₄ ⊆ D ∧
     Machines.Calls.OnTimeAt r₁ (Machines.Calls.bottoms g) T ∧
     Machines.Calls.OnTimeAt r₂ (Machines.Calls.middles g) T ∧
     Machines.Calls.OnTimeAt r₃ (Machines.Calls.firsts g) T ∧
@@ -1366,7 +1372,7 @@ theorem stackOnTime_of_stackMeetsRfc
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop}
     {s₀ s : Machines.Calls.StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂
       Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB}
-    {T : Nat}
+    {T : Nat} {D : List Nat}
     (hm : Machines.Calls.StackMeetsRfc num l₁ l₂ u₁ u₂ api₁ api₂ a₃ a₄
       r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
     (hstart : Rel s₀ [] [])
@@ -1374,11 +1380,13 @@ theorem stackOnTime_of_stackMeetsRfc
     (fin₃ : r₃.Recoverable [] 0) (fin₄ : r₄.Recoverable [] 0)
     (run : Machines.Calls.DrivenReach (Machines.Calls.stackT num l₁ l₂ u₁ u₂)
       (Machines.Calls.stackApi a₃ a₄) (Machines.Calls.pairBackUp u₃ u₄)
-      (Machines.Calls.pairSized sz₃ sz₄) s₀ T s) :
-    StackOnTime num r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ s T := by
-  obtain ⟨g, H, rel, o₁, o₂, o₃, o₄⟩ := hm.on_time hstart fin₁ fin₂ fin₃ fin₄ run
-  obtain ⟨h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, _, _⟩ := hm.joined rel
-  exact ⟨g, H, h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, o₁, o₂, o₃, o₄⟩
+      (Machines.Calls.pairSized sz₃ sz₄) (Machines.Calls.stackInside num l₁ l₂ u₁ u₂) s₀ T s D) :
+    StackOnTime num r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ s T D := by
+  obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := hm.on_time hstart fin₁ fin₂ fin₃ fin₄ run
+  obtain ⟨h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, -, -, d₁, d₂, d₃, d₄⟩ :=
+    hm.joined rel
+  exact ⟨g, H, h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, dH, List.Subset.trans d₁ dH,
+    List.Subset.trans d₂ dH, List.Subset.trans d₃ dH, List.Subset.trans d₄ dH, o₁, o₂, o₃, o₄⟩
 
 /-! ## 4. Concrete layer instances & RFC specifications of the `net` stack -/
 
@@ -1662,20 +1670,21 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀)
-    {T : Nat} {s}
+    {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach
       (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
       (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem))
       (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True))
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (netStackOf st tcp₀ udp₀) T s) :
+      (Machines.Calls.stackInside netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
+      (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
       tcpReadingN
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-      s T := by
+      s T D := by
   obtain ⟨Rel, hstart, hm⟩ :=
     net_meets_rfc_of_link hlink cfgOf secret tolPpm tcfg hinit
   obtain ⟨Rel₄, start₄, m₄⟩ :=
@@ -1830,20 +1839,21 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
     (hinit : NetOpenStackInit medium address mtu loopback sources st key tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀)
-    {T : Nat} {s}
+    {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach
       (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
       (Machines.Calls.stackApi (netTcpOpenApi tmem) (netUdpApi umem))
       (Machines.Calls.pairBackUp (fun _ _ => True) (fun _ _ => True))
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (netStackOf st tcp₀ udp₀) T s) :
+      (Machines.Calls.stackInside netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
+      (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key)
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-      s T := by
+      s T D := by
   obtain ⟨Rel, hstart, hm⟩ :=
     net_meets_rfc_open_of_link hlink medium address mtu loopback sources st key tmem tBuf tRuns tRows tOwed
       tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit
