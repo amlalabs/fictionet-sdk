@@ -566,7 +566,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             assert!(group.start < group.end, "empty group");
             assert!(iss < group.start, "group at or below the ISS");
             assert!(
-                (group.end - group.start) % group.packet_len == 0,
+                (group.end - group.start).is_multiple_of(group.packet_len),
                 "ragged group"
             );
             assert!(group.end <= max, "group past SND.MAX");
@@ -576,7 +576,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
             let pending = self.pending_packet_end;
             if group.start < pending && pending <= group.end {
                 assert!(
-                    (group.end - pending) % group.packet_len == 0,
+                    (group.end - pending).is_multiple_of(group.packet_len),
                     "mark inside a packet"
                 );
             }
@@ -817,6 +817,276 @@ mod tests {
         assert_eq!(flight.oversized(600, 100, 500), None);
     }
 
+    struct Octets {
+        base: u64,
+        last_len: Vec<u64>,
+        since_cut: Vec<bool>,
+    }
+    impl Octets {
+        fn sent(&mut self, start: u64, end: u64) {
+            for position in start..end {
+                let at = (position - self.base) as usize;
+                if at >= self.last_len.len() {
+                    self.last_len.resize(at + 1, 0);
+                    self.since_cut.resize(at + 1, true);
+                }
+                self.last_len[at] = end - start;
+                self.since_cut[at] = true;
+            }
+        }
+        fn at(&self, position: u64) -> (u64, bool) {
+            let at = (position - self.base) as usize;
+            (self.last_len[at], self.since_cut[at])
+        }
+    }
+    fn check(
+        flight: &Flight<Vec<Run>>,
+        octets: &Octets,
+        una: u64,
+        max: u64,
+        mss: u64,
+        cut_mss: u64,
+    ) {
+        let mut previous_end = 0;
+        for offset in 0..flight.len {
+            let group = flight.group(offset);
+            assert!(previous_end <= group.start && group.start < group.end);
+            assert!(group.end <= max);
+            previous_end = group.end;
+            // The pending mark is a packet boundary of the group it lies in.
+            let pending = flight.pending_packet_end;
+            assert!(pending <= max, "pending mark past SND.MAX");
+            if group.start < pending && pending <= group.end {
+                assert!(
+                    (group.end - pending).is_multiple_of(group.packet_len),
+                    "pending mark inside a packet"
+                );
+            }
+            let mut position = max64(group.start, una);
+            while position < group.end {
+                let (last_len, since_cut) = octets.at(position);
+                assert!(
+                    group.packet_len <= last_len,
+                    "group longer than last packet"
+                );
+                let pending = flight.pending_packet_end;
+                assert!(pending == 0 || flight.has_retry());
+                let selectable = flight.has_retry()
+                    && (mss < group.packet_len
+                        || (pending != 0
+                            && group.start < pending
+                            && pending <= group.end
+                            && position < pending));
+                if selectable {
+                    assert!(!since_cut, "selectable octet was sent after the cut");
+                    assert!(last_len > cut_mss, "selectable octet fit the cut MSS");
+                }
+                position += 1;
+            }
+        }
+    }
+    // The outstanding ranges a path retry may select, in order.
+    fn selectable(flight: &Flight<Vec<Run>>, una: u64, mss: u64) -> Vec<(u64, u64)> {
+        let mut ranges = Vec::new();
+        if !flight.has_retry() {
+            return ranges;
+        }
+        let pending = flight.pending_packet_end;
+        for offset in 0..flight.len {
+            let group = flight.group(offset);
+            let start = max64(group.start, una);
+            let end = if mss < group.packet_len {
+                group.end
+            } else if pending != 0 && group.start < pending && pending <= group.end {
+                pending
+            } else {
+                start
+            };
+            if start < end {
+                ranges.push((start, end));
+            }
+        }
+        ranges
+    }
+    // What the proofs assume of a send of `[start, end)`: no octet
+    // becomes selectable, and no octet it carried stays selectable.
+    fn sent_keeps(
+        before: &[(u64, u64)],
+        had_retry: bool,
+        flight: &Flight<Vec<Run>>,
+        una: u64,
+        mss: u64,
+        start: u64,
+        end: u64,
+    ) {
+        assert!(!flight.has_retry() || had_retry);
+        for (low, high) in selectable(flight, una, mss) {
+            assert!(
+                high <= start || end <= low,
+                "a sent octet stayed selectable"
+            );
+            let mut cursor = low;
+            for &(old_low, old_high) in before {
+                if old_low <= cursor && cursor < old_high {
+                    cursor = old_high;
+                }
+            }
+            assert!(high <= cursor, "a send made an octet selectable");
+        }
+    }
+
+    /// One random history of a flight table: the table, the send positions,
+    /// the current and cut MSS, the octet record and the counts of the cases
+    /// reached.
+    struct History {
+        flight: Flight<Vec<Run>>,
+        una: u64,
+        max: u64,
+        mss: u64,
+        cut_mss: u64,
+        octets: Octets,
+        repairs: u64,
+        partial_repairs: u64,
+        cuts_armed: u64,
+        fins_recorded: u64,
+    }
+
+    impl History {
+        fn groups(&self) -> Vec<(u64, u64, u64)> {
+            (0..self.flight.len)
+                .map(|offset| self.flight.group(offset))
+                .map(|group| (group.start, group.end, group.packet_len))
+                .collect()
+        }
+
+        // A FIN packet: the groups stay, the FIN repair is no longer
+        // pending, and a repaired FIN ends the retry.
+        fn fin(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            let before = selectable(&self.flight, self.una, self.mss);
+            let had_retry = self.flight.has_retry();
+            let groups = self.groups();
+            let pending = self.flight.pending_packet_end;
+            let repaired = had_retry && next(2) == 0;
+            self.flight.record_fin(40 + next(self.mss), repaired);
+            assert_eq!(groups, self.groups(), "a FIN packet changed the groups");
+            assert!(!self.flight.retries_fin());
+            assert!(
+                self.flight.pending_packet_end == pending || self.flight.pending_packet_end == 0
+            );
+            if self.flight.capacity != 0 {
+                assert!(!repaired || !self.flight.has_retry());
+                self.fins_recorded += 1;
+            } else {
+                assert_eq!(self.flight.fin_packet_len, 0);
+            }
+            sent_keeps(
+                &before,
+                had_retry,
+                &self.flight,
+                self.una,
+                self.mss,
+                self.max,
+                self.max,
+            );
+        }
+
+        fn send(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            let len = if next(4) == 0 {
+                1 + next(self.mss)
+            } else {
+                self.mss
+            };
+            let before = selectable(&self.flight, self.una, self.mss);
+            let had_retry = self.flight.has_retry();
+            if len > SMALLEST_MSS {
+                self.flight
+                    .record_packet(self.max, self.max + len, self.una, len);
+            }
+            sent_keeps(
+                &before,
+                had_retry,
+                &self.flight,
+                self.una,
+                self.mss,
+                self.max,
+                self.max + len,
+            );
+            self.octets.sent(self.max, self.max + len);
+            self.max += len;
+        }
+
+        fn ack(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            if self.una < self.max {
+                self.una += 1 + next(self.max - self.una);
+                self.flight.acknowledge(self.una);
+            }
+        }
+
+        fn cut(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            if self.mss > SMALLEST_MSS + 2 && self.una < self.max {
+                self.mss = SMALLEST_MSS + 1 + next(self.mss - SMALLEST_MSS - 1);
+                self.cut_mss = self.mss;
+                self.octets.since_cut.fill(false);
+                self.flight.begin_retry(self.una, self.max, self.mss, false);
+                self.cuts_armed += u64::from(self.flight.has_retry());
+            }
+        }
+
+        fn repair(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            if self.flight.has_retry()
+                && let Some(packet) =
+                    self.flight
+                        .oversized(self.flight.retry_at(), self.una, self.mss)
+            {
+                let edge = packet.start + 1 + next(packet.end - packet.start);
+                let end = min64(packet.end, edge);
+                let text = min64(end - packet.start, self.mss);
+                let start = packet.start;
+                assert!(self.una <= start && start + text <= self.max);
+                for position in start..start + text {
+                    let (last_len, since_cut) = self.octets.at(position);
+                    assert!(!since_cut, "repair resends an octet sent after the cut");
+                    assert!(last_len > self.cut_mss, "repair resends a fitting packet");
+                }
+                let before = selectable(&self.flight, self.una, self.mss);
+                self.flight
+                    .repaired(self.una, start, start + text, self.mss);
+                sent_keeps(
+                    &before,
+                    true,
+                    &self.flight,
+                    self.una,
+                    self.mss,
+                    start,
+                    start + text,
+                );
+                self.repairs += 1;
+                self.partial_repairs += u64::from(self.flight.pending_packet_end != 0);
+                self.octets.sent(start, start + text);
+            }
+        }
+
+        fn resend(&mut self, next: &mut impl FnMut(u64) -> u64) {
+            if self.una < self.max {
+                let start = self.una + next(self.max - self.una);
+                let end = min64(start + 1 + next(self.mss), self.max);
+                let before = selectable(&self.flight, self.una, self.mss);
+                let had_retry = self.flight.has_retry();
+                self.flight.retransmitted(start, end, self.una);
+                sent_keeps(
+                    &before,
+                    had_retry,
+                    &self.flight,
+                    self.una,
+                    self.mss,
+                    start,
+                    end,
+                );
+                self.octets.sent(start, end);
+            }
+        }
+    }
+
     /// Runs random sends, ACKs, path cuts, path repairs and timer resends
     /// against a per-octet record of the last packet that carried each
     /// octet. It checks the two facts the path-retry proofs state: a stored
@@ -825,123 +1095,6 @@ mod tests {
     /// cut in a packet longer than the cut MSS.
     #[test]
     fn path_retry_history_matches_last_packets() {
-        struct Octets {
-            base: u64,
-            last_len: Vec<u64>,
-            since_cut: Vec<bool>,
-        }
-        impl Octets {
-            fn sent(&mut self, start: u64, end: u64) {
-                for position in start..end {
-                    let at = (position - self.base) as usize;
-                    if at >= self.last_len.len() {
-                        self.last_len.resize(at + 1, 0);
-                        self.since_cut.resize(at + 1, true);
-                    }
-                    self.last_len[at] = end - start;
-                    self.since_cut[at] = true;
-                }
-            }
-            fn at(&self, position: u64) -> (u64, bool) {
-                let at = (position - self.base) as usize;
-                (self.last_len[at], self.since_cut[at])
-            }
-        }
-        fn check(
-            flight: &Flight<Vec<Run>>,
-            octets: &Octets,
-            una: u64,
-            max: u64,
-            mss: u64,
-            cut_mss: u64,
-        ) {
-            let mut previous_end = 0;
-            for offset in 0..flight.len {
-                let group = flight.group(offset);
-                assert!(previous_end <= group.start && group.start < group.end);
-                assert!(group.end <= max);
-                previous_end = group.end;
-                // The pending mark is a packet boundary of the group it lies in.
-                let pending = flight.pending_packet_end;
-                assert!(pending <= max, "pending mark past SND.MAX");
-                if group.start < pending && pending <= group.end {
-                    assert!(
-                        (group.end - pending) % group.packet_len == 0,
-                        "pending mark inside a packet"
-                    );
-                }
-                let mut position = max64(group.start, una);
-                while position < group.end {
-                    let (last_len, since_cut) = octets.at(position);
-                    assert!(
-                        group.packet_len <= last_len,
-                        "group longer than last packet"
-                    );
-                    let pending = flight.pending_packet_end;
-                    assert!(pending == 0 || flight.has_retry());
-                    let selectable = flight.has_retry()
-                        && (mss < group.packet_len
-                            || (pending != 0
-                                && group.start < pending
-                                && pending <= group.end
-                                && position < pending));
-                    if selectable {
-                        assert!(!since_cut, "selectable octet was sent after the cut");
-                        assert!(last_len > cut_mss, "selectable octet fit the cut MSS");
-                    }
-                    position += 1;
-                }
-            }
-        }
-        // The outstanding ranges a path retry may select, in order.
-        fn selectable(flight: &Flight<Vec<Run>>, una: u64, mss: u64) -> Vec<(u64, u64)> {
-            let mut ranges = Vec::new();
-            if !flight.has_retry() {
-                return ranges;
-            }
-            let pending = flight.pending_packet_end;
-            for offset in 0..flight.len {
-                let group = flight.group(offset);
-                let start = max64(group.start, una);
-                let end = if mss < group.packet_len {
-                    group.end
-                } else if pending != 0 && group.start < pending && pending <= group.end {
-                    pending
-                } else {
-                    start
-                };
-                if start < end {
-                    ranges.push((start, end));
-                }
-            }
-            ranges
-        }
-        // What the proofs assume of a send of `[start, end)`: no octet
-        // becomes selectable, and no octet it carried stays selectable.
-        fn sent_keeps(
-            before: &[(u64, u64)],
-            had_retry: bool,
-            flight: &Flight<Vec<Run>>,
-            una: u64,
-            mss: u64,
-            start: u64,
-            end: u64,
-        ) {
-            assert!(!flight.has_retry() || had_retry);
-            for (low, high) in selectable(flight, una, mss) {
-                assert!(
-                    high <= start || end <= low,
-                    "a sent octet stayed selectable"
-                );
-                let mut cursor = low;
-                for &(old_low, old_high) in before {
-                    if old_low <= cursor && cursor < old_high {
-                        cursor = old_high;
-                    }
-                }
-                assert!(high <= cursor, "a send made an octet selectable");
-            }
-        }
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         let mut next = move |bound: u64| {
             state ^= state << 13;
@@ -949,10 +1102,7 @@ mod tests {
             state ^= state << 17;
             state % bound
         };
-        let mut repairs = 0u64;
-        let mut partial_repairs = 0u64;
-        let mut cuts_armed = 0u64;
-        let mut fins_recorded = 0u64;
+        let (mut repairs, mut partial_repairs, mut cuts_armed, mut fins_recorded) = (0, 0, 0, 0);
         for round in 0..4000u64 {
             let capacity = [0usize, 1, 2, 3, 5, 8, 64][(round % 7) as usize];
             let arena = if capacity == 0 && round % 2 == 0 {
@@ -960,112 +1110,46 @@ mod tests {
             } else {
                 Some(vec![Run::EMPTY; capacity])
             };
-            let mut flight = Flight::new(arena);
             let base = 100u64;
-            let mut una = base;
-            let mut max = base;
-            let mut mss = 200 + next(1300);
-            let mut cut_mss = mss;
-            let mut octets = Octets {
-                base,
-                last_len: Vec::new(),
-                since_cut: Vec::new(),
+            let mss = 200 + next(1300);
+            let mut history = History {
+                flight: Flight::new(arena),
+                una: base,
+                max: base,
+                mss,
+                cut_mss: mss,
+                octets: Octets {
+                    base,
+                    last_len: Vec::new(),
+                    since_cut: Vec::new(),
+                },
+                repairs: 0,
+                partial_repairs: 0,
+                cuts_armed: 0,
+                fins_recorded: 0,
             };
             for _ in 0..120 {
                 match next(9) {
-                    // A FIN packet: the groups stay, the FIN repair is no
-                    // longer pending, and a repaired FIN ends the retry.
-                    8 => {
-                        let before = selectable(&flight, una, mss);
-                        let had_retry = flight.has_retry();
-                        let groups: Vec<(u64, u64, u64)> = (0..flight.len)
-                            .map(|offset| flight.group(offset))
-                            .map(|group| (group.start, group.end, group.packet_len))
-                            .collect();
-                        let pending = flight.pending_packet_end;
-                        let repaired = had_retry && next(2) == 0;
-                        flight.record_fin(40 + next(mss), repaired);
-                        let after: Vec<(u64, u64, u64)> = (0..flight.len)
-                            .map(|offset| flight.group(offset))
-                            .map(|group| (group.start, group.end, group.packet_len))
-                            .collect();
-                        assert_eq!(groups, after, "a FIN packet changed the groups");
-                        assert!(!flight.retries_fin());
-                        assert!(
-                            flight.pending_packet_end == pending || flight.pending_packet_end == 0
-                        );
-                        if flight.capacity != 0 {
-                            assert!(!repaired || !flight.has_retry());
-                            fins_recorded += 1;
-                        } else {
-                            assert_eq!(flight.fin_packet_len, 0);
-                        }
-                        sent_keeps(&before, had_retry, &flight, una, mss, max, max);
-                    }
-                    0..=2 => {
-                        let len = if next(4) == 0 { 1 + next(mss) } else { mss };
-                        let before = selectable(&flight, una, mss);
-                        let had_retry = flight.has_retry();
-                        if len > SMALLEST_MSS {
-                            flight.record_packet(max, max + len, una, len);
-                        }
-                        sent_keeps(&before, had_retry, &flight, una, mss, max, max + len);
-                        octets.sent(max, max + len);
-                        max += len;
-                    }
-                    3 => {
-                        if una < max {
-                            una += 1 + next(max - una);
-                            flight.acknowledge(una);
-                        }
-                    }
-                    4 => {
-                        if mss > SMALLEST_MSS + 2 && una < max {
-                            mss = SMALLEST_MSS + 1 + next(mss - SMALLEST_MSS - 1);
-                            cut_mss = mss;
-                            for since in &mut octets.since_cut {
-                                *since = false;
-                            }
-                            flight.begin_retry(una, max, mss, false);
-                            cuts_armed += u64::from(flight.has_retry());
-                        }
-                    }
-                    5 | 6 => {
-                        if flight.has_retry()
-                            && let Some(packet) = flight.oversized(flight.retry_at(), una, mss)
-                        {
-                            let edge = packet.start + 1 + next(packet.end - packet.start);
-                            let end = min64(packet.end, edge);
-                            let text = min64(end - packet.start, mss);
-                            let start = packet.start;
-                            assert!(una <= start && start + text <= max);
-                            for position in start..start + text {
-                                let (last_len, since_cut) = octets.at(position);
-                                assert!(!since_cut, "repair resends an octet sent after the cut");
-                                assert!(last_len > cut_mss, "repair resends a fitting packet");
-                            }
-                            let before = selectable(&flight, una, mss);
-                            flight.repaired(una, start, start + text, mss);
-                            sent_keeps(&before, true, &flight, una, mss, start, start + text);
-                            repairs += 1;
-                            partial_repairs += u64::from(flight.pending_packet_end != 0);
-                            octets.sent(start, start + text);
-                        }
-                    }
-                    _ => {
-                        if una < max {
-                            let start = una + next(max - una);
-                            let end = min64(start + 1 + next(mss), max);
-                            let before = selectable(&flight, una, mss);
-                            let had_retry = flight.has_retry();
-                            flight.retransmitted(start, end, una);
-                            sent_keeps(&before, had_retry, &flight, una, mss, start, end);
-                            octets.sent(start, end);
-                        }
-                    }
+                    8 => history.fin(&mut next),
+                    0..=2 => history.send(&mut next),
+                    3 => history.ack(&mut next),
+                    4 => history.cut(&mut next),
+                    5 | 6 => history.repair(&mut next),
+                    _ => history.resend(&mut next),
                 }
-                check(&flight, &octets, una, max, mss, cut_mss);
+                check(
+                    &history.flight,
+                    &history.octets,
+                    history.una,
+                    history.max,
+                    history.mss,
+                    history.cut_mss,
+                );
             }
+            repairs += history.repairs;
+            partial_repairs += history.partial_repairs;
+            cuts_armed += history.cuts_armed;
+            fins_recorded += history.fins_recorded;
         }
         // The run must reach the cases the checks are about.
         assert!(cuts_armed > 1000 && repairs > 1000 && partial_repairs > 100);
