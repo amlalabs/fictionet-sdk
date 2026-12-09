@@ -111,7 +111,7 @@ theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
     {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now1 : U64)
+    (sg : arrive.Seg) (bytes : Slice U8) (ce : Bool) (now1 : U64)
     (openRow : IsOpenDataState row.state)
     (wf : SlotWf laws config last l nm { row with now := now1 })
     (sound : ColdMaskSound { row with now := now1 })
@@ -125,7 +125,8 @@ theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := now1 } decoded sg bytes ends ce now1 = ok (.None, final) ∧
+        { row with now := now1 } decoded sg bytes ce
+          (TcpEffect.rowSynOffer { row with now := now1 } sg) = ok (.None, final) ∧
       CloseRun mem row decoded sg bytes ce now1 .None final := by
   let row0 : conn.Conn B E := { row with now := now1 }
   have htw : row0.incarnation.state ≠ .TimeWait := (open_data_state_ne openRow).2.1
@@ -134,10 +135,10 @@ theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
   have hspec := TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 decoded sg bytes ends ce now1 htw (Or.inl hns)
+    row0 decoded sg bytes ce (TcpEffect.rowSynOffer row0 sg) htw (Or.inl hns)
   change arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row0 decoded sg bytes ends ce now1 =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row0 decoded sg bytes ce (TcpEffect.rowSynOffer row0 sg) =
     if sackUsed row decoded sg ce = true then
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -403,24 +404,23 @@ theorem dataQuiet_open_step
     have hwake0 : ¬ (row0.timers.wake ≤ now1 ∧ row0.timers.wake < seq.FAR) := quiet
     simp only [TcpLayerTopDataGeneralRowWith.rowTick, hng, ↓reduceIte,
       Bool.and_eq_true, decide_eq_true_eq, hwake0]
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row0 row0 base.key decoded sg bytes net decoded.fields.source_port
-    decoded.fields.destination_port (dgCeBit dg) now1 ends htick
-    (open_data_open_with_state openRow) hends
+    decoded.fields.destination_port (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick
+    (open_data_open_with_state openRow)
   have hwf1b := slotWf_of_rowsInv hRows hslot1b
   have hsound1b := hRows.cold_mask_sound _ _ hslot1b
   have hsyn_est := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows hRows hslot1b
   obtain ⟨final, hopen_with, hrun⟩ :=
-    arrive_open_with_open_data_reduce_and_total row decoded sg bytes ends (dgCeBit dg) now1
+    arrive_open_with_open_data_reduce_and_total row decoded sg bytes (dgCeBit dg) now1
       openRow hwf1b hsound1b env hsyn_est (by omega) (by omega)
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+      (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (.None, final) := by
     rw [hrow]; exact hopen_with
   -- `Tcp.take_general` clock & lookup setup on `base`
