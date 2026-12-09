@@ -54,6 +54,7 @@ structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
       RsFieldsUnchangedOrCleared s s')
   inv : StateInv c s' q'
   owed_up_len_eq : (s.now.val < s.due.val → s'.owed_up_len = s.owed_up_len)
+  deferred_eq : s'.deferred = s.deferred
 
 /-- Pruning runs due timers and expires anycast advertisements. The cached
 link of each queued advertisement agrees with the final state invariant. -/
@@ -71,7 +72,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
        (s.now.val < s.due.val → s1.nd.own = s.nd.own) ∧
        (s.now.val < s.due.val → s1 = s) ∧
        RsFieldsUnchangedOrCleared s s1) ∧
-      StateInv c s1 q1 := by
+      StateInv c s1 q1 ∧ s1.deferred = s.deferred := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv hdue
       have ht := timers_post.run
@@ -84,11 +85,11 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
         ⟨ha1, hnb1, hkm1, had1, hownl1,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, hrs1⟩,
-        hinv1⟩
+        hinv1, timers_post.deferred_eq⟩
     · exact ⟨s, [], q, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl,
-        ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv, rfl⟩
   obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now,
-    ⟨ha1, hnb1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1⟩ := htm
+    ⟨ha1, hnb1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1, hdef1⟩ := htm
   obtain ⟨s2, es2, q2, expire_anycast_owed_post⟩ :=
     expire_anycast_owed_spec hinv1
   have hexp_exec := expire_anycast_owed_post.run
@@ -105,7 +106,8 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     run := ?_, runs := runs, silent := silent, now_eq := hs2_now.trans hs1_now,
     anycast_fresh := by rw [hs2_now]; exact hnoexp2
     cache_agree := fun _ queued => hinv2.owed_cache_agree queued
-    fields_kept := ?_, inv := hinv2, owed_up_len_eq := ?_ }⟩
+    fields_kept := ?_, inv := hinv2, owed_up_len_eq := ?_,
+    deferred_eq := by rw [hs2_eq]; exact hdef1 }⟩
   · rw [LinkEffect.prune_owed_eq]
     rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp_exec]
   · have upper := owed_up_len_le_of_silent_runs inv hinv2 runs silent
@@ -142,6 +144,7 @@ structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
       RsFieldsUnchangedOrCleared s s')
   inv : StateInv c s' q'
+  deferred_eq : s'.deferred = s.deferred
 
 theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
@@ -163,7 +166,8 @@ theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
                        anycast_fresh := expiry,
                        cache_agree := agree,
                        fields_kept := fields,
-                       inv := valid }⟩
+                       inv := valid,
+                       deferred_eq := prune_owed_with_up_post.deferred_eq }⟩
 
 /-- Before its effective deadline, pruning does not enqueue upward notices. -/
 theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
