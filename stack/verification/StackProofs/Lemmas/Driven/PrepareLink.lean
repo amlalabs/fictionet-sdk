@@ -8,7 +8,7 @@ the stack's time, pulls the link's notices into IP when the link owes any
 (`drain_link_up`), sets the stack's link deadline, and answers the plan of
 the frame the link prepared. Both `Call.link` and `Call.linkEmit` start
 with it. `prepare_link_keeps` follows it one layer call at a time; the
-frame the link planned is carried through the pulls (`PullKeepsPlan`),
+frame the link planned stays settled through the pulls (`PullKeepsPlan`),
 and the plan asks no padding (`prepare_pads_nothing`). -/
 
 open Aeneas Aeneas.Std Result
@@ -43,7 +43,7 @@ link deadline the link's earliest; and a plan is of a frame the link's
 theorem prepare_link_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan r₁ Rel₁)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan Rel₁)
     {st st₁ : Stack} {plan : Option tx.LinkPlan} (run : tx.Stack.prepare_link st = ok (plan, st₁))
     {g₁ : List E₁} {g₂ : List E₂} {l₁ : List E₁} {l₂ : List E₂} {h₁ : List LinkH}
     {h₂ : List (IpEv Q₂ A₂)} {hp : List (TransEv Q₃ X₃ Q₄ X₄)} {h₃ : List (TcpEv Q₃ X₃)}
@@ -65,14 +65,14 @@ theorem prepare_link_keeps
   obtain ⟨out, s', es, e, o₁', hsome⟩ := holds_prepare hl o₁
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hprep.symm.trans e)
   have lk₀ := lo.holds o₁ o₁'
-  -- What the link planned, carried through the pulls.
-  let P : LinkState → List E₁ → List LinkH → Prop := fun s l h =>
-    ∀ hd, next = some hd → Emits r₁ Rel₁ s l h hd st.last_now
+  -- What the link planned, settled through the pulls.
+  let P : LinkState → List E₁ → List LinkH → Prop := fun s _ _ =>
+    ∀ hd, next = some hd → linkTakes.LayerInst.prepare s st.last_now = ok (some hd, s)
   have hP : ∀ {s l h p s' es}, P s l h → Rel₁ s l h → linkTakes.pull s st.last_now = ok (p, s') →
       Rel₁ s' (l ++ es) (h ++ pulled p) → r₁.At (r₁.clock l st.last_now) es →
       P s' (l ++ es) (h ++ pulled p) :=
-    fun pP rel pull rel' at' hd hd' => keep st.last_now rel (pP hd hd') pull rel' at'
-  have p₀ : P l (l₁ ++ es) h₁ := fun hd hd' => (hsome hd hd').2.2.1
+    fun pP rel pull _ _ hd hd' => keep.pulled st.last_now rel (pP hd hd') pull
+  have p₀ : P l (l₁ ++ es) h₁ := fun hd hd' => keep.settled st.last_now o₁.1 (hd' ▸ e)
   -- The notices, then the deadline.
   have mid : ∃ (m₁ : List E₁) (m₂ : List E₂) (k₁ : List LinkH) (k₂ : List (IpEv Q₂ A₂)),
       Holds Rel₁ r₁ g₁ st.last_now self1.link m₁ k₁ ∧ Holds Rel₂ r₂ g₂ st.last_now self1.ip m₂ k₂ ∧
@@ -113,7 +113,7 @@ theorem prepare_link_keeps
     refine ⟨m₁, m₂, k₁, k₂, f₁ ▸ q₁, f₂ ▸ q₂, j', f₁ ▸ lk, f₂ ▸ ik, f₃.trans last, by rw [f₁]; exact due, ?_⟩
     intro p hp'
     obtain rfl := Option.some.inj hp'
-    exact ⟨hd, rfl, rfl, len, f₁ ▸ pP hd rfl⟩
+    exact ⟨hd, rfl, rfl, len, f₁ ▸ emits_of_settled hl q₁.1 (pP hd rfl)⟩
 
 /-- **`prepare_link` returns** from a related link and IP. -/
 theorem prepare_link_returns

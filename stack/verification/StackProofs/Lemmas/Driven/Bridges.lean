@@ -20,11 +20,11 @@ Calls outside `MeetsRfc`, hypotheses here:
 * `ExpireKeeps` (bridge I1, `IpLayerDriven.ip_expire_keeps` over IP's own
   relation): `Ip::expire` at a time not before IP's clock.
 * `PullKeepsPlan`: `prepare_link` pulls the link's notices between the
-  link's `prepare` and the `emit` of the frame it planned; the pulls keep
-  what that `emit` does. Native: `driven_step_tests.rs`,
-  `a_failed_neighbour_is_pulled_between_a_plan_and_its_emit` (7 plans
-  with notices pulled before the emit, each writing the frame an emit
-  right after `prepare` writes).
+  link's `prepare` and the `emit` of the frame it planned. The plan stays
+  settled through the pulls: `prepare` at that time answers the same
+  header and changes nothing. Native: `layers/link/src/instant_tests.rs`
+  (56019 plans, 30358 with notices pulled first), and
+  `driven_step_tests.rs`.
 * `PullsEnd`: from a related link, `pull`s that hand notices up at one
   time come to an end (the link's `owed_up` queue is finite and a `pull`
   takes one notice from it).
@@ -212,14 +212,21 @@ abbrev Emits (r₁ : Rfc E₁ B₁ U₁ W₁ D₁) (Rel₁ : LinkState → List 
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device) (now : U64) : Prop :=
   EmitsAt linkTakes r₁ Rel₁ s l h hd now
 
-/-- **Bridge: a `pull` keeps the link's planned frame.** If the link's
-`emit` would write the frame `hd` from a related `s`, it writes it, the
-same way, after a `pull` at the same time. -/
-def PullKeepsPlan (r₁ : Rfc E₁ B₁ U₁ W₁ D₁)
-    (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
-  ∀ {s l h hd} (now : U64) {p s' es}, Rel₁ s l h → Emits r₁ Rel₁ s l h hd now →
-    linkTakes.pull s now = ok (p, s') → Rel₁ s' (l ++ es) (h ++ pulled p) →
-    r₁.At (r₁.clock l now) es → Emits r₁ Rel₁ s' (l ++ es) (h ++ pulled p) hd now
+/-- **Bridge: the link's plan stays settled through its pulls.** From a
+related link, `prepare` leaves a state at which `prepare` at the same time
+answers the same header and changes nothing (`settled`); and a `pull` at
+that time from such a state leaves another (`pulled`): the timers and the
+ARP failure pass a pull runs again at the plan's instant change nothing the
+plan reads. So the frame the link planned is still the one its `emit`
+writes after the pulls (`emits_of_settled`). Native:
+`layers/link/src/instant_tests.rs`. -/
+structure PullKeepsPlan (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop where
+  settled : ∀ {s l h} (now : U64) {hd s'}, Rel₁ s l h →
+    linkTakes.LayerInst.prepare s now = ok (some hd, s') →
+    linkTakes.LayerInst.prepare s' now = ok (some hd, s')
+  pulled : ∀ {s l h} (now : U64) {hd p s'}, Rel₁ s l h →
+    linkTakes.LayerInst.prepare s now = ok (some hd, s) → linkTakes.pull s now = ok (p, s') →
+    linkTakes.LayerInst.prepare s' now = ok (some hd, s')
 
 /-- **Bridge: the link's `prepare` asks no padding.** -/
 def PreparePadsNothing (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
