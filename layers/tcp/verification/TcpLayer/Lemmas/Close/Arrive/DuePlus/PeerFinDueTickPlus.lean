@@ -205,7 +205,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
       ⟨cs', reads', rowsPlus', nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
   have stateOrOf (cur : conn.Conn Bf Rn)
       (hs : cur.state = row.state ∨ cur.state = .Closed ∨
-        (row.state = .SynReceived ∧ (cur.state = .Listen ∨ cur.state = .TimeWait))) :
+        (row.state = .SynReceived ∧ cur.state = .Listen)) :
       cur.state = row.state ∨ cur.state = .Closed := by
     rcases hs with h0 | h0 | ⟨hsr, _⟩
     · exact Or.inl h0

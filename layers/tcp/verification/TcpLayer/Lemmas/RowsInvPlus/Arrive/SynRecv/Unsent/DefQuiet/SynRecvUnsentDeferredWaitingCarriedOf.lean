@@ -142,8 +142,7 @@ relation (`ArriveOblPlus`), for `TcpLayerTopRowsInvPlusArriveSynRecvJoin`:
 
 * the carried arms of `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome_selected` that
   `TcpLayerTopRowsInvPlusArriveSynRecvArms` does not have yet: the passive return to LISTEN
-  and the return to the saved TIME-WAIT (`arm_toListen_passive_records` and
-  `arm_toListen_restore_records`, shared with route 14), the `<SEQ=0>` reset with room
+  (`arm_toListen_passive_records`, shared with route 14), the `<SEQ=0>` reset with room
   (`unsent_arm_replyRst0_taken_plus`, `synRecv_connRst_step_plus`) and with the ring full
   (`unsent_arm_replyRst0_full_plus`, a row clock bump at the old witness);
 * `unsent_of_outcome_selected_plus` and `synRecv_unsent_quiet_selected_plus`: the dispatch;

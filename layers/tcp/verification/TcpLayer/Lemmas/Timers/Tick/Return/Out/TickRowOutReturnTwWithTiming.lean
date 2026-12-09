@@ -164,7 +164,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
   by_cases hclosed : closed = true
   · exact Or.inr (Or.inl (hc.mp hclosed))
   · have hf : closed = false := by cases closed <;> simp_all
-    exact Or.inr (Or.inr ⟨hdue.1.syn_received, Or.inl (by rw [hk hf]; exact hs)⟩)
+    exact Or.inr (Or.inr ⟨hdue.1.syn_received, by rw [hk hf]; exact hs⟩)
 
 #print axioms tick_row_out_return_listen_of_run_with_timing
 

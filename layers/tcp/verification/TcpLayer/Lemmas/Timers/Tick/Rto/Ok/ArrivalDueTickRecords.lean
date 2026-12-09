@@ -252,7 +252,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed ∨
-        (row.state = .SynReceived ∧ (current.state = .Listen ∨ current.state = .TimeWait))) ∧
+        (row.state = .SynReceived ∧ current.state = .Listen)) ∧
       TcpTopRel mem laws config key after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ (clockEvents ++ events))) cs' ∧

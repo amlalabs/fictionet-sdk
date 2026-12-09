@@ -44,9 +44,8 @@ only the SYN,ACK occupies sequence space).
 
 Producers at every entry into SYN-RECEIVED:
 
-* `accept_syn` (the LISTEN accept and, inside it, the TIME-WAIT reopen):
+* `accept_syn` (the LISTEN accept, also of a SYN handed off from a TIME-WAIT row):
   `start_sending` sets SND.UNA = SND.NXT = SND.MAX = ISS (`synRecvMaxLe_of_accept`);
-* the TIME-WAIT reopen (`reopen_from_time_wait`, `synRecvMaxLe_of_reopen`);
 * the SYN-SENT crossing SYN: ISS and SND.MAX kept from the SYN-SENT row, whose
   SND.MAX <= ISS + 1 (`RowsInv.pre_sync_clean`; `synRecvMaxLe_of_crossing`).
 
