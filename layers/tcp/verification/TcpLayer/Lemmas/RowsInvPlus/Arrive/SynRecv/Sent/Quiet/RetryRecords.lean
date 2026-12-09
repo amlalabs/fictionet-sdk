@@ -11,7 +11,7 @@ restarted) with SND.NXT back at the ISS; the log gains `.received x` for the dec
 `openRx … .replyAck`, whose owed reply the specification reads as `.synAck`
 (`passiveSynRetry`).
 
-* `passiveSynRetryRow_eq`: that reading of the row.
+* `passiveSynRetryRow_eq`: that reading of the row, the advice flag raised past R1.
 * `rowRecovery_synRecv_retry`: the answered row's records (`rowRecovery_synRecv_nonProc`),
   then the frame across SND.NXT: `go_back` caught, `go_back_pending` by the passive-retry
   reason (ruling Q), `fast_gate` from `recover + 1 = SND.MAX`, `r1` as given.
@@ -35,11 +35,16 @@ open TcpLayerTopRowsInvPlusArriveSynRecv
 
 variable {Bf Rn : Type}
 
-/-- The rewound row is the answered row with SND.NXT back at the ISS. -/
+/-- The rewound row is the answered row with SND.NXT back at the ISS, its negative advice owed
+once R1 is reached. -/
 theorem passiveSynRetryRow_eq (row : conn.Conn Bf Rn) (eff : U64) :
     TcpEffect.passiveSynRetryRow { row with now := eff } =
       { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
-          row.cold_mask eff with incarnation.send.next := row.send.iss } := rfl
+          row.cold_mask eff with
+        incarnation.send.next := row.send.iss
+        incarnation.retrans.negative_advice_owed :=
+          if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
+          else row.incarnation.retrans.negative_advice_owed } := rfl
 
 /-- **`RowRecovery` across the passive SYN retry.** -/
 theorem rowRecovery_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx}
@@ -99,7 +104,11 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
   rw [passiveSynRetryRow_eq]
   let c' : conn.Conn Bf Rn :=
     { owing { row with now := eff } row.ack_owed true row.challenge row.ecn.ece_owed
-        row.cold_mask eff with incarnation.send.next := row.send.iss }
+        row.cold_mask eff with
+      incarnation.send.next := row.send.iss
+      incarnation.retrans.negative_advice_owed :=
+        if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
+        else row.incarnation.retrans.negative_advice_owed }
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
