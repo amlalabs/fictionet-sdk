@@ -271,7 +271,7 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
       hst6 hiu hseg hsyn hack hgo hlift hadv hack_le tSend tCong tFour hrep hsack
       (fun at' h0 => (hfinFlight at' h0).2) htime hsmssCap
     rw [hcg hadv, hcr, hpr] at h0
-    exact h0
+    exact @h0
   subst hbts
   obtain ⟨c5, c6, hout, _⟩ := est_adv_procOut_gen (s' := s')
     (hloss := fun _ _ h =>
