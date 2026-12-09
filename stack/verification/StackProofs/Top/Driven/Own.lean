@@ -179,4 +179,13 @@ macro "own_rest" : tactic =>
   `(tactic| (intro f hf; cases f <;>
     first | exact absurd hf (by decide) | (clear hf; dsimp only [StackDriven.OwnFld.holds])))
 
+/-- A call that changes only the upper's TCP and UDP hosts (`tcpCall`,
+`udpCall`, `udpErrors`, `seat`, `unseat`) keeps `Own`: no field reads them. -/
+theorem Own.hosts {s : State M Bf Rn Rw Ow UX UM UP UR UAD} (h : Own s)
+    (tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) (udp' : fictionet_layer_udp.Udp UX UM UP UR UAD) :
+    Own { s with up := { s.up with tcp := tcp', udp := udp' } } := by
+  refine own_frame h [] ?_ ?_
+  · own_same
+  · own_rest
+
 end StackDriven
