@@ -1292,6 +1292,9 @@ impl Stack {
 mod link_decision_tests;
 
 #[cfg(test)]
+mod own_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
