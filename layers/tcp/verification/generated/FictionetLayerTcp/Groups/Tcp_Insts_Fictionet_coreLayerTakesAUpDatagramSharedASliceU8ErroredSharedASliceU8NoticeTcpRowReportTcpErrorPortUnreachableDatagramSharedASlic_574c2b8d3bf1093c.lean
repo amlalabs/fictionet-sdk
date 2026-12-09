@@ -12,8 +12,8 @@ public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpReport
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_arrive_slow
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_header

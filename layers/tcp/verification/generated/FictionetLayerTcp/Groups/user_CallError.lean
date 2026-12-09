@@ -19,8 +19,8 @@ public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

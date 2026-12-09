@@ -48,6 +48,7 @@ structure conn.Conn (B : Type _) (E : Type _) where
   changed : Bool
   now : Std.U64
   bound : conn.Bound
+  listener_port : Option Std.U16
   reset : conn.Reset
   generation : Std.U64
   reports : conn.Reports

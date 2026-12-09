@@ -418,7 +418,7 @@ def output.Conn.sent
   let (s, b1, i4, r1, ka, i5, i6, b2, i7, i8, i9, e, i10, i11, a, i12, i13,
     i14, i15, i16, i17, s1, r2, c, t, o, tc, o1, i18, i19, a1, b3, i20, i21,
     i22, i23, i24, i25, o2, rl, kr, cl, es, sc, rc, c1, i26, o3, s2, tc1, b4,
-    b5, b6, i27, b7, r3, i28, r4, rs, r5, r6, r7, r8, timer_changed1) ←
+    b5, b6, i27, b7, o4, r3, i28, r4, rs, r5, r6, r7, r8, timer_changed1) ←
     if ((plan.text > 0#u64) || ((«end» != plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (self.incarnation.send.max = self5.incarnation.send.una)))) || (((«end»
@@ -431,10 +431,10 @@ def output.Conn.sent
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
       let (s3, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a2,
-        «at», i37, i38, i39, i40, i41, s4, r10, c2, t1, o4, tc2, o5, i42,
-        i43, a3, b10, i44, i45, i46, i47, i48, i49, o6, rl1, kr1, cl1, es1,
-        sc1, rc1, c3, i50, o7, s5, tc3, b11, b12, b13, i51, b14, r11, i52, r12,
-        rs1, r13, r14, r15, r16, timer_changed2) ←
+        «at», i37, i38, i39, i40, i41, s4, r10, c2, t1, o5, tc2, o6, i42,
+        i43, a3, b10, i44, i45, i46, i47, i48, i49, o7, rl1, kr1, cl1, es1,
+        sc1, rc1, c3, i50, o8, s5, tc3, b11, b12, b13, i51, b14, o9, r11, i52,
+        r12, rs1, r13, r14, r15, r16, timer_changed2) ←
         if plan.text > 0#u64
         then
           do
@@ -512,9 +512,10 @@ def output.Conn.sent
             self6.incarnation.recv_cold, self6.incarnation.cc,
             self6.incarnation.isn_chosen_at, self6.recovery_exit,
             self6.settings, self6.next_rtt_config, self6.orphaned, self6.owes,
-            self6.changed, self6.now, self6.bound, self6.reset,
-            self6.generation, self6.reports, self6.reopen, self6.sacked,
-            self6.send_buffer, self6.recv_buffer, self6.early, b15)
+            self6.changed, self6.now, self6.bound, self6.listener_port,
+            self6.reset, self6.generation, self6.reports, self6.reopen,
+            self6.sacked, self6.send_buffer, self6.recv_buffer, self6.early,
+            b15)
         else
           ok (self5.incarnation.state, self5.incarnation.ack_owed,
             self5.incarnation.idle, self5.incarnation.resend,
@@ -544,9 +545,10 @@ def output.Conn.sent
             self5.incarnation.recv_cold, self5.incarnation.cc,
             self5.incarnation.isn_chosen_at, self5.recovery_exit,
             self5.settings, self5.next_rtt_config, self5.orphaned, self5.owes,
-            self5.changed, self5.now, self5.bound, self5.reset,
-            self5.generation, self5.reports, self5.reopen, self5.sacked,
-            self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
+            self5.changed, self5.now, self5.bound, self5.listener_port,
+            self5.reset, self5.generation, self5.reports, self5.reopen,
+            self5.sacked, self5.send_buffer, self5.recv_buffer, self5.early,
+            timer_changed)
       let (i53, s6, rl2, es2, b15) ←
         if («end» != plan.seq) && ((self5.incarnation.timers.retransmit =
           seq.FAR) || (self.incarnation.send.max = self5.incarnation.send.una))
@@ -624,10 +626,10 @@ def output.Conn.sent
             else ok («at», timer_changed2)
           ok (i54, s4, rl1, es1, b16)
       ok (s3, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a2,
-        i53, i37, i38, i39, i40, i41, s6, r10, c2, t1, o4, tc2, o5, i42, i43,
-        a3, b10, i44, i45, i46, i47, i48, i49, o6, rl2, kr1, cl1, es2, sc1,
-        rc1, c3, i50, o7, s5, tc3, b11, b12, b13, i51, b14, r11, i52, r12, rs1,
-        r13, r14, r15, r16, b15)
+        i53, i37, i38, i39, i40, i41, s6, r10, c2, t1, o5, tc2, o6, i42, i43,
+        a3, b10, i44, i45, i46, i47, i48, i49, o7, rl2, kr1, cl1, es2, sc1,
+        rc1, c3, i50, o8, s5, tc3, b11, b12, b13, i51, b14, o9, r11, i52, r12,
+        rs1, r13, r14, r15, r16, b15)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
         self5.incarnation.idle, self5.incarnation.resend,
@@ -654,9 +656,9 @@ def output.Conn.sent
         self5.incarnation.recv_cold, self5.incarnation.cc,
         self5.incarnation.isn_chosen_at, self5.recovery_exit, self5.settings,
         self5.next_rtt_config, self5.orphaned, self5.owes, self5.changed,
-        self5.now, self5.bound, self5.reset, self5.generation, self5.reports,
-        self5.reopen, self5.sacked, self5.send_buffer, self5.recv_buffer,
-        self5.early, timer_changed)
+        self5.now, self5.bound, self5.listener_port, self5.reset,
+        self5.generation, self5.reports, self5.reopen, self5.sacked,
+        self5.send_buffer, self5.recv_buffer, self5.early, timer_changed)
   let self6 ←
     if syn_fin != 0#u8
     then
@@ -731,6 +733,7 @@ def output.Conn.sent
               changed := b6,
               now := i27,
               bound := b7,
+              listener_port := o4,
               reset := r3,
               generation := i28,
               reports := r4,
@@ -804,6 +807,7 @@ def output.Conn.sent
                changed := b6,
                now := i27,
                bound := b7,
+               listener_port := o4,
                reset := r3,
                generation := i28,
                reports := r4,
@@ -877,6 +881,7 @@ def output.Conn.sent
              changed := b6,
              now := i27,
              bound := b7,
+             listener_port := o4,
              reset := r3,
              generation := i28,
              reports := r4,
@@ -950,6 +955,7 @@ def output.Conn.sent
            changed := b6,
            now := i27,
            bound := b7,
+           listener_port := o4,
            reset := r3,
            generation := i28,
            reports := r4,

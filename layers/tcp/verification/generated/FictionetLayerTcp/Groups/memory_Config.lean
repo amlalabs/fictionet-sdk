@@ -2,9 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
@@ -115,6 +114,8 @@ def Tcp.new
               owed_start := 0#usize,
               owed_len := 0#usize,
               key,
+              cookies := none,
+              cookie_sent_at := none,
               generation := 0#u64,
               turn := 0#usize,
               prepared := Prepared.Nothing,

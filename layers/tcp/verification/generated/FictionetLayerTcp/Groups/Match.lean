@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.bound_to_peer
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -221,5 +221,25 @@ def Tcp.find_for
   := do
   Tcp.find_for_with false memoryMemoryInst self network source_port
     destination_port
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::exhausted_listener_slot]:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+def Tcp.exhausted_listener_slot
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
+  (destination_port : Std.U16) :
+  Result (Option Std.Usize)
+  := do
+  let o ←
+    Tcp.find_for memoryMemoryInst self network source_port destination_port
+  let b := core.option.Option.is_some o
+  if b
+  then ok none
+  else
+    Tcp.persistent_listener_slot memoryMemoryInst self network destination_port
 
 end fictionet_layer_tcp
