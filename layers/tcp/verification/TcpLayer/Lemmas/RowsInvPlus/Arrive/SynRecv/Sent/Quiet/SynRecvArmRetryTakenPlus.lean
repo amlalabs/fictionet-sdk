@@ -125,7 +125,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       show entries (inc'.carried ++ (inc'.own ++ [.entry (.negativeAdvice t)])) =
         entries (inc'.carried ++ inc'.own) ++ [.negativeAdvice t]
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
-    have hRec' := recordsInv_step (s' := TcpLayerTakeGeneral.adviseHost row'
+    have hRec' := recordsInv_step (cs' := cs') (s' := TcpLayerTakeGeneral.adviseHost row'
         { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := row'.reports.pending || s2.reports_owed })
       hRowsPlus.2 (F.back_count _) (F.back_other _)
@@ -135,7 +135,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hcs' nm, ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc2) (fun hold =>
-          rowRecords_synRecv_retry_advice eff hold hsr hle rfl hnc rfl hent rfl hent2 hnest
+          rowRecords_synRecv_retry_advice (inc1 := inc') (inc2 := inc2) eff hold hsr hle rfl hnc
+            rfl hent rfl hent2 hnest
             env.una_iss hsent sendMax prior owed noFin)
           (OrphanDeadlineStep.of_state notWait))
     exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
@@ -158,16 +159,17 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       have old : retransmissionTimeouts inc.agreed (entries inc.log)
           (UInt32.ofNat row.send.una.val) < 3 := by
         change row.retrans.retransmissions.val = _ at count
-        rw [count, Nat.min_def] at few
+        have hmax : (U8.max : Nat) = 255 := rfl
+        rw [count, Nat.min_def, hmax] at few
         split at few <;> omega
       show retransmissionTimeouts inc.agreed (entries inc'.log) (UInt32.ofNat row.send.una.val) < 3
       rw [hent, retransmissionTimeouts_snoc_received]
-      have notProc : (x.d.action == RxAction.process) = false := beq_false_of_ne hne
       split
       · omega
-      · rw [notProc, Bool.and_false, Bool.false_and, if_neg (by simp)]
-        exact old
-    have hRec' := recordsInv_step (s' := { ({ s2 with rows := back2 (some row') } :
+      · split
+        · omega
+        · exact old
+    have hRec' := recordsInv_step (cs' := cs') (s' := { ({ s2 with rows := back2 (some row') } :
         Tcp M Bf Rn Rw Ow) with reports_owed := row'.reports.pending || s2.reports_owed })
       hRowsPlus.2 (F.back_count _) (F.back_other _)
       (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)
