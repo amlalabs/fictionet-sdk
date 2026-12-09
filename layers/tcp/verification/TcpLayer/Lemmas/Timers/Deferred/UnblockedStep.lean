@@ -294,7 +294,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     exact
       { owed_conn_replies := fun i row' inc ha hne => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-          exact walkRow_ready b row (hdue.owed_conn_replies i row inc hrow hne)
+          obtain ⟨o, c, heq⟩ := walkRow_eq b row
+          have hready := walkRow_ready b row
+          rw [heq] at hready ⊢
+          exact owedHeld_frame (hdue.owed_conn_replies i row inc hrow hne) hready (Nat.le_refl _)
+            rfl rfl rfl rfl rfl rfl rfl rfl rfl
         active_open_syn_due := fun i row' inc ha hst hnx => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           obtain ⟨o, c, heq⟩ := walkRow_eq b row

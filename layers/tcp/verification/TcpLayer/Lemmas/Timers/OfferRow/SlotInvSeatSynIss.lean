@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Owed
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpProtoSpec.HandshakeDebt
+import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
@@ -186,7 +188,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       idle_deadlines_exact := ?_
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := h.timers_wake_eq
-      owed_conn_replies := fun _ _ _ => rd
+      owed_conn_replies := fun _ _ _ => Or.inl rd
       active_open_syn_due := fun _ _ _ _ => Or.inl rd
       ack_deadline_armed := ?_
       unacked_rto_armed := fun inc t0 active hout => by
@@ -272,9 +274,13 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
 /-! ## 5. Retransmission-denied no-ACK fallback (`slotInv_denied_no_ack`) -/
 
 /-- Clearing `owes`, `resend`, and any reached `persist` deadline after a denied
-retransmission with no owed ACK preserves `SlotInv`. Outside SYN-SENT a
-<SYN,ACK> the log owes is owed with an ACK once our SYN has gone (`synAckAck`,
-`TcpLayerTopRowReads.SynAckAckOwed`), and this branch owes none.
+retransmission with no owed ACK preserves `SlotInv`. Outside SYN-SENT a reply the
+log still owes is the <SYN,ACK> of a repeated passive SYN, alone in the queue
+(`TcpProtoSpec.Replies.owedSynAck_count_le_one`): the first one after a crossing
+SYN is exempt from the limit or goes with an ACK (`firstSynAckOwed`,
+`TcpLayerTopRowReads.SynAckAckOwed`), and no <SYN,ACK> is owed after our FIN
+(`beforeFin`). The row then holds the retry: `SynAckHeld`, the second alternative
+of `owed_conn_replies` (ruling O).
 `active_open_syn_due` and `zwp_armed` need no premise: the retransmit timer that
 stays armed over the flight discharges them. -/
 theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
@@ -306,10 +312,15 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ clk.val + max 1000 row.rtt.rto.val)
     (synUnheld : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       row.state = .SynSent → row.ecn.timer_hold = false)
-    (synAckAck : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+    (firstSynAckOwed : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       (row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing) →
       row.send.una = row.send.iss → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
-      row.send.max = row.send.iss ∨ row.ack_owed = true) :
+      row.send_cold.first_syn_ack = conn.FirstSynAck.Owed →
+      row.send.max = row.send.iss ∨ row.ack_owed = true)
+    (beforeFin : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
+      row.state ≠ .TimeWait → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      ourFinSeq inc.proto = none)
+    (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk) :
     let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
     SlotInv laws config key cs l clk ro ao i
       { row with
@@ -392,46 +403,85 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       rtt_min_floor := h.rtt_min_floor
       timers_wake_eq := settled
       owed_conn_replies := fun inc ha owed => by
-        by_cases hdef : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
+        have live := hback inc ha
+        rcases retransmitProgress live with ready | timerOrClock
+        · exact Or.inl ready
+        by_cases hss : row.state = .SynSent
         · exfalso
-          have live := hback inc ha
-          by_cases hss : row.state = .SynSent
-          · have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss live.2.2
-            have member := List.mem_of_getLast? live.2.1
+          have noPeer := TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hss live.2.2
+          have member := List.mem_of_getLast? live.2.1
+          obtain ⟨net, _, _, trace⟩ :=
+            (reads.1 (slotRecordId i row) live.2.2.in_names).2.2.2.2.2.2.2.2 inc member
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace.2.2.2.2.1
+          cases replies : owedReplies inc.agreed inc.proto with
+          | nil => exact owed replies
+          | cons reply rest =>
+            have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
+            obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
+              net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto events noPeer reply inReplies
+            exact live.2.2.no_owed_rst reset inReplies
+        · -- The denied SYN,ACK with no ACK owed: the row holds the retry (`SynAckHeld`).
+          right
+          have hnoAck := noAck notClosed notListen hss
+          have onlySynAck : ∀ q ∈ owedReplies inc.agreed inc.proto,
+              q = Reply.synAck ∧ row.send.next = row.send.iss := by
+            intro q member
+            rcases live.2.2.owed_sync four q member with ⟨_, _, ack, _⟩ | ⟨_, ack, -⟩ | ⟨isSynAck, init⟩
+            · rw [hnoAck] at ack; cases ack
+            · rw [hnoAck] at ack; cases ack
+            · exact ⟨isSynAck, init⟩
+          have single : owedReplies inc.agreed inc.proto = [Reply.synAck] := by
+            have memberInc := List.mem_of_getLast? live.2.1
             obtain ⟨net, _, _, trace⟩ :=
-              (reads.1 (slotRecordId i row) live.2.2.in_names).2.2.2.2.2.2.2.2 inc member
+              (reads.1 (slotRecordId i row) live.2.2.in_names).2.2.2.2.2.2.2.2 inc memberInc
             obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := trace.2.2.2.2.1
-            cases replies : owedReplies inc.agreed inc.proto with
-            | nil => exact owed replies
-            | cons reply rest =>
-              have inReplies : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
-              obtain ⟨reset, rfl⟩ := TcpLayerTopHandshakeSynSentOwed.owedReplies_rst_of_peerSyn_none
-                net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto events noPeer reply inReplies
-              exact live.2.2.no_owed_rst reset inReplies
-          · have hnoAck := noAck notClosed notListen hss
-            cases replies : owedReplies inc.agreed inc.proto with
-            | nil => exact owed replies
-            | cons reply _ =>
-              have member : reply ∈ owedReplies inc.agreed inc.proto := by rw [replies]; simp
-              rcases live.2.2.owed_sync four reply member with ⟨_, _, ack, _⟩ | ⟨_, ack, -⟩ | ⟨isSynAck, init⟩
+            exact TcpLayerTopInv.eq_synAck_of_count (fun q member => (onlySynAck q member).1) owed
+              (TcpProtoSpec.Replies.owedSynAck_count_le_one inc.proto events)
+          have member : Reply.synAck ∈ owedReplies inc.agreed inc.proto := by
+            rw [single]; exact List.mem_cons_self
+          have init : row.send.next = row.send.iss := (onlySynAck _ member).2
+          have bounds := h.slot_wf.connected
+          obtain ⟨_, issUna, unaNext, _⟩ := bounds four
+          have hui : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
+            have hv := congrArg UScalar.val init
+            omega)
+          have hst : row.state = .SynReceived ∨ row.state = .FinWait1 ∨
+              row.state = .Closing := by
+            rcases (h.syn_una_iss_sync four).2 hui with st | st
+            · exact absurd st hss
+            · exact st
+          have notTw : row.state ≠ .TimeWait := by
+            intro tw
+            rcases hst with st | st | st <;> (rw [tw] at st; cases st)
+          -- In FIN-WAIT-1 and CLOSING the FIN has gone, and no SYN,ACK is owed after it.
+          have received : row.state = .SynReceived := by
+            rcases hst with st | later
+            · exact st
+            · exfalso
+              have notQueued := live.2.2.syn_unacked_fin_sent four hui later
+              have notNone := live.2.2.fin_in_closing (by
+                rcases later with st | st
+                · exact Or.inl st
+                · exact Or.inr (Or.inr (Or.inl st)))
+              have finNone := beforeFin inc live.2.1 notTw member
+              cases fin : row.send.fin with
+              | None => exact notNone fin
+              | Queued => exact notQueued fin
+              | Sent at' =>
+                have sentSeq := (live.2.2.fin_sent_iff four).1 at' fin
+                rw [finNone] at sentSeq
+                cases sentSeq
+          have gone : row.send_cold.first_syn_ack = conn.FirstSynAck.Gone := by
+            cases mark : row.send_cold.first_syn_ack with
+            | Gone => rfl
+            | Owed =>
+              exfalso
+              rcases firstSynAckOwed inc live.2.1 hst hui member mark with sent | ack
+              · have hv := congrArg UScalar.val sent
+                omega
               · rw [hnoAck] at ack; cases ack
-              · rw [hnoAck] at ack; cases ack
-              · rw [isSynAck] at member
-                have bounds := h.slot_wf.connected
-                obtain ⟨_, issUna, unaNext, _⟩ := bounds four
-                have hui : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by
-                  have hv := congrArg UScalar.val init
-                  omega)
-                have hst : row.state = .SynReceived ∨ row.state = .FinWait1 ∨
-                    row.state = .Closing := by
-                  rcases (h.syn_una_iss_sync four).2 hui with st | st
-                  · exact absurd st hss
-                  · exact st
-                rcases synAckAck inc live.2.1 hst hui member with sent | ack
-                · have hv := congrArg UScalar.val sent
-                  omega
-                · rw [hnoAck] at ack; cases ack
-        · exact Or.inr hdef
+          exact ⟨single, received, hui, init, hui ▸ unaLtMax, gone, hnoAck,
+            blocked.frame rfl rfl rfl rfl, timerOrClock⟩
       active_open_syn_due := fun inc ha syn _ =>
         (rto four (synUnheld inc (hback inc ha).2.1 syn) unaLtMax).imp
           (fun deferred => Or.inr deferred) (fun armed => ⟨unaLtMax, armed⟩)

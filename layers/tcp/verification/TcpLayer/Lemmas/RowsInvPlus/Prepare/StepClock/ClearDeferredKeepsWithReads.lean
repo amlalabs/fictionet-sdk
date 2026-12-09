@@ -203,7 +203,9 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot i r).1 hs)
         timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot i r).1 hs) }
   · exact
-      { owed_conn_replies := fun i r inc ha => hdue.owed_conn_replies i r inc ((hact i r inc).1 ha)
+      { owed_conn_replies := fun i r inc ha hne =>
+          owedHeld_mono (hdue.owed_conn_replies i r inc ((hact i r inc).1 ha) hne)
+            (Nat.le_of_eq (by rw [hclk_eq]))
         active_open_syn_due := fun i r inc ha hst hnx => by
           rw [hclk_eq]
           exact hdue.active_open_syn_due i r inc ((hact i r inc).1 ha) hst hnx
@@ -297,8 +299,8 @@ theorem recordsStep_same_host_same_rows
         rtt_min_floor := fun i row hs => hnb.rtt_min_floor i row ((hslot_iff i row).1 hs)
         timers_wake_eq := fun i row hs => hnb.timers_wake_eq i row ((hslot_iff i row).1 hs) }
   · exact
-      { owed_conn_replies := fun i row inc ha =>
-          hdue.owed_conn_replies i row inc (hact_back i row inc ha)
+      { owed_conn_replies := fun i row inc ha hne =>
+          owedHeld_mono (hdue.owed_conn_replies i row inc (hact_back i row inc ha) hne) hclk_le
         active_open_syn_due := fun i row inc ha hst hnx =>
           (hdue.active_open_syn_due i row inc (hact_back i row inc ha) hst hnx).imp id
             (fun ⟨hu, hr⟩ => ⟨hu, hr.imp id (fun _ => by omega)⟩)
@@ -523,7 +525,11 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   have hdue' : DueInv mem laws (cleared s t') cs l :=
     { owed_conn_replies := fun i row' inc ha hne => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
-        exact walkRow_ready b row (hdue.owed_conn_replies i row inc hrow hne)
+        obtain ⟨o, c, heq⟩ := walkRow_eq b row
+        have hready := walkRow_ready b row
+        rw [heq] at hready ⊢
+        exact owedHeld_frame (hdue.owed_conn_replies i row inc hrow hne) hready (Nat.le_refl _)
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl
       active_open_syn_due := fun i row' inc ha hst hnx => by
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         obtain ⟨o, c, heq⟩ := walkRow_eq b row

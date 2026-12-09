@@ -170,7 +170,8 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply hwithheld hcross hinv_at =>
+  | nonProc act ceHon throttled hnone hact ordinary hrecv hrow hece hreply silent hwithheld hcross
+      hinv_at =>
     subst hnone
     have heff_far : eff.val < seq.FAR.val := by
       have := TcpLayerStepClock.callTime_lt_far now
@@ -191,7 +192,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       (fun hs => (hwithheld hs).2.2)
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
-      act ceHon throttled hact checkedThrottle hrecv hrow hece hreply hcross hinv_at
+      act ceHon throttled hact checkedThrottle hrecv hrow hece hreply silent hcross hinv_at
   | reset hnone hrecv _ _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

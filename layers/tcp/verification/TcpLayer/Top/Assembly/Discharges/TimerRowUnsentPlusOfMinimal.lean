@@ -340,7 +340,7 @@ theorem timer_row_unsent_plus_of_minimal :
     have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
       (s'' := s'') (refusal := tcpIpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
-      hft_after hgl_after hrm_emit' hCR_e' hCDue_e'
+      hft_after hgl_after hrm_emit' hCR_e' hCDue_e' cursorPast
     simpa only [hrec_id_after] using h
   have hci := rel'.clock_inv
   have hq := rel'.host_queue
