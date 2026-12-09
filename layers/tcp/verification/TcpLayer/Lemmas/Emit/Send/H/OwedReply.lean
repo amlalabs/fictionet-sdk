@@ -263,8 +263,13 @@ theorem ack_data_of_owed
     have hseqmax : s'.built.plan.seq.val = row.send.max.val := by
       by_cases hocc : 0 < s'.built.plan.text.val ∨
           (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8
-      · obtain ⟨hst, -⟩ := C.ready.plan_start hres hocc
-        rw [hst]; exact hnm'
+      · rcases C.ready.plan_start hres hocc with ⟨hst, -⟩ | retry
+        · rw [hst]; exact hnm'
+        · -- a path repair starts at or above SND.UNA and ends at or below SND.MAX = SND.UNA
+          have above : row.send.una.val ≤ s'.built.plan.seq.val := retry.aboveUna
+          have within : s'.built.plan.seq.val + s'.built.plan.text.val ≤ row.send.max.val :=
+            retry.withinMax
+          omega
       · have htext : s'.built.plan.text = 0#u64 :=
           UScalar.eq_of_val_eq (by
             have := hocc; simp only [not_or, not_lt] at this; show s'.built.plan.text.val = 0; omega)
