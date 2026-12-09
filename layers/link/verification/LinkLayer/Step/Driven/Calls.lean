@@ -1,7 +1,7 @@
 import LinkLayer.Effect.Call
 import LinkLayer.Inv.State.Ring
 
-/-! # Bridge L6, the configuration calls: `address4`, `request`, `report`
+/-! # Configuration bridge, the configuration calls: `address4`, `request`, `report`
 
 `Stack::configure` and `Stack::configure6` call `Link::address4`,
 `Link::request` and `Link::report` directly, not through `Link::call`. Each
@@ -30,7 +30,7 @@ theorem advanced_still (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     omega
   simp only [this, ↓reduceIte]
 
-/-- **L6, `address4`.** `Link::address4` is `Link::call` with
+/-- **`address4`.** `Link::address4` is `Link::call` with
 `LinkCall::Address4`, its answer `Done`. -/
 theorem address4_is_call (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
@@ -41,7 +41,7 @@ theorem address4_is_call (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
   rw [LinkEffect.call_eq, advanced_still s now still]
   rfl
 
-/-- **L6, `request`.** `Link::request` at the link's own time is
+/-- **`request`.** `Link::request` at the link's own time is
 `Link::call` with `LinkCall::Address`, its answer `Done`. -/
 theorem request_is_call (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
@@ -52,7 +52,7 @@ theorem request_is_call (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
   rw [LinkEffect.call_eq, advanced_still s now still]
   rfl
 
-/-- **L6, `report`.** `Link::report` is `Link::call` with
+/-- **`report`.** `Link::report` is `Link::call` with
 `LinkCall::Report`, the state unchanged. -/
 theorem report_is_call (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)

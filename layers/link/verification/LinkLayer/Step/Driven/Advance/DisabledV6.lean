@@ -1,6 +1,6 @@
 import LinkLayer.Step.DisabledV6Eth
 
-/-! # Bridge L1 on Ethernet with IPv6 disabled (`DisabledV6EthRel`): `Link::advance`
+/-! # Clock advancement on Ethernet with IPv6 disabled (`DisabledV6EthRel`): `Link::advance`
 
 As for `TopRel`: the call keeps the relation with the log grown by the
 time passing (`Ev.tick` and the ARP flushes it makes due, at the call's
@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-/-- **L1, `DisabledV6EthRel`.** -/
+/-- **`DisabledV6EthRel`.** -/
 theorem advance_keeps_disabled_v6 {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))

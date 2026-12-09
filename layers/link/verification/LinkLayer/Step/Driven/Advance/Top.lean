@@ -1,6 +1,6 @@
 import LinkLayer.Top.Deps.TopDeps
 
-/-! # Bridge L1 on Ethernet with IPv6 (`TopRel`): `Link::advance`
+/-! # Clock advancement on Ethernet with IPv6 (`TopRel`): `Link::advance`
 
 The fused stack moves the link's clock with `Link::advance` alone
 (`Stack::new`, `advance_link_now`, `advance_link_needs_drain`), not through a
@@ -19,7 +19,7 @@ namespace LinkDriven
 
 open LinkLayerTop
 
-/-- **L1, `TopRel`.** `Link::advance` keeps the relation: the log grows by
+/-- **`TopRel`.** `Link::advance` keeps the relation: the log grows by
 events at the call's clock that take nothing, and stays as finishable. -/
 theorem advance_keeps_top {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev}

@@ -4,7 +4,7 @@ import LinkLayer.Effect.ArriveIp
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.Wrap
 
-/-! # Bridge L5: the link on a bare IP medium
+/-! # Bare IP link operations
 
 On `Medium::Ip` the fused stack hands IPv4 packets to IP without calling
 the link (`Stack::deliver_frame_ip`), and asks `supports_family` and IP's
@@ -31,7 +31,7 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 def bareHeader : fictionet_core.layer.Header fictionet_interface_frames.Device :=
   { len := 0#usize, requested := (), least := 0#usize }
 
-/-- **L5, `arrive`.** On a bare IP medium `arrive` answers by `arrive_ip`
+/-- **`arrive`.** On a bare IP medium `arrive` answers by `arrive_ip`
 and leaves the link as it was. -/
 theorem arrive_bare (s : Link M A N O N6 R6 D6 Ow OU) (ip : s.medium = .Ip) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) :
@@ -78,7 +78,7 @@ theorem arrive_bare_done (s : Link M A N O N6 R6 D6 Ow OU) (ip : s.medium = .Ip)
     · exact absurd over' over
     · simp [LinkEffect.bareAnswer, bytes, n4, n6]
 
-/-- **L5, `header`.** On a bare IP medium `header` answers the empty header
+/-- **`header`.** On a bare IP medium `header` answers the empty header
 when the family is supported and the datagram fits, refuses an unsupported
 family as `LocalNetwork` and a datagram over the MTU as `TooLarge`. -/
 theorem header_bare (s : Link M A N O N6 R6 D6 Ow OU) (ip : s.medium = .Ip)
@@ -131,7 +131,7 @@ theorem header_bare_iff (s : Link M A N O N6 R6 D6 Ow OU) (ip : s.medium = .Ip)
   rw [header_bare mem s ip rq supports fitsMtu, supports, fitsMtu]
   cases sup <;> cases fits <;> simp
 
-/-- **L5, `wrap`.** On a bare IP medium `wrap` writes nothing and changes
+/-- **`wrap`.** On a bare IP medium `wrap` writes nothing and changes
 nothing. -/
 theorem wrap_bare (s : Link M A N O N6 R6 D6 Ow OU) (ip : s.medium = .Ip) (now : U64)
     (rq : fictionet_interface_packets.Frame U32) (out : Slice U8) :

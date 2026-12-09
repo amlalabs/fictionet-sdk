@@ -1,5 +1,5 @@
-//! Native checks of the link bridges the driven stack theorem reads
-//! (#338, unit D-L1: L1, L5, L6). Each test checks one statement proved in
+//! Native checks of the link bridges the driven stack theorem reads.
+//! Each test checks one statement proved in
 //! `verification/LinkLayer/Step/Driven/`, or shows a statement false as
 //! first typed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -112,7 +112,7 @@ fn configured(medium: Medium, mtu: u32, at: u64) -> Link<Arrays> {
     l
 }
 
-/// L1: `advance` moves the clock forward to `call_time(now)` and changes
+/// `advance` moves the clock forward to `call_time(now)` and changes
 /// nothing else a caller can see.
 #[test]
 fn advance_moves_only_the_clock() {
@@ -144,7 +144,7 @@ fn advance_moves_only_the_clock() {
     }
 }
 
-/// L5: on a bare IP medium `arrive` is `arrive_ip` and changes nothing,
+/// On a bare IP medium `arrive` is `arrive_ip` and changes nothing,
 /// `header` is `Now` with an empty header exactly when the family is
 /// supported and the datagram fits, and `wrap` writes nothing.
 #[test]
@@ -218,7 +218,7 @@ fn a_bare_ip_link_changes_nothing() {
     }
 }
 
-/// L6: `address4`, `request` at the link's own time and `report` are what
+/// `address4`, `request` at the link's own time and `report` are what
 /// `call` does with the matching `LinkCall`, when the call's time does not
 /// move the clock.
 #[test]
@@ -285,7 +285,7 @@ fn the_configuration_calls_are_link_calls() {
     }
 }
 
-/// L6 as first typed is false for `learn`: it makes the link answer `Now`
+/// The original claim is false for `learn`: it makes the link answer `Now`
 /// for a hop no ARP packet ever resolved, so no log that took nothing from
 /// below (`learn` crosses no side) relates to the state after it.
 #[test]
@@ -299,7 +299,7 @@ fn learn_resolves_a_hop_with_nothing_crossed() {
     assert_eq!(out[..6], PEER);
 }
 
-/// L6 as first typed is false for `set_ipv4_broadcasts`: the link spec
+/// The original claim is false for `set_ipv4_broadcasts`: the link spec
 /// reads the directed broadcasts from its configuration
 /// (`Station.Config.ipv4Broadcasts`), and after the call the link sends to
 /// a directed broadcast at the broadcast address with no ARP, which the
@@ -320,7 +320,7 @@ fn set_ipv4_broadcasts_changes_what_the_link_sends() {
     ));
 }
 
-/// L6 as restated: on a link only configured so far (address calls, the
+/// On a link only configured so far (address calls, the
 /// clock moved, no IPv4 neighbour row in use), `set_ipv4_broadcasts` leaves
 /// it as a link given the broadcasts before any other call: the link at
 /// the spec configuration that carries them, from its start.

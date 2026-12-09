@@ -2,7 +2,7 @@ import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.Driven.Broadcasts
 import LinkLayer.Step.Driven.Broadcasts.Native
 
-/-! # Bridge L6 on a bare IP medium (`BareIpRel`): `Link::set_ipv4_broadcasts`
+/-! # Configuration bridge on a bare IP medium (`BareIpRel`): `Link::set_ipv4_broadcasts`
 
 As for `TopRel`: from a link only configured so far, the call moves the
 relation to the spec at the configuration with the broadcasts set, the log
@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-/-- **L6, `set_ipv4_broadcasts`, `BareIpRel`.** -/
+/-- **`set_ipv4_broadcasts`, `BareIpRel`.** -/
 theorem set_broadcasts_keeps_bare {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))

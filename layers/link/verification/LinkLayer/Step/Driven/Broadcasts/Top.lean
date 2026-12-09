@@ -3,7 +3,7 @@ import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Step.Driven.Broadcasts.Native
 import LinkLayer.Top.Deps.Macros
 
-/-! # Bridge L6 on Ethernet with IPv6 (`TopRel`): `Link::set_ipv4_broadcasts`
+/-! # Configuration bridge on Ethernet with IPv6 (`TopRel`): `Link::set_ipv4_broadcasts`
 
 The link spec reads the directed broadcasts from its configuration, so the
 call cannot keep `TopRel c`: after it the link sends to a directed broadcast
@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-/-- **L6, `set_ipv4_broadcasts`, `TopRel`.** -/
+/-- **`set_ipv4_broadcasts`, `TopRel`.** -/
 theorem set_broadcasts_keeps_top {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))

@@ -1,7 +1,7 @@
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.Progress.Encode
 
-/-! # Bridge L1 on a bare IP medium (`BareIpRel`): `Link::advance`
+/-! # Clock advancement on a bare IP medium (`BareIpRel`): `Link::advance`
 
 As for `TopRel`: the call keeps the relation with the log grown by the
 time passing (`Ev.tick` at the call's clock), nothing crossed. -/
@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-/-- **L1, `BareIpRel`.** -/
+/-- **`BareIpRel`.** -/
 theorem advance_keeps_bare {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))

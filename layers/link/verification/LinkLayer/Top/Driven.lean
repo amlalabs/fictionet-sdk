@@ -6,16 +6,16 @@ import LinkLayer.Step.Driven.Broadcasts.Top
 import LinkLayer.Step.Driven.Broadcasts.BareIp
 import LinkLayer.Step.Driven.Broadcasts.DisabledV6
 
-/-! # The link as the fused stack drives it (#338, bridges L1 and L6)
+/-! # The link as the fused stack drives it
 
 `link_meets_rfc` gives a relation `Rel` with `Link.new`'s state related to
 the empty logs and the link meeting `rfc/link`. The fused stack also calls
 two things that are not `Takes`, `Layer` or API calls, and the driven
 theorem needs them for the same relation:
 
-* `Link::advance` (L1) keeps the relation, the log grown by events at the
+* `Link::advance` keeps the relation, the log grown by events at the
   call's clock that take nothing, and stays as finishable;
-* `Link::set_ipv4_broadcasts` (L6) moves the link to the spec at the
+* `Link::set_ipv4_broadcasts` moves the link to the spec at the
   configuration with the directed broadcasts set, when the link was only
   configured so far (only API calls crossed, no IPv4 neighbour row in use).
 
@@ -47,8 +47,8 @@ abbrev Crossed := List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slic
 configuration `Link.new` builds, one family of relations, by the directed
 broadcasts its spec's configuration carries: `Link.new`'s state is related
 at none to the empty logs; at every list the link meets `rfc/link` at that
-list; `Link::advance` keeps it (L1); and `Link::set_ipv4_broadcasts` on a
-link only configured so far moves it to the list the call set (L6). -/
+list; `Link::advance` keeps it; and `Link::set_ipv4_broadcasts` on a
+link only configured so far moves it to the list the call set. -/
 theorem link_driven_meets_rfc
     (config : memory.Config) (arenas : ArrayArenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (deviceMtu : U32) (s₀ : ArrayLink)

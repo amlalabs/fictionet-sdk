@@ -3,7 +3,7 @@ import LinkLayer.Lemmas.Receive.View
 import LinkLayer.Step.DisabledV6Eth
 import LinkLayer.Step.Driven.Broadcasts.Native
 
-/-! # Bridge L6 on Ethernet with IPv6 disabled (`DisabledV6EthRel`): `Link::set_ipv4_broadcasts`
+/-! # Configuration bridge on Ethernet with IPv6 disabled (`DisabledV6EthRel`): `Link::set_ipv4_broadcasts`
 
 As for `TopRel`: from a link only configured so far, the call moves the
 relation to the spec at the configuration with the broadcasts set, the log
@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-/-- **L6, `set_ipv4_broadcasts`, `DisabledV6EthRel`.** -/
+/-- **`set_ipv4_broadcasts`, `DisabledV6EthRel`.** -/
 theorem set_broadcasts_keeps_disabled_v6 {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {l : List _root_.Link.Calls.Ev}
     {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
