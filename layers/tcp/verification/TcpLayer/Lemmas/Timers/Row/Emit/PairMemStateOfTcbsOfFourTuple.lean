@@ -550,6 +550,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   repair_eq := h2.repair_eq.trans h1.repair_eq
   cubic_eq := h2.cubic_eq.trans h1.cubic_eq
   isn_chosen_at_eq := h2.isn_chosen_at_eq.trans h1.isn_chosen_at_eq
+  reopen_prev_max_eq := h2.reopen_prev_max_eq.trans h1.reopen_prev_max_eq
   fresh_back := fun hs => by
     have hb : b.incarnation.state = .SynSent ∨ b.incarnation.state = .SynReceived := by
       rcases h2.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩

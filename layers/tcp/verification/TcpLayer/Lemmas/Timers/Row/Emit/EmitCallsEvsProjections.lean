@@ -330,6 +330,7 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   repair_eq : c1.congestion.repair = c.congestion.repair
   cubic_eq : c1.cc.cubic = c.cc.cubic
   isn_chosen_at_eq : c1.incarnation.isn_chosen_at = c.incarnation.isn_chosen_at
+  reopen_prev_max_eq : c1.reopen.prev_max = c.reopen.prev_max
   fresh_back : (c1.incarnation.state = .SynSent ∨ c1.incarnation.state = .SynReceived) →
     c1.reopen.from_tw = c.reopen.from_tw
 

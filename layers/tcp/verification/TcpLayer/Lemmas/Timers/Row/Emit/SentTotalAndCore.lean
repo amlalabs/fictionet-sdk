@@ -161,8 +161,9 @@ theorem sent_total_and_core_of_bounds {B E : Type}
       · have haf := TcpLayerTopTimersEmitSent.after_fin_sent_spec bR bM eR eM
           { self2 with incarnation := { self2.incarnation with send := { self2.incarnation.send with fin := conn.Fin.Sent i3 } } }
         refine ⟨_, end1, .with_fin hsf hfin hi3 haf hi4 hend1, ?_, ?_, hmss2, hrecv2⟩
-        · refine hp2.trans { SentCorePreserved.refl self2 with state_step := ?_, fresh_back := ?_ }
+        · refine hp2.trans { SentCorePreserved.refl self2 with state_step := ?_, reopen_prev_max_eq := ?_, fresh_back := ?_ }
           · cases self2.incarnation.state <;> simp
+          · cases self2.incarnation.state <;> rfl
           · intro hs
             revert hs
             cases self2.incarnation.state <;> simp
