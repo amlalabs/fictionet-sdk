@@ -97,7 +97,7 @@ theorem path_report_v4
     unfold Whole.PathReported
     rw [hr6]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨rfl, ?_⟩
+    refine ⟨trivial, ?_⟩
     rw [haddr, hmtu4, hrm]
     by_cases hu : dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧ dst.val / 2 ^ 28 < 14
     · rw [ite_eq_left (show unicast4 dst.bv from hu)]

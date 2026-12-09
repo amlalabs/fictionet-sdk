@@ -91,7 +91,7 @@ theorem age_step_held {hc : HostConfig} {ch : Choices} {q q' : Whole.State} {ev 
     (step : Whole.Step hc ch q ev q') :
     Whole.Step hc ch { q with held := held } ev { q' with held := held } := by
   obtain ⟨keep4, keep6, rfl⟩ := isAge
-  obtain ⟨dropped, after⟩ := step
-  exact ⟨dropped, by rw [after]⟩
+  obtain ⟨dropped4, dropped, after⟩ := step
+  exact ⟨dropped4, dropped, by rw [after]⟩
 
 end IpLayerAge
