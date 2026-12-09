@@ -246,7 +246,6 @@ theorem advised_syn {B E : Type}
     cases synR1Fire c <;> cases c.incarnation.retrans.r1_advised <;> cases c.settings.reports <;> rfl
   unfold TcpLayerRetransmitTimeout.advised synR1Row
   rw [hmask, counted_syn c huna, hadvised, howed, hreports, hL]
-  all_goals rfl
 
 /-! ## `output.Conn.retransmit_timeout` on `SynSent` / `SynReceived` -/
 
