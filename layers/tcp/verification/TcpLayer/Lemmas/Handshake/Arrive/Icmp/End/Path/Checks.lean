@@ -285,7 +285,7 @@ theorem path_reduction_queue
     {l clockLog batch calls : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (oldQueue : HostQueueInv mem laws s l)
     (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
@@ -295,7 +295,8 @@ theorem path_reduction_queue
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
-      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } })
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
+      flight := stored })
     (owedRead : final.owed = s.owed) (owedLen : final.owed_len = s.owed_len)
     (owedStart : final.owed_start = s.owed_start)
     (deferredMask : final.deferred_mask = s.deferred_mask)
@@ -432,7 +433,7 @@ theorem path_reduction_due_checks
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (pathDue : DueInv mem laws sClock cs clockLog)
@@ -442,7 +443,8 @@ theorem path_reduction_due_checks
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
-      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } })
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
+      flight := stored })
     (keepsOwes : row.owes = true → row1.owes = true)
     (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
     (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
@@ -560,7 +562,7 @@ theorem path_reduction_row_checks
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (pathRows : RowsInv mem laws config key sClock cs clockLog)
@@ -568,11 +570,14 @@ theorem path_reduction_row_checks
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
-      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } })
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
+      flight := stored })
     (hft : HasFourTuple row.state) (selectedLive : row.state ≠ .Closed)
     (nextSyns : ourSyns next.proto = ourSyns incPath.proto ∧
       peerSyns next.proto = peerSyns incPath.proto ∧ crossingSyns next.proto = crossingSyns incPath.proto)
     (congestionWellFormed : CongestionWf row1.congestion row1.cc.cubic)
+    (flightWf : FlightSlotWf (runsLaw laws) stored row.send.iss row.send.una row.send.max
+      row.send_buffer.len)
     (postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (clockLog ++ batch) (slotRecordId at_ row) row1 next) :
     TcpLayerTopFrameHostRows.ChangedRows mem laws config key final csNext
@@ -630,7 +635,8 @@ theorem path_reduction_row_checks
     refine { (pathRows.slot_wf at_ row selectedPath) with
         closed := fun closed => (selectedLive closed).elim
         listener := ?_
-        connected := ?_ }
+        connected := ?_
+        flight := flightWf }
     · intro listen
       have impossible := hft
       rw [listen] at impossible
@@ -664,7 +670,7 @@ theorem path_reduction_not_before_checks
     {clockLog batch : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
-    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (pathNotBefore : NotBeforeInv mem laws sClock cs clockLog)
@@ -674,7 +680,8 @@ theorem path_reduction_not_before_checks
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
-      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } }) :
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
+      flight := stored }) :
     TcpLayerTopFrameHostDue.ChangedNotBefore mem laws final csNext
       (clockLog ++ batch) at_ row1 next := by
   have selectedPath := step.slot

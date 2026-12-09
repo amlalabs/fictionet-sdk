@@ -220,13 +220,14 @@ theorem path_reduction_cong_sync {B E : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {error : IcmpError Msg} {t limit : Nat} {current : CongestionVars}
-    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight E}
     (matched : RowMatchesInc lwB lwE l nm row old)
     (shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
-      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss } })
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
+      flight := stored })
     (log : entries next.log = entries old.log ++
       [.icmp t error, .wire (.pathMtuReduced t limit), .congestion t current])
     (agreement : next.agreed = old.agreed)
