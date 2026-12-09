@@ -84,16 +84,6 @@ theorem queue_owed_rows (s : Tcp M Bf Rn Rw Ow) (R : Rw) (owed : Owed) :
   congr 1
   funext pb
   obtain ⟨places, back⟩ := pb
-  by_cases full : s.owed_len >= Slice.len places
-  · simp only [full, ↓reduceIte, bind_ok]
-  · simp only [full, ↓reduceIte, Std.bind_assoc]
-    congr 1; funext tail
-    simp only [Std.bind_assoc]
-    congr 1; funext slot
-    simp only [Std.bind_assoc]
-    congr 1; funext p1
-    simp only [Std.bind_assoc]
-    congr 1; funext len
-    simp only [bind_ok]
+  done
 
 end TcpEffect
