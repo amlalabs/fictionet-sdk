@@ -208,7 +208,8 @@ theorem flight_retransmitted_total {E : Type _}
             obtain ⟨after_, hafter, hafterv⟩ := Library.usize_add_ok last 1#usize (by omega)
             refine ⟨after_, { grp with start := pkt.end }, sh, .split hlt hgrp hge hpkt hsh hafter,
               by omega, by omega, ?_, ?_, ?_, ?_,
-              fun _ => PartOrigin.tail hltv hgv (by omega) (by omega)⟩
+              fun _ => PartOrigin.tail hltv hgv (show grp.start.val ≤ pkt.end.val by omega)
+                (show end_.val ≤ pkt.end.val by omega)⟩
             · intro j hj hjlt
               have hs := hwf2.groups_sorted last.val j (by omega) hjlt; rw [← hgv] at hs; dsimp only at hs; omega
             · intro hshne
@@ -374,7 +375,9 @@ theorem flight_retransmitted_total {E : Type _}
             rcases side with early | ⟨late, inside⟩
             · exact Or.inl (hfirst_lo k early)
             · exact Or.inr (hright_end k late inside)
-          · rcases hmem_case part member with ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
+          · rcases hmem_case part member with ⟨samePart, h⟩ | ⟨samePart, h⟩ | ⟨samePart, h⟩ |
+                ⟨samePart, h⟩ | ⟨samePart, h⟩
+            all_goals subst part
             · exact Or.inl ((hpref_o h).cut toOld trimmed sameEnd sameSize)
             · exact Or.inl ((hpt_o h).cut toOld trimmed sameEnd sameSize)
             · obtain ⟨sentStart, sentEnd, sentWf⟩ := hsent_pos h
