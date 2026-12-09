@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.arrive_Conn_retry_passive_syn
+import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Lemmas.Row.StateRead
@@ -29,7 +29,10 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
           else
             let (paced, checked) ← conn.Conn.invalid_ack_paced iR iM eR eM row 0#u64
             ok (true, if paced then checked else
-              { checked with owes := true, incarnation.send.next := checked.incarnation.send.iss })
+              if checked.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then
+                { checked with owes := true, incarnation.send.next := checked.incarnation.send.iss,
+                  incarnation.retrans.negative_advice_owed := true }
+              else { checked with owes := true, incarnation.send.next := checked.incarnation.send.iss })
         else ok (false, row)
       else ok (false, row)) := by
   unfold arrive.Conn.retry_passive_syn
@@ -48,17 +51,25 @@ private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
           apply congrArg (fun k => Std.bind _ k)
           funext pacedRow
           obtain ⟨paced, checked⟩ := pacedRow
-          cases paced <;> rfl
+          cases paced
+          · simp only [Bool.false_eq_true, ↓reduceIte]
+            split <;> rfl
+          · rfl
         · simp [lift, flags, empty, atIrs]
       · simp [lift, flags, empty]
     · simp [lift, flags]
 
-/-- The native row committed by an unpaced duplicate SYN after the first SYN,ACK. -/
+/-- The native row committed by an unpaced duplicate SYN after the first SYN,ACK. Past R1 the
+SYN,ACK it sends again owes negative advice, as a retransmission timeout does (RFC 9293
+section 3.8.3 (b)). -/
 def passiveSynRetryRow (row : conn.Conn B E) : conn.Conn B E :=
   { row with
     owes := true
     incarnation.recv_cold.invalid_ack_at := row.now
-    incarnation.send.next := row.incarnation.send.iss }
+    incarnation.send.next := row.incarnation.send.iss
+    incarnation.retrans.negative_advice_owed :=
+      if row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS then true
+      else row.incarnation.retrans.negative_advice_owed }
 
 /-- The packet and native listener checks that accept a passive retransmission. -/
 structure PassiveSynRetryGuard (row : conn.Conn B E) (seg : arrive.Seg) (lifted : U64) (paws : Bool) : Prop where
@@ -117,7 +128,10 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
           exact ⟨(true, row), rfl, .paced matched interval⟩
         | false =>
           rw [invalidAckPacedRow_zero_unpaced row interval]
-          exact ⟨(true, passiveSynRetryRow row), rfl, .rewound matched interval⟩
+          refine ⟨(true, passiveSynRetryRow row), ?_, .rewound matched interval⟩
+          unfold passiveSynRetryRow
+          dsimp only
+          split <;> rfl
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
     exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
