@@ -100,7 +100,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hackF : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff })) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel

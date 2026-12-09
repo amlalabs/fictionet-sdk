@@ -232,12 +232,12 @@ private theorem synRecv_unsent_quiet_selected
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows selected) hn
     obtain ⟨reply, c', hopen⟩ :=
       TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-        { row with now := eff } decoded sg bytes ends ce eff state timedSlot F.text_fit F.text_limit
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) state timedSlot F.text_fit F.text_limit
     obtain ⟨sack, sackLen, ce', hgen_eq, _⟩ :=
       TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := eff } decoded sg bytes ends ce eff state pending
+        { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) state pending
     have hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sackLen ce' =
