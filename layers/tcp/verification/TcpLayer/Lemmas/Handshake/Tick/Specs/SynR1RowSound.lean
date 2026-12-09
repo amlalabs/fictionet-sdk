@@ -151,14 +151,14 @@ goes on with is `synR1Row`. -/
 /-- No zero-window probe on a SYN row. -/
 theorem zeroWindow_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.zeroWindow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = false := by
+    TcpLayerRetransmitTimeout.zeroWindow (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = false := by
   unfold TcpLayerRetransmitTimeout.zeroWindow
   simp [huna]
 
 /-- The retries of a SYN row started at `retry_since`. -/
 theorem since_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
+    TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit c) =
       c.incarnation.retrans.retry_since := by
   unfold TcpLayerRetransmitTimeout.since
   rw [zeroWindow_syn c huna]
@@ -167,7 +167,7 @@ theorem since_syn {B E : Type} (c : conn.Conn B E)
 /-- A SYN row has no answered zero-window probe. -/
 theorem probeAnswered_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.probeAnswered (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = false := by
+    TcpLayerRetransmitTimeout.probeAnswered (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = false := by
   unfold TcpLayerRetransmitTimeout.probeAnswered
   rw [zeroWindow_syn c huna]
   rfl
@@ -175,7 +175,7 @@ theorem probeAnswered_syn {B E : Type} (c : conn.Conn B E)
 /-- The count of a SYN row's timeout is `synCount`. -/
 theorem counted_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.counted (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = synCount c := by
+    TcpLayerRetransmitTimeout.counted (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = synCount c := by
   unfold TcpLayerRetransmitTimeout.counted synCount
   rw [since_syn c huna, probeAnswered_syn c huna]
   by_cases h : c.incarnation.retrans.retry_since < seq.FAR <;> simp [h]
@@ -183,7 +183,7 @@ theorem counted_syn {B E : Type} (c : conn.Conn B E)
 /-- R1 is reached at a SYN row's timeout exactly when `synR1Fire`. -/
 theorem r1Reached_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.r1Reached (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = synR1Fire c := by
+    TcpLayerRetransmitTimeout.r1Reached (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = synR1Fire c := by
   unfold TcpLayerRetransmitTimeout.r1Reached synR1Fire
   rw [since_syn c huna, counted_syn c huna, probeAnswered_syn c huna]
   simp
@@ -191,7 +191,7 @@ theorem r1Reached_syn {B E : Type} (c : conn.Conn B E)
 /-- The R2 time of a SYN row is the SYN's. -/
 theorem r2Limit_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.r2Limit (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
+    TcpLayerRetransmitTimeout.r2Limit (TcpLayerTopTimersTickRto.clearLimitedTransmit c) =
       c.incarnation.retrans.r2_syn_ms := by
   unfold TcpLayerRetransmitTimeout.r2Limit
   exact ite_eq_left huna
@@ -201,7 +201,7 @@ when `SynR2Due`. -/
 theorem r2Due_syn {B E : Type} (c : conn.Conn B E)
     (huna : c.incarnation.send.una = c.incarnation.send.iss) (now el : U64)
     (elapsed : el.val = now.val - c.incarnation.retrans.retry_since.val) :
-    TcpLayerRetransmitTimeout.r2Due (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) el = true ↔
+    TcpLayerRetransmitTimeout.r2Due (TcpLayerTopTimersTickRto.clearLimitedTransmit c) el = true ↔
       SynR2Due c now := by
   unfold TcpLayerRetransmitTimeout.r2Due SynR2Due
   rw [since_syn c huna, counted_syn c huna, r2Limit_syn c huna, probeAnswered_syn c huna]
@@ -213,29 +213,29 @@ theorem advised_syn {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (huna : c.incarnation.send.una = c.incarnation.send.iss) :
-    TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = synR1Row c := by
-  have hL : limitedCleared c = TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c) :=
+    TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = synR1Row c := by
+  have hL : limitedCleared c = TcpLayerTopTimersTickRto.clearLimitedTransmit c :=
     Library.ok_inj ((clear_limited_spec bR bM eR eM c).symm.trans
-      (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)))
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM c))
   have hr1 := r1Reached_syn c huna
-  have hmask : TcpLayerRetransmitTimeout.coldMask (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
+  have hmask : TcpLayerRetransmitTimeout.coldMask (TcpLayerTopTimersTickRto.clearLimitedTransmit c) =
       if synR1New c then
-        (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.cold_mask ||| conn.COLD_RX
-      else (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.cold_mask := by
+        (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask ||| conn.COLD_RX
+      else (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cold_mask := by
     unfold TcpLayerRetransmitTimeout.coldMask TcpLayerRetransmitTimeout.firstR1
     rw [hr1]
     rfl
-  have hadvised : TcpLayerRetransmitTimeout.r1Advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
+  have hadvised : TcpLayerRetransmitTimeout.r1Advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c) =
       if synR1Fire c then true else c.incarnation.retrans.r1_advised := by
     unfold TcpLayerRetransmitTimeout.r1Advised
     rw [hr1]
     cases synR1Fire c <;> rfl
-  have howed : TcpLayerRetransmitTimeout.adviceOwed (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
+  have howed : TcpLayerRetransmitTimeout.adviceOwed (TcpLayerTopTimersTickRto.clearLimitedTransmit c) =
       if synR1Fire c then true else c.incarnation.retrans.negative_advice_owed := by
     unfold TcpLayerRetransmitTimeout.adviceOwed
     rw [hr1]
     cases synR1Fire c <;> rfl
-  have hreports : TcpLayerRetransmitTimeout.r1Reports (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) =
+  have hreports : TcpLayerRetransmitTimeout.r1Reports (TcpLayerTopTimersTickRto.clearLimitedTransmit c) =
       synR1Reports c := by
     unfold TcpLayerRetransmitTimeout.r1Reports TcpLayerRetransmitTimeout.firstR1
       TcpLayerRetransmitTimeout.reportsOn synR1Reports synR1On synR1New repOn
@@ -380,17 +380,17 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     have h := synR1Row_deferred c
     rw [hrow1] at h
     exact h
-  have hadv : TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = R1x :=
+  have hadv : TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = R1x :=
     (advised_syn bR bM eR eM c huna').trans hrow1
-  have hcl := TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled c)
+  have hcl := TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM c
   have hElapsed : ∀ {el : U64},
-      seq.sub0 now (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) = ok el →
+      seq.sub0 now (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) = ok el →
         el.val = now.val - c.incarnation.retrans.retry_since.val := by
     intro el h
     obtain ⟨r, hr, hrv⟩ := TcpLayerTier1.sub0_eq now
-      (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)))
+      (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit c))
     rw [Library.ok_inj (h.symm.trans hr), hrv, since_syn c huna']
-  have hsu : TcpLayerRetransmitTimeout.synUnacked (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) = true :=
+  have hsu : TcpLayerRetransmitTimeout.synUnacked (TcpLayerTopTimersTickRto.clearLimitedTransmit c) = true :=
     decide_eq_true huna'
   obtain ⟨c', hrun⟩ :=
     TcpLayerRetransmitTimeoutOk.retransmit_timeout_ok bR bM eR eM c now hvalid hbnd hcg.1
@@ -418,7 +418,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     obtain ⟨rs, row', -, run, shape, -, hprev, hftw, -⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM
         (TcpLayerRetransmitTimeout.aborted
-          (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) sb rb ea sa)
+          (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) sb rb ea sa)
     obtain rfl := Library.ok_inj (closeRow.symm.trans run)
     rw [TcpEffect.ring_clear_eq] at sendClear recvClear
     rw [TcpEffect.runs_clear_eq] at earlyClear sackedClear
@@ -512,9 +512,9 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         cg.mss = c.incarnation.congestion.mss ∧ cg.cwnd = c.incarnation.congestion.mss ∧
         cg.recovery = congestion.Recovery.Timeout ∧
         cg.recover.val = c.incarnation.send.max.val - 1 ∧
-        cwr = TcpLayerRetransmitTimeout.cwrOwed (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) := by
+        cwr = TcpLayerRetransmitTimeout.cwrOwed (TcpLayerTopTimersTickRto.clearLimitedTransmit c) := by
       have hclosed : ∀ g, TcpLayerRetransmitTimeout.closedCut
-          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) g = g := by
+          (TcpLayerTopTimersTickRto.clearLimitedTransmit c) g = g := by
         intro g
         unfold TcpLayerRetransmitTimeout.closedCut
         rw [hz]
@@ -527,19 +527,19 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       | @reno fl _ _ _ _ timeout =>
         obtain ⟨cg1, hcg1, hcwnd1, hmss1, -, hrec1, hrcv1, -⟩ :=
           TcpLayerTopTimersTickRto.congestion_timeout_spec
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.congestion fl
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.send.max
-            (TcpLayerRetransmitTimeout.unaResent (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) hcg.1
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.congestion fl
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.send.max
+            (TcpLayerRetransmitTimeout.unaResent (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) hcg.1
         obtain rfl := Library.ok_inj (timeout.symm.trans hcg1)
         rw [hclosed]
         exact ⟨hmss1, hcwnd1, hrec1, hrcv1, rfl⟩
       | @cubic fl _ _ _ _ _ timeout =>
         obtain ⟨cg1, cb1, hcg1, hcwnd1, hmss1, -, hrec1, hrcv1, -⟩ :=
           TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.congestion
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.cc.cubic fl
-            (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)).incarnation.send.max
-            (TcpLayerRetransmitTimeout.unaResent (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) hcg.1
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.congestion
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.cc.cubic fl
+            (TcpLayerTopTimersTickRto.clearLimitedTransmit c).incarnation.send.max
+            (TcpLayerRetransmitTimeout.unaResent (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) hcg.1
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (timeout.symm.trans hcg1))
         rw [hclosed]
         exact ⟨hmss1, hcwnd1, hrec1, hrcv1, rfl⟩
@@ -550,20 +550,20 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       have hlo' : seq.CYCLE.val < c.incarnation.send.max.val := hlo
       have hhi' : c.incarnation.send.max.val < seq.LIMIT.val := hhi
       exact ⟨hm, by omega, by omega⟩
-    have hnext : TcpLayerRetransmitTimeout.nextFrom (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) x =
+    have hnext : TcpLayerRetransmitTimeout.nextFrom (TcpLayerTopTimersTickRto.clearLimitedTransmit c) x =
         x.incarnation.send.iss := by
       unfold TcpLayerRetransmitTimeout.nextFrom
       exact ite_eq_left huna'
-    have hres : TcpLayerRetransmitTimeout.resendOf (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) un =
+    have hres : TcpLayerRetransmitTimeout.resendOf (TcpLayerTopTimersTickRto.clearLimitedTransmit c) un =
         conn.Resend.No := by
       unfold TcpLayerRetransmitTimeout.resendOf
       rw [hz]
       rfl
     obtain ⟨rto1, hrto1, hrto1_v⟩ := TcpEffect.rto_ms_exists bR bM eR eM
-      (TcpLayerRetransmitTimeout.armed (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) x t un)
+      (TcpLayerRetransmitTimeout.armed (TcpLayerTopTimersTickRto.clearLimitedTransmit c) x t un)
     obtain rfl := Library.ok_inj (rtoMs.symm.trans hrto1)
     obtain ⟨m1, hm1, hm1_def⟩ := refresh_cold_mask_spec bR bM eR eM
-      (TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c)) sa st en cg cwr cc)
+      (TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit c) sa st en cg cwr cc)
     have hcms1 := refresh_cold_mask_sound bR bM eR eM _ m1 hm1
     unfold TcpLayerRetransmitTimeout.rearmed
     rw [hnext, hres]
