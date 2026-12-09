@@ -34,10 +34,10 @@ public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
-public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Arrived
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.seq_clock_at
@@ -747,21 +747,30 @@ def Tcp.take_scanned
   (syns : Syns) (source_port : Std.U16) (destination_port : Std.U16)
   (seq_wire : Std.U32) (ack_wire : Std.U32) (w3 : Std.U32) (w4 : Std.U32)
   (data_offset : Std.Usize) (header_len : Std.Usize) (flags : Std.U8)
-  (window : Std.U16) (now : Std.U64) :
+  (window : Std.U16) (now : Std.U64) (mtu : Std.U32) :
   Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
   let o ←
     Tcp.find_for memoryMemoryInst self network source_port destination_port
   match o with
-  | none => Tcp.take_general memoryMemoryInst self network bytes syns false now
+  | none =>
+    if mtu = 0#u32
+    then Tcp.take_general memoryMemoryInst self network bytes syns false now
+    else
+      Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns false
+        now mtu
   | some «at» =>
     let (o1, self1) ←
       Tcp.take_fast memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4
         data_offset header_len flags window now
     match o1 with
     | none =>
-      Tcp.take_general memoryMemoryInst self1 network bytes syns false now
+      if mtu = 0#u32
+      then Tcp.take_general memoryMemoryInst self1 network bytes syns false now
+      else
+        Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns
+          false now mtu
     | some taken =>
       let b ←
         match taken with
@@ -770,6 +779,7 @@ def Tcp.take_scanned
         | Arrived.Ignored => ok false
         | Arrived.Row _ => ok true
         | Arrived.Closed => ok false
+        | Arrived.Cookie => ok false
       if b
       then
         let i ← flow_of destination_port source_port
@@ -777,15 +787,15 @@ def Tcp.take_scanned
         ok (taken, self2)
       else ok (taken, self1)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_unmarked_with_mtu]:
     Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.take
+def Tcp.take_unmarked_with_mtu
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
+  (syns : Syns) (now : Std.U64) (mtu : Std.U32) :
   Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
@@ -828,17 +838,48 @@ def Tcp.take
       | none =>
         Tcp.take_scanned memoryMemoryInst self1 network bytes syns source_port
           destination_port seq_wire ack_wire w3 w4 data_offset header_len flags
-          window now1
+          window now1 mtu
       | some «at» =>
         let (o1, self2) ←
           Tcp.take_fast memoryMemoryInst self1 «at» bytes seq_wire ack_wire
             w3 w4 data_offset header_len flags window now1
         match o1 with
         | none =>
-          Tcp.take_general memoryMemoryInst self2 network bytes syns false now1
+          if mtu = 0#u32
+          then
+            Tcp.take_general memoryMemoryInst self2 network bytes syns false
+              now1
+          else
+            Tcp.take_general_with_mtu memoryMemoryInst self2 network bytes syns
+              false now1 mtu
         | some taken => ok (taken, self2)
-    else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-  else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+    else
+      if mtu = 0#u32
+      then
+        Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+      else
+        Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns
+          false now1 mtu
+  else
+    if mtu = 0#u32
+    then Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+    else
+      Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns false
+        now1 mtu
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.take
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
+  (syns : Syns) (now : Std.U64) :
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
+  := do
+  Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes syns now 0#u32
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_with_ce]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -877,7 +918,23 @@ def Tcp.take_with_mtu
       let i1 ← Slice.index_usize bytes 13#usize
       let i2 ← lift (i1 &&& arrive.SYN)
       if i2 = 0#u8
-      then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+      then
+        let b := core.option.Option.is_none self.cookie_sent_at
+        if b
+        then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+        else
+          let i3 ← lift (arrive.ACK ||| arrive.RST)
+          let i4 ← lift (i1 &&& i3)
+          if i4 != arrive.ACK
+          then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+          else
+            if ce
+            then
+              Tcp.take_general_with_mtu memoryMemoryInst self network bytes
+                syns ce now mtu
+            else
+              Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes
+                syns now mtu
       else
         Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
           now mtu

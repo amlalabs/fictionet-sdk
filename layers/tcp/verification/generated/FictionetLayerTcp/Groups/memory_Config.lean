@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.FLOW_NONE
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
 public import FictionetLayerTcp.Groups.memory_MAX_HALF
@@ -107,6 +108,8 @@ def Tcp.new
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
               arenas.rows
+          let a := Array.repeat 4#usize FLOW_NONE
+          let a1 := Array.repeat 256#usize a
           ok (some
             {
               rows := t,
@@ -125,7 +128,8 @@ def Tcp.new
               too_big := none,
               deferred_mask := 0#u8,
               deferred_at := seq.FAR,
-              clock := 0#u64
+              clock := 0#u64,
+              flows := a1
             })
         else ok none
 

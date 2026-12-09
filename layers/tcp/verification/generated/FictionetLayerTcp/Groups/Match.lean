@@ -7,6 +7,8 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.bound_to_peer
+public import FictionetLayerTcp.Groups.FLOW_WAYS
+public import FictionetLayerTcp.Groups.flow_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -222,10 +224,72 @@ def Tcp.find_for
   Tcp.find_for_with false memoryMemoryInst self network source_port
     destination_port
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::exhausted_listener_slot]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.exhausted_listener_slot
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_in_flows]: loop 0:
+    Source: 'layers/tcp/src/lib.rs' -/
+@[rust_loop]
+def Tcp.find_in_flows_loop
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (count : Std.Usize) (network : fictionet_proto_tcp.segment.Network)
+  (source_port : Std.U16) (destination_port : Std.U16) (bucket : Std.Usize)
+  (way : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  if way < FLOW_WAYS
+  then
+    let a ← Array.index_usize self.flows bucket
+    let i ← Array.index_usize a way
+    let «at» ← lift (UScalar.cast .Usize i)
+    if «at» < count
+    then
+      let o ←
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+          self.rows «at»
+      match o with
+      | none =>
+        let way1 ← way + 1#usize
+        Tcp.find_in_flows_loop memoryMemoryInst self count network source_port
+          destination_port bucket way1
+      | some row =>
+        let m ← matches_peer row network source_port destination_port
+        let b ←
+          match m with
+          | Match.Connection => ok true
+          | Match.Listener => ok false
+          | Match.No => ok false
+        if b
+        then ok (some «at»)
+        else
+          let way1 ← way + 1#usize
+          Tcp.find_in_flows_loop memoryMemoryInst self count network
+            source_port destination_port bucket way1
+    else
+      let way1 ← way + 1#usize
+      Tcp.find_in_flows_loop memoryMemoryInst self count network source_port
+        destination_port bucket way1
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_in_flows]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.find_in_flows
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (count : Std.Usize) (network : fictionet_proto_tcp.segment.Network)
+  (source_port : Std.U16) (destination_port : Std.U16) :
+  Result (Option Std.Usize)
+  := do
+  let bucket ← flow_of destination_port source_port
+  Tcp.find_in_flows_loop memoryMemoryInst self count network source_port
+    destination_port bucket 0#usize
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::find_filed]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.find_filed
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
@@ -234,12 +298,32 @@ def Tcp.exhausted_listener_slot
   (destination_port : Std.U16) :
   Result (Option Std.Usize)
   := do
-  let o ←
-    Tcp.find_for memoryMemoryInst self network source_port destination_port
-  let b := core.option.Option.is_some o
-  if b
-  then ok none
+  let count ←
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
+  if 0#usize < count
+  then
+    let o ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        self.rows 0#usize
+    match o with
+    | none =>
+      Tcp.find_in_flows memoryMemoryInst self count network source_port
+        destination_port
+    | some row =>
+      let m ← matches_peer row network source_port destination_port
+      let b ←
+        match m with
+        | Match.Connection => ok true
+        | Match.Listener => ok false
+        | Match.No => ok false
+      if b
+      then ok (some 0#usize)
+      else
+        Tcp.find_in_flows memoryMemoryInst self count network source_port
+          destination_port
   else
-    Tcp.persistent_listener_slot memoryMemoryInst self network destination_port
+    Tcp.find_in_flows memoryMemoryInst self count network source_port
+      destination_port
 
 end fictionet_layer_tcp

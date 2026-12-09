@@ -449,6 +449,7 @@ public import FictionetLayerTcp.Groups.Tcp_set_cookie_key
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_flow_holds
+public import FictionetLayerTcp.Groups.Tcp_exhausted_listener_slot
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
