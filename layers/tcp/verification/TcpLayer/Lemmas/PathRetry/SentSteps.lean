@@ -151,7 +151,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
         row.incarnation.send.max.val textBound := by
   have dataValue : dataEnd.val = plan.seq.val + plan.text.val := Library.add_val added
   match run with
-  | .skip (no_retx := skipped) =>
+  | .skip (no_retx := skipped) .. =>
     have outside : ∀ pos, pos < row.incarnation.send.max.val →
         pos < plan.seq.val ∨ min dataEnd.val row.incarnation.send.max.val ≤ pos := by
       intro pos below
@@ -163,7 +163,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
       origin_unwritten (fun i pos present _ high => outside pos ?_), pending, wf⟩
     obtain ⟨_, _, _, _, groupEnd, _⟩ := wf.groups_wf i present
     omega
-  | .repaired (repEnd := repEnd) (cond := cond) (end_ok := endOk) (repaired_ok := repaired) =>
+  | .repaired (repEnd := repEnd) (cond := cond) (end_ok := endOk) (repaired_ok := repaired) .. =>
     have same : dataEnd = repEnd := Library.ok_inj (added.symm.trans endOk)
     subst same
     have chosen := retryPlan cond
@@ -191,7 +191,7 @@ theorem sent_repair_table {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E}
       ⟨i, present, groupStart, by omega, by rw [dataValue]; exact why⟩
     exact ⟨keeps, cut.groups.packetOrigin, pendingAfter, resultWf⟩
   | .retransmitted (repEnd := repEnd) (retxEnd := retxEnd) (before_max := beforeMax)
-      (has_text := hasText) (end_ok := endOk) (min_ok := minOk) (retrans_ok := resent) =>
+      (has_text := hasText) (end_ok := endOk) (min_ok := minOk) (retrans_ok := resent) .. =>
     have same : dataEnd = repEnd := Library.ok_inj (added.symm.trans endOk)
     subst same
     have positive : 0 < plan.text.val := hasText
@@ -333,15 +333,15 @@ theorem sent_record_table {law : PoolProofs.Lawful eR eM} {row mid : conn.Conn B
   match run with
   | .no_advance .. => exact unwritten
   | .small_text .. => exact unwritten
-  | .record_packet (big := big) (fresh := fresh) (rec_ok := native) =>
+  | .record_packet (big := big) (fresh := fresh) (rec_ok := native) .. =>
     have long : 16 < plan.text.val := big
     have atMax : row.incarnation.send.max.val ≤ plan.seq.val := fresh
     exact recorded plan.seq plan.text atMax (by omega) (by omega) long (by omega) native
-  | .record_overlap (overlap := overlap) (rec_ok := native) =>
+  | .record_overlap (overlap := overlap) (rec_ok := native) .. =>
     have below : plan.seq.val < row.incarnation.send.max.val := Nat.lt_of_not_ge overlap
     match (flight_record_effect eR eM _ _ _ _ _).mp native with
     | .small .. => exact unwritten
-    | .kept (min_mss := smallest) (min_ok := minOk) (gt := longer) (record_ok := packet) =>
+    | .kept (min_mss := smallest) (min_ok := minOk) (gt := longer) (record_ok := packet) .. =>
       have least : (16#u64 : U64) = smallest :=
         Library.ok_inj (flight_smallest_mss_eq.symm.trans minOk)
       subst least
