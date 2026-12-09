@@ -253,7 +253,7 @@ theorem finish_open_due_closed_plus
     | false => obtain ⟨a, heq, -⟩ := hrf_noack wireRst ha; rw [heq]; simp
   obtain ⟨s2, howe, hs2_rows, hs2_key, hs2_turn, _, _, hs2_rep, hs2_adv, hs2_dm, hs2_da, hs2_st,
     hs2_cap, _, hs2_some⟩ :=
-    owe_with_ts_spec laws after prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
+    owe_with_ts_spec_full laws after prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
       prior.clock_inv.owed_start_lt room ends rep 0#u8 none seg.stamps.isSome 0#u32
       (TcpLayerTakeGeneral.stampEcr seg)
       (TcpEffect.reset_for_not_advise hrep)
@@ -265,9 +265,9 @@ theorem finish_open_due_closed_plus
   have htake : Tcp.take_general mem after net bytes sy ce clock = ok (.Closed, s2) := by
     have hign_sg : syn_ignored seg.flags sy net = ok false := by rw [gfl]; exact keepsSyn
     exact TcpLayerTakeGeneral.of_run mem (.kept hstepAfter decode segment hign_sg
-      (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hstepAfter)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
+      (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem prior.clock_inv.cookies_none hstepAfter)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
   obtain ⟨sf, arrived, obs⟩ := resume .Closed s2 htake
-  obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
+  obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_mss, hitem_rep⟩ :=
     hs2_some hrep_ne
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, wireSegment⟩
   have hpair_eq : arr.pair = ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,

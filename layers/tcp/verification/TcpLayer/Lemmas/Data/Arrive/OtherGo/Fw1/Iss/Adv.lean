@@ -103,6 +103,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # FIN-WAIT-1 at SND.UNA = ISS, the ACK of our SYN (`TcpLayerTopDataArriveOtherGoFw1IssAdv`)
 
@@ -292,6 +293,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   have hnest : established inc.agreed inc.proto = false := by
     unfold established; rw [hss0.2.2.2.1, hui]; simp
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
   rw [hnet] at hnet'
   obtain rfl := Option.some.inj hnet'
   have records := htr.congestion_records

@@ -130,6 +130,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -273,7 +274,10 @@ theorem finish_open_due_listener_reset_ack_plus
   have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
     intro full; have lengths := congrArg UScalar.val full; rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
+  have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec
+    (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none)
+    mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
     present echo advance decode segment admitted stamps find tick next mutate
     (fun tw => by cases listens.symm.trans tw) readEnds true roomNe
@@ -293,7 +297,7 @@ theorem finish_open_due_listener_reset_ack_plus
     { after with rows := back (some ready), reports_owed := ready.reports.pending || after.reports_owed }
   obtain ⟨final, enqueue, finalRows, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
     finalDeferred, finalStart, finalCap, _, queued⟩ :=
-    owe_with_ts_spec laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
+    owe_with_ts_spec_full laws writes prior.clock_inv.owed_cap_pos prior.clock_inv.owed_cap_ok
       prior.clock_inv.owed_start_lt room ends (.Reset seg.ack) 0#u8 none present 0#u32 echo
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
@@ -305,7 +309,7 @@ theorem finish_open_due_listener_reset_ack_plus
           exact enqueue)
   obtain ⟨sf, arrived, obs⟩ := publicRun _ _ run
   have finalClock : final.clock = clock := (owe_with_ts_clock enqueue).trans clockAfter
-  obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemReply⟩ :=
+  obtain ⟨finalLen, finalOld, item, finalNew, itemEnds, itemTos, itemHop, _, _, _, itemMss, itemReply⟩ :=
     queued (by intro impossible; cases impossible)
   have itemPair : endsToPair item.ends = arriving.pair := by
     rw [itemEnds, pair]; exact ends_pair network readEnds
@@ -492,7 +496,10 @@ theorem finish_open_due_listener_zero_mss_plus
   have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
     intro full; have lengths := congrArg UScalar.val full; rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
+  have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec
+    (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none)
+    mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
     present echo advance decode segment admitted stampMarks find tick next mutate
     (fun tw => by cases listens.symm.trans tw) readEnds

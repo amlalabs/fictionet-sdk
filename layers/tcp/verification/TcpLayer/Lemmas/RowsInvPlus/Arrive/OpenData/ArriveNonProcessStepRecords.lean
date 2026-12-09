@@ -143,7 +143,6 @@ theorem arrive_nonProcess_step_records
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row.reports.pending))
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -187,7 +186,8 @@ theorem arrive_nonProcess_step_records
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
       | none => invAt = seq.FAR
       | some t => invAt.val = t)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -616,7 +616,6 @@ theorem arrive_reset_step_records
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
     (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_rep : s'.reports_owed = true)
     (hs'_adv : s'.advice_owed = s.advice_owed)
     (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
@@ -659,7 +658,8 @@ theorem arrive_reset_step_records
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
-    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row

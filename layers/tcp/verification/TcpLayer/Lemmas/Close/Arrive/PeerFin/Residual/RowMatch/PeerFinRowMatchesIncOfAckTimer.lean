@@ -151,8 +151,6 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
-    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
     (ce : Bool) (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
@@ -244,7 +242,9 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     -- the congestion closures of the log with the arrival and its reaction
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -828,8 +828,6 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
-    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
     (ce : Bool) (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
@@ -924,7 +922,9 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     -- the congestion closures of the log with the arrival and its reaction
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -974,8 +974,6 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
-    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
     (ce : Bool) (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (samp : Option UInt32)
@@ -1069,7 +1067,9 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     -- the congestion closures of the log with the arrival and its reaction
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'

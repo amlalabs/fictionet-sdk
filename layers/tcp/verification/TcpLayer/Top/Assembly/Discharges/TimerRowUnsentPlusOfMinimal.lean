@@ -70,6 +70,7 @@ import TcpLayer.Effect.Tcp.UnsentChosen
 import TcpLayer.Lemmas.PathRetry.EmitRow
 import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -379,7 +380,7 @@ theorem timer_row_unsent_plus_of_minimal :
       · exact hown0 ev0 h1
       · obtain rfl := List.mem_singleton.mp h2; trivial
     · rw [appendOwn_entries]
-      exact htr_sent
+      exact htr_sent.cookie_eq (by cookie_flag)
   -- the refused segment's record is no hand-off: the readings of the record carry over
   -- (`incOk_extendOwn_no_receive`), as in `timer_row_emit`
   have hproto_ext : inc2.proto = inc.proto ++ [Event.sent tx] := by
