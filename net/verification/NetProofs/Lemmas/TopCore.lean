@@ -494,7 +494,7 @@ private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
   rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
   exact hany_zero 2 0#usize out rfl hok
 
-private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
+theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     (hnew : fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
       ok (some ip)) :
     ip.host.v4_len = 0#usize ∧
