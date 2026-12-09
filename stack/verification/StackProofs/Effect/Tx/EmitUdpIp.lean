@@ -1,4 +1,8 @@
-import FictionetStack.Groups.tx_Stack_emit_udp_ip
+module
+
+public import FictionetStack.Groups.tx_Stack_emit_udp_ip
+
+@[expose] public section
 
 /-! The translated transport operation `emit_udp_ip` has the exact result
 characterized by `emit_udp_ip_eq`. This equation is its defining proof. -/

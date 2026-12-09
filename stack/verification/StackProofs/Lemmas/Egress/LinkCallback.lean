@@ -41,7 +41,7 @@ import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Tx.PrepareLink
 import StackProofs.Effect.Tx.HasLinkOwed
 import StackProofs.Effect.Tx.NeedsIpDrain
-import StackProofs.Effect.Tx.EmitLink
+import StackProofs.Lemmas.Egress.EmitLinkFrame
 import StackProofs.Effect.Tx.PrepareIp
 import StackProofs.Effect.Stack.Sync6
 

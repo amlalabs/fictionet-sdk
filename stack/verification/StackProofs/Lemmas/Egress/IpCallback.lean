@@ -39,7 +39,7 @@ import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Tx.PrepareIp
-import StackProofs.Effect.Tx.EmitIp
+import StackProofs.Lemmas.Egress.EmitIpFrame
 import StackProofs.Lemmas.Egress.IpPreparedEmit
 import StackProofs.Lemmas.Egress.LinkNowWrap
 import StackProofs.Lemmas.Egress.LinkCallback

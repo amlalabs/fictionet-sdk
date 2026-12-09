@@ -1,4 +1,8 @@
-import FictionetStack.Groups.Stack_deliver_short_eth_loop
+module
+
+public import FictionetStack.Groups.Stack_deliver_short_eth_loop
+
+@[expose] public section
 
 /-! # DeliverFrameIp readback
 

@@ -1,4 +1,8 @@
-import FictionetStack.Groups.Stack_clamped_now
+module
+
+public import FictionetStack.Groups.Stack_clamped_now
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
