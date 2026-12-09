@@ -189,7 +189,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           cases p
           all_goals first
             | exact absurd (by decide) hp
-            | exact hnow_ge | exact hpres.state | exact hpres.ends | exact hpres.bound | exact hpres.orphaned
+            | exact hnow_ge | exact hpres.state | exact hpres.ends | exact hpres.bound | exact hpres.listener_port | exact hpres.orphaned
             | exact hpres.opened | exact congrArg conn.ReopenState.from_tw hpres.reopen
             | exact hpres.agreed | exact ⟨hwf.ecn_ece, hwf.ecn_cwr, hwf.ecn_red, hwf.ecn_th⟩
             | exact hpres.send_buffer | exact hpres.recv_buffer | exact hpres.early

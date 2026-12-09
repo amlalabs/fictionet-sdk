@@ -101,9 +101,9 @@ theorem deferred_backoff_rmi
     (hdef : row.retrans.first_handoff = .Deferred)
     (hle : row.now.val ≤ now.val) (hpair : p = inc.pair)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr0 : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handed)
+      inc.start.isReopened offer handed cookie)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig
       (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).agreed
       (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)

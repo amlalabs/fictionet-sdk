@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Dispatch.MatchesPeer
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
@@ -992,9 +993,10 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   have from_general : Tcp.take_general mem sClk network bytes syns false
       (TcpLayerStepClock.effNow s now) = ok (arrived, s') → _ :=
     take_fast_from_general lw s s' rs count dgram network bytes syns now arrived hcnt hlen hrow admitted hsyns
-  unfold Tcp.take at htake
+  unfold Tcp.take Tcp.take_unmarked_with_mtu at htake
   rw [hsc, bind_ok] at htake
   dsimp only at htake
+  simp only [eq_self_iff_true, ↓reduceIte] at htake
   have hite_cases : ∀ {α : Type} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (p ∧ a = ok r) ∨ (¬ p ∧ b = ok r) := by
     intro α p _ a b r h
@@ -1258,6 +1260,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
     (hpos : 0 < s.owed_len.val) (hdef : s.deferred_mask = 0#u8) (hout : out.length = 20)
     (hts : ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false)
+    (hmss : ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16)
     (hseq : s_in.header.seq = UInt32.ofNat sg.seq.val)
     (hack : s_in.header.ack = UInt32.ofNat sg.ack.val)
     (hf : s_in.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -1311,6 +1314,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← ok_inj hip]
         simp [PROTOCOL_eq]
     have hots : o.ts_present = false := by rw [hov]; exact hts
+    have homss : o.syn_mss = 0#u16 := by rw [hov]; exact hmss
     let s1 : Tcp M Bf Rn Rw Ow :=
       { s with prepared := .Reset, clock := TcpLayerStepClock.effNow s now }
     have hclen : Tcp.choose_len mem s now =
@@ -1320,7 +1324,8 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerStepClock.stepped_clockAt, TcpLayerStepClock.effNow_clockAt, TcpLayerStepClock.stepped_eq]
       simp only [hpos_u, hdef, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
         Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1,
-        TcpLayerStepClock.stepped_eq]
+        TcpLayerStepClock.stepped_eq, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, homss,
+        fictionet_proto_tcp.segment.FIXED_LEN]
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare

@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopHandshakeStatusSet: the TcpTopRel step that updates one live slot with SettingPreserves -/
 
@@ -82,7 +83,7 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     (hnet : network inc.pair = some net) (hev_ok : ∀ e ∈ inc.own, e.Ok net)
     (htrace' : EndpointTraceUntimed cfgOf secret net tol cfg
       inc.agreed (entries inc.log ++ [.user t uc]) inc.start.isReopened
-      (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc))
+      (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc) (inc.own.any Ev.isRebuilt))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
     let inc' : Inc Msg := { inc with own := inc.own ++ [tg.ev] }
@@ -116,9 +117,9 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
       · exact hev_ok x hx
       · trivial
     · change EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc'.log) inc.start.isReopened
-        (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc)
+        (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc) (inc'.own.any Ev.isRebuilt)
       rw [hinc'_entries]
-      exact htrace'
+      exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have hreop' : IncReopens cfgOf secret tol (init ++ [inc']) := by
     have h0 := hrec_nm.2.2.2.1
     rw [hcs_nm] at h0

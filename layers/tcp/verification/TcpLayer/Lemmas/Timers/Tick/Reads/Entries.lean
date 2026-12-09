@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.AuxRfc.EndpointTraceUntimedAndNoPendingSnocFirstDe
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The entries of a timer tick keep the host reading
 
@@ -318,7 +319,9 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
     intro ev member
     obtain ⟨e, he, event⟩ := mem_proj_entries_map member
     exact hEnt e he ev event
-  have hevs := hostReads_append_entries hR hnm hcs (E.map (tickTag c.pair)) ht
+  have hevs := hostReads_append_entries (notRebuilt := fun y hy en h => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
+      simp [tickTag] at h) hR hnm hcs (E.map (tickTag c.pair)) ht
     (fun x hx => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
       simp [tickTag, Ev.time, hEt e he])
@@ -340,7 +343,7 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
           subst same
           obtain ⟨y, hy, hya⟩ := List.mem_map.1 he
           obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
-          exact Ev.noConfusion hya)
+          simp [tickTag] at hya)
       · intro e he
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
         obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
@@ -355,7 +358,7 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
           exact hEnt e' he' ev hav
         · obtain ⟨y, hy, hya⟩ := List.mem_map.1 fromRebuilt
           obtain ⟨e', he', rfl⟩ := List.mem_map.1 (hys.subset hy)
-          exact Ev.noConfusion hya
+          simp [tickTag] at hya
         · simp [Entry.event?] at hav)
     complete ordinaryTag
     (by rw [tickTag_ev]; exact HandoffIssChange.of_eq sameIss)
@@ -554,7 +557,9 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
         (entries (extendMany c [.entry entry]).log) c.start.isReopened
         (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)
-      rwa [history]
+        ((extendMany c [.entry entry]).own.any Ev.isRebuilt)
+      rw [history]
+      exact trace.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   refine ⟨?_, ?_, projected⟩
   · have neverEnded : ended (extendMany c ([entry].map Ev.entry)).toConn.proto = true →
         nextStart (extendMany c ([entry].map Ev.entry)).toConn = .fresh := by

@@ -1421,12 +1421,9 @@ theorem choose_len_retryBurst_le
         | none =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
           obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3, fun _ _ => Or.inl rfl⟩
-          · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-            exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3, fun _ _ => Or.inl rfl⟩
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+          exact ⟨le_trans hb3 (le_trans hb2 hb_st), hcnt3, fun _ _ => Or.inl rfl⟩
         | some p =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
           obtain ⟨hr_lt, c, hc, hready⟩ := hp3 p.1 p.2 rfl
@@ -1434,12 +1431,9 @@ theorem choose_len_retryBurst_le
             fun len hlo => by obtain rfl := Option.some.inj hlo; exact Or.inr ⟨p.1, c, rfl, hr_lt, hc, hready⟩⟩
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact ⟨le_trans hb2 hb_st, hcnt2, fun _ _ => Or.inl rfl⟩
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-          exact ⟨le_trans hb2 hb_st, hcnt2, fun _ _ => Or.inl rfl⟩
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
+        exact ⟨le_trans hb2 hb_st, hcnt2, fun _ _ => Or.inl rfl⟩
     · obtain ⟨count, hcount, h⟩ := bind_ok_inv h
       rw [hcnt2] at hcount; obtain rfl := ok_inj hcount
       split at h

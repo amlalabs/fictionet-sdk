@@ -494,7 +494,8 @@ theorem take_general_synSent_drop
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps) :
+    (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock

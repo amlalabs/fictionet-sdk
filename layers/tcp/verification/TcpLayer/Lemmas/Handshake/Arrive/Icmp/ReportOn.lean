@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 4: a matched ICMP error with reports on -/
 
@@ -128,7 +129,8 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
               icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
               pending := true } })
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
   let _ := pos
   let row' : conn.Conn Bf Rn :=
@@ -211,7 +213,12 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     inc.agreed (entries inc.log) inc.start.isReopened t ie htrace hrm.no_pending_obl hent_le hnq_ie hinf pmtu
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'⟩
+    refine ⟨net, hnet, fun z hz => ?_, by
+      rw [hinc'_ent]
+      exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_append (by
+        intro e he
+        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+        rcases he with rfl | rfl <;> rfl)).symm⟩
     rw [List.mem_append, List.mem_cons, List.mem_singleton] at hz
     rcases hz with h0 | rfl | rfl
     · exact hev_ok z h0
@@ -419,6 +426,14 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_ent, listening_append2_icmp_report]; exact hrm.listening_eq
+    case passive_binding_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .passive_binding_sync
+      have hl : HostForm.listens inc'.log = HostForm.listens inc.log := by
+        show HostForm.listens (inc.carried ++ (inc.own ++ [x1.ev, x2.ev])) = _
+        rw [← List.append_assoc]; exact listens_append2_icmp_report _ t ie rep
+      dsimp only [TcpLayerTopFrame.Fld.holds]
+      rw [haw_eq, hl]
+      exact hrm.passive_binding_sync
     case listen_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
       exact fun hlis => by rw [hlis] at hft; exact False.elim hft
@@ -698,7 +713,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     rw [sameQueue, rowPendingReports_replace_icmp row newReport rfl]
     simp only [newReport, rep, ie, hv6_eq, hkind_eq, hcode_eq]
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
-    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+    refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
     · clock_rest

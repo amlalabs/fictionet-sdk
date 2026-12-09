@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -148,7 +149,8 @@ theorem arrive_reset_step_with
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption) :
+    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -253,7 +255,8 @@ theorem arrive_reset_step_with
     rw [hxt]; exact Nat.le_trans h1' hnow_le_t
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
-      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
+      (inc.own.any Ev.isRebuilt) := by
     have hvalid0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed inc.proto :=
       htr0.2.2.2.2.1
     have htime_p : ∀ last0, inc.proto.getLast? = some last0 → last0.time ≤ x.t := by
@@ -309,7 +312,8 @@ theorem arrive_reset_step_with
       hmatch0.not_ended hntw_p hchallenge hph_ne htime_tr0 hvalid' hloc_net hretRoute hmatch0.no_abort_call hne hflt_at
   have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc1.toConn.log = entries inc.log ++ [.received x m] from hent1]; exact htr1⟩
+    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc1.toConn.log = entries inc.log ++ [.received x m] from hent1]
+      exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     simp only [inc1, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
@@ -321,7 +325,7 @@ theorem arrive_reset_step_with
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
         (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
-        (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) := by
+        (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
     obtain ⟨net', pairRead, _, trace⟩ := receivedOk
     change network inc.pair = some net' at pairRead
     rw [hnet] at pairRead
@@ -329,12 +333,12 @@ theorem arrive_reset_step_with
     change EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc1.log) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
-      (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) at trace
+      (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace
     rwa [hent1] at trace
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t rep]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [received]) cs1 nm inc1)
-      (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) := by
+      (hostHandedOff (toHostLog l ++ [received]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
     refine endpointTraceUntimed_snoc_nonWireReact (Or.inr (Or.inr ⟨t, rep, rfl⟩)) receivedTrace
       (fun y hy => by
         rcases List.mem_append.mp hy with hy | hy
@@ -408,9 +412,10 @@ theorem arrive_reset_step_with
       · trivial
       · trivial
     · change EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc2.log) inc.start.isReopened _ _
+        (inc2.own.any Ev.isRebuilt)
       have : entries inc2.log = (entries inc.log ++ [.received x m]) ++ [.report t rep] := by
         rw [hent2]; simp
-      rw [this]; exact htr2
+      rw [this]; exact htr2.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   -- 2. `HostReads` across `ev1` then `ev2`:
   have hreop1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc1]) :=
     TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen hR hmatch0.in_names hcs_nm
@@ -476,7 +481,7 @@ theorem arrive_reset_step_with
     · simp only [List.mem_singleton] at he0; subst he0
       rw [hev1_time, Option.some.injEq] at hte; omega
   have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev1, ev2]) := by
-    refine hclk.frame [.log, .clock, .rows] ?_ ?_
+    refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
     · clock_rest

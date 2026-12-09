@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
 import TcpLayer.Lemmas.Recoverable.Ports
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A record's log ends with a `toListen` arrival: the ended log's facts
 
@@ -348,7 +349,8 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     · subst hnet; rfl
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
-      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
+      (inc.own.any Ev.isRebuilt) :=
     endpointTraceUntimed_snoc_received (x := x) (m := m)
       (originalOffer := Or.inl (by
         change isTwSynDrop inc.agreed inc.proto x = false
@@ -372,7 +374,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
         exact False.elim (outstanding_lt32_una_false _ y hflt (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
-  refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩,
+  refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩,
     by rw [hent1]; exact hnp1, ?_⟩
   · simp only [endInc, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl

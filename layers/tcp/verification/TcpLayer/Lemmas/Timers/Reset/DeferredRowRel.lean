@@ -214,6 +214,8 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   have hClk' : ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) := by
     refine hci.frame [.key, .log, .clock, .clockLe, .owed, .owedLen, .owedStart, .turn, .count, .rows, .deferredMask, .deferredAt] ?_ ?_
     · clock_same
+      case cookies => change s1.cookies = s.cookies; unfold s1 stepped; split <;> rfl
+      case cookieSentAt => change s1.cookie_sent_at = s.cookie_sent_at; unfold s1 stepped; split <;> rfl
     · clock_rest
       case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
       case key_eq => change s1.key = key; unfold s1 stepped; split <;> exact hci.key_eq

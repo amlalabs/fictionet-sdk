@@ -193,11 +193,12 @@ theorem owe_with_reset_exact_local
     ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
   let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
-  have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
-    simp only [TcpEffect.Tcp.owe_with_ts_eq]
-    rw [hmut, bind_ok]
-    dsimp only [item, abortResetOwed] at hupd
-    simp only [uncurry_apply_pair, hnge, ↓reduceIte, hat, bind_ok, hat1, hupd, hi, s2]
+  have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 :=
+    (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+      (.reset (r := (true, s2)) rfl
+        (.queued hmut (show s.owed_len < Slice.len ((owedLaw laws).view s.owed) from
+          (show s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val by
+            have := hnge; simp only [ge_iff_le, not_le] at this; exact this)) hat (by unfold TcpEffect.wrapAt; exact hat1) hupd hi))
   refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
   · change ((owedLaw laws).view (back places1)).length = cap
     rw [hback places1 hlen1]; exact hlen1

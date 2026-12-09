@@ -329,6 +329,7 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
       changed := c.changed,
       now := c.now,
       bound := c.bound,
+      listener_port := c.listener_port,
       reset := c.reset,
       generation := c.generation,
       reports := c.reports,

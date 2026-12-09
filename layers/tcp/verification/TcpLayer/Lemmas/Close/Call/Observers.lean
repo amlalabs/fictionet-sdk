@@ -445,7 +445,7 @@ theorem connectionLive_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M))
   rw [List.any_append, proj_snoc_close_user, ended_snoc_closeRequested, phase_snoc_closeRequested]
   simp [Entry.openCall]
 
-private theorem listens_extendLast_close {M : Type} (inc : Inc M) (t : Nat) :
+theorem listens_extendLast_close {M : Type} (inc : Inc M) (t : Nat) :
     listens (TcpLayerTopRecoverable.extendLast inc (.entry (.user t .close))).log =
       listens inc.log := by
   unfold listens

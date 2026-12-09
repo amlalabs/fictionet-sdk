@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -235,7 +236,8 @@ theorem closing_take_general_timeWait
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hxt : x.t = row.now.val)
-    (hofa : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true) :
+    (hofa : ourFinAcked inc.agreed (inc.proto ++ [.received x]) = true)
+    (noKey : s.cookies = none := by cookie_none) :
     let useWith : Bool :=
       ((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
@@ -458,7 +460,8 @@ theorem closing_take_general_stay
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
     (hin : TcpEffect.AckInside row ack)
     (hnfa : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
-      (if row.send.una.val < ack.val then ack.val else row.send.una.val) ≤ at'.val) :
+      (if row.send.una.val < ack.val then ack.val else row.send.una.val) ≤ at'.val)
+    (noKey : s.cookies = none := by cookie_none) :
     let useWith : Bool :=
       ((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||

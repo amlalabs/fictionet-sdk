@@ -127,9 +127,9 @@ theorem deferred_backoff_rowRecords
       row.send.iss.val < row.send.max.val)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hle : row.now.val ≤ now.val)

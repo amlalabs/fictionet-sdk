@@ -416,26 +416,8 @@ theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
-  obtain ⟨⟨places, back⟩, -, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-  change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
-  split at howe
-  · rw [← TcpLayerScoreboard.ok_inj howe]
-  · cases reply with
-    | None => rw [← TcpLayerScoreboard.ok_inj howe]
-    | Reset sq =>
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      rw [← TcpLayerScoreboard.ok_inj howe]
-    | ResetAck ak =>
-      simp only [lift, bind_ok] at howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
-      rw [← TcpLayerScoreboard.ok_inj howe]
+  obtain ⟨_, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+  rfl
 
 end TcpLayerTopHandshakeArriveBase
 

@@ -63,6 +63,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -310,9 +311,11 @@ theorem close_sync_transition
   have hev1 : ∀ x ∈ inc1.own, x.Ok net := hev_snoc hev_inc trivial
   have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
-    ⟨net, hnet, hev1, by rw [hinc1_ent]; exact htr1⟩
+    ⟨net, hnet, hev1, by
+      rw [hinc1_ent]; exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
   have hre1 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc1]) :=
-    incReopens_extendLast_closeAbort hreads hm.in_names hcs_eq hhost_le rfl
+    incReopens_extendLast_closeAbort (hrb := fun _ h => by dsimp [e1] at h; cases h)
+      hreads hm.in_names hcs_eq hhost_le rfl
       (fun _ _ h => by dsimp [e1] at h; cases h)
       (fun _ h => by dsimp [e1] at h; cases h)
       (by rw [hinc1_proto, sndState_snoc_closeRequested]) hinc1_ok
@@ -324,7 +327,7 @@ theorem close_sync_transition
       rfl rfl (fun _ _ => trivial)
       (fun h => by rw [show inc1.toConn.proto = inc.proto ++ [.closeRequested t] from hinc1_proto,
         ended_snoc_closeRequested, hm.not_ended] at h; cases h)
-      (stateOf_same_phase_tcbs pre inc e1 _
+      (stateOf_same_phase_tcbs (hnoR := fun _ h => by dsimp [e1] at h; cases h) pre inc e1 _
         (by rw [show (TcpLayerTopRecoverable.extendLast inc e1).proto = inc.proto ++ [.closeRequested t] from hinc1_proto,
           phase_snoc_closeRequested])
         (by rw [show (TcpLayerTopRecoverable.extendLast inc e1).proto = inc.proto ++ [.closeRequested t] from hinc1_proto,
@@ -449,6 +452,12 @@ theorem close_sync_transition
         rw [hinc1_ent, cubicCaBounds_snoc_quiet _ _ (.user t .close) (fun _ _ eq => by cases eq)
           (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
     frame_rest
+    case passive_binding_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .passive_binding_sync
+      dsimp only [TcpLayerTopFrame.Fld.holds]
+      rw [hhost_eq, TcpLayerTopRecoverable.awaitsAt_snoc nmId nmId x1 (toHostLog l) rfl,
+        show listens inc1.log = listens inc.log from listens_extendLast_close inc t, hr1_eq']
+      exact hm.passive_binding_sync
     case orphan_release =>
       intro _ _ _ released
       have prior : r.orphaned = true := by rwa [hr1_eq'] at released

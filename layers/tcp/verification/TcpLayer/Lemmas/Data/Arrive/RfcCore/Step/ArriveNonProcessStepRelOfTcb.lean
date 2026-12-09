@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,7 +202,9 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hresend : row'.incarnation.resend = row.incarnation.resend := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
-    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption) :
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -337,9 +340,10 @@ theorem arrive_nonProcess_step_rel_of_tcb
         · subst hnet; rfl
         · subst hnet; rfl
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
-      exact endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
+      exact (endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
         hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne
-        (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at
+        (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at).cookie_eq
+        (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   -- 2. `HostReads` on `toHostLog (l ++ [ev])`:
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
     TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen hR hmatch0.in_names hcs_nm
@@ -372,7 +376,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     simp only [ev, CallsEv.time, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hte
     exact hte.symm.trans hxt
   have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
-    refine hclk.frame [.log, .clock, .rows] ?_ ?_
+    refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
     · clock_rest
@@ -554,7 +558,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
           | exact absurd (by decide) hp
           | exact hnow_ge
           | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
-              hbound, hsend, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
+              hbound, hlport, hsend, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
               hrc_fin, hrc_ts, hrc_last, hscold, hagreed,
               hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
               htimers, hrtt, hidle, hprobes, horphaned, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,

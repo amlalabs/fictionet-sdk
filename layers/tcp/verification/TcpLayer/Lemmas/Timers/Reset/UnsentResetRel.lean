@@ -238,7 +238,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
   have hfix : (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val = 20 := by
     simp [fictionet_proto_tcp.segment.FIXED_LEN]
   rw [← ho] at hout ⊢
-  have hmss : o.syn_mss = 0#u16 := by rw [← ho]; exact reset
+  have hmss : o.syn_mss = 0#u16 := by subst ho; exact reset
   cases hts : o.ts_present with
   | false =>
     simp only [hts, Bool.false_eq_true, ↓reduceIte] at hout ⊢
@@ -428,7 +428,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     send_of_owed_fields o _ hlen_u_le rq hrq
   have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; cases o.ts_present <;> simp [TcpEffect.wireLen, hmss_o]
+    rw [hrq_pay]; unfold TcpEffect.wireLen; rw [hmss_o]; cases o.ts_present <;> simp
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   have hprs_ex : ∃ prs, pendingReports l = some prs := by
     obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match; exact ⟨prs, hprs⟩
@@ -587,7 +587,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     send_of_owed_fields o _ hlen_u_le rq hrq
   have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; cases o.ts_present <;> simp [TcpEffect.wireLen, hmss_o]
+    rw [hrq_pay]; unfold TcpEffect.wireLen; rw [hmss_o]; cases o.ts_present <;> simp
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with

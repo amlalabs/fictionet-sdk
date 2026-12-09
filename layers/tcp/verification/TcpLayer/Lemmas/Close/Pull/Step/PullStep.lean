@@ -629,6 +629,7 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
             | conn _ tx =>
               cases hx : tx.ev with
               | entry e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
+              | rebuilt e => exact ⟨e.time, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
               | dropped t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
               | reset t _ _ => exact ⟨t, by simp [CallsEv.time, HostEv.time, Ev.time, hx]⟩
             | _ => exact ⟨_, rfl⟩

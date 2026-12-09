@@ -503,6 +503,7 @@ theorem owe_with_reset_exact
       s2.key = s.key ∧ s2.reports_owed = s.reports_owed ∧ s2.advice_owed = s.advice_owed ∧
       s2.deferred_mask = s.deferred_mask ∧ s2.deferred_at = s.deferred_at ∧
       s2.owed_start = s.owed_start ∧
+      s2.cookies = s.cookies ∧ s2.cookie_sent_at = s.cookie_sent_at ∧
       s2.owed_len.val = s.owed_len.val + 1 ∧
       ((owedLaw laws).view s2.owed).length = cap ∧
       ∀ j, j < cap →
@@ -558,7 +559,7 @@ theorem owe_with_reset_exact
         (.queued hmut (show s.owed_len < Slice.len ((owedLaw laws).view s.owed) from
           (show s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val by
             have := hnge; simp only [ge_iff_le, not_le] at this; exact this)) hat (by unfold TcpEffect.wrapAt; exact hat1) hupd hi))
-  refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
+  refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
   · change ((owedLaw laws).view (back places1)).length = cap
     rw [hback places1 hlen1]; exact hlen1
   · intro j hj
