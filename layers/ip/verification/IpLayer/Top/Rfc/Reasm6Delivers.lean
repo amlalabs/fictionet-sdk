@@ -89,8 +89,7 @@ theorem ip_meets_rfc
   have hslots_pos := hb.slots_pos
   have hto_half := hb.timeout_half
   refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ?_, ?_⟩
-  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val), { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_,
-      aged := by rw [hnow0]; rfl }⟩
+  · refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val), { runs := .nil (initialWholeState_initial hslots_pos hicmp_pos), inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_, aged := by rw [hnow0]; rfl }⟩
     · exact
         { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val),
             .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩
