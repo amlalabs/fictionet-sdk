@@ -28,7 +28,7 @@ theorem withinSlice_val (p : Slice U8) (start end_ : Usize) :
 /-- `four p at_` runs in 1 step, returning `p[at_..at_+4]` when it fits and
 four zero octets otherwise. -/
 theorem four_run_val (p : Slice U8) (at_ : Usize) (hbound : at_.val + 4 ≤ Usize.max) :
-    ∃ a, DatagramsEffect.FourRun p at_ a 1 ∧
+    ∃ a, DatagramsEffect.FourRun p at_ a ∧
       a.val = if at_.val + 4 ≤ p.length then
         (p.val.drop at_.val).take 4
       else List.replicate 4 0#u8 := by
@@ -100,10 +100,10 @@ theorem four_total (p : Slice U8) (at_ : Usize) (hbound : at_.val + 4 ≤ Usize.
   obtain ⟨a, hrun, hval⟩ := four_run_val p at_ hbound
   exact ⟨a, DatagramsEffect.four_of_run hrun, hval⟩
 
-/-- `sixteen p at_` runs in `sixteenSteps p at_` steps, returning `p[at_..at_+16]`
+/-- A run of `sixteen p at_` returns `p[at_..at_+16]`
 when it fits and sixteen zero octets otherwise. -/
 theorem sixteen_run_val (p : Slice U8) (at_ : Usize) (hbound : at_.val + 16 ≤ Usize.max) :
-    ∃ a, DatagramsEffect.SixteenRun p at_ a (DatagramsEffect.sixteenSteps p at_) ∧
+    ∃ a, DatagramsEffect.SixteenRun p at_ a ∧
       a.val = if at_.val + 16 ≤ p.length then
         (p.val.drop at_.val).take 16
       else List.replicate 16 0#u8 := by
@@ -124,13 +124,17 @@ theorem sixteen_run_val (p : Slice U8) (at_ : Usize) (hbound : at_.val + 16 ≤ 
       ∀ j (hj : j < 16),
         res.val[j]'(by have hp := res.property; rw [h16] at hp; omega) =
         p.val[at_.val + j]'(by show at_.val + j < p.length; omega)
-    obtain ⟨res, _, hloop, hget⟩ :=
-      Loop.LoopFoldSteps.exists_of_invariant (n := 16#usize)
+    obtain ⟨res, hloop, hget⟩ :=
+      Loop.LoopFold.exists_of_invariant (n := 16#usize)
         (Step := DatagramsEffect.SixteenStep p at_) Inv Post
-        (fun i out hge hinv => by
-          rw [h16] at hge
-          exact fun j hj => hinv j (by omega) hj)
-        (fun i i1 out hlt _ hi1v hinv => by
+        (i := 0#usize) (s := Std.Array.repeat 16#usize 0#u8)
+        (fun _ hj _ => by rw [show (0#usize : Usize).val = 0 from rfl] at hj; omega)
+        (fun i i1 out hlt hinc hinv => by
+          have hi1v : i1.val = i.val + 1 := by
+            obtain ⟨i2, hi2, hv⟩ := Loop.loopIndex_next i 16#usize hlt
+            rw [hinc] at hi2
+            cases Library.ok_inj hi2
+            exact hv
           rw [h16] at hlt
           obtain ⟨off, hoff, hoffv⟩ := Library.usize_add_ok at_ i (by omega)
           obtain ⟨b, hb, hbv⟩ := Library.ok_of_spec (Slice.index_usize_spec p off (by omega))
@@ -146,10 +150,11 @@ theorem sixteen_run_val (p : Slice U8) (at_ : Usize) (hbound : at_.val + 16 ≤ 
               simp only [hoffv]
             · simp only [List.getElem_set_ne (Ne.symm hji)]
               exact hinv j (by omega) hj16
-          exact ⟨a1, 0, .copy hoff hb ha1, hinv'⟩)
-        (i := 0#usize) (acc := Std.Array.repeat 16#usize 0#u8)
-        (fun _ hj _ => by rw [show (0#usize : Usize).val = 0 from rfl] at hj; omega)
-    have hrun : DatagramsEffect.SixteenRun p at_ res (DatagramsEffect.sixteenSteps p at_) :=
+          exact ⟨a1, .copy hoff hb ha1, hinv'⟩)
+        (fun i out hge hinv => by
+          rw [h16] at hge
+          exact fun j hj => hinv j (by omega) hj)
+    have hrun : DatagramsEffect.SixteenRun p at_ res :=
       DatagramsEffect.sixteen_to_run (DatagramsEffect.sixteen_of_run (.read hadd16 hfits hloop))
     refine ⟨res, hrun, ?_⟩
     simp only [hle, ↓reduceIte]
@@ -167,8 +172,7 @@ theorem sixteen_run_val (p : Slice U8) (at_ : Usize) (hbound : at_.val + 16 ≤ 
   · have hover : end_ > Slice.len p := by
       show end_.val > (Slice.len p).val
       omega
-    have hrun : DatagramsEffect.SixteenRun p at_ (Std.Array.repeat 16#usize 0#u8)
-        (DatagramsEffect.sixteenSteps p at_) :=
+    have hrun : DatagramsEffect.SixteenRun p at_ (Std.Array.repeat 16#usize 0#u8) :=
       DatagramsEffect.sixteen_to_run (DatagramsEffect.sixteen_of_run (.short hadd16 hover))
     refine ⟨Std.Array.repeat 16#usize 0#u8, hrun, ?_⟩
     simp only [hle, ↓reduceIte, Std.Array.repeat_val, h16]

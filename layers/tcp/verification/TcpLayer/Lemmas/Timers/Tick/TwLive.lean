@@ -31,9 +31,8 @@ import TcpLayer.Effect.Arrive.ReturnsToListen
 /-! # A tick leaves no expired TIME-WAIT row (`TcpLayerTopTimersTickTwLive`)
 
 `output.Conn.tick` at `now` closes a TIME-WAIT row whose 2 MSL ran out
-(`time_wait_due`, conn.rs), and the one path that enters TIME-WAIT, the R2
-return of a reopened SYN-RECEIVED row (`restore_time_wait_at`, arrive.rs),
-checks the same deadline. So a row the tick leaves in TIME-WAIT is live at
+(`time_wait_due`, conn.rs), and no branch of the tick enters TIME-WAIT.
+So a row the tick leaves in TIME-WAIT is live at
 `now`: `now < time_wait`, or the deadline is FAR without `tw_at_far`.
 
 * `twLive_of_not_due`: the arithmetic from `¬ time_wait_due`.

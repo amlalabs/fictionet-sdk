@@ -53,7 +53,6 @@ open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusTimers
-open TcpLayerTopRowsInvPlusReturns
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond
@@ -62,7 +61,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -74,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Full `SYN-RECEIVED` Phase 1 arrival over `TcpTopInvPlus`:** wires
 `connected_synRecv_of_routes_of_tcpTopInvPlus`, `synRecv_unsent_route_plus`,
 `synRecv_due_arrive_plus`, and `synRecv_crossingOffers_of_match` — eliminating
-`rowReads`, `synRecvUnsentFresh`, `twStay`, `hco`, `hnc`, and `SYN-RECEIVED`
+`rowReads`, `synRecvUnsentFresh`, `hco`, `hnc`, and `SYN-RECEIVED`
 `hchallenge` completely. -/
 theorem connected_synRecv_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

@@ -634,7 +634,7 @@ theorem rmi_tw_stay
         rw [hent', hstr'.1, htext_eq, hstay.send_fin, hstay.send_una, hstay.send_iss, hstay.send_buf_len]
         obtain ⟨hlen0, hbytes0⟩ := hrmi.send_buf_bytes h4t
         refine ⟨hlen0, fun k hk => ?_⟩
-        rw [hstay.send_buf_byte (bufLaw laws) k hk]
+        rw [hstay.send_buf_byte (bufLaw laws) k]
         exact hbytes0 k hk
   case recv_buf_bytes =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .recv_buf_bytes
@@ -643,7 +643,7 @@ theorem rmi_tw_stay
         rw [hag', hent', hproto', hstr'.2.1, hstay.recv, hstay.recv_buf_len, hstay.recv_cold_urg, hstay.recv_cold_cons,
           rcvdData_snoc_tw hrs hdone hq]
         refine ⟨hrb0.1, hrb0.2.1, hrb0.2.2.1, fun k hk => ?_⟩
-        rw [hstay.recv_buf_byte (bufLaw laws) k (.inl hk)]
+        rw [hstay.recv_buf_byte (bufLaw laws) k]
         obtain ⟨hp0, ha0⟩ := hrb0.2.2.2 k hk
         refine ⟨?_, acceptedBytes_snoc_sub ha0⟩
         unfold peerOctets at hp0 ⊢
@@ -653,12 +653,10 @@ theorem rmi_tw_stay
     exact fun _ _ r hr p hp1 hp2 => by
         have hre0 := hrmi.recv_early_bytes h4t hnsr
         rw [hstay.early] at hr
-        have hearly : 0 < row.early.len.val :=
-          Nat.pos_of_ne_zero (fun z => by simp [TcpLayerSackInv.boardOf, z] at hr)
         rw [hstay.recv, hstay.recv_buf_len]
         intro k b
         have hb : b = ringByteAt (bufLaw laws) row.recv_buffer k :=
-          hstay.recv_buf_byte (bufLaw laws) k (.inr hearly)
+          hstay.recv_buf_byte (bufLaw laws) k
         rw [hb]
         obtain ⟨hlk, hab⟩ := hre0 r hr p hp1 hp2
         have hmem_q : rs.queued.contains (UInt32.ofNat p) = true :=

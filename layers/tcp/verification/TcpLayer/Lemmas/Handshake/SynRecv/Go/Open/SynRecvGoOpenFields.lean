@@ -201,10 +201,38 @@ theorem synRecv_go_owed_sync
         cases h1 : rxInWin c seg
         · rfl
         · simp [rxVerd, hrej, h1] at h0
-      exact ⟨by simp [hact, hph, hacc, h0], hz hout⟩
-  have hset : settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) =
-      (owedReplies inc.agreed inc.proto).map (Reply.settled x.d.rcvNxt) := by
-    simp [settleOwed, entersEstablished, hph, hest]
+      exact ⟨by simp [hact, hph, hacc, h0, queueDemand,
+        show (RxAction.process == RxAction.replyAck) = false from rfl], hz hout⟩
+  -- A reply left by the settlement was owed before. An owed <SYN,ACK> survives, as the ACK of
+  -- the peer's SYN, only while no <SYN,ACK> has gone; after one has gone it is a
+  -- retransmission the acknowledgment of our SYN ends.
+  have hset : ∀ q, q ∈ settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) →
+      ∃ r0, r0 ∈ owedReplies inc.agreed inc.proto ∧ q = Reply.settled x.d.rcvNxt r0 ∧
+        (r0 = .synAck → (ourSyns inc.proto).any (·.isSynAck) = false) := by
+    intro q member
+    cases sent : (ourSyns inc.proto).any (·.isSynAck) with
+    | true =>
+      have filtered : settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) =
+          (owedReplies inc.agreed inc.proto).filter (· != .synAck) := by
+        simp [settleOwed, entersEstablished, hph, hest, sent]
+      rw [filtered] at member
+      obtain ⟨old, other⟩ := List.mem_filter.mp member
+      have notSyn : q ≠ .synAck := by simpa using other
+      exact ⟨q, old, by cases q <;> first | rfl | exact absurd rfl notSyn,
+        fun same => absurd same notSyn⟩
+    | false =>
+      have mapped : settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) =
+          (owedReplies inc.agreed inc.proto).map (Reply.settled x.d.rcvNxt) := by
+        simp [settleOwed, entersEstablished, hph, hest, sent]
+      rw [mapped] at member
+      obtain ⟨r0, old, same⟩ := List.mem_map.mp member
+      exact ⟨r0, old, same.symm, fun _ => rfl⟩
+  have sentLt : c.send.iss.val < c.send.max.val := by
+    have h2 := congrArg UScalar.val hui
+    have h3 := congrArg UScalar.val k.max
+    have := k.una_gt
+    have := k.una_le
+    omega
   -- our SYN,ACK has gone: SND.MAX is past ISS
   have hmaxne : c.send.max ≠ c.send.iss := by
     intro h
@@ -219,15 +247,16 @@ theorem synRecv_go_owed_sync
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc,
     TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws] at hr
-  have hr' : r ∈ (owedReplies inc.agreed inc.proto).map (Reply.settled x.d.rcvNxt) ∨
+  have hr' : (∃ r0, r0 ∈ owedReplies inc.agreed inc.proto ∧ r = Reply.settled x.d.rcvNxt r0 ∧
+        (r0 = .synAck → (ourSyns inc.proto).any (·.isSynAck) = false)) ∨
       (r = Reply.ack x.d.rcvNxt ∧ c'.ack_owed = true) := by
     rcases howed1 with e | ⟨e, hz'⟩
-    · rw [e, hset] at hr; exact Or.inl hr
-    · rw [e, hset] at hr
+    · rw [e] at hr; exact Or.inl (hset r hr)
+    · rw [e] at hr
       rcases List.mem_append.mp hr with hr | hr
-      · exact Or.inl hr
+      · exact Or.inl (hset r hr)
       · exact Or.inr ⟨List.mem_singleton.mp hr, hz'⟩
-  rcases hr' with hr | ⟨rfl, hz'⟩
+  rcases hr' with ⟨r0, hr0, rfl, unsent⟩ | ⟨rfl, hz'⟩
   swap
   · -- the ACK a segment outside the window demands: owed, at RCV.NXT within the window
     have hw0 := TcpLayerTopInv.owedWindow_self c.recv.next.val c.recv.edge.val hwnd
@@ -236,7 +265,6 @@ theorem synRecv_go_owed_sync
     refine Or.inl ⟨x.d.rcvNxt, rfl, hz', ?_, ?_⟩
     · rw [hnxt]; exact h1
     · rw [hnxt, hedge']; exact h2
-  obtain ⟨r0, hr0, rfl⟩ := List.mem_map.mp hr
   rcases hm.owed_sync hft r0 hr0 with ⟨n, rfl, ha, -, hw⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, -⟩
   · obtain ⟨h1, h2⟩ := TcpLayerTopInv.owedWindow_after_receive n hw hmono hcap'
     exact Or.inl ⟨n, rfl, hkeep ha, h1, by rw [hedge']; exact h2⟩
@@ -246,7 +274,9 @@ theorem synRecv_go_owed_sync
     rw [hui] at hiss
     exact absurd hiss (Nat.lt_irrefl _)
   · have hown : c.ack_owed = true := by
-      rcases reads.synack_ack (Or.inl hst) hui hr0 with h | h
+      have first : c.send_cold.first_syn_ack = .Owed := by
+        simp [(reads.first_syn_ack hft).1 (Or.inl hst) hui sentLt, unsent rfl]
+      rcases (reads.synack_ack (Or.inl hst) hui).1 hr0 first with h | h
       · exact absurd h hmaxne
       · exact h
     have hw0 := TcpLayerTopInv.owedWindow_self c.recv.next.val c.recv.edge.val hwnd
@@ -282,8 +312,9 @@ theorem synRecv_go_open_fields
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)

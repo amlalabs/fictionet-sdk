@@ -355,7 +355,7 @@ theorem push_parts_spec
   obtain ⟨len, hlen, hlenv⟩ := ok_of_spec (Usize.add_spec (x := Slice.len first)
     (y := Slice.len second) (by scalar_tac))
   have htotr : UdpEffect.TotalRun (Slice.len pay) (Slice.len first) (Slice.len second)
-      (some len) 1 := .ok ha hc hb hlen
+      (some len) := .ok ha hc hb hlen
   have hlenf : len.val = first.length + second.length := by rw [hlenv, hfl, hsl]
   obtain ⟨o, ho, hom⟩ := place_spec refM mutM refP mutP q len met pay hm hp hl hs ht
     (by have := hcv; have := hlenv; omega)

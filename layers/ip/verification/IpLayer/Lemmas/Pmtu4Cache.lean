@@ -13,7 +13,8 @@ namespace IpLayerPmtu
 /-- The abstract cache contains the configured prefix of the backing slice. -/
 def ipv4CacheOf (entries : Slice PathMtu4) (count : Nat) : Pmtu4Cache :=
   ⟨count, fun i => ((entries.val.take count)[i]?).bind fun row =>
-    if row.mtu = 0#u16 then none else some (row.destination.bv, row.mtu.val)⟩
+    if row.mtu = 0#u16 then none else some (row.destination.bv, row.mtu.val),
+   fun _ => none⟩
 
 /-- The cache accepts only an occupied bucket that names the queried destination. -/
 theorem ipv4CacheOf_limit (entries : Slice PathMtu4) (count link : Nat) (dst : U32) :
@@ -41,8 +42,8 @@ theorem ipv4CacheOf_write (entries : Slice PathMtu4) (count : Nat) (index : Usiz
     ipv4CacheOf (entries.set index row) count =
       Pmtu4Cache.mk count (fun i =>
         if i = index.val then (some (row.destination.bv, row.mtu.val))
-        else (ipv4CacheOf entries count).entry i) := by
-  apply congrArg (Pmtu4Cache.mk count)
+        else (ipv4CacheOf entries count).entry i) (fun _ => none) := by
+  apply congrArg (fun f => Pmtu4Cache.mk count f (fun _ => none))
   funext i
   rw [Slice.set_val_eq]
   by_cases inPrefix : i < count
@@ -86,7 +87,8 @@ def ipv4CacheAt (entries : Slice PathMtu4) (count : Nat) (now expiry : U64) : Pm
   ⟨count, fun i => ((entries.val.take count)[i]?).bind fun row =>
     if row.mtu ≠ 0#u16 ∧ now.val - row.set_at.val < expiry.val
     then some (row.destination.bv, row.mtu.val)
-    else none⟩
+    else none,
+   fun _ => none⟩
 
 /-- At host time `now` under `expiry`, the cache accepts only an occupied
 unexpired bucket that names the queried destination. -/
@@ -130,9 +132,9 @@ theorem ipv4CacheAt_write (entries : Slice PathMtu4) (count : Nat) (now expiry :
     ipv4CacheAt (entries.set index row) count now expiry =
       Pmtu4Cache.mk count (fun i =>
         if i = index.val then some (row.destination.bv, row.mtu.val)
-        else (ipv4CacheAt entries count now expiry).entry i) := by
+        else (ipv4CacheAt entries count now expiry).entry i) (fun _ => none) := by
   have hne0 : row.mtu.val ≠ 0 := fun hv => occupied (UScalar.eq_of_val_eq hv)
-  apply congrArg (Pmtu4Cache.mk count)
+  apply congrArg (fun f => Pmtu4Cache.mk count f (fun _ => none))
   funext i
   rw [Slice.set_val_eq]
   by_cases inPrefix : i < count
@@ -159,7 +161,7 @@ at every clock `now` and expiry `expiry`. -/
 theorem ipv4CacheAt_eq_of_unlearned (entries : Slice PathMtu4) (count : Nat)
     (now expiry : U64) (hempty : ∀ e ∈ entries.val.take count, e.mtu = 0#u16) :
     ipv4CacheAt entries count now expiry = ipv4CacheOf entries count := by
-  apply congrArg (Pmtu4Cache.mk count)
+  apply congrArg (fun f => Pmtu4Cache.mk count f (fun _ => none))
   funext i
   cases h : (entries.val.take count)[i]? with
   | none => rfl

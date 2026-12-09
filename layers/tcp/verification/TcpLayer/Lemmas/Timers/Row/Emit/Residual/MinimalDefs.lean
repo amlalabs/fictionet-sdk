@@ -155,7 +155,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    {pl : output.Plan} {tx : Tx}
+    {pl : output.Plan} {tx : Tx} {reopened : Bool}
     (hft : HasFourTuple row.state)
     (hrm0 : RowMatchesInc lwB lwE l nm row inc)
     (hfinOk : TcpLayerSegmentFin.FinOk row pl)
@@ -210,7 +210,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
               ∃ up, tx.loc.sndUp = some up ∧
                 lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
           else tx.loc.sndUp = none)
-    (hisn : inc.start.isReopened = false →
+    (hisn : reopened = false →
       IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
         inc.agreed (proj (entries inc.log)) tx)
     (htim_resend :
@@ -280,7 +280,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         ∀ i < tx.seg.data.length, CwndOctetOk inc.agreed (entries inc.log) tx.seg c i)
     (htw_data : row.state = .TimeWait → tx.seg.data = []) :
     SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
-      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) inc.start.isReopened := by
+      tcpEndpointConfig inc.agreed (entries inc.log) tx (rowSendMore row inc.pair) reopened := by
   -- the seven closures the log holds (`RowMatchesInc.stream_closed`), read at the send; the two
   -- ECN-Echo ones outside TIME-WAIT, where the send carries no text
   have hsc : StreamClosed (some (rowNet row.ends.network)) inc.agreed (entries inc.log) := by

@@ -47,7 +47,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SavedTw
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SentDue.SynRecvDueTickPlus
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
@@ -91,7 +90,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 
 Route 12 of `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`: a sent
 `SYN-RECEIVED` row whose wake is due, not idle-closed, retransmission timer due, R2 not hit.
-The tick backs the RTO off (`synRecv_due_tick_plus`, branch 5); the row stays `SYN-RECEIVED`
+The tick backs the RTO off (`synRecv_due_tick_plus`, branch 4); the row stays `SYN-RECEIVED`
 and the arrival is classified on the ticked row, over the carried relation.
 
 The carried `Outcome.process` arm is
@@ -128,7 +127,6 @@ open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowsInvPlusTimers
-open TcpLayerTopRowsInvPlusReturns
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoCond
@@ -137,7 +135,6 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
-open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entries)
 open TcpLayerArrive (ok_inj)
 open TcpLayerTopHandshakeSynRecvDuePlus
 
@@ -203,7 +200,7 @@ def OutcomeTakenPlus : Prop :=
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+    mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
     ok (reply, c'))
     (hce' : ce' = true → ce = true)
     (hceOn : row.incarnation.agreed.ecn = .On → ce' = ce)
@@ -280,7 +277,7 @@ def CrossingTakenPlus : Prop :=
     TcpSegmentRfc.Rep decoded.options seg.options →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c') →
     (ce' = true → ce = true) →
     arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -486,14 +483,12 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
   have tickInputs := TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel
     reads rowsPlus hslot
-  have saved := fun opened sv pre prev inc stored log =>
-    savedTwRecords_of_rowsInvPlus cs slot row sv pre prev inc rowsPlus hslot hsr opened stored log
   have hwake_eff : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR :=
     ⟨by rw [heff_val]; exact hwake_le, hwake_lt⟩
   obtain ⟨closed, after, current, tickEvents, cs', htick, hframe, hslot_after,
     afterPlus, afterReads, afterRowsPlus, afterNB, afterDue, atTick, onTimeTick, outcome⟩ :=
     synRecv_due_tick_plus s0Rel steppedReads s0RowsPlus s0NB s0Due hs0_clk_eq hslot_s0 hsr hsent
-      hwake_eff tickInputs saved
+      hwake_eff tickInputs
   have hcurSr : current.state = .SynReceived :=
     backoff_tick_state s0Rel s0Rows s0NB s0Due hs0_clk_eq hslot_s0 hsr hsent
       hwake_eff hidle hret hr2 htick hslot_after
@@ -531,7 +526,6 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   cases outcome with
   | closed _ hcl => rw [hcurSr] at hcl; cases hcl
   | listen _ hlis => rw [hcurSr] at hlis; cases hlis
-  | timeWait _ htw => rw [hcurSr] at htw; cases htw
   | synRecv _ hsr1 hnowEq hsent1 hends hnotWake hnotFar =>
     have hfour_sr1 : HasFourTuple current.state := by rw [hsr1]; trivial
     have hfind_after := find_for_after_same_ends hRows_after hslot_s0 hfour_s hslot_after hfour_sr1
@@ -619,7 +613,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows_after hslot_after) hn'
       obtain ⟨reply', c'', hopen'⟩ :=
         TcpLayerTopHandshakeSynRecvTotal.arrive_open_with_syn_received_total_spec
-          { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 timedSlot'
+          { current with now := eff' } decoded sg' bytes ce (TcpEffect.rowSynOffer current sg') hsr1 timedSlot'
           F.text_fit F.text_limit
       obtain ⟨hseq', hack', hflags', hwin', hurg', _, htext', hstamp'⟩ := F.sg_fields
       have hsegRel' := TcpLayerTopHandshakeSynRecvFrontStep.segRel_of_front_fields decoded sg' bytes
@@ -643,7 +637,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
               (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
               (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst)
-              { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 hawaited
+              { current with now := eff' } decoded sg' bytes ce (TcpEffect.rowSynOffer current sg') hsr1 hawaited
           have splitRun := hopen'
           rw [run] at splitRun
           obtain ⟨c1, general, final⟩ := TcpLayerTopHandshakeSynRecvAwaited.awaited_split splitRun
@@ -677,10 +671,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
               mark general
               (by have := TcpLayerStepClock.callTime_lt_far (effNow s now); have := hRel_after.clock_inv.clock_lt_far; show eff'.val < seq.FAR.val; rw [F.eff_eq]; omega) with ⟨classified, notCross⟩ | crossing
-          · have noReopen : current.reopen.from_tw = true →
-                current.incarnation.send_cold.crossing ≠ .Awaited :=
-              (hRowsPlus_after.reads hslot_after hgl').reopened_settled hsr1
-            have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
+          · have unmarked : c1.incarnation.send_cold.crossing ≠ .Arrived :=
               TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
                 (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
                 (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
@@ -691,7 +682,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
                 (a := inc'.agreed) (p := inc'.proto) (rs := rs') (t := eff'.val)
                 (bts := input.bytes) (arv := (arrOf src dst input wireSeg).arrival)
                 (sg := sg') (bytes := bytes) (sack := sack) (sack_len := sackLen)
-                (ce := ce') (reply := reply') hsegRel' hsr1 hawaited noReopen
+                (ce := ce') (reply := reply') hsegRel' hsr1 hawaited
                 TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited general classified
             have rowEq := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final final unmarked
             rw [rowEq] at hopen'
@@ -714,7 +705,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
             TcpLayerTopHandshakeSynRecvOpen.arrive_open_with_synReceived_spec
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              { current with now := eff' } decoded sg' bytes ends' ce eff' hsr1 hawaited
+              { current with now := eff' } decoded sg' bytes ce (TcpEffect.rowSynOffer current sg') hsr1 hawaited
           have hgen' : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
               mem.coreconvertAsMutSelf_RunsSliceRunInst

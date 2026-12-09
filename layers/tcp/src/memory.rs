@@ -8,6 +8,16 @@
 //! frame and copied once, into the receive buffer of its row, because the
 //! row keeps it; a segment sent is written straight into the caller's
 //! frame from the send buffer.
+//!
+//! One table is not in the caller's arenas: the flow table (`Tcp::flows`),
+//! 256 buckets of 4 row numbers keyed by a connection's two ports, 4,096
+//! octets inside the host value whatever the configuration. It lets a
+//! header-predicted segment find its row without scanning the rows. A
+//! bucket holds 4 rows, so with connections spread evenly 0.4% of 256
+//! connections, 3.8% of 512, 19.5% of 1,024 and 75% of 4,096 find their
+//! bucket full and are found by the scan, as every segment was without
+//! the table. The table is a hint: a row it names is used only when it
+//! holds the segment's connection.
 
 use fictionet_core::layer::{Places, Rows};
 

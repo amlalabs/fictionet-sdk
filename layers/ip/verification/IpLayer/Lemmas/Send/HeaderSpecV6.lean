@@ -130,6 +130,8 @@ private theorem header_spec_v6_now
             case last6 => exact hw6.last6
             case limitLeNow =>
               show s.host.limit.last.val ≤ eff.val; have := hinv.limitLeNow; have := hw6.now_val; omega
+            case agedLe =>
+              show q.aged ≤ eff.val; have := hinv.limitLeNow; have := hinv.agedLe; have := hw6.now_val; omega
             case nowBelowMax =>
               show eff.val < U64.max; have := hinv.nowBelowMax; have := hw6.now_val; omega
             case paths => exact hpaths'
@@ -178,7 +180,8 @@ private theorem header_spec_v6
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 16#usize)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) (hdst_eq : rq.destination = .V6 da) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hdst_eq : rq.destination = .V6 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
   unfold HeaderSpecProp
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
@@ -520,7 +523,7 @@ private theorem header_spec_v6
                 subst hhop_eq
                 obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh6
                 obtain ⟨r6, hr6, hr6v⟩ :=
-                  payload_max6_spec mem c e4 e6 g4 g6 s q hinv dst128 (wire sa.val) rq.tos.val
+                  payload_max6_spec mem c e4 e6 g4 g6 s q hinv aged dst128 (wire sa.val) rq.tos.val
                 have hr6_le : r6.val ≤ most6.val := payloadWithinLinkCap hmost6_val hr6v
                 have hkey : sendKey (sendOf rq (List.replicate rq.payload.val 0)) =
                     ⟨true, wire sa.val, natBytes 16 dst128.val, rq.tos.val⟩ := by
@@ -628,11 +631,11 @@ theorem header_spec
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
   cases hdst_eq : rq.destination with
-  | V4 da => exact header_spec_v4 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
-  | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv hdst_eq
+  | V4 da => exact header_spec_v4 mem c e4 e6 g4 g6 s q rq da hinv aged hdst_eq
+  | V6 da => exact header_spec_v6 mem c e4 e6 g4 g6 s q rq da hinv aged hdst_eq
 
 /-- `sent` encodes the IPv4 datagram `d`: atomic, with Identification 0, within `pathMtu`. -/
 structure WrappedIpv4Atomic (sent : Slice U8) (pathMtu : Nat) (d : Ipv4Datagram) : Prop where

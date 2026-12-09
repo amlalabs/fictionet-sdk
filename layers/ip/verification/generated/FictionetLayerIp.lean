@@ -113,8 +113,7 @@ public import FictionetLayerIp.Groups.Host_addresses4
 public import FictionetLayerIp.Groups.Host_addresses6
 public import FictionetLayerIp.Groups.Host_impl_routes4
 public import FictionetLayerIp.Groups.Host_impl_routes6
-public import FictionetLayerIp.Groups.Host_add4
-public import FictionetLayerIp.Groups.Host_add6
+public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Host_add_route4
 public import FictionetLayerIp.Groups.Host_clear_routes4
 public import FictionetLayerIp.Groups.Host_add_route6
@@ -141,8 +140,6 @@ public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 public import FictionetLayerIp.Groups.memory_Limits
-public import FictionetLayerIp.Groups.reasm_Reassembly_wake
-public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
@@ -168,10 +165,8 @@ public import FictionetLayerIp.Groups.v6_refused
 public import FictionetLayerIp.Groups.v4_report
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
+public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare

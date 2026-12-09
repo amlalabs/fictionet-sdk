@@ -122,6 +122,7 @@ theorem deferred_backoff_rowRecords
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    (synUna : row.state = .SynReceived → row.send.una = row.send.iss)
     (hnext : row.send.next = row.send.max)
     (hsynSent : row.state ≠ .SynSent → row.state ≠ .SynReceived →
       row.send.iss.val < row.send.max.val)
@@ -450,10 +451,9 @@ theorem deferred_backoff_rowRecords
           prev_loss_zero := by rw [g_ple]; exact old.prev_loss_zero
           iw_cap := by rw [hwf.congestion]; exact old.iw_cap
           early_far := by rw [hwf.recv_cold]; exact old.early_far
-          recover_unsent := fun hmi _ => by
+          recover_iss := fun _ => by
             rw [hwf.congestion, hwf.send]
-            rw [hwf.send] at hmi
-            exact huna.trans hmi }
+            exact synUna (hwf.state ▸ hsr) }
     case syn_recv_lost =>
       intro hsr
       rw [hwf.congestion, hwf.send, hproto]

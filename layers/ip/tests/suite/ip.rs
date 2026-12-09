@@ -650,6 +650,43 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
 }
 
 #[test]
+fn an_ipv6_send_uses_the_learned_path_limit_until_it_expires() {
+    let mut ip = layer();
+    let mut request = send(ME, YOU);
+    request.source = Address::v6(ME6);
+    request.destination = Address::v6(YOU6);
+    request.payload = 1300 - 40;
+    assert_eq!(now(ip.header(&request)).requested.bytes, 1300);
+
+    // A transport took a Packet Too Big reporting 1280 for this path.
+    let learned_at = 100;
+    ip.path_too_big(
+        learned_at,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::v6(YOU6),
+            mtu: 1280,
+            quoted: (0, 0),
+        },
+    );
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+    request.payload = 1280 - 40;
+    let admitted = now(ip.header(&request));
+    assert_eq!(admitted.requested.bytes, 1280);
+    let mut packet = vec![0; admitted.requested.bytes as usize];
+    ip.wrap(learned_at, &request, &mut packet);
+    assert_eq!(packet.len(), 1280);
+
+    // Once the estimate expires the path is back at the link's MTU.
+    ip.host
+        .path_mtu_clock(learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS);
+    request.payload = 1300 - 40;
+    assert_eq!(now(ip.header(&request)).requested.bytes, 1300);
+}
+
+#[test]
 fn path_mtu_reports_before_expiry_keep_the_family_specific_cache_rules() {
     let learned_at = 100;
     let expires = learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
@@ -719,6 +756,31 @@ fn ipv4_same_mtu_renews_only_after_half_the_expiry() {
     assert_eq!(ip.max_sizes4(renew_at + expiry - 1, (ME, YOU, 0)).1, 1310);
     ip.host.path_mtu_clock(renew_at + expiry);
     assert_eq!(ip.max_sizes4(renew_at + expiry, (ME, YOU, 0)).1, original);
+}
+
+#[test]
+fn ipv4_estimate_outlasts_its_last_too_big_by_five_minutes() {
+    // RFC 1191 3: no increase "less than 5 minutes after a Datagram Too Big
+    // message has been received for the given destination". The same report
+    // just before half the expiry is not renewed natively; the estimate still
+    // holds five minutes after it.
+    let learned_at = 100;
+    let expiry = fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
+    let report = fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu: 1330,
+        quoted: (1500, 20),
+    };
+    let mut ip = layer();
+    let original = ip.max_sizes4(0, (ME, YOU, 0)).1;
+    ip.path_too_big(learned_at, report);
+    let last = learned_at + expiry / 2 - 1;
+    ip.path_too_big(last, report);
+    let five_minutes = 300_000;
+    ip.host.path_mtu_clock(last + five_minutes - 1);
+    assert_eq!(ip.max_sizes4(last + five_minutes - 1, (ME, YOU, 0)).1, 1310);
+    ip.host.path_mtu_clock(learned_at + expiry);
+    assert_eq!(ip.max_sizes4(learned_at + expiry, (ME, YOU, 0)).1, original);
 }
 
 #[test]
@@ -1135,6 +1197,91 @@ fn oversized_arenas_respect_address_and_route_limits() {
         )
         .is_none()
     );
+}
+
+/// RFC 1122 section 3.2.1.3 and RFC 4291 sections 2.5 and 2.7: `add4` and
+/// `add6` refuse what `Ip::build` refuses, the same rule, and change
+/// nothing: a loopback, multicast, limited broadcast or unspecified IPv4
+/// address, the address's own directed broadcast, a prefix over 32, an
+/// address that is a held address's directed broadcast, an address whose
+/// directed broadcast is held; a multicast, unspecified or loopback IPv6
+/// address, a prefix over 128.
+#[test]
+fn add4_and_add6_refuse_addresses_a_host_may_not_hold() {
+    let limits = Limits {
+        addresses4: 2,
+        addresses6: 2,
+        ..Limits::new(1500, 1504)
+    };
+    let v4 = |address, prefix| Cidr4 { address, prefix };
+    let v6 = |address, prefix| Cidr6 { address, prefix };
+    let empty = || Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    assert!(
+        Ip::build(
+            Config::new(1500),
+            &limits,
+            heap(&limits),
+            &[v4(0x0a00_0001, 24)],
+            &[v6(ME6, 64)],
+            &[],
+            &[],
+        )
+        .is_some()
+    );
+    for bad in [
+        v4(0x7f00_0001, 8),
+        v4(0xe000_0005, 24),
+        v4(0xffff_ffff, 32),
+        v4(0, 0),
+        v4(0x0a00_00ff, 24),
+        v4(0x0a00_0001, 40),
+    ] {
+        let mut l = empty();
+        assert!(!l.host.add4(bad), "{bad:?}");
+        assert_eq!(l.host.addresses4(), &[], "{bad:?}");
+        assert!(
+            Ip::build(
+                Config::new(1500),
+                &limits,
+                heap(&limits),
+                &[bad],
+                &[],
+                &[],
+                &[]
+            )
+            .is_none()
+        );
+    }
+    let mut l = empty();
+    assert!(l.host.add4(v4(0x0a00_0001, 24)));
+    assert!(!l.host.add4(v4(0x0a00_00ff, 32)));
+    assert_eq!(l.host.addresses4(), &[v4(0x0a00_0001, 24)]);
+    let mut l = empty();
+    assert!(l.host.add4(v4(0x0a00_00ff, 32)));
+    assert!(!l.host.add4(v4(0x0a00_0001, 24)));
+    assert_eq!(l.host.addresses4(), &[v4(0x0a00_00ff, 32)]);
+    for bad in [
+        v6(0xff02 << 112 | 1, 64),
+        v6(0, 0),
+        v6(1, 128),
+        v6(ME6, 129),
+    ] {
+        let mut l = empty();
+        assert!(!l.host.add6(bad), "{bad:?}");
+        assert_eq!(l.host.addresses6(), &[], "{bad:?}");
+        assert!(
+            Ip::build(
+                Config::new(1500),
+                &limits,
+                heap(&limits),
+                &[],
+                &[bad],
+                &[],
+                &[]
+            )
+            .is_none()
+        );
+    }
 }
 
 /// The ICMP messages owed are as many as their arena has places: with

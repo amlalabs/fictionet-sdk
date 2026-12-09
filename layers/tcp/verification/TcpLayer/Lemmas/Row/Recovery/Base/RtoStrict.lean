@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Row.IdleProbeFar
 import TcpLayer.Lemmas.Row.Iw.Count
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.Base.RetryOwedKept
 import TcpLayer.Lemmas.Row.Recovery.FastGate
 import TcpLayer.Lemmas.Row.Recovery.R1
 import TcpLayer.Lemmas.Row.Recovery.Retx
@@ -128,7 +129,8 @@ theorem GoBackCover.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     · rw [agreed, htake _ (Nat.le_refl _), List.take_length]; exact hstream
 
 /-- **A send.** Every position of the new range was in the old range and the send does not
-take it; a crossing ISS left in the range keeps no <SYN,ACK> of ours. -/
+take it; a crossing ISS left in the range keeps no <SYN,ACK> of ours, and an ISS the passive
+retry left in the range stays owed (`RetryOwedKept`). -/
 theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {tx : Tx} {more : SendMore}
     (h : GoBackPending row inc)
@@ -140,7 +142,8 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
         (z = row.send.iss.val → (ourSyns inc.proto).any (·.isSynAck) = false →
           z = row'.send.iss.val ∧ (ourSyns inc'.proto).any (·.isSynAck) = false))
     (agreed : inc'.agreed = inc.agreed)
-    (log : entries inc'.log = entries inc.log ++ [.sent tx more]) :
+    (log : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (iss : row'.send.iss = row.send.iss) (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' := by
   intro hf z hz1 hzu hz2
   obtain ⟨hf0, hlo, hlu, hhi, hnot, hsyn⟩ := range hf z hz1 hzu hz2
@@ -150,7 +153,8 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
   have htake : ∀ j, j ≤ (entries inc.log).length →
       (entries inc'.log).take j = (entries inc.log).take j := by
     intro j hj; rw [log, List.take_append_of_le_length hj]
-  rcases h hf0 z hlo hlu hhi with ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩
+  rcases h hf0 z hlo hlu hhi with ⟨k, t, hk, hout, hpos, hno⟩ | ⟨hz, hsa, hps⟩ |
+      ⟨hz, hsa, howed⟩
   · have hklt : k < (entries inc.log).length := (List.getElem?_eq_some_iff.mp hk).1
     refine Or.inl ⟨k, t, by rw [hget k hklt]; exact hk, by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hout,
       by rw [agreed, htake k (Nat.le_of_lt hklt)]; exact hpos, fun j s n hkj hj => ?_⟩
@@ -168,9 +172,14 @@ theorem GoBackPending.of_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
       cases hsn
       rw [agreed, htake _ (Nat.le_refl _), List.take_length]
       exact hnot
-  · exact Or.inr ⟨(hsyn hz hsa).1, (hsyn hz hsa).2, by
+  · exact Or.inr (Or.inl ⟨(hsyn hz hsa).1, (hsyn hz hsa).2, by
       show (peerSyn (proj (entries inc'.log))).isSome = true
-      rw [log]; exact peerSyn_isSome_append hps⟩
+      rw [log]; exact peerSyn_isSome_append hps⟩)
+  · have hiss' : row'.send.iss.val = row.send.iss.val := by rw [iss]
+    refine Or.inr (Or.inr ⟨by rw [iss]; exact hz, ?_,
+      retry hf (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) hsa howed⟩)
+    show (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = true
+    rw [log]; exact ourSyns_synAck_append hsa
 
 /-- The frame with the row's send sequence and four-tuple kept and our segments unchanged. -/
 theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -180,10 +189,11 @@ theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (agreed : inc'.agreed = inc.agreed) (es : List (Entry Msg))
     (log : entries inc'.log = entries inc.log ++ es)
     (quiet : ∀ e ∈ es, ∀ s n, e ≠ .sent s n)
-    (syns : ourSyns inc'.proto = ourSyns inc.proto) :
+    (syns : ourSyns inc'.proto = ourSyns inc.proto) (retry : RetryOwedKept row row' inc inc') :
     GoBackPending row' inc' :=
   h.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]), Nat.le_of_eq (by rw [send]),
     by rw [send], Nat.le_of_eq (by rw [send])⟩) agreed es log quiet (fun hs => by rw [syns]; exact hs)
+    retry
 
 /-- The loss-recovery facts of the live row `row` against its incarnation
 `inc`.

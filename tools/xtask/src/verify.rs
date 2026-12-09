@@ -11,6 +11,8 @@
 //! - `cargo doc --workspace --no-deps`;
 //! - `cargo xtask aeneas --check`: every checked-in translation is what
 //!   Charon and Aeneas give now;
+//! - `cargo xtask counted --check`: every checked-in counted twin is what
+//!   the translation gives now;
 //! - `cargo xtask rfc-quotes`: every RFC quote in the Lean specs is in the
 //!   vendored RFC text, in its cited section;
 //! - the Lean checks of `proofs::check`: `lake build --wfail` (every proof,
@@ -52,7 +54,7 @@ pub const USAGE: &str = "cargo xtask verify\n\
         fictionet-net-bench/bench-lwip and fictionet-difftest/lwip, lwip-noassert and freertos, which\n\
         build peers from sources outside the repository); cargo clippy --no-default-features\n\
         --lib of each crate with default features; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
-        cargo xtask rfc-quotes;\n\
+        cargo xtask counted --check; cargo xtask rfc-quotes;\n\
         lake build --wfail at the root (every proof, every RFC acceptance file, and each\n\
         library's release theorems in tools/lean/required, checked to rest on propext,\n\
         Classical.choice and Quot.sound alone; every hand-written library loads the lint plugin,\n\
@@ -386,7 +388,7 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
     ]
     .map(|arguments| arguments.iter().map(String::as_str).collect::<Vec<_>>());
     // Name, program, arguments, own target folder.
-    let table: [(&'static str, &OsString, &[&str], Option<&str>); 9] = [
+    let table: [(&'static str, &OsString, &[&str], Option<&str>); 10] = [
         ("fmt", &cargo, &["fmt", "--all", "--check"], None),
         ("clippy", &cargo, &clippy, Some("clippy")),
         ("test", &cargo, &test, None),
@@ -425,6 +427,8 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
             &["aeneas", "--check"],
             Some("aeneas"),
         ),
+        // The checked-in counted twins are what the translation gives now.
+        ("counted-check", &xtask, &["counted", "--check"], None),
         ("rfc-quotes", &xtask, &["rfc-quotes"], None),
     ];
     Ok(table

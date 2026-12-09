@@ -186,12 +186,6 @@ structure CloseArrivalLeaves
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val
-  time_wait_no_room : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
-    row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
-    s.owed_len ≠ Slice.len ((owedLaw laws).view s.owed) →
-    (∀ decoded seg, TcpLayerTopCloseArriveReopen.ReopenInput mem s b i decoded seg →
-      canReopenTw row seg = true ∧ TcpLayerTopCloseArriveReopen.reopenSendRoom row decoded seg = 0) →
-    ArriveObl mem laws config key s l h now b
   closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
     row.state = .Closing → ArriveObl mem laws config key s l h now b
   last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
@@ -219,7 +213,6 @@ theorem close_arrival_inputs
     let ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
     ⟨cs, hR, hRows, hNb, hDue, leaves.time_wait_challenge i row hasFin selected state cs⟩
   prepare_owed := prepare_owed total now rel
-  time_wait_no_room := leaves.time_wait_no_room
   closing := leaves.closing
   last_ack := leaves.last_ack
   peer_fin := leaves.peer_fin

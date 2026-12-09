@@ -38,13 +38,13 @@ theorem routing_addresses_run_spec (a : datagram.Addresses) (addrs : Udp.IpAddrs
     (sroute : List Udp.Ipv6Address) (sseg : Nat)
     (hroute : route.val.map (fun x => octs x.val) = sroute.map Subtype.val)
     (hseg : segLeft.val = sseg) :
-    ∃ a' w, ProtoUdpEffect.RoutingAddressesRun a route segLeft a' w ∧
+    ∃ a', ProtoUdpEffect.RoutingAddressesRun a route segLeft a' ∧
       same a' (Udp.routingAddrs addrs sroute sseg) := by
   unfold Udp.routingAddrs
   by_cases h0 : segLeft = 0#usize
   · have hs0 : ¬ (0 < sseg) := by rw [← hseg, h0]; decide
     simp only [hs0, ↓reduceIte]
-    exact ⟨a, 1, .zero_segments h0, ha⟩
+    exact ⟨a, .zero_segments h0, ha⟩
   · have hspos : 0 < sseg := by
       have hne : segLeft.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
       omega
@@ -60,7 +60,7 @@ theorem routing_addresses_run_spec (a : datagram.Addresses) (addrs : Udp.IpAddrs
       have hnil : sroute = [] := List.eq_nil_of_length_eq_zero (by
         show sroute.length = 0; rw [← hlen_eq]; exact hemp)
       rw [hnil]
-      refine ⟨a, 1, .empty_route h0 his, ?_⟩
+      refine ⟨a, .empty_route h0 his, ?_⟩
       simp only [List.getLast?_nil]
       cases addrs <;> exact ha
     · have hpos : 0 < route.length := by
@@ -73,7 +73,7 @@ theorem routing_addresses_run_spec (a : datagram.Addresses) (addrs : Udp.IpAddrs
         omega
       have hrl : route.val.length = route.length := rfl
       cases a <;> cases addrs
-      · exact ⟨_, 1, .v4 rfl h0 his, ha⟩
+      · exact ⟨_, .v4 rfl h0 his, ha⟩
       · cases ha
       · cases ha
       · rename_i src dst s' d' hs' hd'
@@ -100,7 +100,7 @@ theorem routing_addresses_run_spec (a : datagram.Addresses) (addrs : Udp.IpAddrs
         rw [h1, h2, Option.some.injEq] at hmap_idx
         have hsame_v6 : same (datagram.Addresses.V6 src last)
             (Udp.IpAddrs.v6 (octs src.val) dlast.val hs' dlast.property) := ⟨rfl, hmap_idx⟩
-        exact ⟨.V6 src last, 1, .v6 rfl h0 his ⟨hidx_ok, hlast_ok⟩, hsame_v6⟩
+        exact ⟨.V6 src last, .v6 rfl h0 his ⟨hidx_ok, hlast_ok⟩, hsame_v6⟩
 
 /-! ## Checksum omission (`MayOmitChecksum`) -/
 
@@ -269,7 +269,7 @@ theorem write_recommended_out (T : Type) (inst : datagram.SendTunnels T) (t : T)
     }⟩
   · have hsp_nz : req.source_port.val ≠ 0 :=
       fun e => hsp0 (UScalar.eq_of_val_eq (by simpa using e))
-    obtain ⟨ca, _, hca_run, hca_same⟩ :=
+    obtain ⟨ca, hca_run, hca_same⟩ :=
       routing_addresses_run_spec sctx.addresses ctx.addrs ha route segLeft ctx.route
         ctx.routeSegmentsLeft hroute hseg
     cases hck : req.checksum with
@@ -278,8 +278,7 @@ theorem write_recommended_out (T : Type) (inst : datagram.SendTunnels T) (t : T)
         .Computed (fun h => by cases h) o
       have hrw0 := ProtoUdpEffect.write_to_run wr.call
       have hrw : ProtoUdpEffect.WriteRun ca req.source_port req.destination_port
-          req.checksum o (wr.wrote, wr.out)
-          (ProtoUdpEffect.writeSteps ca req.source_port req.destination_port req.checksum o) := by
+          req.checksum o (wr.wrote, wr.out) := by
         rw [hck]; exact hrw0
       exact ⟨{
         wrote := wr.wrote
@@ -314,8 +313,7 @@ theorem write_recommended_out (T : Type) (inst : datagram.SendTunnels T) (t : T)
           .Omitted (fun _ => hom) o
         have hrw0 := ProtoUdpEffect.write_to_run wr.call
         have hrw : ProtoUdpEffect.WriteRun ca req.source_port req.destination_port
-            req.checksum o (wr.wrote, wr.out)
-            (ProtoUdpEffect.writeSteps ca req.source_port req.destination_port req.checksum o) := by
+            req.checksum o (wr.wrote, wr.out) := by
           rw [hck]; exact hrw0
         exact ⟨{
           wrote := wr.wrote
@@ -339,20 +337,20 @@ theorem quote_originated_core (T : Type) (inst : datagram.LocalPorts T) (t : T)
     (hp : ∀ p : Std.U16, ∃ b, inst.sends_from t p = ok b ∧ (b = true ↔ sends p.val)) :
     ∃ b, datagram.quote_originated inst q localAddrs t = ok b ∧
       (b = true ↔ sq.Originated loc sends) := by
-  have hown : ∃ owned wo, ProtoUdpEffect.QuoteOwnedRun localAddrs q.addresses owned wo ∧
+  have hown : ∃ owned, ProtoUdpEffect.QuoteOwnedRun localAddrs q.addresses owned ∧
       (owned = true ↔ sq.addrs.src ∈ loc) := by
     cases ha_c : q.addresses <;> rw [ha_c] at ha <;>
       cases hsq : sq.addrs <;> rw [hsq] at ha
     · obtain ⟨rfl, -⟩ := ha
-      obtain ⟨b, wc, hrun, hiff⟩ := contains_v4_run_spec localAddrs _
-      exact ⟨b, wc, .v4 hrun, by rw [hiff, hloc]; rfl⟩
+      obtain ⟨b, hrun, hiff⟩ := contains_v4_run_spec localAddrs _
+      exact ⟨b, .v4 hrun, by rw [hiff, hloc]; rfl⟩
     · cases ha
     · cases ha
     · obtain ⟨rfl, -⟩ := ha
-      obtain ⟨b, wc, hrun, hiff⟩ := contains_v6_run_spec localAddrs _
-      exact ⟨b, wc, .v6 hrun, by rw [hiff, hloc]; rfl⟩
+      obtain ⟨b, hrun, hiff⟩ := contains_v6_run_spec localAddrs _
+      exact ⟨b, .v6 hrun, by rw [hiff, hloc]; rfl⟩
   unfold Udp.IcmpQuote.Originated
-  obtain ⟨owned, _, howned_run, howned_iff⟩ := hown
+  obtain ⟨owned, howned_run, howned_iff⟩ := hown
   cases owned with
   | false =>
     refine ⟨false, ProtoUdpEffect.quote_originated_of_run (.not_owned howned_run), ?_⟩

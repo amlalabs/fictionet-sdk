@@ -13,7 +13,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ArriveFinToTimeWait
-import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
+import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 

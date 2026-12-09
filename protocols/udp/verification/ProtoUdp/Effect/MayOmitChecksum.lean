@@ -10,9 +10,8 @@ import Library
 whether the sender and receiver share a tunnel protocol on either the source
 or destination port.
 
-`may_omit_checksum_effect` states every outcome as `MayOmitChecksumRun`,
-carrying the one step the call takes. This is the only file that unfolds
-`datagram.may_omit_checksum`. -/
+`may_omit_checksum_effect` states every outcome as `MayOmitChecksumRun`. This is
+the only file that unfolds `datagram.may_omit_checksum`. -/
 
 @[expose] public section
 
@@ -41,91 +40,34 @@ inductive MayOmitV6Run {T : Type} (inst : datagram.SendTunnels T) (tunnels : T)
       (send_dst : inst.sender_protocol tunnels destination_port = ok dst_opt) :
       MayOmitV6Run inst tunnels source_port destination_port (decide (dst_opt = some recv_proto))
 
-/-- What a run of `datagram::may_omit_checksum` answers and the step it takes. -/
+/-- What a run of `datagram::may_omit_checksum` answers. -/
 inductive MayOmitChecksumRun {T : Type} (inst : datagram.SendTunnels T)
     (context : datagram.SendContext) (tunnels : T)
-    (source_port destination_port : Std.U16) : Bool → Nat → Prop
+    (source_port destination_port : Std.U16) : Bool → Prop
   | required
       (is_required : context.require_checksum = .Required) :
-      MayOmitChecksumRun inst context tunnels source_port destination_port false 1
+      MayOmitChecksumRun inst context tunnels source_port destination_port false
   | v4_on {source destination : Std.Array U8 4#usize}
       (is_default : context.require_checksum = .Default)
       (is_v4 : context.addresses = .V4 source destination)
       (is_on : context.ipv4_checksum = .On) :
-      MayOmitChecksumRun inst context tunnels source_port destination_port false 1
+      MayOmitChecksumRun inst context tunnels source_port destination_port false
   | v4_off {source destination : Std.Array U8 4#usize}
       (is_default : context.require_checksum = .Default)
       (is_v4 : context.addresses = .V4 source destination)
       (is_off : context.ipv4_checksum = .Off) :
-      MayOmitChecksumRun inst context tunnels source_port destination_port true 1
+      MayOmitChecksumRun inst context tunnels source_port destination_port true
   | v6 {source destination : Std.Array U8 16#usize} {out : Bool}
       (is_default : context.require_checksum = .Default)
       (is_v6 : context.addresses = .V6 source destination)
       (v6_check : MayOmitV6Run inst tunnels source_port destination_port out) :
-      MayOmitChecksumRun inst context tunnels source_port destination_port out 1
-
-private theorem may_omit_v6_det {T : Type} {inst : datagram.SendTunnels T} {tunnels : T}
-    {source_port destination_port : Std.U16} {o1 o2 : Bool}
-    (r1 : MayOmitV6Run inst tunnels source_port destination_port o1)
-    (r2 : MayOmitV6Run inst tunnels source_port destination_port o2) : o1 = o2 := by
-  match r1, r2 with
-  | .no_recv .., .no_recv .. => rfl
-  | .no_recv (recv_none := h1), .src_matched (recv_some := h2) .. =>
-    rw [h1, Result.ok.injEq] at h2; cases h2
-  | .no_recv (recv_none := h1), .dst_checked (recv_some := h2) .. =>
-    rw [h1, Result.ok.injEq] at h2; cases h2
-  | .src_matched (recv_some := h1) .., .no_recv (recv_none := h2) =>
-    rw [h1, Result.ok.injEq] at h2; cases h2
-  | .src_matched .., .src_matched .. => rfl
-  | .src_matched (recv_some := hr1) (send_src := hs1) (same_proto := heq1),
-    .dst_checked (recv_some := hr2) (send_src := hs2) (src_no_match := hne2) .. =>
-    rw [hr1, Result.ok.injEq, Option.some.injEq] at hr2; subst hr2
-    rw [hs1, Result.ok.injEq] at hs2; subst hs2
-    exact absurd (congrArg some heq1) hne2
-  | .dst_checked (recv_some := h1) .., .no_recv (recv_none := h2) =>
-    rw [h1, Result.ok.injEq] at h2; cases h2
-  | .dst_checked (recv_some := hr1) (send_src := hs1) (src_no_match := hne1) ..,
-    .src_matched (recv_some := hr2) (send_src := hs2) (same_proto := heq2) =>
-    rw [hr1, Result.ok.injEq, Option.some.injEq] at hr2; subst hr2
-    rw [hs1, Result.ok.injEq] at hs2; subst hs2
-    exact absurd (congrArg some heq2) hne1
-  | .dst_checked (recv_some := hr1) (send_dst := hd1) ..,
-    .dst_checked (recv_some := hr2) (send_dst := hd2) .. =>
-    rw [hr1, Result.ok.injEq, Option.some.injEq] at hr2; subst hr2
-    rw [hd1, Result.ok.injEq] at hd2; subst hd2
-    rfl
-
-/-- Every run of `datagram::may_omit_checksum` produces the same result and step count. -/
-theorem MayOmitChecksumRun.det {T : Type} {inst : datagram.SendTunnels T}
-    {context : datagram.SendContext} {tunnels : T}
-    {source_port destination_port : Std.U16} {out1 out2 : Bool} {s1 s2 : Nat}
-    (r1 : MayOmitChecksumRun inst context tunnels source_port destination_port out1 s1)
-    (r2 : MayOmitChecksumRun inst context tunnels source_port destination_port out2 s2) :
-    out1 = out2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .required .., .required .. => exact ⟨rfl, rfl⟩
-  | .required (is_required := h1), .v4_on (is_default := h2) .. => rw [h1] at h2; cases h2
-  | .required (is_required := h1), .v4_off (is_default := h2) .. => rw [h1] at h2; cases h2
-  | .required (is_required := h1), .v6 (is_default := h2) .. => rw [h1] at h2; cases h2
-  | .v4_on (is_default := h1) .., .required (is_required := h2) => rw [h1] at h2; cases h2
-  | .v4_on .., .v4_on .. => exact ⟨rfl, rfl⟩
-  | .v4_on (is_on := h1) .., .v4_off (is_off := h2) .. => rw [h1] at h2; cases h2
-  | .v4_on (is_v4 := h1) .., .v6 (is_v6 := h2) .. => rw [h1] at h2; cases h2
-  | .v4_off (is_default := h1) .., .required (is_required := h2) => rw [h1] at h2; cases h2
-  | .v4_off (is_off := h1) .., .v4_on (is_on := h2) .. => rw [h1] at h2; cases h2
-  | .v4_off .., .v4_off .. => exact ⟨rfl, rfl⟩
-  | .v4_off (is_v4 := h1) .., .v6 (is_v6 := h2) .. => rw [h1] at h2; cases h2
-  | .v6 (is_default := h1) .., .required (is_required := h2) => rw [h1] at h2; cases h2
-  | .v6 (is_v6 := h1) .., .v4_on (is_v4 := h2) .. => rw [h1] at h2; cases h2
-  | .v6 (is_v6 := h1) .., .v4_off (is_v4 := h2) .. => rw [h1] at h2; cases h2
-  | .v6 (v6_check := hv1) .., .v6 (v6_check := hv2) .. =>
-    exact ⟨may_omit_v6_det hv1 hv2, rfl⟩
+      MayOmitChecksumRun inst context tunnels source_port destination_port out
 
 theorem may_omit_checksum_to_run {T : Type} {inst : datagram.SendTunnels T}
     {context : datagram.SendContext} {tunnels : T}
     {source_port destination_port : Std.U16} {out : Bool}
     (h : datagram.may_omit_checksum inst context tunnels source_port destination_port = ok out) :
-    MayOmitChecksumRun inst context tunnels source_port destination_port out 1 := by
+    MayOmitChecksumRun inst context tunnels source_port destination_port out := by
   unfold datagram.may_omit_checksum at h
   cases hreq : context.require_checksum with
   | Required =>
@@ -200,8 +142,8 @@ theorem may_omit_checksum_to_run {T : Type} {inst : datagram.SendTunnels T}
 
 theorem may_omit_checksum_of_run {T : Type} {inst : datagram.SendTunnels T}
     {context : datagram.SendContext} {tunnels : T}
-    {source_port destination_port : Std.U16} {out : Bool} {steps : Nat}
-    (run : MayOmitChecksumRun inst context tunnels source_port destination_port out steps) :
+    {source_port destination_port : Std.U16} {out : Bool}
+    (run : MayOmitChecksumRun inst context tunnels source_port destination_port out) :
     datagram.may_omit_checksum inst context tunnels source_port destination_port = ok out := by
   unfold datagram.may_omit_checksum
   match run with
@@ -247,7 +189,7 @@ theorem may_omit_checksum_effect {T : Type} (inst : datagram.SendTunnels T)
     (context : datagram.SendContext) (tunnels : T)
     (source_port destination_port : Std.U16) (out : Bool) :
     datagram.may_omit_checksum inst context tunnels source_port destination_port = ok out ↔
-      MayOmitChecksumRun inst context tunnels source_port destination_port out 1 :=
+      MayOmitChecksumRun inst context tunnels source_port destination_port out :=
   ⟨may_omit_checksum_to_run, may_omit_checksum_of_run⟩
 
 end ProtoUdpEffect

@@ -95,7 +95,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
         change (ourSyns (proj (entries inc'.log))).any (·.isSynAck) = false
         rw [log, append_quiet_of_snoc (fun tr => ourSyns (proj tr))
           (fun tr e q => ourSyns_snoc_quiet tr e q) _ _ quiet]
-        exact hs),
+        exact hs)
+      (.of_silent agreed es log (fun e he => (quiet e he).1)),
     (h.rxt_high.of_step four una (Nat.le_of_eq (by rw [smax]))
       (fun p hp => by rw [fin]; exact hp) rxt).append_nosent agreed es
       log (fun e he => (quiet e he).not_sent),
@@ -500,7 +501,7 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
         Nat.le_of_eq (by rw [una]), Nat.le_of_eq (by rw [next])⟩) agreed _ log (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [next]),
         Nat.le_of_eq (by rw [smax]), iss, Nat.le_of_eq (by rw [una])⟩) agreed _ log (by simp)
-      (fun hs => by rw [hp]; exact hs),
+      (fun hs => by rw [hp]; exact hs) (.of_silent agreed _ log (by simp [Entry.event?])),
     RxtHigh.of_idle (Nat.le_of_eq (by rw [una, smax, idle])),
     h.lost_owed.of_same four una smax resend recovery,
     specRound_lowerDeferred h.spec_round four recovery repair una roundCold resend agreed log, r1,
@@ -597,7 +598,7 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
     h.go_back.of_same four send rfl [] (by simp) (by simp),
     h.go_back_pending.of_step (fun hf _ => ⟨four hf, Nat.le_of_eq (by rw [send]),
       Nat.le_of_eq (by rw [send]), by rw [send], Nat.le_of_eq (by rw [send])⟩) rfl [] (by simp)
-      (by simp) id, rxtHigh, lostFast,
+      (by simp) id (.of_eq rfl rfl), rxtHigh, lostFast,
     specRound_append_kept (es := []) h.spec_round four
       (by rw [cong]) (by rw [cong]) (by rw [send]) (by unfold RoundColdKept; rw [cold]; simp) resend
       rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible), r1, iwRow h.iw_count, ltRow h.lt_credit⟩

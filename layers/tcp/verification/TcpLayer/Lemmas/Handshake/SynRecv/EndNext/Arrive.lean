@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.EndpointTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
-import TcpLayer.Lemmas.Handshake.SynRecv.Resumed
+import TcpLayer.Lemmas.Handshake.SynRecv.SndStateSnocRx
 import TcpLayer.Lemmas.Recoverable.Ports
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
@@ -147,7 +147,7 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
       rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hrep
       have noAck : acksNew a (proj tr) x = false := by
         unfold acksNew
-        rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess a (proj tr) x hne]
+        rw [TcpLayerTopHandshakeSynRecvSndState.sndState_snoc_rx_nonProcess a (proj tr) x hne]
         exact TcpProtoSpec.SendStream.lt32_self _
       unfold repairs at hrep
       cases active : (lossEpisode a tr).1 <;> simp [active, noAck] at hrep
@@ -179,7 +179,7 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
       rw [take_snoc_of_le (Nat.le_refl _), List.take_length] at hout
       have htake_full : (tr ++ [Entry.received x m]).take (tr.length + 1) = tr ++ [Entry.received x m] :=
         List.take_of_length_le (by simp)
-      rw [htake_full, proj_snoc_received, TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess a (proj tr) x hne] at hout
+      rw [htake_full, proj_snoc_received, TcpLayerTopHandshakeSynRecvSndState.sndState_snoc_rx_nonProcess a (proj tr) x hne] at hout
       obtain ⟨y, _, hout_y, hlt_y⟩ := hout
       exact False.elim (outstanding_lt32_una_false _ y hflt hout_y hlt_y)
   · intro i t hi hut
@@ -365,10 +365,10 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       (fun hp _ => absurd hp hph_ne)
       (fun _ _ hp => absurd hp hne)
       (fun _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => by
-        rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
+        rw [TcpLayerTopHandshakeSynRecvSndState.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
         exact False.elim (outstanding_lt32_una_false _ y hflt (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
       (fun _ _ _ _ _ _ _ _ _ _ hi _ _ ⟨y, _, ho, hl⟩ => by
-        rw [TcpLayerTopHandshakeSynRecvResumed.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
+        rw [TcpLayerTopHandshakeSynRecvSndState.sndState_snoc_rx_nonProcess _ _ _ hne] at hl
         exact False.elim (outstanding_lt32_una_false _ y hflt (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl

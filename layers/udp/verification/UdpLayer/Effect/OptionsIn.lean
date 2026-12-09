@@ -9,8 +9,7 @@ fixed header length (40 for IPv6, 20 otherwise), checks the bounds and IPv6
 payload length limit, and slices either the options range `fixed..start` or the
 empty prefix `0..0`.
 
-`options_in_effect` states its run as `OptionsInRun`, summing the call step
-with `octet`. This is the only file that unfolds `options_in`. -/
+`options_in_effect` states its run as `OptionsInRun`. This is the only file that unfolds `options_in`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp
@@ -21,11 +20,11 @@ namespace UdpEffect
 
 /-- Computing the fixed IP header length from octet 0 of `d.packet`. -/
 inductive OptionsFixed (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    Usize → Nat → Prop
-  | mk {b0 ver : U8} {w_oct : Nat}
-      (octet_run : OctetRun d.packet 0#usize b0 w_oct)
+    Usize → Prop
+  | mk {b0 ver : U8}
+      (octet_run : OctetRun d.packet 0#usize b0)
       (shift : b0 >>> 4#i32 = ok ver) :
-      OptionsFixed d (if ver = 6#u8 then 40#usize else 20#usize) w_oct
+      OptionsFixed d (if ver = 6#u8 then 40#usize else 20#usize)
 
 /-- Bounds check and slicing decision in `options_in` once `fixed` is known. -/
 inductive OptionsSlice (d : fictionet_interface_datagrams.Datagram (Slice U8)) (fixed : Usize) :
@@ -60,62 +59,17 @@ inductive OptionsSlice (d : fictionet_interface_datagrams.Datagram (Slice U8)) (
         { start := fixed, «end» := UScalar.cast .Usize d.start } = ok out) :
       OptionsSlice d fixed out
 
-/-- What a run of `options_in` answers and the steps it takes. -/
+/-- What a run of `options_in` answers. -/
 inductive OptionsInRun (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    Slice U8 → Nat → Prop
-  | mk {fixed : Usize} {out : Slice U8} {w_oct : Nat}
-      (fixed_run : OptionsFixed d fixed w_oct)
+    Slice U8 → Prop
+  | mk {fixed : Usize} {out : Slice U8}
+      (fixed_run : OptionsFixed d fixed)
       (slice_run : OptionsSlice d fixed out) :
-      OptionsInRun d out (1 + w_oct)
-
-private theorem options_fixed_det {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {f1 f2 : Usize} {w1 w2 : Nat}
-    (r1 : OptionsFixed d f1 w1) (r2 : OptionsFixed d f2 w2) : f1 = f2 ∧ w1 = w2 := by
-  match r1 with
-  | .mk (octet_run := ho1) (shift := hs1) =>
-    match r2 with
-    | .mk (octet_run := ho2) (shift := hs2) =>
-      obtain ⟨rfl, rfl⟩ := OctetRun.det ho1 ho2
-      rw [hs1, Result.ok.injEq] at hs2
-      subst hs2
-      exact ⟨rfl, rfl⟩
-
-private theorem options_slice_det {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {fixed : Usize} {o1 o2 : Slice U8}
-    (r1 : OptionsSlice d fixed o1) (r2 : OptionsSlice d fixed o2) : o1 = o2 := by
-  match r1 with
-  | .bad_bounds (invalid := h1) (empty_slice := he1) =>
-    match r2 with
-    | .bad_bounds (empty_slice := he2) .. => rw [he1, Result.ok.injEq] at he2; exact he2
-    | .too_long (valid := h2) .. | .ok (valid := h2) .. => rw [h1] at h2; cases h2
-  | .too_long (valid := h1) (sub := hs1) (over := ho1) (empty_slice := he1) =>
-    match r2 with
-    | .bad_bounds (invalid := h2) .. => rw [h1] at h2; cases h2
-    | .too_long (empty_slice := he2) .. => rw [he1, Result.ok.injEq] at he2; exact he2
-    | .ok (sub := hs2) (fits := hf2) .. =>
-      rw [hs1, Result.ok.injEq] at hs2; subst hs2; exact absurd ho1 hf2
-  | .ok (valid := h1) (sub := hs1) (fits := hf1) (range_slice := hr1) =>
-    match r2 with
-    | .bad_bounds (invalid := h2) .. => rw [h1] at h2; cases h2
-    | .too_long (sub := hs2) (over := ho2) .. =>
-      rw [hs1, Result.ok.injEq] at hs2; subst hs2; exact absurd ho2 hf1
-    | .ok (range_slice := hr2) .. => rw [hr1, Result.ok.injEq] at hr2; exact hr2
-
-/-- Every run of `options_in` produces the same slice and step count. -/
-theorem OptionsInRun.det {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {o1 o2 : Slice U8} {s1 s2 : Nat}
-    (r1 : OptionsInRun d o1 s1) (r2 : OptionsInRun d o2 s2) :
-    o1 = o2 ∧ s1 = s2 := by
-  match r1 with
-  | .mk (fixed_run := hf1) (slice_run := hs1) =>
-    match r2 with
-    | .mk (fixed_run := hf2) (slice_run := hs2) =>
-      obtain ⟨rfl, rfl⟩ := options_fixed_det hf1 hf2
-      exact ⟨options_slice_det hs1 hs2, rfl⟩
+      OptionsInRun d out
 
 theorem options_in_to_run {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {out : Slice U8} (h : options_in d = ok out) :
-    OptionsInRun d out (1 + 1) := by
+    OptionsInRun d out := by
   unfold options_in at h
   obtain ⟨b0, hoct, h1⟩ := Library.bind_ok_inv h
   have hro := octet_to_run hoct
@@ -143,8 +97,8 @@ theorem options_in_to_run {d : fictionet_interface_datagrams.Datagram (Slice U8)
       exact .mk (.mk hro hsh) (.ok hb hsub hover h4)
 
 private theorem options_fixed_eval {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {fixed : Usize} {w : Nat} {α : Type} {f : Usize → Result α}
-    (h : OptionsFixed d fixed w) :
+    {fixed : Usize} {α : Type} {f : Usize → Result α}
+    (h : OptionsFixed d fixed) :
     (do
       let i ← octet d.packet 0#usize
       let i1 ← i >>> 4#i32
@@ -190,7 +144,7 @@ private theorem options_slice_eval {d : fictionet_interface_datagrams.Datagram (
     exact hr
 
 theorem options_in_of_run {d : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {out : Slice U8} {steps : Nat} (run : OptionsInRun d out steps) :
+    {out : Slice U8} (run : OptionsInRun d out) :
     options_in d = ok out := by
   unfold options_in
   match run with
@@ -199,7 +153,7 @@ theorem options_in_of_run {d : fictionet_interface_datagrams.Datagram (Slice U8)
 
 /-- `options_in` returns `out` if and only if an `OptionsInRun` yields `out`. -/
 theorem options_in_effect (d : fictionet_interface_datagrams.Datagram (Slice U8)) (out : Slice U8) :
-    options_in d = ok out ↔ OptionsInRun d out (1 + 1) :=
+    options_in d = ok out ↔ OptionsInRun d out :=
   ⟨options_in_to_run, options_in_of_run⟩
 
 end UdpEffect

@@ -20,6 +20,7 @@ public import FictionetStack.Groups.MESSAGE_BYTES
 public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
 public import FictionetStack.Groups.Routing
+public import FictionetStack.Groups.address_count
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.ephemeral_port
 public import FictionetStack.Groups.select_source4_loop
@@ -102,3 +103,4 @@ public import FictionetStack.Groups.tx_Stack_prepare_udp_ip
 public import FictionetStack.Groups.tx_Stack_emit_udp_ip
 public import FictionetStack.Groups.tx_Stack_prepare_udp_unresolved_eth
 public import FictionetStack.Groups.tx_Stack_emit_udp_eth
+public import FictionetStack.Groups.upper_Transports

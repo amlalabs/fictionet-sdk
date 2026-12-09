@@ -264,6 +264,22 @@ theorem accept_syn_send_sync {B E : Type}
   obtain rfl := Result.ok_injective selected
   exact ⟨f1, f2, f3⟩
 
+/-- The fresh row retains the initialized advice field. -/
+theorem accept_syn_advice_false {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
+    c'.retrans.negative_advice_owed = false := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, -, -, -, advice⟩ :=
+    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact advice
+
 /-- `accept_syn` keeps how the row was opened (the LISTEN row's passive OPEN). -/
 theorem accept_syn_opened {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

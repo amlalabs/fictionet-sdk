@@ -11,9 +11,8 @@ import Library
 the four 16-bit header fields into a big-endian 64-bit word, and writes those
 eight octets into the front of `out`.
 
-`seal_effect` states both checksum modes as `SealRun`, carrying the step count
-of the call plus `Internet::value` and `transmitted` on the computed branch.
-This is the only file that unfolds `datagram.seal`. -/
+`seal_effect` states both checksum modes as `SealRun`. This is the only file
+that unfolds `datagram.seal`. -/
 
 @[expose] public section
 
@@ -53,50 +52,17 @@ inductive SealWrite (word : U64) (out : Slice U8) : Slice U8 → Prop
       (result : out1 = back s2) :
       SealWrite word out out1
 
-/-- What a run of `datagram::seal` answers and the steps it takes. -/
+/-- What a run of `datagram::seal` answers. -/
 inductive SealRun (source destination length : Std.U16) :
-    datagram.Checksum → fictionet_codec.checksum.Internet → Slice U8 → Slice U8 → Nat → Prop
+    datagram.Checksum → fictionet_codec.checksum.Internet → Slice U8 → Slice U8 → Prop
   | computed {sum : fictionet_codec.checksum.Internet} {out out1 : Slice U8}
-      {val : Std.U16} {w_val : Nat}
-      (value_run : CodecEffect.InternetValueRun sum val w_val)
+      {val : Std.U16}
+      (value_run : CodecEffect.InternetValueRun sum val)
       (write_header : SealWrite (sealWord source destination length (transmittedValue val)) out out1) :
-      SealRun source destination length .Computed sum out out1 (1 + w_val + 1)
+      SealRun source destination length .Computed sum out out1
   | omitted {sum : fictionet_codec.checksum.Internet} {out out1 : Slice U8}
       (write_header : SealWrite (sealWord source destination length 0#u16) out out1) :
-      SealRun source destination length .Omitted sum out out1 1
-
-private theorem seal_write_det {word : U64} {out out1 out2 : Slice U8}
-    (r1 : SealWrite word out out1) (r2 : SealWrite word out out2) : out1 = out2 := by
-  match r1, r2 with
-  | .mk (slice_mut := hm1) (copy_slice := hc1) (result := hr1),
-    .mk (slice_mut := hm2) (copy_slice := hc2) (result := hr2) =>
-    rw [hm1, Result.ok.injEq, Prod.mk.injEq] at hm2
-    obtain ⟨rfl, rfl⟩ := hm2
-    rw [hc1, Result.ok.injEq] at hc2
-    subst hc2
-    exact hr1.trans hr2.symm
-
-/-- Every run of `datagram::seal` produces the same slice and step count. -/
-theorem SealRun.det {source destination length : Std.U16} {checksum : datagram.Checksum}
-    {sum : fictionet_codec.checksum.Internet} {out out1 out2 : Slice U8} {s1 s2 : Nat}
-    (r1 : SealRun source destination length checksum sum out out1 s1)
-    (r2 : SealRun source destination length checksum sum out out2 s2) :
-    out1 = out2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .computed (value_run := hv1) (write_header := hw1),
-    .computed (value_run := hv2) (write_header := hw2) =>
-    obtain ⟨rfl, rfl⟩ := CodecEffect.InternetValueRun.det hv1 hv2
-    exact ⟨seal_write_det hw1 hw2, rfl⟩
-  | .omitted (write_header := hw1), .omitted (write_header := hw2) =>
-    exact ⟨seal_write_det hw1 hw2, rfl⟩
-
-/-- Exact step count of `datagram::seal` from its inputs. -/
-noncomputable def sealSteps (source destination length : Std.U16) (checksum : datagram.Checksum)
-    (sum : fictionet_codec.checksum.Internet) (out : Slice U8) : Nat :=
-  open Classical in
-  if h : ∃ out1 w, SealRun source destination length checksum sum out out1 w then
-    h.choose_spec.choose
-  else 0
+      SealRun source destination length .Omitted sum out out1
 
 private theorem seal_pack_bind {α : Type} (source destination length field : Std.U16)
     (k : U64 → Result α) :
@@ -162,43 +128,34 @@ private theorem seal_pack_bind {α : Type} (source destination length field : St
 theorem seal_to_run {source destination length : Std.U16} {checksum : datagram.Checksum}
     {sum : fictionet_codec.checksum.Internet} {out out1 : Slice U8}
     (h : datagram.seal source destination length checksum sum out = ok out1) :
-    SealRun source destination length checksum sum out out1
-      (sealSteps source destination length checksum sum out) := by
-  have hrun : ∃ w, SealRun source destination length checksum sum out out1 w := by
-    unfold datagram.seal at h
-    cases checksum with
-    | Computed =>
-      dsimp only at h
-      obtain ⟨field, hf, hrest⟩ := Library.bind_ok_inv h
-      obtain ⟨val, hval, htr⟩ := Library.bind_ok_inv hf
-      have hrv := CodecEffect.internet_value_to_run hval
-      rw [transmitted_eq, Result.ok.injEq] at htr
-      subst htr
-      rw [seal_pack_bind] at hrest
-      obtain ⟨⟨s, back⟩, hmut, h1⟩ := Library.bind_ok_inv hrest
-      simp only [uncurry_apply_pair, lift, bind_ok] at h1
-      obtain ⟨s2, hcopy, hret⟩ := Library.bind_ok_inv h1
-      have hout := Result.ok.injEq.mp hret
-      exact ⟨_, .computed hrv (.mk hmut hcopy hout.symm)⟩
-    | Omitted =>
-      dsimp only at h
-      rw [bind_ok, seal_pack_bind] at h
-      obtain ⟨⟨s, back⟩, hmut, h1⟩ := Library.bind_ok_inv h
-      simp only [uncurry_apply_pair, lift, bind_ok] at h1
-      obtain ⟨s2, hcopy, hret⟩ := Library.bind_ok_inv h1
-      have hout := Result.ok.injEq.mp hret
-      exact ⟨_, .omitted (.mk hmut hcopy hout.symm)⟩
-  obtain ⟨w, run⟩ := hrun
-  have hst : sealSteps source destination length checksum sum out = w := by
-    unfold sealSteps
-    have hex : ∃ o s, SealRun source destination length checksum sum out o s := ⟨out1, w, run⟩
-    simp only [hex, ↓reduceDIte]
-    exact (SealRun.det hex.choose_spec.choose_spec run).2
-  rwa [hst]
+    SealRun source destination length checksum sum out out1 := by
+  unfold datagram.seal at h
+  cases checksum with
+  | Computed =>
+    dsimp only at h
+    obtain ⟨field, hf, hrest⟩ := Library.bind_ok_inv h
+    obtain ⟨val, hval, htr⟩ := Library.bind_ok_inv hf
+    have hrv := CodecEffect.internet_value_to_run hval
+    rw [transmitted_eq, Result.ok.injEq] at htr
+    subst htr
+    rw [seal_pack_bind] at hrest
+    obtain ⟨⟨s, back⟩, hmut, h1⟩ := Library.bind_ok_inv hrest
+    simp only [uncurry_apply_pair, lift, bind_ok] at h1
+    obtain ⟨s2, hcopy, hret⟩ := Library.bind_ok_inv h1
+    have hout := Result.ok.injEq.mp hret
+    exact .computed hrv (.mk hmut hcopy hout.symm)
+  | Omitted =>
+    dsimp only at h
+    rw [bind_ok, seal_pack_bind] at h
+    obtain ⟨⟨s, back⟩, hmut, h1⟩ := Library.bind_ok_inv h
+    simp only [uncurry_apply_pair, lift, bind_ok] at h1
+    obtain ⟨s2, hcopy, hret⟩ := Library.bind_ok_inv h1
+    have hout := Result.ok.injEq.mp hret
+    exact .omitted (.mk hmut hcopy hout.symm)
 
 theorem seal_of_run {source destination length : Std.U16} {checksum : datagram.Checksum}
-    {sum : fictionet_codec.checksum.Internet} {out out1 : Slice U8} {steps : Nat}
-    (run : SealRun source destination length checksum sum out out1 steps) :
+    {sum : fictionet_codec.checksum.Internet} {out out1 : Slice U8}
+    (run : SealRun source destination length checksum sum out out1) :
     datagram.seal source destination length checksum sum out = ok out1 := by
   unfold datagram.seal
   match run with
@@ -223,8 +180,7 @@ theorem seal_of_run {source destination length : Std.U16} {checksum : datagram.C
 theorem seal_effect (source destination length : Std.U16) (checksum : datagram.Checksum)
     (sum : fictionet_codec.checksum.Internet) (out out1 : Slice U8) :
     datagram.seal source destination length checksum sum out = ok out1 ↔
-      SealRun source destination length checksum sum out out1
-        (sealSteps source destination length checksum sum out) :=
+      SealRun source destination length checksum sum out out1 :=
   ⟨seal_to_run, seal_of_run⟩
 
 end ProtoUdpEffect

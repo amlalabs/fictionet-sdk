@@ -277,6 +277,14 @@ impl Interface {
     }
 
     /// Changes the addresses with `f`.
+    ///
+    /// # Panics
+    ///
+    /// As smoltcp's, if `f` leaves an address a host may not hold (RFC 1122
+    /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7): an IPv4 address in
+    /// 0/8, 127/8 or 224/4 and above, a directed broadcast of the list or a
+    /// prefix over 32; an IPv6 multicast, `::` or `::1` address or a prefix
+    /// over 128.
     pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) {
         f(&mut self.inner.addrs);
         self.configure();
@@ -349,12 +357,20 @@ impl Interface {
     }
 
     /// Applies the facade's address and route lists to [`Stack`].
+    ///
+    /// # Panics
+    ///
+    /// If the stack refuses the addresses as ones a host may not hold
+    /// ([`Interface::update_ip_addrs`], the only call that changes them).
     #[cold]
     #[inline(never)]
     fn configure(&mut self) {
         let (v4, n4, v6, n6) = self.inner.addrs.split_cidrs();
         let routing = self.inner.routes.routing(&self.inner.addrs);
-        self.stack.configure(&v4, n4, &v6, n6, &routing);
+        assert!(
+            self.stack.configure(&v4, n4, &v6, n6, &routing),
+            "update_ip_addrs: an address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291 section 2.5)"
+        );
         self.inner.routes.changed = false;
     }
 

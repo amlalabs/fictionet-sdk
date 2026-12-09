@@ -50,6 +50,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {offers : Bool}
+
 private theorem rst_window_iff {base pos : U64} {s : U32} {W : Nat}
     (hB : 4294967296 ≤ base.val) (hlim : base.val < 2 ^ 62) (hW : W ≤ 1073741824)
     (hlift : seq.lift_seq base s = ok pos) (hne : pos ≠ base) :
@@ -81,13 +83,13 @@ theorem tw_branch_rst
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs)
+    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = true)
     (h2_rst : arrive.Conn.arrive_reset
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         c1 seg.seq = ok c2) :
-    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec := by
+    TwBranchResult config key row c1 c' now1 inc dg net bytes segSpec offers := by
   have hrst_s : segSpec.header.flags.rst = true := by rw [env.hfl_rst, hrst_f]
   have hpaws_f : twPawsBool c1 seg = false := by dsimp only [twPawsBool]; rw [hrst_f]; rfl
   obtain ⟨hnr_core, hnr_mw, hnr_ch, hnr_tsr, hnr_tsra, hnr_ece, hnr_ow, hnr_ao,
@@ -137,7 +139,7 @@ theorem tw_branch_rst
     have hc'_eq : c' = c2 := env.hce_f
     have hseq_exact : segSpec.header.seq = twRcvNxt row := hpos_iff.mp hseq_eq
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .reset) := by
+        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .reset) := by
       unfold ActionOk
       rw [env.hrst_echo_acc .reset]
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.not_true, Bool.and_false,
@@ -151,11 +153,11 @@ theorem tw_branch_rst
         relistens, not_true_eq_false, and_false, Bool.false_and, Bool.false_eq_true, reduceCtorEq,
         false_and, true_and, and_true, ↓reduceIte]
     have hnr_reset : c1.reset = conn.Reset.None := hnr_core.reset.trans env.hc1_reset
-    refine ⟨twMkRx row c1 now1 inc dg net bytes seg segSpec rs .reset, rfl, rfl, rfl, Or.inr (fun h => by cases h),
+    refine ⟨twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .reset, rfl, rfl, rfl, Or.inr (fun h => by cases h),
       env.hmk_recvOk .reset (Or.inr (fun h => by cases h)) (fun h => by cases h) hact_ok,
       agreedOk_snoc_tw_settled (Or.inr (fun h => by cases h)) env.h2g.crossing_settled env.hAg0,
       ⟨rs, env.hrs, rfl, env.hrs_fd⟩,
-      twMkRx_policy_read row c1 now1 inc dg net bytes seg segSpec rs .reset,
+      twMkRx_policy_read row c1 now1 inc dg net bytes seg segSpec rs offers .reset,
       Or.inr ⟨rfl, ?_⟩⟩
     rw [hc'_eq, hc2r_eq]
     exact
@@ -196,7 +198,7 @@ theorem tw_branch_rst
       have hrst_win_f : ¬ rstInCurrentWindow 0 (twRcvWnd row)
           ((segSpec.header.seq - twRcvNxt row).toNat : Int) := fun h => hin ((hwin_iff hseq_eq).mpr h)
       have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .dropSilent) := by
+          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent) := by
         unfold ActionOk
         rw [env.hrst_echo_acc .dropSilent]
         simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.not_true, Bool.and_false,
@@ -209,7 +211,7 @@ theorem tw_branch_rst
         simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, Bool.true_and,
           Bool.false_and, Bool.false_eq_true, reduceCtorEq, false_and, true_and, and_false, and_true,
           ne_eq, hne_seq, hrst_win_f, not_false_eq_true, ↓reduceIte, and_self]
-      have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs .dropSilent) = false := by
+      have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent) = false := by
         unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival]; rw [hrst_s]; simp
       refine env.hfinish_stay .dropSilent (Or.inl rfl) (Or.inr (by decide)) (fun h => by cases h) hact_ok ?_ (fun h => absurd h (by decide))
       subst hc2_eq
@@ -239,10 +241,10 @@ theorem tw_branch_rst
         (Or.inl env.hc1_pres.challenge)
         (fun rb k => by
           have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
-              (twMkRx row c2 now1 inc dg net bytes seg segSpec rs .dropSilent) = false := by
+              (twMkRx row c2 now1 inc dg net bytes seg segSpec rs offers .dropSilent) = false := by
             unfold TcpProtoSpec.invalidAckPaceEligible
             cases hre : rstEchoAccepted (tcpLocalConfigOf rb k) inc.agreed inc.proto
-                (twMkRx row c2 now1 inc dg net bytes seg segSpec rs .dropSilent)
+                (twMkRx row c2 now1 inc dg net bytes seg segSpec rs offers .dropSilent)
             · simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, hre]
             · rw [effectiveRcvWnd_eq_of_sentAcksBounded env.h2g.sentAcks_bounded]
               simp [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, hre,
@@ -284,7 +286,7 @@ theorem tw_branch_rst
     have hrst_win_t : rstInCurrentWindow 0 (twRcvWnd row)
         ((segSpec.header.seq - twRcvNxt row).toNat : Int) := (hwin_iff hseq_eq).mp hin
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
-        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) := by
+        (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) := by
       unfold ActionOk
       rw [env.hrst_echo_acc actCh]
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.not_true, Bool.and_false,
@@ -300,7 +302,7 @@ theorem tw_branch_rst
       cases sent <;>
         simp [actCh, twChallengeSuppressed, hrst_s, hseq_ne, hrst_win_t, ← available]
       all_goals exact hrst_win_t
-    have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = false := by
+    have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, Rx.seg, dgArrival]; rw [hrst_s]; simp
     have hch_bound : ch.count.val ≤ c1.settings.challenge_limit.val :=
       hch_le' (by
@@ -345,7 +347,7 @@ theorem tw_branch_rst
         · rfl
       rw [hc2_eq]
       simp only [hc2r_ao, ↓reduceIte, conn.Conn.ack_owed]
-    have hc2_owed_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh)]) ≠ [] →
+    have hc2_owed_r : owedReplies inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh)]) ≠ [] →
         (owedReplies inc.agreed inc.proto ≠ [] → RowReadyOrDeferred row) →
         RowReadyOrDeferred c2 := by
       cases hs : sent
@@ -399,11 +401,11 @@ theorem tw_branch_rst
           (by simp [twMkRx, env.hc1_pres.now])
           (fun rb' k' => by
             have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' k') inc.agreed inc.proto
-                (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = true := by
+                (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) = true := by
               have hact_f : (actCh == .process || actCh == .reopen || actCh == .replyRst) = false := by
                 dsimp only [actCh]; cases sent <;> rfl
               have hecho : rstEchoAccepted (tcpLocalConfigOf rb' k') inc.agreed inc.proto
-                  (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = true := by
+                  (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) = true := by
                 simpa [rstEchoAccepted, tcpLocalConfigOf] using env.hrst_echo_acc actCh
               have hne_b : (segSpec.header.seq != twRcvNxt row) = true := by simp [hseq_ne]
               unfold TcpProtoSpec.invalidAckPaceEligible

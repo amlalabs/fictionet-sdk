@@ -260,8 +260,8 @@ theorem v6_arrive_carried_spec
               refine v6_step_bind hop_ok ?_; rfl
             by_cases hfull : s.host.icmp.len >= s.host.icmp.count
             · obtain ⟨settled⟩ :=
-                IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-              have hsettle := settled.run; have hft := settled.fitted
+                IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
+              have hsettle := settled.run; have hft := settled.settled
               have hnnil := settled.none_dropped; have hncons := settled.now_eq
               have hinv0 := settled.inv
               have hcnt_eq : settled.ring.count = s.host.icmp.count := hft.count
@@ -286,12 +286,10 @@ theorem v6_arrive_carried_spec
                 have harr_bail : v6.arrive mem s now link p = ok (.Done, s) := by
                   rw [harr_bail0, hi', hn']
                 refine ⟨.Done, s, harr_bail, trivial, Or.inl ⟨rfl, rfl, ?_, Or.inr ⟨Ipv6Walk.spec6 refusal, herr_host⟩⟩⟩
-                rw [← hft.rest]; intro hnil
-                have h1 := hinv0.owed.frames_len
-                rw [hnil, hi'] at h1
+                refine settled.leftOwed ?_
                 have h2 : s.host.icmp.count.val ≤ s.host.icmp.len.val := hfull
-                simp only [List.length_nil] at h1
                 have := hinv.owed.count_pos
+                rw [hi']
                 omega
               · have hroom1 : settled.ring.len.val < settled.ring.count.val := by
                   have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := fun hc => hfull1 hc; omega
@@ -317,11 +315,13 @@ theorem v6_arrive_carried_spec
                   exact hk
                 exact ⟨.Done, { s with host := h' }, harr_par, trivial,
                   Or.inr ⟨{ s with host := { s.host with icmp := settled.ring, now := settled.clock } }, settled.state, settled.drops.map (Whole.Ev.outTooBig t),
-                    Or.inr ⟨settled.drops,
-                        { pre_eq := rfl, runs := hft.runs, state_eq := hq0, inv := hinv0,
+                    Or.inr ⟨settled.drops, [],
+                        { pre_eq := (List.append_nil _).symm, ag_io := fun _ h => (by cases h), runs := hft.runs,
+                          state_eq := IpLayerFrontFitting.owedAged_of_owed hq0, inv := hinv0,
                           host_only := ⟨_, rfl⟩, limit_last := rfl,
-                          none_dropped := (fun hd => by rw [hft.same hd, hnnil hd]),
-                          now_eq := fun hd => (hncons hd).trans htc.symm }⟩,
+                          none_dropped := (fun hd => by
+                            rw [hft.same (by simpa using hd), hnnil (by simpa using hd)]),
+                          now_eq := fun hd => (hncons (by simpa using hd)).trans htc.symm }⟩,
                     hinv0, by rw [hq0]; exact hinv6, by rw [hq0], ev, q', hstep_p, hbel, habv, hdwn, Or.inr ⟨htm, hnow'⟩,
                     Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr', hq0]; exact hinv6, by rw [hqs', hq0]⟩⟩⟩⟩
             · have hroom : s.host.icmp.len.val < s.host.icmp.count.val := by
@@ -434,9 +434,9 @@ theorem v6_arrive_carried_spec
             refine ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val,
                 q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩⟩
-            rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ev2, q2, hsilent⟩
+            rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ag, qa, ev2, q2, hag, hsilent⟩
             · exact Or.inl ⟨hi, hi6, hs4''.trans hs4x⟩
-            · exact Or.inr ⟨ev2, q2, hnow', hsilent.step, hsilent.below, hsilent.above, hsilent.up, hsilent.down,
+            · exact Or.inr ⟨ag, qa, ev2, q2, hnow', hag, hsilent.step, hsilent.below, hsilent.above, hsilent.up, hsilent.down,
                 hsilent.time, hsilent.inv, hsilent.table, hsilent.sent4_eq.trans hs4x⟩
           · obtain rfl := hheld.held
             have hnow' := hheld.clock
@@ -457,20 +457,18 @@ theorem v6_arrive_carried_spec
             dsimp only; refine v6_step_bind hsrc_ok_eq ?_; rw [v6_if_t hsok]
             refine v6_step_bind hus_ok ?_; rw [v6_if_t hus, htl]; exact v6_step_bind hdel_ok rfl
           rcases hres with ⟨rfl, rfl, hrest, hacc58⟩ |
-              ⟨ds, q0, hruns0, hq0, hnow0, ⟨h1, hinv1, hlim1, hnil1, hcons1⟩, ev, q', hst, hbel, habv, hdwn, htm, hup, hinv', hqr', hs4', _⟩
+              ⟨s1, q0, pre, hsp, hnow0, ev, q', hst, hbel, habv, hdwn, htm, hup, hinv', hqr', hs4', _⟩
           · exact ⟨.Done, s, harr_ok, trivial, Or.inl ⟨rfl, rfl, hrest, Or.inl hacc58⟩⟩
-          · refine ⟨a, { s with host := h' }, harr_ok, by cases a <;> simp at ha_ok ⊢,
-              Or.inr ⟨{ s with host := h1 }, q0, ds.map (Whole.Ev.outTooBig t),
-                Or.inr ⟨ds,
-                    { pre_eq := rfl, runs := hruns0, state_eq := hq0, inv := hinv1,
-                      host_only := ⟨h1, rfl⟩, limit_last := hlim1,
-                      none_dropped := (fun hd => by rw [hnil1 hd]), now_eq := hcons1 }⟩,
-                hinv1, by rw [hq0]; exact hinv6, by rw [hq0], ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩⟩
+          · obtain ⟨ds, ag, hdrops⟩ := hsp
+            have hq0 := hdrops.state_eq
+            refine ⟨a, { s with host := h' }, harr_ok, by cases a <;> simp at ha_ok ⊢,
+              Or.inr ⟨s1, q0, pre, Or.inr ⟨ds, ag, hdrops⟩,
+                hdrops.inv, by rw [hq0]; exact hinv6, by rw [hq0], ev, q', hst, hbel, habv, hdwn, ?_, ?_⟩⟩
             · rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
               · refine Or.inl ⟨htn, ?_⟩
-                by_cases hd : ds = []
-                · show h'.now = h1.now; rw [hnw, hnil1 hd]
-                · exact UScalar.eq_of_val_eq ((hnow0 hd).trans (hcons1 hd).symm)
+                by_cases hp : pre = []
+                · show h'.now = s1.host.now; rw [hnw, hdrops.none_dropped hp]
+                · exact UScalar.eq_of_val_eq ((hnow0 hp).trans (hdrops.now_eq hp).symm)
               · exact Or.inr ⟨hts, hnw⟩
             cases a with
             | Done => exact Or.inl ⟨rfl, hup, Or.inl ⟨hinv', by rw [hqr']; exact hinv6, hs4'⟩⟩

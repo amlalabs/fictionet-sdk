@@ -704,7 +704,8 @@ mod kani_proofs {
         kani::assume(len <= 8);
         let mut runtime = DnsRuntime::new();
         let mut storage: [SocketStorage<'_>; 0] = [];
-        let (taken, _) = runtime.take_frames(&mut storage, 1, &held[..len]);
+        let mut member = tcp::Member::new(ManagedSlice::from(&mut storage[..]));
+        let (taken, _) = runtime.take_frames(&mut Slots(&mut member), 1, &held[..len]);
         assert!(taken <= len);
     }
 }

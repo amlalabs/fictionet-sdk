@@ -257,13 +257,14 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
   | reset {row' : conn.Conn B E} (readRst : arrive.has seg.flags arrive.RST = ok true)
       (reset : arrive.Conn.arrive_reset iR iM eR eM row seg.seq = ok row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- A repeated passive SYN is handled with the shared ACK pacing clock. -/
-  | passiveRetry {r : OpenReads} {row' : conn.Conn B E}
+  /-- A repeated passive SYN is handled with the shared ACK pacing clock; its reply is the
+  arrival's (`Advise` past R1). -/
+  | passiveRetry {r : OpenReads} {reply : arrive.Reply} {row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
       (rejected : r.rejected row.incarnation.recv.next = true)
       (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
-        ok (true, row')) :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
+        ok (some reply, row')) :
+      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce reply row'
   /-- PAWS rejects the segment, or it is not acceptable and has no
   zero-window allowance: `invalid_ack_paced`, an ACK owed unless paced
   (`answer`), then `Unacceptable`. -/
@@ -271,7 +272,7 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
       (checks : OpenChecks iR iM eR eM row seg r)
       (rejected : r.rejected row.incarnation.recv.next = true)
       (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
-        ok (false, row))
+        ok (none, row))
       (pacing : conn.Conn.invalid_ack_paced iR iM eR eM row
         (r.pacedLength row.incarnation.state) = ok (paced, row0))
       (answer : row1 = if paced then row0 else ackOwed row0)
@@ -511,11 +512,10 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
     rw [paws_hit_eq r] at h
     obtain ⟨⟨retried, retryRow⟩, retry, h⟩ := Library.bind_ok_inv h
     simp only [uncurry_apply_pair] at h
-    rcases ite_ok h with ⟨didRetry, h⟩ | ⟨declined, h⟩
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .passiveRetry checks rejected (didRetry ▸ retry)
-    have notRetried : retried = false := Bool.eq_false_iff.mpr declined
-    rw [notRetried] at retry
+    cases retried
+    case some answered =>
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .passiveRetry checks rejected retry
     have unchanged := retry_passive_syn_declined iR iM eR eM retry
     subst retryRow
     obtain ⟨⟨s1, synced⟩, readSynced, h⟩ := Library.bind_ok_inv h
@@ -738,7 +738,7 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
       (after := after) .. =>
     open_checked row r checks
     rw [ite_eq_left rejected, paws_hit_eq, retry, bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    simp only [uncurry_apply_pair]
     refine (congrArg (fun x => Std.bind x _)
       (?_ : _ = ok (row.incarnation.state, isSyncedNonTw row.incarnation.state))).trans ?_
     · unfold isSyncedNonTw; cases row.incarnation.state <;> rfl

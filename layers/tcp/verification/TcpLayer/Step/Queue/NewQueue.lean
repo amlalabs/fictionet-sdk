@@ -14,6 +14,10 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.File
+import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Effect.Tcp.TakeFast
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -151,14 +155,116 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     | moved _ tick _ atRow =>
       exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
 
+/-- The header-predicted branch of `take` on one row keeps the queue: it writes
+the row table alone. -/
+theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
+    {seq_wire ack_wire w3 w4 : U32} {data_offset header_len : Usize} {flags : U8} {window : U16}
+    {now : U64} {o : Option Arrived} {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
+    (h : Tcp.take_fast mem s0 at' bytes seq_wire ack_wire w3 w4 data_offset header_len flags window
+      now = ok (o, s')) : HostOk lw s' := by
+  rw [TcpEffect.Tcp.take_fast_eq] at h
+  obtain ⟨⟨o1, bk⟩, _, h⟩ := bind_ok_inv h
+  simp only [uncurry] at h
+  cases o1 with
+  | none => finp
+  | some row =>
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    apply ite_ok h
+    · intro h
+      obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+      simp only [uncurry] at h
+      apply ite_ok h
+      · intro h
+        iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+        apply ite_ok h
+        · intro h
+          iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+          apply ite_ok h
+          · intro h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+            simp only [uncurry] at h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            apply ite_ok h
+            · intro h; finp
+            · intro h
+              iterate 10 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+              apply ite_ok h
+              · intro h; finp
+              · intro h
+                obtain ⟨_, _, h⟩ := bind_ok_inv h
+                obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+                simp only [uncurry] at h
+                obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+                simp only [uncurry] at h
+                apply ite_ok h <;> (intro h; finp)
+          · intro h; finp
+        · intro h
+          obtain ⟨_, _, h⟩ := bind_ok_inv h
+          apply ite_ok h
+          · intro h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            apply ite_ok h
+            · intro h; finp
+            · intro h
+              iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨_, _, h⟩ := bind_ok_inv h
+              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+              simp only [uncurry] at h
+              apply ite_ok h <;> (intro h; finp)
+          · intro h; finp
+      · intro h; finp
+    · intro h; finp
+
+/-- The scan branch of `take` keeps the queue: `file` writes the flow table alone. -/
+theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {sp dp : U16} {seq_wire ack_wire w3 w4 : U32}
+    {data_offset header_len : Usize} {flags : U8} {window : U16} {now : U64} {a : Arrived}
+    {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
+    (h : Tcp.take_scanned mem s0 n bytes syns sp dp seq_wire ack_wire w3 w4 data_offset header_len
+      flags window now = ok (a, s')) : HostOk lw s' := by
+  rw [TcpEffect.Tcp.take_scanned_eq] at h
+  obtain ⟨o, _, h⟩ := bind_ok_inv h
+  cases o with
+  | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+  | some at' =>
+    obtain ⟨⟨o1, s2⟩, fast, h⟩ := bind_ok_inv h
+    simp only [uncurry] at h
+    have hq := take_fast_queue lw hq fast
+    cases o1 with
+    | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+    | some taken =>
+      obtain ⟨b, _, h⟩ := bind_ok_inv h
+      apply ite_ok h
+      · intro h
+        obtain ⟨bucket, _, h⟩ := bind_ok_inv h
+        obtain ⟨s3, filed, h⟩ := bind_ok_inv h
+        rw [← (Prod.mk.inj (ok_inj h)).2, TcpEffect.file_flows_of_run mem s2 at' bucket filed]
+        exact hq
+      · intro h; finp
+
 theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take mem s n bytes syns now = ok (a, s')) : HostOk lw s' := by
-  unfold Tcp.take at h
+  rw [TcpEffect.Tcp.take_eq] at h
   obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   have hq := step_clock_queue lw s s0 _ _ hq hsc
-  have hqr : ∀ t, HostOk lw { s0 with rows := t } := fun _ => hq
   apply ite_ok h
   · intro h
     iterate 24 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
@@ -166,75 +272,14 @@ theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Netw
     · intro h
       obtain ⟨o, _, h⟩ := bind_ok_inv h
       cases o with
-      | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+      | none => exact take_scanned_queue lw hq h
       | some at' =>
-        obtain ⟨⟨o1, bk⟩, _, h⟩ := bind_ok_inv h
+        obtain ⟨⟨o1, s2⟩, fast, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
+        have hq := take_fast_queue lw hq fast
         cases o1 with
-        | none => exact take_general_queue lw _ _ _ _ _ _ _ _ (hqr _) h
-        | some row =>
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry] at h
-          obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-          simp only [uncurry] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          apply ite_ok h
-          · intro h
-            obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-            simp only [uncurry] at h
-            apply ite_ok h
-            · intro h
-              iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-              apply ite_ok h
-              · intro h
-                iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-                apply ite_ok h
-                · intro h
-                  obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                  simp only [uncurry] at h
-                  obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  apply ite_ok h
-                  · intro h; finp
-                  · intro h
-                    iterate 10 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-                    apply ite_ok h
-                    · intro h; finp
-                    · intro h
-                      obtain ⟨_, _, h⟩ := bind_ok_inv h
-                      obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                      simp only [uncurry] at h
-                      obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                      simp only [uncurry] at h
-                      apply ite_ok h <;> (intro h; finp)
-                · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ (hqr _) h
-              · intro h
-                obtain ⟨_, _, h⟩ := bind_ok_inv h
-                apply ite_ok h
-                · intro h
-                  obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  obtain ⟨_, _, h⟩ := bind_ok_inv h
-                  apply ite_ok h
-                  · intro h; finp
-                  · intro h
-                    iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-                    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                    simp only [uncurry] at h
-                    obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
-                    simp only [uncurry] at h
-                    obtain ⟨_, _, h⟩ := bind_ok_inv h
-                    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                    simp only [uncurry] at h
-                    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-                    simp only [uncurry] at h
-                    apply ite_ok h <;> (intro h; finp)
-                · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ (hqr _) h
-            · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ (hqr _) h
-          · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ (hqr _) h
+        | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+        | some taken => finp
     · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
   · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
 

@@ -399,7 +399,11 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  cases advises : TcpEffect.Tcp.replyAdvises reply
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise,
+      TcpEffect.Tcp.owe_with_ts_advise, bind_ok]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨back, hmut, -⟩ := (owedLaw laws).as_mut T.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   by_cases hfull : T.owed_len >= Slice.len ((owedLaw laws).view T.owed)
@@ -475,7 +479,8 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     ∃ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') := by
+      decoded.fields.source_port decoded.fields.destination_port ce
+      (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') := by
   have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨opt, back', read, write⟩ := laws.rows.1 s2.rows at_
     rw [hmut] at write
@@ -521,23 +526,44 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick
       obtain ⟨-, rfl⟩ := Prod.mk.inj (inj tick)
+      have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
+        decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
+        row2 hread (open_ne hst2).2.1
       cases atRow with
-      | refused view full would =>
+      | refused handed view full would =>
+        rw [handoff] at handed
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
         rw [(owedLaw laws).as_ref] at view
         obtain rfl := inj view
-        rw [hrw full] at would; simp at would
-      | refusedSyn view full noRow would =>
+        have would' : Tcp.row_would_owe_reset mem s2 at_ sg = ok true := would
+        rw [hrw full] at would'; simp at would'
+      | refusedSyn handed view full noRow would =>
+        rw [handoff] at handed
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
         rw [(owedLaw laws).as_ref] at view
         obtain rfl := inj view
-        rw [opening full] at would; simp at would
-      | taken view room arrive =>
-        cases arrive with
-        | vacant slot => rw [hmut] at slot; simp at slot
-        | live slot arrived =>
-          rw [hmut] at slot
-          obtain ⟨e1, rfl⟩ := Prod.mk.inj (inj slot)
-          obtain rfl := Option.some.inj e1
-          exact ⟨_, _, arrived⟩
+        have would' : Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok true :=
+          would
+        rw [opening full] at would'; simp at would'
+      | taken handed view room hand arrive =>
+        rw [handoff] at handed
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
+        cases hand with
+        | vacant some _ => cases some
+        | live some _ _ => cases some
+        | none _ =>
+          cases arrive with
+          | vacant slot =>
+            have slot' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+                ok (none, _) := slot
+            rw [hmut] at slot'; simp at slot'
+          | live slot arrived =>
+            have slot' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
+                ok (some _, _) := slot
+            rw [hmut] at slot'
+            obtain ⟨e1, rfl⟩ := Prod.mk.inj (inj slot')
+            obtain rfl := Option.some.inj e1
+            exact ⟨_, _, arrived⟩
 
 #print axioms take_arrive_ok
 
@@ -652,6 +678,17 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
   | None =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (h1.symm.trans (o1.1 rfl)))
     exact ⟨_, o0.1 rfl, rfl, hcount, hrows⟩
+  | Advise =>
+    have howe0 := TcpEffect.Tcp.owe_with_ts_advise mem
+      { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
+      ends tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr
+    have key := owe_with_ts_rows mem laws
+      { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }
+      (back2 (some row')) ends .Advise tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr
+    rw [howe0, bind_ok] at key
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj
+      (h1.symm.trans (o1.2 _ (by intro h; cases h) key)))
+    exact ⟨_, o0.2 _ (by intro h; cases h) howe0, rfl, hcount, hrows⟩
   | Reset q =>
     obtain ⟨s3, howe0, hs3, -⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec mem laws
       { s1 with rows := back1 (some row'), reports_owed := row'.reports.pending || s1.reports_owed }

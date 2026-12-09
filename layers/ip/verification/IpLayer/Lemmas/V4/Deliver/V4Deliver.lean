@@ -337,8 +337,8 @@ theorem v4_deliver_spec
               simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
           · obtain ⟨settled⟩ :=
-              IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-            have hsettle := settled.run; have hft := settled.fitted
+              IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
+            have hsettle := settled.run; have hft := settled.settled
             have hnnil := settled.none_dropped; have hncons := settled.now_eq
             have hinv0 := settled.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
@@ -371,11 +371,7 @@ theorem v4_deliver_spec
                   outcome := Or.inr {
                       arrival_done := rfl, limit_last := rfl, icmp_protocol := hp1v, owed_left := ?_,
                       inv := hinv0, none_dropped := fun hd => by rw [hft.same hd, hnnil hd] } }⟩ }⟩
-              rw [← hft.rest]; intro hnil
-              have h1 := hinv0.owed.frames_len
-              rw [hnil] at h1
-              have h2 : 0 < settled.ring.len.val := hpos1
-              simp only [List.length_nil] at h1; omega
+              exact settled.leftOwed hpos1
             · have hlen0 : settled.ring.len.val = 0 := by
                 have : ¬ (0 < settled.ring.len.val) := hpos1
                 omega
@@ -525,8 +521,8 @@ theorem v4_deliver_spec
             simp only [hred_run, bind_ok]
           by_cases hicmp_pos : s.host.icmp.len > 0#usize
           · obtain ⟨settled⟩ :=
-              IpLayerFrontFitting.settle_owed_spec mem c e4 e6 g4 g6 s q now t hinv
-            have hsettle := settled.run; have hft := settled.fitted
+              IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
+            have hsettle := settled.run; have hft := settled.settled
             have hnnil := settled.none_dropped; have hncons := settled.now_eq
             have hinv0 := settled.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
@@ -560,11 +556,7 @@ theorem v4_deliver_spec
                   outcome := Or.inr {
                       arrival_done := rfl, limit_last := rfl, icmp_protocol := hp1v, owed_left := ?_,
                       inv := hinv0, none_dropped := fun hd => by rw [hft.same hd, hnnil hd] } }⟩ }⟩
-              rw [← hft.rest]; intro hnil
-              have h1 := hinv0.owed.frames_len
-              rw [hnil] at h1
-              have h2 : 0 < settled.ring.len.val := hpos1
-              simp only [List.length_nil] at h1; omega
+              exact settled.leftOwed hpos1
             · obtain ⟨h', ⟨hR⟩⟩ :=
                 hredir_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hn_ge hn_le
               have hk := hR.run; have hans := hR.answer; have hrer := hR.rerouted
