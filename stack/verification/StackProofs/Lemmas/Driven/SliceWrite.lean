@@ -36,7 +36,8 @@ theorem range_write (out : Slice U8) (a b : Usize) (hab : a.val ≤ b.val) (hb :
     rw [bodyVal, List.slice]
   · have hx' : x.val.length = b.val - a.val := hx
     have hout : out.val.length = out.length := rfl
-    rw [backEq, Slice.setSlice!_val, set_slice_eq _ _ _ (by omega)]
+    have hle : a.val + x.val.length ≤ out.val.length := by rw [hx', hout]; omega
+    rw [backEq, Slice.setSlice!_val, set_slice_eq _ _ _ hle]
     have : a.val + x.val.length = b.val := by omega
     rw [this]
 
@@ -53,7 +54,8 @@ theorem prefix_write (out : Slice U8) (b : Usize) (hb : b.val ≤ out.length) :
     rw [preVal, List.slice, List.drop_zero, Nat.sub_zero]
   · have hy' : y.val.length = b.val := hy
     have hout : out.val.length = out.length := rfl
-    rw [backEq, Slice.setSlice!_val, set_slice_eq _ _ _ (by omega)]
+    have hle : 0 + y.val.length ≤ out.val.length := by rw [hy', hout]; omega
+    rw [backEq, set_slice_eq _ _ _ hle]
     simp [hy']
 
 end StackDriven
