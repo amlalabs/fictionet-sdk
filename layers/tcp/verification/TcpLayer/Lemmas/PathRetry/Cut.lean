@@ -68,11 +68,10 @@ theorem CutOrigin.marked_packet {law : PoolProofs.Lawful eR eM} {before after : 
     (chosen : ∀ pos, finish ≤ pos → pos < b → Selectable law before mss pos)
     (present : i < after.len.val)
     (low : (flightGroupAt law after i).1 ≤ pos)
-    (afterStart : (flightGroupAt law after i).1 < after.pending_packet_end.val)
     (beforeEnd : after.pending_packet_end.val ≤ (flightGroupAt law after i).2.1)
     (belowMark : pos < after.pending_packet_end.val) :
     Selectable law before mss pos ∧ (pos < start ∨ finish ≤ pos) := by
-  rw [mark] at afterStart beforeEnd belowMark
+  rw [mark] at beforeEnd belowMark
   have past : finish ≤ pos := by
     rcases cut i present with ⟨_, _, _, _, _, _, side⟩ |
       ⟨_, _, _, _, _, _, _, _, _, _, _, side⟩ | ⟨_, sh, _⟩ <;> omega
