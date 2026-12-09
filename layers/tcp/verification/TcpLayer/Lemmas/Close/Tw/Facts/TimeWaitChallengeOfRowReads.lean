@@ -81,20 +81,17 @@ next to `TcpLayerTopInv` (without modifying `TcpLayerTopInv` or any Rust code):
   `TimeWait`): keep-alives disabled (`keep_alive_ms = seq.FAR`) or `TimeWait`
   implies `probes_unanswered = 0#u8`. `RowsInv.slot_wf` gives
   `idle = Off → keep_alive_ms = FAR`, yielding `TwRowFacts.idle_off_probes`;
-  tracking `tw_probes` ensures `reopen.saved` preserves it across `restore_time_wait`.
   Gating `keep_alive_off_probes` on `HasFourTuple` cleanly accommodates `Abort`
   (`close_row`) followed by `open_passive` (`reset_settings`), because both
   `open_active` and `accept_syn` call `start_sending` → `start_idle`, which
   resets `probes_unanswered = 0#u8` upon entering a four-tuple state.
 * `ecn_off_quiet`: a live four-tuple row with `agreed.ecn = Off` has
-  `ecn.ece_owed = false` (likewise preserved across `reopen.saved` and
-  `restore_time_wait`).
+  `ecn.ece_owed = false`.
 * `reopen_from_tw_state`: `reopen.from_tw = true → state = SynReceived`.
 
 Provides base-case (`Tcp.new`), frame, slot-update, `apply_setting`, `heard`,
 `idle_sent`, `enter_time_wait`, `arrive_ecn`, `close_row`, `listen_again`,
-`open_active`, `open_passive`, `accept_syn`, `reopen_from_time_wait`, and
-`restore_time_wait` producers (against the two-field `early.dropped` /
+`open_active`, `open_passive` and `accept_syn` producers (against the two-field `early.dropped` /
 `sacked.dropped` run-clear markers and `offer_syn_window`), plus direct
 consumer bridges from both `HostTwFacts` and `TcpLayerTopRowReads.RowReads`
 into `TcpLayerTopCloseTwStay.TwRowFacts` and `CloseArrivalLeaves.time_wait_challenge`
@@ -102,7 +99,7 @@ into `TcpLayerTopCloseTwStay.TwRowFacts` and `CloseArrivalLeaves.time_wait_chall
 -/
 
 /-- Per-row idle-probe and ECN-echo invariants of a single connection slot,
-carried alongside `RowMatchesInc` and `SavedTw`. -/
+carried alongside `RowMatchesInc`. -/
 structure RowTwFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   /-- Keep-alive disabled on a live four-tuple row means zero unanswered keep-alive probes. -/
   keep_alive_off_probes : HasFourTuple row.state → row.keep_alive_ms = seq.FAR →
@@ -114,10 +111,6 @@ structure RowTwFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
     row.ecn.ece_owed = false
   /-- Only a `SynReceived` row can hold `reopen.from_tw = true`. -/
   reopen_from_tw_state : row.reopen.from_tw = true → row.state = .SynReceived
-  /-- A TIME-WAIT reopen saves a TIME-WAIT incarnation with zero unanswered probes
-  and quiet ECN-Echo when ECN was not agreed. -/
-  saved_tw : row.reopen.from_tw = true → ∀ sv, row.reopen.saved = some sv →
-    sv.probes_unanswered = 0#u8 ∧ (sv.agreed.ecn = conn.Ecn.Off → sv.ecn.ece_owed = false)
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -189,8 +182,7 @@ theorem reset_closed_in_place_twFacts {B E : Type}
     { keep_alive_off_probes := fun hft => False.elim hft
       tw_probes := fun htw => by cases htw
       ecn_off_quiet := fun hft => False.elim hft
-      reopen_from_tw_state := fun hftw => by simp [conn.ReopenState.NONE_eq] at hftw
-      saved_tw := fun hftw => by simp [conn.ReopenState.NONE_eq] at hftw }
+      reopen_from_tw_state := fun hftw => by simp [conn.ReopenState.NONE_eq] at hftw }
 
 /-- Exact two-field run-clear readback (`len := 0#usize, dropped := 0#u64`) for
 `conn.Conn.reset_closed_in_place`. -/
@@ -262,8 +254,6 @@ theorem RowTwFacts.of_unchanged {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     rw [ece]; exact facts.ecn_off_quiet (state ▸ hft) (agreedEcn ▸ h)
   reopen_from_tw_state := fun hftw => by
     rw [state]; exact facts.reopen_from_tw_state (reopen ▸ hftw)
-  saved_tw := fun hftw sv hsv =>
-    facts.saved_tw (reopen ▸ hftw) sv (reopen ▸ hsv)
 
 /-- Updating a single slot `i` to a row satisfying `RowTwFacts` preserves `HostTwFacts`. -/
 theorem HostTwFacts.of_slotUpdate
@@ -326,9 +316,7 @@ theorem RowTwFacts.of_apply_setting_wf {B E : Type}
         exact facts.ecn_off_quiet (wf.preserves.state ▸ hft) (wf.preserves.agreed ▸ hoff)
       reopen_from_tw_state := fun hftw => by
         rw [wf.preserves.state]
-        exact facts.reopen_from_tw_state (wf.preserves.reopen ▸ hftw)
-      saved_tw := fun hftw sv hsv =>
-        facts.saved_tw (wf.preserves.reopen ▸ hftw) sv (wf.preserves.reopen ▸ hsv) }
+        exact facts.reopen_from_tw_state (wf.preserves.reopen ▸ hftw) }
   cases setting with
   | KeepAliveMs ms =>
     have hms : ms = seq.FAR := (wf.ka_ms_set ms rfl).1.mp hka
@@ -357,8 +345,7 @@ theorem RowTwFacts.of_heard {B E : Type}
     RowTwFacts c' ∧ c'.probes_unanswered = 0#u8 := by
   cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
   | off idleOn =>
-    exact ⟨⟨facts.keep_alive_off_probes, facts.tw_probes, facts.ecn_off_quiet, facts.reopen_from_tw_state,
-      facts.saved_tw⟩, facts.idle_off_probes_of_iff four idle_iff (TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn)⟩
+    exact ⟨⟨facts.keep_alive_off_probes, facts.tw_probes, facts.ecn_off_quiet, facts.reopen_from_tw_state⟩, facts.idle_off_probes_of_iff four idle_iff (TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn)⟩
   | on _ h =>
     obtain ⟨_, _, _, _, harm, _⟩ := arm_idle_spec bR bM eR eM _
     rw [harm] at h
@@ -368,8 +355,7 @@ theorem RowTwFacts.of_heard {B E : Type}
       { keep_alive_off_probes := fun _ _ => rfl
         tw_probes := fun _ => rfl
         ecn_off_quiet := fun hft => facts.ecn_off_quiet hft
-        reopen_from_tw_state := facts.reopen_from_tw_state
-        saved_tw := facts.saved_tw }
+        reopen_from_tw_state := facts.reopen_from_tw_state }
 
 /-- `alive.Conn.idle_sent` preserves `RowTwFacts` when keep-alive probes are not
 sent with `keep_alive_ms = FAR` or in `TimeWait`. -/
@@ -391,8 +377,7 @@ theorem RowTwFacts.of_idle_sent {B E : Type}
     { keep_alive_off_probes := fun hft hka => ?_
       tw_probes := fun htw => ?_
       ecn_off_quiet := facts.ecn_off_quiet
-      reopen_from_tw_state := facts.reopen_from_tw_state
-      saved_tw := facts.saved_tw }
+      reopen_from_tw_state := facts.reopen_from_tw_state }
   · have hfal : decide (plan.seq.val < c.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
         (plan.flags &&& arrive.FIN) = 0#u8) = false :=
       decide_eq_false (notKa (Or.inl hka))
@@ -420,8 +405,7 @@ theorem RowTwFacts.of_enter_time_wait {B E : Type}
     { keep_alive_off_probes := fun _ _ => probes0
       tw_probes := fun _ => probes0
       ecn_off_quiet := fun _ => facts.ecn_off_quiet four
-      reopen_from_tw_state := fun hftw => by rw [notTw] at hftw; cases hftw
-      saved_tw := fun hftw => by rw [notTw] at hftw; cases hftw }
+      reopen_from_tw_state := fun hftw => by rw [notTw] at hftw; cases hftw }
 
 /-- Setting `ecn.ece_owed` only under `agreed.ecn = .On` preserves `RowTwFacts`. -/
 theorem RowTwFacts.of_arrive_ecn {B E : Type} {c : conn.Conn B E}
@@ -435,8 +419,7 @@ theorem RowTwFacts.of_arrive_ecn {B E : Type} {c : conn.Conn B E}
     { keep_alive_off_probes := facts.keep_alive_off_probes
       tw_probes := facts.tw_probes
       ecn_off_quiet := fun hft hoff => ?_
-      reopen_from_tw_state := facts.reopen_from_tw_state
-      saved_tw := facts.saved_tw }
+      reopen_from_tw_state := facts.reopen_from_tw_state }
   dsimp only
   have hecn : (match c.agreed.ecn with | .On => true | .Off => false) = false := by
     change (match c.incarnation.agreed.ecn with | .On => true | .Off => false) = false
@@ -459,8 +442,7 @@ theorem RowTwFacts.of_close_row {B E : Type}
     { keep_alive_off_probes := fun hft => False.elim hft
       tw_probes := fun htw => by cases htw
       ecn_off_quiet := fun hft => False.elim hft
-      reopen_from_tw_state := fun hftw => by simp [reopenStateNoneVal] at hftw
-      saved_tw := fun hftw => by simp [reopenStateNoneVal] at hftw }
+      reopen_from_tw_state := fun hftw => by simp [reopenStateNoneVal] at hftw }
 
 /-- `arrive.Conn.listen_again` preserves `RowTwFacts`. -/
 theorem RowTwFacts.of_listen_again {B E : Type}
@@ -478,8 +460,7 @@ theorem RowTwFacts.of_listen_again {B E : Type}
     { keep_alive_off_probes := fun hft => False.elim hft
       tw_probes := fun htw => by cases htw
       ecn_off_quiet := fun hft => False.elim hft
-      reopen_from_tw_state := fun hfalse => absurd hfalse (by simp [hftw])
-      saved_tw := fun hfalse => absurd hfalse (by simp [hftw]) }
+      reopen_from_tw_state := fun hfalse => absurd hfalse (by simp [hftw]) }
 
 /-- Helper: `user.Conn.start_sending` clears both run slices (`len := 0#usize, dropped := 0#u64`),
 resets `probes_unanswered = 0#u8` and `ecn.ece_owed = false`, and preserves `reopen`
@@ -611,8 +592,7 @@ theorem RowTwFacts.of_open_passive {B E : Type}
     { keep_alive_off_probes := fun hft => by rw [hst] at hft; exact False.elim hft
       tw_probes := fun htw => by rw [hst] at htw; cases htw
       ecn_off_quiet := fun hft => by rw [hst] at hft; exact False.elim hft
-      reopen_from_tw_state := fun hfalse => absurd hfalse (by simp [hftw])
-      saved_tw := fun hfalse => absurd hfalse (by simp [hftw]) }
+      reopen_from_tw_state := fun hfalse => absurd hfalse (by simp [hftw]) }
 
 /-- `user.Conn.accept_syn` on a `Listen` row produces a row satisfying `RowTwFacts`. -/
 theorem RowTwFacts.of_accept_syn {B E : Type}
@@ -671,32 +651,7 @@ theorem RowTwFacts.of_accept_syn {B E : Type}
       reopen_from_tw_state := fun hftw => by
         have : c.reopen.from_tw = true := by simpa [hreop4, hreop2, hreop1] using hftw
         rw [hc_not_ftw] at this
-        cases this
-      saved_tw := fun hftw => by
-        have : c.reopen.from_tw = true := by simpa [hreop4, hreop2, hreop1] using hftw
-        rw [hc_not_ftw] at this
         cases this }
-
-/-- `arrive.Conn.restore_time_wait` preserves `RowTwFacts` from `saved_tw`. -/
-theorem RowTwFacts.of_restore_time_wait {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c c' : conn.Conn B E} {sv : conn.Incarnation}
-    (facts : RowTwFacts c) (ftw : c.reopen.from_tw = true)
-    (present : c.reopen.saved = some sv)
-    (h : arrive.Conn.restore_time_wait bR bM eR eM c = ok c') :
-    RowTwFacts c' := by
-  obtain ⟨_, run, _⟩ := restore_time_wait_spec bR bM eR eM c sv present
-  rw [run] at h
-  obtain rfl := ok_inj h
-  obtain ⟨hsv_p, hsv_e⟩ := facts.saved_tw ftw sv present
-  exact
-    { keep_alive_off_probes := fun _ _ => hsv_p
-      tw_probes := fun _ => hsv_p
-      ecn_off_quiet := fun _ hoff => hsv_e (by simpa [timeWaitRestoreRow] using hoff)
-      reopen_from_tw_state := fun hfalse => by simp [timeWaitRestoreRow] at hfalse
-      saved_tw := fun hfalse => by simp [timeWaitRestoreRow] at hfalse }
 
 #print axioms hostTwFacts_of_tcp_new
 #print axioms reset_closed_in_place_runs_cleared
@@ -711,6 +666,5 @@ theorem RowTwFacts.of_restore_time_wait {B E : Type}
 #print axioms RowTwFacts.of_open_active
 #print axioms RowTwFacts.of_open_passive
 #print axioms RowTwFacts.of_accept_syn
-#print axioms RowTwFacts.of_restore_time_wait
 
 end TcpLayerTopCloseTwFacts
