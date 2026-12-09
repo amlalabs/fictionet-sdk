@@ -189,7 +189,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       unfold Conn.log c1 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
     have hproto1 : c1.proto = c.proto ++ [.closed t cause] := proto_extend c t cause
     have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened
-        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) (c.own.any Ev.isRebuilt) := by
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
         t cause (hc.elim Or.inl (Or.inr ∘ Or.inl))

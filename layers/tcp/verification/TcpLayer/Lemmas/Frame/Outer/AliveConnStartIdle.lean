@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
+import TcpLayer.Lemmas.Frame.Outer.AliveConnArmIdle
 
 /-! # `alive.Conn.start_idle` keeps the row's bound address and listener port
 
@@ -23,6 +24,6 @@ theorem alive_Conn_start_idle_out
     {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
     Out b l (alive.Conn.start_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
   unfold alive.Conn.start_idle
-  outer_run []
+  outer_run [alive_Conn_arm_idle_out]
 
 end TcpLayerOuter

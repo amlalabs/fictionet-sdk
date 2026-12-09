@@ -289,7 +289,7 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
   have hmore_net : more.localAddress = net.localAddress := by rw [hmore_loc, ← hfits.2.2]; exact hloc_net
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened
-      (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) (inc.own.any Ev.isRebuilt) :=
+      (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) :=
     TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess
       (htr0.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hnm hinc_mem)) hnp hend hntw hchallenge
       htime_tr (by rw [show proj (entries inc.log) = inc.proto from rfl]; exact hv1) hloc_net
@@ -335,7 +335,7 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
   have htr1Context :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
         (entries inc.log ++ [.received x m]) inc.start.isReopened
-        (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
+        (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1) := by
     obtain ⟨network', found, _, trace⟩ := contextual
     change network inc.pair = some network' at found
     rw [hnet] at found
