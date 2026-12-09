@@ -86,6 +86,7 @@ private theorem rel_invs_of_slot_update_in_cs
     (hends : row'.ends = row.ends)
     (hbound : row'.bound = row.bound)
     (hstate : row'.state = row.state)
+    (hreopen : row'.reopen = row.reopen)
     (hreset : row'.reset = row.reset)
     (hpend : row'.reports.pending = row.reports.pending)
     (hpendR : rowPendingReports row' = rowPendingReports row)
@@ -232,8 +233,24 @@ private theorem rel_invs_of_slot_update_in_cs
             obtain ⟨r0, hs0, hgen', _, _, _, _, _, hpr', _⟩ := hback j r hs
             have hid' : slotRecordId j r = slotRecordId j r0 := by simp [slotRecordId, hgen']
             exact ⟨j, r0, hs0, by rw [← hid']; exact hidr, by rw [← hpr']; exact hr⟩ }
+  have activeBack : ∀ j r inc, ActiveRowInc mem laws s' cs l j r inc →
+      ∃ old, ActiveRowInc mem laws s cs l j old inc ∧
+        slotRecordId j r = slotRecordId j old ∧ r.reopen = old.reopen := by
+    rintro j r inc ⟨hs, active⟩
+    by_cases selected : j = at_
+    · subst j
+      obtain ⟨_, _, _, hread⟩ := hs
+      rw [hup.at_row] at hread
+      obtain rfl := Option.some.inj (ok_inj hread)
+      have oldInv := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue
+        hRows hnb hdue hslot
+      exact ⟨row, ⟨hslot, TcpLayerTopTimersTickNow.activeAt_back oldInv hstate hgen active⟩,
+        by simp [slotRecordId, hgen], hreopen⟩
+    · obtain ⟨cnt, hcnt, hlt, hread⟩ := hs
+      rw [hup.other j selected] at hread
+      exact ⟨r, ⟨⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩, active⟩, rfl, rfl⟩
   have hRows' : RowsInv mem laws config key s' cs l :=
-    (hRows.keep (gen := hup.generation) (fun _ _ hg => hg)
+    (hRows.keep_same_history (gen := hup.generation)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
       rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := hRows.reopen_no_syn_data
@@ -252,7 +269,7 @@ private theorem rel_invs_of_slot_update_in_cs
         rw [he1, he2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hf1)
           (by rw [← hst2]; exact hf2)
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 })
+      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 } activeBack)
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
@@ -316,15 +333,16 @@ theorem seat_unsent_synSent_on_base
   have hrow1Step : { stepped with now := nativeClock } = stepped := rfl
   cases hisn : row.incarnation.isn with
   | Seated =>
-    have harrEq : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    have harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce nativeClock =
+        decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
         decoded.options.window_scale decoded.options.sack_permitted sg bytes
         row.agreed.receive_shift := by
+      intro offer
       have hunsent : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst stepped = ok false := by
@@ -410,7 +428,7 @@ theorem seat_unsent_synSent_on_base
     have hRedVal : row.ecn.reduced_until.val < seq.CYCLE.val := hRed hisn
     obtain ⟨relS, rowsS, nbS, dueS⟩ :=
       rel_invs_of_slot_update_in_cs baseRel reads rows notBefore due slot hup rfl rfl
-        rfl rfl rfl rfl rfl rfl (by simp [rowPendingReports, rowSeat]) rfl
+        rfl rfl rfl rfl rfl rfl rfl (by simp [rowPendingReports, rowSeat]) rfl
         (fun inc hmem matched => by
           obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
@@ -475,15 +493,16 @@ theorem seat_unsent_synSent_on_base
             row.incarnation.send_cold.path_mss := scEq.2.2.1
         rw [hpEq, offerEq])
       rwa [eqVal] at hvS
-    have harrEq : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    have harrEq : ∀ (offer : Bool), arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst stepped base.key decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce nativeClock =
+        decoded.fields.source_port decoded.fields.destination_port ce offer nativeClock =
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { rowSeat with now := nativeClock }
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
         rowSeat.agreed.receive_shift := by
+      intro offer
       have hunsent : user.Conn.syn_unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst stepped = ok true := by
