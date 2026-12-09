@@ -1,0 +1,28 @@
+import TcpLayer.Lemmas.Frame.Outer.Run
+
+/-! # `alive.Conn.arm_fin_wait_2` keeps the row's bound address and listener port
+
+A successful run of `alive.Conn.arm_fin_wait_2` leaves the row's `bound` and `listener_port` as they
+were: only OPEN, the SYN-cookie seat and `reset_closed_in_place` write them. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpLayerOuter
+
+theorem alive_Conn_arm_fin_wait_2_out
+    {B : Type}
+    {E : Type}
+    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+    (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+    (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
+    (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
+    (self : conn.Conn B E)
+    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
+    Out b l (alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
+  unfold alive.Conn.arm_fin_wait_2
+  outer_run []
+
+end TcpLayerOuter
