@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Burst.ClearDeferredBurstLt
+import TcpLayer.Lemmas.Timers.Burst.UnsentChosenRetryBurstLt
 import TcpLayer.Lemmas.Timers.Burst.Host.RetransmitTimeoutPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le

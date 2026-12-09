@@ -219,7 +219,8 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
         incarnation.timers.retransmit := core.num.U64.saturating_add now rto
         incarnation.rtt := t_rtt
         incarnation.congestion.recover := c.incarnation.send.una
-        incarnation.keep_alive_owed := conn.KeepAlive.No }
+        incarnation.keep_alive_owed := conn.KeepAlive.No
+        flight := TcpEffect.flightCancelled c.flight }
     have rearm : ∃ (ko : conn.KeepAlive) (ackOwed : Bool) (ackAt ka ut idle wake : U64),
         (do
           let active ← alive.Conn.idle_on bR bM eR eM backed

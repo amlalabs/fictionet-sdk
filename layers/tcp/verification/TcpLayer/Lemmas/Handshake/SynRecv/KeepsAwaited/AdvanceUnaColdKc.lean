@@ -33,6 +33,7 @@ import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Arrive.CloseRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -380,10 +381,7 @@ theorem enter_time_wait_tw (x d : conn.Conn B E) (now : U64)
 theorem close_row_closed (x d : conn.Conn B E) (h : arrive.Conn.close_row iR iM eR eM x = ok d) :
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       d.incarnation.state = .Closed := by
-  unfold arrive.Conn.close_row at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  try simp only [uncurry_apply_pair] at h
+  rw [TcpEffect.close_row_eq] at h
   rw [← ok_inj h]
   exact ⟨rfl, rfl⟩
 

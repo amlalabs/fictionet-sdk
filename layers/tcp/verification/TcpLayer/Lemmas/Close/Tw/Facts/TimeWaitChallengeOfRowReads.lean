@@ -53,6 +53,7 @@ import TcpLayer.Effect.Conn.ResetClosedInPlace
 
 import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferWindow
+import TcpLayer.Effect.Flight.Clear
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -498,7 +499,8 @@ theorem start_sending_tw_challenge_facts {B E : Type}
   simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at h
   obtain ⟨start, _, hs1, _⟩ := seat_iss_spec bR bM eR eM c 0#u32
   rw [hs1, bind_ok] at h
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at h
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
+    TcpEffect.capacity_lawful lw] at h
   obtain ⟨_, hsh, _⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at h
   have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok t := by

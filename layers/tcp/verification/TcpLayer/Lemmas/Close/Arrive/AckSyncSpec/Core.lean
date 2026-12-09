@@ -485,7 +485,9 @@ theorem accept_ack_stage_core
           subst hc4
           have hk := hkept ⟨rfl, rfl⟩
           refine ⟨offered, i2, ack, self3.cold_mask, self3.probe_answered, self3.outstanding_since,
-            self3.retrans, (TcpEffect.updateWindowScaled s3_rx i2 ack offered).owes,
+            self3.retrans,
+            (if offered > s3_rx.incarnation.send.window then
+              (if s3_rx.flight.retry_end != 0#u64 then true else s3_rx.owes) else s3_rx.owes),
             by simp only [huw, ↓reduceIte, hi2, bind_ok, hk]; rfl,
             fun _ => ⟨i2, hi2', fun _ => ⟨hoff_eq, rfl, rfl⟩, fun hf => ?_⟩,
             fun h => absurd hle (by omega), Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
