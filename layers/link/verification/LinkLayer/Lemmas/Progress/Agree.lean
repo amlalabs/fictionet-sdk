@@ -102,6 +102,14 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain ⟨-, m₁, hm1, rfl⟩ := h1; obtain ⟨-, m₂, hm2, rfl⟩ := h2
     exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
                    missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+  | deferred t =>
+    obtain ⟨-, m₁, hm1, src₁, hsrc₁, rfl⟩ := h1; obtain ⟨-, m₂, hm2, src₂, hsrc₂, rfl⟩ := h2
+    have hsrc : src₁ = src₂ := Bool.eq_iff_iff.mpr (by rw [hsrc₁, hsrc₂, h.assigned_eq])
+    subst hsrc
+    exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
+                   missedDeadline_eq := h.missedAt_eq t hm1 hm2
+                   deferrals_eq := by
+                     simp only [_root_.Link.Calls.NdState.withDeferral, h.deferrals_eq] }
   | arpResolutionFailed _ =>
     replace h1 := LinkStep.arpResolutionFailed_iff.mp h1
     obtain rfl := h1.next
@@ -673,6 +681,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     | forget _ _ => obtain ⟨-, next⟩ := hs; rw [next]
   | ipv6DisabledDrop _ _ => replace h := LinkStep.ipv6DisabledDrop_iff.mp h; obtain rfl := h.next; rfl
   | tick t => obtain ⟨-, -, -, rfl⟩ := h; rfl
+  | deferred t => obtain ⟨-, -, -, -, -, rfl⟩ := h; rfl
   | arpResolutionFailed _ => replace h := LinkStep.arpResolutionFailed_iff.mp h; obtain rfl := h.next; rfl
   | nd _ _ t _ _ out _ _ =>
     replace h := LinkStep.nd_iff.mp h

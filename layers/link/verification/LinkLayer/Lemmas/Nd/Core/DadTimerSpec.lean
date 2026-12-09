@@ -446,7 +446,7 @@ abbrev LinkStateFields :=
   Medium × Usize × U32 × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint ×
     U64 × U64 × ArrayNd × Std.Array Owed 8#usize ×
-    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When
+    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When × When × When
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let payload := fields.2

@@ -507,8 +507,10 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     · subst hxa
       by_cases hmv : ¬ (n.cache x).map (·.reach) = after.map (·.reach) ∨ conf = true
       · simp [hmv] at hlt; omega
-      · simpa [hmv, _root_.Link.Calls.NdState.Moved] using hlt
-    · simp [hxa] at hlt; exact hlt
+      · simp [hmv] at hlt
+        exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
+    · simp [hxa] at hlt
+      exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
   · have hle := hnoexp sol hsol hany
     have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
     omega
