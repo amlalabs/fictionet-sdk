@@ -133,13 +133,13 @@ private theorem retry_passive_syn_run (row : conn.Conn B E) (seg : arrive.Seg)
                     incarnation.send.next := X.incarnation.send.iss }))) rfl ?_
           by_cases h : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
           · have h' : X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-            rw [ite_cond_eq_true _ _ (eq_true h')]
+            rw [ite_eq_left_of_eq_true _ _ (eq_true h')]
             unfold passiveSynRetryRow
-            rw [ite_cond_eq_true _ _ (eq_true h)]
+            rw [ite_eq_left_of_eq_true _ _ (eq_true h)]
           · have h' : ¬ X.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS := h
-            rw [ite_cond_eq_false _ _ (eq_false h')]
+            rw [ite_eq_right_of_eq_false _ _ (eq_false h')]
             unfold passiveSynRetryRow
-            rw [ite_cond_eq_false _ _ (eq_false h)]
+            rw [ite_eq_right_of_eq_false _ _ (eq_false h)]
   · rename_i miss
     refine ⟨(false, row), rfl, .declined fun matched => ?_⟩
     exact miss ⟨matched.clear, matched.flags, matched.empty, matched.atIrs, by rw [matched.state]; rfl⟩
