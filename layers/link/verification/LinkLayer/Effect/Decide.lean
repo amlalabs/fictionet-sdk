@@ -1,0 +1,523 @@
+import Library
+import FictionetLayerLink
+import LinkLayer.Effect.StaleWouldFillActive
+import LinkLayer.Effect.Unresolved
+import LinkLayer.Effect.Destination
+
+/-! # `Link::decide`, the one place proofs read it
+
+`decide` is the link's one decision for IP's datagram to its next hop:
+`Layer::header` answers its first part, and the fused stack's paths take
+it through `Link::header_to`. A datagram over the link MTU (1500 for IPv4,
+the link's MTU for IPv6) is refused for good (RFC 894, RFC 2464 section
+2). A link carrying bare IP packets needs no header. Otherwise, for a hop
+with a link address the header goes now, or later while the cache is too
+full to keep it fresh; for a hop without one, a resolution that failed and
+cools down refuses it, an IPv4 hop the link cannot ask for (no IPv4
+address) is refused, an IPv6 hop of the unspecified or loopback address,
+or with no address to solicit from, is refused, and any other waits for
+its resolution (`Link::unresolved`). With the header now on Ethernet,
+`decide` also answers the destination link address and the IPv4 neighbour
+place `destination_slot` read it from; otherwise no address (`noMac`) and
+no place.
+
+`HeaderRun` states the answer (`HeaderV4`, `HeaderV6` for the hops on
+Ethernet); `decide_effect` states a run as `DecideRun`. It is the only
+proof that unfolds `Link.decide`. `sendMtu` is the bound the body reads. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace LinkEffect
+
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+
+/-- IPv6 is disabled when the device MTU is below the minimum link MTU. -/
+theorem ipv6_disabled_eq (s : Link M A N O N6 R6 D6 Ow OU) :
+    Link.ipv6_disabled mem s = ok (decide (s.device_mtu < nd.MIN_LINK_MTU)) := by
+  rfl
+
+theorem ipv6_disabled_false (s : Link M A N O N6 R6 D6 Ow OU)
+    (mtu : 1280 ≤ s.device_mtu.val) : Link.ipv6_disabled mem s = ok false := by
+  rw [ipv6_disabled_eq]
+  have enough : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+    intro small
+    change s.device_mtu.val < nd.MIN_LINK_MTU.val at small
+    simp [nd.MIN_LINK_MTU] at small
+    omega
+  rw [decide_eq_false enough]
+
+/-- What `header` answers. -/
+abbrev Sending := fictionet_core.layer.Sending fictionet_interface_frames.Device
+  fictionet_interface_datagrams.SendRefusal
+
+/-- The largest datagram the link sends to `hop`: `s.device_mtu` octets to an IPv4
+hop, the link MTU to an IPv6 one. -/
+def sendMtu (s : Link M A N O N6 R6 D6 Ow OU) (hop : fictionet_core.addresses.Address) : U32 :=
+  match hop with
+  | .V4 _ => s.device_mtu
+  | .V6 _ => s.nd.link_mtu
+
+/-- Whether `hop` is an IPv6 address while IPv6 is disabled on `s`
+(`s.device_mtu < nd.MIN_LINK_MTU`, RFC 8200 section 5). -/
+def v6DisabledHop (s : Link M A N O N6 R6 D6 Ow OU) (hop : fictionet_core.addresses.Address) : Prop :=
+  (∃ a, hop = .V6 a) ∧ s.device_mtu < nd.MIN_LINK_MTU
+
+theorem supports_family_eq (s : Link M A N O N6 R6 D6 Ow OU)
+    (hop : fictionet_core.addresses.Address) :
+    Link.supports_family mem s hop =
+      ok (match hop with
+      | .V4 _ => true
+      | .V6 _ => !(decide (s.device_mtu < nd.MIN_LINK_MTU))) := by
+  cases hop <;> simp [Link.supports_family, ipv6_disabled_eq]
+
+theorem unsupported_family (s : Link M A N O N6 R6 D6 Ow OU)
+    (hop : fictionet_core.addresses.Address) (dis : v6DisabledHop s hop) :
+    Link.supports_family mem s hop = ok false := by
+  obtain ⟨⟨addr, rfl⟩, small⟩ := dis
+  simp [supports_family_eq, small]
+
+theorem supported_family (s : Link M A N O N6 R6 D6 Ow OU)
+    (hop : fictionet_core.addresses.Address) (enabled : ¬ v6DisabledHop s hop) :
+    Link.supports_family mem s hop = ok true := by
+  cases hop with
+  | V4 _ => rw [supports_family_eq]
+  | V6 a =>
+    have large : ¬ s.device_mtu < nd.MIN_LINK_MTU :=
+      fun small => enabled ⟨⟨a, rfl⟩, small⟩
+    simp [supports_family_eq, large]
+
+theorem fits_mtu_eq (s : Link M A N O N6 R6 D6 Ow OU)
+    (rq : fictionet_interface_packets.Frame U32) :
+    Link.fits_mtu mem s rq = ok (decide (rq.bytes ≤ sendMtu s rq.next_hop)) := by
+  unfold Link.fits_mtu Link.mtu_for
+  cases rq.next_hop <;> simp [sendMtu]
+
+/-- The header of a frame to a resolved hop. -/
+def resolvedHeader : fictionet_core.layer.Header fictionet_interface_frames.Device :=
+  { len := HEADER, requested := (), least := MIN_FRAME }
+
+/-- `header` to the IPv4 hop `a` on an Ethernet link, the datagram within
+the MTU. -/
+inductive HeaderV4 (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 4#usize) : Sending → Prop
+  /-- Resolved, and the cache keeps it fresh: the header now. -/
+  | resolved {dst : Std.Array U8 6#usize}
+      (dest : Link.destination mem s (.V4 a) = ok (some dst))
+      (fresh : Link.stale_would_fill_active mem s (.V4 a) = ok false) :
+      HeaderV4 s a (.Now resolvedHeader)
+  /-- Not resolved, and its resolution failed and cools down: refused. -/
+  | failed (dest : Link.destination mem s (.V4 a) = ok none)
+      (failed : Link.resolution_failed mem s (.V4 a) = ok true) :
+      HeaderV4 s a (.Never .LocalNetwork)
+  /-- Not resolved, and no IPv4 address to ask from: refused. -/
+  | unaddressed (dest : Link.destination mem s (.V4 a) = ok none)
+      (failed : Link.resolution_failed mem s (.V4 a) = ok false)
+      (unaddressed : s.addresses_len = 0#usize) :
+      HeaderV4 s a (.Never .LocalNetwork)
+  /-- Not resolved, and the link can ask: later. -/
+  | waiting (dest : Link.destination mem s (.V4 a) = ok none)
+      (failed : Link.resolution_failed mem s (.V4 a) = ok false)
+      (addressed : s.addresses_len ≠ 0#usize) :
+      HeaderV4 s a .Later
+
+/-- `header` to the IPv6 hop `a` on an Ethernet link, the datagram within
+the link MTU. -/
+inductive HeaderV6 (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 16#usize) : Sending → Prop
+  /-- The unspecified or the loopback address: refused. -/
+  | special (unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) :
+      HeaderV6 s a (.Never .LocalNetwork)
+  /-- Resolved, and the cache keeps it fresh: the header now. -/
+  | resolved {dst : Std.Array U8 6#usize}
+      (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+      (dest : Link.destination mem s (.V6 a) = ok (some dst))
+      (fresh : Link.stale_would_fill_active mem s (.V6 a) = ok false) :
+      HeaderV6 s a (.Now resolvedHeader)
+  /-- Resolved, and the cache too full to keep it fresh: later. -/
+  | stale {dst : Std.Array U8 6#usize}
+      (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+      (dest : Link.destination mem s (.V6 a) = ok (some dst))
+      (stale : Link.stale_would_fill_active mem s (.V6 a) = ok true) :
+      HeaderV6 s a .Later
+  /-- Not resolved, and its resolution failed and cools down: refused. -/
+  | failed (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+      (dest : Link.destination mem s (.V6 a) = ok none)
+      (failed : Link.resolution_failed mem s (.V6 a) = ok true) :
+      HeaderV6 s a (.Never .LocalNetwork)
+  /-- Not resolved, and no address to solicit from: refused. -/
+  | noSource {source : U128} {tentative : Bool}
+      (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+      (dest : Link.destination mem s (.V6 a) = ok none)
+      (failed : Link.resolution_failed mem s (.V6 a) = ok false)
+      (assigned : nd.Nd.assigned_source mem s.nd = ok source)
+      (tentatives : nd.Nd.has_tentative mem s.nd = ok tentative)
+      (none : source = 0#u128 ∧ tentative = false) :
+      HeaderV6 s a (.Never .LocalNetwork)
+  /-- Not resolved, and an address to solicit from: later. -/
+  | waiting {source : U128} {tentative : Bool}
+      (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+      (dest : Link.destination mem s (.V6 a) = ok none)
+      (failed : Link.resolution_failed mem s (.V6 a) = ok false)
+      (assigned : nd.Nd.assigned_source mem s.nd = ok source)
+      (tentatives : nd.Nd.has_tentative mem s.nd = ok tentative)
+      (some : ¬ (source = 0#u128 ∧ tentative = false)) :
+      HeaderV6 s a .Later
+
+/-- The effect relation of `header`. -/
+inductive HeaderRun (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32) :
+    Sending → Prop
+  /-- IPv6 disabled on the link (`device_mtu < 1280`): refused for good. -/
+  | disabledV6 (dis : v6DisabledHop s rq.next_hop) : HeaderRun s rq (.Never .LocalNetwork)
+  /-- Over the MTU: refused for good. -/
+  | tooLarge (enabled : ¬ v6DisabledHop s rq.next_hop) (big : rq.bytes > sendMtu s rq.next_hop) :
+      HeaderRun s rq (.Never .TooLarge)
+  /-- Bare IP packets: no header. -/
+  | bare (enabled : ¬ v6DisabledHop s rq.next_hop) (fits : ¬ rq.bytes > sendMtu s rq.next_hop)
+      (ip : s.medium = .Ip) :
+      HeaderRun s rq (.Now { len := 0#usize, requested := (), least := 0#usize })
+  /-- An IPv4 hop on Ethernet. -/
+  | v4 {a : Std.Array U8 4#usize} {o : Sending}
+      (fits : ¬ rq.bytes > sendMtu s rq.next_hop) (eth : s.medium = .Ethernet)
+      (hop : rq.next_hop = .V4 a) (send : HeaderV4 mem s a o) : HeaderRun s rq o
+  /-- An IPv6 hop on Ethernet. -/
+  | v6 {a : Std.Array U8 16#usize} {o : Sending}
+      (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU)
+      (fits : ¬ rq.bytes > sendMtu s rq.next_hop) (eth : s.medium = .Ethernet)
+      (hop : rq.next_hop = .V6 a) (send : HeaderV6 mem s a o) : HeaderRun s rq o
+
+
+/-- The destination `decide` answers with no header now on Ethernet. -/
+def noMac : Std.Array U8 6#usize := Array.repeat 6#usize 0#u8
+
+/-- The effect relation of `decide`. -/
+inductive DecideRun (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32) :
+    Sending × Std.Array U8 6#usize × Usize → Prop
+  /-- No header now on Ethernet: the answer, with no destination and no place. -/
+  | answer {o : Sending} (run : HeaderRun mem s rq o)
+      (noDest : ∀ hd, o = .Now hd → s.medium = .Ip) :
+      DecideRun s rq (o, noMac, core.num.Usize.MAX)
+  /-- The header now on Ethernet: the destination and the IPv4 place
+  `destination_slot` read. -/
+  | now {mac : Std.Array U8 6#usize} {slot : Usize} (run : HeaderRun mem s rq (.Now resolvedHeader))
+      (eth : s.medium = .Ethernet)
+      (slotted : Link.destination_slot mem s rq.next_hop = ok (some mac, slot)) :
+      DecideRun s rq (.Now resolvedHeader, mac, slot)
+
+/-! ## Reading the body -/
+
+/-- The body when IPv6 is disabled on the link. -/
+private theorem decide_disabledV6 (s : Link M A N O N6 R6 D6 Ow OU)
+    (rq : fictionet_interface_packets.Frame U32) (dis : v6DisabledHop s rq.next_hop) :
+    Link.decide mem s rq = ok (.Never .LocalNetwork, noMac, core.num.Usize.MAX) := by
+  unfold Link.decide
+  rw [unsupported_family mem s rq.next_hop dis, Std.bind_ok]
+  rfl
+
+/-- The body over the MTU (with IPv6 enabled if the hop is IPv6). -/
+private theorem decide_big (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (enabled : ¬ v6DisabledHop s rq.next_hop) (big : rq.bytes > sendMtu s rq.next_hop) :
+    Link.decide mem s rq = ok (.Never .TooLarge, noMac, core.num.Usize.MAX) := by
+  unfold Link.decide
+  rw [supported_family mem s rq.next_hop enabled, Std.bind_ok]
+  simp [fits_mtu_eq, not_le_of_gt big, noMac]
+
+/-- The body within the MTU on a link of bare IP packets. -/
+private theorem decide_bare (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (enabled : ¬ v6DisabledHop s rq.next_hop) (fits : ¬ rq.bytes > sendMtu s rq.next_hop)
+    (ip : s.medium = .Ip) :
+    Link.decide mem s rq =
+      ok (.Now { len := 0#usize, requested := (), least := 0#usize }, noMac, core.num.Usize.MAX) := by
+  unfold Link.decide
+  rw [supported_family mem s rq.next_hop enabled, Std.bind_ok]
+  simp [fits_mtu_eq, le_of_not_gt fits, ip, noMac]
+
+/-- The body for a hop on Ethernet with a link address or none, after the
+special addresses. -/
+private abbrev resolveBody (s : Link M A N O N6 R6 D6 Ow OU) (hop : fictionet_core.addresses.Address) :
+    Result (Sending × Std.Array U8 6#usize × Usize) := do
+  let (d, slot) ← Link.destination_slot mem s hop
+  match d with
+  | none =>
+    let u ← Link.unresolved mem s hop
+    ok (u, noMac, core.num.Usize.MAX)
+  | some mac =>
+    let b ← Link.stale_would_fill_active mem s hop
+    if b then ok (.Later, noMac, core.num.Usize.MAX) else ok (.Now resolvedHeader, mac, slot)
+
+/-- The body for an IPv4 hop on Ethernet within the device MTU. -/
+private theorem decide_v4_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
+    (fits : ¬ rq.bytes > s.device_mtu) :
+    Link.decide mem s rq = resolveBody mem s (.V4 a) := by
+  cases s
+  simp only at eth fits
+  subst eth
+  unfold Link.decide
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, le_of_not_gt fits]; rfl
+
+/-- The body for an IPv6 hop on Ethernet within the link MTU (with IPv6 enabled). -/
+private theorem decide_v6_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU)
+    (fits : ¬ rq.bytes > s.nd.link_mtu) :
+    Link.decide mem s rq =
+      (if (core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128) then
+        ok (.Never .LocalNetwork, noMac, core.num.Usize.MAX)
+      else resolveBody mem s (.V6 a)) := by
+  cases s
+  simp only at eth enabled fits
+  subst eth
+  unfold Link.decide
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift, noMac]; rfl
+
+/-- The unspecified or loopback test of the IPv6 branch, as a `Bool`. -/
+private theorem special_true {a : Std.Array U8 16#usize}
+    (unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) :
+    ((core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128)) = true := by
+  simpa using unusable
+
+private theorem special_false {a : Std.Array U8 16#usize}
+    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128)) :
+    ((core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128)) = false := by
+  simpa using usable
+
+/-! ## The run of a hop with no link address -/
+
+private theorem v4_of_unresolved {s : Link M A N O N6 R6 D6 Ow OU} {a : Std.Array U8 4#usize} {o : Sending}
+    (dest : Link.destination mem s (.V4 a) = ok none) (run : UnresolvedRun mem s (.V4 a) o) :
+    HeaderV4 mem s a o := by
+  cases run with
+  | failed failed => exact .failed dest failed
+  | unaddressed _ failed unaddressed => exact .unaddressed dest failed unaddressed
+  | waitingV4 _ failed addressed => exact .waiting dest failed addressed
+  | noSource v6 => cases v6
+  | waitingV6 v6 => cases v6
+
+private theorem v6_of_unresolved {s : Link M A N O N6 R6 D6 Ow OU} {a : Std.Array U8 16#usize} {o : Sending}
+    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+    (dest : Link.destination mem s (.V6 a) = ok none) (run : UnresolvedRun mem s (.V6 a) o) :
+    HeaderV6 mem s a o := by
+  cases run with
+  | failed failed => exact .failed usable dest failed
+  | unaddressed v4 => cases v4
+  | waitingV4 v4 => cases v4
+  | noSource _ failed assigned tentatives none => exact .noSource usable dest failed assigned tentatives none
+  | waitingV6 _ failed assigned tentatives some => exact .waiting usable dest failed assigned tentatives some
+
+/-! ## The effect -/
+
+private theorem not_now_of_unresolved {s : Link M A N O N6 R6 D6 Ow OU}
+    {hop : fictionet_core.addresses.Address} {o : Sending} (run : UnresolvedRun mem s hop o) :
+    ∀ hd, o = .Now hd → s.medium = .Ip :=
+  fun hd e => absurd e (run.not_now mem hd)
+
+theorem decide_to_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interface_packets.Frame U32}
+    {r : Sending × Std.Array U8 6#usize × Usize} (h : Link.decide mem s rq = ok r) :
+    DecideRun mem s rq r := by
+  by_cases dis : v6DisabledHop s rq.next_hop
+  · rw [decide_disabledV6 mem s rq dis] at h
+    cases Result.ok_injective h
+    exact .answer (.disabledV6 dis) (fun _ e => by cases e)
+  by_cases big : rq.bytes > sendMtu s rq.next_hop
+  · rw [decide_big mem s rq dis big] at h
+    cases Result.ok_injective h
+    exact .answer (.tooLarge dis big) (fun _ e => by cases e)
+  cases med : s.medium with
+  | Ip =>
+    rw [decide_bare mem s rq dis big med] at h
+    cases Result.ok_injective h
+    exact .answer (.bare dis big med) (fun _ _ => med)
+  | Ethernet =>
+    cases hop : rq.next_hop with
+    | V4 a =>
+      have fits : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using big
+      rw [decide_v4_read mem s rq a med hop fits] at h
+      obtain ⟨⟨d, slot⟩, slotted, h⟩ := Library.bind_ok_inv h
+      have dest := (destination_effect mem s (.V4 a) d).mpr ⟨slot, slotted⟩
+      cases d with
+      | none =>
+        obtain ⟨u, un, h⟩ := Library.bind_ok_inv h
+        cases Result.ok_injective h
+        have urun := unresolved_to_run mem un
+        exact .answer (.v4 big med hop (v4_of_unresolved mem dest urun))
+          (not_now_of_unresolved mem urun)
+      | some mac =>
+        obtain ⟨b, st, h⟩ := Library.bind_ok_inv h
+        rw [stale_v4] at st
+        cases Result.ok_injective st
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        cases Result.ok_injective h
+        exact .now (.v4 big med hop (.resolved dest (stale_v4 mem s a))) med (hop ▸ slotted)
+    | V6 a =>
+      have enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU := fun hlt => dis ⟨⟨a, hop⟩, hlt⟩
+      have fits : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using big
+      rw [decide_v6_read mem s rq a med hop enabled fits] at h
+      by_cases unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128
+      · rw [special_true unusable, ite_eq_left rfl] at h
+        cases Result.ok_injective h
+        exact .answer (.v6 enabled big med hop (.special unusable)) (fun _ e => by cases e)
+      rw [special_false unusable, ite_eq_right Bool.false_ne_true] at h
+      obtain ⟨⟨d, slot⟩, slotted, h⟩ := Library.bind_ok_inv h
+      have dest := (destination_effect mem s (.V6 a) d).mpr ⟨slot, slotted⟩
+      cases d with
+      | none =>
+        obtain ⟨u, un, h⟩ := Library.bind_ok_inv h
+        cases Result.ok_injective h
+        have urun := unresolved_to_run mem un
+        exact .answer (.v6 enabled big med hop (v6_of_unresolved mem unusable dest urun))
+          (not_now_of_unresolved mem urun)
+      | some mac =>
+        obtain ⟨b, st, h⟩ := Library.bind_ok_inv h
+        cases b with
+        | true =>
+          simp only [↓reduceIte] at h
+          cases Result.ok_injective h
+          exact .answer (.v6 enabled big med hop (.stale unusable dest st)) (fun _ e => by cases e)
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          cases Result.ok_injective h
+          exact .now (.v6 enabled big med hop (.resolved unusable dest st)) med (hop ▸ slotted)
+
+/-- The body when `destination_slot` reads no link address. -/
+private theorem resolve_slotted_none {s : Link M A N O N6 R6 D6 Ow OU}
+    {hop : fictionet_core.addresses.Address} {slot : Usize}
+    (slotted : Link.destination_slot mem s hop = ok (none, slot)) :
+    resolveBody mem s hop = (do
+      let u ← Link.unresolved mem s hop
+      ok (u, noMac, core.num.Usize.MAX)) := by
+  unfold resolveBody
+  rw [slotted, Std.bind_ok]
+  rfl
+
+/-- The body when `destination_slot` reads the link address `mac` at `slot`. -/
+private theorem resolve_slotted_some {s : Link M A N O N6 R6 D6 Ow OU}
+    {hop : fictionet_core.addresses.Address} {mac : Std.Array U8 6#usize} {slot : Usize}
+    (slotted : Link.destination_slot mem s hop = ok (some mac, slot)) :
+    resolveBody mem s hop = (do
+      let b ← Link.stale_would_fill_active mem s hop
+      if b then ok (.Later, noMac, core.num.Usize.MAX) else ok (.Now resolvedHeader, mac, slot)) := by
+  unfold resolveBody
+  rw [slotted, Std.bind_ok]
+  rfl
+
+/-- The body with no link address for the hop. -/
+private theorem resolve_none {s : Link M A N O N6 R6 D6 Ow OU} {hop : fictionet_core.addresses.Address}
+    {o : Sending} (dest : Link.destination mem s hop = ok none) (run : UnresolvedRun mem s hop o) :
+    resolveBody mem s hop = ok (o, noMac, core.num.Usize.MAX) := by
+  obtain ⟨slot, slotted⟩ := (destination_effect mem s hop none).mp dest
+  rw [resolve_slotted_none mem slotted, unresolved_of_run mem run, Std.bind_ok]
+
+theorem decide_of_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interface_packets.Frame U32}
+    {r : Sending × Std.Array U8 6#usize × Usize} (run : DecideRun mem s rq r) :
+    Link.decide mem s rq = ok r := by
+  cases run with
+  | answer run noDest =>
+    cases run with
+    | disabledV6 dis => exact decide_disabledV6 mem s rq dis
+    | tooLarge dis big => exact decide_big mem s rq dis big
+    | bare dis fits ip => exact decide_bare mem s rq dis fits ip
+    | v4 fits eth hop send =>
+      have fits' : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using fits
+      rw [decide_v4_read mem s rq _ eth hop fits']
+      cases send with
+      | resolved dest fresh => simp [noDest _ rfl] at eth
+      | failed dest failed => exact resolve_none mem dest (.failed failed)
+      | unaddressed dest failed unaddressed => exact resolve_none mem dest (.unaddressed rfl failed unaddressed)
+      | waiting dest failed addressed => exact resolve_none mem dest (.waitingV4 rfl failed addressed)
+    | v6 enabled fits eth hop send =>
+      have fits' : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using fits
+      rw [decide_v6_read mem s rq _ eth hop enabled fits']
+      cases send with
+      | special unusable => rw [special_true unusable, ite_eq_left rfl]
+      | resolved usable dest fresh => simp [noDest _ rfl] at eth
+      | stale usable dest stale =>
+        rw [special_false usable, ite_eq_right Bool.false_ne_true]
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [resolve_slotted_some mem slotted, stale, Std.bind_ok]
+        rfl
+      | failed usable dest failed =>
+        rw [special_false usable, ite_eq_right Bool.false_ne_true]
+        exact resolve_none mem dest (.failed failed)
+      | noSource usable dest failed assigned tentatives none =>
+        rw [special_false usable, ite_eq_right Bool.false_ne_true]
+        exact resolve_none mem dest (.noSource rfl failed assigned tentatives none)
+      | waiting usable dest failed assigned tentatives some =>
+        rw [special_false usable, ite_eq_right Bool.false_ne_true]
+        exact resolve_none mem dest (.waitingV6 rfl failed assigned tentatives some)
+  | now run eth slotted =>
+    generalize ho : (fictionet_core.layer.Sending.Now resolvedHeader : Sending) = o at run
+    cases run with
+    | disabledV6 => cases ho
+    | tooLarge => cases ho
+    | bare _ _ ip => simp [ip] at eth
+    | v4 fits _ hop send =>
+      have fits' : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using fits
+      rw [decide_v4_read mem s rq _ eth hop fits']
+      rw [hop] at slotted
+      cases send with
+      | resolved dest fresh =>
+        rw [resolve_slotted_some mem slotted, fresh, Std.bind_ok]
+        rfl
+      | failed => cases ho
+      | unaddressed => cases ho
+      | waiting => cases ho
+    | v6 enabled fits _ hop send =>
+      have fits' : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using fits
+      rw [decide_v6_read mem s rq _ eth hop enabled fits']
+      rw [hop] at slotted
+      cases send with
+      | resolved usable dest fresh =>
+        rw [special_false usable, ite_eq_right Bool.false_ne_true]
+        rw [resolve_slotted_some mem slotted, fresh, Std.bind_ok]
+        rfl
+      | special => cases ho
+      | stale => cases ho
+      | failed => cases ho
+      | noSource => cases ho
+      | waiting => cases ho
+
+theorem decide_effect (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (r : Sending × Std.Array U8 6#usize × Usize) :
+    Link.decide mem s rq = ok r ↔ DecideRun mem s rq r :=
+  ⟨decide_to_run mem, decide_of_run mem⟩
+
+/-- Every answer `HeaderRun` allows is the first part of a run of `decide`. -/
+theorem decide_of_header {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interface_packets.Frame U32}
+    {o : Sending} (run : HeaderRun mem s rq o) :
+    ∃ mac slot, DecideRun mem s rq (o, mac, slot) := by
+  cases run with
+  | disabledV6 dis => exact ⟨_, _, .answer (.disabledV6 dis) (fun _ e => by cases e)⟩
+  | tooLarge dis big => exact ⟨_, _, .answer (.tooLarge dis big) (fun _ e => by cases e)⟩
+  | bare dis fits ip => exact ⟨_, _, .answer (.bare dis fits ip) (fun _ _ => ip)⟩
+  | v4 fits eth hop send =>
+    cases send with
+    | resolved dest fresh =>
+      obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+      exact ⟨_, slot, .now (.v4 fits eth hop (.resolved dest fresh)) eth (hop ▸ slotted)⟩
+    | failed dest failed =>
+      exact ⟨_, _, .answer (.v4 fits eth hop (.failed dest failed)) (fun _ e => by cases e)⟩
+    | unaddressed dest failed unaddressed =>
+      exact ⟨_, _, .answer (.v4 fits eth hop (.unaddressed dest failed unaddressed))
+        (fun _ e => by cases e)⟩
+    | waiting dest failed addressed =>
+      exact ⟨_, _, .answer (.v4 fits eth hop (.waiting dest failed addressed)) (fun _ e => by cases e)⟩
+  | v6 enabled fits eth hop send =>
+    cases send with
+    | resolved usable dest fresh =>
+      obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+      exact ⟨_, slot, .now (.v6 enabled fits eth hop (.resolved usable dest fresh)) eth (hop ▸ slotted)⟩
+    | special unusable =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.special unusable)) (fun _ e => by cases e)⟩
+    | stale usable dest stale =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.stale usable dest stale)) (fun _ e => by cases e)⟩
+    | failed usable dest failed =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.failed usable dest failed)) (fun _ e => by cases e)⟩
+    | noSource usable dest failed assigned tentatives none =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.noSource usable dest failed assigned tentatives none))
+        (fun _ e => by cases e)⟩
+    | waiting usable dest failed assigned tentatives some =>
+      exact ⟨_, _, .answer (.v6 enabled fits eth hop (.waiting usable dest failed assigned tentatives some))
+        (fun _ e => by cases e)⟩
+
+end LinkEffect
