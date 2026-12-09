@@ -822,9 +822,9 @@ theorem lower_path_observed
       by unfold v4.lower_path; rw [unicast4_native dst, bind_ok, ite_eq_right no],
       view, by rw [ite_eq_right unicast], bounds, fun _ _ => rfl⟩
 
-theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig)
+theorem pmtu4_no_observe_of_type (cache : Pmtu4Cache) (cfg : HostConfig) (now : Nat)
     (w : List UInt8) (link : StackBoundary.LinkCast) (h : icmpType (payload4 w) ≠ 3) :
-    cache.observeIcmp cfg w link = cache := by
+    cache.observeIcmp cfg now w link = cache := by
   simp [Pmtu4Cache.observeIcmp, h]
 
 theorem v4_is_icmp_error_spec (m : Slice U8) :

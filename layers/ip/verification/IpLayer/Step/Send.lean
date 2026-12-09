@@ -387,12 +387,13 @@ theorem max_sizes4_spec
         s.host.config.mtu.val := by
     rw [sendLimit_hostOf, hcfg]
     rfl
-  obtain ⟨entries, view, cache, floor⟩ := hinv.pmtu4
+  obtain ⟨entries, view, cache, floor, -⟩ := hinv.pmtu4
   obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
     entries view (fun row hmem hne => (floor row hmem hne).1)
   refine ⟨ans, hans, ?_, rfl⟩
+  change Whole.MaxSizesWithPmtu4 _ _ (IpLayerPmtu.estimates4 q.pmtu4) _ _ _
   rw [cache, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N]
   exact hspec
 

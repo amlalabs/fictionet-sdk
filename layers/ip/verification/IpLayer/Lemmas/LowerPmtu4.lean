@@ -238,7 +238,7 @@ theorem lower_pmtu4_observed
           ipv4CacheAt entries h.path_mtu_entries.1.val h.now h.config.path_mtu_expiry_ms.1 := by
         rw [updateEq, ipv4CacheAt_write entries _ h.now h.config.path_mtu_expiry_ms.1 index
           indexInCache indexInArena row occupied unexpired]
-        apply congrArg (Whole.Pmtu4Cache.mk h.path_mtu_entries.1.val)
+        apply congrArg (fun f => Whole.Pmtu4Cache.mk h.path_mtu_entries.1.val f (fun _ => none))
         funext i
         by_cases hi : i = index.val
         · subst hi

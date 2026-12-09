@@ -622,7 +622,7 @@ private theorem testRq_header
       step as ⟨x, hx, _⟩; exact UScalar.eq_of_val_eq (by rw [hx, Nat.shiftRight_eq_div_pow]; rfl)
     obtain ⟨x, hx, rfl⟩ := IpLayerWire.ok_of_spec h; exact hx
   have hv4h : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  obtain ⟨entries, pmtuView, _, pmtuFloor⟩ := hinv0.pmtu4
+  obtain ⟨entries, pmtuView, _, pmtuFloor, -⟩ := hinv0.pmtu4
   obtain ⟨pmax4, cap, capValue⟩ := IpLayerPmtu.payload_max4_native testMem s₀.host entries pmtuView 3221225986#u32
   have hpay_ok : ¬ (8#u32 > pmax4) := by
     have hp1 := hinv0.pmax.1
@@ -631,7 +631,7 @@ private theorem testRq_header
     rw [capValue, hp1]
     split
     · rename_i live
-      have floor := IpLayerPmtu.pathSlot4_floor entries _ 3221225986#u32 pmtuFloor live.1
+      have floor := IpLayerPmtu.pathSlot4_floor entries _ 3221225986#u32 (fun row hmem hne => (pmtuFloor row hmem hne).1) live.1
       omega
     · omega
   have hlast4_nh : ∀ nh, s₀.host.last4 = (3221225986#u32, some nh) → nh = 3221225986#u32 := by
@@ -1158,7 +1158,7 @@ private theorem fixturePath
   have maxLink : s.host.config.mtu.val ≤ 65535 := by rw [inv.cfgEq]; decide
   have payload : s.host.payload_max.1.val = s.host.config.mtu.val - 20 := by
     rw [inv.cfgEq]; exact inv.pmax.1
-  obtain ⟨entries, pmtuView, _, _⟩ := inv.pmtu4
+  obtain ⟨entries, pmtuView, _, _, -⟩ := inv.pmtu4
   obtain ⟨sizes, run, _, _⟩ := IpLayerPmtu.max_sizes4_native testMem s 0#u64
     (core.num.U32.from_be_bytes fixtureSource, core.num.U32.from_be_bytes fixtureDestination,
       testRq.tos) minLink maxLink payload entries pmtuView

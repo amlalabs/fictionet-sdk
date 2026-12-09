@@ -163,7 +163,7 @@ theorem header_spec_v4
       cases hhl : rq.hop_limit with
       | none => left; exact ⟨rfl, by simp [ttl, hhl]⟩
       | some h => right; simp [ttl, hhl]
-    obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor⟩ := hinv.pmtu4
+    obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, -⟩ := hinv.pmtu4
     obtain ⟨most4, cap, most4Value⟩ := IpLayerPmtu.payload_max4_native mem s.host entries pmtuView dst32
     set e4slot := IpLayerPmtu.pathSlot4 entries s.host.path_mtu_entries.1.val dst32 with he4slot
     have hslotFloor : e4slot.mtu ≠ 0#u16 → 68 ≤ e4slot.mtu.val :=
@@ -172,7 +172,7 @@ theorem header_spec_v4
       rw [most4Value, hpmax.payload4]
       split <;> omega
     have cacheLimit : q.pmtu4.limit c.mtu.val dst32.bv = most4.val + 20 := by
-      rw [pmtuRead, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N, IpLayerPmtu.ipv4CacheAt_limit, most4Value,
+      rw [← IpLayerPmtu.limit_estimates4, pmtuRead, aged, ← IpLayerPmtu.ipv4CacheAt_eq_N, IpLayerPmtu.ipv4CacheAt_limit, most4Value,
         hpmax.payload4]
       have hlo := (hostOf_mtu4_ge_576 hinv.cfgOk).1
       by_cases holds : IpLayerPmtu.holds4 e4slot dst32 s.host.now s.host.config.path_mtu_expiry_ms.1

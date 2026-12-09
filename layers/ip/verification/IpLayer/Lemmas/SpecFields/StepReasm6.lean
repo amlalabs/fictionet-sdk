@@ -362,7 +362,7 @@ structure StepReleaseHeldFacts (cfg : HostConfig) (ch : Choices) (q : State) (no
   released : if ch.transportValidatedPmtu then paths = q.paths
              else HeldReleased (q.cfg6 cfg) q now k r n z paths
   cache : if ch.transportValidatedPmtu then cache4 = q.pmtu4
-          else HeldReleasedCache4 cfg ch.timestampOption q k r n z packet4 cache4
+          else HeldReleasedCache4 cfg ch.timestampOption q now k r n z packet4 cache4
   state_eq : q' = { q with paths := paths, reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)),
                            pmtu4 := cache4, held := none }
 

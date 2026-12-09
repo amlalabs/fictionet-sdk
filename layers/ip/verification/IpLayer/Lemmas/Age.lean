@@ -47,7 +47,7 @@ theorem ip_age
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat) (after : q.aged ≤ t)
     (by_now : t ≤ s.host.now.val) :
     ∃ ev qa, AgeAt mem c e4 e6 g4 g6 s q t ev qa := by
-  obtain ⟨entries4, view4, cache4, floor4⟩ := hinv.pmtu4
+  obtain ⟨entries4, view4, cache4, floor4, times4⟩ := hinv.pmtu4
   obtain ⟨entries6, view6, count6, paths6, table6⟩ := hinv.pmtu
   let keep4 := IpLayerPmtu.keep4At entries4 t s.host.config.path_mtu_expiry_ms.1
   let keep6 := IpLayerPmtu.keep6At t s.host.config.path_mtu_expiry_ms.2
@@ -58,7 +58,8 @@ theorem ip_age
   have floor6 : 300000 ≤ s.host.config.path_mtu_expiry_ms.2.val := by
     have := hinv.expiry6Min; rw [← hinv.cfgEq] at this; exact this
   have aged : Whole.Aged q t keep4 keep6 qa := by
-    refine ⟨fun e he hdrop => ?_, rfl⟩
+    refine ⟨fun i hdrop hsome => IpLayerPmtu.keep4At_dropped cache4 times4 i hdrop hsome,
+      fun e he hdrop => ?_, rfl⟩
     rw [paths6] at he
     exact IpLayerPmtu.keep6At_dropped floor6 _ 0 e he hdrop
   refine ⟨.age t keep4 keep6, qa,
@@ -76,9 +77,9 @@ theorem ip_age
     rw [paths6]
     exact (IpLayerPmtu.pmtuPaths_held6_age after _).symm
   case pmtu4 =>
-    refine ⟨entries4, view4, ?_, floor4⟩
-    change Whole.Pmtu4Cache.keep q.pmtu4 keep4 = _
-    rw [cache4]
+    refine ⟨entries4, view4, ?_, floor4, IpLayerPmtu.times4_later after times4⟩
+    change IpLayerPmtu.estimates4 (Whole.Pmtu4Cache.keep q.pmtu4 keep4) = _
+    rw [IpLayerPmtu.estimates4_keep, cache4]
     exact (IpLayerPmtu.ipv4CacheAtN_age after _ _ _).symm
 
 end IpLayerAge

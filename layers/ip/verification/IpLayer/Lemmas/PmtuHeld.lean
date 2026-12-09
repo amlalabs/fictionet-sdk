@@ -38,10 +38,41 @@ def ipv4CacheAtN (entries : Slice PathMtu4) (count now : Nat) (expiry : U64) : W
   ⟨count, fun i => ((entries.val.take count)[i]?).bind fun row =>
     if row.mtu ≠ 0#u16 ∧ now - row.set_at.val < expiry.val
     then some (row.destination.bv, row.mtu.val)
-    else none⟩
+    else none,
+   fun _ => none⟩
 
 theorem ipv4CacheAt_eq_N (entries : Slice PathMtu4) (count : Nat) (now expiry : U64) :
     ipv4CacheAt entries count now expiry = ipv4CacheAtN entries count now.val expiry := rfl
+
+/-- The cache's tagged estimates, without when each last got a Datagram Too Big. -/
+def estimates4 (c : Whole.Pmtu4Cache) : Whole.Pmtu4Cache := { c with tooBigAt := fun _ => none }
+
+theorem limit_estimates4 (c : Whole.Pmtu4Cache) (link : Nat) (d : BitVec 32) :
+    (estimates4 c).limit link d = c.limit link d := rfl
+
+theorem estimates4_keep (c : Whole.Pmtu4Cache) (keep : Nat → Bool) :
+    estimates4 (c.keep keep) = (estimates4 c).keep keep := rfl
+
+/-- Each IPv4 bucket the native entries hold at `aged` got its last Datagram Too Big, as
+`cache` records it, at least five minutes before the native entry expires (RFC 1191 3). -/
+def Times4 (entries : Slice PathMtu4) (count aged : Nat) (expiry : U64) (cache : Whole.Pmtu4Cache) :
+    Prop :=
+  ∀ i row, (entries.val.take count)[i]? = some row → row.mtu ≠ 0#u16 →
+    aged - row.set_at.val < expiry.val →
+    ∃ t, cache.tooBigAt i = some t ∧ t + 300000 ≤ row.set_at.val + expiry.val
+
+/-- With nothing learned, every time record holds. -/
+theorem times4_of_unlearned {entries : Slice PathMtu4} {count aged : Nat} {expiry : U64}
+    {cache : Whole.Pmtu4Cache} (h : ∀ row ∈ entries.val, row.mtu = 0#u16) :
+    Times4 entries count aged expiry cache := by
+  intro i row hrow hne
+  exact absurd (h row (List.mem_of_mem_take (List.mem_of_getElem? hrow))) hne
+
+/-- Later, the buckets still held are a subset of those held before. -/
+theorem times4_later {entries : Slice PathMtu4} {count a b : Nat} {expiry : U64}
+    {cache : Whole.Pmtu4Cache} (hab : a ≤ b) (h : Times4 entries count a expiry cache) :
+    Times4 entries count b expiry cache :=
+  fun i row hrow hne hheld => h i row hrow hne (by omega)
 
 theorem held6_length (now : Nat) (expiry : U64) (t : List Pmtu6) : (held6 now expiry t).length = t.length := by
   simp [held6]
@@ -143,5 +174,40 @@ theorem ipv4CacheAtN_age {a b : Nat} (hab : a ≤ b) (entries : Slice PathMtu4)
       rw [List.length_take]
       omega
     simp [hnone]
+
+/-- Every IPv4 bucket `keep4At b` empties that the cache holds got its last Datagram Too Big
+at least five minutes before `b`: its destination may increase (RFC 1191 3). -/
+theorem keep4At_dropped {entries : Slice PathMtu4} {count aged now : Nat} {expiry : U64}
+    {cache : Whole.Pmtu4Cache}
+    (est : estimates4 cache = ipv4CacheAtN entries count aged expiry)
+    (times : Times4 entries count aged expiry cache) (i : Nat)
+    (hdrop : keep4At entries now expiry i = false) (hsome : (cache.entry i).isSome = true) :
+    Ipv4PmtuIncreaseAllowed now (cache.tooBigAt i) none := by
+  have hentry : cache.entry i = (ipv4CacheAtN entries count aged expiry).entry i := by
+    rw [← est]; rfl
+  rw [hentry] at hsome
+  simp only [ipv4CacheAtN] at hsome
+  cases hrow : (entries.val.take count)[i]? with
+  | none => rw [hrow] at hsome; simp at hsome
+  | some row =>
+    rw [hrow] at hsome
+    have hfull : entries.val[i]? = some row := by
+      by_cases hi : i < count
+      · rwa [List.getElem?_take_of_lt hi] at hrow
+      · have hnone : (entries.val.take count)[i]? = none := by
+          apply List.getElem?_eq_none
+          rw [List.length_take]
+          omega
+        rw [hnone] at hrow
+        cases hrow
+    by_cases hlive : row.mtu ≠ 0#u16 ∧ aged - row.set_at.val < expiry.val
+    · obtain ⟨t, ht, hle⟩ := times i row hrow hlive.1 hlive.2
+      simp only [keep4At, hfull, decide_eq_false_iff_not, Nat.not_lt] at hdrop
+      refine ⟨fun x hx => ?_, fun x hx => by cases hx⟩
+      rw [ht, Option.some.injEq] at hx
+      subst hx
+      have := hlive.2
+      omega
+    · simp [hlive] at hsome
 
 end IpLayerPmtu

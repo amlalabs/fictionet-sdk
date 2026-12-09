@@ -71,13 +71,15 @@ theorem PayloadMax.frame {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : 
     mtu6_le := by rw [mtu6]; exact h.mtu6_le }
 
 /-- The native IPv4 cache represents the abstract buckets as they hold at time `aged`
-(a bucket expired by then is forgotten), and respects the IPv4 floor and the link MTU. -/
+(a bucket expired by then is forgotten), respects the IPv4 floor and the link MTU, and
+outlasts each held bucket's last Datagram Too Big by at least five minutes (`Times4`). -/
 abbrev Pmtu4Related (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (aged : Nat) (cache : Whole.Pmtu4Cache) : Prop :=
   ∃ entries, IpLayerPmtu.Pmtu4View mem h entries ∧
-    cache = IpLayerPmtu.ipv4CacheAtN entries h.path_mtu_entries.1.val aged
+    IpLayerPmtu.estimates4 cache = IpLayerPmtu.ipv4CacheAtN entries h.path_mtu_entries.1.val aged
       h.config.path_mtu_expiry_ms.1 ∧
-    ∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ h.config.mtu.val
+    (∀ row ∈ entries.val, row.mtu ≠ 0#u16 → 68 ≤ row.mtu.val ∧ row.mtu.val ≤ h.config.mtu.val) ∧
+    IpLayerPmtu.Times4 entries h.path_mtu_entries.1.val aged h.config.path_mtu_expiry_ms.1 cache
 
 /-- The native IPv6 buckets represent the learned RFC path estimates that hold at time `aged`
 (a bucket expired by then is forgotten). -/
@@ -156,6 +158,9 @@ structure IpInv0
   /-- A learned IPv6 path MTU is kept at least five minutes (`Ip::build` refuses a shorter
   expiry), the least RFC 8201 4 allows before a path's estimate may increase. -/
   expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
+  /-- A learned IPv4 path MTU is kept at least ten minutes (`Ip::build` refuses a shorter
+  expiry), twice the least RFC 1191 3 allows after a Datagram Too Big. -/
+  expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
   /-- The learned estimates were last aged no later than the host clock: the ones expired
   since are forgotten by the next `age` event. -/
   agedLe : q.aged ≤ s.host.now.val

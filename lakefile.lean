@@ -363,7 +363,8 @@ input_file layerIpAcceptancePins where
 @[default_target] lean_lib layerIpRfcForm where
   srcDir := "layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpReading, `IpHostAuditR3Witnesses,
-    `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses, `RfcFormRouter]
+    `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses,
+    `IpHostPmtuAgingWitnesses, `RfcFormRouter]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 

@@ -59,7 +59,7 @@ theorem IpInv.toPmtuInv
     (hdata : s.reasm.data_max.val < 2 ^ 32) :
     PmtuInv mem s := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
-  obtain ⟨entries4, view4, _, floor4⟩ := hinv.pmtu4
+  obtain ⟨entries4, view4, _, floor4, -⟩ := hinv.pmtu4
   obtain ⟨entries6, view6, hcnt6, _, htbl6⟩ := hinv.pmtu
   refine ⟨hinv.memLaws, by rw [hinv.cfgEq]; exact hlo, by rw [hinv.cfgEq]; exact hhi,
     by rw [hinv.cfgEq]; exact hinv.pmax.payload4,

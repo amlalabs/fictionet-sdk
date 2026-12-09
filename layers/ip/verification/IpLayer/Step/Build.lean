@@ -482,6 +482,10 @@ theorem ip_build_spec
         have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
         have hv6 : PATH_MTU_EXPIRY_MIN6_MS.val = 300000 := by unfold PATH_MTU_EXPIRY_MIN6_MS; rfl
         omega
+      expiry4Min := by
+        have h4 : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := checks.expiry4Lo
+        have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by unfold PATH_MTU_EXPIRY_MS; rfl
+        omega
       slotsFrozen := rfl
       reassemblyData4 := rfl
       ringFrozen := rfl
@@ -510,7 +514,7 @@ theorem ip_build_spec
           exact tableOk_none _ _
       pmtu4 := by
         simp only [initialWholeState]
-        refine ⟨cleared4, ?_, ?_, ?_⟩
+        refine ⟨cleared4, ?_, ?_, ?_, ?_⟩
         · refine ⟨?_, ?_, by simp, ?_⟩
           · rw [configuredWrite, ← clearedEq]; exact configured4.back_ref _ clearedSize
           · rw [keptCounts, clearedSize, priorSize]; have := roomCache4; scalar_tac
@@ -518,12 +522,15 @@ theorem ip_build_spec
             have inArena := List.mem_of_mem_take present
             rw [empty4, List.mem_replicate] at inArena
             simp [inArena.2, NO_PMTU4]
-        · apply congrArg (Pmtu4Cache.mk ip4.host.path_mtu_entries.1.val)
+        · apply congrArg (fun f => Pmtu4Cache.mk ip4.host.path_mtu_entries.1.val f (fun _ => none))
           funext index
           simp only [empty4, List.take_replicate,
             List.getElem?_replicate, NO_PMTU4, Nat.lt_min]
           split <;> simp
         · intro row present
+          rw [empty4, List.mem_replicate] at present
+          simp [present.2, NO_PMTU4]
+        · refine IpLayerPmtu.times4_of_unlearned (fun row present => ?_)
           rw [empty4, List.mem_replicate] at present
           simp [present.2, NO_PMTU4]
       acquiring4 := by

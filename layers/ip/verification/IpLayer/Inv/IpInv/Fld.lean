@@ -28,7 +28,7 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | agedLe | slotsFrozen | ringFrozen
+  | sent4Atomic | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4
   deriving DecidableEq, Repr
 
@@ -65,6 +65,7 @@ def Fld.reads : Fld → List Part
   | .routes4Empty => [.routes4Len]
   | .routes6Empty => [.routes6Len]
   | .expiry6Min => []
+  | .expiry4Min => []
   | .agedLe => [.now]
   | .slotsFrozen => [.reasmCount]
   | .ringFrozen => [.icmpCount]
@@ -109,6 +110,7 @@ def Fld.specReads : Fld → List SpecPart
   | .routes4Empty => []
   | .routes6Empty => []
   | .expiry6Min => []
+  | .expiry4Min => []
   | .agedLe => [.aged]
   | .slotsFrozen => [.slots]
   | .ringFrozen => [.ring]
@@ -170,6 +172,7 @@ def Fld.holds (f : Fld)
   | .routes4Empty => s.host.routes4_len = 0#usize
   | .routes6Empty => s.host.routes6_len = 0#usize
   | .expiry6Min => 300000 ≤ c.path_mtu_expiry_ms.2.val
+  | .expiry4Min => 600000 ≤ c.path_mtu_expiry_ms.1.val
   | .agedLe => q.aged ≤ s.host.now.val
   | .slotsFrozen => q.slots = s.reasm.count.val
   | .ringFrozen => q.ring = s.host.icmp.count.val
@@ -220,6 +223,7 @@ theorem Fld.ofInv
   | routes4Empty => exact h.routes4Empty
   | routes6Empty => exact h.routes6Empty
   | expiry6Min => exact h.expiry6Min
+  | expiry4Min => exact h.expiry4Min
   | agedLe => exact h.agedLe
   | slotsFrozen => exact h.slotsFrozen
   | ringFrozen => exact h.ringFrozen
@@ -418,6 +422,8 @@ theorem Fld.frame (f : Fld)
     simp only [e0]
     exact h
   | expiry6Min =>
+    exact h
+  | expiry4Min =>
     exact h
   | agedLe =>
     have e0 : s'.host.now = s.host.now := ha .now (by decide)
