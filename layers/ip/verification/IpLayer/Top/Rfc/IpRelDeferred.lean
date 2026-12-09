@@ -7,7 +7,7 @@ import IpLayer.Inv.IpInv.FrameTactic
 `unblocked`) keeps them. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip
+open fictionet_layer_ip IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
