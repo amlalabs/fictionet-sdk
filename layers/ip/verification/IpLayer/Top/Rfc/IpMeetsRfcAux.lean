@@ -799,7 +799,7 @@ theorem ip_meets_rfc_aux
     have hagedP : P.q'.aged = P.s'.host.now.val := by
       by_cases hde : P.ds = [] ∧ P.es = []
       · have hr := hruns1
-        rw [hde.1, hde.2] at hr
+        rw [hE, hde.1, hde.2] at hr
         simp only [List.map_nil, List.append_nil] at hr
         have hq' : P.q' = q := runs_nil_eq hr
         rw [hq', hnow_nil hde.1 hde.2]
