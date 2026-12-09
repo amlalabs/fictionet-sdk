@@ -10,6 +10,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
 import LinkLayer.Lemmas.Progress.NdBuild
 import LinkLayer.Record.Clause.Sender
+import LinkLayer.Effect.Wake
 
 /-! # Progress, recoverability, `wake`, quiescence, and `linkRank` for `Link<Arrays>`
 
@@ -126,12 +127,11 @@ theorem build_na_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo max
 
 /-! ## Section 4: `wake` and quiescence -/
 
-theorem wake_eval (s : ArrayLink) :
+/-- `wake` when nothing is deferred at the link's time. -/
+theorem wake_eval (s : ArrayLink) (hdef : LinkEffect.deferredAt s.deferred s.now = false) :
     linkLayer.wake s = ok (if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
-      else if s.arp_due < s.due then s.arp_due else s.due) := by
-  change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = _
-  unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-  split <;> [rfl; (split <;> rfl)]
+      else if s.arp_due < s.due then s.arp_due else s.due) :=
+  LinkEffect.wake_plain Mem s hdef
 
 theorem list_mem_owedNds_iff {l : List Owed} {out : ndwire.NdOut} :
     out ∈ owedNds l ↔ Owed.Nd out ∈ l := by
