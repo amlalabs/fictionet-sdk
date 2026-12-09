@@ -55,26 +55,39 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
-/-- **An occupying send starts at SND.NXT or at SND.UNA** after a timeout with no SACK since:
-at SND.NXT, or the first segment again at SND.UNA; `plan_lost` gives nothing with an empty board. -/
+/-- **An occupying send starts at SND.NXT or at SND.UNA, or is a path repair** after a timeout
+with no SACK since: at SND.NXT, or the first segment again at SND.UNA, or a repair of a packet
+the path-MTU reduction cut, whose first position is outstanding and meets the path-MTU arm
+(`row_seq_origin`). -/
 theorem emit_seq_origin
     (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (nosack : NoSackSinceRto inc.agreed (entries inc.log))
-    (occ : ¬ end1 = s'.built.plan.seq) :
-    s'.built.plan.seq.val = row.send.next.val ∨ s'.built.plan.seq.val = row.send.una.val :=
+    (occ : ¬ end1 = s'.built.plan.seq)
+    (retry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
+    (flightWf : RowFlightWf (runsLaw laws) row) :
+    s'.built.plan.seq.val = row.send.next.val ∨ s'.built.plan.seq.val = row.send.una.val ∨
+      (row.send.next = row.send.max ∧ row.send.una.val ≤ s'.built.plan.seq.val ∧
+        s'.built.plan.seq.val < row.send.max.val ∧
+        TcpLayerPathRetry.PathRetryArm inc.agreed (entries inc.log)
+          (UInt32.ofNat s'.built.plan.seq.val)) :=
   row_seq_origin C.hRowsP.1 C.hslot C.hfour (C.hRowsP.sack C.hslot (by rw [C.hcs_nm]; simp))
-    C.ready C.hcur nosack occ
+    C.ready C.hcur nosack occ retry flightWf
 
-/-- **An occupying send starts at or below SND.NXT** after a timeout with no SACK since. -/
+/-- **An occupying send starts at or below SND.NXT** after a timeout with no SACK since: a path
+repair starts below SND.MAX with SND.NXT at SND.MAX. -/
 theorem emit_seq_le_next
     (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (nosack : NoSackSinceRto inc.agreed (entries inc.log))
     (occ : ¬ end1 = s'.built.plan.seq) :
     s'.built.plan.seq.val ≤ row.send.next.val := by
   obtain ⟨_, hun, _, _, _⟩ := emit_send_wf C
-  rcases emit_seq_origin C nosack occ with e | e
+  rcases row_seq_plan C.hRowsP.1 C.hslot C.hfour (C.hRowsP.sack C.hslot (by rw [C.hcs_nm]; simp))
+      C.ready C.hcur nosack occ with e | e | ⟨src, source⟩
   · exact Nat.le_of_eq e
   · rw [e]; exact hun
+  · obtain ⟨atMax, _, high, _⟩ := source.span
+    rw [atMax]
+    exact high.le
 
 /-- **`RowRecovery.go_back` across the emit.** -/
 theorem emit_go_back

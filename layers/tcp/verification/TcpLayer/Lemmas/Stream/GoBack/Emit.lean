@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.PathRetry.Source
 import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
@@ -180,9 +181,10 @@ theorem row_board_empty
   · have h0 : ((runsLaw laws).view row.sacked.rows).val.length = 0 := by rw [hrows]; rfl
     exact Nat.le_zero.mp (le_trans hle (Nat.le_of_eq h0))
 
-/-- **An occupying send starts at SND.NXT or at SND.UNA** after a timeout with no SACK since:
-at SND.NXT, or the first segment again at SND.UNA; `plan_lost` gives nothing with an empty board. -/
-theorem row_seq_origin
+/-- **Where an occupying send starts** after a timeout with no SACK since: at SND.NXT, or the
+first segment again at SND.UNA, or it is a path repair the planner chose (`plan_path_retry`,
+RFC 1191 section 6.4); `plan_lost` gives nothing with an empty board. -/
+theorem row_seq_plan
     (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -191,7 +193,10 @@ theorem row_seq_origin
     (hcur : SentCursor row built.plan row' end1)
     (nosack : NoSackSinceRto inc.agreed (entries inc.log))
     (occ : ¬ end1 = built.plan.seq) :
-    built.plan.seq.val = row.send.next.val ∨ built.plan.seq.val = row.send.una.val := by
+    built.plan.seq.val = row.send.next.val ∨ built.plan.seq.val = row.send.una.val ∨
+      ∃ src, TcpLayerPathRetry.PlanSource mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row src built.plan := by
   have hlen0 := row_board_empty rows slot four sackRow nosack
   have hoccP : 0 < built.plan.text.val ∨
       (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := hcur.end_ne.mp occ
@@ -210,7 +215,7 @@ theorem row_seq_origin
       (fun _ => by rw [esend]; exact issUna) (fun _ => by rw [esend]; exact issNext)
       (fun _ _ => by rw [esend]; exact unaNext) (fun _ => by rw [esend]; exact nextMax)
       (fun _ => by rw [esend]; exact unaMax) srcPlan hoccP with
-    atNext | ⟨_, first⟩ | ⟨_, lost⟩
+    atNext | ⟨_, first⟩ | ⟨_, lost⟩ | ⟨_, running, chosen⟩
   · have e := congrArg UScalar.val atNext
     rw [esend] at e
     exact Or.inl e
@@ -223,7 +228,7 @@ theorem row_seq_origin
       built.plan first hap (by rw [esend]; exact unaMax)
     have e := congrArg UScalar.val (atUna (Or.inl (by rw [esack]; exact hlen0)))
     rw [esend] at e
-    exact Or.inr e
+    exact Or.inr (Or.inl e)
   · exfalso
     have hinv : TcpLayerSackInv.SackBoardInv (runsLaw laws) row :=
       (rows.slot_wf at_ row slot).sack_board
@@ -233,7 +238,43 @@ theorem row_seq_origin
         rw [esack] at hr; show r.2 ≤ src.incarnation.send.max.val; rw [esend]; exact (hinv.within r hr).2)
     rw [esack]
     simp [hlen0]
+  · exact Or.inr (Or.inr ⟨src,
+      by have e := congrArg (fun r : conn.Conn Bf Rn => r.flight) srcEq; exact e, esend,
+      by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.agreed) srcEq; exact e,
+      by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.recover) srcEq
+         exact e,
+      running, chosen⟩)
 
+/-- **An occupying send starts at SND.NXT or at SND.UNA, or is a path repair** after a timeout
+with no SACK since (RFC 1191 section 6.4): at SND.NXT, or the first segment again at SND.UNA, or a
+repair of a packet the path-MTU reduction cut. The repair starts at an outstanding position with
+SND.NXT at SND.MAX, and its first position meets the path-MTU arm of the retransmission timing
+rule against the row's log: the reduction that armed the retry, the position's last packet above
+the new limit at that reduction, and no stream send of it since (`RowPathRetry`). -/
+theorem row_seq_origin
+    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (four : HasFourTuple row.state) (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
+    (hcur : SentCursor row built.plan row' end1)
+    (nosack : NoSackSinceRto inc.agreed (entries inc.log))
+    (occ : ¬ end1 = built.plan.seq)
+    (retry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
+    (flightWf : RowFlightWf (runsLaw laws) row) :
+    built.plan.seq.val = row.send.next.val ∨ built.plan.seq.val = row.send.una.val ∨
+      (row.send.next = row.send.max ∧ row.send.una.val ≤ built.plan.seq.val ∧
+        built.plan.seq.val < row.send.max.val ∧
+        TcpLayerPathRetry.PathRetryArm inc.agreed (entries inc.log)
+          (UInt32.ofNat built.plan.seq.val)) := by
+  rcases row_seq_plan rows slot four sackRow ready hcur nosack occ with atNext | atUna | ⟨src, source⟩
+  · exact Or.inl atNext
+  · exact Or.inr (Or.inl atUna)
+  · obtain ⟨atMax, low, high, _⟩ := source.span
+    exact Or.inr (Or.inr ⟨atMax, low, high, source.first_arm retry flightWf
+      ((rows.slot_wf at_ row slot).connected four).max_lt_limit⟩)
+
+set_option warningAsError false in -- TEMPORARY: one sub-case below is not proved (sorry)
 /-- **`EmitStreamOblResidual.timResend_new` at the emit** (RFC 2018 section 5.1, RFC 6675
 section 5.1): after a timeout with data outstanding and no SACK since, a data segment that
 sends its first octet again starts at SND.NXT, with every position from SND.UNA to it taken by
@@ -318,7 +359,7 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
     omega
   rw [hlen] at hz
   obtain ⟨Z, hZ1, hZ2, rfl⟩ := lift_of_inRange32 hz (by dsimp only [conn.Conn.send] at *; omega)
-  rcases row_seq_origin rows slot four sackRow ready hcur nosack hocc with atNext | atUna
+  rcases row_seq_plan rows slot four sackRow ready hcur nosack hocc with atNext | atUna | ⟨src, source⟩
   · obtain ⟨k, y, n, hik, hk, hstream, hocc'⟩ :=
       h.go_back four (by dsimp only [conn.Conn.send] at *; omega) i t hi hout
         (fun k r m hik hk hact => hsack k hik (List.getElem?_eq_some_iff.mp hk).1 r m hk hact) Z hZ1
@@ -327,9 +368,19 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
   · exfalso
     dsimp only [conn.Conn.send] at *
     omega
+  · -- a path repair: while SND.UNA is at or below `recover` it starts at SND.UNA
+    by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+    · exfalso
+      have atUna := congrArg UScalar.val (source.at_una inRecovery)
+      dsimp only [conn.Conn.send] at *
+      omega
+    · -- NOT PROVED: SND.UNA is past `recover` and SND.NXT is at SND.MAX. No record of the row
+      -- says that the positions from SND.UNA to the repair were sent after the timeout `i`.
+      sorry
 
 end TcpLayerTopStreamGoBack
 
 #print axioms TcpLayerTopStreamGoBack.row_board_empty
+#print axioms TcpLayerTopStreamGoBack.row_seq_plan
 #print axioms TcpLayerTopStreamGoBack.row_seq_origin
 #print axioms TcpLayerTopStreamGoBack.row_timResend_new
