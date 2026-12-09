@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Fields.GenMonoProc
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Match.CloseGoLogFields
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Match.CloseGoRecvFields
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Match.CloseGoFlight
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoAckArmedOwed
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoReceivedSender
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Row
@@ -1089,7 +1090,9 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           by rw [k.recv]; exact o_el, g_rv, g_rb, t_rlo, t_rhi, t_kaf,
           t_us, t_os, t_lh, g_tx, g_cw, f_fp,
           by rw [k.recv, k.recv_buffer]; exact o_er2, t_ps, by rw [hrid]; exact hM,
-          by rw [k.generation]; exact o_gen⟩⟩
+          by rw [k.generation]; exact o_gen⟩,
+        (close_go_flight (bufLaw laws) (runsLaw laws) env hst hrfin hseg hrst hsyn hack hverd
+          hgo hrun).slot⟩
       rto_floor := t_rto
       persist_floor := t_persist
       persist_at_una := t_pw

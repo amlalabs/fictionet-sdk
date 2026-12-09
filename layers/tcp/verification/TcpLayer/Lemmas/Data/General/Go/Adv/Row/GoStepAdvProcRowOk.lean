@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1342,7 +1343,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [h_settings]; exact hwf.keep_alive_intvl_ms_ok,
         by rw [h_settings]; exact hwf.keep_alive_probes_ok,
         by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
-        fun hft' => ?_⟩
+        fun hft' => ?_,
+        TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_ring
+          hwf.early_runs hle hedge' hbytes hrun⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,

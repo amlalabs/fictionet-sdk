@@ -158,7 +158,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     (hgo : arrive.Conn.arrive_ack_with bR bM eR eM c sg sack sack_len = ok (st, c2))
     (hst : c.state = .FinWait1 ∨ c.state = .Closing) (hui : c.send.una = c.send.iss)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
-    (hring : RingWf lwB c.send_buffer) (hwfc : CongestionWf c.congestion c.cc.cubic)
+    (hring : RingWf lwB c.send_buffer) (hflightWf : RowFlightWf lwE c) (hwfc : CongestionWf c.congestion c.cc.cubic)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hmax_lt : c.send.max.val < seq.LIMIT.val)
     (hsh : c.agreed.send_shift.val ≤ 14)
     (hvalid : (RttProofs.config c.rtt_config).Valid) (hbound : (RttProofs.tcp c.rtt).Bounded)
@@ -188,7 +188,7 @@ theorem closing_iss_ack_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
   obtain ⟨cm, -, -, hcms1, hrun⟩ := initial ⟨hui, hadv⟩ wnd pos hpos hwnd
   rw [hrun] at hgo
   have h := TcpLayerTopHandshakeSynRecvGoCong.accept_ack_opened_cong lwB lwE hgo hsacked
-    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr hst) hcms1 hring hiss_lo
+    (show c.send.una.val < seq.LIMIT.val by omega) hwfc (Or.inr hst) hcms1 hring hflightWf hiss_lo
     (show c.send.iss.val < seq.LIMIT.val by omega) (show c.send.iss.val ≤ c.send.una.val by omega)
     (show c.send.max.val ≤ seq.LIMIT.val by omega) hvalid hbound hflight hadv hin2
     (show c.send.max.val ≤ ack.val + 1 by omega) hnf hprev
@@ -324,7 +324,7 @@ theorem classS_stage (H : CTX) (hS : ClassS c c2 sg ack) :
   by_cases hadv : c.send.una.val < a0.val
   · obtain ⟨n_mss, n_dup, n_nf, n_prev, n_cwnd, n_ep⟩ :=
       closing_iss_ack_cong (bufLaw laws) (runsLaw laws) H.go (Or.inr hcl) hS H.env.sacked H.env.send_buf
-        H.env.cong H.env.iss_lo H.env.max_lim H.env.send_shift H.env.rtt_valid H.env.rtt_bounded
+        H.env.flight.planning.bounds H.env.cong H.env.iss_lo H.env.max_lim H.env.send_shift H.env.rtt_valid H.env.rtt_bounded
         hfl hcong0.not_fast hcong0.prev_loss_zero hmax2 H.lift hpos hrng.1 hrng.2 hadv
         (classS_ack_cover H hS a0.val hrng.2)
     obtain ⟨_step, c3, r, hrun3, -, stage, -, -, -, -, hcr, -⟩ :=

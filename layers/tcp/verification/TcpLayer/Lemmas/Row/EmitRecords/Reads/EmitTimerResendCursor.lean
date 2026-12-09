@@ -179,6 +179,22 @@ theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l
     rw [← cursor.recovery]; exact t'
   obtain ⟨noRes, _⟩ := prior t
   have start := C.ready.plan_start noRes
+  -- A path-MTU retry is planned with SND.NXT = SND.MAX (`PathRetryBounds.atMax`); after any
+  -- send from such a row SND.NXT = SND.MAX again, so no cursor is owed.
+  by_cases atMax : row.incarnation.send.next = row.incarnation.send.max
+  · refine ⟨cursor.resend_no noRes, fun within => absurd within ?_⟩
+    have nv := cursor.next_val
+    have mv := cursor.max_val
+    have am : row.incarnation.send.next.val = row.incarnation.send.max.val := by rw [atMax]
+    have pb := C.ready.plan_facts.seq_le_max
+    change ¬ row'.incarnation.send.next.val < row'.incarnation.send.max.val
+    by_cases same : endSeq = s'.built.plan.seq
+    · rw [ite_eq_left same] at nv
+      have sv : endSeq.val = s'.built.plan.seq.val := by rw [same]
+      omega
+    · rw [ite_eq_right same] at nv
+      omega
+  replace start := fun occ => (start occ).resolve_right (fun retry => atMax retry.atMax)
   have endV := cursor.end_val
   have endBound : s'.built.plan.seq.val ≤ endSeq.val := by rw [endV]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.send_buffer] at *); omega)
   have hwf := (hRows.slot_wf at_ row C.hslot).connected C.hfour

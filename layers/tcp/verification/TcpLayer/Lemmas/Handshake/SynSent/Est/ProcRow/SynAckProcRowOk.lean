@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -538,7 +539,10 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [hA_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_probes_ok,
         by rw [hA_idle, hA_kam, hA_utm]; exact o_iff,
         fun h => (by rw [hA_st] at h; cases h), fun h => (by rw [hA_st] at h; cases h),
-        fun _ => ?_⟩
+        fun _ => ?_, by
+          rw [show after.flight = row.flight from hf.flight, hA_iss, hA_max, hA_sbuf]
+          exact (hRows.slot_wf at_ row hslot).flight.una_grows (by rw [hA_una]; omega)
+            (Nat.le_refl _)⟩
       have hv_iss : after.send.iss.val = row.send.iss.val := by rw [hA_iss]
       have hv_una : after.send.una.val = ack.val := by rw [hA_una]
       have hv_max : after.send.max.val = row.send.max.val := by rw [hA_max]

@@ -278,7 +278,7 @@ theorem sc_adv_entry {rs0 : ReceiveState}
       rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at h2
       omega
     have mark := (TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk lwB lwR
-      (fun _ => env.cold) env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid
+      (fun _ => env.cold) env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid
       env.rtt_bounded env.flight_le env.next_lim env.send_shift hne env.iss_le_una hgo hlift
       hadv hle).2.2.2.2.2.2 hent.1 hent.2 hon hside
     unfold TcpLayerTopCloseArrivePeerFinResidual.pinEntryRed

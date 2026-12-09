@@ -319,7 +319,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have hmax2 := TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_max_le hRows hslot hmatch0 hfw1 hui
   obtain ⟨hmss, hdup, hnf2, hprev, hepoch, hcwnd⟩ :=
     TcpLayerTopHandshakeSynRecvGoCong.fw1_iss_ack_cong (bufLaw laws) (runsLaw laws) hgo
-      hfw1 hui board sendRing congestion issCycle maxLimit shift rttConfig rtt flight
+      hfw1 hui board sendRing wf0.flight.planning.bounds congestion issCycle maxLimit shift rttConfig rtt flight
       hcong.not_fast hcong.prev_loss_zero hmax2 hlift hpos hhi hadv
   -- `recover` moves only on a SACK entry, which leaves fast recovery on
   have flight' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by

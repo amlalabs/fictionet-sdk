@@ -201,7 +201,7 @@ theorem peerFin_adv_ecn_steps {l : List (CallsEv Msg)} {nm : Nat}
         · exact (hT'.2.2.2 h1 h2 h3).2.2.2.2.1
   obtain ⟨w1, w2, w3, w4, w7, w6, -⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
-      env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
+      env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
   have hrto2 : TcpEffect.rtoMs c2 = TcpEffect.rtoMs c' := by
     simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hrtt ⊢; rw [hrtt]
@@ -421,7 +421,7 @@ theorem peerFin_entry_marker_max
     omega
   obtain ⟨-, -, -, -, -, -, hmark⟩ :=
     TcpLayerTopDataGeneralGoAdvEcn.adv_ecn_walk (bufLaw laws) (runsLaw laws) (fun _ => env.cold)
-      env.send_buf env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
+      env.send_buf env.flight.planning.bounds env.sacked env.iss_lo env.max_lim env.cong env.rtt_valid env.rtt_bounded
       env.flight_le env.next_lim env.send_shift hntw env.iss_le_una hgo hlift hadv range.2
   exact (hmark hent.1 hent.2 hon hsum).2.2.2.2
 

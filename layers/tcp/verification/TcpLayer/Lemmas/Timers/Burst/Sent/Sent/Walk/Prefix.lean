@@ -408,6 +408,15 @@ abbrev sentWalkAckRow {B E : Type} (before after : conn.Conn B E) (plan : output
     incarnation.ecn.reduced_until := fields.2
     incarnation.send_cold.first_syn_ack := after.incarnation.send_cold.first_syn_ack }
 
+/-- A SYN,ACK's committed fields never raise cwnd: the cap is one SMSS. -/
+private theorem sentSynAckFields_cwnd_le {B E : Type} (row : conn.Conn B E) (seqNo prevMax : U64) :
+    (TcpEffect.sentSynAckFields row seqNo prevMax).1.val ≤ row.incarnation.congestion.cwnd.val := by
+  unfold TcpEffect.sentSynAckFields
+  dsimp only
+  split
+  · rw [TcpEffect.lesser_val]; exact Nat.min_le_left _ _
+  · exact Nat.le_refl _
+
 open Classical in
 theorem sent_walk_prefix_karn {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -502,7 +511,9 @@ theorem sent_walk_prefix_karn {B E : Type}
           { seq := end1, sent_at := now, active := true }
         else c.incarnation.karn
       else c.incarnation.karn)
-    (_hs1_cong : ResentCongKeep c self1), P) : P := by
+    (_hs1_cong : ResentCongKeep c self1)
+    (_hs5_cwnd : self5.incarnation.congestion.cwnd.val ≤ self4.incarnation.congestion.cwnd.val),
+    P) : P := by
   match (TcpEffect.sent_effect iR iM eR eM c built now c1).mp h with
   | .mk (f0 := f0) (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
       (self6 := self6) (dataEnd := dataEnd) (endSeq := end1) (idle := idle)
@@ -635,6 +646,14 @@ theorem sent_walk_prefix_karn {B E : Type}
         have hf := offered_fields iR iM eR eM _ self5 _ hc_ack
         refine ⟨by rw [hf], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
     obtain ⟨hs5_eq, hs5_ack_t, hs5_ack_f⟩ := hs5_facts
+    have hs5_cwnd : self5.incarnation.congestion.cwnd.val ≤ self4.incarnation.congestion.cwnd.val := by
+      cases hack_run with
+      | no_ack _ => exact Nat.le_refl _
+      | ack_syn _ _ hc_ack =>
+        rw [offered_syn_fields iR iM eR eM _ self5 _ hc_ack]
+        exact Nat.le_trans (sentSynAckFields_cwnd_le _ _ _) (Nat.le_refl _)
+      | ack _ _ hc_ack =>
+        rw [offered_fields iR iM eR eM _ self5 _ hc_ack]
     -- Step 6-8: bridge `SentRetransRun`, `SentSynFinColdRun`, `SentTailRun` to `sentTupStep` and `sentAfterTuple`.
     set tup := sentTupOfConn self6 tc2
     have tupleRun : sentTupStep iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 = ok tup :=
@@ -647,7 +666,7 @@ theorem sent_walk_prefix_karn {B E : Type}
     exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
       hs1_eq hs2_eq hs3_eq hs4_eq hs5_eq hs1_keeps hs1_resend hs1_cur hidle_iff hs2_ka hs2_idle hs2_lka
       hs3_st hs3_reopen hs3_established hs3_fin hend1_v hend1_ne hnext1_v hmax1_v hs5_ack_t hs5_ack_f tupleRun remainder
-      hs1_cold hs4_karn hs1_cong
+      hs1_cold hs4_karn hs1_cong hs5_cwnd
 
 open Classical in
 theorem sent_walk_prefix {B E : Type}
@@ -737,7 +756,7 @@ theorem sent_walk_prefix {B E : Type}
       self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd), P) : P := by
   apply sent_walk_prefix_karn iR iM eR eM now c c1 built h
   intro self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
-    a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 _ _
+    a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 _ _ _
   exact finish self1 self2 self3 self4 self5 idle tc1 end1 next1 max1 tup
     a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25
 

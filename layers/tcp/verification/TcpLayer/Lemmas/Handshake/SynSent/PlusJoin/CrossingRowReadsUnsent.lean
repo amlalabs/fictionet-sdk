@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingNativeFlight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -350,7 +351,11 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [n_settings]; exact (hRows.slot_wf at_ row hslot).keep_alive_probes_ok,
         by rw [n_idle, hA_kam, hA_utm]; exact o_iff,
         fun hh => (by rw [hA_st] at hh; cases hh), fun hh => (by rw [hA_st] at hh; cases hh),
-        fun _ => ?_⟩
+        fun _ => ?_, by
+          rw [TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native_flight _ _ _ _ row clock mss
+            ws sack seg bytes row.agreed.receive_shift v noAck noRst synSet room positive o_rs14 hst
+            after harr, hA_iss, hA_una, hA_max, n_sbuf]
+          exact (hRows.slot_wf at_ row hslot).flight⟩
       have hus : after.retrans.una_since.val = row.retrans.una_since.val := by rw [n_retrans]
       have hosv : after.outstanding_since.val = row.outstanding_since.val := by rw [n_os]
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
