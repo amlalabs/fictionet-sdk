@@ -97,7 +97,7 @@ def unshadowState (mtu : Nat) (q : _root_.Link.Calls.State) : _root_.Link.Calls.
 theorem withMtu_self {s : ArrayLink} (h : s.nd.link_mtu = s.device_mtu) :
     withMtu s.device_mtu s = s := by
   cases s with
-  | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+  | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; simp only [withMtu] at h ⊢; rw [h]
 
 theorem shadowLink_withMtu (mtu : U32) (s : ArrayLink) :

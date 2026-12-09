@@ -151,8 +151,8 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
     rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadUnsentCount; rw [hown, hownl]
@@ -333,8 +333,8 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
     rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadRetryRank; rw [hown, hownl]
@@ -437,7 +437,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
       upward_notices := s1.upward_notices,
       now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred } : ArrayLink) = s1 := by
-      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     rw [hs1_re, ← hs1_now, hl1, Std.bind_ok]; simp only [uncurry_apply_pair]

@@ -1136,7 +1136,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     unfold Link.wrap_resolved
     rw [Machines.call_time_eq, Std.bind_ok]
     cases s' with
-    | mk m rl dm addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad =>
+    | mk m rl dm addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad _ =>
       simp only at hmed' haddr'
       subst hmed' haddr'
       simp [hop, ether_type, Std.bind_ok, ew]
@@ -1278,7 +1278,7 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     unfold Link.wrap_resolved
     rw [Machines.call_time_eq, Std.bind_ok]
     cases s' with
-    | mk m rl dm addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad =>
+    | mk m rl dm addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad _ =>
       simp only at hmed' haddr'
       subst hmed' haddr'
       simp [hop, ether_type, Std.bind_ok, ew]

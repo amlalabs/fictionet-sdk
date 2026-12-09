@@ -123,7 +123,8 @@ def fabricatedHintLink : ArrayLink :=
     upward_notices := 16#usize
     now := 0#u64
     due := core.num.U64.MAX
-    arp_due := core.num.U64.MAX }
+    arp_due := core.num.U64.MAX
+    deferred := .Never }
 
 /-- Empty neighbour cache slice held by `fabricatedHintLink`. -/
 def emptyNeighboursSlice : Slice Neighbour :=
