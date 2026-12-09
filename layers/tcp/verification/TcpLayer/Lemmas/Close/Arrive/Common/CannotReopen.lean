@@ -656,9 +656,7 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
 /-- `TwPreserved r0 r1 now1` for a step whose row `r1` keeps every field it
 reads by `rfl`, from the state and clock hypotheses in context. -/
 macro "tw_preserved" : tactic =>
-  `(tactic| (constructor <;>
-    first | assumption | rfl | exact Iff.rfl | exact Nat.le_refl _ | exact Nat.zero_le _
-      | exact id | exact fun _ => rfl))
+  `(tactic| (constructor <;> first | assumption | rfl | exact Iff.rfl | exact Nat.le_refl _ | exact Nat.zero_le _ | exact id | exact fun _ => rfl))
 
 theorem TwPreserved.with_clock {B E : Type} {row : conn.Conn B E}
     (now : U64) (owes : Bool) (state : row.state = .TimeWait) :
