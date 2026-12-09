@@ -315,12 +315,15 @@ impl Stack {
     /// header first; a header IP answers `Now` to a family the link cannot
     /// carry is the link's refusal (`Link::header`, RFC 8200 5; IP's next
     /// hop is of the destination's family).
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "asked once per transport unit on every egress path"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn tx_ip_header(&self, request: &fictionet_layer_ip::Send) -> Sending<Frame<u32>, SendRefusal> {
+        let carried = self.link.supports_family(&request.destination);
         let answer = self.ip.header(request);
-        if self.link.supports_family(&request.destination) {
-            answer
-        } else if matches!(answer, Sending::Now(_)) {
+        if !carried && matches!(answer, Sending::Now(_)) {
             Sending::Never(SendRefusal::LocalNetwork)
         } else {
             answer
