@@ -344,7 +344,7 @@ theorem listen_tick_records
           { after with rows := back (some ready), reports_owed := ready.reports.pending || after.reports_owed }
         obtain ⟨final, enqueue, finalRows, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
           finalDeferred, finalStart, finalCap, _, queued⟩ :=
-          TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws writes hRel_after.clock_inv.owed_cap_pos
+          TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws writes hRel_after.clock_inv.owed_cap_pos
             hRel_after.clock_inv.owed_cap_ok hRel_after.clock_inv.owed_start_lt room ends
             (.Reset seg.ack) 0#u8 none present 0#u32 echo
         have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
@@ -586,7 +586,7 @@ theorem listen_tick_records
                          reports_owed := listener'.reports.pending || after.reports_owed }
           obtain ⟨queued, enqueueRun, _, finalKey, finalTurn, _, _, finalReports, finalAdvice, finalMask,
             finalDeferred, finalStart, finalCap, _, queuedMarks⟩ :=
-            TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws writes hRel_after.clock_inv.owed_cap_pos
+            TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws writes hRel_after.clock_inv.owed_cap_pos
               hRel_after.clock_inv.owed_cap_ok hRel_after.clock_inv.owed_start_lt room ends
               (.ResetAck answerAck) 0#u8 none present 0#u32 echo
           have queuedEq := Result.ok_injective (enqueueRun.symm.trans enqueue)
