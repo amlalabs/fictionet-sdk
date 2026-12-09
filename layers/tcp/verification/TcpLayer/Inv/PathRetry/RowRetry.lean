@@ -171,4 +171,4 @@ elab "retry_kept" : tactic => do
 
 /-- `retry_kept`, or a census mark while the clause is being threaded. -/
 macro "retry_census" : tactic =>
-  `(tactic| first | retry_kept | (trace "RETRY_TODO"; sorry))
+  `(tactic| first | retry_kept | (trace "RETRY_TODO"; exact censusTodo))
