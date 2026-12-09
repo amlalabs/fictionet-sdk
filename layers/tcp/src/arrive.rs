@@ -1164,6 +1164,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if !unsent && !self.invalid_ack_paced(0) {
                 self.incarnation.send.next = self.incarnation.send.iss;
                 self.owes = true;
+                // The SYN,ACK goes again: another transmission of the same
+                // segment, so past R1 negative advice is owed before it, as
+                // at a retransmission timeout (RFC 9293 section 3.8.3 (b)).
+                if self.incarnation.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS {
+                    self.incarnation.retrans.negative_advice_owed = true;
+                }
             }
             return true;
         }

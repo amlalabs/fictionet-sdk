@@ -1173,7 +1173,7 @@ impl<M: Memory> Tcp<M> {
             },
             None => None,
         };
-        let (reply, reported, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
+        let (reply, reported, advised, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = if mtu == 0 {
                     arrive_row_with(
@@ -1223,12 +1223,22 @@ impl<M: Memory> Tcp<M> {
                         row.reset_tsval(),
                     )
                 };
-                (r, row.reports.pending, tos, hop, ts_val)
+                (
+                    r,
+                    row.reports.pending,
+                    row.incarnation.retrans.negative_advice_owed,
+                    tos,
+                    hop,
+                    ts_val,
+                )
             }
-            None => (Reply::None, false, 0, None, 0),
+            None => (Reply::None, false, false, 0, None, 0),
         };
         if reported {
             self.reports_owed = true;
+        }
+        if advised {
+            self.advice_owed = true;
         }
         if !matches!(reply, Reply::None) {
             let ends = ends_of(network, source_port, destination_port);
