@@ -205,7 +205,48 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
     rw [una]
     exact Nat.le_max_left _ _
 
+/-- **`RowRecords` across the passive SYN retry**, given the R1 facts of the rewound row. -/
+theorem rowRecords_synRecv_retry
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwE : PoolProofs.Lawful eR eM}
+    {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
+    (eff : U64) (old : RowRecords lwE row inc)
+    (hsr : row.state = .SynReceived)
+    (hle : row.now.val ≤ eff.val)
+    (hact : x.d.action = .replyAck)
+    (hnc : crossingSynAck inc.proto x = false)
+    (hag : inc'.agreed = inc.agreed)
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (hnest : established inc.agreed inc.proto = false)
+    (una : row.send.una = row.send.iss) (hsent : row.send.iss.val < row.send.max.val)
+    (maxOne : row.send.max.val ≤ row.send.iss.val + 1)
+    (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
+    (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto)
+    (noFin : ourFinSeq inc.proto = none)
+    (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc') :
+    RowRecords lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
+  have hne : x.d.action ≠ .process := by rw [hact]; decide
+  obtain ⟨recovery, reads, path, sack⟩ := old
+  have fresh := reads.syn_recv_fresh hsr
+  have recoverMax : row.congestion.recover.val + 1 = row.send.max.val := by
+    have r := congrArg UScalar.val (fresh.recover_iss (Or.inr hsent))
+    omega
+  refine ⟨rowRecovery_synRecv_retry eff recovery hact hag hlog hnest una hsent maxOne sent owed
+      fresh.not_fast recoverMax r1,
+    rowReads_synRecv_retry eff reads hsr hle hact hnc hag hlog una hsent sent noFin, ?_, ?_⟩
+  · rw [passiveSynRetryRow_eq]
+    exact path.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
+      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
+  · rw [passiveSynRetryRow_eq]
+    exact sack.of_same_hist id rfl (fun _ => by
+      rw [hag, hlog, sackedBlocksSinceRto_snoc]
+      simp [sackHistStep, beq_false_of_ne hne]) rfl (Nat.le_refl _) rfl
+      (fun _ _ _ => Or.inr ⟨fresh.not_fast, by
+        show row.send.iss.val ≤ row.send.una.val
+        rw [una]⟩)
+
 end TcpLayerTopRowsInvPlusArriveSynRecvRetry
 
 #print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowRecovery_synRecv_retry
 #print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowReads_synRecv_retry
+#print axioms TcpLayerTopRowsInvPlusArriveSynRecvRetry.rowRecords_synRecv_retry
