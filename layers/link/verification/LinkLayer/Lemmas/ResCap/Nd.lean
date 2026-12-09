@@ -413,7 +413,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       rw [discovery.Link.timers_loop1.eq_1, cache_len_ok, Std.bind_ok,
         ite_eq_right (show ¬ (k < 8#usize) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _⟩
+      rcases hl with ⟨_, _, _, _, _, _, _, _, _, hnb, _, _, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _, _⟩
       exact resCapInv_frame hrx hnb.symm (congrArg nd.Nd.cache hnd.symm)
         (by rw [houl]) hun.symm
     | succ m ih =>
@@ -508,7 +508,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
-  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a4, t6, i23, a5, bc1, bl1, t7, nu1_, nh1_, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31, dfr⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a4, addresses := t6, addresses_len := i23, ipv4_broadcasts := a5,
     broadcasts_capacity := bc1, broadcasts_len := bl1,

@@ -1286,7 +1286,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
+        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad, dfr⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩

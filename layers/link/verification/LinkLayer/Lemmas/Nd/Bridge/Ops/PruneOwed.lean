@@ -275,7 +275,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
       intro x _ pl hle hm hxk y hy
       have hnot : ¬ (pl < 8#usize) := fun h => by have : pl.val < 8 := h; omega
       rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_right hnot, ok.injEq] at hy
-      have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
       subst this; exact hxk
     | succ m ih =>
       intro x hcp pl hle hm hxk y hy
@@ -558,7 +558,7 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
   unfold discovery.Link.drop_owed_na_to at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8⟩
+  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -631,7 +631,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
   · simp only [hskip] at h
     obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
     obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-    rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, upwardNotices, i6, i7, i8⟩
+    rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, upwardNotices, i6, i7, i8, dfr⟩
     simp only [uncurry_apply_pair, ok.injEq] at h; subst h
     exact hloop s.owed_len.val s _ en.link sl.len 0#usize (Nat.zero_le _) (by simp) hr
 

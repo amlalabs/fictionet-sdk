@@ -446,7 +446,7 @@ abbrev LinkStateFields :=
   Medium × Usize × U32 × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint ×
     U64 × U64 × ArrayNd × Std.Array Owed 8#usize ×
-    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64
+    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let payload := fields.2
@@ -482,7 +482,8 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     upward_notices := owedUp.2.2.2.1
     now := clocks.1
     due := clocks.2.1
-    arp_due := clocks.2.2 }
+    arp_due := clocks.2.2.1
+    deferred := clocks.2.2.2 }
 
 /-- What `timers_loop2_spec` gives about `n'`, `es`, `q'`. -/
 structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (r : Usize) (n' : ArrayNd) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

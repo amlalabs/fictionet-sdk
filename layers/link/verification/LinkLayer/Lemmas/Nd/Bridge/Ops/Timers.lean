@@ -51,7 +51,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     upward_notices := unot, now := i20, due := i21, arp_due := i22 }
   have hs0_p := timers_loop0_preserves_cache_now x.nd.own_len.val x s0 now 0#usize (Nat.zero_le _) (by simp) hr0
   obtain ⟨r1, hr1, htim⟩ := result_bind_eq_ok htim
-  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31, dfr⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a3, addresses := t6, addresses_len := i23, ipv4_broadcasts := ab1,
     broadcasts_capacity := bc1, broadcasts_len := bl1,
@@ -208,7 +208,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
   unfold discovery.Link.expire_anycast_owed at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8⟩
+  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8, dfr⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop x.owed_len.val x _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -377,7 +377,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
     intro x _ pl hle hm hpre _ y hy
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hy
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     refine ⟨fun nb hnb => ?_, fun hup0 nb hnb => ?_⟩
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb

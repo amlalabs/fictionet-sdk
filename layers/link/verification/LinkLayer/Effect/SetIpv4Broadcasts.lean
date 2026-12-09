@@ -214,7 +214,7 @@ private theorem loop1_to_run_aux
       cases cur; cases final
       simp only [packLink, Prod.mk.injEq] at h
       rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl
     subst hEq
     exact .done hnot
@@ -260,7 +260,7 @@ private theorem loop1_to_run_aux
         cases cur; cases final
         simp only [packLink, Prod.mk.injEq] at h
         rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         rfl
       subst hEq
       exact .done hlt
@@ -276,7 +276,7 @@ theorem set_ipv4_broadcasts_to_run
   obtain ⟨⟨places, back⟩, hmut, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨places1, len⟩, hcopy, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨m, rl, dm, a, addrs, alen, bc, bcap, blen, nb, nbu, nbh, km, um, nd_, ow, ows, owl,
-    owu, owus, owul, upn, now_, due_, arpd⟩, hloop, h⟩ := Library.bind_ok_inv h
+    owu, owus, owul, upn, now_, due_, arpd, dfr⟩, hloop, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   let afterLoop : Link M A N O N6 R6 D6 Ow OU :=
     { medium := m, receive_limit := rl, device_mtu := dm, address := a, addresses := addrs,
@@ -284,7 +284,7 @@ theorem set_ipv4_broadcasts_to_run
       broadcasts_len := blen, neighbours := nb, neighbours_used := nbu, neighbour_hint := nbh,
       keep_ms := km, unreachable_ms := um, nd := nd_, owed := ow, owed_start := ows,
       owed_len := owl, owed_up := owu, owed_up_start := owus, owed_up_len := owul,
-      upward_notices := upn, now := now_, due := due_, arp_due := arpd }
+      upward_notices := upn, now := now_, due := due_, arp_due := arpd, deferred := dfr }
   obtain ⟨afterTrim, htrim, h⟩ := Library.bind_ok_inv h
   obtain ⟨arpDue, harp, h⟩ := Library.bind_ok_inv h
   obtain rfl := Result.ok_injective h
