@@ -11,6 +11,7 @@ public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
+public import FictionetLayerLink.Groups.Link_deferred_before
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.elapsed
@@ -78,8 +79,15 @@ def discovery.Link.resolve_owed_na_loop
           | When.At t =>
             do
             let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-            let expired1 ← elapsed now t i
-            ok (out.anycast_at, expired1)
+            let b ← elapsed now t i
+            let b1 ←
+              if b
+              then
+                do
+                let b2 ← Link.deferred_before memoryMemoryInst self now
+                ok (¬ b2)
+              else ok false
+            ok (out.anycast_at, b1)
         if expired
         then
           let (_, self1) ← Link.pop_owed memoryMemoryInst self k
