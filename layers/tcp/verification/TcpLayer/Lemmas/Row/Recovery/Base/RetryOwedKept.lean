@@ -127,7 +127,7 @@ theorem synAck_owed_snoc_received {a : Agreed} {p : List Event} {x : Rx}
   have settle : settleOwed a p x (owedReplies a p) = owedReplies a p := by
     simp [settleOwed, notEnter]
   cases hd : demandedReply a p x <;>
-    rcases keep with e | e | e | e <;> simp (config := { decide := true }) [owedStep, hd, e, settle, h]
+    rcases keep with e | e | e | e <;> simp (config := { decide := true }) [TcpProtoSpec.owedStep, hd, e, settle, h]
 
 /-- A log grown by an arrival of that kind and entries that are no events or congestion
 window reductions. -/
