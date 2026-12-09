@@ -9,7 +9,6 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpEffect
 
