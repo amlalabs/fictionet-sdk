@@ -322,7 +322,7 @@ theorem dataStillDue_of_open_go
     · exact hc
     · exact absurd hc Bool.false_ne_true
   -- Native totality + reduction to `arrive_open_general_with` (including header-predicted!)
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
+  obtain ⟨ends, -, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨final, hopen_with, hrun⟩ := arrive_open_with_sync_total_general row decoded sg bytes
     ends (dgCeBit dg) effective openRow hwf (hRows.cold_mask_sound _ _ hslot) env
@@ -331,11 +331,12 @@ theorem dataStillDue_of_open_go
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row row base.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (dgCeBit dg) effective ends hrowTick (open_data_open_with_state openRow) hends
+    (dgCeBit dg) (TcpEffect.rowSynOffer row sg) effective hrowTick (open_data_open_with_state openRow)
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row base.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) effective =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+      (TcpEffect.rowSynOffer row sg) effective =
         ok (arrive.Reply.None, final) := by
     rw [hrow_arr]; exact hopen_with
   -- Classifier dispatch

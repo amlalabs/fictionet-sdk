@@ -459,25 +459,25 @@ theorem lastAck_fin_acked_due_closed
   subst hnone
   have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws config i row0 final now1 := by
     rw [hframe]; exact hclose0
-  obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-    decoded.fields.source_port decoded.fields.destination_port
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row0 row0 s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
-    (dgCeBit dg) now1 ends htick (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla0)))))) hends
+    (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla0))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row0 decoded sg bytes ends (dgCeBit dg) now1
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg (close_state_ne state0).2.1)
+    row0 decoded sg bytes (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row0 sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row0 sg (close_state_ne state0).2.1))
     (Or.inl (close_state_ne state0).2.2.1)
     (by change row0.state ≠ .SynReceived; rw [hla0]; exact conn.State.noConfusion)
   dsimp only at hroute
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 s1b.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
+      decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+      (TcpEffect.rowSynOffer row0 sg) now1 =
         ok (.None, final) := by
     have hkey : s1b.key = s.key := by rw [hs2]; rfl
     rw [hkey, hrow, hroute]; exact hrun

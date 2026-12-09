@@ -136,8 +136,8 @@ def SynRecvGoRowRecords : Prop :=
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
-        ok (reply, c') →
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce
+      (TcpEffect.rowSynOffer row sg) = ok (reply, c') →
     -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
     -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).
     (ce' = true → ce = true) →

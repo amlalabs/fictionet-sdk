@@ -1024,10 +1024,12 @@ theorem finish_open_due_listener_reset_ack_plus
     exact (Nat.ne_of_lt room) lengths
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stamps find tick next mutate readEnds true roomNe
+    present echo advance decode segment admitted stamps find tick next mutate
+    (fun tw => by cases listens.symm.trans tw) readEnds true roomNe
   let ready : conn.Conn Bf Rn := { row with now := clock }
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.Reset seg.ack, ready) := by
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
+        ok (.Reset seg.ack, ready) := by
     rw [listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar localTime]
     exact (listen_spec bR bM eR eM ready after.key decoded.options.mss decoded.options.window_scale
@@ -1241,7 +1243,8 @@ theorem finish_open_due_listener_zero_mss_plus
     exact (Nat.ne_of_lt room) lengths
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stampMarks find tick next mutate readEnds
+    present echo advance decode segment admitted stampMarks find tick next mutate
+    (fun tw => by cases listens.symm.trans tw) readEnds
     false roomNe
   obtain ⟨final, listener, answerAck, item, taken, finalRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
@@ -1445,7 +1448,8 @@ theorem finish_open_due_listener_accept_plus
       (bne_iff_ne.mpr synSet) noFin, acceptRun, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]; rfl
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.None, stamped) :=
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
+        ok (.None, stamped) :=
     (listener_row_reads bR bM eR eM row after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar localTime).trans listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
@@ -1456,7 +1460,8 @@ theorem finish_open_due_listener_accept_plus
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stampMarks find tick next mutate readEnds
+    present echo advance decode segment admitted stampMarks find tick next mutate
+    (fun tw => by cases listens.symm.trans tw) readEnds
     false false (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8, conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
     rewrite [conn.Conn.tx_tos_eq]
@@ -1570,7 +1575,8 @@ theorem finish_open_due_listener_accept_plus
       hrowT listens, usableStampMss, Bool.and_false, Bool.false_and]
   have hkeyB : base2_ticked.key = after.key := congrArg (·.key) obsBase2.1
   have hans2 : arrive_row_with bR bM eR eM row1 base2_ticked.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.None, stamped) := by
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 seg) clock =
+        ok (.None, stamped) := by
     rw [hkeyB]
     exact (listener_row_reads bR bM eR eM row1 after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar (Nat.le_refl _)).trans listened
@@ -1709,7 +1715,8 @@ theorem finish_after_closing_tick_listener_plus
       have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
         starting net bytes sy ce startNow clock decoded seg initial index clocked after
         listener back ends present echo advance decode segment admitted stamps find tick next
-        mutate readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
+        mutate (fun tw => by cases listening.symm.trans tw) readEnds
+        ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
       obtain ⟨sf, arrived, obs⟩ := publicRun _ _ take
       have control := offeredControl (fullBefore offered.1) (by simp [noRst])
@@ -2109,22 +2116,20 @@ theorem openData_quiet_arrive_plus
       have hwake0 : ¬ (row0.timers.wake ≤ now1 ∧ row0.timers.wake < seq.FAR) := hquiet_now1
       simp only [TcpLayerTopDataGeneralRowWith.rowTick, hng, ↓reduceIte,
         Bool.and_eq_true, decide_eq_true_eq, hwake0]
-    obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-      decoded.fields.source_port decoded.fields.destination_port
     have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 row0 base.key decoded sg bytes net decoded.fields.source_port
-      decoded.fields.destination_port (dgCeBit dg) now1 ends htick
-      (open_data_open_with_state openRow) hends
+      decoded.fields.destination_port (dgCeBit dg) (TcpEffect.rowSynOffer row0 sg) now1 htick
+      (open_data_open_with_state openRow)
     obtain ⟨final, hopen_with, hrun⟩ :=
-      arrive_open_with_open_data_reduce_and_total row decoded sg bytes ends (dgCeBit dg) now1
+      arrive_open_with_open_data_reduce_and_total row decoded sg bytes (dgCeBit dg) now1
         openRow hwf1b hsound1b env0 hsyn_est (by omega) (by omega)
     have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row0 base.key decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
-          ok (.None, final) := by
+        decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg)
+        (TcpEffect.rowSynOffer row0 sg) now1 = ok (.None, final) := by
       rw [hrow_arr]; exact hopen_with
     -- 4. Run unified classified open-data step on `(s1b, row0)`.
     obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem base net decoded.fields.source_port
@@ -2537,16 +2542,14 @@ theorem openData_due_arrive_plus
     have hsyn_est1 := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows keptRowsPlus'.1 curSlot
     have hcT0_now_eq : ({ cT0 with now := now1 } : conn.Conn Bf Rn) = cT0 := by
       cases cT0; subst hnow1; rfl
-    obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
-      decoded.fields.source_port decoded.fields.destination_port
     have hrow_arr := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 cT0 after1.key decoded sg bytes net decoded.fields.source_port
-      decoded.fields.destination_port ce now1 ends hrowTick1
-      (open_data_open_with_state hopen1) hends
+      decoded.fields.destination_port ce (TcpEffect.rowSynOffer cT0 sg) now1 hrowTick1
+      (open_data_open_with_state hopen1)
     obtain ⟨final, hopen_with, hrun⟩ :=
-      arrive_open_with_open_data_reduce_and_total cT0 decoded sg bytes ends ce now1
+      arrive_open_with_open_data_reduce_and_total cT0 decoded sg bytes ce now1
         hopen1 (by rw [hcT0_now_eq]; exact hwf1) (by rw [hcT0_now_eq]; exact hsound1)
         (by rw [hcT0_now_eq]; exact env1) (by rw [hcT0_now_eq]; exact hsyn_est1)
         (by omega) (by omega)
@@ -2554,8 +2557,8 @@ theorem openData_due_arrive_plus
     have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst cT0 after1.key decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce now1 =
-          ok (.None, final) := by
+        decoded.fields.source_port decoded.fields.destination_port ce
+        (TcpEffect.rowSynOffer cT0 sg) now1 = ok (.None, final) := by
       rw [hrow_arr]; exact hopen_with
     have hrun_cT0 : arrive.Conn.arrive_open_general_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

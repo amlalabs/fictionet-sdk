@@ -800,13 +800,13 @@ theorem synSent_arrival_due_tick
       ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x),
         TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_slot_not_eligible hNB hslot
           (by simp [TcpEffect.KeepAliveEligible, show row.incarnation.state = .SynSent from hss])⟩
+      rows.handOffs_complete
     by_cases hret : row.timers.retransmit.val ≤ s0.clock.val ∧
         row.timers.retransmit.val < seq.FAR.val
     · by_cases hr2 : TcpLayerTopTimersTickRtoShape.RtoR2Hit row s0.clock
       · -- Branch 2: R2 active abort (`closed = true`).
         have hnsr : ¬ (row.state = .SynReceived ∧
-            ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-              TcpLayerReturnsToListen.returnsToListen row = true)) := by
+            TcpLayerReturnsToListen.returnsToListen row = true) := by
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', _, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing
@@ -1138,7 +1138,8 @@ theorem finish_synSent_due_closed_case
         obtain rfl := Result.ok_injective readAgain
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate readEnds
+          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
+          (fun tw => by cases listening.symm.trans tw) readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent
