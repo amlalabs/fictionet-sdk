@@ -290,7 +290,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now)
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-       (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
         (_root_.Link.Calls.rfc c).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, TopRel c s' (l ++ es) (h ++ [.offered below]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧

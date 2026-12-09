@@ -38,6 +38,7 @@ import LinkLayer.Effect.Deferred
 import LinkLayer.Effect.Wake
 import LinkLayer.Lemmas.Progress.KeepsDeferrals
 import LinkLayer.Inv.State.MarkDeferred
+import LinkLayer.Lemmas.Nd.Bridge.Arrive.HeldBack
 import LinkLayer.Top.Deps.Deferred
 
 /-! # Ethernet link with IPv6 disabled (`device_mtu < 1280`)
@@ -61,8 +62,6 @@ open LinkLayerState LinkLayerArp LinkLayerTop
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
--- WIP: one gap (the full queue with its front frame deferred); removed before READY.
-set_option warningAsError false
 
 namespace LinkLayerDisabledV6Eth
 
@@ -3727,7 +3726,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-       (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
         (_root_.Link.Calls.rfc c).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, DisabledV6EthRel c s' (l ++ es) (h ++ [.offered below]) ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -3769,7 +3768,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
               ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-         (a' = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+         (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
           (_root_.Link.Calls.rfc c).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
           ∃ es, DisabledV6EthRel c s' (l ++ es) (h ++ [.offered below]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -3891,7 +3890,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
               Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
                 ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-           (a' = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+           (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
             (_root_.Link.Calls.rfc c).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
             ∃ es, DisabledV6EthRel c s' (l ++ es) (h ++ [.offered below]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -4090,7 +4089,8 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                       simp only [Bool.false_eq_true, hka, ↓reduceIte]
                       simp only [LinkEffect.arp_frame_eq, queueFull, ↓reduceIte,
                         ite_eq_right hnot_due, Std.bind_ok, hpr]
-                    have howes : Machines.Calls.OwesPrepare linkTakes s now := by
+                    have howes : Machines.Calls.OwesPrepare linkTakes s now ∨
+                        Machines.Calls.HeldBack linkTakes s now := by
                       have startBelowCapacity : s1.owed_start.val < 8 := inv1.shadow.owed_start_lt
                       obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
                         (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
@@ -4102,10 +4102,11 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         rw [queueFull]; decide
                       by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
                       · -- The owed queue is full and its front frame was deferred at the
-                        -- link's time: `prepare` answers none. False as typed under this form.
-                        sorry
+                        -- link's time: `prepare` answers none, and after `unblocked` it offers
+                        -- that frame.
+                        exact Or.inr (LinkLayerNdBridge.heldBack_of_settle hsettle (by omega) startBelowCapacity)
                       have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
-                      refine ⟨{ len := n_len, requested := (), least := 0#usize }, s1, ?_⟩
+                      refine Or.inl ⟨{ len := n_len, requested := (), least := 0#usize }, s1, ?_⟩
                       exact (LinkEffect.prepare_effect Mem s now _ s1).mpr
                         (.owed hsettle hdef notEmpty (mem_owed_ref s1.owed) hitem post_len.run)
                     have hctrl : (_root_.Link.Calls.rfc c).controlOnly l
@@ -5346,7 +5347,7 @@ theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
   kept := fun ⟨_, _, hkept, _⟩ => hkept
   arrive := fun now b hrel => by
     obtain ⟨a, s', h1, h2, h3⟩ := disabled_arrive now b hrel
-    exact ⟨a, s', h1, h2, h3.imp_right fun ⟨hd, ho, hc, he⟩ => ⟨hd, Or.inl ho, hc, he⟩⟩
+    exact ⟨a, s', h1, h2, h3⟩
   call := fun now call _ hrel => disabled_call now call hrel
   pull := fun now hrel => disabled_pull now hrel
   header := fun rq hrel => disabled_header rq hrel

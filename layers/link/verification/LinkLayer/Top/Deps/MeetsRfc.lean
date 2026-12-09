@@ -341,7 +341,7 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
         obtain ⟨a, s', ha, hh, hdisj⟩ := link_arrive_spec deps now b hrel
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr ⟨h2.1, Or.inl h2.2.1, h2.2.2⟩⟩
+        · exact ⟨a, s', ha, hh, Or.inr h2⟩
       call := fun now call hadm hrel => link_call_spec deps now call hadm hrel
       pull := fun now hrel => link_pull_spec deps now hrel
       header := fun rq hrel => link_header_spec deps rq hrel
