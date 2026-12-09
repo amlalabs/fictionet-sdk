@@ -650,6 +650,43 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
 }
 
 #[test]
+fn an_ipv6_send_uses_the_learned_path_limit_until_it_expires() {
+    let mut ip = layer();
+    let mut request = send(ME, YOU);
+    request.source = Address::v6(ME6);
+    request.destination = Address::v6(YOU6);
+    request.payload = 1300 - 40;
+    assert_eq!(now(ip.header(&request)).requested.bytes, 1300);
+
+    // A transport took a Packet Too Big reporting 1280 for this path.
+    let learned_at = 100;
+    ip.path_too_big(
+        learned_at,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::v6(YOU6),
+            mtu: 1280,
+            quoted: (0, 0),
+        },
+    );
+    assert!(matches!(
+        ip.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+    request.payload = 1280 - 40;
+    let admitted = now(ip.header(&request));
+    assert_eq!(admitted.requested.bytes, 1280);
+    let mut packet = vec![0; admitted.requested.bytes as usize];
+    ip.wrap(learned_at, &request, &mut packet);
+    assert_eq!(packet.len(), 1280);
+
+    // Once the estimate expires the path is back at the link's MTU.
+    ip.host
+        .path_mtu_clock(learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS);
+    request.payload = 1300 - 40;
+    assert_eq!(now(ip.header(&request)).requested.bytes, 1300);
+}
+
+#[test]
 fn path_mtu_reports_before_expiry_keep_the_family_specific_cache_rules() {
     let learned_at = 100;
     let expires = learned_at + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
