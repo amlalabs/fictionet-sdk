@@ -392,7 +392,8 @@ input_file layerLinkAcceptancePins where
   srcDir := "layers/link/verification/rfc-form"
   roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkReading,
     `RfcFormLinkClassWitnesses, `RfcFormLinkWorth.Inert,
-    `RfcFormLinkWorth.Defers, `RfcFormLinkWorth.Premise]
+    `RfcFormLinkWorth.Defers, `RfcFormLinkWorth.Premise,
+    `RfcFormLinkWorth.Runs, `RfcFormLinkWorth.TestWitness, `RfcFormLinkWorth.TestLog]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
