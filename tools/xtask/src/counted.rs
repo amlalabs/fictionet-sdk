@@ -231,13 +231,14 @@ fn outputs(
     for &i in chosen {
         groups.entry(funs[i].group.clone()).or_default().push(i);
     }
+    let heavy = heavy(funs, index, chosen);
     let mut umbrellas: BTreeMap<(PathBuf, String), Vec<String>> = BTreeMap::new();
     for (group, members) in &groups {
         let mut members = members.clone();
         members.sort_unstable();
         let f = &funs[members[0]];
         let module = counted_module(group);
-        let text = group_file(funs, index, group, &members)?;
+        let text = group_file(funs, index, &heavy, group, &members)?;
         let dir = counted_dir(root, &f.folder);
         files.insert(dir.join(module.replace('.', "/") + ".lean"), text);
         umbrellas
@@ -514,9 +515,71 @@ fn callees(f: &Fun, index: &BTreeMap<String, usize>) -> Vec<usize> {
     out
 }
 
+/// The functions whose work depends on their input: a loop, a function
+/// that copies or fills a slice or runs Aeneas's `loop`, and every function
+/// that calls one. Their bounds are written by hand; every other function's
+/// work is the same numeral for every input, and `counted_cost` finds it.
+fn heavy(
+    funs: &[Fun],
+    index: &BTreeMap<String, usize>,
+    chosen: &BTreeSet<usize>,
+) -> BTreeSet<usize> {
+    let own = |f: &Fun| {
+        f.loop_
+            || tokens(&f.body).iter().any(|&(s, e)| {
+                matches!(
+                    &f.body[s..e],
+                    "core.slice.Slice.copy_from_slice" | "core.slice.Slice.fill" | "loop"
+                )
+            })
+    };
+    let mut heavy: BTreeSet<usize> = chosen.iter().copied().filter(|&i| own(&funs[i])).collect();
+    loop {
+        let more: Vec<usize> = chosen
+            .iter()
+            .copied()
+            .filter(|i| !heavy.contains(i))
+            .filter(|&i| callees(&funs[i], index).iter().any(|c| heavy.contains(c)))
+            .collect();
+        if more.is_empty() {
+            return heavy;
+        }
+        heavy.extend(more);
+    }
+}
+
+/// The members in an order where each comes after the members it calls.
+fn callee_first(funs: &[Fun], index: &BTreeMap<String, usize>, members: &[usize]) -> Vec<usize> {
+    fn visit(
+        i: usize,
+        funs: &[Fun],
+        index: &BTreeMap<String, usize>,
+        members: &[usize],
+        seen: &mut BTreeSet<usize>,
+        out: &mut Vec<usize>,
+    ) {
+        if !seen.insert(i) {
+            return;
+        }
+        for c in callees(&funs[i], index) {
+            if members.contains(&c) {
+                visit(c, funs, index, members, seen, out);
+            }
+        }
+        out.push(i);
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for &i in members {
+        visit(i, funs, index, members, &mut seen, &mut out);
+    }
+    out
+}
+
 fn group_file(
     funs: &[Fun],
     index: &BTreeMap<String, usize>,
+    heavy: &BTreeSet<usize>,
     group: &str,
     members: &[usize],
 ) -> io::Result<String> {
@@ -533,7 +596,7 @@ fn group_file(
     for m in &imports {
         writeln!(text, "public import {m}").expect("write to String");
     }
-    text += "public import CoreProofs.Lemmas.Counted\n@[expose] public section\n\
+    text += "public import CoreProofs.Lemmas.CountedBound\n@[expose] public section\n\
              open Aeneas Aeneas.Std Result ControlFlow Error\nopen Counted\n\
              set_option linter.dupNamespace false\nset_option linter.unusedVariables false\n\
              set_option linter.style.longLine false\nset_option linter.unusedTactic false\nset_option linter.unreachableTactic false\n\n";
@@ -547,6 +610,16 @@ fn group_file(
         text += "\n";
     }
     writeln!(text, "end {ns}.Counted").expect("write to String");
+    let costs: Vec<usize> = callee_first(funs, index, members)
+        .into_iter()
+        .filter(|i| !heavy.contains(i))
+        .collect();
+    if !costs.is_empty() {
+        text += "\n";
+    }
+    for i in costs {
+        writeln!(text, "counted_cost {}", funs[i].twin_full()).expect("write to String");
+    }
     Ok(text)
 }
 
@@ -575,6 +648,9 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
         if tok == "core.slice.Slice.fill" {
             return Some("_root_.Counted.fill".into());
         }
+        if tok == "loop" {
+            return Some("_root_.Counted.loop".into());
+        }
         // A function of another crate (or written in full): its twin's full name.
         if tok.contains('.') && index.contains_key(tok) && !tok.starts_with(&format!("{}.", f.ns)) {
             return Some(funs[index[tok]].twin_full());
@@ -593,12 +669,21 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
     let (lets, body) = hoist_try_from_lengths(&body);
     // A loop's step is a round of its body (`0` for the check that ends
     // it): the tick goes at the start of the branches that run the body
-    // again. Any other function's step is its call.
+    // again. Any other function's step is its call. A loop Aeneas writes
+    // with `loop` is a function whose body is the `loop` call and its
+    // `<name>.body`, whose rounds are the branches that answer `cont`.
     let (entry, body) = if f.loop_ {
         match tick_rounds(&body, &f.name) {
             Some(b) => ("", b),
             None => ("  _root_.Counted.tick\n", body),
         }
+    } else if f.name.rsplit('.').next() == Some("body") {
+        match tick_rounds(&body, "cont") {
+            Some(b) => ("", b),
+            None => ("  _root_.Counted.tick\n", body),
+        }
+    } else if body.trim_start().starts_with("_root_.Counted.loop") {
+        ("", body)
     } else {
         ("  _root_.Counted.tick\n", body)
     };

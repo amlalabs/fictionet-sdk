@@ -89,6 +89,12 @@ theorem result_bind_ite' {α β : Type u} (c : Prop) [Decidable c] (a b : Result
     Std.bind (if c then a else b) k = if c then Std.bind a k else Std.bind b k := by
   split <;> rfl
 
+/-- The original's typeclass bind is `Std.bind`: the walk writes every
+bind of the original in one form, so a block bound by `>>=` inside one bound
+by `Std.bind` (or the other way) still reassociates. -/
+theorem result_bind_std {α β : Type u} (e : Result α) (g : α → Result β) :
+    (e >>= g) = Std.bind e g := rfl
+
 theorem c_bind_ite {α β : Type u} (c : Prop) [Decidable c] (a b : C α) (k : α → C β) :
     ((if c then a else b) >>= k) = if c then a >>= k else b >>= k := by
   split <;> rfl
@@ -290,6 +296,69 @@ theorem okThen_run_func_admissible {α : Sort v} {β : Type u} (arg : α) (q : �
     admissible (fun f : α → C β => OkThen (f arg).run q) :=
   okThen_func_admissible (β := β × Nat) arg q
 
+/-! ## Loops Aeneas writes with `loop` -/
+
+/-- The twin of Aeneas's `loop`: the same rounds in `C`. -/
+def loop {α β : Type u} (body : α → C (ControlFlow α β)) (x : α) : C β := do
+  let r ← body x
+  match r with
+  | ControlFlow.cont y => loop body y
+  | ControlFlow.done b => pure b
+partial_fixpoint
+
+theorem Up.loop {α β : Type u} {f : α → Result (ControlFlow α β)} {g : α → C (ControlFlow α β)}
+    (h : ∀ x, Up (f x) (g x)) : ∀ x, Up (Aeneas.Std.loop f x) (Counted.loop g x) := by
+  intro x
+  apply (up_iff_okThen _ _).mpr
+  revert x
+  apply Aeneas.Std.loop.fixpoint_induct (motive := fun F => ∀ x,
+    OkThen (F x) (fun r => ∃ c, (Counted.loop g x).run = ok (r, c)))
+  · repeat' (apply Lean.Order.admissible_pi; intro)
+    apply okThen_func_admissible
+  · intro F ih x
+    rw [okThen_iff]
+    intro r hr
+    obtain ⟨cf, hf, hk⟩ := bind_ok_inv hr
+    obtain ⟨c₁, h₁⟩ := h x cf hf
+    rw [Counted.loop]
+    simp only [C.run, Bind.bind, C.bind] at h₁ ⊢
+    rw [h₁, bind_ok]
+    cases cf with
+    | cont y =>
+      obtain ⟨c₂, h₂⟩ := (okThen_iff _ _).mp (ih y) r hk
+      simp only [C.run] at h₂
+      exact ⟨c₁ + c₂, by dsimp only; rw [h₂, bind_ok]⟩
+    | done b =>
+      simp only [ok.injEq] at hk
+      subst hk
+      exact ⟨c₁ + 0, by simp only [Pure.pure, C.pure, bind_ok]⟩
+
+theorem Down.loop {α β : Type u} {f : α → Result (ControlFlow α β)} {g : α → C (ControlFlow α β)}
+    (h : ∀ x, Down (f x) (g x)) : ∀ x, Down (Aeneas.Std.loop f x) (Counted.loop g x) := by
+  intro x
+  apply (down_iff_okThen _ _).mpr
+  revert x
+  apply Counted.loop.fixpoint_induct (motive := fun G => ∀ x,
+    OkThen (G x).run (fun p => Aeneas.Std.loop f x = ok p.1))
+  · repeat' (apply Lean.Order.admissible_pi; intro)
+    apply okThen_run_func_admissible
+  · intro G ih x
+    rw [okThen_iff]
+    intro p hp
+    simp only [C.run, Bind.bind, C.bind] at hp
+    obtain ⟨q, hq, hk⟩ := bind_ok_inv hp
+    obtain ⟨q', hq', e⟩ := bind_ok_inv hk
+    simp only [ok.injEq] at e
+    subst e
+    rw [Aeneas.Std.loop, h x q.1 q.2 hq, bind_ok]
+    obtain ⟨cf, c₁⟩ := q
+    cases cf with
+    | cont y => exact (okThen_iff _ _).mp (ih y) q' hq'
+    | done b =>
+      simp only [Pure.pure, C.pure, ok.injEq] at hq'
+      subst hq'
+      rfl
+
 open Lean Meta Elab Tactic in
 /-- A plain `Result` action lifted with count 0. Refuses a translated
 function (a name under a `fictionet_` namespace): that call must go through
@@ -391,6 +460,38 @@ elab "count_cases" : tactic => withMainContext do
     setGoals ((← getGoals) ++ rest)
 
 open Lean Meta Elab Tactic in
+/-- Take apart a pair variable that a `match` (or a pattern `let`) in the
+goal reads. The original reads the pair by `match` where the twin's `do`
+reads it by projections; with the pair taken apart both sides read the
+same components, and the walk pairs their binds again. -/
+elab "count_pair" : tactic => withMainContext do
+  let tgt ← instantiateMVars (← getMainTarget)
+  let env ← getEnv
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let ty ← whnfR (← instantiateMVars d.type)
+    unless ty.isAppOfArity ``Prod 2 do continue
+    let fv := mkFVar d.fvarId
+    let read := tgt.find? (fun e =>
+      ((e.isAppOfArity ``Function.uncurry 5 || e.isAppOfArity ``Aeneas.Std.uncurry 5) &&
+        e.getAppArgs[4]! == fv) ||
+      (match isMatcherAppCore? env e with
+       | some info => (e.getAppArgs[info.getFirstDiscrPos]?.getD e) == fv
+       | none => false))
+    if read.isNone then continue
+    let rest := (← getGoals).drop 1
+    let subgoals ← (← getMainGoal).cases d.fvarId
+    let mut out := []
+    for sg in subgoals.toList do
+      setGoals [sg.mvarId]
+      try evalTactic (← `(tactic| simp only [Aeneas.Std.uncurry_apply_pair, Function.uncurry_apply_pair])) catch _ => pure ()
+      try evalTactic (← `(tactic| dsimp only)) catch _ => pure ()
+      out := out ++ (← getGoals)
+    setGoals (out ++ rest)
+    return
+  throwError "count_pair: no pair variable read by a match"
+
+open Lean Meta Elab Tactic in
 /-- Split on the condition of the first `if` in the goal, and reduce every
 `if` on it on both sides. -/
 elab "count_ite" : tactic => withMainContext do
@@ -406,7 +507,10 @@ elab "count_ite" : tactic => withMainContext do
 /-- One step of the side-by-side walk. -/
 macro "count_step" : tactic => `(tactic| first
   | count_hyp
+  | count_pair
   | with_reducible apply Counted.Up.tick | with_reducible apply Counted.Down.tick
+  | (with_reducible apply Counted.Up.loop; intro; beta_reduce)
+  | (with_reducible apply Counted.Down.loop; intro; beta_reduce)
   | with_reducible apply Counted.Up.pure | with_reducible apply Counted.Down.pure
   | with_reducible apply Counted.Up.storage | with_reducible apply Counted.Down.storage
   | with_reducible apply Counted.Up.copy_from_slice
@@ -415,7 +519,7 @@ macro "count_step" : tactic => `(tactic| first
   | count_lift
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (simp only [Std.bind_assoc_eq, Std.bind_assoc, Counted.result_bind_ite,
+  | (simp only [Counted.result_bind_std, Std.bind_assoc_eq, Std.bind_assoc, Counted.result_bind_ite,
       Counted.result_bind_ite', Counted.c_bind_assoc, Counted.c_bind_ite])
   | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
