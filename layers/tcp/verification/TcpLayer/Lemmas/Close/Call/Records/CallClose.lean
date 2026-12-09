@@ -167,6 +167,7 @@ theorem release_same_state_match
     case release_orphaned =>
       intro _
       unfold TcpEffect.releasedRow
+      dsimp only
       split <;> rfl
     case orphan_release =>
       intro _ _ _ _
