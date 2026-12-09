@@ -183,9 +183,26 @@ theorem timer_resend_cursor_of_sent {old row : conn.Conn Bf Rn}
   have endBound : built.plan.seq.val ≤ endSeq.val := by rw [cursor.end_val]; omega
   refine ⟨endSeq, cursor, ?_⟩
   by_cases timeout : old.congestion.recovery = .Timeout
-  · refine timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
+  · -- A path-MTU retry is planned with SND.NXT = SND.MAX (`PathRetryBounds.atMax`); after any
+    -- send from such a row SND.NXT = SND.MAX again, so no cursor is owed.
+    by_cases atMax : old.incarnation.send.next = old.incarnation.send.max
+    · intro active
+      refine ⟨cursor.resend_no (prior timeout).1, fun within => absurd within ?_⟩
+      have nv := cursor.next_val
+      have mv := cursor.max_val
+      have am : old.incarnation.send.next.val = old.incarnation.send.max.val := by rw [atMax]
+      have pb := planned.seq_le_max
+      change ¬ row.incarnation.send.next.val < row.incarnation.send.max.val
+      by_cases same : endSeq = built.plan.seq
+      · rw [ite_eq_left same] at nv
+        have sv : endSeq.val = built.plan.seq.val := by rw [same]
+        omega
+      · rw [ite_eq_right same] at nv
+        omega
+    refine timer_resend_cursor_sent built.plan.seq endSeq (built.plan.flags &&& arrive.SYN) prior
       cursor.recovery cursor.resend_no cursor.una cursor.next_val cursor.max_val planned.seq_le_max
-      endBound (fun occupied => (planCursor (prior timeout).1 (cursor.end_ne.mp occupied)).1)
+      endBound (fun occupied => ((planCursor (prior timeout).1 (cursor.end_ne.mp occupied)).resolve_right
+        (fun retry => atMax retry.atMax)).1)
       ?_ frontier
     intro occupied interior
     rcases permitted (cursor.end_ne.mp occupied) with window | syn | ⟨fin, reachesEnd⟩

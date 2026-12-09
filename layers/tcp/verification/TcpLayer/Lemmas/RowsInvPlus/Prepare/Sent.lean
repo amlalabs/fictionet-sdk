@@ -129,28 +129,28 @@ theorem sent_preserves_path_and_cmss {B E : Type}
     c1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
     c1.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
     (c1.reopen = c.reopen ∨ c1.reopen.from_tw = false) := by
-  have resent_p : ∀ r_out, output.Conn.resent bR bM eR eM c b.plan.seq b.plan.text c.incarnation.send.max = ok r_out →
+  have resent_p : ∀ (tracked : flight.Flight E) r_out, output.Conn.resent bR bM eR eM { c with flight := tracked } b.plan.seq b.plan.text c.incarnation.send.max = ok r_out →
       r_out.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
       r_out.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
       (r_out.reopen = c.reopen ∨ r_out.reopen.from_tw = false) ∧ ColdMaskSound r_out := by
-    intro r_out hro
-    match (TcpEffect.resent_effect bR bM eR eM c b.plan.seq b.plan.text c.incarnation.send.max r_out).mp hro with
+    intro tracked r_out hro
+    match (TcpEffect.resent_effect bR bM eR eM { c with flight := tracked } b.plan.seq b.plan.text c.incarnation.send.max r_out).mp hro with
     | .not_resend .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
     | .first .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
     | .other .. => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
   match (TcpEffect.sent_effect bR bM eR eM c b now c1).mp hsent with
-  | .mk (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4)
+  | .mk (f0 := f0) (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4)
       (self5 := self5) (self6 := self6) (self7 := self7) (endSeq := endSeq)
       (idle := _) (timerChanged1 := _) (timerChanged2 := _)
-      hresend hidle hend hkarn hack hretrans hsynfin htail =>
+      _ hresend hidle hend hkarn _ hack hretrans hsynfin htail =>
     have hs1_p : self1.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
         self1.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
         (self1.reopen = c.reopen ∨ self1.reopen.from_tw = false) ∧ ColdMaskSound self1 := by
       cases hresend with
       | no_resend _ => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
-      | resent_text _ _ hro => exact resent_p _ hro
+      | resent_text _ _ hro => exact resent_p f0 _ hro
       | waits _ _ _ => exact ⟨rfl, rfl, Or.inl rfl, hcms⟩
-      | resent_empty _ _ _ hro => exact resent_p _ hro
+      | resent_empty _ _ _ hro => exact resent_p f0 _ hro
     have hs2_p : self2.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss ∧
         self2.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
         (self2.reopen = c.reopen ∨ self2.reopen.from_tw = false) ∧ ColdMaskSound self2 := by
@@ -166,7 +166,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
       cases hend with
       | plain _ _ => exact hs2_p
       | syn_only _ _ _ _ _ => exact hs2_p
-      | with_fin _ _ _ hs4p _ _ =>
+      | with_fin _ _ _ _ _ hs4p _ _ =>
         rw [TcpLayerTopTimersEmitSent.after_fin_sent_spec] at hs4p
         obtain rfl := ok_inj hs4p
         refine ⟨hs2_p.1, hs2_p.2.1, ?_, ?_⟩

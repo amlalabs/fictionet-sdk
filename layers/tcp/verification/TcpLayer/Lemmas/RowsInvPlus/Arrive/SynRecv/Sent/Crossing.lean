@@ -216,7 +216,14 @@ theorem rowRecovery_agreed_same {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Ag
         simpa only [hl, hp, e_stream, e_eo, e_sk, e_ow] using o
       dup_idle := by
         have o := old.dup_idle; unfold DupIdle at o ⊢
-        simpa only [hl, hp, e_dup] using o }
+        simpa only [hl, hp, e_dup] using o
+      recover_cover := by
+        have e_eo : ∀ i, earliestOutstanding a' (proj ((entries inc.log).take i)) =
+            earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) := fun i =>
+          (TcpLayerTopAgreedSameUserCommon.earliestOutstanding_same _ _
+            (TcpLayerTopAgreedSameRttFns.same_take hS' i)).symm
+        have o := old.recover_cover; unfold TcpLayerTopRowRecovery.RecoverCover at o ⊢
+        simpa only [hl, hp, e_stream, e_eo] using o }
   have d := old.deferred_origin four
   refine d.of_origin rfl rfl rfl rfl rfl rfl (fun pre hpre o ho => ?_) e_def
   have hp := TcpLayerTopAgreedSameRttFns.same_proj_prefix hpre hS'

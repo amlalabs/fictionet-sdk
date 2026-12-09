@@ -27,6 +27,7 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Output.PlanOwed
+import TcpLayer.Lemmas.Flight.Query
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,8 +37,7 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
   appendOwn_proto)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len)
-open TcpLayerTopTimersBurstSent (PlanFacts SentCursor sent_cursor sent_retransmit_timer
-  sent_retransmit_armed sent_retransmit_armed_of_finite_hold sent_established_fin_frame)
+open TcpLayerTopTimersBurstSent (PlanFacts)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -94,7 +94,11 @@ theorem plan_held_below {B E : Type}
         have := congrArg UScalar.val hni
         omega
       exact (notIss this).elim
-    | fresh _ _ h => exact held_new bR bM eR eM c pl hold cold finLt occ h
+    | pathRetry _ _ _ retry _ =>
+      obtain ⟨_, noHold, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      exact (Bool.false_ne_true (noHold.symm.trans hold)).elim
+    | pathRetryAck _ _ _ _ _ ho1 => exact (plan_ack_not_occ bR bM eR eM c _ ho1 occ).elim
+    | fresh _ _ _ h => exact held_new bR bM eR eM c pl hold cold finLt occ h
     | owed _ _ h =>
       cases (TcpEffect.plan_owed_effect bR bM eR eM c _).mp h with
       | none _ h => exact held_new bR bM eR eM c pl hold cold finLt occ h

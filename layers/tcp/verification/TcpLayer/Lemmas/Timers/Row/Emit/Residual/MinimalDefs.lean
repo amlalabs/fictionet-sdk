@@ -258,7 +258,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
           probesAnswered a (proj tr) = true)
     (retryThreshold : RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) tx)
     (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
-      tcpEndpointConfig.rto inc.agreed (entries inc.log) tx)
+      tcpEndpointConfig.rto inc.agreed (entries inc.log) tx
+      (tcpLocalConfigOf config.receive_bytes key).delayedPathMtuRetry)
     (hr1_ok : streamSend inc.agreed inc.proto tx.seg = true →
       R1Ok tcpEndpointConfig inc.agreed (entries inc.log ++ [Entry.sent tx (rowSendMore row inc.pair)]))
     (htimes : EntryTimesOk (entries inc.log ++ [.sent tx (rowSendMore row inc.pair)]))

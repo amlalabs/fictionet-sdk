@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.OpenGo.RowRecords.AckIwCountNonadvancing
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckRoundStage
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import TcpLayer.Lemmas.OpenGo.Tail
+import TcpLayer.Lemmas.OpenGo.TailOut
 import TcpLayer.Lemmas.Row.Iw.Count
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
@@ -399,69 +400,6 @@ theorem ack_cases (hcong : c'.congestion = c2.congestion)
   · obtain ⟨kept, zero, nonzero⟩ := nonadvancing oldAck
     exact Or.inr (Or.inr (Or.inr ⟨oldAck, entry, kept, recover, zero, nonzero⟩))
 
-/-! ### The receive tail -/
-
-omit hrel hR hNB hDue hcs hout x hx es hlog hes in
-/-- **The receive tail, by the row's state.** CLOSE-WAIT, CLOSING, LAST-ACK rows
-have taken the peer's FIN (`recv_fin_state`, `closing_recv_fin`,
-`lastAck_recv_fin`). ESTABLISHED, FIN-WAIT-1/2 rows have not (`est_recv_fin`,
-`recv_fin_state`, `finWait2_recv_fin`); the ACK stage leaves one of them
-(`ack_go_facts`) and the tail is `OpenTailOut` (`openTailOut`, with or without
-the peer's FIN held beyond RCV.NXT). The segment is past the
-first check (`goVerdict_of`). -/
-theorem tail_out
-    (hseg : SegRel sg arv.segment)
-    (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
-      arv.segment.header.flags.ack = true)
-    (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
-    (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
-    ((c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) ∧ c.recv.fin = true) ∨
-    ((c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2) ∧ c.recv.fin = false ∧
-      TcpLayerTopOpenGoTail.OpenTailOut mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst c c2 c' sg bytes ce arv.segment) := by
-  have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
-    hflags.2.1 hflags.2.2 hverd hact
-  obtain ⟨-, -, -, -, -, -, -, -, h2st⟩ :=
-    TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack
-  by_cases hcl : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck
-  · have hrfin : c.recv.fin = true := by
-      rcases hcl with e | e | e
-      · exact hrec.2.1.recv_fin_state.1 e
-      · exact TcpLayerTopCloseArriveClosingHost.closing_recv_fin hm e
-      · exact TcpLayerTopCloseArriveClosingGoStep.lastAck_recv_fin hm e
-    exact Or.inl ⟨hcl, hrfin⟩
-  · have hop : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 := by
-      rcases henv.state with e | e | e | e | e | e
-      · exact Or.inl e
-      · exact Or.inr (Or.inl e)
-      · exact Or.inr (Or.inr e)
-      · exact absurd (Or.inl e) hcl
-      · exact absurd (Or.inr (Or.inl e)) hcl
-      · exact absurd (Or.inr (Or.inr e)) hcl
-    have hrfin : c.recv.fin = false := by
-      rcases hop with e | e | e
-      · exact hRows.est_recv_fin at_ c hslot e
-      · exact hrec.2.1.recv_fin_state.2 e
-      · exact TcpLayerTopDataGeneralGoTakesText.finWait2_recv_fin hm e
-    have h2st' : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
-      rcases h2st with e2 | ⟨-, e2⟩ | ⟨e1, -⟩
-      · rw [e2]; exact hop
-      · exact Or.inr (Or.inr e2)
-      · exfalso; rcases hop with e | e | e <;> rw [e] at e1 <;> cases e1
-    have hwf := hRows.slot_wf at_ c hslot
-    have hle := (hwf.connected hst.four).next_le_edge
-    have edgeLimit := (hwf.connected hst.four).edge_lt_limit
-    have hroom := (hwf.connected hst.four).window_storage
-    have hedge : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le edgeLimit (Nat.sub_le _ _)
-    have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hst.four)
-    refine Or.inr ⟨h2st', hrfin, ?_⟩
-    exact TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) henv hwf.recv_ring
-      hwf.early_runs hroom hle hedge hnot hseg hflags.1 hflags.2.1 hflags.2.2 gv hrfin
-      hbytes hack hrun h2st'
-
 omit hrel hNB hDue hrun in
 /-- Karn's clause after the ACK stage (`karnUnsampled_frame`, `ack_karn`): the marker
 is the old one while active, SND.UNA does not go down, SND.MAX and the agreement are
@@ -509,7 +447,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
         have kept : TcpLayerTopCloseArriveAckSyncSpec.AckKarnKept c c2 ack := by
           by_cases acked : c.send.iss.val < c.send.una.val
           · exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept _ _ _ _
-              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack henv.cold henv.send_buf
+              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack henv.cold henv.send_buf henv.flight.planning
               henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
               (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
               henv.rtt_valid henv.rtt_bounded width c2 henv.state acked adv hi lifted hack
@@ -520,7 +458,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
             obtain ⟨pos, hpos, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.recv.next sg.seq
               (by have := henv.next_lim; rw [limit] at this; omega))
             exact TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
-              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos henv.send_buf
+              (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos henv.send_buf henv.flight.planning
               henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
               (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
               henv.rtt_valid henv.rtt_bounded width c2 henv.state edge adv hi lifted hpos hack
@@ -543,7 +481,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
           TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_cleared _ _ _ _
             (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
             (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state
-            henv.cold henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una
+            henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
             henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
             henv.cong henv.rtt_valid henv.rtt_bounded width adv
         rw [hack] at run

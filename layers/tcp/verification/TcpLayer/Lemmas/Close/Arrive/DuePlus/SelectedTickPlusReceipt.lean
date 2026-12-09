@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.PathRetry.EcnRelease
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -399,9 +400,13 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
     LastRecords lwE row1 L := by
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
-  exact ⟨fun inc hlast => rowRecords_close_open_calm_tick (old.last inc hlast) hco hle_now hk hack_s hrow1,
-    old.orphan_deadline.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
-      (by rw [hrow1, idle])⟩
+  exact old.of_kept
+    (fun _ _ o => rowRecords_close_open_calm_tick o hco hle_now hk hack_s hrow1)
+    (fun read => read.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
+      (by rw [hrow1, idle]))
+    (fun r => TcpLayerPathRetry.RowRetry.of_kept r (by rw [hrow1, idle]) (by rw [hrow1, idle])
+      (by rw [hrow1, idle]) (by rw [hrow1, idle]) (by rw [hrow1, idle])
+      (fun four => by rwa [hrow1, idle] at four))
 
 /-- **`RowRecords` across a legacy ECN timer-hold release (`first_handoff = .None`,
 `SND.UNA = SND.MAX`, logging `.timerExpired now`) on any `IsCloseOrOpenState` row.** -/
@@ -741,6 +746,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
   refine LastRecords.snoc
     (rowRecords_close_open_ecn_release matched (old.last inc last) hco hiss huna hsynSent hnoHandoff
       hsackInv hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw) ?_
+    (TcpLayerPathRetry.retry_ecn_release_of_rows old.retry hk hr2 hrow1)
   have interval := old.orphan_deadline inc last
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet

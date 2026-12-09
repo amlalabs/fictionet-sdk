@@ -114,7 +114,8 @@ theorem hold_burst_eq {B E : Type}
     probeAnsBit row' = probeAnsBit row ∧
     tickingCount clk row' = tickingCount clk row ∧
     resetBit row' = resetBit row ∧
-    rowSendProgress row' = rowSendProgress row ∧ rowMssBudget row' = rowMssBudget row := by
+    rowSendProgress row' = rowSendProgress row ∧ rowMssBudget row' = rowMssBudget row ∧
+    row'.flight = row.flight ∧ row'.send = row.send ∧ row'.send_buffer = row.send_buffer := by
   match (TcpEffect.hold_effect iR iM eR eM row now row').mp h with
   | .mk (self1 := self1) (room := room) (settled := settled)
       (arm_ok := harm) (settle_ok := hset) .. =>
@@ -137,14 +138,17 @@ theorem hold_burst_eq {B E : Type}
         self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
         self1.incarnation.timers.ack = row.incarnation.timers.ack ∧
         resetBit self1 = resetBit row ∧ rowSendProgress self1 = rowSendProgress row ∧
-        rowMssBudget self1 = rowMssBudget row := by
+        rowMssBudget self1 = rowMssBudget row ∧ self1.flight = row.flight ∧
+        self1.send = row.send ∧ self1.send_buffer = row.send_buffer := by
       cases (TcpEffect.arm_persist_effect iR iM eR eM row now self1).mp harm <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    refine ⟨hr1_eq.1, ?_, hr1_eq.2.2.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.2.2⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨probe, mask, state, far, timeWait, idle, retransmit, ack, reset, progress, mss, flight, send, buffer⟩ :=
+      hr1_eq
+    obtain ⟨holdTimeWait, holdIdle, holdRetransmit, holdAck⟩ := ht_fields
+    refine ⟨probe, ?_, reset, progress, mss, flight, send, buffer⟩
     unfold tickingCount
-    simp only [hr1_eq.2.1, hr1_eq.2.2.1, hr1_eq.2.2.2.1, ht_fields.1, ht_fields.2.1,
-      ht_fields.2.2.1, ht_fields.2.2.2, hr1_eq.2.2.2.2.1, hr1_eq.2.2.2.2.2.1,
-      hr1_eq.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.1]
+    simp only [mask, state, far, holdTimeWait, holdIdle, holdRetransmit, holdAck,
+      timeWait, idle, retransmit, ack]
 
 /-- Denial cleanup can clear persist and settle wake. The other timers are kept. -/
 theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)

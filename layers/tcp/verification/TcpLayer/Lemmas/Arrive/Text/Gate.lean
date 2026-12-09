@@ -27,6 +27,8 @@ import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.HoldEarly
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.CloseRow
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -275,19 +277,13 @@ theorem limBit_and_not (m k : U8) (hk : (~~~k).val &&& conn.COLD_LIMITED.val = c
 
 theorem listen_again_bit (x d : conn.Conn B E)
     (h : arrive.Conn.listen_again iR iM eR eM x = ok d) : limBit d = limBit x := by
-  unfold arrive.Conn.listen_again at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
+  rw [TcpEffect.listen_again_eq] at h
   rw [← ok_inj h]
   exact limBit_and_not _ _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_LIMITED_eq]; decide)
 
 theorem close_row_bit (x d : conn.Conn B E)
     (h : arrive.Conn.close_row iR iM eR eM x = ok d) : limBit d = limBit x := by
-  unfold arrive.Conn.close_row at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
+  rw [TcpEffect.close_row_eq] at h
   rw [← ok_inj h]
   exact limBit_and_not _ _ (by rewrite [conn.COLD_DEFERRED_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]; decide)
 

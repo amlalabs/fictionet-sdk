@@ -433,7 +433,8 @@ theorem call_abort_tw_expired
       by rw [hr1_eq]; exact hwfI.idle_off_iff,
       (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE_eq],
         by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩),
-      (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
+      (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0),
+      by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _⟩
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,

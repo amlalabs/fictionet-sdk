@@ -367,7 +367,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
   · rw [hproj]; exact hValid
   · unfold RttClearOk; rw [forall_snoc]; refine ⟨hRttClear, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
-  · unfold RetransmitTimingOk; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
+  · unfold RetransmitTimingOkFor; rw [forall_snoc]; refine ⟨hRetrans, ?_⟩
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · intro i j t hij hi hout
     dsimp only

@@ -110,7 +110,7 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       by rw [hr1_eq']; exact b26,
       by rw [hr1_eq']; exact b27.imp id (fun h0 => Nat.le_trans h0 hXge),
       inc1, hlast1,
-      hrmi_r1, by rw [hgen1]; exact hgen_pos⟩⟩
+      hrmi_r1, by rw [hgen1]; exact hgen_pos⟩, by rw [hr1_eq']; exact hwfI.flight⟩
 
 end main
 end TcpLayerTopCloseCall

@@ -467,7 +467,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ hni] at ho
     obtain rfl := ok_inj ho
     rw [TcpEffect.segment_or_nothing_eq] at hopen; cases ok_inj hopen
-  | fresh _ _ hopen => exact hnew_ne row hu hopen
+  | fresh _ _ _ hopen => exact hnew_ne row hu hopen
   | owed _ _ hopen =>
     cases (TcpEffect.plan_owed_effect iR iM eR eM row output.Planned.Nothing).mp hopen with
     | none _ hnew => exact hnew_ne row hu hnew

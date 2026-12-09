@@ -341,6 +341,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
       { hwf with
         open_state := by rw [hc1eq]; exact hwf.open_state
         wf_tx := by rw [hc1eq]; exact hwf.wf_tx
+        flight := by rw [hc1eq]; exact hwf.flight
         wf_rx := by rw [hc1eq]; exact hwf.wf_rx
         sack_inv := by unfold SackBoardInv; rw [hc1eq]; exact hwf.sack_inv
         sack_sync := hsync1
@@ -524,6 +525,7 @@ theorem arrive_text_nofin_open_spec {B E : Type}
         { hwf1 with
           open_state := by rw [hc2eq]; exact hwf1.open_state
           wf_tx := by rw [hc2eq]; exact hwf1.wf_tx
+          flight := by rw [hc2eq]; exact hwf1.flight
           wf_rx := hwf2
           sack_inv := by unfold SackBoardInv; rw [hc2eq]; exact hwf1.sack_inv
           sack_sync := hsync2

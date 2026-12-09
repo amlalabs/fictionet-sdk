@@ -1,11 +1,12 @@
 module
 
-public import FictionetLayerTcp.Groups.ring_Ring_new
+public import FictionetLayerTcp.Groups.flight_PacketRun_EMPTY
 
 /-! # `Conn::closed`, the one place proofs read it
 
 A closed row on the buffers `rx` and `tx` and the run tables `early` (the
-early text held) and `sacked` (the scoreboard).
+early text held) and `sacked` (the scoreboard), with no storage for the flight
+table (`Flight::new(None)`).
 
 `closed_eq` states what the translation computes, exactly. It is the only
 proof that unfolds `conn.Conn.closed`; every other proof rewrites with it.
@@ -37,6 +38,7 @@ theorem conn.Conn.closed_eq
   let r3 ←
     assemble.Runs.new coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst sacked
+  let f ← flight.Flight.new none
   let i ← conn.Incarnation.EMPTY
   ok
     {
@@ -54,11 +56,12 @@ theorem conn.Conn.closed_eq
       reports := conn.Reports.EMPTY,
       reopen := conn.ReopenState.NONE,
       sacked := r3,
+      flight := f,
       send_buffer := r,
       recv_buffer := r1,
       early := r2
     }) := by
-  unfold conn.Conn.closed; rfl
+  unfold conn.Conn.closed conn.Conn.with_flight_arena; rfl
 
 end fictionet_layer_tcp
 

@@ -16,6 +16,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,6 +57,7 @@ def arrive.Conn.close_row
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
+  let f ← flight.Flight.clear self.flight
   let i ← lift (conn.COLD_DEFERRED ||| conn.COLD_IW)
   let i1 ← lift (~~~ i)
   let i2 ← lift (self.incarnation.cold_mask &&& i1)
@@ -90,7 +92,8 @@ def arrive.Conn.close_row
         owes := (¬ b),
         changed := true,
         reset := r,
-        reopen := { from_tw := false, prev_max := seq.CYCLE }
+        reopen := { from_tw := false, prev_max := seq.CYCLE },
+        flight := f
     }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::discard_and_close]:

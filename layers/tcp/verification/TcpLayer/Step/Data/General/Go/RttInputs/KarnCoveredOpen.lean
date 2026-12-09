@@ -97,7 +97,7 @@ theorem karn_covered_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   have unaLimit := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept iR iM eR eM lwB lwE
-    c sg sack sack_len ack env.cold env.send_buf env.sacked env.iss_lo
+    c sg sack sack_len ack env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
     (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
     (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong env.rtt_valid
     env.rtt_bounded flight c2 (Or.inl hest) synAcked hadv ackMax hlift hgo

@@ -74,14 +74,15 @@ def R2Hit (row : conn.Conn B E) (now : U64) : Prop :=
   since.val < seq.FAR.val ∧ conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧ ¬ zwpAnswered
 
-/-- `rowR1` has Limited Transmit cleared before counting the timeout. Reaching R1
+/-- `rowR1` has the path retry cancelled and Limited Transmit cleared before counting the
+timeout. Reaching R1
 owes negative advice, marks `COLD_RX`, and on the first crossing with reports on
 queues the excessive-retransmission report. -/
 def R1Marked (row rowR1 : conn.Conn B E) (now : U64) : Prop :=
   (R1Hit row now →
-    rowR1 = { clearLimitedTransmit row with
-      incarnation.cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit row).cold_mask
-        else (clearLimitedTransmit row).cold_mask ||| conn.COLD_RX,
+    rowR1 = { clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row) with
+      incarnation.cold_mask := if row.retrans.r1_advised then (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row)).cold_mask
+        else (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row)).cold_mask ||| conn.COLD_RX,
       incarnation.retrans := { row.retrans with
         retransmissions := rtoExpiryCount row
         r1_advised := true
@@ -91,7 +92,7 @@ def R1Marked (row rowR1 : conn.Conn B E) (now : U64) : Prop :=
         | false, conn.ReportSwitch.On => { row.reports with r1 := true, pending := true }
         | _, _ => row.reports }) ∧
   (¬ R1Hit row now →
-    rowR1 = { clearLimitedTransmit row with
+    rowR1 = { clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row) with
       incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } })
 
 /-- The tick takes `retransmit_timeout`'s R2 branch on a SYN-RECEIVED row (conditions on the

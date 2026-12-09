@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Flight.CancelRetry
 import TcpLayer.Effect.Alive.IdleDue
 import ReceiveBufferProofs
 import TcpLayer.Lemmas.Row.StateRead
@@ -6,8 +7,8 @@ import TcpLayer.Lemmas.Row.StateRead
 /-! # `Conn::retransmit_timeout`, the one place proofs read it
 
 `retransmit_timeout` runs when the retransmission timer expires (RFC 6298
-5.4 to 5.7, RFC 5681 section 3.1, RFC 9293 section 3.8.3). It first clears
-limited transmit (`clear_limited_transmit`); call that row `c`. A timeout
+5.4 to 5.7, RFC 5681 section 3.1, RFC 9293 section 3.8.3). It cancels
+selective path repair and clears limited transmit. Call that row `c`. A timeout
 with the timer running counts one more retransmission (`counted`), unless
 it is a zero-window probe timeout the peer has answered. When the count
 reaches R1 the row owes negative advice, and the first time it reaches R1
@@ -15,8 +16,8 @@ it marks `COLD_RX` and, with reports on, reports R1 (`advised`).
 
 When the count is past R1 and the R2 time has passed (`r2Due`), the row
 ends. A SYN-RECEIVED row that `returns_to_listen` goes back to LISTEN
-(`passive_back_to_listen`). Any other row is closed with the report `Aborted`,
-its buffers cleared (`close_row`).
+(`passive_back_to_listen`). Any other row is closed with the report
+`Aborted` and its buffers cleared.
 
 Otherwise, with no data outstanding (SND.MAX = SND.UNA), the RTO backs off
 for the first segment still waiting (`backoff_waiting_first`). With data
@@ -287,13 +288,16 @@ inductive Cut (c : conn.Conn B E) (beyond : Bool) :
         c.incarnation.send.max (unaResent c) = ok (cg, cb)) :
       Cut c beyond (closedCut c cg) (cwrOwed c) { c.incarnation.cc with cubic := cb }
 
-/-- What a run of `retransmit_timeout` does. Every outcome starts with
-`clear_limited_transmit` (`c`) and the time since the retries started
-(`el`). -/
+/-- The row after the timeout cancels the active path-MTU retry. -/
+abbrev retransmitCancelled (row : conn.Conn B E) : conn.Conn B E :=
+  { row with flight := TcpEffect.flightCancelled row.flight }
+
+/-- Every timeout outcome starts by cancelling path repair, clearing limited
+transmit (`c`), and reading the time since the retries started (`el`). -/
 inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
   /-- R2 reached, a SYN-RECEIVED row that returns to LISTEN: back to LISTEN. -/
   | listen {c r : conn.Conn B E} {el : U64}
-      (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
+      (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
       (r2 : r2Due c el = true)
       (synRcvd : c.incarnation.state = .SynReceived)
@@ -303,7 +307,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
   /-- R2 reached, any other row: closed `Aborted`, its buffers cleared. -/
   | close {back : Bool} {c r : conn.Conn B E} {el : U64} {sb rb : ring.Ring B}
       {ea sa : assemble.Runs E}
-      (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
+      (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
       (r2 : r2Due c el = true)
       (stays : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok back)
@@ -317,7 +321,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
   /-- R2 not reached, no data outstanding: the RTO backs off for the first
   segment still waiting. -/
   | waitingFirst {c r : conn.Conn B E} {el : U64}
-      (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
+      (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
       (notR2 : r2Due c el = false)
       (waiting : c.incarnation.send.max = c.incarnation.send.una)
@@ -328,7 +332,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
   | retransmit {c x : conn.Conn B E} {el st en un rto : U64} {sa : assemble.Runs E}
       {beyond cwr : Bool} {cg : congestion.Congestion} {cc : conn.Cc}
       {t : fictionet_core.rtt.Tcp}
-      (clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c)
+      (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
       (notR2 : r2Due c el = false)
       (outstanding : c.incarnation.send.max ≠ c.incarnation.send.una)
@@ -587,6 +591,7 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok r) :
     RetransmitTimeoutRun iR iM eR eM row now r := by
   unfold output.Conn.retransmit_timeout at h
+  rw [TcpEffect.flight_cancel_retry_eq, bind_ok] at h
   obtain ⟨c, clear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   obtain ⟨sn, hsn, h⟩ := ReceiveBufferProofs.bind_ok_inv h
   obtain rfl := Result.ok_injective (hsn.symm.trans (since_read c))
@@ -651,6 +656,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     (run : RetransmitTimeoutRun iR iM eR eM row now r) :
     output.Conn.retransmit_timeout iR iM eR eM row now = ok r := by
   unfold output.Conn.retransmit_timeout
+  rw [TcpEffect.flight_cancel_retry_eq, bind_ok]
   cases run with
   | @listen c _ el clear elapsed r2 synRcvd back listen =>
     simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]

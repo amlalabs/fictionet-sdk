@@ -92,6 +92,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Lemmas.OpenGo.Retry.Go
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
@@ -510,6 +511,8 @@ theorem openData_classified_step_records
       (hss := Or.inl hne0.2.2.2.2) (handoffIssued := Or.inl hne0.2.2.2.1) hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat' hrec_go
+      (TcpLayerTopOpenGoRetry.open_go_retry hRows hslot h4t0 hmatch hrec0 env hgo hrun hsr hflags
+        hverd (by rw [hnow_row]; exact hact) hbytes hout)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hout.not_closed, hout.not_listen⟩,
       hRel', hAt', hOT', hStep'⟩

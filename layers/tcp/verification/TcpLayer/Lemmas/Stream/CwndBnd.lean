@@ -280,7 +280,7 @@ theorem row_initial_count {nm : Nat} {x : Tx}
       (fun _ => by rw [send]; exact ready.iss_next)
       (fun _ => by rw [send]; exact ready.next_max)
       (fun _ => by rw [send]; exact ready.una_max) plan with
-      ⟨_, count⟩ | ⟨_, first⟩ | ⟨lost, rerun⟩
+      ⟨_, count⟩ | ⟨_, first⟩ | ⟨lost, rerun⟩ | ⟨_, _, retry⟩
     · rcases count on exhausted with kept | ⟨atNext, limited⟩
       · rcases kept with bound | idle
         · rw [send] at bound
@@ -321,6 +321,9 @@ theorem row_initial_count {nm : Nat} {x : Tx}
         (by rw [sack]; exact apart) (by rw [sack, show source.send = row.send from send]; exact before)).2.1
       change built.plan.seq.val + built.plan.text.val < source.incarnation.send.max.val at bound
       rw [send] at bound
+      omega
+    · obtain ⟨_, _, _, _, _, withinMax, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      rw [send] at withinMax
       omega
 
 /-- **`EmitStreamOblResidual.cwndBnd_new` at the emit**, from the row's facts: `floor` (a resend
@@ -525,7 +528,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
         exact hfreshAt _ (by omega) (by omega)
       · exact hlt credit
       · omega
-    rcases hwalk with ⟨hnew, _⟩ | ⟨hres, hfirstP⟩ | ⟨hres, hlostP⟩
+    rcases hwalk with ⟨hnew, _⟩ | ⟨hres, hfirstP⟩ | ⟨hres, hlostP⟩ | ⟨_, _, hretryP⟩
     · -- new text, a persist probe, or Limited Transmit
       obtain ⟨atNext, kind⟩ := hnew (Or.inl htext)
       have seqNext : built.plan.seq.val = row.incarnation.send.next.val := by
@@ -586,6 +589,12 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     · -- a lost segment (`plan_lost`)
       clear hpo
       obtain ⟨-, hsat, -, -⟩ := plan_lost_room _ _ _ _ src built.plan hlostP
+      rw [esend] at hsat
+      apply byCwnd
+      omega
+    · -- an armed path-MTU repair (`plan_path_retry`): within cwnd from SND.UNA
+      clear hpo
+      have hsat := TcpLayerFlight.plan_path_retry_cwnd_bound hretryP
       rw [esend] at hsat
       apply byCwnd
       omega

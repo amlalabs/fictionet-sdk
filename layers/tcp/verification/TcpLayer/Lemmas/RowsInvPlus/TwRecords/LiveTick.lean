@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -117,7 +118,8 @@ theorem lastRecords_tw_preserved
     (hle : row.now.val ≤ now1.val)
     (huna_max : row.send.una = row.send.max) :
     LastRecords lwE r1 L := by
-  refine ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max, ?_⟩
+  refine ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max, ?_,
+    old.retry.of_send keeps.flight keeps.send keeps.agreed (keeps.state.trans htw.symm)⟩
   intro _ _ _ state
   rw [keeps.state] at state
   cases state

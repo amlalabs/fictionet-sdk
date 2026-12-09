@@ -19,11 +19,12 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 
 /-!
-# Phase 4 (`TcpLayerTopTimersBurstSent`): `sent_burst_lt`, `offer_burst_le`, `choose_len_burst_le`
+# Phase 4 (`TcpLayerTopTimersBurstSent`): `sent_row_progress`, `offer_burst_le`, `choose_len_burst_le`
 
 Proves:
 - `PlanProgress`: exact 5-way progress classification of `output.Conn.plan c = ok (.Segment pl)`
-- `sent_burst_lt`: `output.Conn.sent c built now = ok c1 → rowBurstLt now c c1`
+- `sent_row_progress`: `output.Conn.sent c built now = ok c1 → SentRowProgress now c c1 built.plan`
+  (`rowBurstLt now c c1`, or a committed path repair)
 - `offer_burst_le`, `choose_rows_cold_burst_le`, `choose_len_burst_le`: host `burst`
   never increases during `Tcp.choose_len` (when every row satisfies `BurstRowWf`).
 -/

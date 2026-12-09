@@ -37,8 +37,34 @@ inductive PlanOpenRun (self : conn.Conn B E) : output.Planned → Prop
       (resend : self.incarnation.resend ≠ .No)
       (run : output.Conn.plan_owed iR iM eR eM self = ok r) :
       PlanOpenRun self r
+  | pathRetry {plan : output.Plan}
+      (past : self.incarnation.send.next ≠ self.incarnation.send.iss)
+      (noResend : self.incarnation.resend = .No)
+      (hasRetry : flight.Flight.has_retry self.flight = ok true)
+      (retry : output.Conn.plan_path_retry iR iM eR eM self = ok (some plan))
+      (notHeld : output.Conn.stamp_held iR iM eR eM self plan = ok false) :
+      PlanOpenRun self (.Segment plan)
+  | pathRetryAck {plan ack : output.Plan}
+      (past : self.incarnation.send.next ≠ self.incarnation.send.iss)
+      (noResend : self.incarnation.resend = .No)
+      (hasRetry : flight.Flight.has_retry self.flight = ok true)
+      (retry : output.Conn.plan_path_retry iR iM eR eM self = ok (some plan))
+      (held : output.Conn.stamp_held iR iM eR eM self plan = ok true)
+      (ackOk : output.Conn.plan_ack iR iM eR eM self = ok (some ack)) :
+      PlanOpenRun self (.Segment ack)
+  | pathRetryHeld {plan : output.Plan}
+      (past : self.incarnation.send.next ≠ self.incarnation.send.iss)
+      (noResend : self.incarnation.resend = .No)
+      (hasRetry : flight.Flight.has_retry self.flight = ok true)
+      (retry : output.Conn.plan_path_retry iR iM eR eM self = ok (some plan))
+      (held : output.Conn.stamp_held iR iM eR eM self plan = ok true)
+      (ackNone : output.Conn.plan_ack iR iM eR eM self = ok none) :
+      PlanOpenRun self .Held
   | fresh {r : output.Planned} (past : self.incarnation.send.next ≠ self.incarnation.send.iss)
       (noResend : self.incarnation.resend = .No)
+      (noPathRetry : flight.Flight.has_retry self.flight = ok false ∨
+        (flight.Flight.has_retry self.flight = ok true ∧
+          output.Conn.plan_path_retry iR iM eR eM self = ok none))
       (run : output.Conn.plan_new iR iM eR eM self = ok r) :
       PlanOpenRun self r
 
@@ -52,32 +78,86 @@ theorem plan_open_to_run {self : conn.Conn B E} {r : output.Planned}
     obtain ⟨o, syn, seg⟩ := bind_ok_inv h
     exact .syn atIss syn seg
   · rename_i past
-    -- the resend state read: the row is rebuilt with the state it read
     split at h
     all_goals rename_i read
-    · rw [← read, bind_ok] at h; exact .fresh past read h
-    · rw [← read, bind_ok] at h; exact .owed past (by rw [read]; intro e; cases e) h
-    · rw [← read, bind_ok] at h; exact .owed past (by rw [read]; intro e; cases e) h
+    · simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+      have hself : { self with incarnation := { self.incarnation with resend := conn.Resend.No } } =
+          self := by
+        cases self with | mk inc => cases inc; simp_all
+      rw [hself] at h
+      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+      cases b1 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        exact .fresh past read (Or.inl hb1) h
+      | true =>
+        simp only [↓reduceIte] at h
+        obtain ⟨o, ho, h⟩ := bind_ok_inv h
+        cases o with
+        | none => exact .fresh past read (Or.inr ⟨hb1, ho⟩) h
+        | some plan =>
+          obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
+          cases b2 with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at h
+            cases Result.ok_injective h
+            exact .pathRetry past read hb1 ho hb2
+          | true =>
+            simp only [↓reduceIte] at h
+            obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
+            cases o1 with
+            | none =>
+              cases Result.ok_injective h
+              exact .pathRetryHeld past read hb1 ho hb2 ho1
+            | some ack =>
+              cases Result.ok_injective h
+              exact .pathRetryAck past read hb1 ho hb2 ho1
+    · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      have hself : { self with incarnation := { self.incarnation with resend := conn.Resend.First } } =
+          self := by
+        cases self with | mk inc => cases inc; simp_all
+      rw [hself] at h
+      exact .owed past (by rw [read]; intro e; cases e) h
+    · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+      have hself : { self with incarnation := { self.incarnation with resend := conn.Resend.Lost } } =
+          self := by
+        cases self with | mk inc => cases inc; simp_all
+      rw [hself] at h
+      exact .owed past (by rw [read]; intro e; cases e) h
 
 theorem plan_open_of_run {self : conn.Conn B E} {r : output.Planned}
     (run : PlanOpenRun iR iM eR eM self r) : output.Conn.plan_open iR iM eR eM self = ok r := by
   unfold output.Conn.plan_open
-  cases run with
-  | syn atIss syn seg => simp only [atIss, ↓reduceIte, lift, bind_ok, syn, seg]
-  | owed past resend run =>
+  have hself : ∀ (rs : conn.Resend), self.incarnation.resend = rs →
+      { self with incarnation := { self.incarnation with resend := rs } } = self := by
+    intro rs hrs; cases self with | mk inc => cases inc; simp_all
+  match run with
+  | .syn (atIss := atIss) (syn := syn) (seg := seg) =>
+    simp only [atIss, ↓reduceIte, lift, bind_ok, syn, seg]
+  | .owed (past := past) (resend := resend) (run := run) =>
     simp only [past, ↓reduceIte]
     split
     all_goals rename_i read
     · exact absurd read resend
-    · rw [← read, bind_ok]; exact run
-    · rw [← read, bind_ok]; exact run
-  | fresh past noResend run =>
-    simp only [past, ↓reduceIte]
-    split
-    all_goals rename_i read
-    · rw [← read, bind_ok]; exact run
-    · rw [noResend] at read; cases read
-    · rw [noResend] at read; cases read
+    · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hself _ read]; exact run
+    · simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hself _ read]; exact run
+  | .pathRetry (past := past) (noResend := noResend) (hasRetry := hb1)
+      (retry := ho) (notHeld := hb2) =>
+    simp only [past, ↓reduceIte, noResend, bind_ok, uncurry_apply_pair, hself _ noResend,
+      hb1, ho, hb2, Bool.false_eq_true]
+  | .pathRetryAck (past := past) (noResend := noResend) (hasRetry := hb1)
+      (retry := ho) (held := hb2) (ackOk := ho1) =>
+    simp only [past, ↓reduceIte, noResend, bind_ok, uncurry_apply_pair, hself _ noResend,
+      hb1, ho, hb2, ho1]
+  | .pathRetryHeld (past := past) (noResend := noResend) (hasRetry := hb1)
+      (retry := ho) (held := hb2) (ackNone := ho1) =>
+    simp only [past, ↓reduceIte, noResend, bind_ok, uncurry_apply_pair, hself _ noResend,
+      hb1, ho, hb2, ho1]
+  | .fresh (past := past) (noResend := noResend) (noPathRetry := hnp) (run := run) =>
+    simp only [past, ↓reduceIte, noResend, bind_ok, uncurry_apply_pair, hself _ noResend]
+    rcases hnp with hb1 | ⟨hb1, ho⟩
+    · simp only [hb1, bind_ok, Bool.false_eq_true, ↓reduceIte]; exact run
+    · simp only [hb1, bind_ok, ↓reduceIte, ho]; exact run
 
 /-- `plan_open`, stated once: a run answers `r` exactly when `PlanOpenRun` says so. -/
 theorem plan_open_effect (self : conn.Conn B E) (r : output.Planned) :

@@ -179,7 +179,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -, hpersist, -, htwk, hwin2, -, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -221,11 +221,9 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     obtain ⟨hF, hT⟩ := h2fa
     exact bool_cases (fun h => (hF h).2.1)
       (fun h => ((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.1)
-  have h2fk : c2.send.fin = c.send.fin ∧ c2.keep_alive_owed = c.keep_alive_owed := by
-    obtain ⟨hF, hT⟩ := h2fa
-    exact bool_cases (fun h => ⟨(hF h).2.2.2.2.2.1, (hF h).2.2.2.2.2.2⟩)
-      (fun h => ⟨((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.2.2.2.2.1,
-        ((hT h).2.2.2 (hkf1.not_finWait1 hlift hnlt h) hne2 hne3).2.2.2.2.2.2⟩)
+  have h2fk : c2.send.fin = c.send.fin ∧ c2.keep_alive_owed = c.keep_alive_owed :=
+    have after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest h2fa
+    ⟨after.fin, after.keep_alive_owed⟩
   have h2buf : c2.send_buffer = c.send_buffer := (hwin2 hrangeInside).2.2.2 hnlt
   obtain ⟨s_rtt, s_ro, s_urg, s_rt, s_us, s_ps, s_os, s_off, -⟩ :=
     (TcpLayerTopDataGeneralGoTakesText.takesText_ack_same lwB lwE env hest hgo hkf1 hlift hnlt).1

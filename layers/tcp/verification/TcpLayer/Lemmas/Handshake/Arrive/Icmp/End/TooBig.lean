@@ -78,6 +78,9 @@ import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Armed
+import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Retry
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -146,7 +149,17 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu qtl qihl = ok reduced)
-    (capped : row1 = reduced)
+    (frame : IcmpPathRowFrame row reduced row1)
+    (retry : (¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+        reduced.incarnation.send.iss < reduced.incarnation.send.una) ∧ row1 = reduced) ∨
+      ((reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+          reduced.incarnation.send.iss < reduced.incarnation.send.una) ∧
+        flight.Flight.begin_retry mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst reduced.flight reduced.incarnation.send.una
+          reduced.incarnation.send.max reduced.incarnation.agreed.send_mss
+          (TcpEffect.icmpRetryFin reduced) = ok row1.flight))
+    (flightAfter : FlightWf (runsLaw laws) row1.flight row1.send.iss.val row1.send.una.val
+      row1.send.max.val (max row.send.una.val (row.send.iss.val + 1) + row.send_buffer.len.val))
     (legacyQuote : (tcpErroredOf e).ipv6 = false →
       qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
       qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
@@ -173,7 +186,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have below : ¬ (if v6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) := below
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hf_i := (hrows.slot_wf at_ row hslot).connected hft
-  have nativeEffect := selected_too_big_native_effect _ _ _ _ path capped
+  have nativeEffect := selected_too_big_native_effect _ _ _ _ path frame.afterShape frame.keepsOwed
   have keepsOwes := nativeEffect.2.2.2.2.2.2.2.2.2.1
   let final : Tcp M Bf Rn Rw Ow :=
     if row.reports.pending then
@@ -182,9 +195,11 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
       rows := row_mut_back (some row1), too_big := tb }
   have reportRun : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok final := hreport
+  have congestionRead : row1.congestion = reduced.congestion := by rw [frame.afterShape]
   have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
       TcpLayerTopRowPath.RowPathCong row1 inc := by
-    rwa [capped]
+    rw [frame.afterShape]
+    exact ⟨matched.path_sync, matched.mss_path, matched.path_floor⟩
 
   obtain ⟨incPath, clockedRel, pathReads, pathRows, pathNotBefore, pathDue,
       activePath, pathCong, livePath, atTime, onTime⟩ :=
@@ -916,7 +931,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       unfold final
       split <;> rfl
     have finalRowShape :
-        ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool),
+        ∃ (pathMss sendMss congestionMss congestionWindow : U64) (owes : Bool)
+          (stored : fictionet_layer_tcp.flight.Flight Rn),
           (row.agreed.send_mss = row.congestion.mss → sendMss = congestionMss) ∧
           (row.state = .SynReceived ∨ row.send.una = row.send.iss →
             PathMtuWindow row congestionMss congestionWindow) ∧
@@ -927,16 +943,20 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (row.send.una.val = row.send.iss.val + 1 →
             row.congestion.cwnd.val ≤ row.congestion.mss.val →
             congestionWindow.val ≤ congestionMss.val) ∧
+          FlightSlotWf (runsLaw laws) stored row.send.iss row.send.una row.send.max
+            row.send_buffer.len ∧
           row1 = { row with
             owes := owes,
             incarnation.agreed := { row.agreed with send_mss := sendMss },
             incarnation.send_cold := { row.send_cold with path_mss := pathMss },
             incarnation.congestion := { row.congestion with
-              cwnd := congestionWindow, mss := congestionMss } } := by
+              cwnd := congestionWindow, mss := congestionMss },
+            flight := stored } := by
       obtain ⟨pathMss, sendMss, congestionMss, owes,
-        _, _, _, _, cmssLe, _, mssEq, _, window, shape⟩ := written
-      refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, owes, mssEq,
-        fun _ => window, cmssLe, window.cwnd_le, fun floor => window.mss_le_cwnd cmssLe floor, ?_, ?_⟩
+        _, _, _, _, cmssLe, _, mssEq, _, window, shape⟩ := id written
+      refine ⟨pathMss, sendMss, congestionMss, reduced.congestion.cwnd, row1.owes, row1.flight, mssEq,
+        fun _ => window, cmssLe, window.cwnd_le, fun floor => window.mss_le_cwnd cmssLe floor, ?_, ?_,
+        ?_⟩
       · -- at SND.UNA = ISS + 1 a window of one SMSS stays one (new) SMSS: the window keeps
         -- its number of segments (`PathMtuWindow`)
         intro una small
@@ -949,9 +969,11 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           rw [seq.FAR_val]
           exact (Nat.min_eq_left (by omega)).symm
         exact window.small_of_opening cmssLe (Or.inr synAcked) small
-      · rw [capped, shape]
-    obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, mssEq, cutWindow,
-      cutMssLe, cutCwndLe, cutFloor, cutOneSegment, rowShape⟩ := finalRowShape
+      · exact path_reduction_flight_slot written retry (hrows.slot_wf at_ row hslot).flight
+          nativeEffect.2.2.2.2.1 (Nat.le_trans hf_i.una_le_next hf_i.next_le_max) flightAfter
+      · rw [frame.afterShape, shape]
+    obtain ⟨pathMss, sendMss, congestionMss, congestionWindow, owes, stored, mssEq, cutWindow,
+      cutMssLe, cutCwndLe, cutFloor, cutOneSegment, storedWf, rowShape⟩ := finalRowShape
     have unchangedParts (part : TcpLayerTopFrame.Part)
         (kept : part ∉ [TcpLayerTopFrame.Part.agreed, .congestion]) :
         part.Same row row1 := by
@@ -1655,7 +1677,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
             have one : (1#u64 : U64).val = 1 := rfl
             rw [one] at una bound
             exact (Nat.not_lt_of_ge (una.le.trans bound)) issued)
-        rw [capped, reducedKept]
+        rw [congestionRead, reducedKept]
       obtain ⟨⟨previous, prevRecord, prevCwnd, _, _⟩, _⟩ :=
         matchedPath.cong_sync hft old.1
       obtain ⟨record, selectedRecord⟩ : ∃ record, current = some record := by
@@ -1854,7 +1876,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
               · have := congrArg UScalar.val h; omega
             -- the window is kept or rescaled with the SMSS, never cut below the rescale
             have scaled := hwin.scaled_le_of_sent hcle sent
-            rw [capped, hredMss] at hseg
+            rw [congestionRead, hredMss] at hseg
             omega
       · simp only [TcpLayerTopFrame.Fld.holds]
         intro four rb k
@@ -1881,7 +1903,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         using member)
     have rowChecks :=
       path_reduction_row_checks step pathRows.1 rowShape hft selectedLive
-        nextSyns congestionWellFormed postMatch
+        nextSyns congestionWellFormed storedWf postMatch
     have postRows : RowsInv mem laws config key final csNext
         (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
@@ -2007,8 +2029,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (pathRowAfterReduction reported written (incAfterReduction reported) []
             (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
           cutWindow cutMssLe cutCwndLe
-          (cut_cmss_pos _ _ _ _ pathCong hft livePath mtu qtl qihl path capped
-            (by rw [rowShape]))
+          (cut_cmss_pos _ _ _ _ pathCong hft livePath mtu qtl qihl path
+            (congrArg (·.mss) congestionRead) (by rw [rowShape]))
           cutFloor cutOneSegment
           (fun he => by rw [he] at sent; exact Nat.lt_irrefl _ sent)
       cases vars with
@@ -2066,13 +2088,23 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           simpa only [finWait2, TcpProtoSpec.Progress.activeClose_quiet pathQuiet,
             TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet, TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet]
             using oldWaiting
+    have retainedRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [incPath]) →
+        TcpLayerPathRetry.RowRetry (runsLaw laws) row1 (init ++ [next]) := fun old =>
+      path_reduction_row_retry old written frame retry (hrows.slot_wf at_ row hslot).flight.bounds
+        hf_i.max_lt_limit
+        (fun arms => (armed_path_facts pathReads pathRows.1 selectedPath selected matchedPath
+          pathCong hft livePath path written arms).1)
+        agreementRead entriesRead sndRead
+        (fun entry member => by
+          obtain ⟨record, _, rfl⟩ := List.mem_map.mp member
+          rfl)
     have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final
         (l ++ reductionTailCalls reported current) :=
       ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
         TcpLayerTopRowsInvPlus.recordsInv_after step
           (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
           (tailRecords current establishedTail.mpr ((hold at_ row hslot).last incPath lastPath))
-          retainedDeadline⟩
+          retainedDeadline retainedRetry⟩
     refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
       ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
         (fun impossible => by cases impossible),
@@ -2092,11 +2124,15 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (fun recordId present => (TcpLayerTopFrameHost.names_after step recordId).mp present)
         (logSplit ▸ postRel) batchReads (logSplit ▸ postRows)
         (onTime recoverable)
-  · exact arrive_icmp_no_reduce_branch now eff p e at_ row reduced row1 row_mut_back tb
-      msg v6 mtu qseq pos qtl qihl hRel hreadsW hrows hnbW hdueW hrec heff
-      (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
-      selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
-      (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
-      path cut capped (hback_of row1)
+  · rcases retry with ⟨noRetry, capped⟩ | ⟨arms, _⟩
+    · exact arrive_icmp_no_reduce_branch now eff p e at_ row reduced row1 row_mut_back tb
+        msg v6 mtu qseq pos qtl qihl hRel hreadsW hrows hnbW hdueW hrec heff
+        (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
+        selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
+        (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
+        path cut noRetry capped (hback_of row1)
+    · obtain ⟨init, selected⟩ := List.getLast?_eq_some_iff.mp lastPath
+      exact (cut (armed_path_cut pathReads pathRows.1 selectedPath selected matchedPath pathCong hft
+        livePath path arms config.receive_bytes key)).elim
 
 end TcpLayerTopHandshakeArriveIcmpEnd

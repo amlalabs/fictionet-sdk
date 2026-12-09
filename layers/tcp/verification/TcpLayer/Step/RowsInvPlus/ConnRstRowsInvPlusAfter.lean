@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Rst.Slots
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.TcpNewInv
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,10 +60,11 @@ variable
 
 theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)} {inc : Inc Msg}
     (hL : L = init ++ [inc]) (h : RowRecords lwE row inc)
-    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc) :
+    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc)
+    (retry : TcpLayerPathRetry.RowRetry lwE row (init ++ [inc]) := by retry_kept) :
     LastRecords lwE row L := by
   subst hL
-  exact LastRecords.snoc h arming
+  exact LastRecords.snoc h arming retry
 
 end
 
@@ -114,10 +116,12 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (hnew : RowRecords (runsLaw laws) row' inc2)
-    (arming : OrphanDeadlineStep row row' inc inc2) :
+    (arming : OrphanDeadlineStep row row' inc inc2)
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
     RowsInvPlus mem laws config key s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
-    recordsInv_after H hRows.2 hnew arming⟩
+    recordsInv_after H hRows.2 hnew arming retry⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
@@ -134,7 +138,9 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (cs'_at : (cs' (slotRecordId at_ row)).getLast? = some inc2)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hnew : RowRecords (runsLaw laws) row' inc2)
-    (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row') : RecordsInv laws s' cs' := by
+    (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row')
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs' (slotRecordId at_ row))) :
+    RecordsInv laws s' cs' := by
   intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
   by_cases hi : i = at_
@@ -144,7 +150,7 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     have hid : slotRecordId i row' = slotRecordId i row := by
       unfold slotRecordId; rw [generation]
     rw [hid]
-    refine ⟨fun inc0 last => ?_, arming⟩
+    refine ⟨fun inc0 last => ?_, arming, retry⟩
     rw [cs'_at] at last
     cases last
     exact hnew
@@ -171,7 +177,22 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
       (by rw [H.cs'_nm]; simp) H.cs'_other hnew
       (.of_noClosingTimer (Or.inl (by
         change row.state ≠ .FinWait2
-        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))⟩
+        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))
+      (by
+        rw [H.cs'_nm]
+        have old := (hRows.2 at_ row H.slot).retry
+        rw [H.cs_nm] at old
+        obtain ⟨x, m, tx, more, reset, log⟩ := H.log_ext
+        exact old.of_inert_snd rfl rfl rfl rfl rfl id H.agreed_eq log H.snd_eq
+          (fun e member z m' same => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl
+            · cases same
+            · cases same
+              exact Or.inr reset)
+          (fun e member t n same => by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+            rcases member with rfl | rfl <;> cases same))⟩
 
 end
 

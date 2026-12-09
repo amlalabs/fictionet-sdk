@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.TimersSettle
@@ -150,6 +151,25 @@ theorem arm_deferred_first_pending
   simp [arm_deferred_first_spec, canArmDeferredFirst, pending]
 
 /-- First-send deferral changes only retransmission accounting and timers. -/
+theorem arm_deferred_first_storage_frame
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row armed : conn.Conn B E) (plan : output.Plan) (now : U64)
+    (run : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed) :
+    armed.incarnation.send = row.incarnation.send ∧ armed.incarnation.send_cold = row.incarnation.send_cold ∧
+      armed.incarnation.congestion = row.incarnation.congestion ∧ armed.incarnation.resend = row.incarnation.resend ∧
+      armed.send_buffer = row.send_buffer ∧ armed.flight = row.flight := by
+  rw [arm_deferred_first_spec] at run
+  split at run
+  · obtain ⟨_, _, arm⟩ := bind_ok_inv run
+    rewrite [conn.Conn.set_retransmit_eq] at arm
+    obtain ⟨_, _, done⟩ := bind_ok_inv arm
+    cases ok_inj done
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · cases ok_inj run
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- First-send deferral changes only retransmission accounting and timers. -/
 theorem arm_deferred_first_send_frame
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -158,15 +178,9 @@ theorem arm_deferred_first_send_frame
     armed.incarnation.send = row.incarnation.send ∧ armed.incarnation.send_cold = row.incarnation.send_cold ∧
       armed.incarnation.congestion = row.incarnation.congestion ∧ armed.incarnation.resend = row.incarnation.resend ∧
       armed.send_buffer = row.send_buffer := by
-  rw [arm_deferred_first_spec] at run
-  split at run
-  · obtain ⟨_, _, arm⟩ := bind_ok_inv run
-    rewrite [conn.Conn.set_retransmit_eq] at arm
-    obtain ⟨_, _, done⟩ := bind_ok_inv arm
-    cases ok_inj done
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  · cases ok_inj run
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨send, cold, congestion, resend, buffer, _⟩ :=
+    arm_deferred_first_storage_frame iR iM eR eM row armed plan now run
+  exact ⟨send, cold, congestion, resend, buffer⟩
 
 /-- The first accepted deferral starts the stall before counting any expiry. -/
 theorem arm_deferred_first_count_readback
@@ -426,6 +440,32 @@ theorem deferred_chosen_row
   · have hlt2' : ¬ nx < n := hlt2
     refine ⟨back0 (some (deferRow armed)), 0#usize, ?_, hc1, by simp; omega, hread⟩
     simp [hp', hrs, hm, hb, hmut0, arm, lift, hnx, hc1', hlt2', hlt2, deferRow]
+
+/-- Deferring the actual prepared output keeps the planning flight facts in every slot. -/
+theorem deferred_chosen_preserves_planning_flight
+    {laws : TcpLayerTopInv.TcpStorageLaws mem} {s after : Tcp M Bf Rn Rw Ow} (now : U64)
+    (ready : s.prepared = .Reset ∨ ∃ i row, s.prepared = .Row i ∧ TcpLayerTopInv.SlotSome mem s i row)
+    (flight : TcpLayerTopInv.RowsPlanningFlightWf laws s)
+    (done : Tcp.deferred_chosen mem s now = ok after) :
+    TcpLayerTopInv.RowsPlanningFlightWf laws after := by
+  have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
+  rcases ready with reset | ⟨i, row, selected, present⟩
+  · rw [deferred_chosen_reset mem s now reset] at done
+    obtain rfl := ok_inj done
+    exact TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq flight steppedRows
+  · have before := flight i row present
+    obtain ⟨count, counted, bound, observed⟩ := present
+    obtain ⟨armed, arm, _⟩ := arm_deferred_first_fields _ _ _ _ row s.built.plan (effNow s now)
+    obtain ⟨rows, turn, deferred, countAfter, _, readback⟩ :=
+      deferred_chosen_row mem laws.rows s now i row armed count selected counted bound observed arm
+    rw [deferred] at done
+    obtain rfl := ok_inj done
+    obtain ⟨send, _, _, _, buffer, tracked⟩ :=
+      arm_deferred_first_storage_frame _ _ _ _ row armed s.built.plan (effNow s now) arm
+    apply TcpLayerTopFrameRows.RowsPlanningFlightWf.of_row_update flight
+      (countAfter.trans counted.symm) readback
+    intro _
+    exact before.kept tracked send buffer
 
 /-- `Tcp::earliest` with no reset owed and nothing deferred: the walk over
 every row from `FAR`. -/

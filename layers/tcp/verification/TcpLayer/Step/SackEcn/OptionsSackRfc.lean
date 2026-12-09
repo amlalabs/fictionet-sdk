@@ -229,24 +229,29 @@ theorem retransmit_timeout_clears_sack_rfc
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM c now c').mp h with
   | listen clear _ _ synRcvd _ listen =>
     obtain rfl := Library.ok_inj
-      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
+        (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     exact Or.inl ⟨synRcvd, TcpLayerArrive.passive_back_to_listen_state iR iM eR eM _ _ listen⟩
   | close clear _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj
-      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
+        (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM
-      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c))
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit
+        (TcpLayerRetransmitTimeout.retransmitCancelled c)))
       c' sendClear recvClear earlyClear sackedClear closeRow
     exact Or.inr (Or.inl ⟨marks.sacked_empty, Or.inl ⟨marks.closed, marks.aborted⟩⟩)
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := Library.ok_inj
-      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
+        (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     obtain ⟨state, sacked, -, -, -, karn, ecn, resend, send, congestion, -⟩ :=
       TcpLayerRtoOutcomes.backoff_frame iR iM eR eM _ c' now _ backoff
     exact Or.inr (Or.inr ⟨waiting, state, sacked, karn, ecn, resend, send, congestion⟩)
   | retransmit clear _ _ _ sackedClear _ _ cut refresh _ _ _ =>
     obtain rfl := Library.ok_inj
-      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM c))
+      (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
+        (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
     rw [TcpEffect.runs_clear_eq] at sackedClear
     obtain rfl := Library.ok_inj sackedClear

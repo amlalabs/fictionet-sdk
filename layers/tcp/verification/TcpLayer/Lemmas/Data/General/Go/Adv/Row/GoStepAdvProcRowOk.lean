@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -275,7 +276,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ack', step', c2', hstep', hlift', hout, hin2, -, -, -, htwk, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws)
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -303,8 +304,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have a_fa := inRangeFacts.fin_transition
   have a_after := TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack)
     hest.takesText a_fa
-  have a_kao : c2.keep_alive_owed = c.keep_alive_owed := a_after.2.2.2.2.2.2
-  have a_sfin : c2.send.fin = c.send.fin := a_after.2.2.2.2.2.1
+  have a_kao : c2.keep_alive_owed = c.keep_alive_owed := a_after.keep_alive_owed
+  have a_sfin : c2.send.fin = c.send.fin := a_after.fin
   have a_una' : c2.send.una = ack := by rw [a_una]; simp [hadv]
   -- The ACK stage's timers (`accept_ack` through `advance_una_inner`, `take_window`,
   -- `zwp_acked`, `arm_idle`, `after_ack`).
@@ -1342,7 +1343,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [h_settings]; exact hwf.keep_alive_intvl_ms_ok,
         by rw [h_settings]; exact hwf.keep_alive_probes_ok,
         by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
-        fun hft' => ?_⟩
+        fun hft' => ?_,
+        TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_ring
+          hwf.early_runs hle hedge' hbytes hrun⟩
       obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,
         x25, x26, x27, x28, x30⟩ := w16 hft'
       exact ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18,

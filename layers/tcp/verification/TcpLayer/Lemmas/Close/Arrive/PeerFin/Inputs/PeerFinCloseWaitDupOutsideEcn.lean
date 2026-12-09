@@ -386,6 +386,8 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   resend : c'.incarnation.resend = c2.incarnation.resend
   orphaned : c'.orphaned = c2.orphaned
   invalid_ack_at : c'.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at
+  /-- The receive tail writes no flight table. -/
+  flight : c'.flight = c2.flight
 
 /-- `FinTailKeep` composes along consecutive stages of the receive tail. -/
 theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
@@ -398,7 +400,8 @@ theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
     h23.karn.trans h12.karn, h23.reset.trans h12.reset, h23.settings.trans h12.settings,
     h23.sacked.trans h12.sacked, h23.send_buffer.trans h12.send_buffer,
     h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend,
-    h23.orphaned.trans h12.orphaned, h23.invalid_ack_at.trans h12.invalid_ack_at⟩
+    h23.orphaned.trans h12.orphaned, h23.invalid_ack_at.trans h12.invalid_ack_at,
+    h23.flight.trans h12.flight⟩
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -593,7 +596,7 @@ theorem peerFin_nonAdv_ack_row
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step, actual, selected, liftAck, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

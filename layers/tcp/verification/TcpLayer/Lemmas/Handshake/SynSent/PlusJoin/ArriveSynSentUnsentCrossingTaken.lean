@@ -95,6 +95,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Retry
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1185,6 +1186,9 @@ theorem arrive_synSent_unsent_crossing_taken
       (fun j ne => (other j ne).trans (sb.other_eq j ne).symm)
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
       reportsAfter adviceAfter rowClauses hrecStep
+      (TcpLayerTopHandshakeSynSentCrossingRetry.crossing_retry noAck noRst synSet roomSeat positive
+        shiftBound sb.state_eq arrival (sb.rows.slot_wf at_ rowSeat sb.slot).flight unaSeat
+        (by have := congrArg UScalar.val sb.max_iss; omega) matchedSeat hfin0 specAckOff)
   rw [clock] at atTime onTime
   obtain ⟨csAfter, readsStep, rowsAfter, notBeforeAfter, dueAfter, recordsAfter⟩ := recStep
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, ⟨csAfter, readsStep, rowsAfter,

@@ -427,7 +427,7 @@ def sentAfterTuple {B E : Type}
     match afterText.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ _ _ _ _ _ => ok (afterText.reset, false)
-  if ((((((¬ afterText.incarnation.ack_owed) && (¬ more_text)) && b8) && b9) &&
+  if (((((((¬ afterText.incarnation.ack_owed) && !(afterText.flight.retry_end != 0#u64)) && (¬ more_text)) && b8) && b9) &&
     (¬ b10)) && b11) && (afterText.incarnation.send.next !=
     afterText.incarnation.send.iss)
   then

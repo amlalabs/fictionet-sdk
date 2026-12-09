@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -576,6 +577,9 @@ theorem arrive_nonProcess_step_records
         exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
           (deadline released waiting) hent_inc' rfl rfl (fun _ member => by cases member)
           (TcpLayerTopDataGeneralGoTakesText.finWait2_record hmatch' waiting).1 hmatch'.not_ended rfl rfl⟩)
+    (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc'
+      (show sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto by
+        rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne]))
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopDataArriveRst.arrive_reset_step_with` + `arrive_reset_recordsStep`. -/
@@ -650,7 +654,8 @@ theorem arrive_reset_step_records
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
-    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption) :
+    (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -678,7 +683,7 @@ theorem arrive_reset_step_records
     (Or.inl ⟨rfl, rfl⟩) (by unfold resetReport; rw [hph_sync]; rfl) hreports
     (congrArg (·.edge) hrecv_edge) (congrArg (·.next) hrecv_edge)
     hring_recv hring_send hrx_st htx_st hearly_rows hsacked_rows hearly_len hsacked_len
-    hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes
+    hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)
   exact ⟨hRel', hAt', hOT', arrive_reset_recordsStep hs'_cnt hs'_other hslot hs'_at hstate hStepWit⟩
 
 end CoreSteps

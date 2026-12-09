@@ -852,6 +852,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The row back in LISTEN on its port, its buffers empty.
     pub(crate) const fn listen_again(&mut self) {
+        self.flight.clear();
         self.recovery_exit = None;
         self.incarnation.state = State::Listen;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
@@ -874,6 +875,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The row CLOSED: the TCB deleted (section 3.10.7.4).
     pub(crate) const fn close_row(&mut self) {
+        self.flight.clear();
         self.incarnation.state = State::Closed;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.incarnation.timers = crate::conn::Timers::NONE;
@@ -1810,6 +1812,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             self.send_buffer.consume(acked as usize);
         }
+        if self.flight.acknowledge(ack) {
+            self.owes = true;
+        }
         self.incarnation.send.una = ack;
         if self.incarnation.send.next < ack {
             self.incarnation.send.next = ack;
@@ -2165,6 +2170,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             le32(0, d)
         };
         if newer {
+            if window > s.window && self.flight.has_retry() {
+                self.owes = true;
+            }
             s.window = window;
             s.wl1 = position;
             s.wl2 = ack;

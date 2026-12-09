@@ -188,14 +188,17 @@ theorem room_congr {B E : Type}
   simp only [conn.Conn.room_eq]
   rw [h]
 
-/-- What `update_window` answered: the input with only SND.WND, SND.WL1 and
-SND.WL2 changed, SND.WND either the scaled field or as it was. -/
+/-- What `update_window` answered: the input with only SND.WND, SND.WL1, SND.WL2 and
+the output owed changed (a window that opens while a path repair is armed owes output),
+SND.WND either the scaled field or as it was. -/
 theorem update_window_out {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {x y : conn.Conn B E} {p a : U64} {f : U16} (hsh : x.agreed.send_shift.val ≤ 14)
     (h : arrive.Conn.update_window iR iM eR eM x p a f = ok y) :
-    y = { x with incarnation.send := { x.send with window := y.send.window, wl1 := y.send.wl1, wl2 := y.send.wl2 } } ∧
+    y = { x with
+      incarnation.send := { x.send with window := y.send.window, wl1 := y.send.wl1, wl2 := y.send.wl2 },
+      owes := y.owes } ∧
     (y.send.window.val = f.val * 2 ^ x.agreed.send_shift.val ∨ y.send.window = x.send.window) := by
   obtain ⟨c', hc', hce, hw, -⟩ :=
     TcpLayerTopDataArriveCore.arrive_update_window_spec iR iM eR eM x p a f hsh

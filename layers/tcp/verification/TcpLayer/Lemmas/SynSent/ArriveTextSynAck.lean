@@ -103,7 +103,7 @@ theorem bad_ack_iff (iss ak : Nat) (hge : 4294967296 ≤ iss) (hak : ak < 429496
   have h2 : (UInt32.ofNat iss).toNat = iss % 4294967296 := by simp
   have h3 : (UInt32.ofNat (iss + 1)).toNat = (iss + 1) % 4294967296 := by simp
   rw [h1, h2, h3]
-  unfold lifted dist
+  unfold lifted TcpLayerAcceptable.dist
   split <;> omega
 
 theorem reset_closes {B E : Type} (iR : core.convert.AsRef B (Slice U8))

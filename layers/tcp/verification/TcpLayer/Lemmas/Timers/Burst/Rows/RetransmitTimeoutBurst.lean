@@ -76,12 +76,13 @@ theorem retransmit_timeout_burst {B E : Type}
      timerReached row'.incarnation.timers.idle now ≤ timerReached row.incarnation.timers.idle now ∧
      timerReached row'.incarnation.timers.ack now ≤ timerReached row.incarnation.timers.ack now ∧
      timerReached row'.incarnation.timers.retransmit now = 0) := by
-  let before := TcpLayerTopTimersTickRto.clearLimitedTransmit row
-  have cleared : conn.Conn.clear_limited_transmit iR iM eR eM row = ok before :=
-    TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM row
+  let before := TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled row)
+  have cleared : conn.Conn.clear_limited_transmit iR iM eR eM
+      (TcpLayerRetransmitTimeout.retransmitCancelled row) = ok before :=
+    TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM (TcpLayerRetransmitTimeout.retransmitCancelled row)
   have deferred : (before.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
-    TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred row
+    TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred (TcpLayerRetransmitTimeout.retransmitCancelled row)
   have expiry_floor {config : fictionet_core.rtt.TcpConfig} {est afterExpiry : fictionet_core.rtt.Tcp}
       {syn : Bool} (valid : (RttProofs.config config).Valid)
       (bounded : (RttProofs.tcp est).Bounded) (floor : 1000 ≤ config.minimum.val)

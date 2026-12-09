@@ -24,6 +24,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
+public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
@@ -188,10 +189,11 @@ def output.Conn.retransmit_timeout
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
+  let f ← flight.Flight.cancel_retry self.flight
   let self1 ←
     conn.Conn.clear_limited_transmit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst self
+      coreconvertAsMutESliceRunInst { self with flight := f }
   let since ←
     if (¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
       (self1.incarnation.send.window = 0#u64)

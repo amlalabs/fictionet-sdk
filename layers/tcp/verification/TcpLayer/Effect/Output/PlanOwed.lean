@@ -1,6 +1,6 @@
 module
 
-public import FictionetLayerTcp.Groups.output_Conn_stamp_held
+public import FictionetLayerTcp.Groups.output_Conn_data_mss
 public import Library
 
 @[expose] public section

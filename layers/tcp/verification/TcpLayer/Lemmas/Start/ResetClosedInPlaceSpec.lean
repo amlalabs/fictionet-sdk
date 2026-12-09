@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Inv.TopInv.RowDefs.FlightWf
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -234,6 +235,7 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.early.len = 0#usize ∧
     row'.sacked.rows = row.sacked.rows ∧
     row'.sacked.len = 0#usize ∧
+    row'.flight = TcpEffect.flightCleared row.flight ∧
     row'.send.una = seq.CYCLE ∧
     row'.send.max = seq.CYCLE ∧
     row'.recv.next = seq.CYCLE ∧
@@ -257,6 +259,7 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
+  obtain ⟨_, flightRun, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
   rewrite [conn.Incarnation.EMPTY_eq] at incarnationRun
   obtain ⟨cg, hcg, incarnationRun⟩ := bind_ok_inv incarnationRun
@@ -267,11 +270,13 @@ theorem reset_closed_in_place_spec {B E : Type}
     rfl
   simp only [TcpEffect.ring_clear_eq] at sendRun receiveRun
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
+  rw [TcpEffect.flight_clear_eq] at flightRun
   obtain rfl := ok_inj sendRun
   obtain rfl := ok_inj receiveRun
   obtain rfl := ok_inj earlyRun
   obtain rfl := ok_inj sackRun
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_,
+  obtain rfl := ok_inj flightRun
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try solve
@@ -377,6 +382,7 @@ structure InitialRowFacts
   send_capacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
   early_capacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
   sack_capacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
+  flight_wf : PlanningFlightWf (runsLaw laws) row'
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
     (min row'.recv.edge.val
@@ -429,9 +435,9 @@ theorem initialRowFacts_of_reset
   obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
   obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
     hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-    he_st, he_l0, hs_st, hs_l0, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hcms⟩ :=
+    he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hcms⟩ :=
     reset_closed_in_place_spec _ _ _ _ row row' hres
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
     by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
     by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hnrc, hret⟩
@@ -443,6 +449,13 @@ theorem initialRowFacts_of_reset
   · rw [htx_st, ← hneed_tx]; exact htx_ge
   · rw [he_st, ← hneed_early]; exact he_ge
   · rw [hs_st, ← hneed_runs]; exact hs_ge
+  · refine ⟨?_, ?_⟩
+    · unfold RowFlightWf
+      rw [flightCleared]
+      exact FlightWf.of_clear (runsLaw laws) row.flight _ _ _ _
+    · intro _
+      rw [flightCleared]
+      exact ⟨rfl, rfl⟩
   · exact ⟨by rw [hs_l0]; exact Nat.zero_le _,
       by rw [hs_l0]; trivial,
       fun _ hx => by rw [hs_l0] at hx; simp [TcpLayerSackInv.boardOf] at hx⟩

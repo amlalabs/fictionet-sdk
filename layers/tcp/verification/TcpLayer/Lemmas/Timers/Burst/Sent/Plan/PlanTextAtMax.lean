@@ -37,6 +37,8 @@ import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Lemmas.Flight.Query
+import TcpLayer.Effect.Flight.HasRetry
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -209,7 +211,7 @@ private theorem plan_walk {B E : Type}
       have hsynb : ((((arrive.FIN ||| arrive.ACK) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
         rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide
       refine ⟨⟨Or.inl (hiss_next hft), hnext_max hft, Or.inl ?_, fun hlt _ _ => absurd hlt (Nat.lt_irrefl _)⟩,
-        fun _ _ => ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩⟩
+        fun _ _ => Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl ⟨rfl, this, hsynb⟩))⟩⟩
       dsimp only
       rw [this]; simp
     | ack _ _ ho h =>
@@ -228,7 +230,36 @@ private theorem plan_walk {B E : Type}
       cases segOf h
       exact planAtMax_of_new <| plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft)
         (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
-    | fresh _ _ h =>
+    | pathRetry _ noResend active hpr _ =>
+      obtain ⟨hnm, _, huna_s, _, _, hle_m, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
+      have retryActive : c.flight.retry_end ≠ 0#u64 := by
+        rw [TcpEffect.flight_has_retry_eq, Result.ok.injEq] at active
+        exact bne_iff_ne.mp active
+      have notFast := TcpLayerFlight.plan_path_retry_not_fast hpr
+      have progress : PlanRetryOccupies c pl ∧
+          c.flight.retry_at.val ≤ pl.seq.val ∧ c.incarnation.send.window > 0#u64 ∧
+          (c.incarnation.congestion.recovery = .Timeout → pl.seq.val + pl.text.val ≤
+            max c.incarnation.send.una.val c.incarnation.send_cold.timer_resent_end.val) ∧
+          (pl.text = 0#u64 → (pl.flags &&& arrive.FIN) ≠ 0#u8) := by
+        cases payload with
+        | data positive _ _ =>
+          obtain ⟨_, cursor, _, _, _, _, window, _, timeout⟩ :=
+            TcpLayerFlight.plan_path_retry_retry_bounds hpr positive
+          exact ⟨.data positive, cursor, window, timeout, fun empty => by rw [empty] at positive; exact (Nat.lt_irrefl 0 positive).elim⟩
+        | fin pending cursor sent empty flags beforeMax window timeout =>
+          exact ⟨.fin pending sent empty flags beforeMax, cursor, window, timeout, fun _ => by
+            rw [flags, arrive.ACK_eq, arrive.FIN_eq]
+            decide⟩
+      obtain ⟨occupied, cursor, window, timeout, finIfEmpty⟩ := progress
+      have windowPositive : 0 < c.incarnation.send.window.val := window
+      exact ⟨⟨Or.inl ((hiss hft).trans huna_s), by omega,
+        Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
+          ⟨noResend, hnm, window, notFast, retryActive, cursor, occupied, hle_m⟩)))),
+        fun _ empty absent => (finIfEmpty empty absent).elim⟩,
+        fun _ _ => Or.inr ⟨hnm, huna_s, occupied, hle_m, windowPositive, timeout⟩⟩
+    | pathRetryAck _ _ _ _ _ ho =>
+      exact planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho
+    | fresh _ _ _ h =>
       exact planAtMax_of_new <| plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h
     | owed _ resend h =>
       cases hres : c.incarnation.resend with
@@ -361,12 +392,17 @@ theorem plan_text_at_max {B E : Type}
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl))
     (positive : 0 < pl.text.val) (atMax : pl.seq = c.incarnation.send.max) :
     pl.seq = c.incarnation.send.next ∧ PlanKind c pl :=
-  (plan_walk iR iM eR eM c pl hiss hiss_next huna_next hnext_max huna_max hlost h).2
-    (Or.inl positive) (Or.inr ⟨positive, atMax⟩)
+  match (plan_walk iR iM eR eM c pl hiss hiss_next huna_next hnext_max huna_max hlost h).2
+    (Or.inl positive) (Or.inr ⟨positive, atMax⟩) with
+  | Or.inl hok => hok
+  | Or.inr hpr => by
+      have : pl.seq.val = c.incarnation.send.max.val := congrArg UScalar.val atMax
+      have := hpr.withinMax
+      omega
 
 /-- **Where an occupying planned segment starts** (`output.Conn.plan`): at SND.NXT, or it is the
 segment `plan_first` gives with the first segment owed again, or the one `plan_lost` gives with the
-lost segments owed again. -/
+lost segments owed again, or a path-MTU retry from `plan_path_retry` with a retry armed. -/
 theorem plan_owed_origin {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -380,7 +416,9 @@ theorem plan_owed_origin {B E : Type}
     (occ : 0 < pl.text.val ∨ (pl.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) :
     pl.seq = c.incarnation.send.next ∨
       (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
-      (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+      (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) ∨
+      (c.incarnation.resend = .No ∧ flight.Flight.has_retry c.flight = ok true ∧
+        output.Conn.plan_path_retry iR iM eR eM c = ok (some pl)) := by
   have segOf : ∀ {o : Option output.Plan}, output.segment_or_nothing o = ok (.Segment pl) → o = some pl :=
     fun seg => TcpEffect.segment_or_nothing_segment.mp seg
   cases (TcpEffect.plan_effect iR iM eR eM c _).mp h with
@@ -422,7 +460,11 @@ theorem plan_owed_origin {B E : Type}
     | syn _ ho h =>
       cases segOf h
       exact Or.inl ((plan_syn_facts iR iM eR eM c (arrive.SYN ||| arrive.ACK) pl (hiss hft) (huna_max hft) (hiss_next hft) (hnext_max hft) (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho).2 occ).1
-    | fresh _ _ h =>
+    | pathRetry _ noResend hasRetry hpr _ =>
+      exact Or.inr (Or.inr (Or.inr ⟨noResend, hasRetry, hpr⟩))
+    | pathRetryAck _ _ _ _ _ ho =>
+      exact Or.inl ((plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho).2 occ).1
+    | fresh _ _ _ h =>
       exact Or.inl ((plan_new_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) hntw h).2 occ).1
     | owed _ resend h =>
       cases hres : c.incarnation.resend with
@@ -446,7 +488,7 @@ theorem plan_owed_origin {B E : Type}
         | direct hop _ =>
           cases (TcpEffect.plan_resend_effect iR iM eR eM c (some pl)).mp hop with
           | first hnl _ => exact absurd hres hnl
-          | lost _ hlost_ok => exact Or.inr (Or.inr ⟨rfl, hlost_ok⟩)
+          | lost _ hlost_ok => exact Or.inr (Or.inr (Or.inl ⟨rfl, hlost_ok⟩))
 
 #print axioms plan_owed_origin
 

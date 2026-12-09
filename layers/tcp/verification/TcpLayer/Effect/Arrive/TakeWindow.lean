@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.seq_le32
+import FictionetLayerTcp.Groups.flight_Flight_has_retry
 import Library
 
 /-! # `Conn::take_window`, the one place proofs read it

@@ -35,6 +35,8 @@ import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.StampHeld
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Flight.HasRetry
+import TcpLayer.Lemmas.Flight.Query
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -205,12 +207,7 @@ private theorem plan_owed_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
   match (TcpEffect.plan_owed_effect iR iM eR eM row output.Planned.Held).mp run with
   | .none (new_ok := hnew) .. => exact plan_new_held_buffer_positive iR iM eR eM row hnew
   | .held (p := plan) (resend_some := selected) (held_true := capped) .. =>
-    have positive : 0 < plan.text.val := by
-      have hsh : ∃ b, TcpEffect.StampHeldRun iR iM eR eM row plan b ∧ b = true :=
-        ⟨true, (TcpEffect.stamp_held_effect iR iM eR eM row plan true).mp capped, rfl⟩
-      obtain ⟨_, ⟨_⟩, both⟩ := hsh
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at both
-      exact both.1
+    have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
     have bound : plan.text.val ≤ row.send_buffer.len.val := by
       cases (TcpEffect.plan_resend_effect iR iM eR eM row (some plan)).mp selected with
       | first _ hfirst =>
@@ -230,7 +227,11 @@ private theorem plan_open_held_buffer_positive (lwE : PoolProofs.Lawful eR eM)
     0 < row.send_buffer.len.val := by
   cases (TcpEffect.plan_open_effect iR iM eR eM row _).mp run with
   | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
-  | fresh _ _ run => exact plan_new_held_buffer_positive iR iM eR eM row run
+  | pathRetryHeld _ _ _ retry capped _ =>
+    have positive := TcpEffect.stamp_held_text_positive iR iM eR eM capped
+    obtain ⟨_, _, _, _, _, heldText, _, _, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds retry positive
+    omega
+  | fresh _ _ _ run => exact plan_new_held_buffer_positive iR iM eR eM row run
   | owed _ _ run => exact plan_owed_held_buffer_positive iR iM eR eM lwE row sack mss maximum ordered span run
 
 variable {M Bf Rn Rw Ow : Type}
@@ -250,10 +251,9 @@ theorem plan_held_buffer_positive (mem : memory.Memory M Bf Rn Rw Ow)
         mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Held) :
       0 < row.send_buffer.len.val := by
     have sack := wf.sack_board
-    have bounds := wf.connected
-    obtain ⟨_, _, lower, upper, maximum, span, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, congestion, _⟩ := bounds four
-    exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack congestion.1 maximum
-      (lower.trans upper) (span_of_room span) run
+    have hc := wf.connected four
+    exact plan_open_held_buffer_positive _ _ _ _ (runsLaw laws) row sack hc.congestion_wf.1 hc.max_lt_limit
+      (hc.una_le_next.trans hc.next_le_max) (span_of_room hc.send_room) run
   change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at held
   cases (TcpEffect.plan_effect _ _ _ _ _ _).mp held with
   | ack _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
@@ -267,7 +267,7 @@ theorem plan_held_buffer_positive (mem : memory.Memory M Bf Rn Rw Ow)
 
 #print axioms plan_held_buffer_positive
 
-/-- Full unconditional totality of `planOf mem row` for every well-formed slot row. -/
+/-- Totality of `planOf mem row` for a well-formed slot. -/
 theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -275,6 +275,7 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ p, planOf mem row = ok p := by
   have hwf := hRows.slot_wf i row hslot
+  have flightRows : RowsFlightWf laws s := hRows.flight_wf
   unfold planOf
   have hlim := seq.LIMIT_val
   have hcyc := seq.CYCLE_val
@@ -309,8 +310,36 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
         (.syn hni ho (TcpEffect.segment_or_nothing_eq o))⟩
     · cases hr : row.incarnation.resend with
       | No =>
-        obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
-        exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr (.fresh hni hr hp)⟩
+        by_cases hret : (row.flight.retry_end != 0#u64) = true
+        · have hhas : flight.Flight.has_retry row.flight = ok true := by
+            rw [TcpEffect.flight_has_retry_eq, hret]
+          obtain ⟨o, hpr⟩ := TcpLayerFlight.plan_path_retry_total _ _ _ _ (runsLaw laws) row
+            (flightRows i row hslot) h4w.max_lt_limit hsack.1
+          cases o with
+          | none =>
+            obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+            exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
+              (.fresh hni hr (Or.inr ⟨hhas, hpr⟩) hp)⟩
+          | some pl =>
+            obtain ⟨hb, hhb⟩ := stamp_held_total _ _ _ _ row pl
+            cases hb with
+            | false =>
+              exact ⟨.Segment pl, (TcpEffect.plan_open_effect _ _ _ _ row _).mpr
+                (.pathRetry hni hr hhas hpr hhb)⟩
+            | true =>
+              obtain ⟨o1, ho1, _⟩ := plan_ack_total _ _ _ _ row
+              cases o1 with
+              | none =>
+                exact ⟨.Held, (TcpEffect.plan_open_effect _ _ _ _ row _).mpr
+                  (.pathRetryHeld hni hr hhas hpr hhb ho1)⟩
+              | some ack =>
+                exact ⟨.Segment ack, (TcpEffect.plan_open_effect _ _ _ _ row _).mpr
+                  (.pathRetryAck hni hr hhas hpr hhb ho1)⟩
+        · have hno : flight.Flight.has_retry row.flight = ok false := by
+            rw [TcpEffect.flight_has_retry_eq, Bool.eq_false_iff.mpr hret]
+          obtain ⟨p, hp⟩ := plan_new_total _ _ _ _ row hiss hnext hwin hbuf2 hmss
+          exact ⟨p, (TcpEffect.plan_open_effect _ _ _ _ row p).mpr
+            (.fresh hni hr (Or.inl hno) hp)⟩
       | First =>
         obtain ⟨o, ho⟩ := plan_first_total _ _ _ _ (runsLaw laws) row hsack h4w.max_lt_limit
           (Nat.le_trans h4w.una_le_next h4w.next_le_max)
@@ -471,7 +500,15 @@ theorem ack_owed_plan_segment (mem : memory.Memory M Bf Rn Rw Ow)
       obtain rfl := ok_inj hoa
       rw [TcpEffect.segment_or_nothing_eq] at ho
       obtain rfl := ok_inj ho; exact ⟨_, rfl⟩
-    | fresh _ _ ho => exact plan_new_ack_owed _ _ _ _ row p ho ha hc hl hs
+    | pathRetry _ _ _ _ _ => exact ⟨_, rfl⟩
+    | pathRetryAck _ _ _ _ _ _ => exact ⟨_, rfl⟩
+    | pathRetryHeld _ _ _ _ _ ho1 =>
+      obtain ⟨o', ho', hsome⟩ := plan_ack_total _ _ _ _ row
+      rw [ho1] at ho'
+      obtain rfl := ok_inj ho'
+      obtain ⟨p', hp'⟩ := hsome ha hc hl hs
+      cases hp'
+    | fresh _ _ _ ho => exact plan_new_ack_owed _ _ _ _ row p ho ha hc hl hs
     | owed _ _ ho =>
       cases (TcpEffect.plan_owed_effect _ _ _ _ row p).mp ho with
       | none _ hnew => exact plan_new_ack_owed _ _ _ _ row p hnew ha hc hl hs

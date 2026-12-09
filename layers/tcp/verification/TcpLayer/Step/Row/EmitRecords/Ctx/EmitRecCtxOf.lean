@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Inv.PathRetry.Host
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -137,6 +138,8 @@ theorem emitRecCtx_of
     ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1
     (hRowsP.sack hslot (by rw [hcs_nm]; simp)) htw_live
     (hRowsP.path hslot (by rw [hcs_nm]; simp))
+    (TcpLayerPathRetry.RowsInvPlus.retry hRowsP hslot hft (by rw [hcs_nm]; simp))
+    (hRows.slot_wf at_ row hslot).planning.bounds
   have hplan : PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row s'.built.plan := by

@@ -129,7 +129,7 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', hlift, hout, hin2, -, -, -, -, hwinp, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE
-      c sg sack sack_len env.state env.cold env.send_buf env.sacked env.iss_lo
+      c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -303,7 +303,7 @@ theorem go_ack_sender_log
   obtain ⟨ack, step, row, run, lifted, outside, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       _ _ _ _ lwB lwE c sg sack sack_len env.state env.cold
-      env.send_buf env.sacked env.iss_lo issLimit env.iss_le_una env.una_le_max
+      env.send_buf env.flight.planning env.sacked env.iss_lo issLimit env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded width
   rw [ackRun] at run
@@ -347,7 +347,7 @@ theorem go_ack_sender_log
   obtain ⟨step, final, row, run, _, stage, stall, _, _, _, congestion, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec
       _ _ _ _ lwB lwE c sg sack sack_len ack lifted inRange env.state env.cold
-      env.send_buf env.sacked env.iss_lo issLimit env.iss_le_una env.una_le_max
+      env.send_buf env.flight.planning env.sacked env.iss_lo issLimit env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded width
   rw [ackRun] at run

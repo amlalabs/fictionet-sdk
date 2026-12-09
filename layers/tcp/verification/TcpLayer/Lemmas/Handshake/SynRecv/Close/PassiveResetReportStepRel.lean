@@ -426,7 +426,9 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hnew : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d) :
+      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
+    (hretry : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d])) :
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
   have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
@@ -447,7 +449,7 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopRowsInvPlus.LastRecords.snoc (hnew old)
         (fun _ waiting => H.next_state.elim
           (fun state => by rw [state] at waiting; cases waiting)
-          (fun state => by rw [state] at waiting; cases waiting))⟩
+          (fun state => by rw [state] at waiting; cases waiting)) (hretry old)⟩
 
 #print axioms endNextStep_recordsStep
 end TcpLayerTopHandshakeSynRecvEndNextCases
