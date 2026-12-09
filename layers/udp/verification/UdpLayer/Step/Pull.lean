@@ -36,8 +36,8 @@ inductive PullRun (q : Udp.Host.Run) : List (Udp.Host.Ev Msg) → Udp.Host.Run �
 factual, no event or one run step, nothing from below, from above or down,
 what `p` hands up handed up, `Sim` after it, and nothing taken. -/
 structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_core.layer.Pulled Ab)
-    (c : Cfg) (s' : Udp X M P R AD) (ups : List Up') (n : Usize) (es : List (Udp.Host.Ev Msg))
-    (q' : Udp.Host.Run) : Prop where
+    (c : Cfg) (s : Udp X M P R AD) (now : U64) (s' : Udp X M P R AD) (ups : List Up') (n : Usize)
+    (es : List (Udp.Host.Ev Msg)) (q' : Udp.Host.Run) : Prop where
   /-- Each event is factual under `facts`. -/
   factual : ∀ e ∈ es, e.Factual facts q
   /-- No event, or one run step. -/
@@ -54,6 +54,11 @@ structure PullSteps (facts : Udp.Host.Facts) (q : Udp.Host.Run) (p : fictionet_c
   sim : Sim mem c s' q' (ups ++ (match (generalizing := false) p with | .Up x => [.record x] | _ => [])) n
   /-- The pull takes nothing. -/
   not_taken : p ≠ .Taken
+  /-- A record handed up takes a waiting error, or a send taken, off the run. -/
+  shrinks : ∀ x, p = .Up x →
+    2 * q'.sending.length + q'.errors.length < 2 * q.sending.length + q.errors.length
+  /-- Nothing handed up: the rows and `deferred_at` are the selection's (`SelectKept`). -/
+  nothing : p = .Nothing → SelectKept mem s s' n now
 
 /-- `Takes.pull` hands up any queued IP SEND refusal under `rfc/udp`'s
 `deliverError` rule (RFC 1122 3.4, 4.1.4), or refuses up a queued send that no
@@ -66,7 +71,7 @@ theorem pull_sim
     (hsendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem).pull s now) (p, s')
-      (∃ es q', PullSteps mem facts q p c s' ups n es q') := by
+      (∃ es q', PullSteps mem facts q p c s now s' ups n es q') := by
   cases hse : s.send_error with
   | some f =>
     have herrs : q.errors = [ipSendRefusalOf f] := by rw [hs.errs, hse]
@@ -87,7 +92,9 @@ theorem pull_sim
                     up := .cons rfl .nil,
                     down := rfl,
                     sim := ?_,
-                    not_taken := fun h => by cases h }⟩ }⟩
+                    not_taken := (fun h => by cases h),
+                    shrinks := (fun _ _ => by simp [q', herrs]),
+                    nothing := fun h => by cases h }⟩ }⟩
     · simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse, hU]
@@ -117,7 +124,9 @@ theorem pull_sim
               up := .nil,
               down := rfl,
               sim := (by simpa using hsim1),
-              not_taken := fun h => by cases h }⟩ }⟩
+              not_taken := (fun h => by cases h),
+              shrinks := (fun _ h => by cases h),
+              nothing := fun _ => hss.kept }⟩ }⟩
       simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
         Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
         hse, bind_ok]
@@ -255,7 +264,9 @@ theorem pull_sim
                               up := .cons rfl .nil,
                               down := rfl,
                               sim := hsim_next,
-                              not_taken := fun h => by cases h }⟩ }⟩
+                              not_taken := (fun h => by cases h),
+                              shrinks := (fun _ _ => by simp [q_next, hsplit]),
+                              nothing := fun h => by cases h }⟩ }⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
                 Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
                 hse, bind_ok]
@@ -309,7 +320,9 @@ theorem pull_sim
                               up := .cons rfl .nil,
                               down := rfl,
                               sim := hsim_next,
-                              not_taken := fun h => by cases h }⟩ }⟩
+                              not_taken := (fun h => by cases h),
+                              shrinks := (fun _ _ => by simp [q_next, hsplit]),
+                              nothing := fun h => by cases h }⟩ }⟩
               simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
                 Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
                 hse, bind_ok]
@@ -325,7 +338,9 @@ theorem pull_sim
                       up := .nil,
                       down := rfl,
                       sim := (by simpa using hsim1),
-                      not_taken := fun h => by cases h }⟩ }⟩
+                      not_taken := (fun h => by cases h),
+                      shrinks := (fun _ h => by cases h),
+                      nothing := fun _ => hss.kept }⟩ }⟩
             simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
               Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
               hse, bind_ok]
@@ -442,7 +457,9 @@ theorem pull_sim
                           up := .cons rfl .nil,
                           down := rfl,
                           sim := hsim_next,
-                          not_taken := fun h => by cases h }⟩ }⟩
+                          not_taken := (fun h => by cases h),
+                          shrinks := (fun _ _ => by simp [q_next, hsplit]),
+                          nothing := fun h => by cases h }⟩ }⟩
           simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
             hse, bind_ok]
@@ -458,7 +475,9 @@ theorem pull_sim
                     up := .nil,
                     down := rfl,
                     sim := (by simpa using hsim1),
-                    not_taken := fun h => by cases h }⟩ }⟩
+                    not_taken := (fun h => by cases h),
+                    shrinks := (fun _ h => by cases h),
+                    nothing := fun _ => hss.kept }⟩ }⟩
           simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple,
             Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
             hse, bind_ok]
