@@ -92,7 +92,6 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusSteps
 open TcpLayerTopRowRecovery
 open TcpLayerTopRowReads
 open TcpLayerTopRowPath

@@ -198,8 +198,7 @@ theorem open_data_due_tick_plus
   have hnotTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row clocked.clock := fun htw => hntw htw.1
   have hnotSr : row.state ≠ .SynReceived := isOpenDataState_ne_synReceived openRow
   have hdirect : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)) := fun h => hnotSr h.1
+      TcpLayerReturnsToListen.returnsToListen row = true) := fun h => hnotSr h.1
   have hdueClock : row.timers.wake.val ≤ clocked.clock.val ∧ row.timers.wake.val < seq.FAR.val := by
     rw [show clocked.clock = eff from sameClockS]; exact due
   have hnow_le : row.now.val ≤ clocked.clock.val := steppedRel.clock_inv.row_now_le at_ row steppedSlot
@@ -520,7 +519,6 @@ theorem open_data_due_tick_plus
               exact ⟨fun c hc => by
                 simp only [List.getLast?_append, List.getLast?_singleton] at hc
                 obtain rfl := Option.some.inj hc; exact hrowRec1,
-                SavedEst.of_not_synReceived (hst1 ▸ isOpenDataState_ne_synReceived openRow),
                 fun _ _ _ waiting => (notWaiting waiting).elim⟩)
           have hPlus1 : TcpTopInvPlus mem laws config key installed ((l ++ clockEvents) ++ evs) h :=
             ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
@@ -602,7 +600,6 @@ theorem open_data_due_tick_plus
                     rw [hid, hlast_nm] at hc
                     obtain rfl := Option.some.inj hc
                     exact hrowRec1,
-                    SavedEst.of_not_synReceived (hstEq ▸ isOpenDataState_ne_synReceived openRow),
                     ?_⟩
                   intro c latest released waiting
                   rw [hid, hlast_nm] at latest
@@ -655,10 +652,9 @@ theorem open_data_due_tick_plus
                     hmssR (hcfgR.trans inv.rtt_min_floor.2) hvalR hbndR hloR hhiR
                   have hrtoEq : rowRto = rtoOut := ok_inj (hrto.symm.trans hrunOut)
                   have hdirectR : ¬ (ready.incarnation.state = .SynReceived ∧
-                      ((ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true) ∨
-                        TcpLayerReturnsToListen.returnsToListen ready = true)) := by
+                      TcpLayerReturnsToListen.returnsToListen ready = true) := by
                     rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact hdirect
-                  obtain ⟨_, _, hrs⟩ := (hcloseOut hr2R).2.2 hdirectR
+                  obtain ⟨_, _, hrs⟩ := (hcloseOut hr2R).2 hdirectR
                   have hclRto : rowRto.state = .Closed := by rw [hrtoEq, hrs]
                   have hcl1 : row1.state = .Closed := by rw [hafter', hclRto]
                   exact hclosed_iff_eq hcl1
@@ -752,10 +748,9 @@ theorem open_data_due_tick_plus
                 hmssR (hcfgR.trans inv.rtt_min_floor.2) hvalR hbndR hloR hhiR
               have hrtoEq : rowRto = rtoOut := ok_inj (hrto.symm.trans hrunOut)
               have hdirectR : ¬ (ready.incarnation.state = .SynReceived ∧
-                  ((ready.reopen.from_tw = true ∧ ready.reopen.saved.isSome = true) ∨
-                    TcpLayerReturnsToListen.returnsToListen ready = true)) := by
+                  TcpLayerReturnsToListen.returnsToListen ready = true) := by
                 rcases hready.fields_eq with rfl | ⟨_, _, rfl, _⟩ <;> rw [hrI] <;> exact hdirect
-              obtain ⟨_, _, hrs⟩ := (hcloseOut hr2R).2.2 hdirectR
+              obtain ⟨_, _, hrs⟩ := (hcloseOut hr2R).2 hdirectR
               have hclRto : rowRto.state = .Closed := by rw [hrtoEq, hrs]
               have hcl1 : row1.state = .Closed := by rw [hafter', hclRto]
               exact hclosed_iff_eq hcl1
@@ -855,7 +850,7 @@ theorem open_data_due_tick_plus
           (fun old => by
             rw [recordId_of_gen hgenEq]
             refine ⟨fun c hc => rowRecords_open_calm_tick (old.last c hc) openRow hnow_le hk hack_s hrow1_tail,
-              SavedEst.of_not_synReceived (hstEq ▸ isOpenDataState_ne_synReceived openRow), ?_⟩
+              ?_⟩
             intro c latest released waiting
             have fields := idleKept_fields hk
             exact OrphanDeadlineMatches.of_timer_frame
