@@ -624,7 +624,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                                 rw [update.clock]
                                 subst shape
                                 exact passive_hard_icmp_listen_slot_inv beforeSlot received msg v6 rs mask
-                                  ⟨clean, saved⟩ (lastListen rfl) noReport noAdvice sound
+                                  clean (lastListen rfl) noReport noAdvice sound
                                   (passive_hard_icmp_listen_readback reads rows active received passive
                                     msg v6 (tcpErroredOf e) rs mask))
                           have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
