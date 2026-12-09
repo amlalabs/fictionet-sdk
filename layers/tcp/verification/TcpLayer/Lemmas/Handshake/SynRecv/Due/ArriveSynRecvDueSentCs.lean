@@ -1266,7 +1266,7 @@ theorem finish_synRecv_due_closed_case_of_control
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
-          (by rw [listening]; exact conn.State.noConfusion) readEnds
+          (fun wait => conn.State.noConfusion (listening.symm.trans wait)) readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := hcontrol (by simp [noRst])

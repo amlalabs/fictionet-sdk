@@ -282,7 +282,7 @@ theorem synRecv_go_owed_nil_of_sent {inc : Inc Msg} {x : Rx} {m : RecvMore} {es 
     (hes : ∀ e ∈ es, ReactEntry e)
     (hest : established inc.agreed (inc.proto ++ [.received x]) = true)
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
-    (only : owedReplies inc.agreed inc.proto = [.synAck]) :
+    (alone : owedReplies inc.agreed inc.proto = [.synAck]) :
     owedReplies (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto = [] := by
   have hws := cwndOnly_proj hes
@@ -296,7 +296,7 @@ theorem synRecv_go_owed_nil_of_sent {inc : Inc Msg} {x : Rx} {m : RecvMore} {es 
     simp [hact, hph, hacc]
   rw [show (procInc inc (Entry.received x m :: es)).agreed = inc.agreed from rfl,
     proto_procInc inc x m es,
-    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1, only]
+    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1, alone]
   simp [settleOwed, entersEstablished, hph, hest, sent]
 
 #print axioms synRecv_go_owed_nil_of_sent
