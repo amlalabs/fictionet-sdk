@@ -79,7 +79,7 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
     (unaMax : row.send.una.val ≤ row.send.max.val)
     (r1 : R1Row row inc)
     (sendsUna : occupies x.seg (r1Pos row) = true →
-      0 < retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
+      3 ≤ retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) →
       row.send.next = row.send.una)
     (firstSynAck : SynAckFirst row inc → occupies x.seg (r1Pos row) = true →
       x.seg.isSynAck = true ∧ (sndState inc.agreed inc.proto).iss = some (r1Pos row)) :
@@ -111,7 +111,7 @@ theorem r1AtSend_of_row {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf 
         cases hpos
   subst hy
   refine ⟨?_, r1.report four⟩
-  exact r1.advice four (sendsUna hoccx (by omega)) hcount hpa
+  exact r1.advice four (sendsUna hoccx hcount) hcount hpa
     (fun first => hnsa ⟨(firstSynAck first hoccx).1, (firstSynAck first hoccx).2, first.2.2.2⟩)
     i s n hi hss1 hocc1 hmid
 
@@ -194,7 +194,9 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨by omega, Ne.symm nonempty, sequence⟩
   refine r1Ok_snoc_sent _ _ _ x m before (r1AtSend_of_row four recovery matched issUna unaMax
     r1 ?_ ?_)
-  · intro occupied positive
+  · intro occupied reached
+    have positive : 0 < retransmissionTimeouts inc.agreed (entries inc.log) (r1Pos row) :=
+      Nat.lt_of_lt_of_le (by decide : 0 < 3) reached
     have owed : row.incarnation.resend ≠ .No → row.send.next = row.send.una := by
       intro notNo
       apply UScalar.eq_of_val_eq
@@ -223,12 +225,39 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     rcases TcpLayerTopTimersBurstSent.plan_owed_origin _ _ _ _ source built.plan
       (fun _ => by rw [sendEq]; exact issUna) (fun _ => by rw [sendEq]; exact issNext)
       (fun _ _ => by rw [sendEq]; exact unaNext) (fun _ => by rw [sendEq]; exact nextMax)
-      (fun _ => by rw [sendEq]; exact unaMax) plan sequence with atNext | ⟨first, _⟩ | ⟨lost, _⟩
+      (fun _ => by rw [sendEq]; exact unaMax) plan sequence with
+      atNext | ⟨first, _⟩ | ⟨lost, _⟩ | ⟨_, _, chosen⟩
     · have eq := congrArg UScalar.val atNext
       rw [sendEq] at eq
       exact UScalar.eq_of_val_eq (eq.symm.trans atUna)
     · exact owed (by rw [← resendEq, first]; intro h; cases h)
     · exact owed (by rw [← resendEq, lost]; intro h; cases h)
+    · -- a path repair is planned only below R1 (`plan_path_retry_below_r1`)
+      exfalso
+      have below := TcpLayerFlight.plan_path_retry_below_r1 chosen
+      have retransEq : source.incarnation.retrans = row.incarnation.retrans := by
+        have equal := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.retrans) sourceEq
+        exact equal
+      rw [retransEq, conn.R1_RETRANSMISSIONS_val] at below
+      obtain ⟨_, _, _, _, _, seqMax, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure chosen
+      rw [sendEq] at seqMax
+      have flight : row.send.una.val < row.send.max.val := by
+        cases payload with
+        | data textPositive _ _ =>
+          dsimp only [conn.Conn.send] at *
+          omega
+        | fin _ _ _ _ _ beforeMax _ _ =>
+          rw [sendEq] at beforeMax
+          dsimp only [conn.Conn.send] at *
+          omega
+      have count := (recovery.retrans_origin_sync four flight).2.2
+      unfold r1Pos at reached
+      have cap : (3 : Nat) ≤ U8.max := by decide
+      have counted : 3 ≤ row.retrans.retransmissions.val := by
+        rw [count]
+        exact Nat.le_min.mpr ⟨reached, cap⟩
+      dsimp only [conn.Conn.retrans] at *
+      omega
   · rintro ⟨same, issMax, peer, _⟩ occupied
     obtain ⟨atUna, nonempty, _⟩ := geometry occupied
     have atIss : built.plan.seq.val = row.send.iss.val := by rw [atUna, same]
