@@ -148,8 +148,12 @@ theorem ip_prepare_out
             if i2 <= eff then Ip.expire mem { s with host := h1 } eff
             else ok { s with host := h1 }
           else ok { s with host := h1 }
-        let eff ← if (callNow now) > self1.host.now then ok (callNow now) else ok self1.host.now
-        if self1.deferred_at = eff then ok (none, self1)
+        if self1.host.icmp.len != 0#usize then do
+          let eff ← if (callNow now) > self1.host.now then ok (callNow now) else ok self1.host.now
+          if self1.deferred_at = eff then ok (none, self1)
+          else do
+            let o ← icmp.Icmp.front mem self1.host.icmp
+            ok (o, self1)
         else do
           let o ← icmp.Icmp.front mem self1.host.icmp
           ok (o, self1)) := by
@@ -209,10 +213,23 @@ theorem ip_prepare_out
     if s2.deferred_at = eff2 then none else o0
   have hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
       ok (o, s2) := by
-    rw [hprep_body, hset, bind_ok, hexp', bind_ok, heff2_ok, bind_ok]
-    by_cases hd : s2.deferred_at = eff2
-    · simp only [o, hd, ↓reduceIte]
-    · simp only [o, hd, ↓reduceIte, hfront, bind_ok]
+    rw [hprep_body, hset, bind_ok, hexp', bind_ok]
+    by_cases hl : s2.host.icmp.len = 0#usize
+    · have hq2nil : q2.owed = [] := by
+        have hlen := hinv2.owed.frames_len
+        rw [hl] at hlen
+        exact List.eq_nil_of_length_eq_zero (by simpa using hlen)
+      have ho0 : o0 = none := hnil_o hq2nil
+      have ho : o = none := by
+        simp only [o]; split_ifs
+        · rfl
+        · exact ho0
+      simp only [hl, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hfront, bind_ok, ho, ho0]
+    · have hl' : (s2.host.icmp.len != 0#usize) = true := by simpa using hl
+      simp only [hl', ↓reduceIte, heff2_ok, bind_ok]
+      by_cases hd : s2.deferred_at = eff2
+      · simp only [o, hd, ↓reduceIte]
+      · simp only [o, hd, ↓reduceIte, hfront, bind_ok]
   have ho_live : ¬ DeferredNow s2 now → o = o0 := by
     intro hd; simp only [o, (not_congr hdn_iff).mpr hd, ↓reduceIte]
   have ho_dead : DeferredNow s2 now → o = none := by

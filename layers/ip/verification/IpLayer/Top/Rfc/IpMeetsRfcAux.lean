@@ -5,6 +5,7 @@ import IpLayer.Top.Rfc.IpRefusedV6
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
+import LayerDeferred
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
@@ -44,28 +45,9 @@ theorem ip_meets_rfc_aux
   set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  have howes_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
-      ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
-      q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] →
-      Machines.Calls.OwesPrepare m s now := by
-    intro s q now hinv hinv6 hunfq hfits
-    obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
-    cases ho : P.o with
-    | none =>
-      by_cases hd : DeferredNow P.s' now
-      · -- Not proved: false as typed. The front message was deferred at this
-        -- clock and the owed queue is full, so `arrive` leaves a control
-        -- record untaken while `prepare` answers none (witness: owed 2 (full),
-        -- deferred at 10; echo request at 10: Done, owed after 2; prepare(10)
-        -- offers nothing; wake 11). The output is held back only by the layer
-        -- below's "later": `hheld_of_fits` gives `unblocked` then `prepare`
-        -- answering one, the clause the form is restated to.
-        sorry
-      · exact absurd (P.post.none_outgrown ho hd) hfits
-    | some hd => exact ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
   /- An owed message that fits is held back at most by a deferral: once
   `unblocked` clears it, `prepare` answers one. -/
-  have _hheld_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
+  have hheld_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
       q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] →
       ∃ s₁, m.LayerInst.unblocked s = ok s₁ ∧ Machines.Calls.OwesPrepare m s₁ now := by
@@ -84,6 +66,20 @@ theorem ip_meets_rfc_aux
         omega
       exact absurd (P.post.none_outgrown ho hnd) hfits
     | some hd => exact ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
+  have howes_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
+      ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm → (∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z) →
+      q.owed.dropWhile (IpLayerFrontFitting.outgrown (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths) ≠ [] →
+      Machines.Calls.OwesPrepare m s now ∨ Machines.Calls.HeldBack m s now := by
+    intro s q now hinv hinv6 hunfq hfits
+    obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
+    cases ho : P.o with
+    | none =>
+      by_cases hd : DeferredNow P.s' now
+      · -- The front message was deferred at this clock: it is held back only
+        -- by the layer below's "later".
+        exact Or.inr (hheld_of_fits now hinv hinv6 hunfq hfits)
+      · exact absurd (P.post.none_outgrown ho hd) hfits
+    | some hd => exact Or.inl ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
   constructor
   · -- `kept`
     intro s l h ⟨_, hrq⟩
@@ -720,6 +716,8 @@ theorem ip_meets_rfc_aux
       fun hrec => by simpa using hrec⟩
   · -- `prepare`
     intro s l h now hrel
+    refine Machines.Calls.prepare_of_plain (fun _ h => h)
+      (fun _ _ _ _ ⟨q, hrq⟩ => ⟨q, { hrq with kept := hrq.kept.deferred (fun _ => rfl) }⟩) ?_
     obtain ⟨q, hrq⟩ := hrel
     have hrun := hrq.runs
     have hinv := hrq.inv
