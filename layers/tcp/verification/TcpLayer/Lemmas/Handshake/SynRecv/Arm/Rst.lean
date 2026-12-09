@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.AdviseHost
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -192,9 +193,11 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
+  have hadv : TcpLayerTakeGeneral.adviseHost c1' s3' = s3' :=
+    TcpLayerTakeGeneral.adviseHost_eq_self_of_slot hrel.host_queue hslot rfl F.advice_owed
   have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
     (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
-    (fun h0 => by cases h0) howe
+    (fun h0 => by cases h0) (by rw [hadv]; exact howe)
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
     TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
       hbytes hsyns hce (by rw [take_with_ce_spec]; exact htake) hunicast
