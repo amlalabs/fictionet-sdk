@@ -36,6 +36,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.seq_le32
+public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited

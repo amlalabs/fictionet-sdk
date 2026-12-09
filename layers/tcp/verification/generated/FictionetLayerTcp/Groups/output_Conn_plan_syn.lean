@@ -10,10 +10,13 @@ public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
+public import FictionetLayerTcp.Groups.output_Conn_data_mss
+public import FictionetLayerTcp.Groups.output_next_path_retry_hole_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,10 +77,47 @@ def output.Conn.plan_open
       | conn.Resend.Lost => ok (conn.Resend.Lost, false)
     if b
     then
-      output.Conn.plan_new coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        { self with incarnation := { self.incarnation with resend := r } }
+      let b1 ← flight.Flight.has_retry self.flight
+      if b1
+      then
+        let o ←
+          output.Conn.plan_path_retry coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with resend := r } }
+        match o with
+        | none =>
+          output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with resend := r } }
+        | some plan =>
+          let b2 ←
+            output.Conn.stamp_held coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              { self with incarnation := { self.incarnation with resend := r }
+              } plan
+          if b2
+          then
+            let o1 ←
+              output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation := { self.incarnation with resend := r }
+                }
+            match o1 with
+            | none => ok output.Planned.Held
+            | some ack => ok (output.Planned.Segment ack)
+          else ok (output.Planned.Segment plan)
+      else
+        output.Conn.plan_new coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with resend := r } }
     else
       output.Conn.plan_owed coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
