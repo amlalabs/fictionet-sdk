@@ -252,9 +252,10 @@ def SynAckUrgProcRowOk : Prop :=
           ⟨RttProofs.config row.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs)
     -- the log before and after the arrival
     (hnp : NoProc inc.proto)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened)
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened staleOffer handedOff)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
@@ -289,9 +290,12 @@ theorem synAck_urgProcOut
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened)
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
     (hxt : x.t = t)
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
@@ -350,7 +354,7 @@ theorem synAck_urgProcOut
     subst hn
     cases rtt <;> simp [synAckUrgRest, estTail, reactCall]
   reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-    htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch htr
+    htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete htr
   carried := rfl
   agreed := fun hs => absurd hs
     (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
@@ -984,7 +988,9 @@ theorem arrive_synSent_synAck_urgPast
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   have traceAll : ∀ n, network inc.pair = some n →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened :=
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
+        (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
@@ -1015,7 +1021,7 @@ theorem arrive_synSent_synAck_urgPast
           rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
-    specSynOn ports dispatch
+    specSynOn ports dispatch rows.handOffs_complete
     traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) (frame.generation.trans hf.generation)
     (frame.ends.trans hf.ends) (Or.inl stateA)
     (by
@@ -1645,7 +1651,9 @@ theorem arrive_synSent_synAck_urgFinIn
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
   have traceAll : ∀ n, network inc.pair = some n →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened :=
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
+        (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
@@ -1676,7 +1684,7 @@ theorem arrive_synSent_synAck_urgFinIn
           rw [k1] at act; cases act) (s' := afterHost)
     (t := r.clock (l ++ prelude) effective) a' reads
     matched.in_names list hstart noProc matched.not_ended (by rw [phaseEq]; decide) hostTimes rfl
-    specSynOn ports dispatch
+    specSynOn ports dispatch rows.handOffs_complete
     traceAll clock.symm (fun hcr => matched.our_syns_ws hcr) (frame.generation.trans hf.generation)
     (frame.ends.trans hf.ends) (Or.inr closeWait)
     (by
