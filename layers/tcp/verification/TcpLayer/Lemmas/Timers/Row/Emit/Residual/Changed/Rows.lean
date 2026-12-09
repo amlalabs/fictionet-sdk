@@ -690,7 +690,7 @@ theorem changedRows_after_emit
             simp only [↓reduceIte] at hftw'
             cases hst0 : row.incarnation.state <;> simp only [hst0] at hftw'
             case SynReceived =>
-              split at hftw' <;> simp_all
+              cases hftw'
             all_goals
               have hsr0 := (hRows.reopen_saved_sync at_ row inc hact0 hftw').1
               change row.incarnation.state = .SynReceived at hsr0
@@ -717,12 +717,8 @@ theorem changedRows_after_emit
             change row'.incarnation.state = .SynReceived at hsr'; rw [this] at hsr'; cases hsr'
         have hre_eq : row'.reopen = row.reopen := by rw [hpost.reopen_eq, hfin_f]; rfl
         have hftw0 : row.reopen.from_tw = true := hre_eq ▸ hftw'
-        obtain ⟨_, hst_reop, saved, pre, prev, hsaved, hcs_split, hbody, hbodySeat⟩ :=
+        obtain ⟨_, hst_reop, hbodySeat⟩ :=
           hRows.reopen_saved_sync at_ row inc hact0 hftw0
-        have hinit_eq : init = pre ++ [prev] := by
-          have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by
-            simpa [List.append_assoc] using hcs_nm.symm.trans hcs_split
-          exact List.append_inj_left' h1 rfl
         have hseat' : TcpLayerTopInv.ReopenSeatIss row' := by
           unfold TcpLayerTopInv.ReopenSeatIss at hbodySeat ⊢
           rcases hbodySeat with ⟨hdue, hmx⟩ | hlt
@@ -731,25 +727,7 @@ theorem changedRows_after_emit
             rw [show row'.send.iss = row.send.iss from hcore.send_iss_eq,
               show row'.reopen.prev_max = row.reopen.prev_max by rw [hre_eq]]
             exact hlt
-        refine ⟨hsr', hst_reop, saved, pre, prev, hre_eq.symm ▸ hsaved, ?_, ?_, hseat'⟩
-        · rw [hid]
-          simp [cs', TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany,
-            Inc.appendOwn, inc2, hinit_eq, List.append_assoc]
-        · dsimp only [TcpLayerTopTimersTickSlot.ReopenBody, conn.Conn.ends, inc2] at hbody ⊢
-          have hlc : ∀ {α : Type} (f : UserCall → Option α),
-              lastCall (entries inc.log ++ [.sent tx more]) f = lastCall (entries inc.log) f :=
-            fun f => TcpLayerTopHandshakeSynRecvRstObsEnd.lastCall_snoc_sent (entries inc.log) tx more f
-          have hset : ∀ defaults,
-              Settings.read defaults (entries inc.log ++ [.sent tx more]) = Settings.read defaults (entries inc.log) :=
-            fun d => by simp only [Settings.read, hlc]
-          have hent_inc2 : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
-              entries inc.log ++ [.sent tx more] := by
-            rw [appendOwn_entries]; rfl
-          rw [hre_eq, hcore.settings_eq, hcore.ends_eq, hcore.recv_buffer_eq, hcore.now_eq,
-            TcpLayerTopFrame.appendOwn_pair, hent_inc2]
-          simp only [nagleOn, settingsNow, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
-            reportsOn, diffservNow, ttlNow, hlc, hset] at hbody ⊢
-          exact hbody }
+        exact ⟨hsr', hcore.opened_eq.trans hst_reop, hseat'⟩ }
 
 end PostSlot
 

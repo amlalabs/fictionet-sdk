@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 
 /-! # TcpLayerTopRowEmitRecordsR1: the R1 row facts across a row emit
@@ -94,7 +95,6 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' ini
   have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
   have hiss : row'.incarnation.send.iss = row.incarnation.send.iss := C.hcore.send_iss_eq
   have hwin : row'.incarnation.send.window = row.incarnation.send.window := C.hcur.window
-  have hcong : row'.incarnation.congestion = row.incarnation.congestion := C.hpost.congestion_eq
   have hset : row'.settings = row.settings := C.hcore.settings_eq
   have hmaxv : row'.incarnation.send.max.val = max end1.val row.incarnation.send.max.val :=
     C.hcur.max_val
@@ -221,7 +221,7 @@ theorem emit_r1 (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' ini
     rw [e]
     change some (UInt32.ofNat row'.incarnation.send.una.val) = _
     rw [hu]
-  refine h.r1.sent (fun _ => C.hfour) hu (congrArg (·.recover) hcong) (congrArg (·.recovery) hcong)
+  refine h.r1.sent (fun _ => C.hfour) hu C.hpost.recover_eq C.hpost.recovery_eq
     rfl hent ?_ ?_ ?_ ?_ ?_
     ?_ (fun on => by rw [hset] at on; exact on) ?_
   · -- a counted timeout of SND.UNA is of a running stall

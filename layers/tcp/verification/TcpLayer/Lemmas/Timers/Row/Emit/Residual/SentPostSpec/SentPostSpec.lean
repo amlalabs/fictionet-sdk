@@ -100,7 +100,9 @@ structure SentPost {B E : Type}
     (lwB : PoolProofs.Lawful bR bM)
     (c c1 : conn.Conn B E) (b : output.Built) (now end1 : U64) : Prop where
   cold_mask_sound : ColdMaskSound c1
-  congestion_eq : c1.incarnation.congestion = c.incarnation.congestion
+  -- a repeated SYN,ACK caps the window at one SMSS (`TcpEffect.sentHandshakeFields`)
+  congestion_eq : c1.incarnation.congestion = { c.incarnation.congestion with
+    cwnd := (TcpEffect.sentHandshakeFields c b.plan c.incarnation.send.max c1.incarnation.send).1 }
   cc_eq : c1.incarnation.cc = c.incarnation.cc
   ts_offset_eq : c1.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset
   ts_sent : TsSent b.plan now c c1
@@ -117,7 +119,9 @@ structure SentPost {B E : Type}
   probe_at_sent : ProbeAtSent b.plan c.incarnation.send.max c c1
   ecn_cwr_eq : c1.incarnation.ecn.cwr_owed = sentCwrAfter c b.plan c.incarnation.send.max
   ecn_ece_eq : c1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed
-  ecn_reduced_eq : c1.incarnation.ecn.reduced_until = c.incarnation.ecn.reduced_until
+  -- a repeated SYN,ACK moves the ECN boundary to the data end
+  ecn_reduced_eq : c1.incarnation.ecn.reduced_until =
+    (TcpEffect.sentHandshakeFields c b.plan c.incarnation.send.max c1.incarnation.send).2
   ecn_hold_le : c1.incarnation.ecn.timer_hold = true → c.incarnation.ecn.timer_hold = true
   ecn_hold_kept : c1.incarnation.ecn.timer_hold = c.incarnation.ecn.timer_hold
   fin_eq :
@@ -1705,6 +1709,15 @@ theorem sent_post_spec {B E : Type}
     have hc1_os : c1.incarnation.outstanding_since = self6.incarnation.outstanding_since := by rw [hc1_inc6]
     have hc1_pa : c1.incarnation.probe_answered = self6.incarnation.probe_answered := by rw [hc1_inc6]
     have hc1_sc : c1.incarnation.send_cold = self6.incarnation.send_cold := by rw [hc1_inc6]
+    have hs5_ece : self5.incarnation.ecn.ece_owed = self4.incarnation.ecn.ece_owed := by rw [hs5_ecn]
+    have hs5_hold : self5.incarnation.ecn.timer_hold = self4.incarnation.ecn.timer_hold := by
+      rw [hs5_ecn]
+    have hfields : TcpEffect.sentHandshakeFields self4 b.plan c.incarnation.send.max
+        self5.incarnation.send =
+          TcpEffect.sentHandshakeFields c b.plan c.incarnation.send.max c1.incarnation.send :=
+      TcpEffect.sentHandshakeFields_congr _ _ (hs4_cg.trans hs3_cg) (hs4_ecn.trans hs3_ecn)
+        ((congrArg conn.SendCold.first_syn_ack hs4_sc).trans (congrArg Prod.snd hs3_pm))
+        (hc1_snd.trans hs6_snd).symm
     refine {
       cold_mask_sound := by
           have hcm : c1.cold_mask = self6.cold_mask := by unfold conn.Conn.cold_mask; rw [hc1_inc6]
@@ -1716,7 +1729,10 @@ theorem sent_post_spec {B E : Type}
             dsimp only [conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.retrans,
               conn.Conn.ecn, conn.Conn.agreed, conn.Conn.recv_cold] at hcr ⊢
             rw [hc1_outer, hc1_inc6] at hcr; exact hcr
-      congestion_eq := hc1_cg.trans (hs6_cg.trans (hs5_cg.trans (hs4_cg.trans hs3_cg)))
+      congestion_eq := by
+        have h := hc1_cg.trans (hs6_cg.trans hs5_cg)
+        simp only [hfields, hs4_cg.trans hs3_cg] at h
+        exact h
       cc_eq := hc1_cc.trans (hs6_cc.trans (hs5_cc.trans (hs4_cc.trans hs3_cc)))
       ts_offset_eq := (congrArg conn.SendCold.ts_offset hc1_sc).trans (hs6_tso.trans ((congrArg conn.SendCold.ts_offset hs5_sc).trans ((congrArg conn.SendCold.ts_offset hs4_sc).trans (congrArg Prod.fst hs3_tso))))
       ts_sent := tsSent_congr hs6_ts
@@ -1743,6 +1759,7 @@ theorem sent_post_spec {B E : Type}
         have h3 : self3.incarnation.send_cold.first_syn_ack =
             c.incarnation.send_cold.first_syn_ack := congrArg Prod.snd hs3_pm
         rw [hc1_sc, h6, hs5_fsa, hs4_sc, h3]
+        rfl
       probe_at_sent := probeAtSent_right
         (probeAtSent_left hs6_pat
           (hs5_win.trans ((congrArg conn.Sending.window hs4_snd).trans hs3_win)).symm
@@ -1755,13 +1772,18 @@ theorem sent_post_spec {B E : Type}
         rw [hc1_ecn, hs6_cwr]
         unfold sentCwrAfter
         rw [hs5_ecn, hs4_ecn, hs3_ecn, hs5_ag, hs4_ag, hs3_ag, hs5_win, hs4_snd, hs3_win]
-      ecn_ece_eq := (congrArg conn.EcnState.ece_owed hc1_ecn).trans (hs6_ece.trans (congrArg conn.EcnState.ece_owed (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
-      ecn_reduced_eq := (congrArg conn.EcnState.reduced_until hc1_ecn).trans (hs6_red.trans (congrArg conn.EcnState.reduced_until (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
+      ecn_ece_eq := (congrArg conn.EcnState.ece_owed hc1_ecn).trans (hs6_ece.trans (hs5_ece.trans (congrArg conn.EcnState.ece_owed (hs4_ecn.trans hs3_ecn))))
+      ecn_reduced_eq := by
+        have h := (congrArg conn.EcnState.reduced_until hc1_ecn).trans
+          (hs6_red.trans (congrArg conn.EcnState.reduced_until hs5_ecn))
+        simp only [hfields] at h
+        exact h
       ecn_hold_le := fun ht => by
         have h1 := hs6_hold_le (by rw [← hc1_ecn]; exact ht)
-        rwa [hs5_ecn, hs4_ecn, hs3_ecn] at h1
+        rw [hs5_hold, hs4_ecn, hs3_ecn] at h1
+        exact h1
       ecn_hold_kept := (congrArg conn.EcnState.timer_hold hc1_ecn).trans
-        (hs6_hold_kp.trans (congrArg conn.EcnState.timer_hold (hs5_ecn.trans (hs4_ecn.trans hs3_ecn))))
+        (hs6_hold_kp.trans (hs5_hold.trans (congrArg conn.EcnState.timer_hold (hs4_ecn.trans hs3_ecn))))
       fin_eq := (congrArg conn.Sending.fin hc1_snd).trans ((congrArg conn.Sending.fin hs6_snd).trans (hs5_fin.trans ((congrArg conn.Sending.fin hs4_snd).trans hs3_fin)))
       state_eq := hc1_st.trans (hs6_st.trans (hs5_st.trans (hs4_st.trans hs3_st)))
       reopen_eq := hc1_reop.trans (hs6_reop.trans (hs5_reop.trans (hs4_reop.trans hs3_reop)))

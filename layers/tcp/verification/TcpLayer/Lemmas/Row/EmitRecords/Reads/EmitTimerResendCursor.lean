@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -280,12 +281,22 @@ theorem tos_and3_mod4 (x : U8) (h : (x &&& 3#u8) = 0#u8) : x.val % 4 = 0 := by
 theorem emit_cwnd_floor
     (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (old : RowReads row inc) : TcpLayerTopRowReads.CwndFloor row' := by
-  have cong : row'.congestion = row.congestion := C.hpost.congestion_eq
+  -- a repeated SYN,ACK caps the window at one SMSS, which keeps a floor of one SMSS
+  have mssEq : row'.congestion.mss = row.congestion.mss := C.hpost.mss_eq
+  have ssEq : row'.congestion.ssthresh = row.congestion.ssthresh := C.hpost.ssthresh_eq
+  have recEq : row'.congestion.recovery = row.congestion.recovery := C.hpost.recovery_eq
+  have floorKept : row.congestion.mss.val ≤ row.congestion.cwnd.val →
+      row'.congestion.mss.val ≤ row'.congestion.cwnd.val := C.hpost.mss_le_cwnd
   have una : row'.send.una = row.send.una := C.hcore.send_una_eq
   have iss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
   rcases C.hpost.probe_at_sent with kept | ⟨_, _, idle, _, text, _, probe⟩
-  · exact TcpLayerTopRowReads.cwndFloor_of_kept old.cwnd_floor C.hcore.hasFourTuple_iff.mp
-      (by rw [cong]) (by rw [cong]) (by rw [cong]) (by rw [cong]) una iss kept
+  · intro four'
+    obtain ⟨threshold, window, order⟩ := old.cwnd_floor (C.hcore.hasFourTuple_iff.mp four')
+    refine ⟨by rw [mssEq, ssEq]; exact threshold, fun cond => floorKept (window ?_), ?_⟩
+    · rw [recEq, kept, una] at cond
+      exact cond
+    · rw [kept, una, iss]
+      exact order
   · have idle : row.send.max = row.send.una := idle
     have issLe := C.ready.iss_una
     have acked : row.send.iss.val < row.send.una.val := by
@@ -322,8 +333,8 @@ theorem emit_cwnd_floor
           omega
         · exact excluded fast
     obtain ⟨threshold, window, _⟩ := old.cwnd_floor C.hfour
-    refine TcpLayerTopRowReads.cwndFloor_of_bounds (by rw [cong]; exact threshold)
-      (fun _ => by rw [cong]; exact window (Or.inl notFast)) ?_
+    refine TcpLayerTopRowReads.cwndFloor_of_bounds (by rw [mssEq, ssEq]; exact threshold)
+      (fun _ => floorKept (window (Or.inl notFast))) ?_
     refine Or.inr ⟨by rwa [iss, una], ?_⟩
     change row'.incarnation.retrans.probe_at.val ≤ row'.send.una.val
     rw [probe, una, idle]
