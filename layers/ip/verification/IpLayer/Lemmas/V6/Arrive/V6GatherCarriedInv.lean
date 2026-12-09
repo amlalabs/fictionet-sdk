@@ -77,7 +77,7 @@ theorem v6_gather_free_drop
                             ssx.val[i]'hi = ss0.val[i]'(Nat.lt_of_lt_of_eq hi hssx_len)) →
                     ∃ r_f,
                       reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
-                        IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f }
+                        IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_f }
                           { q with reasm := qrRest } := by
   intro eff k qrRest host_eff r_x hwfx hcntx hdmx hholdx hbsrel hssx_eq
   have huniq0 := hsl0.keys_distinct

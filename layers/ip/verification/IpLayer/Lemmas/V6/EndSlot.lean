@@ -60,13 +60,13 @@ structure EndSlot6Post
     (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
     (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owe : Option StackBoundary.Frame) : Prop where
-  end_slot_ok : Ip.end_slot mem s atIdx eff = ok { host := h1, reasm := r1 }
+  end_slot_ok : Ip.end_slot mem s atIdx eff = ok { s with host := h1, reasm := r1 }
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)
         { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
           errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
-  inv : IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 }
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h1, reasm := r1 }
         { q.owe q.paths owe with
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)),
           errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
@@ -163,7 +163,7 @@ theorem end_slot6_static_spec
   have hmk_inv : ∀ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_mid : Whole.State),
       IpInv mem c e4 e6 g4 g6 { s with host := h1 } q_mid →
       q_mid.reasm = q.reasm →
-      IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
+      IpInv mem c e4 e6 g4 g6 { s with host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
       IpInvFrame.inv_frame hm [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
@@ -412,7 +412,7 @@ theorem expire_key6_static_spec
       rw [hkey_eq] at hstep hinv1
       have hnow1 : h1.now = eff := hes.core.now_eq
       have hcfg1 : h1.config = s.host.config := hes.core.config
-      refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf key) owe],
+      refine ⟨{ s with host := h1, reasm := r1 }, _, [.expireReasm6 eff.val (keyOf key) owe],
         { expire_key_ok := ?_
           arrival_pre := Or.inr ⟨_,
             { pre_eq := rfl, step := ?_, below := rfl, above := rfl, up := rfl, down := rfl, time := rfl,

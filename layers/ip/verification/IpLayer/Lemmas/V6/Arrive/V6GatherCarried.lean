@@ -366,7 +366,7 @@ theorem v6_gather_carried_spec
           let b3 ← match p1 with | .In => ok false | .Overlap => ok true
           if b3 then
             let r4 ← reasm.Reassembly.abandon mem r1 atIdx
-            ok (.Done, { host := host_eff, reasm := r4 })
+            ok (.Done, { s with host := host_eff, reasm := r4 })
           else
             let (b1, r2) ← reasm.Reassembly.ends mem r1 atIdx endU f.more
             if b1 then
@@ -389,22 +389,22 @@ theorem v6_gather_carried_spec
                     let s7 := index_mut_back { slot with zero := i7, cast := cast, next := f.next_header, field := h.field, zero_quote := a }
                     let t_sl := as_mut_back s7
                     let b4 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } atIdx
-                    if b4 then v6.reassembled mem { host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
-                    else ok (.Done, { host := host_eff, reasm := { r4 with slots := t_sl } })
+                    if b4 then v6.reassembled mem { s with host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
+                    else ok (.Done, { s with host := host_eff, reasm := { r4 with slots := t_sl } })
                   else
                     let b4 ← reasm.Reassembly.complete mem r3 atIdx
-                    if b4 then v6.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-                    else ok (.Done, { host := host_eff, reasm := r3 })
+                    if b4 then v6.reassembled mem { s with host := host_eff, reasm := r3 } eff atIdx
+                    else ok (.Done, { s with host := host_eff, reasm := r3 })
                 else
                   let b4 ← reasm.Reassembly.complete mem r3 atIdx
-                  if b4 then v6.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-                  else ok (.Done, { host := host_eff, reasm := r3 })
+                  if b4 then v6.reassembled mem { s with host := host_eff, reasm := r3 } eff atIdx
+                  else ok (.Done, { s with host := host_eff, reasm := r3 })
               else
                 let r4 ← reasm.Reassembly.free mem r3 atIdx
-                ok (.Done, { host := host_eff, reasm := r4 })
+                ok (.Done, { s with host := host_eff, reasm := r4 })
             else
               let r3 ← reasm.Reassembly.free mem r2 atIdx
-              ok (.Done, { host := host_eff, reasm := r3 })) := by
+              ok (.Done, { s with host := host_eff, reasm := r3 })) := by
         unfold v6.gather
         refine v6_step_bind hfrag_op ?_; simp only [lift, bind_ok]
         refine v6_step_bind hstart_op (v6_step_bind hi1_op (v6_step_bind hdata_op (v6_step_bind hbemp_op ?_)))
@@ -450,7 +450,7 @@ theorem v6_gather_carried_spec
         have hr1_eq := hov_eq hpl
         have overlap_run (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
             (abandoned : reasm.Reassembly.abandon mem r0 atIdx = ok r) :
-            v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r }) := by
+            v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r }) := by
           rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl, hr1_eq]
           refine v6_step_bind rfl ?_; simp only [↓reduceIte]
           exact v6_step_bind abandoned rfl
@@ -580,12 +580,12 @@ theorem v6_gather_carried_spec
                       final_mem := List.mem_append_right _ List.mem_cons_self, final := by rw [hg_more]; exact hm
                       mem := List.mem_append_left _ hf_mem, past := by rw [hg_finish, hf_fin]; omega }⟩
             obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
-            have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r3 }) := by
+            have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r3 }) := by
               rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl]
               refine v6_step_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
               refine v6_step_bind hends ?_; change (if false = true then _ else _) = _
               simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_step_bind hfree3 rfl
-            exact fin ⟨.Done, { host := host_eff, reasm := r3 }, hrun,
+            exact fin ⟨.Done, { s with host := host_eff, reasm := r3 }, hrun,
               Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
                                next := ⟨q1x, hstep1x, Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest },
                                  { step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl,
@@ -671,14 +671,14 @@ theorem v6_gather_carried_spec
                 refine ⟨.conflictingEcn ?_⟩
                 rintro ⟨code, _, hce, _⟩; exact (hce hmix.2).1 hmix.1
               obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
-              have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r4 }) := by
+              have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r4 }) := by
                 rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl]
                 refine v6_step_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
                 refine v6_step_bind hends ?_; change (if true = true then _ else _) = _
                 simp only [↓reduceIte]; refine v6_step_bind hecn_op (v6_step_bind hmark ?_)
                 change (if false = true then _ else _) = _; simp only [Bool.false_eq_true, ↓reduceIte]
                 exact v6_step_bind hfree4 rfl
-              exact fin ⟨.Done, { host := host_eff, reasm := r4 }, hrun,
+              exact fin ⟨.Done, { s with host := host_eff, reasm := r4 }, hrun,
                 Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
                                  next := ⟨q1x, hstep1x, Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest },
                                    { step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl,
@@ -843,8 +843,8 @@ theorem v6_gather_carried_spec
                   change (if true = true then _ else _) = _; simp only [↓reduceIte, hstart0]
                   exact hstep_z a' s' (fun r_fin => do
                     let b4 ← reasm.Reassembly.complete mem r_fin atIdx
-                    if b4 then v6.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
-                    else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hgf.run_ok
+                    if b4 then v6.reassembled mem { s with host := host_eff, reasm := r_fin } eff atIdx
+                    else ok (fictionet_core.layer.Arrival.Done, ({ s with host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hgf.run_ok
                 have hnow' : s'.host.now.val = t := by rw [hgf.core.now_eq]; exact heff_val
                 rcases hres' with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd, hlive⟩, hs4'⟩
                 · rcases hrest with ⟨hinv', hinv6', hunf', hs4'⟩ | ⟨hfin, ev2, q2, hsilent⟩
@@ -979,12 +979,12 @@ theorem v6_gather_carried_spec
               final_mem := List.mem_append_left _ hf_mem, final := hf_m0
               mem := List.mem_append_right _ List.mem_cons_self, past := by rw [hf_fin, hg_finish]; exact htot_lt }⟩
           obtain ⟨q1x, hstep1x, hlift⟩ := hstep1_drop
-          have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { host := host_eff, reasm := r3 }) := by
+          have hrun : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r3 }) := by
             rw [hgather_prefix]; refine v6_step_bind hplace ?_; rw [hpl]
             refine v6_step_bind rfl ?_; simp only [Bool.false_eq_true, ↓reduceIte]
             refine v6_step_bind hends ?_; change (if false = true then _ else _) = _
             simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_step_bind hfree3 rfl
-          exact fin ⟨.Done, { host := host_eff, reasm := r3 }, hrun,
+          exact fin ⟨.Done, { s with host := host_eff, reasm := r3 }, hrun,
             Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
                              next := ⟨q1x, hstep1x, Or.inr ⟨.dropReasm6 k, { q with reasm := qrRest },
                                { step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl,

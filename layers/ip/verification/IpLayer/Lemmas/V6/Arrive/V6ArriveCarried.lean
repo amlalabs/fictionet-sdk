@@ -199,7 +199,7 @@ theorem v6_arrive_carried_spec
                 ∃ h' ev q', (do
                     let (now1, h1) ← Host.tick mem hx now
                     let h2 ← v6.parameter mem h1 now1 link p prob
-                    ok (fictionet_core.layer.Arrival.Done, ({ host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) =
+                    ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) =
                     (ok (fictionet_core.layer.Arrival.Done, { s with host := h' }) : Result (fictionet_core.layer.Arrival
                       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
                         (fictionet_interface_datagrams.Errored (Slice U8)))
@@ -242,15 +242,15 @@ theorem v6_arrive_carried_spec
                   fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)),
                 (if s.host.icmp.len >= s.host.icmp.count then do
                    let h ← Host.settle_owed mem s.host now
-                   if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { host := h, reasm := s.reasm })
+                   if h.icmp.len >= h.icmp.count then ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := s.reasm })
                    else do
                      let (now1, h1) ← Host.tick mem h now
                      let h2 ← v6.parameter mem h1 now1 link p prob
-                     ok (fictionet_core.layer.Arrival.Done, { host := h2, reasm := s.reasm })
+                     ok (fictionet_core.layer.Arrival.Done, { s with host := h2, reasm := s.reasm })
                  else do
                    let (now1, h1) ← Host.tick mem s.host now
                    let h2 ← v6.parameter mem h1 now1 link p prob
-                   ok (fictionet_core.layer.Arrival.Done, ({ host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = k →
+                   ok (fictionet_core.layer.Arrival.Done, ({ s with host := h2, reasm := s.reasm } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = k →
                 v6.arrive mem s now link p = k := by
               intro k hk
               rw [← hk]

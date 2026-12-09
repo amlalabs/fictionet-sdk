@@ -60,12 +60,12 @@ structure EndSlot4Post
     (atIdx : Usize) (eff : U64) (ss : Slice reasm.Slot) (hvl : atIdx.val < ss.val.length)
     (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (owe : List StackBoundary.Frame) : Prop where
-  run : Ip.end_slot mem s atIdx eff = ok { host := h1, reasm := r1 }
+  run : Ip.end_slot mem s atIdx eff = ok { s with host := h1, reasm := r1 }
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.expireReasm4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)
         { q with owed := q.owed ++ owe,
                  reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) }
-  inv : IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 }
+  inv : IpInv mem c e4 e6 g4 g6 { s with host := h1, reasm := r1 }
         { q with owed := q.owed ++ owe,
                  reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) }
   count : r1.count = s.reasm.count
@@ -163,7 +163,7 @@ theorem end_slot4_spec
   have hmk_inv : ∀ (h1 : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q_mid : Whole.State),
       IpInv mem c e4 e6 g4 g6 { s with host := h1 } q_mid →
       q_mid.reasm = q.reasm →
-      IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
+      IpInv mem c e4 e6 g4 g6 { s with host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact
       IpInvFrame.inv_frame hm [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
@@ -254,7 +254,7 @@ theorem end_slot4_spec
         · exact Or.inl h
         · exact Or.inr (Or.inl h)
       · have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qr', hhn]
-    have hinv1' : IpInv mem c e4 e6 g4 g6 { host := h1, reasm := r1 }
+    have hinv1' : IpInv mem c e4 e6 g4 g6 { s with host := h1, reasm := r1 }
         { q with owed := q.owed ++ [], reasm := qr' } := by
       simpa only [List.append_nil] using hinv1
     refine ⟨h1, r1, [], {
@@ -380,7 +380,7 @@ theorem expire_key4_spec
       have hnow1 := hend_post.now_eq
       have hlim1 := hend_post.limit_last
       rw [hkey_eq] at hstep hinv1
-      refine ⟨{ host := h1, reasm := r1 }, _, [.expireReasm4 eff.val (keyOf key) owe], {
+      refine ⟨{ s with host := h1, reasm := r1 }, _, [.expireReasm4 eff.val (keyOf key) owe], {
         run := ?_,
         arrival_pre := Or.inr ⟨_, { pre_eq := rfl, step := ?_, below_nil := rfl, above_nil := rfl,
                                     up_nil := rfl, down_nil := rfl, time_eq := rfl, inv := hinv1, now_eq := hnow1,
