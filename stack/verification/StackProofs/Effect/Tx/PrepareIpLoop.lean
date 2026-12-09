@@ -72,6 +72,6 @@ theorem prepare_ip_loop_eq
             ip1 now why
         tx.Stack.prepare_ip_loop now link ip2 result done1
   ) := by
-  rw [tx.Stack.prepare_ip_loop.eq_def]
+  conv_lhs => rw [tx.Stack.prepare_ip_loop.eq_def]
 
 end StackEffect.Tx

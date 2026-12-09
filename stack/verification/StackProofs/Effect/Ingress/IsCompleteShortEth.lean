@@ -20,7 +20,7 @@ private theorem byteAt_map_ofWire (l : List U8) (i : Nat) (hi : i < l.length) :
     Link.byteAt (l.map Link.ofWire) i = (l[i]'hi).val := by
   unfold Link.byteAt
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hi])]
-  simp
+  simp [ofWire_toNat]
 
 private theorem slice_index_val (frame : Slice U8) (n : Nat) (i : Usize)
     (hn : i.val = n) (hi : n < frame.val.length) :

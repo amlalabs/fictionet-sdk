@@ -42,6 +42,6 @@ theorem drain_link_up_loop_eq
     | fictionet_core.layer.Pulled.Nothing =>
       Stack.drain_link_up_loop l1 i b now true
   ) := by
-  rw [Stack.drain_link_up_loop.eq_def]
+  conv_lhs => rw [Stack.drain_link_up_loop.eq_def]
 
 end StackEffect

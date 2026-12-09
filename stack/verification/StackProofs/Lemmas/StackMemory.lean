@@ -24,5 +24,6 @@ abbrev StackIp :=
     (Array fictionet_layer_ip.Pmtu6 61#usize)
 
 abbrev stackMem :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
 
 end StackEffect

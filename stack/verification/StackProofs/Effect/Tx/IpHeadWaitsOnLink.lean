@@ -35,9 +35,6 @@ theorem ip_head_waits_on_link_eq (self : Stack) :
           self.link head.requested.next_hop
       | fictionet_core.layer.Sending.Never _ => ok false
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::lower_wake]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
   ) := by
   rfl
 
