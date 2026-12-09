@@ -147,7 +147,7 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
       TimersQuiescent s1 ∧ StateInv c s1 q := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, _, tq_post⟩ := timers_quiescent_full inv hdue
-      obtain ⟨hs1_eq, inv1_q⟩ := tq_post.quiet (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
+      obtain ⟨hs1_eq, inv1_q, -, -⟩ := tq_post.quiet (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
       exact ⟨s1, by rw [ite_eq_left hdue]; exact tq_post.run,
         by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq],
         tq_post.quiescent, inv1_q⟩
