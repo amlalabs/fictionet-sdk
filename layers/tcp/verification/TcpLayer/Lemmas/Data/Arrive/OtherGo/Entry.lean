@@ -265,7 +265,8 @@ theorem otherGoEstAdvEntryStep_holds : OtherGoEstAdvEntryStep := by
             (sampOf c sg.stamps ack tv)) m]) := by
       simpa [headEs, optEntry] using
         hrb.smss_cap hestL hrr (ce0 && ecnOn c) (sampOf c sg.stamps ack tv) none none q
-    have h0 := TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_adv_reaction_step
+    have h0 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_adv_reaction_step
       (optRtt := rttOf c sg.stamps ack tv) (q := q) (optUrg := optUrg) hR hcs_nm hmatch0 hrec env
       hst6 hiu hseg hsyn hack hgo hlift hadv hack_le tSend tCong tFour hrep hsack
       (fun at' h0 => (hfinFlight at' h0).2) htime hsmssCap
