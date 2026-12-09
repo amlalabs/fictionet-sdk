@@ -220,8 +220,6 @@ pub struct Owed {
     pub(crate) flags: u8,
     /// The MSS advertised by a cookie SYN,ACK, or zero for a reset.
     pub(crate) syn_mss: u16,
-    /// The receive window advertised by a cookie SYN,ACK.
-    pub(crate) window: u16,
     /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
     pub(crate) tos: u8,
     /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
@@ -241,7 +239,6 @@ impl PartialEq for Owed {
             & (self.ack == other.ack)
             & (self.flags == other.flags)
             & (self.syn_mss == other.syn_mss)
-            & (self.window == other.window)
             & (self.tos == other.tos)
             & conn::opt_u8_eq(self.hop_limit, other.hop_limit)
             & (self.ts_present == other.ts_present)
@@ -323,7 +320,6 @@ pub struct Tcp<M: Memory> {
     pub(crate) key: [u8; 32],
     cookies: Option<cookie::CookieCodec>,
     cookie_sent_at: Option<u64>,
-    cookie_window: u16,
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
     /// to a row seated again in the same place.
@@ -565,7 +561,6 @@ pub const NO_RESET: Owed = Owed {
     ack: 0,
     flags: 0,
     syn_mss: 0,
-    window: 0,
     tos: 0,
     hop_limit: None,
     ts_present: false,
@@ -618,7 +613,6 @@ impl<M: Memory> Tcp<M> {
             key,
             cookies: None,
             cookie_sent_at: None,
-            cookie_window: config.receive_bytes.min(usize::from(u16::MAX)) as u16,
             generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
@@ -856,7 +850,6 @@ impl<M: Memory> Tcp<M> {
                 ack: 0,
                 flags: RST,
                 syn_mss: 0,
-                window: 0,
                 tos,
                 hop_limit,
                 ts_present,
@@ -869,7 +862,6 @@ impl<M: Memory> Tcp<M> {
                 ack,
                 flags: RST | ACK,
                 syn_mss: 0,
-                window: 0,
                 tos,
                 hop_limit,
                 ts_present,
@@ -1914,7 +1906,7 @@ impl<M: Memory> Tcp<M> {
             sequence: owed.seq,
             acknowledgment: owed.ack,
             flags: owed.flags,
-            window: owed.window,
+            window: 0,
             urgent: 0,
             options,
         };

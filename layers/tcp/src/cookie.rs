@@ -4,7 +4,7 @@ use fictionet_core::CookieKey;
 use fictionet_core::siphash::{fold_key, siphash24};
 use fictionet_proto_tcp::segment::{Decoded, Network, Outgoing, Permitted, Summary};
 
-use crate::arrive::{ACK, FIN, RST, SYN, Seg, segment_length};
+use crate::arrive::{ACK, FIN, RST, SYN, Seg};
 use crate::conn::{DEFAULT_MSS_V4, DEFAULT_MSS_V6, State, device_mss};
 use crate::{Arrived, Ends, Memory, NO_RESET, Owed, Tcp, ends_of};
 use fictionet_core::layer::Rows;
@@ -58,7 +58,10 @@ impl CookieCodec {
 
     /// Builds the payload-free SYN,ACK a listener can queue on overflow.
     /// Both MSS values come from the listener's current route and peer offer.
-    /// The reply advertises MSS without negotiating other options.
+    /// The reply advertises MSS without negotiating other options, and
+    /// offers window 0: no row can take text while a cookie is sent, so a
+    /// conforming peer sends only segments at SEG.SEQ = IRS+1, each of
+    /// which confirms the cookie.
     #[must_use]
     pub fn syn_ack(
         &self,
@@ -66,7 +69,6 @@ impl CookieCodec {
         peer_isn: u32,
         peer_mss: u16,
         advertised_mss: u16,
-        receive_window: u16,
         now: u64,
     ) -> Option<Outgoing> {
         if advertised_mss == 0 {
@@ -83,7 +85,7 @@ impl CookieCodec {
             sequence,
             acknowledgment: peer_isn.wrapping_add(1),
             flags: SYN | ACK,
-            window: receive_window,
+            window: 0,
             urgent: 0,
             options,
         })
@@ -179,7 +181,6 @@ impl<M: Memory> Tcp<M> {
             seg.seq,
             peer_mss,
             route_mss.min(u64::from(u16::MAX)) as u16,
-            self.cookie_window,
             now,
         ) else {
             return None;
@@ -193,7 +194,6 @@ impl<M: Memory> Tcp<M> {
             ack: reply.acknowledgment,
             flags: reply.flags,
             syn_mss,
-            window: reply.window,
             ..NO_RESET
         };
         Some(if self.queue_owed(owed) {
@@ -217,7 +217,10 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Seats the already sent SYN,ACK on the selected listener so the
-    /// ordinary SYN-RECEIVED path processes the real ACK and its payload.
+    /// ordinary SYN-RECEIVED path processes the real ACK. The cookie
+    /// offered window 0, so whatever the confirmation carries (text, FIN)
+    /// is left untaken by the zero-window allowance; the row then owes an
+    /// ACK with its real window and the peer resends.
     #[cold]
     pub(crate) fn open_cookie_listener(
         &mut self,
@@ -245,9 +248,7 @@ impl<M: Memory> Tcp<M> {
         let Some(peer_mss) = self.cookie_of(&ends, seg, now) else {
             return;
         };
-        if device_mss(&ends.network, mtu) == 0
-            || (self.cookie_window == 0 && segment_length(seg) != 0)
-        {
+        if device_mss(&ends.network, mtu) == 0 {
             return;
         }
         let Some(row) = self.rows.row_mut(at) else {
@@ -264,10 +265,10 @@ impl<M: Memory> Tcp<M> {
             stamps: None,
         };
         row.accept_syn_with_mtu(Some(peer_mss), None, Permitted::No, syn, ends, now, mtu);
-        row.incarnation.recv.edge = row.incarnation.recv.next + u64::from(self.cookie_window);
-        // With no host-wide minimum, the SYN,ACK offered no receive room.
-        // Announce this row's window now that it owns the connection.
-        if self.cookie_window == 0 && row.room() != 0 {
+        row.incarnation.recv.edge = row.incarnation.recv.next;
+        // The SYN,ACK offered no receive room. Announce this row's window
+        // now that it owns the connection.
+        if row.room() != 0 {
             row.incarnation.ack_owed = true;
         }
         row.seat_iss(seg.ack.wrapping_sub(1));
@@ -335,7 +336,7 @@ mod tests {
 
         let codec = CookieCodec::new(CookieKey::new([7; 32]));
         let peer_isn = u32::MAX;
-        let reply = codec.syn_ack(&ENDS, peer_isn, 1460, 960, 4096, 0).unwrap();
+        let reply = codec.syn_ack(&ENDS, peer_isn, 1460, 960, 0).unwrap();
         let len = segment::header_len(&ENDS.network, &reply, 0, 0).unwrap();
         let mut bytes = [0; segment::FIXED_LEN + 4];
         assert_eq!(len, bytes.len());
@@ -355,7 +356,7 @@ mod tests {
             codec.validate(&ENDS, peer_isn, decoded.fields.sequence, 0),
             Some(1460)
         );
-        assert!(codec.syn_ack(&ENDS, peer_isn, 1460, 0, 4096, 0).is_none());
+        assert!(codec.syn_ack(&ENDS, peer_isn, 1460, 0, 0).is_none());
     }
 
     #[test]
