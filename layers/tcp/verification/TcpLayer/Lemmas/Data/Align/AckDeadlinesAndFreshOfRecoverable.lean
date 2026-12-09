@@ -99,6 +99,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
                         | _ => simp [hxe, Ev.below] at hbl
                       | dropped _ _ _ => rfl
                       | reset _ _ _ => rfl
+                      | rebuilt _ => simp [hxe, Ev.below] at hbl
                     have hp_some : x.pair = some p := htag.2.1 haddr
                     rw [hp_some] at h1; simp at h1
                   | _ => simp at h1
@@ -109,6 +110,8 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
           | ignored _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | discarded _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
+          | cookie _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | cookieHeld _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
         | queueReport n t0 rep =>
           simp only [toHostLog, subLog] at h
           by_cases hn : n = nm
@@ -130,6 +133,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
             · exact ih hr hown_r hfrom_r
           · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
         | closedOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | cookieOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | listenOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | abortOwe _ _ _ _ _ | release _ _ _ =>

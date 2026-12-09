@@ -99,27 +99,24 @@ theorem owe_with_ts_effect {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
     | Reset seq =>
       obtain ⟨⟨b, s1⟩, hq, h⟩ := Library.bind_ok_inv h
       cases Library.ok_inj h
-      exact .reset (r := (b, s1)) rfl ((queue_owed_effect mem s _ _).mp hq)
+      exact .reset (r := (b, _)) rfl ((queue_owed_effect mem s _ _).mp hq)
     | ResetAck ack =>
       simp only [lift, bind_ok] at h
       obtain ⟨⟨b, s1⟩, hq, h⟩ := Library.bind_ok_inv h
       cases Library.ok_inj h
-      exact .resetAck (r := (b, s1)) rfl ((queue_owed_effect mem s _ _).mp hq)
+      exact .resetAck (r := (b, _)) rfl ((queue_owed_effect mem s _ _).mp hq)
   · intro run
     cases run with
     | none e => subst e; rfl
     | reset e q =>
       subst e
-      rename_i r
-      obtain ⟨b, s1⟩ := r
-      rw [show Tcp.queue_owed mem s _ = ok (b, s1) from (queue_owed_effect mem s _ _).mpr q]
-      rfl
+      have hq := (queue_owed_effect mem s _ _).mpr q
+      simp only [oweReset] at hq
+      simp only [hq, bind_ok]
     | resetAck e q =>
       subst e
-      rename_i r
-      obtain ⟨b, s1⟩ := r
-      simp only [lift, bind_ok]
-      rw [show Tcp.queue_owed mem s _ = ok (b, s1) from (queue_owed_effect mem s _ _).mpr q]
-      rfl
+      have hq := (queue_owed_effect mem s _ _).mpr q
+      simp only [oweReset] at hq
+      simp only [lift, bind_ok, hq]
 
 end TcpEffect

@@ -47,7 +47,7 @@ theorem inc_ok_snoc_entry {Secret : Type}
     · exact hown ev hev
     · exact hev_ok net hnet
   · simp only [Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-    exact htr' net hnet
+    exact (htr' net hnet).withCookie _
 
 /-! ## `CallsEv` queue, report, timestamp, and `Kept` helpers for internal burst events -/
 

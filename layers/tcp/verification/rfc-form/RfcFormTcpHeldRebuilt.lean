@@ -69,6 +69,62 @@ theorem rebuilt_rttCleared_not_mem {Secret Message : Type}
     Ev.rebuilt (.rttCleared t) ∉ z.log := fun member => by
   rcases rebuilt_segment_of_reads reads atZ member with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
 
+theorem user_entry_mem {Message : Type} {l : List (Ev Message)} {t : Nat} {c : UserCall}
+    (noRebuilt : Ev.rebuilt (.user t c) ∉ l)
+    (h : Entry.user t c ∈ entries l) : Ev.entry (.user t c) ∈ l := by
+  induction l with
+  | nil => cases h
+  | cons e rest ih =>
+    have restNo : Ev.rebuilt (.user t c) ∉ rest := fun m => noRebuilt (List.mem_cons_of_mem _ m)
+    cases e with
+    | entry en =>
+      rcases List.mem_cons.mp h with h | h
+      · rw [h]; exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | dropped => exact List.mem_cons_of_mem _ (ih restNo h)
+    | reset t' s e' =>
+      rcases List.mem_cons.mp h with h | h
+      · cases h
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | rebuilt en =>
+      rcases List.mem_cons.mp h with h | h
+      · rw [h] at noRebuilt; exact absurd List.mem_cons_self noRebuilt
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+
+theorem entry_mem {Message : Type} {l : List (Ev Message)} {e : Entry Message}
+    (notReset : ∀ t s er, e ≠ .optionReset t s er) (notRebuilt : Ev.rebuilt e ∉ l)
+    (h : e ∈ entries l) : Ev.entry e ∈ l := by
+  induction l with
+  | nil => cases h
+  | cons x rest ih =>
+    have restNo : Ev.rebuilt e ∉ rest := fun m => notRebuilt (List.mem_cons_of_mem _ m)
+    cases x with
+    | entry en =>
+      rcases List.mem_cons.mp h with h | h
+      · rw [h]; exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | dropped => exact List.mem_cons_of_mem _ (ih restNo h)
+    | reset t' s' er =>
+      rcases List.mem_cons.mp h with h | h
+      · exact (notReset _ _ _ h).elim
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+    | rebuilt en =>
+      rcases List.mem_cons.mp h with h | h
+      · rw [h] at notRebuilt; exact absurd List.mem_cons_self notRebuilt
+      · exact List.mem_cons_of_mem _ (ih restNo h)
+
+/-- A close in a connection's protocol log is a wire entry of its log. -/
+theorem closed_mem {Message : Type} {l : List (Ev Message)} {t : Nat} {c : CloseCause}
+    (notRebuilt : Ev.rebuilt (.wire (.closed t c)) ∉ l)
+    (h : Event.closed t c ∈ proj (entries l)) : Ev.entry (.wire (.closed t c)) ∈ l := by
+  obtain ⟨e, member, read⟩ := List.mem_filterMap.mp h
+  cases e <;> simp [Entry.event?] at read
+  case wire ev =>
+    subst read
+    exact entry_mem (fun _ _ _ h => by cases h) notRebuilt member
+  case user t' call =>
+    cases call <;> simp [Entry.event?] at read
+
 end Uniq
 end HostCalls
 end TcpProtoSpec

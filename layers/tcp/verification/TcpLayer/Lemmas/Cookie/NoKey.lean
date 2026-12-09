@@ -1,0 +1,47 @@
+import TcpLayer.Effect.Cookie.CookieOverflow
+import TcpLayer.Effect.Cookie.OpenCookieListener
+import TcpLayer.Effect.Tcp.TickRowForTake
+
+/-! # The cookie hooks of a host without a cookie key
+
+`Tcp::take_general` calls `cookie_overflow` at both "no row" exits and
+`open_cookie_listener` before a row takes a segment. On a host with no cookie
+key (`cookies = none`) both leave the host as it is (RFC 4987 3.6 is not in
+use): `cookie_overflow_no_key`, `open_cookie_listener_no_key`. A cookie answer
+of `none` leaves the host whatever the key (`cookie_overflow_none`), and
+`tick_row_for_take` keeps the key (`tick_row_for_take_cookies`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpLayerCookie
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+/-- Without a key, `cookie_overflow` answers nothing and keeps the host. -/
+theorem cookie_overflow_no_key {s : Tcp M Bf Rn Rw Ow}
+    (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (now : U64) (mtu : U32) (key : s.cookies = none) :
+    cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (none, s) :=
+  (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded seg now mtu _).mpr (.noKey key)
+
+/-- A `cookie_overflow` that answers nothing keeps the host. -/
+theorem cookie_overflow_none {s s' : Tcp M Bf Rn Rw Ow}
+    {network : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {now : U64} {mtu : U32}
+    (run : cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (none, s')) : s' = s := by
+  generalize answer : (none, s') = r at run
+  cases (TcpEffect.Cookie.cookie_overflow_effect mem s network decoded seg now mtu r).mp run <;>
+    first
+    | (cases answer; rfl)
+    | (cases answer)
+
+/-- `tick_row_for_take` keeps the cookie key. -/
+theorem tick_row_for_take_cookies {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Bool}
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (b, s')) : s'.cookies = s.cookies := by
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now _ _).mp tick <;> rfl
+
+end TcpLayerCookie
