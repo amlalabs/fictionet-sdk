@@ -336,7 +336,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
                 rcases hsub sol hsol with h1 | h2
                 · exact hnoexp sol h1 ha
                 · exact Or.inl (by omega)
-              refine ⟨by simp [n1, hnm, hmf], ?_, hcomp_se, fun s hs ha => (hnoexp' s (by simpa [n1] using hs) (by simpa [n1] using ha)).imp id (fun h => by simpa [n1] using h)⟩
+              refine ⟨by simp [n1, hnm, hmf], ?_, hcomp_se, fun s hs ha => (hnoexp' s (by simpa [n1] using hs) (by simpa [n1] using ha)).imp id (fun h => by simpa [n1, setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)⟩
               intro hov
               rcases _root_.Link.Calls.or5_last hov.2 with h5 | h1 | h2 | h3 | ⟨s, hs, ha, -, hgt⟩
               · exact hnod_se ⟨hov.1, Or.inr (Or.inr (Or.inr (Or.inr h5)))⟩
@@ -344,7 +344,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               · exact hnod_se ⟨hov.1, Or.inr (Or.inl h2)⟩
               · exact hnod_se ⟨hov.1, Or.inr (Or.inr (Or.inl h3))⟩
               · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-                rcases hnoexp' s hs (by simpa [n1] using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa [n1] using hmv)]
+                rcases hnoexp' s hs (by simpa [n1] using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa [n1, setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using hmv)]
             have hsub_app : ∀ (rmac : Option _root_.Link.Eth.Mac),
                 ∀ sol ∈ q₁.nd.owedNa ++ [⟨t', ip, icmp, target, rmac⟩],
                   sol ∈ q₁.nd.owedNa ∨ sol.received = t' := by
@@ -416,7 +416,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               exact overdue_of_act_quiet (n := n_se) (a := target) (cap := none) hact_filt hno_unreach_mem hov
             · simpa [OwedNsReachCompat, _root_.Link.Calls.NdState.act, hact_filt, n_se] using hcomp_se
             · exact fun s hs ha => (hnoexp_se s (by simpa [_root_.Link.Calls.NdState.act, hno_unreach_mem, n_se] using hs)
-                (by simpa [_root_.Link.Calls.NdState.act, n_se] using ha)).imp id (fun h => by simpa [n_se] using h)
+                (by simpa [_root_.Link.Calls.NdState.act, n_se] using ha)).imp id (fun h => by simpa [n_se, setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)
       | ra hop _ _ lifetime reachable retrans =>
         obtain ⟨sample, vars', -, hvars', hbr⟩ := hacc
         rw [_root_.Link.Calls.NdState.WithObservation] at hbr
@@ -452,7 +452,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             (n_ra.missedDeadline || m) = false ∧ ¬ n_ra.Overdue c t' ∧ OwedNsReachCompat n_ra ∧
               NaFresh n_ra t' := by
           intro routers' dest' hrouter
-          refine ⟨by simp [hnm, hmf], ?_, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa using h)⟩
+          refine ⟨by simp [hnm, hmf], ?_, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)⟩
           intro hov
           by_cases hrt_eq : vars'.retransTimer = q₁.nd.vars.retransTimer
           · apply hnod_se
@@ -462,7 +462,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             · left; refine ⟨x, d, htx, ?_⟩; simpa [hrt_eq] using hdt
             · right; left; refine ⟨x, en, hcx, ?_⟩; simpa [hrt_eq] using hor
             · right; right; left; refine ⟨x, act, hm, ?_⟩; simpa [hrt_eq] using hlt
-            · exfalso; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; rcases hnoexp s (by simpa using hs) (by simpa using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa using hmv)]
+            · exfalso; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; rcases hnoexp s (by simpa using hs) (by simpa using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using hmv)]
           · rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨_, _, _, ⟨_, hlt⟩ | ⟨_, hlt⟩⟩ | ⟨x, en, hcx, ⟨hd, hlt⟩ | ⟨_, _, _, hlt⟩⟩ | ⟨_, _, _, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
             · exact (hrouter ra rd hra hrlt (by simpa using hov.1)).elim
             · simp [hrt_eq] at hlt; omega
@@ -470,7 +470,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             · exact hnod_se ⟨hov.1, Or.inr (Or.inl ⟨x, en, hcx, Or.inl ⟨hd, hlt⟩⟩)⟩
             · simp [hrt_eq] at hlt; omega
             · simp [hrt_eq] at hlt; omega
-            · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; rcases hnoexp s (by simpa using hs) (by simpa using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa using hmv)]
+            · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; rcases hnoexp s (by simpa using hs) (by simpa using ha) with hle | hmv <;> [(have := hgt.1; omega); exact hgt.2 (by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using hmv)]
         have currentRouter (ra : _root_.Link.Nd.Ip6) (rd : Nat) (hra : q₁.nd.routers ra = some rd)
             (late : rd + c.timerSlack < t') (enabled : q₁.nd.ipv6Disabled = false) : False :=
           hnod ⟨enabled, Or.inr (Or.inr (Or.inr (Or.inr ⟨ra, rd, hra, late⟩)))⟩
@@ -500,7 +500,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               simp only [ht, h0] at hrd
               split at hrd <;> (cases hrd; first | exact Or.inl rfl | exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩))
         obtain ⟨hnod_se, hcomp_se⟩ := observation_clean declined hnod hcomp hnoexp hstab
-        exact ⟨by simp [hnm, hmf], hnod_se, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa using h)⟩
+        exact ⟨by simp [hnm, hmf], hnod_se, hcomp_se, fun s hs ha => (hnoexp s (by simpa using hs) (by simpa using ha)).imp id (fun h => by simpa [setEntry_deferrals, setObservedEntry_deferrals, observe_deferrals, act_deferrals, setTest_deferrals] using h)⟩
   | _ => cases he
 
 theorem runs_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}

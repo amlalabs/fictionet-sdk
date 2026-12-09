@@ -19,6 +19,7 @@ import LinkLayer.Lemmas.Nd.Wire.Octets
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
@@ -93,7 +94,7 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
     have hnoexp' : NoExpiredAnycast s' := by
       intro out hout t0 ht0
       have hs'_now : s'.now = s.now := by rw [hs'_eq]
-      rw [hs'_now]; exact hnoexp out hout t0 ht0
+      rw [deferredBefore_congr hs'_now (by rw [hs'_eq]) (by rw [hs'_eq]), hs'_now]; exact hnoexp out hout t0 ht0
     exact ⟨s', es, q', hexp, hs'_eq, hs'_len, hruns, hsil,
       hq_fields.1, hq_fields.2.1, hq_fields.2.2.1, hq_fields.2.2.2.1, hq_fields.2.2.2.2.1, hq_fields.2.2.2.2.2,
       fun hnm hnod => let ⟨h1, h2, _⟩ := hcl hnm hnod; ⟨h1, h2⟩, inv', hnoexp'⟩

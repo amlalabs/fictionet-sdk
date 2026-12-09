@@ -594,7 +594,7 @@ abbrev LinkTuple38 :=
     U8 × U32 × U8 × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
     fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
-    Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When
+    Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64 × When × When × When
 
 def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
   let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _, _) := r

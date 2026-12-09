@@ -112,11 +112,11 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
     { advance := hadv, timers := hs2_exec, prune := hs3_exec }
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
   · obtain ⟨-, held⟩ := run.held_of settle hheld
-    rcases held.eq_or_due with rfl | ⟨len, d, -, -, -, -, hd, rfl⟩
-    · exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
+    rcases held.eq_or_due with h | ⟨len, d, -, -, -, -, hd, h⟩
+    · rw [h]; exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
     · obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
       rw [hd] at hd'; cases hd'
-      exact wake_ne_max_of_hasActiveOrTentative (inv3.with_due hdb) hhat3
+      rw [h]; exact wake_ne_max_of_hasActiveOrTentative (inv3.with_due hdb) hhat3
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_eq : s3.owed_len = 0#usize
   · -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
