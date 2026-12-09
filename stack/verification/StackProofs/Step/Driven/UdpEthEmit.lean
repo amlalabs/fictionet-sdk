@@ -214,17 +214,19 @@ theorem udp_eth_emit_keeps
     rw [out3Val, List.length_append, lOutLen', hD, List.length_drop]
     omega
   -- what went down: the link's frame, padded to the least frame
-  have written : ∀ w : Slice U8, (if plan.total < plan.frame_len then (do
+  have written : ∀ (X : Stack) (Y : fictionet_layer_udp.Udp UX UM UP UR UAD),
+      (if plan.total < plan.frame_len then (do
         let (s6, index_mut_back3) ← core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeUsizeSlice U8) (back₃ lOut)
           { start := plan.total, «end» := plan.frame_len }
         let s7 ← core.slice.Slice.fill core.clone.CloneU8 s6 0#u8
-        ok (index_mut_back3 s7))
-      else ok (back₃ lOut)) = ok w → w.val = pad hd₁.least.val lOut.val := by
-    intro w hw4
+        ok (X, Y, index_mut_back3 s7))
+      else ok (X, Y, back₃ lOut)) = ok (st', udp', out') →
+      st' = X ∧ udp' = Y ∧ out'.val = pad hd₁.least.val lOut.val := by
+    intro X Y hw4
     rw [hleast₁, h60]
     by_cases short : plan.total < plan.frame_len
-    · rw [if_pos short] at hw4
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true short)] at hw4
       have short' : plan.total.val < plan.frame_len.val := short
       obtain ⟨tail, back₄, idx₄, tailVal, backVal₄⟩ :=
         range_write (back₃ lOut) plan.total plan.frame_len c3 (by omega)
@@ -238,7 +240,9 @@ theorem udp_eth_emit_keeps
         (core.slice.Slice.fill.spec core.clone.CloneU8 tail 0#u8 (by simp [liftFun1]))
       rw [idx₄, bind_ok] at hw4
       simp only [Aeneas.Std.uncurry, filled, bind_ok] at hw4
-      obtain rfl := (Result.ok_injective hw4).symm
+      obtain ⟨rfl, hrest⟩ := Prod.mk.inj (Result.ok_injective hw4)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrest
+      refine ⟨rfl, rfl, ?_⟩
       have zerosShape : zeros.val = List.replicate (plan.frame_len.val - plan.total.val) 0#u8 := by
         have tl : tail.val.length = plan.frame_len.val - plan.total.val := tailLen
         simpa only [Slice.length, tl] using zerosVal
@@ -249,8 +253,10 @@ theorem udp_eth_emit_keeps
       rw [this, List.append_nil, zerosShape, pad, lOutLen']
       have : plan.frame_len.val = 60 := by omega
       rw [this]
-    · rw [if_neg short] at hw4
-      obtain rfl := (Result.ok_injective hw4).symm
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false short)] at hw4
+      obtain ⟨rfl, hrest⟩ := Prod.mk.inj (Result.ok_injective hw4)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrest
+      refine ⟨rfl, rfl, ?_⟩
       have short' : ¬ plan.total.val < plan.frame_len.val := short
       have dnil : D = [] := List.drop_eq_nil_of_le (by omega)
       rw [out3Val, dnil, List.append_nil, pad_of_le (by omega)]
@@ -269,9 +275,7 @@ theorem udp_eth_emit_keeps
   cases hnh : ipHd.requested.next_hop with
   | V4 a =>
     simp only [hnh, bind_ok, Aeneas.Std.uncurry, Bool.false_eq_true, ↓reduceIte] at he
-    obtain ⟨w, hw4, he⟩ := bind_ok_inv he
-    obtain ⟨rfl, hrest⟩ := Prod.mk.inj (Result.ok_injective he)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrest
+    obtain ⟨rfl, rfl, wv⟩ := written _ _ he
     obtain ⟨due₂, arp₂⟩ := lw.2 ⟨a, hnh⟩
     refine ⟨_, Grown.finish (s := ⟨{ st₁ with link := link₂, ip := ip' }, { s.up with udp := u₂ }⟩)
       (grown _ rfl rfl) (own_after (s' := ⟨{ st₁ with link := link₂, ip := ip' }, { s.up with udp := u₂ }⟩)
@@ -279,18 +283,17 @@ theorem udp_eth_emit_keeps
     · show st₁.link_due.val = min link₂.due.val link₂.arp_due.val
       rw [edue, due₂, arp₂]
       exact o.link_due
-    · simp [written w hw4]
+    · simp [wv]
   | V6 a =>
     obtain ⟨st₂, hsy, sl, si, sn, sd⟩ := sync_keeps { st₁ with link := link₂, ip := ip' }
-    simp only [hnh, bind_ok, Aeneas.Std.uncurry, ↓reduceIte, hsy] at he
-    obtain ⟨w, hw4, he⟩ := bind_ok_inv he
-    obtain ⟨rfl, hrest⟩ := Prod.mk.inj (Result.ok_injective he)
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrest
+    simp only [hnh, bind_ok, Aeneas.Std.uncurry, ↓reduceIte] at he
+    rw [hsy, bind_ok] at he
+    obtain ⟨rfl, rfl, wv⟩ := written _ _ he
     refine ⟨_, Grown.finish (s := ⟨st₂, { s.up with udp := u₂ }⟩) (grown _ sl si)
       (own_after (s' := ⟨st₂, { s.up with udp := u₂ }⟩) o (sn.trans enow) rfl
         (by show LinkOwnKept _ st₂.link _; rw [sl]; exact lw.1)
         (by show IpOwnKept _ st₂.ip _; rw [si]; exact ko.wrap _ _ _ _ _ _ hw) sd), by simp,
       hd₁.requested, ?_⟩
-    simp [written w hw4]
+    simp [wv]
 
 end StackDriven
