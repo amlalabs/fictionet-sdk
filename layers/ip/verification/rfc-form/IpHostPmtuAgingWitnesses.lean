@@ -33,6 +33,12 @@ def hostWith (c : Pmtu4Cache) : State :=
 /-- Forget every IPv4 bucket. -/
 def forgetAll4 : Nat → Bool := fun _ => false
 
+/-- `learned` with every bucket forgotten. -/
+def forgottenCache : Pmtu4Cache := learned.keep forgetAll4
+
+/-- The host of `learned` after it forgot every bucket at 301000 ms. -/
+def forgotten : State := { (hostWith learned) with pmtu4 := forgottenCache, aged := 301000 }
+
 theorem learned_limit : learned.limit 1500 dst = 1200 := by decide +kernel
 
 theorem learned_at : learned.tooBigAt 3 = some 1000 := by decide +kernel
@@ -59,9 +65,7 @@ theorem learned_tooBigAt (i : Nat) : learned.tooBigAt i = some 1000 ∨ learned.
 /-- Positive witness (RFC 1191 3, 6.3): five minutes after its Too Big, the
 learned estimate may be forgotten. -/
 theorem forget_after_five_minutes (cfg : HostConfig) (ch : Choices) :
-    Step cfg ch (hostWith learned) (.age 301000 forgetAll4 (fun _ => true))
-      { hostWith learned with pmtu4 := learned.keep forgetAll4,
-        paths := { (hostWith learned).paths with paths := [] }, aged := 301000 } := by
+    Step cfg ch (hostWith learned) (.age 301000 forgetAll4 (fun _ => true)) forgotten := by
   refine ⟨fun i _ _ => ⟨fun t ht => ?_, fun t ht => by cases ht⟩,
     fun e he => by simp [hostWith] at he, rfl⟩
   rcases learned_tooBigAt i with h | h
