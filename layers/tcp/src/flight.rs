@@ -537,6 +537,77 @@ pub const fn flight_runs_for(bytes: usize) -> usize {
 }
 
 #[cfg(test)]
+impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
+    /// What the host invariant states of a seated row's table (Lean
+    /// `PlanningFlightWf`, and the log-free clauses of `RowPathRetry`), in
+    /// every state: capacity and ring indexes, group bounds and order, the
+    /// retry cursor, FIN storage, an empty table before the SYN, and the
+    /// pending mark.
+    pub(crate) fn assert_host_invariant(&self, iss: u64, una: u64, max: u64, text_end: u64) {
+        match &self.arena {
+            None => assert!(self.capacity == 0 && self.head == 0 && self.len == 0),
+            Some(arena) => {
+                let lazy = self.capacity == usize::MAX && self.head == 0 && self.len == 0;
+                let real = self.capacity == arena.as_ref().len()
+                    && (self.capacity != 0 || (self.head == 0 && self.len == 0))
+                    && (self.capacity == 0
+                        || (self.head < self.capacity && self.len <= self.capacity));
+                assert!(lazy || real, "flight capacity");
+            }
+        }
+        assert!(
+            self.len != 0 || self.tail.packet_len == 0,
+            "empty table with a tail"
+        );
+        let mut previous_end = 0;
+        for offset in 0..self.len {
+            let group = self.group(offset);
+            assert!(0 < group.packet_len && group.packet_len <= 1_073_741_826);
+            assert!(group.start < group.end, "empty group");
+            assert!(
+                (group.end - group.start) % group.packet_len == 0,
+                "ragged group"
+            );
+            assert!(group.end <= max, "group past SND.MAX");
+            assert!(group.end <= text_end, "group past the queued text");
+            assert!(previous_end <= group.start, "groups out of order");
+            previous_end = group.end;
+            let pending = self.pending_packet_end;
+            if group.start < pending && pending <= group.end {
+                assert!(
+                    (group.end - pending) % group.packet_len == 0,
+                    "mark inside a packet"
+                );
+            }
+        }
+        assert!(self.retry_end <= max, "retry end past SND.MAX");
+        assert!(
+            self.retry_end == 0 || iss < una,
+            "retry before the SYN is acknowledged"
+        );
+        if self.fin_packet_len != 0 || self.retry_fin {
+            assert!(
+                self.arena
+                    .as_ref()
+                    .is_some_and(|arena| !arena.as_ref().is_empty()),
+                "FIN history without storage"
+            );
+        }
+        if max == iss {
+            assert!(
+                self.len == 0 && self.retry_end == 0,
+                "history before the SYN"
+            );
+        }
+        assert!(self.pending_packet_end <= max, "pending mark past SND.MAX");
+        assert!(
+            self.pending_packet_end == 0 || self.retry_end != 0,
+            "mark without a retry"
+        );
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -801,7 +872,10 @@ mod tests {
                 let mut position = max64(group.start, una);
                 while position < group.end {
                     let (last_len, since_cut) = octets.at(position);
-                    assert!(group.packet_len <= last_len, "group longer than last packet");
+                    assert!(
+                        group.packet_len <= last_len,
+                        "group longer than last packet"
+                    );
                     let pending = flight.pending_packet_end;
                     assert!(pending == 0 || flight.has_retry());
                     let selectable = flight.has_retry()
@@ -854,7 +928,10 @@ mod tests {
         ) {
             assert!(!flight.has_retry() || had_retry);
             for (low, high) in selectable(flight, una, mss) {
-                assert!(high <= start || end <= low, "a sent octet stayed selectable");
+                assert!(
+                    high <= start || end <= low,
+                    "a sent octet stayed selectable"
+                );
                 let mut cursor = low;
                 for &(old_low, old_high) in before {
                     if old_low <= cursor && cursor < old_high {
