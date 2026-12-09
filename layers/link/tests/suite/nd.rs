@@ -2902,3 +2902,33 @@ fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_is_sent_after_unblo
     assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
     assert_eq!(sent[0].kind, 136);
 }
+
+/// Deferred at the end of its window and again at the next time, the
+/// advertisement is still owed after a further poll at that time, and is
+/// offered at the time after: each deferral moves its deadline one time.
+#[test]
+fn an_anycast_advertisement_deferred_twice_past_its_window_is_sent_after() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1101u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    assert!(l.prepare(1101).is_none(), "held at 1101");
+    let sent = not_rs(drain(&mut l, 1102));
+    assert_eq!(sent.len(), 1, "offered at 1102, after the deferrals at 1100 and 1101");
+    assert_eq!(sent[0].kind, 136);
+}
