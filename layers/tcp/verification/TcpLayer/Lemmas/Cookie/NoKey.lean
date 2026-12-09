@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Cookie.CookieOverflow
 import TcpLayer.Effect.Cookie.OpenCookieListener
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Tcp.StepClock
 
 /-! # The cookie hooks of a host without a cookie key
 
@@ -43,5 +44,11 @@ theorem cookie_overflow_none {s s' : Tcp M Bf Rn Rw Ow}
 theorem tick_row_for_take_cookies {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Bool}
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (b, s')) : s'.cookies = s.cookies := by
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now _ _).mp tick <;> rfl
+
+/-- `step_clock` keeps the cookie key. -/
+theorem step_clock_cookies {s s' : Tcp M Bf Rn Rw Ow} {now e : U64}
+    (h : Tcp.step_clock mem s now = ok (e, s')) : s'.cookies = s.cookies := by
+  obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem h
+  rfl
 
 end TcpLayerCookie

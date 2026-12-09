@@ -25,6 +25,7 @@ import TcpLayer.Effect.Conn.IncarnationFlightBeyondProbe
 import TcpLayer.Effect.Conn.SendingDataEnd
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimeWaitDue
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -389,9 +390,15 @@ theorem take_general_reset_queue_full
     (full : stepped.owed_len = Slice.len ring)
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped (TcpLayerTakeGeneral.handoffSlot listener slot) sg = ok legacy)
     (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped
-      (TcpLayerTakeGeneral.handoffSlot listener slot) sg d.options.mss = ok true) :
+      (TcpLayerTakeGeneral.handoffSlot listener slot) sg d.options.mss = ok true)
+    (noKey : tcp.cookies = none) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
-  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment admitted (.row find tick ?_))
+  have key : stepped.cookies = none := by
+    rw [TcpLayerCookie.tick_row_for_take_cookies mem tick,
+      TcpLayerCookie.step_clock_cookies mem clock]
+    exact noKey
+  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment admitted
+    (.row find tick (TcpEffect.open_cookie_listener_no_key mem stepped slot net d sg effective 0#u32 key) ?_))
   cases legacy with
   | true => exact .refused handoff readRing full readLegacy
   | false => exact .refusedSyn handoff readRing full readLegacy (cold rfl)

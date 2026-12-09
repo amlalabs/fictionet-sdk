@@ -308,6 +308,39 @@ theorem activeOpen_prefix_false {Message : Type} {a : Agreed} {reopened : Bool}
             unfold activeOpen at hprev ⊢
             rw [entries_append, show entries [.entry _] = [_] from rfl, lastCall_snoc]
             exact hprev
+        | rebuilt ent =>
+          cases ent with
+          | user t c =>
+            cases c with
+            | openPassive loc =>
+              have hpref : (entries (l.take (m + d)), Entry.user t (.openPassive loc)) ∈
+                  prefixes (entries l) := by
+                have hsp_l : entries l = entries (l.take (m + d)) ++ [Entry.user t (.openPassive loc)] ++
+                    entries (l.drop (m + d + 1)) := by
+                  conv_lhs => rw [← List.take_append_drop (m + d + 1) l, htk1, entries_append, entries_append]
+                  rfl
+                rw [hsp_l]
+                exact mem_prefixes_split _ _ _
+              have hus := hUserState _ hpref
+              dsimp only at hus
+              have hopen : (entries (l.take (m + d))).any Entry.openCall = true :=
+                lastCall_some_open _ (beq_iff_eq.mp hprev)
+              have hlive : connectionLive a (entries (l.take (m + d))) reopened = true := by
+                unfold connectionLive
+                rw [hopen, hended_pre (m + d) (by omega)]; rfl
+              exact absurd hlive hus
+            | openActive _ _ _ =>
+              unfold activeOpen
+              rw [entries_append, show entries [.rebuilt (.user t _)] = [.user t _] from rfl, lastCall_snoc]
+              rfl
+            | _ =>
+              unfold activeOpen at hprev ⊢
+              rw [entries_append, show entries [.rebuilt (.user t _)] = [.user t _] from rfl, lastCall_snoc]
+              exact hprev
+          | _ =>
+            unfold activeOpen at hprev ⊢
+            rw [entries_append, show entries [.rebuilt _] = [_] from rfl, lastCall_snoc]
+            exact hprev
         | dropped _ _ _ =>
           unfold activeOpen at hprev ⊢
           rw [entries_append, show entries [.dropped _ _ _] = [] from rfl, List.append_nil]
@@ -542,13 +575,14 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
     exact receive
   subst event
   obtain ⟨ent, entMem, observation⟩ := List.mem_filterMap.mp eventMem
-  have eventShape : l[i] = Ev.entry ent := by
+  have eventEntries : entries [l[i]] = [ent] := by
     cases found : l[i] <;> simp [found, entries] at entMem ⊢
     · exact entMem.symm
     · subst ent
       cases observation
+    · exact entMem.symm
   have entInLog : ent ∈ entries l := by
-    conv_lhs => rw [splitLog, step, eventShape, entries_append, entries_append]
+    conv_lhs => rw [splitLog, step, entries_append, entries_append, eventEntries]
     simp [entries]
   obtain ⟨m, entEq⟩ : ∃ m, ent = Entry.received peer m := by
     cases ent <;> simp [Entry.event?] at observation ⊢
@@ -561,12 +595,12 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
       cases u <;> cases observation
   subst ent
   have atPeer : proj (entries (l.take (i + 1))) = before ++ [.received peer] := by
-    rw [step, eventShape, entries_append, Uniq.proj_append]
+    rw [step, entries_append, eventEntries, Uniq.proj_append]
     rfl
   have prefixEntry : (entries (l.take i), Entry.received peer m) ∈ prefixes (entries l) := by
     have entrySplit : entries l = entries (l.take i) ++ [Entry.received peer m] ++
         entries (l.drop (i + 1)) := by
-      conv_lhs => rw [splitLog, step, eventShape, entries_append, entries_append]
+      conv_lhs => rw [splitLog, step, entries_append, entries_append, eventEntries]
       rfl
     rw [entrySplit]
     exact mem_prefixes_split _ _ _

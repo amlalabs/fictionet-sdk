@@ -113,7 +113,7 @@ theorem owe_with_ts_effect {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
       rename_i r
       have hq := (queue_owed_effect mem s _ r).mpr q
       simp only [oweReset] at hq
-      rw [hq]
+      simp only [hq, bind_ok]
       cases r
       rfl
     | resetAck e q =>
@@ -121,8 +121,7 @@ theorem owe_with_ts_effect {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn R
       rename_i r
       have hq := (queue_owed_effect mem s _ r).mpr q
       simp only [oweReset] at hq
-      simp only [lift, bind_ok]
-      rw [hq]
+      simp only [lift, bind_ok, hq]
       cases r
       rfl
 

@@ -510,12 +510,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt rfl]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, ha, hb, hc, hd⟩
-  have hnp1_10 : ∀ i j s n x m, i < j → tr1[i]? = some (.sent s n) → tr1[j]? = some (.received x m) →
-      streamSend a (proj (tr1.take i)) s.seg = true → sentOnce a (tr1.take j) i s →
-      (∃ y0, occupies s.seg y0 = true ∧ outstanding (sndState a (proj (tr1.take j))) y0 = true ∧
-        lt32 y0 (sndState a (proj (tr1.take (j + 1)))).una = true) →
-      RttSamplingPossible a tr1 i j →
-      ∃ k, i < k ∧ k < reactionEnd tr1 j ∧ ∃ t' r, tr1[k]? = some (.rtt t' r) := by
+  have hnp1_10 : PendingRttSamplesOkWith false a tr1 := by
     intro i j s n x m hij hi hj hck hss hso hocc sampling
     have hltj := hlt1_of_ne hj (by intro h; cases h)
     have hlti : i < tr.length := by omega

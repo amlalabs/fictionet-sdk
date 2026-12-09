@@ -368,6 +368,10 @@ theorem listens_reopenCarried {M : Type} (l : List (Ev M)) (y : Rx) (m : RecvMor
           cases en with
           | user t c => cases c <;> first | rfl | cases kept
           | _ => cases kept
+        | rebuilt en =>
+          cases en with
+          | user t c => cases c <;> first | rfl | cases kept
+          | _ => cases kept
         | _ => cases kept
       · rw [show settingsCarried (e :: rest) = settingsCarried rest from
           List.filter_cons_of_neg kept, ih]

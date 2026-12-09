@@ -43,6 +43,7 @@ theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   -- condition as soon as it is not under a binder, then take the next bind.
   iterate 16 (all_goals (try (first
     | (split at h)
+    | (simp only at h)
     | (simp only [bind_ok] at h)
     | (obtain ⟨_, _⟩ := ‹Bool × Slice U8›; simp only at h)
     | (rw [bind_eq_ok] at h; obtain ⟨_, -, h⟩ := h))))
