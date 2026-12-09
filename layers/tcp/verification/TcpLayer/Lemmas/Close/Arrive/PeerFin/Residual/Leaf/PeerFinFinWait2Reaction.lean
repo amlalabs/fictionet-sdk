@@ -385,8 +385,8 @@ theorem peerFin_finWait2_reaction :
           [] none) m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL hrr (arv.ce && ecnOn c) none none none []
-  intro offer handed
-  have hstep := peerFin_nonAdv_reaction_step (offer := offer) (handed := handed) (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm hmatch0 hrec env hopen hiu
+  have hstep : ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    peerFin_nonAdv_reaction_step (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm hmatch0 hrec env hopen hiu
     (fun _ => hum) hseg hsyn hack hfin hgo hlift hnadv htk.send htk.congestion hrep
     (TcpLayerTopCloseArriveClosingGo.runSack_arg c decoded sg arv.ce (by
       have h1 := TcpLayerArrive.has_ack sg.flags
@@ -394,7 +394,7 @@ theorem peerFin_finWait2_reaction :
       exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hseg.flags]; exact hack)))
     htime hsmssCap (fun _ => hla)
   rw [hq] at hstep
-  exact hstep
+  exact @hstep
 
 #print axioms peerFin_finWait2_reaction
 
