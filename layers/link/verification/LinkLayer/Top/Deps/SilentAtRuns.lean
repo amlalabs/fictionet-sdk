@@ -582,7 +582,7 @@ theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
   | dadNs t a opts ip icmp r w0 => exact absurd rfl (hnd t a opts ip icmp r w0)
   | rs t opts ip icmp r w0 =>
     exact ⟨.rs t opts ip icmp r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
-  | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+  | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | deferred _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
   | resolve _ _ | send6 _ _ _ _ _ | collect _ _ | collectDest _ | collectRouter _ _
   | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
@@ -734,7 +734,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · subst hba
         have htb' : q.nd.test (ip6Of o.address) = some d := htb
         rw [htest_o] at htb'; cases htb'
-        rcases hcas with ⟨-, hlt2⟩ | ⟨heq1, -⟩
+        rcases hcas with ⟨-, hlt2, -⟩ | ⟨heq1, -⟩
         · rw [hRA] at hlt2
           have := max3_mid_add_lt hlt2
           omega
@@ -742,7 +742,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           rw [inv.transmits_eq] at heq1; dsimp only at heq1; omega
       · apply hnod
         refine ⟨hen, Or.inl ⟨b, d, htb, ?_⟩⟩
-        simpa only [q_u, _root_.Link.Calls.NdState.dadRetryAt, hba, ↓reduceIte] using hcas
+        simpa only [q_u, _root_.Link.Calls.NdState.dadRetryAt, hba, ↓reduceIte, moved_iff] using hcas
     · exact hnod ⟨hen, Or.inr (Or.inl h2)⟩
     · exact hnod ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
     · exact hnod ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl h4)))⟩

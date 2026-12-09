@@ -242,7 +242,16 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
     obtain ⟨o, s', run⟩ := h
     exact ⟨o, s', (LinkEffect.prepare_effect Mem s now o s').mpr run⟩
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · exact ⟨_, _, .held settle hheld⟩
+  · by_cases hl : s3.owed_len = 0#usize
+    · by_cases hge : s1.now >= s3.due
+      · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
+        have hlen_ok := nd_ready_len_post.len_run
+        by_cases hpos : len > 0#usize
+        · exact ⟨_, _, .held settle hheld (.nd hl hge hlen_ok hpos)⟩
+        · obtain ⟨d, hd, -, -⟩ := next_due_spec s3 inv3.own_len_le
+          exact ⟨_, _, .held settle hheld (.due hl hge hlen_ok hpos hd)⟩
+      · exact ⟨_, _, .held settle hheld (.idle hl hge)⟩
+    · exact ⟨_, _, .held settle hheld (.owed hl)⟩
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_len : s3.owed_len = 0#usize
   · by_cases hge3 : s1.now >= s3.due

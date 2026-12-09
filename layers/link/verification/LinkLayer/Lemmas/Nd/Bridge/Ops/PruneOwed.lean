@@ -111,8 +111,12 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
   have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 :=
     { advance := hadv, timers := hs2_exec, prune := hs3_exec }
   by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-  · obtain ⟨-, rfl⟩ := run.held_of settle hheld
-    exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
+  · obtain ⟨-, held⟩ := run.held_of settle hheld
+    rcases held.eq_or_due with rfl | ⟨len, d, -, -, -, -, hd, rfl⟩
+    · exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
+    · obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
+      rw [hd] at hd'; cases hd'
+      exact wake_ne_max_of_hasActiveOrTentative (inv3.with_due hdb) hhat3
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_eq : s3.owed_len = 0#usize
   · -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
@@ -636,7 +640,7 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
   · simp only [hskip] at h
     obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
     obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-    rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, upwardNotices, i6, i7, i8, dfr⟩
+    rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, upwardNotices, i6, i7, i8, dfr, ldf, pdf⟩
     simp only [uncurry_apply_pair, ok.injEq] at h; subst h
     exact hloop s.owed_len.val s _ en.link sl.len 0#usize (Nat.zero_le _) (by simp) hr
 

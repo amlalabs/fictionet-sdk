@@ -508,6 +508,24 @@ out field by field and the state it was built from read the same. -/
     n.Moved t due src ↔ ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s :=
   Iff.rfl
 
+@[simp] theorem setEntry_deferrals (n : _root_.Link.Calls.NdState) (t : Nat) (a : _root_.Link.Nd.Ip6)
+    (e : Option _root_.Link.Nd.Host.Entry) (cf : Bool) : (n.setEntry t a e cf).deferrals = n.deferrals := rfl
+
+@[simp] theorem setObservedEntry_deferrals (n : _root_.Link.Calls.NdState) (t : Nat)
+    (a : _root_.Link.Nd.Ip6) (e : Option _root_.Link.Nd.Host.Entry) (cf : Bool) :
+    (n.setObservedEntry t a e cf).deferrals = n.deferrals := rfl
+
+@[simp] theorem observe_deferrals (n : _root_.Link.Calls.NdState) (t : Nat) (a : _root_.Link.Nd.Ip6)
+    (e : Option _root_.Link.Nd.Host.Entry) (d : Bool) : (n.observe t a e d).deferrals = n.deferrals := by
+  cases d <;> rfl
+
+@[simp] theorem act_deferrals (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6)
+    (acts : List _root_.Link.Nd.Host.Action) (cap : Option Nat) :
+    (n.act a acts cap).deferrals = n.deferrals := rfl
+
+@[simp] theorem setTest_deferrals (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6)
+    (d : _root_.Link.Nd.Host.Dad) : (n.setTest a d).deferrals = n.deferrals := rfl
+
 /-- Two states with the same deferrals move the same frames. -/
 theorem moved_congr {n n' : _root_.Link.Calls.NdState} (h : n'.deferrals = n.deferrals)
     (t due : Nat) (src : Bool → Prop) : n'.Moved t due src = n.Moved t due src := by
