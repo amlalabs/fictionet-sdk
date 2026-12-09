@@ -10,6 +10,7 @@ import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -597,7 +598,8 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited)
     (hlen : s.owed_len.val < 8)
-    (hrel : NdNaRel c q s.address out sol) :
+    (hrel : NdNaRel c q s.address out sol)
+    (hfresh : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001) :
     ∃ s', discovery.Link.owe_nd Mem s out = ok (true, s') ∧
       s' = { s with owed := s'.owed, owed_len := s'.owed_len } ∧
       StateInv c s' { q with nd := { q.nd with owedNa := q.nd.owedNa ++ [sol] } } := by
@@ -622,6 +624,9 @@ theorem owe_nd_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         state_frame_rest
         case owedLenLe =>
           omega
+        case deferredNowFresh =>
+          exact deferredNowFresh_push inv.deferred_now_fresh hf.now hf.last_deferral hf.prior_deferral
+            (.Nd out) hring' (fun o ho t0 hat => by cases ho; exact hfresh t0 hat)
         case owedArpRel =>
           rw [hf.address, hring']
           have : owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8 ++ [Owed.Nd out]) =

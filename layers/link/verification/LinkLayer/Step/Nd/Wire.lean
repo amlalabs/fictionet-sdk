@@ -15,6 +15,7 @@ import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Sender
 import Library
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Link layer ND wire encoding, on-demand ND emission, and IPv6 send path
 
@@ -336,6 +337,9 @@ theorem owed_na_emit_spec
             exact hs'_st
           case owedLenLe =>
             dsimp only; rw [hs'_len]; have := inv.owed_len_le; omega
+          case deferredNowFresh =>
+            exact deferredNowFresh_remove inv.deferred_now_fresh rfl rfl rfl preOwed postOwed (.Nd out)
+              hsplit' hring''
           case owedArpRel =>
             rw [hring'', ← owedArps_remove_nd preOwed postOwed out, ← hsplit']
             exact inv.owed_arp_rel

@@ -523,8 +523,7 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
           simp only [hdeq, ↓reduceIte, hat]
           by_cases hle : t.val + 1001 ≤ s.now.val
           · simp only [hle, decide_true, Bool.true_and] at hs'
-            simpa only [h1001, Std.bind_ok, hel, hle, decide_true, ↓reduceIte,
-              LinkEffect.deferred_before_eq, uncurry_apply_pair, ← hdeq, mem_owed_mut] using hs'
+            simpa [h1001, hel, hle, LinkEffect.deferred_before_eq, ← hdeq, mem_owed_mut] using hs'
           · simp only [hle, decide_false, Bool.false_and] at hs'
             simpa only [h1001, Std.bind_ok, hel, hle, decide_false, Bool.false_eq_true, ↓reduceIte,
               uncurry_apply_pair, ← hdeq, mem_owed_mut] using hs'

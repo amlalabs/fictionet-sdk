@@ -493,7 +493,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
   | deferred t' =>
     have ht' : t' = t := htime_eq t' rfl; subst t'
     obtain ⟨-, m, hm, src, -, rfl⟩ := hstep
-    exact ⟨missedAt_false hm hnm hnod, fun h => hnod ((overdue_withDeferral c q.nd t' src m).mp h), hmatch⟩
+    exact ⟨missedAt_false hm hnm hnod, fun h => hnod ((overdue_withDeferral c q.nd _ src m).mp h), hmatch⟩
   | arpResolutionFailed _ =>
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
     obtain rfl := hstep.next

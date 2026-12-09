@@ -1,5 +1,6 @@
 import LinkLayer.Inv.State.FrameTactic
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.DeferredNowFresh
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -49,7 +50,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
     ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
       ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val ≤ m →
       (∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k.val),
-        ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001) →
+        ∀ t0 : U64, out.anycast_at = .At t0 →
+          s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true) →
       ∃ s' es q',
         discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k = ok
           (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
@@ -63,7 +65,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         s'.owed_len.val ≤ s.owed_len.val ∧
         (AnycastOwedFresh s ∨ s'.owed_len = s.owed_len → s' = s) ∧
         (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
-          ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001) ∧
+          ∀ t0 : U64, out.anycast_at = .At t0 →
+            s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true) ∧
         (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
           q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val) ∧
         StateInv c s' q' := by
@@ -111,7 +114,8 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
         have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
         have hpre1 : ∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k1.val),
-            ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001 := by
+            ∀ t0 : U64, out.anycast_at = .At t0 →
+              s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true := by
           rw [hk1_val, htake_succ, hitem_c, owedNds_append]
           intro out hout
           have hnil : owedNds [Owed.Arp a] = [] := rfl
@@ -132,19 +136,28 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
         have hexp_comp : ∃ expired : Bool,
             (match out.anycast_at with
              | .Never => ok false
-             | .At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; elapsed s.now t i) =
+             | .At t => do
+                 let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                 let b ← elapsed s.now t i
+                 if b then
+                   let b1 ← Link.deferred_before Mem s s.now
+                   ok (¬ b1)
+                 else ok false) =
             ok expired ∧
-            (expired = true ↔ ∃ t0 : U64, out.anycast_at = .At t0 ∧ t0.val + 1001 ≤ s.now.val) := by
+            (expired = true ↔ ∃ t0 : U64, out.anycast_at = .At t0 ∧ t0.val + 1001 ≤ s.now.val ∧
+              LinkEffect.deferredBefore s s.now = false) := by
           cases ha : out.anycast_at with
           | Never => exact ⟨false, rfl, by simp⟩
           | At t =>
             have hel : elapsed s.now t 1001#u64 = ok (decide (t.val + 1001 ≤ s.now.val)) := by
               simpa using elapsed_spec s.now t 1001#u64
-            refine ⟨decide (t.val + 1001 ≤ s.now.val), ?_, by simp⟩
-            simp only [h1001, Std.bind_ok, hel]
+            refine ⟨decide (t.val + 1001 ≤ s.now.val) && !LinkEffect.deferredBefore s s.now, ?_, by simp⟩
+            by_cases hle : t.val + 1001 ≤ s.now.val
+            · simp [h1001, hel, hle, LinkEffect.deferred_before_eq]
+            · simp [h1001, hel, hle]
         obtain ⟨expired, hexp_exec, hexp_iff⟩ := hexp_comp
         by_cases hexp_t : expired = true
-        · obtain ⟨t_a, hat_eq, ht_le⟩ := hexp_iff.mp hexp_t
+        · obtain ⟨t_a, hat_eq, ht_le, hdb⟩ := hexp_iff.mp hexp_t
           obtain ⟨popped, s1, pop_owed_post⟩ :=
             pop_owed_spec s k inv.owed_start_lt inv.owed_len_le hk_lt
           have hpop := pop_owed_post.run
@@ -245,6 +258,9 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                       exact hs1_st
                     case owedLenLe =>
                       have := inv.owed_len_le; omega
+                    case deferredNowFresh =>
+                      exact deferredNowFresh_remove inv.deferred_now_fresh hs1_f.now hs1_f.last_deferral
+                        hs1_f.prior_deferral _ _ item hring_split hpop_ring
                     case owedArpRel =>
                       rw [hs1_f.address, harps_after]; exact inv.owed_arp_rel
                     case owedNdRel =>
@@ -270,12 +286,18 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                 exact List.perm_middle.trans (by simp [List.append_assoc])
               have hsol_mem : sol ∈ q.nd.owedNa :=
                 hperm.symm.subset (List.mem_append_right dr (List.mem_append_right l1 List.mem_cons_self))
+              have hmem_out : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
+                rw [hnds_split]; simp
+              have hnod_from : ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none :=
+                no_deferral_from inv.deferrals_rel inv.last_deferral_le inv.prior_deferral_lt hdb
+                  (not_deferred_now inv.deferred_now_fresh hmem_out hat_eq ht_le hdb)
               have hclean1 : q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
                   q.nd.missedDeadline = false ∧ ¬ q.nd.Overdue c s.now.val := by
                 intro _ hno
                 exfalso
                 exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨sol, hsol_mem, hanyc.1, hready,
-                  by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
+                  by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega,
+                  fun ⟨b, hb, _⟩ => by rw [hnod_from (s.now.val - 1) (by omega)] at hb; cases hb⟩)))⟩
               refine ⟨[], q, .nil rfl, by simp, hclean1, ?_⟩
               exact
                 (LinkStateFrame.inv_frame inv [.owed, .owedStart, .owedLen] []
@@ -287,24 +309,31 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
                       exact hs1_st
                     case owedLenLe =>
                       have := inv.owed_len_le; omega
+                    case deferredNowFresh =>
+                      exact deferredNowFresh_remove inv.deferred_now_fresh hs1_f.now hs1_f.last_deferral
+                        hs1_f.prior_deferral _ _ item hring_split hpop_ring
                     case owedArpRel =>
                       rw [hs1_f.address, harps_after]; exact inv.owed_arp_rel
                     case owedNdRel =>
                       exact ⟨sol :: dr, l1 ++ l2, hperm1, fun x hx => by
                           rcases List.mem_cons.mp hx with rfl | hx'
-                          · exact Or.inr ⟨hanyc.1, hready, by rw [hs1_f.now]; omega⟩
+                          · exact Or.inr ⟨hanyc.1, hready, by rw [hs1_f.now]; omega, by rw [hs1_f.now]; exact hnod_from⟩
                           · simpa [hs1_f.now] using hdrop_inv x hx',
                           by rw [hs1_f.address, hnds_after]; exact hrel_rest⟩))
           obtain ⟨es1, q1, hruns1, hsil1, hclean1, hinv1⟩ := hstep_exp
           have hpre1 : ∀ out' ∈ owedNds ((ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8).take k.val),
-              ∀ t0 : U64, out'.anycast_at = .At t0 → s1.now.val < t0.val + 1001 := by
-            rw [hpop_ring, List.take_append_of_le_length (by simp [ringElems]; omega), List.take_take, Nat.min_self, hs1_f.now]
+              ∀ t0 : U64, out'.anycast_at = .At t0 →
+                s1.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s1 s1.now = true := by
+            rw [hpop_ring, List.take_append_of_le_length (by simp [ringElems]; omega), List.take_take, Nat.min_self,
+              deferredBefore_congr hs1_f.now hs1_f.last_deferral hs1_f.prior_deferral, hs1_f.now]
             exact hpre
           obtain ⟨s', es2, q', hloop, hruns2, hsil2, hs'_eq, hs'_len, -, hpost_exp, hclean2, hinv'⟩ :=
             ih hinv1 k (by omega) (by omega) hpre1
           refine ⟨s', es1 ++ es2, q', ?_, runs_append hruns1 hruns2,
             fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_f.now ▸ hsil2 e h),
-            by rw [hs'_eq, hs1_eq], by omega, ?_, hs1_f.now ▸ hpost_exp,
+            by rw [hs'_eq, hs1_eq], by omega, ?_,
+            by rw [← deferredBefore_congr hs1_f.now hs1_f.last_deferral hs1_f.prior_deferral, ← hs1_f.now]
+               exact hpost_exp,
             fun hnm hno => let ⟨hnm1, hno1⟩ := hclean1 hnm hno; hs1_f.now ▸ hclean2 hnm1 (hs1_f.now.symm ▸ hno1),
             hinv'⟩
           · rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
@@ -312,7 +341,13 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
             have hstep_b : (do
                 let expired_ ← match out.anycast_at with
                   | When.Never => ok false
-                  | When.At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; elapsed s.now t i
+                  | When.At t => do
+                      let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                      let b ← elapsed s.now t i
+                      if b then
+                        let b1 ← Link.deferred_before Mem s s.now
+                        ok (¬ b1)
+                      else ok false
                 if expired_ = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.expire_anycast_owed_loop Mem self1 s.now 8#usize k
                 else do let k1 ← k + 1#usize; discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1) =
                 discovery.Link.expire_anycast_owed_loop Mem s1 s.now 8#usize k := by
@@ -327,13 +362,21 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
             · have equal := congrArg UScalar.val len
               omega
         · have hexp_f : expired = false := by cases expired <;> simp at hexp_t ⊢
-          have hout_nexp : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001 := by
-            intro t0 ht0; by_contra hle; exact hexp_t (hexp_iff.mpr ⟨t0, ht0, by omega⟩)
+          have hout_nexp : ∀ t0 : U64, out.anycast_at = .At t0 →
+              s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true := by
+            intro t0 ht0
+            by_cases hlt0 : s.now.val < t0.val + 1001
+            · exact Or.inl hlt0
+            · right
+              cases hdb : LinkEffect.deferredBefore s s.now
+              · exact absurd (hexp_iff.mpr ⟨t0, ht0, by omega, hdb⟩) hexp_t
+              · rfl
           obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
             (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
           have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
           have hpre1 : ∀ out' ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take k1.val),
-              ∀ t0 : U64, out'.anycast_at = .At t0 → s.now.val < t0.val + 1001 := by
+              ∀ t0 : U64, out'.anycast_at = .At t0 →
+                s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true := by
             rw [hk1_val, htake_succ, hitem_c, owedNds_append]
             intro out' hout'
             rcases List.mem_append.mp hout' with h1 | h2
@@ -347,7 +390,13 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
-                | When.At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; elapsed s.now t i
+                | When.At t => do
+                    let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                    let b ← elapsed s.now t i
+                    if b then
+                      let b1 ← Link.deferred_before Mem s s.now
+                      ok (¬ b1)
+                    else ok false
               if expired_ = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.expire_anycast_owed_loop Mem self1 s.now 8#usize k
               else do let k1_ ← k + 1#usize; discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1_) =
               discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1 := by
@@ -370,7 +419,8 @@ structure ExpireAnycastOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLin
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   kept : AnycastOwedFresh s ∨ s'.owed_len = s.owed_len → s' = s
   anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
-      ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val < t0.val + 1001)
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true)
   deadline_clean : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c s.now.val →
       q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val ∧
       ∃ live, q'.nd.owedNa.Perm live ∧

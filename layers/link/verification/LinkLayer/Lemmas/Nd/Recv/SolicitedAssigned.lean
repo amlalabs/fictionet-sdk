@@ -337,6 +337,11 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
         icmp_valid := hns_cb
         icmp_target := hns_tar }
     obtain ⟨s3, howe_nd_ok, hs3_eq, inv3⟩ := owe_nd_spec deps inv1 (mkOut to1) sol hs1_room hna_rel
+      (fun t0 hat => by
+        simp only [mkOut, anyc_at] at hat
+        split at hat
+        · cases hat; rw [hs1_f.2.1]; omega
+        · cases hat)
     have hrun_full : (do
         let before ← nd.Nd.entry Mem s.nd env.source
         let after1 ← nd.ns_learn env.source slla before
