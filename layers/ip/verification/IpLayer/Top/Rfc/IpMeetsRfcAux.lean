@@ -716,8 +716,11 @@ theorem ip_meets_rfc_aux
       fun hrec => by simpa using hrec⟩
   · -- `prepare`
     intro s l h now hrel
-    refine Machines.Calls.prepare_of_plain (fun _ h => h)
-      (fun _ _ _ _ ⟨q, hrq⟩ => ⟨q, { hrq with kept := hrq.kept.deferred (fun _ => rfl) }⟩) ?_
+    refine Machines.Calls.prepare_of_plain (r := r) (sizedDown := fun rd n => n = rd.bytes.val)
+      (fun _ h => h) ?_ ?_
+    · intro _ _ _ _ hrel'
+      obtain ⟨q, hrq⟩ := hrel'
+      exact ⟨q, { hrq with kept := hrq.kept.deferred (fun _ => rfl) }⟩
     obtain ⟨q, hrq⟩ := hrel
     have hrun := hrq.runs
     have hinv := hrq.inv
