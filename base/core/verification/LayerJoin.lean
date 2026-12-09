@@ -71,6 +71,12 @@ open fictionet_core
 namespace Machines
 namespace Calls
 
+/-- What crosses the stack's two outer sides: frames below and down, the
+transports' records, units, refusals, API calls and answers above and up. -/
+abbrev StackEv (Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N : Type) : Type :=
+  Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd Rf
+    (layer.Either Q₃ Q₄) (layer.Either X₃ X₄) N
+
 /-! ## What the joins need of a part -/
 
 section Contract

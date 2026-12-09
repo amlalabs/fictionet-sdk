@@ -1,4 +1,4 @@
-import LinkLayer.Top.Deps.TopDeps
+import LinkLayer.Top.Deps.SilentAtRuns
 
 /-! # Clock advancement on Ethernet with IPv6 (`TopRel`): `Link::advance`
 
