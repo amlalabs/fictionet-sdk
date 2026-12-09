@@ -296,11 +296,11 @@ theorem listenCarried_proj_eq {Message : Type} {a : Agreed} {l : List (Ev Messag
     cases x with
     | entry e =>
       cases e with
-      | user t c => cases c <;> first | rfl | (simp [isListenerSetting] at hx)
+      | user t c => cases c <;> first | rfl | (simp [isListenerSetting, UserCall.isSetting] at hx)
       | _ => first | rfl | (simp at hx)
     | rebuilt e =>
       cases e with
-      | user t c => cases c <;> first | rfl | (simp [isListenerSetting] at hx)
+      | user t c => cases c <;> first | rfl | (simp [isListenerSetting, UserCall.isSetting] at hx)
       | _ => first | rfl | (simp at hx)
     | _ => simp at hx) _
 

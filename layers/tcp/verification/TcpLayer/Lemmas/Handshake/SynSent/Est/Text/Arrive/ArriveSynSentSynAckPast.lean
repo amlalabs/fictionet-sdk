@@ -94,6 +94,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -722,7 +723,9 @@ theorem arrive_synSent_synAck_past
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
         (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
-    fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
+    fun n hn => by
+      rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn
+      exact traceNew.cookie_eq (TcpLayerCookie.own_rebuilt_false reads matched.in_names incMember)
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     echoOk accepts noRst synSet roomAll rfl hlt hfit arrival textual hdata hobs noProc traceAll matchedAfter

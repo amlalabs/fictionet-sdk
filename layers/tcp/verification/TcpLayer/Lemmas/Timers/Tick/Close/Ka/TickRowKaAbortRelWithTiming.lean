@@ -404,7 +404,10 @@ theorem tick_row_ka_abort_rel_with_timing
       · simp only [E, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h_new
         rcases h_new with rfl | rfl | rfl | rfl <;> trivial
     · rw [hent']
-      exact_flag htr'
+      refine htr'.cookie_eq ?_
+      show inc.own.any Ev.isRebuilt = (inc.own ++ E.map Ev.entry).any Ev.isRebuilt
+      exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
   have hre' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc']) := by
     have hrec_nm := hR.1 nm hnm
     rw [hcs] at hrec_nm

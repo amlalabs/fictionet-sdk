@@ -364,7 +364,7 @@ theorem seat_unsent_synSent_on_base
     exact ⟨base, row, ⟨baseRel, rows, notBefore, due, slot, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, state, maxIss, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ _ hv => hv, harrEq, fun _ old => old, hisn, fun _ prior => prior hisn⟩⟩
+      fun _ _ hv => hv, harrEq, fun _ old => old, hisn, fun _ prior => prior hisn, rfl⟩⟩
   | Due =>
     obtain ⟨iss1, start, row2, hSeatRun, hStartEq, hStartLo, hStartHi, _, _, hRow2Eq⟩ :=
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
@@ -528,6 +528,6 @@ theorem seat_unsent_synSent_on_base
       by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
       by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],
       by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
-      smssEq, harrEq, records, rfl, fun fresh _ => freshIss fresh⟩⟩
+      smssEq, harrEq, records, rfl, fun fresh _ => freshIss fresh, rfl⟩⟩
 
 end TcpLayerTopHandshakeSynSentPlusJoin

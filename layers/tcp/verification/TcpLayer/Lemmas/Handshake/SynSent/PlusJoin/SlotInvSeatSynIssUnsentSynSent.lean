@@ -533,7 +533,6 @@ structure SeatedUnsentBase
   owed_len_eq : baseSeated.owed_len = base.owed_len
   key_eq : baseSeated.key = base.key
   host_generation : baseSeated.generation = base.generation := by first | rfl | assumption
-  host_cookies : baseSeated.cookies = base.cookies := by first | rfl | assumption
   turn_eq : baseSeated.turn = base.turn
   reports_owed_eq : baseSeated.reports_owed = base.reports_owed
   advice_owed_eq : baseSeated.advice_owed = base.advice_owed
@@ -595,6 +594,7 @@ structure SeatedUnsentBase
       row.incarnation.isn_chosen_at.val ≤ nativeClock.val) →
     TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
       rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val
+  host_cookies : baseSeated.cookies = base.cookies := by first | rfl | assumption
 
 theorem take_general_synSent_unsent_crossing
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
