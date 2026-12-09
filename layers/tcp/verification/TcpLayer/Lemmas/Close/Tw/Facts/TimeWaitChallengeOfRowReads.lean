@@ -80,7 +80,7 @@ next to `TcpLayerTopInv` (without modifying `TcpLayerTopInv` or any Rust code):
 * `keep_alive_off_probes` (on `HasFourTuple` states) and `tw_probes` (on
   `TimeWait`): keep-alives disabled (`keep_alive_ms = seq.FAR`) or `TimeWait`
   implies `probes_unanswered = 0#u8`. `RowsInv.slot_wf` gives
-  `idle = Off → keep_alive_ms = FAR`, yielding `TwRowFacts.idle_off_probes`;
+  `idle = Off → keep_alive_ms = FAR`, yielding `TwRowFacts.idle_off_probes`.
   Gating `keep_alive_off_probes` on `HasFourTuple` cleanly accommodates `Abort`
   (`close_row`) followed by `open_passive` (`reset_settings`), because both
   `open_active` and `accept_syn` call `start_sending` → `start_idle`, which
@@ -99,7 +99,7 @@ into `TcpLayerTopCloseTwStay.TwRowFacts` and `CloseArrivalLeaves.time_wait_chall
 -/
 
 /-- Per-row idle-probe and ECN-echo invariants of a single connection slot,
-carried alongside `RowMatchesInc`. -/
+carried alongside `RowMatchesInc` and `SavedTw`. -/
 structure RowTwFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   /-- Keep-alive disabled on a live four-tuple row means zero unanswered keep-alive probes. -/
   keep_alive_off_probes : HasFourTuple row.state → row.keep_alive_ms = seq.FAR →
@@ -345,7 +345,8 @@ theorem RowTwFacts.of_heard {B E : Type}
     RowTwFacts c' ∧ c'.probes_unanswered = 0#u8 := by
   cases (TcpLayerHeard.heard_effect _ _ _ _ _ _ _).mp h with
   | off idleOn =>
-    exact ⟨⟨facts.keep_alive_off_probes, facts.tw_probes, facts.ecn_off_quiet, facts.reopen_from_tw_state⟩, facts.idle_off_probes_of_iff four idle_iff (TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn)⟩
+    exact ⟨⟨facts.keep_alive_off_probes, facts.tw_probes, facts.ecn_off_quiet, facts.reopen_from_tw_state⟩,
+      facts.idle_off_probes_of_iff four idle_iff (TcpLayerIdleOn.off_of_idle_on _ _ _ _ idleOn)⟩
   | on _ h =>
     obtain ⟨_, _, _, _, harm, _⟩ := arm_idle_spec bR bM eR eM _
     rw [harm] at h
@@ -567,11 +568,9 @@ theorem RowTwFacts.of_open_active {B E : Type}
     rw [hm] at hs3
     obtain rfl := ok_inj hs3
     obtain ⟨hp, hecn, _, _, _⟩ := start_sending_tw_challenge_facts lw hs1
-    refine ⟨fun _ _ => hp, (fun htw => by cases htw), fun _ _ => hecn, ?_, ?_⟩
-    · intro hftw
-      simp at hftw
-    · intro hftw
-      simp at hftw
+    refine ⟨fun _ _ => hp, (fun htw => by cases htw), fun _ _ => hecn, ?_⟩
+    intro hftw
+    simp at hftw
 
 /-- `user.Conn.open_passive` from `Closed` produces a row satisfying `RowTwFacts`. -/
 theorem RowTwFacts.of_open_passive {B E : Type}

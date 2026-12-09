@@ -33,7 +33,8 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -55,9 +56,13 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     (hnabort : tr.any Entry.abortCall = false)
     (hm_loc : m.localAddress = net.localAddress)
     (hm_rr : x.arrival.returnRoute = none)
-    (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
+    (offer : if isTwSynDrop a (proj tr) x then
+        match staleOffer tr.length with
+        | [] => x.d.timestampOffer = tsOfferSetting a tr reopened
+        | opts => ∀ o ∈ opts, x.d.timestampOffer = o.getD (tsOfferSetting a tr reopened)
+      else x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff := by
   have htw0 := htw
   unfold timeWait at htw0
   simp only [Bool.and_eq_true] at htw0
@@ -613,7 +618,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
   · -- ReportSoundOk
     refine ⟨?_, ?_, ?_, ?_⟩
     rotate_left
-    · exact timestampOfferOk_snoc (fun s n eq => (entry_not_sent_of_received x m s n eq).elim)
+    · exact timestampOfferOkWith_snoc (fun s n eq => (entry_not_sent_of_received x m s n eq).elim)
         (fun _ _ eq _ => by dsimp only [e] at eq; cases eq; exact offer) hTsOffer
     · exact hChallenge.snoc (fun _ _ eq => by dsimp only [e] at eq; cases eq; exact challenge)
     · exact ⟨hIsn.1.snoc_nonSend (entry_not_sent_of_received x m),

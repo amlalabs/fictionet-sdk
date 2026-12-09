@@ -167,8 +167,6 @@ theorem closeInputs_plus_of_duePlus
           ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2.1,
             ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       prepare_owed := hprep
-      time_wait_no_room :=
-        TcpLayerTopCloseArriveTwNoRoom.time_wait_no_room now b hRelPlus.toRel h3
       closing := fun i row hasFin sel hcl => by
         exact closing_due_arrive_plus hprep
           TcpLayerTopCloseArriveClosingGoInputs.closeGoInputs_holds b hRelPlus sel (.inl hcl)
