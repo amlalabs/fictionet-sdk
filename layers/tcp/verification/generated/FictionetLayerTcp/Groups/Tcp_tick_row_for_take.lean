@@ -428,30 +428,15 @@ def Tcp.take_general_with_mtu
                     ok (Arrived.Row at1,
                       { self2 with rows := t1, reports_owed := b5 })
                   else
-                    let b7 ←
-                      match reply with
-                      | arrive.Reply.None => ok false
-                      | arrive.Reply.Advise => ok true
-                      | arrive.Reply.Reset _ => ok false
-                      | arrive.Reply.ResetAck _ => ok false
-                    if b7
-                    then
-                      ok (Arrived.Row at1,
-                        {
-                          self2
-                            with
-                            rows := t1, reports_owed := b5, advice_owed := true
-                        })
-                    else
-                      let ends ←
-                        ends_of network decoded.fields.source_port
-                          decoded.fields.destination_port
-                      let self3 ←
-                        Tcp.owe_with_ts memoryMemoryInst
-                          { self2 with rows := t1, reports_owed := b5 } ends
-                          reply rst_tos rst_hop seg_ts_present rst_ts_val
-                          seg_ts_ecr
-                      ok (Arrived.Row at1, self3)
+                    let ends ←
+                      ends_of network decoded.fields.source_port
+                        decoded.fields.destination_port
+                    let self3 ←
+                      Tcp.owe_with_ts memoryMemoryInst
+                        { self2 with rows := t1, reports_owed := b5 } ends
+                        reply rst_tos rst_hop seg_ts_present rst_ts_val
+                        seg_ts_ecr
+                    ok (Arrived.Row at1, self3)
             else
               let (t, b2, prev_max) ←
                 match handed with
@@ -609,29 +594,14 @@ def Tcp.take_general_with_mtu
                 ok (Arrived.Row at1,
                   { self2 with rows := t1, reports_owed := b3 })
               else
-                let b5 ←
-                  match reply with
-                  | arrive.Reply.None => ok false
-                  | arrive.Reply.Advise => ok true
-                  | arrive.Reply.Reset _ => ok false
-                  | arrive.Reply.ResetAck _ => ok false
-                if b5
-                then
-                  ok (Arrived.Row at1,
-                    {
-                      self2
-                        with
-                        rows := t1, reports_owed := b3, advice_owed := true
-                    })
-                else
-                  let ends ←
-                    ends_of network decoded.fields.source_port
-                      decoded.fields.destination_port
-                  let self3 ←
-                    Tcp.owe_with_ts memoryMemoryInst
-                      { self2 with rows := t1, reports_owed := b3 } ends reply
-                      rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
-                  ok (Arrived.Row at1, self3)
+                let ends ←
+                  ends_of network decoded.fields.source_port
+                    decoded.fields.destination_port
+                let self3 ←
+                  Tcp.owe_with_ts memoryMemoryInst
+                    { self2 with rows := t1, reports_owed := b3 } ends reply
+                    rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
+                ok (Arrived.Row at1, self3)
         else
           let (tw_offers, handed) ←
             Tcp.time_wait_handoff memoryMemoryInst self2 «at» network
@@ -825,30 +795,14 @@ def Tcp.take_general_with_mtu
                   ok (Arrived.Row at1,
                     { self2 with rows := t1, reports_owed := b5 })
                 else
-                  let b7 ←
-                    match reply with
-                    | arrive.Reply.None => ok false
-                    | arrive.Reply.Advise => ok true
-                    | arrive.Reply.Reset _ => ok false
-                    | arrive.Reply.ResetAck _ => ok false
-                  if b7
-                  then
-                    ok (Arrived.Row at1,
-                      {
-                        self2
-                          with
-                          rows := t1, reports_owed := b5, advice_owed := true
-                      })
-                  else
-                    let ends ←
-                      ends_of network decoded.fields.source_port
-                        decoded.fields.destination_port
-                    let self3 ←
-                      Tcp.owe_with_ts memoryMemoryInst
-                        { self2 with rows := t1, reports_owed := b5 } ends
-                        reply rst_tos rst_hop seg_ts_present rst_ts_val
-                        seg_ts_ecr
-                    ok (Arrived.Row at1, self3)
+                  let ends ←
+                    ends_of network decoded.fields.source_port
+                      decoded.fields.destination_port
+                  let self3 ←
+                    Tcp.owe_with_ts memoryMemoryInst
+                      { self2 with rows := t1, reports_owed := b5 } ends reply
+                      rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
+                  ok (Arrived.Row at1, self3)
           else
             let (t, b2, prev_max) ←
               match handed with
@@ -1003,29 +957,14 @@ def Tcp.take_general_with_mtu
               ok (Arrived.Row at1,
                 { self2 with rows := t1, reports_owed := b3 })
             else
-              let b5 ←
-                match reply with
-                | arrive.Reply.None => ok false
-                | arrive.Reply.Advise => ok true
-                | arrive.Reply.Reset _ => ok false
-                | arrive.Reply.ResetAck _ => ok false
-              if b5
-              then
-                ok (Arrived.Row at1,
-                  {
-                    self2
-                      with
-                      rows := t1, reports_owed := b3, advice_owed := true
-                  })
-              else
-                let ends ←
-                  ends_of network decoded.fields.source_port
-                    decoded.fields.destination_port
-                let self3 ←
-                  Tcp.owe_with_ts memoryMemoryInst
-                    { self2 with rows := t1, reports_owed := b3 } ends reply
-                    rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
-                ok (Arrived.Row at1, self3)
+              let ends ←
+                ends_of network decoded.fields.source_port
+                  decoded.fields.destination_port
+              let self3 ←
+                Tcp.owe_with_ts memoryMemoryInst
+                  { self2 with rows := t1, reports_owed := b3 } ends reply
+                  rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
+              ok (Arrived.Row at1, self3)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:

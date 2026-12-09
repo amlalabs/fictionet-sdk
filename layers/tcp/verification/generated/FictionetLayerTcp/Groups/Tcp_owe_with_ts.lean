@@ -37,62 +37,71 @@ def Tcp.owe_with_ts
   (ts_ecr : Std.U32) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let (places, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed
-  let size := Slice.len places
-  if self.owed_len >= size
-  then let t := as_mut_back places
-       ok { self with owed := t }
-  else
+  let b ←
     match reply with
-    | arrive.Reply.None =>
-      let t := as_mut_back places
-      ok { self with owed := t }
-    | arrive.Reply.Advise =>
-      let t := as_mut_back places
-      ok { self with owed := t }
-    | arrive.Reply.Reset seq =>
-      let «at» ← self.owed_start + self.owed_len
-      let at1 ← if «at» >= size
-                  then «at» - size
-                  else ok «at»
-      let places1 ←
-        Slice.update places at1
-          ({
-             ends,
-             seq,
-             ack := 0#u32,
-             flags := arrive.RST,
-             tos,
-             hop_limit,
-             ts_present,
-             ts_val,
-             ts_ecr
-           } : Owed)
-      let i ← self.owed_len + 1#usize
-      let t := as_mut_back places1
-      ok { self with owed := t, owed_len := i }
-    | arrive.Reply.ResetAck ack =>
-      let i ← lift (arrive.RST ||| arrive.ACK)
-      let «at» ← self.owed_start + self.owed_len
-      let at1 ← if «at» >= size
-                  then «at» - size
-                  else ok «at»
-      let places1 ←
-        Slice.update places at1
-          ({
-             ends,
-             seq := 0#u32,
-             ack,
-             flags := i,
-             tos,
-             hop_limit,
-             ts_present,
-             ts_val,
-             ts_ecr
-           } : Owed)
-      let i1 ← self.owed_len + 1#usize
-      let t := as_mut_back places1
-      ok { self with owed := t, owed_len := i1 }
+    | arrive.Reply.None => ok false
+    | arrive.Reply.Advise => ok true
+    | arrive.Reply.Reset _ => ok false
+    | arrive.Reply.ResetAck _ => ok false
+  if b
+  then ok { self with advice_owed := true }
+  else
+    let (places, as_mut_back) ←
+      memoryMemoryInst.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed
+    let size := Slice.len places
+    if self.owed_len >= size
+    then let t := as_mut_back places
+         ok { self with owed := t }
+    else
+      match reply with
+      | arrive.Reply.None =>
+        let t := as_mut_back places
+        ok { self with owed := t }
+      | arrive.Reply.Advise =>
+        let t := as_mut_back places
+        ok { self with owed := t }
+      | arrive.Reply.Reset seq =>
+        let «at» ← self.owed_start + self.owed_len
+        let at1 ← if «at» >= size
+                    then «at» - size
+                    else ok «at»
+        let places1 ←
+          Slice.update places at1
+            ({
+               ends,
+               seq,
+               ack := 0#u32,
+               flags := arrive.RST,
+               tos,
+               hop_limit,
+               ts_present,
+               ts_val,
+               ts_ecr
+             } : Owed)
+        let i ← self.owed_len + 1#usize
+        let t := as_mut_back places1
+        ok { self with owed := t, owed_len := i }
+      | arrive.Reply.ResetAck ack =>
+        let i ← lift (arrive.RST ||| arrive.ACK)
+        let «at» ← self.owed_start + self.owed_len
+        let at1 ← if «at» >= size
+                    then «at» - size
+                    else ok «at»
+        let places1 ←
+          Slice.update places at1
+            ({
+               ends,
+               seq := 0#u32,
+               ack,
+               flags := i,
+               tos,
+               hop_limit,
+               ts_present,
+               ts_val,
+               ts_ecr
+             } : Owed)
+        let i1 ← self.owed_len + 1#usize
+        let t := as_mut_back places1
+        ok { self with owed := t, owed_len := i1 }
 
 end fictionet_layer_tcp
