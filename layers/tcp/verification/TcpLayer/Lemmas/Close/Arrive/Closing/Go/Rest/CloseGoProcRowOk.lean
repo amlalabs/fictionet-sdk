@@ -74,6 +74,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Log.LastCallAppendNoUser
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -703,6 +704,20 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       TcpLayerTopSackNewest.newestOctet_snoc_received_finDone _ _ x env.rcv hfinAt env.peer_syn
         (by rw [hnxt, env.rcv_next]; rfl)] at hy'
     cases hy'
+  case release_orphaned =>
+    -- the arrival and its reactions hold no user call
+    intro hrel
+    have hsame : releasedIn (procInc inc (Entry.received x m :: es)).log = releasedIn inc.log := by
+      rw [TcpLayerLogReleased.releasedIn_eq_lastCall, TcpLayerLogReleased.releasedIn_eq_lastCall,
+        TcpLayerTopDataGeneralGoLog.procInc_entries,
+        TcpLayerTopDataGeneralGoAdvCong.lastCall_append_noUser]
+      intro e member t call same
+      subst same
+      rcases List.mem_cons.mp member with arrival | reaction
+      · cases arrival
+      · rcases hes _ reaction with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
+    rw [hsame] at hrel
+    exact k.orphaned ▸ hm.release_orphaned hrel
   case orphan_release =>
     intro _ _ hasFin released
     have notTw : c.state ≠ .TimeWait := by
