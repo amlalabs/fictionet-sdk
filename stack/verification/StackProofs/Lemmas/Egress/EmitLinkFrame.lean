@@ -61,7 +61,7 @@ theorem emit_link_queue_frame_with_source (s next : Stack) (plan : tx.LinkPlan)
         ∃ body wire : Slice U8, body.length = plan.len.val ∧
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
             LinkLayerState.Mem s.link s.last_now body = ok (next.link, wire)) := by
-  unfold tx.Stack.emit_link at run
+  rw [StackEffect.Tx.emit_link_eq] at run
   dsimp only at run
   split at run
   · obtain ⟨⟨body, back⟩, indexed, run⟩ := LinkLayerState.bind_success run

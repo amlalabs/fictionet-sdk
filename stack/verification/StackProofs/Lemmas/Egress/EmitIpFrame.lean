@@ -206,7 +206,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
     by_cases h : link.due < link.arp_due <;> simp [StackEffect.sync_link_due_eq, next, h]
   refine ⟨next, written, body, packet, prefixBytes, frame, ?_, rfl, ipClock, remaining,
     writtenLen, frameLen, writtenVal, packetLen, packetBytes, framePacket, writtenBytes, bodyRoom, ipEmit, wrapped, prefixLen⟩
-  unfold tx.Stack.emit_ip
+  rw [StackEffect.Tx.emit_ip_eq]
   dsimp only
   have guard : ((plan.link_len ≤ plan.total) && (plan.total ≤ plan.frame_len)) &&
       (plan.frame_len ≤ Slice.len out) := by
