@@ -330,10 +330,6 @@ theorem connected_synRecv_crossing_plus_joined
     exact TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead)
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
-  have hreopened : row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited := by
-    obtain ⟨inc0, hlast0, _, _⟩ :=
-      TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
-    exact (hRowsPlus.reads selected hlast0).reopened_settled state
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
     obtain ⟨inc, last, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
@@ -349,7 +345,6 @@ theorem connected_synRecv_crossing_plus_joined
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
     (fun haw inc hgl _ hpassive =>
       (hRowsPlus.reads selected hgl).awaited_syns state hpassive haw)
-    hreopened
     (fun _ => TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited)
     (fun _ => TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm)
     (fun _ _ hgl _ => hRowsPlus.reads selected hgl)

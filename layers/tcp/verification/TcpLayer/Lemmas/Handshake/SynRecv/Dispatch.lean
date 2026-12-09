@@ -81,11 +81,9 @@ not awaiting a crossing SYN,ACK has taken the peer's SYN,ACK: its log's
 `peerSyns` holds one) and `hproc` for the process arm. On an awaited row:
 `hagree` (the log's first processed initial SYN of the peer carries the row's
 IRS and our first initial SYN its ISS, so a crossing SYN,ACK of the log meets
-the native marking tests, `native_tests_of_crossingSynAck`), `hreopened` (a row reopened from
-TIME-WAIT awaits no crossing SYN,ACK), `hkeeps` (`GeneralKeepsAwaited`) and
+the native marking tests, `native_tests_of_crossingSynAck`), `hkeeps` (`GeneralKeepsAwaited`) and
 `hcrossing` (the marked arm). The selected row and decoder give the native receive
-result. The saved incarnation supplies the path MTU bounds for TIME-WAIT
-restoration.
+result.
 
 The segment the host form reads is the one `decode_received_rfc_with_options`
 names for the octets (`takeSeg`): it is accepted, its header is the decoded
@@ -183,7 +181,6 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       passiveOpen inc.proto = false →
       TcpLayerTopHandshakeSynRecvAwaitedAgree.PeerSynIrs row inc.proto ∧
       TcpLayerTopHandshakeSynRecvAwaitedAgree.OurSynIss row inc.proto)
-    (hreopened : row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited)
     (hkeeps : row.incarnation.send_cold.crossing = .Awaited →
       TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
     (hcrossing : row.incarnation.send_cold.crossing = .Awaited → SynRecvCrossingArm)
@@ -323,7 +320,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       · -- Not marked: `crossing_syn_ack` gives the row back.
         have unmarked := TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
           (arv := (arrOf srcA dstA segIn seg).arrival) hseg hsr1 pending
-          hreopened (hkeeps pending) hgen classified
+          (hkeeps pending) hgen classified
         have final := TcpLayerTopHandshakeSynRecvAwaited.unmarked_final hfin unmarked
         rw [final] at hopen
         exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
