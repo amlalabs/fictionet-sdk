@@ -258,7 +258,11 @@ theorem worth_fails (hbad : NoTest bare mtu) : ¬ (rfc (k bare mtu)).Worth := by
 theorem worth_fails_bare : ¬ (rfc (k true 1500)).Worth := worth_fails (Or.inl rfl)
 
 /-- On Ethernet, starting with a link MTU of 0. -/
-theorem worth_fails_mtu : ¬ (rfc (k false 0)).Worth := worth_fails (Or.inr (by decide))
+theorem worth_fails_mtu : ¬ (rfc (k false 0)).Worth := worth_fails (Or.inr (Or.inl (by decide)))
+
+/-- On Ethernet, starting with a link MTU of 1501 on a device that carries
+1500. -/
+theorem worth_fails_over : ¬ (rfc (k false 1501)).Worth := worth_fails (Or.inr (Or.inr (by decide)))
 
 /-- So `link_worth`'s statement, with its premise met, is false. -/
 theorem link_worth_statement_false :
@@ -270,6 +274,15 @@ theorem link_worth_statement_false_on_ethernet :
     ¬ ∀ c : Config, c.bareIp = false → (1 ≤ c.timerSlack ∨ 1 ≤ c.vars₀.retransTimer) →
       (rfc c).Worth :=
   fun h => worth_fails_mtu (h (k false 0) rfl (k_premise false 0))
+
+/-- Nor does a test that is on Ethernet with a link MTU of at least 1280
+(the premise of `RULING_LINK_WORTH_RESTATE`): the link MTU may still be
+above the device MTU. -/
+theorem link_worth_statement_false_with_test_premise :
+    ¬ ∀ c : Config, (1 ≤ c.timerSlack ∨ 1 ≤ c.vars₀.retransTimer) →
+      (c.transmits ≠ 0 → c.bareIp = false ∧ minLinkMtu ≤ c.vars₀.linkMtu) → (rfc c).Worth :=
+  fun h => worth_fails_over (h (k false 1501) (k_premise false 1501)
+    (fun _ => ⟨rfl, show 1280 ≤ 1501 by decide⟩))
 
 end TestWitness
 end Calls

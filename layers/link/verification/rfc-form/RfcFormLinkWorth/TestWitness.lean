@@ -10,9 +10,10 @@ Address Detection solicitation at all:
 
 * a bare IP medium (`bareIp = true`) with `DupAddrDetectTransmits = 1`:
   `Step`'s `dadNs` needs `bareIp = false`;
-* a starting link MTU below 1280 (`vars₀.linkMtu`), the interface still
-  enabled (`deviceMtu` is 1500): `EncodesInEthernetUpTo` needs the sender
-  well formed (`Sender.WellFormedUpTo`: `minLinkMtu ≤ linkMtu`).
+* a starting link MTU (`vars₀.linkMtu`) below 1280, or above the device MTU
+  (`deviceMtu`, here 1500), the interface still enabled:
+  `EncodesInEthernetUpTo` needs the sender well formed
+  (`Sender.WellFormedUpTo`: `minLinkMtu ≤ linkMtu ∧ linkMtu ≤ maxMtu`).
 
 The witness, for either (`k bare mtu`): IP installs `xLl` at 0 with a valid
 lifetime of one second. The address is tentative; its first solicitation is
@@ -50,7 +51,8 @@ theorem k_premise (bare : Bool) (mtu : Nat) :
   Or.inl (show 1 ≤ 1000 by decide)
 
 /-- The configurations that can send no test solicitation. -/
-def NoTest (bare : Bool) (mtu : Nat) : Prop := bare = true ∨ mtu < minLinkMtu
+def NoTest (bare : Bool) (mtu : Nat) : Prop :=
+  bare = true ∨ mtu < minLinkMtu ∨ maxEthernetMtu < mtu
 
 /-- `xLl`, tentative, no solicitation sent, valid until 1000. -/
 def ox : OwnAddress := ⟨xLl, false, .tentative ⟨0, 0⟩, some 1000, none⟩
@@ -99,11 +101,14 @@ theorem no_test (hbad : NoTest bare mtu) {q q' : State} (hv : q.nd.vars = (k bar
     {t : Nat} {a : Ip6} {opts : List RawOption} {ip : IpFields} {icmp : Bytes} {r : Request}
     {w : Bytes} (hs : Step (k bare mtu) q (.dadNs t a opts ip icmp r w) q') : False := by
   obtain ⟨-, hb, -, d, -, -, -, -, -, -, henc, -⟩ := hs
-  rcases hbad with rfl | hlt
+  rcases hbad with rfl | hlt | hgt
   · exact absurd (show true = false from hb) (by decide)
   · have h1 : minLinkMtu ≤ q.nd.vars.linkMtu := henc.1.1.1
     rw [hv] at h1
     exact absurd (show minLinkMtu ≤ mtu from h1) (Nat.not_le.mpr hlt)
+  · have h1 : q.nd.vars.linkMtu ≤ maxEthernetMtu := henc.1.1.2.1
+    rw [hv] at h1
+    exact absurd (show mtu ≤ maxEthernetMtu from h1) (Nat.not_le.mpr hgt)
 
 /-- What `Rfc.Worth` lets `es` hold for the deferral at 1000, and what an own
 extension from 1001 holds. -/
