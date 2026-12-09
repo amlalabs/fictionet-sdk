@@ -37,8 +37,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_reset mem s out = ok (s', out')) : HostOk lw s' := by
-  obtain ⟨o, s1, h1, rfl | rfl⟩ := TcpEffect.write_reset_frame h <;>
-    exact take_owed_queue lw s s1 o hq h1
+  obtain ⟨o, s1, h1, hs⟩ := TcpEffect.write_reset_frame h
+  have g := take_owed_queue lw s s1 o hq h1
+  rcases hs with rfl | rfl <;> exact g
 
 theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_chosen mem s now out = ok (s', out')) : HostOk lw s' := by

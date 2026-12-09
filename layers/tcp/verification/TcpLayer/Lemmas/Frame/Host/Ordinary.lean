@@ -54,6 +54,7 @@ private theorem entry_mem_entries {Message : Type} {e : Entry Message} :
       | entry y => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries rest)
       | dropped _ _ _ => simp only [entries]; exact entry_mem_entries rest
       | reset _ _ _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries rest)
+      | rebuilt _ => simp only [entries]; exact List.mem_cons_of_mem _ (entry_mem_entries rest)
 
 /-- The step's events hold no hand-off close when the protocol log gained none. -/
 theorem ordinary_of_proto_append

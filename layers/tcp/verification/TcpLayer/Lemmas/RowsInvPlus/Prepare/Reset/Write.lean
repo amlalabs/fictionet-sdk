@@ -64,8 +64,9 @@ private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     {s2 : Tcp M Bf Rn Rw Ow} {out' : Slice U8}
     (hw : Tcp.write_reset mem s out = ok (s2, out')) :
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
-  obtain ⟨_, s_tk, htk, rfl | rfl⟩ := TcpEffect.write_reset_frame hw <;>
-    exact take_owed_rows_and_ro s htk
+  obtain ⟨_, s_tk, htk, hs⟩ := TcpEffect.write_reset_frame hw
+  have g := take_owed_rows_and_ro s htk
+  rcases hs with rfl | rfl <;> exact g
 
 theorem encode_eq_of_fields_local (net : TcpProtoSpec.Network)
     (r seg : TcpProtoSpec.Segment)
@@ -302,7 +303,7 @@ theorem pop_owed_host_queue_and_clock
       ((start + 1) % cap + k) % cap = (start + (k + 1)) % cap := fun start k cap => by
     rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]; congr 1; omega
   refine ⟨?_, ?_⟩
-  · refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt] ?_ ?_
+  · refine hci.frame [.log, .clock, .owedLen, .owedStart, .deferredMask, .deferredAt, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs''_clk]; exact hclk_le
       case count => rw [hs''_rows]

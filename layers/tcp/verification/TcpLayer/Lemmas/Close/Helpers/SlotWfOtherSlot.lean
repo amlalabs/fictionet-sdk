@@ -270,6 +270,11 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
       rcases hmem with rfl | hr
       · exact hys (.entry x) (List.mem_cons_self ..) x.time rfl
       · exact ih (fun ev hev => hys ev (List.mem_cons_of_mem _ hev)) hr
+    | rebuilt en =>
+      simp only [entries, List.mem_cons] at hmem
+      rcases hmem with rfl | hr
+      · exact hys (.rebuilt x) (List.mem_cons_self ..) x.time rfl
+      · exact ih (fun ev hev => hys ev (List.mem_cons_of_mem _ hev)) hr
     | dropped _ _ _ => exact ih (fun ev hev => hys ev (List.mem_cons_of_mem _ hev)) hmem
     | reset t0 s0 er0 =>
       simp only [entries, List.mem_cons] at hmem

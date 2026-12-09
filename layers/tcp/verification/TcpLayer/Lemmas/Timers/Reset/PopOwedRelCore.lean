@@ -505,8 +505,7 @@ theorem pop_owed_rel_core
     (hrec_back : (tcpHostForm config.receive_bytes key).Recoverable (l ++ [ev])
       ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l))
-    (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption) :
+        ((tcpHostForm config.receive_bytes key).latest l)) :
     let s'' : Tcp M Bf Rn Rw Ow :=
       { stepped s now with
         owed_start := a, owed_len := d,
@@ -560,6 +559,7 @@ theorem pop_owed_rel_core
       case clockLe => change s.clock.val ≤ s1.clock.val; rw [hs1_clk]; exact hclk_le
       case count =>
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = _; rw [hs1_rows]
+      case cookies => show (stepped s now).cookies = s.cookies; simp only [TcpLayerStepClock.stepped_eq]
     · clock_rest
       case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
       case owed_len_le =>
