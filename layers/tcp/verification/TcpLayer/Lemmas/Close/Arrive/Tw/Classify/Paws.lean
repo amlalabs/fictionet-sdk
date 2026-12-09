@@ -39,6 +39,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {offers : Bool}
+
 theorem tw_paws_rxEff {Bf Rn : Type}
     {row c1 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -63,9 +65,9 @@ theorem tw_paws_rxEff {Bf Rn : Type}
     (h2g : TwPre2GHyp row inc seg segSpec)
     (act : RxAction) :
     (rxEffect inc.agreed (tsState inc.agreed inc.proto) inc.proto
-      (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)).1 = twVerdW row c1 seg segSpec ∧
+      (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)).1 = twVerdW row c1 seg segSpec ∧
     (row.agreed.stamps = conn.Stamps.On →
-      ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) = some tc →
+      ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →
         match seg.stamps with
         | none =>
           tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧
@@ -91,8 +93,8 @@ theorem tw_paws_rxEff {Bf Rn : Type}
             (tc.st.tsRecentValid = false → tsIdleLimitMs < now1.val - row.recv_cold.ts_recent_at.val)) := by
   have hps_none : (peerSyn inc.proto).isNone = false := by
     cases h : peerSyn inc.proto <;> simp [h] at hps_some ⊢
-  have htsStep_eq : tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) =
-      (rxEffect inc.agreed (tsState inc.agreed inc.proto) inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)).2 := by
+  have htsStep_eq : tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) =
+      (rxEffect inc.agreed (tsState inc.agreed inc.proto) inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)).2 := by
     unfold tsState; rw [withPrefix_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]; rfl
   cases hst : row.agreed.stamps with
   | Off =>
@@ -136,7 +138,7 @@ theorem tw_paws_rxEff {Bf Rn : Type}
         ((act == .process) && !segSpec.header.flags.syn && segSpec.header.flags.ack &&
           pawsRecords st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)) := ⟨_, rfl⟩
     have hrx_unfold : rxEffect inc.agreed (tsState inc.agreed inc.proto) inc.proto
-          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) =
+          (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) =
         ((paws st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)).1,
          some { st := if recd then (paws st1 segSpec (twTsVal inc segSpec) (twInWin row segSpec)).2 else st1,
                 lastSegmentMs := now1.val,
@@ -323,14 +325,14 @@ theorem tw_paws_rxEff {Bf Rn : Type}
           rw [hpr2 hr v echo hsp]
           simp only [hyes, and_self, ↓reduceIte, hst1_las, and_true]
 
-/-- `arrive_open_with` on a row that cannot reopen is `arrive_open_general_with` with
+/-- `arrive_open_with` on a row that does not discard the segment is `arrive_open_general_with` with
 the SACK blocks and CE bit it passes on; a CE mark on an ECN row is passed on. -/
 theorem tw_reduce_ce {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (bytes : Slice U8) (ce twOffers : Bool)
-    (hno : reopenTwScope c seg = false)
+    (ordinary : TcpLayerTier1.timeWaitDonorDiscards c seg twOffers = false)
     (hp3 : c.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
     (hns : c.state ≠ conn.State.SynReceived) :
     ∃ (sk : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (skl : U8) (ce' : Bool),
@@ -339,7 +341,7 @@ theorem tw_reduce_ce {B E : Type}
       (ce = true → c.agreed.ecn = conn.Ecn.On → ce' = true) ∧ (ce' = true → ce = true) := by
   have hred := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec iR iM eR eM
     c decoded seg bytes ce twOffers
-    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false twOffers hno) hp3 hns
+    ordinary hp3 hns
   dsimp only at hred
   refine ⟨_, _, _, hred, fun hce hecn => ?_, fun hce' => ?_⟩
   · simp [hce, hecn]

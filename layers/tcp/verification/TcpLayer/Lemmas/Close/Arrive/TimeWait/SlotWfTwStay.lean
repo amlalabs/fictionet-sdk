@@ -51,23 +51,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
-/-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
+/-! # A `TIME-WAIT` row that stays in `TIME-WAIT`: slot well-formedness
 
-Proves `ArriveObl mem laws config key s l h now b` for any Phase 3 arrival on a
-live `TimeWait` row (`isTimeWaitDue = false`, `user_timeout_at` not due) with
-`reopenTwScope row seg = false`:
-1. `rmi_tw_stay` & `slotWf_tw_stay`: proves `RowMatchesInc` and `SlotWf` for a
-   `TimeWait` row staying in `TimeWait` (`TwStayRel`).
-2. `finish_tw_stay`: unified `ArriveObl` finisher for all 9 non-reset branches
-   (`x.d.action ∈ { .dropSilent, .replyAck, .process }`), using
-   `endpoint_snoc_tw_stay`, `hostReads_snoc_conn_received`, and
-   `ack_and_fin_snoc_tw_stay`.
-3. `finish_tw_reset`: unified `ArriveObl` finisher for exact-seq `<RST>`
-   (`x.d.action = .reset`), emitting the 2-event burst
-   `[.host (.conn nmId xTag), .queueReport nmId now1.val .aborted]` via
-   `endpoint_snoc_tw_reset`, `hostReads_snoc_conn_received`,
-   `TcpLayerTopRecoverable.hostReads_snoc`, and `ack_and_fin_snoc_tw_reset`.
-4. `arrive_phase3_timeWait`: top-level assembly.
+`slotWf_tw_stay` proves `SlotWf` for a `TimeWait` row staying in `TimeWait`
+(`TwStayRel`), and `TwStayOpen` names the observer facts the stay needs. The
+finishers that use them are `finish_tw_stay` and `finish_tw_reset`.
 -/
 
 /-! ## Section 1: Pure `entries` / `proto` preservation helpers for `.received x m` -/

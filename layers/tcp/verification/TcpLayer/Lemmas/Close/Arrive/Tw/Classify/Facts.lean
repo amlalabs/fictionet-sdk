@@ -28,22 +28,21 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 
-/-! # Phase 3 (close): non-reopen `TIME-WAIT` arrival (`arrive_phase3_timeWait`)
+/-! # Phase 3 (close): the ordinary `TIME-WAIT` receive (`tw_branch_classify`)
 
-Proves `ArriveObl mem laws config key s l h now b` for any Phase 3 arrival on a
-live `TimeWait` row (`isTimeWaitDue = false`, `user_timeout_at` not due) with
-`reopenTwScope row seg = false`:
+Facts for a Phase 3 arrival on a live `TimeWait` row (`isTimeWaitDue = false`,
+`user_timeout_at` not due) that the row does not discard:
 0. `TwPre2GHyp`: facts projected from the active row and its trace.
-1. `TwLiveStep` + `take_general_tw_spec`: executes `Tcp.take_with_ce` →
-   `Tcp.take_general` → `tick_row_for_take` → `arrive_row_with` (`tick`,
-   `arrive_open_with`) → `tx_tos` / `reports_owed`.
+1. `TwLiveStep` + `time_wait_donor_receive`: the row's wake check and
+   `arrive_open_with` under the offer the host read
+   (`RetainedTimeWait.donor_run` states the host run).
 2. `TwStayRel`, `TwResetRel`, and `tw_branch_classify`: reduces `arrive_open_with`
    to `arrive_open_general_with` (`arrive_open_with_reduce_spec`) and runs it
    (`arrive_open_general_with_sync_spec`): RST first, then the silent drop of a
    segment missing its TSopt, then PAWS and acceptability (with the zero-window
    allowance), then SYN, no-ACK and ACK with CE applied inside the arrival.
    Constructs the exact `Rx` decision, proves `RecvOk` + `AgreedOk`, and classifies
-   every non-reopen `TimeWait` branch into either unified Stay or unified Reset.
+   every `TimeWait` branch into either unified Stay or unified Reset.
 3. `finish_tw_stay`: single unified `ArriveObl` finisher for all 9 non-reset
    branches (PAWS RST/non-RST, out-of-window RST/non-RST + `time_wait_again`,
    in-window non-exact RST challenge, in-window SYN challenge, in-window no-ACK,
