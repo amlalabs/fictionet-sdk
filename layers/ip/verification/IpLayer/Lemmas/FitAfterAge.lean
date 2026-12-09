@@ -50,7 +50,8 @@ theorem fit_after_age
   have heq : eB = eA := by
     have h2 := viewB.read
     rw [viewA.read] at h2
-    exact (Result.ok.inj h2).symm
+    rw [Result.ok.injEq] at h2
+    exact h2.symm
   subst heq
   rw [hslots] at recB
   set tbl := eB.val.take q.pmtu6Slots with htbl
