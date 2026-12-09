@@ -826,13 +826,13 @@ theorem ip_meets_rfc_aux
       { runs := hrun1, inv := hinv1, v6_entries := hinv6_1, kept := by simpa using hkept1, now_eq := hnow1 }
       hat1 hmove
     have hinvP := hinv1
-    have hq1owed : q1.owed = P.q'.owed := congrArg Whole.State.owed hq1eq
-    have hq1reasm : q1.reasm = P.q'.reasm := congrArg Whole.State.reasm hq1eq
+    have hq1owed : q1.owed = P.q'.owed := (congrArg (fun x : Whole.State => x.owed) hq1eq).trans rfl
+    have hq1reasm : q1.reasm = P.q'.reasm := (congrArg (fun x : Whole.State => x.reasm) hq1eq).trans rfl
     have hq1cfg : q1.cfg6 (hostOf c e4 e6 g4 g6) = P.q'.cfg6 (hostOf c e4 e6 g4 g6) :=
       (congrArg (fun x : Whole.State => x.cfg6 (hostOf c e4 e6 g4 g6)) hq1eq).trans rfl
     have hq1paths : q1.paths = { P.q'.paths with paths := q1.paths.paths } :=
       congrArg Whole.State.paths hq1eq
-    have hq1slots : q1.pmtu6Slots = P.q'.pmtu6Slots := congrArg Whole.State.pmtu6Slots hq1eq
+    have hq1slots : q1.pmtu6Slots = P.q'.pmtu6Slots := (congrArg (fun x : Whole.State => x.pmtu6Slots) hq1eq).trans rfl
     have haged1 : q1.aged = P.s'.host.now.val := hrelA.aged
     have hagedLe : P.q'.aged ≤ q1.aged := by rw [haged1]; exact hinvP.agedLe
     have hrun1 := hrelA.runs
