@@ -1170,6 +1170,9 @@ theorem prepare_preserves_coherent {s s' : ArrayLink} {now : U64}
     split at hs3
     · exact prune_owed_preserves_coherent coh2 hs3
     · rw [ok.injEq] at hs3; rw [← hs3]; exact coh2
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
   split at h
   · split at h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h

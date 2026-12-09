@@ -223,12 +223,13 @@ private theorem prepare_now_eq {s₀ s : ArrayLink} {now : U64}
   cases (LinkEffect.prepare_effect Mem s₀ now o s).mp h with
   | owed settle => exact settle_now settle
   | nd settle => exact settle_now settle
-  | due settle _ _ _ _ _ tail =>
+  | held settle _ => exact settle_now settle
+  | due settle _ _ _ _ _ _ tail =>
     have clock := settle_now settle
     cases tail with
     | quiet _ => exact clock
     | request _ header => rw [request_header_now_eq header]; exact clock
-  | idle settle _ _ tail =>
+  | idle settle _ _ _ tail =>
     have clock := settle_now settle
     cases tail with
     | quiet _ => exact clock
