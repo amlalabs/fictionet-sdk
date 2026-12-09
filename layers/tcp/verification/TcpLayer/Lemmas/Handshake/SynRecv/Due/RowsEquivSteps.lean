@@ -14,6 +14,8 @@ import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
@@ -315,3 +317,51 @@ theorem take_general_open_listen_untaken
     exact .refusedSyn handoff view hfull hwr how
 
 end TcpLayerTopHandshakeSynRecvDue
+
+namespace TcpLayerTopHandshakeSynRecvDuePlus
+
+theorem far_or_gt_of_not_due {t eff : U64}
+    (h : ¬ (t.val ≤ eff.val ∧ t.val < seq.FAR.val)) :
+    t = seq.FAR ∨ eff.val < t.val := by
+  by_cases hlt : t.val < seq.FAR.val
+  · right; omega
+  · left
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+    have hb : t.val < 2 ^ 64 := t.hBounds
+    exact UScalar.eq_of_val_eq (by omega)
+
+theorem synRecv_stay_not_due_of_timers {Bf Rn : Type} {row1 : conn.Conn Bf Rn} {eff : U64}
+    (hwake_eq : row1.timers.wake.val = min row1.timers.retransmit.val
+      (min row1.timers.ack.val (min row1.timers.time_wait.val
+        (min row1.timers.persist.val row1.timers.idle.val))))
+    (hrto : row1.timers.retransmit = seq.FAR ∨ eff.val < row1.timers.retransmit.val)
+    (hack : row1.timers.ack = seq.FAR ∨ eff.val < row1.timers.ack.val)
+    (htw : row1.timers.time_wait = seq.FAR)
+    (hpers : row1.timers.persist = seq.FAR ∨ eff.val < row1.timers.persist.val)
+    (hidle : row1.timers.idle = seq.FAR ∨ eff.val < row1.timers.idle.val) :
+    ¬ (row1.timers.wake.val ≤ eff.val ∧ row1.timers.wake < seq.FAR) := by
+  rintro ⟨hle, hlt⟩
+  have hlt_val : row1.timers.wake.val < seq.FAR.val := hlt
+  rw [hwake_eq, htw] at hle hlt_val
+  rcases hrto with h1 | h1 <;> rcases hack with h2 | h2 <;>
+    rcases hpers with h3 | h3 <;> rcases hidle with h4 | h4 <;>
+    (try simp only [h1, h2, h3, h4] at hle hlt_val) <;> omega
+
+/-- Every `SYN-RECEIVED` row matched to `inc` has `established inc.agreed inc.proto = false`. -/
+theorem synRecv_established_false {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (hsr : row.state = .SynReceived) :
+    established inc.agreed inc.proto = false := by
+  have hph := matched.phase_eq
+  unfold phase rowPhase at hph
+  simp only [hsr] at hph
+  cases he : established inc.agreed inc.proto
+  · rfl
+  · rw [he] at hph; simp at hph
+
+end TcpLayerTopHandshakeSynRecvDuePlus
