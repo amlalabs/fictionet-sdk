@@ -359,7 +359,8 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
       rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
       rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
       (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
-      (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
+      (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl rfl
+          (fun st _ _ => (hco.ne_synReceived st).elim))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl id (fun _ _ _ h l => ⟨h, l⟩))
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) id rfl rfl
   · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;>
@@ -371,7 +372,8 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
         rfl rfl rfl id id id id rfl rfl rfl (by simp) (by simp) (by simp) id
         rfl rfl rfl rfl hfinAck rfl rfl rfl rfl id
         (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl)
-        (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl)
+        (fun o => TcpLayerTopRowReads.synAckAck_of_step o rfl id rfl rfl hackm rfl rfl
+          (fun st _ _ => (hco.ne_synReceived st).elim))
         (fun o => TcpLayerTopRowReads.seatReads_of_same o rfl rfl rfl rfl rfl rfl id (fun _ _ _ h l => ⟨h, l⟩))
         (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle_now) id rfl rfl
 
@@ -398,7 +400,6 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
     LastRecords lwE row1 L := by
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact ⟨fun inc hlast => rowRecords_close_open_calm_tick (old.last inc hlast) hco hle_now hk hack_s hrow1,
-    SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived),
     old.orphan_deadline.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
       (by rw [hrow1, idle])⟩
 
@@ -574,8 +575,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case first_syn_ack =>
       -- the release keeps the state, the send sequence, `send_cold` and the protocol log
       exact TcpLayerTopRowReads.firstSynAck_of_step old.2.1.first_syn_ack hstate (by rw [hsend])
-        (by rw [hsend]) (by rw [hsend]) (by rw [hsc]) (fun h => by rw [hagreed, hproto] at h; exact h)
-        (by rw [hproto])
+        (by rw [hsend]) (by rw [hsend]) (by rw [hsc]) (by rw [hproto])
     case closing_tw_early =>
       -- the release keeps the out-of-order runs
       have hearly : row1.early = row.early := by
@@ -679,13 +679,14 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
           split at hack_s
           · exact hack_s.1
           · exact hack_s.1.trans (by rw [hr2]; exact keptIdleFields.delayed_ack.owed_mono ho))
-        (congrArg (·.una) hsend)
+        (congrArg (·.una) hsend) (by rw [hsc])
+        (fun st _ _ => (hco.ne_synReceived st).elim)
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max (by rw [hsend]; exact huna)
     case fw1_syn_cong =>
       exact TcpLayerTopRowReads.fw1SynCong_of_kept old.2.1.fw1_syn_cong hstate hcong
         (congrArg (·.send_mss) hag) (congrArg (·.prev_loss_end) hsc) (congrArg (·.una) hsend)
-        (congrArg (·.iss) hsend) (congrArg (·.next) hsend) (by rw [hproto]) (by rw [hproto])
+        (congrArg (·.iss) hsend) (by rw [hproto]) (by rw [hproto])
     case recv_fin_state =>
       exact TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
         (congrArg (·.fin) hrecv)
@@ -740,7 +741,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
   refine LastRecords.snoc
     (rowRecords_close_open_ecn_release matched (old.last inc last) hco hiss huna hsynSent hnoHandoff
       hsackInv hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw)
-    (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived)) ?_
+    ?_
   have interval := old.orphan_deadline inc last
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet

@@ -707,8 +707,7 @@ theorem synSent_due_tick_plus
     · by_cases hr2 : RtoR2Hit row s0.clock
       · -- Branch 2: R2 active abort (`closed = true`).
         have hnsr : ¬ (row.state = .SynReceived ∧
-            ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-              TcpLayerReturnsToListen.returnsToListen row = true)) := by
+            TcpLayerReturnsToListen.returnsToListen row = true) := by
           rintro ⟨hsr, _⟩; rw [hss] at hsr; cases hsr
         obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
           TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
@@ -845,7 +844,6 @@ theorem synSent_due_tick_plus
         have hlastRec1 : LastRecords (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
           exact LastRecords.snoc hnewRec
-            (SavedEst.of_not_synReceived (by rw [hstSs]; exact fun h => nomatch h))
             (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
         have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
             ∃ cs',

@@ -652,14 +652,16 @@ theorem go_synUnseen (gk : TcpLayerTopOpenGoReads.GoKeeps c c') :
   TcpLayerTopOpenGoReads.reads_synUnseen gk hst.four
     (go_old_ntw henv  ) hrec.2.1 henv.iss_le_una
 
-omit hrel hR hRows hNB hDue hslot hcs hm hack hrun hx hes in
+omit hrel hR hRows hNB hDue hslot hcs hm hack hrun hx in
 /-- The old log's owed head, appended past the peer's SYN (`reads_synackHead`). -/
 theorem go_synackHead :
     HasFourTuple c'.state → c'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynAckOwedHead inc' :=
   TcpLayerTopOpenGoReads.reads_synackHead hst.four (go_old_ntw henv  ) hrec.2.1
-    (go_agreed henv hout) (es := [.received x] ++ proj es)
-    (by rw [go_proto x es hlog , List.append_assoc])
+    (go_agreed henv hout) (x := x) (ws := proj es)
+    (by rw [go_proto x es hlog])
     (TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ henv.phase)
+    (fun _ => by simp [passiveSynRetry, relistens, henv.phase])
+    (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
 
 omit hrel hR hRows hNB hDue hslot hcs hm henv hrun hout x hx es hlog hes in
 /-- An open-state arrival keeps the probe marker while SND.UNA can advance. -/

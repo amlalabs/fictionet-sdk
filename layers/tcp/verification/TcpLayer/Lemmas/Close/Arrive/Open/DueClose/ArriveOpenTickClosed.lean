@@ -221,7 +221,8 @@ theorem finish_open_after_closing_tick
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           start net bytes sy ce now (effNow start now) decoded seg i index (stepped start now) after
           listener back ends present echo step decode segment keepSeg stamps findStepped tick found
-          mutate readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
+          mutate
+          (by rw [listening]; exact conn.State.noConfusion) readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
           segment (fullBefore offered.1) (by simp [noRst])

@@ -374,7 +374,7 @@ theorem rowRecords_close_open_rto_backoff
         hlog .owed (by decide)
       obtain ⟨hsyns, -, -⟩ := hlog .syns (by decide)
       exact TcpLayerTopRowReads.firstSynAck_of_step old.2.1.first_syn_ack hstate huna hiss hsmax
-        hfsa (fun h => by rw [howed] at h; exact h) (by rw [hsyns])
+        hfsa (by rw [hsyns])
     case closing_tw_early =>
       -- the RTO keeps the out-of-order runs
       have hearly : row1.early = row.early := keptParts .recvEarly (by decide)
@@ -451,7 +451,8 @@ theorem rowRecords_close_open_rto_backoff
     case synack_ack =>
       exact TcpLayerTopRowReads.synAckAck_of_step old.2.1.synack_ack hstate
         (fun h => by rw [hagreed, hlogEq] at h; exact synAck_mem_cw h) hsmax hiss
-        (TcpLayerTopRowReads.tickAck_mono hr2_owed hack_s (by rw [hrow1])) huna
+        (TcpLayerTopRowReads.tickAck_mono hr2_owed hack_s (by rw [hrow1])) huna hfsa
+        (fun st _ _ => (hco.ne_synReceived st).elim)
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_deadline_val (by rw [fields.clock_eq]; exact hdeadline)
     case fw1_syn_cong =>
@@ -516,7 +517,6 @@ theorem lastRecords_close_open_rto_backoff
     LastRecords (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
   LastRecords.snoc
     (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter shape)
-    (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
     (fun _ waiting => by
       have flight := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max_of_wf
         record hinv.slot_wf hinv.toRowClauses matched (hst1 ▸ waiting)
