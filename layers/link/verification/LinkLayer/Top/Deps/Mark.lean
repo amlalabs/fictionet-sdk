@@ -17,7 +17,12 @@ theorem TopRel.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {l h} (hrel :
     (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val) :
     TopRel c { s with deferred := d } l h := by
   obtain ⟨q, body⟩ := hrel
-  exact ⟨q, { runs := body.runs, kept := body.kept, inv := body.inv.mark d hd,
-    solicit_at := body.solicit_at, cap_fresh := body.cap_fresh }⟩
+  refine ⟨q, ?_⟩
+  exact
+    { runs := body.runs
+      kept := body.kept
+      inv := LinkLayerState.StateInv.mark body.inv d hd
+      solicit_at := body.solicit_at
+      cap_fresh := body.cap_fresh }
 
 end LinkLayerTop
