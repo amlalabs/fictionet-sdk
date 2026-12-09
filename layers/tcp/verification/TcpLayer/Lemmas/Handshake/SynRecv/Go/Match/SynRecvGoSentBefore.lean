@@ -272,6 +272,35 @@ theorem synRecv_go_owed_ne {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (E
 
 #print axioms synRecv_go_owed_ne
 
+/-- A SYN,ACK already sent and alone owed is owed no more after the acceptable segment that
+acknowledges our SYN (`settleOwed`: after a SYN,ACK has gone, the acknowledgment of our SYN
+ends its retransmission; RFC 9293 section 3.10.7.4). A row holding its SYN,ACK retry
+(`SynAckHeld`) owes nothing once established. -/
+theorem synRecv_go_owed_nil_of_sent {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
+    (hph : phase inc.agreed inc.proto = .synReceived)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hest : established inc.agreed (inc.proto ++ [.received x]) = true)
+    (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
+    (only : owedReplies inc.agreed inc.proto = [.synAck]) :
+    owedReplies (procInc inc (Entry.received x m :: es)).agreed
+      (procInc inc (Entry.received x m :: es)).proto = [] := by
+  have hws := cwndOnly_proj hes
+  have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
+      settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) := by
+    unfold owedReplies
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
+      (inc.proto, .received x) = settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto)
+    unfold TcpProtoSpec.owedStep demandedReply
+    simp [hact, hph, hacc]
+  rw [show (procInc inc (Entry.received x m :: es)).agreed = inc.agreed from rfl,
+    proto_procInc inc x m es,
+    TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1, only]
+  simp [settleOwed, entersEstablished, hph, hest, sent]
+
+#print axioms synRecv_go_owed_nil_of_sent
+
 end Log
 
 section Recv
