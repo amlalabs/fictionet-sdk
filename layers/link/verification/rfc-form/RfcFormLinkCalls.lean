@@ -890,6 +890,18 @@ whether an address was assigned then. -/
 def NdState.withDeferral (n : NdState) (t : Nat) (src : Bool) : NdState :=
   { n with deferrals := fun x => if x = t then some src else n.deferrals x }
 
+/-- The advertisement `reply` sent at `t` answers the solicitation `s`
+(`Host.Answers`); or a deferral moved it to `t` (`NdState.Moved`), and it
+answers `s` as it would have at the end of its window, the time the
+deferral moved it from. -/
+def NaAnswers (c : Config) (n : NdState) (s : Solicited) (t : Nat) (reply : Reply) : Prop :=
+  Answers false c.station.recog.station (fun a => n.own.any fun o => o.address == a && o.anycast)
+      (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∨
+    (n.Moved t (s.received + maxAnycastDelayTime) (fun _ => True) ∧
+      Answers false c.station.recog.station (fun a => n.own.any fun o => o.address == a && o.anycast)
+        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)]
+        [(s.received + maxAnycastDelayTime, reply)])
+
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
 moved by a deferral (`NdState.Moved`) not counting at `t`. -/
@@ -1015,8 +1027,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       c.bareIp = false
   | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
-      Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
-        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
+      NaAnswers c q.nd s t reply ∧
       EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
@@ -1199,8 +1210,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       | .routerRedirect => False
   | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
-      Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
-        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
+      NaAnswers c q.nd s t reply ∧
       EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧

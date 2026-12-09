@@ -103,7 +103,8 @@ theorem owed_na_emit_spec
     (hready : ready.val < s.owed_len.val)
     (out : ndwire.NdOut)
     (hitem : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[ready.val]? = some (.Nd out))
-    (hanycast : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val ≤ t0.val + 1000)
+    (hanycast : ∀ t0 : U64, out.anycast_at = .At t0 →
+      s.now.val ≤ t0.val + 1000 ∨ LinkEffect.deferredBefore s s.now = true)
     (hlen : ∃ pl, ndwire.packet_len out = ok pl ∧ outBuf.val.length = 14 + pl.val) :
     ∃ s' outBuf' sol reply opts ip icmp r q', OwedNaEmitSpecPost c s q ready outBuf out s' outBuf' sol reply opts ip icmp r q' := by
   obtain ⟨item, s', pop_owed_post⟩ :=
@@ -268,22 +269,45 @@ theorem owed_na_emit_spec
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
   let q' : _root_.Link.Calls.State :=
     { q.at s.now.val with nd := { q.nd with owedNa := preNa ++ postNa, missedDeadline := m } }
-  have hanswers : _root_.Link.Nd.Host.Answers false c.station.recog.station
-      (fun a => q.nd.own.any fun o => o.address == a && o.anycast) (fun _ => false)
-      [(sol.received, sol.ip.src, sol.ip.dst, sol.target)] [(s.now.val, rep)] := by
+  -- The reply answers the solicitation at any time from its receipt to
+  -- the end of its window; past the window only when a deferral at the time
+  -- before moved it (`NaAnswers`' second branch).
+  have hans_at : ∀ tt, sol.received ≤ tt →
+      ((q.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
+        tt ≤ sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) →
+      _root_.Link.Nd.Host.Answers false c.station.recog.station
+        (fun a => q.nd.own.any fun o => o.address == a && o.anycast) (fun _ => false)
+        [(sol.received, sol.ip.src, sol.ip.dst, sol.target)] [(tt, rep)] := by
+    intro tt hle hwin
     refine ⟨id, Function.injective_id, fun i => ?_⟩
     fin_cases i
-    refine ⟨by rw [← inv.clock_eq]; exact hsol_rec, ?_, true, ?_⟩
+    refine ⟨hle, ?_, true, ?_⟩
     · intro ha
       simp only [Bool.or_false] at ha
-      have ha' : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true := ha
+      exact hwin ha
+    · simp only [rep, anyc, inv.station_mac]; rfl
+  have hanswers : _root_.Link.Calls.NaAnswers c q.nd sol s.now.val rep := by
+    have hrec_now : sol.received ≤ s.now.val := by rw [← inv.clock_eq]; exact hsol_rec
+    by_cases hwin : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true →
+        s.now.val ≤ sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime
+    · exact Or.inl (hans_at _ hrec_now hwin)
+    · have ha' : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true :=
+        Classical.byContradiction fun hna => hwin (fun ha => absurd ha hna)
+      have hlate : sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime < s.now.val :=
+        Nat.lt_of_not_le fun hle => hwin (fun _ => hle)
       simp only [ndNaAnycastOf, ha', ↓reduceIte] at hout_any
       obtain ⟨t0, ht0_at, ht0_val⟩ := hout_any
-      have hle := hanycast t0 ht0_at
-      change s.now.val ≤ sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime
-      simp only [_root_.Link.Nd.Host.maxAnycastDelayTime]
-      omega
-    · simp only [rep, anyc, inv.station_mac]; rfl
+      have hmax : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
+      rcases hanycast t0 ht0_at with hle | hdb
+      · exfalso; omega
+      · refine Or.inr ⟨?_, hans_at _ (Nat.le_add_right _ _) (fun _ => le_refl _)⟩
+        have hnow0 : s.now.val ≠ 0 := by omega
+        have hrel_d := inv.deferrals_rel (s.now.val - 1) (by omega)
+        simp only [LinkEffect.deferredBefore, ne_eq, hnow0, not_false_eq_true, decide_true,
+          Bool.true_and] at hdb
+        rw [hdb] at hrel_d
+        obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hrel_d
+        exact ⟨b, hb, by omega, trivial⟩
   have hstep : _root_.Link.Calls.Step c q
       (.na s.now.val sol rep (optRawList out s.address)
         ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩ icmp r

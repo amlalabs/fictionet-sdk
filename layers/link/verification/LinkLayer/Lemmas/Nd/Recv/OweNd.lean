@@ -178,7 +178,9 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
         rcases hmem with ⟨hm, -⟩ | hm
         · by_cases hxa : x = a
           · subst hxa; simp [hnone] at hlt; omega
-          · simp [hxa] at hlt; exact hnod ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hm, hlt⟩))⟩
+          · simp [hxa] at hlt
+            exact hnod ⟨hen, Or.inr (Or.inr (Or.inl ⟨x, act, hm, hlt.1,
+              fun ⟨b, hb, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hb))⟩))⟩
         · simp only [List.mem_map, List.mem_filter] at hm
           obtain ⟨act', ⟨hact', -⟩, hpair⟩ := hm
           have hxa : x = a := (Prod.mk.inj hpair).1.symm

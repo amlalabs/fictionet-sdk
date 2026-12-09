@@ -229,6 +229,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     cases se <;> exact hc
   | ipv6DisabledDrop _ _ => replace hs := LinkStep.ipv6DisabledDrop_iff.mp hs; obtain rfl := hs.next; rfl
   | tick t => obtain ⟨hle, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
+  | deferred t => obtain ⟨hle, _, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | nd _ _ t _ _ out _ _ =>
     replace hs := LinkStep.nd_iff.mp hs
     obtain ⟨_, hs⟩ := hs

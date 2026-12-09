@@ -271,7 +271,8 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     (si : SimInv c dom rdom q cur_t) {s : _root_.Link.Calls.Solicited}
     (hs : s ∈ q.nd.owedNa)
     (hany_bound : (q.nd.own.any fun o => o.address == s.target && o.anycast) = true →
-      cur_t ≤ s.received + maxAnycastDelayTime)
+      cur_t ≤ s.received + maxAnycastDelayTime ∨
+        q.nd.Moved cur_t (s.received + maxAnycastDelayTime) (fun _ => True))
     (hsrc_ready : c.answerOnlyKnownNs = true ∨ isUnspecified s.ip.src = true ∨
       (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true) :
     ∃ es q', SimStepNaPost c dom rdom q cur_t es q' := by
@@ -426,20 +427,38 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         · rfl
         · exact absurd ((isUnspecified_iff_eq _).mp h) hu
       rw [ite_eq_right_of_eq_false _ _ (eq_false hu), ite_eq_right_of_eq_false _ _ (by simp [huf])]
-  have hans : Answers false c.station.recog.station
-      (fun a => q_mid.nd.own.any fun o => o.address == a && o.anycast)
-      (fun _ => false) [(s1.received, s1.ip.src, s1.ip.dst, s1.target)] [(cur_t, rep)] := by
+  -- The reply answers `s1` at any time from its receipt to the end of its
+  -- window; past the window only as one a deferral moved (`NaAnswers`).
+  have hans_at : ∀ tt, s1.received ≤ tt → (anyc = true → tt ≤ s1.received + maxAnycastDelayTime) →
+      Answers false c.station.recog.station
+        (fun a => q_mid.nd.own.any fun o => o.address == a && o.anycast)
+        (fun _ => false) [(s1.received, s1.ip.src, s1.ip.dst, s1.target)] [(tt, rep)] := by
+    intro tt hle hwin
     refine ⟨id, fun _ _ h => h, fun i => ?_⟩
     have hi : i = ⟨0, by simp⟩ := Fin.ext (by
       have hlt : i.val < 1 := by exact i.isLt
       change i.val = 0; omega)
     subst hi
-    refine ⟨by rw [hs1_recv]; exact hrecv, fun h => ?_, true, ?_⟩
+    refine ⟨hle, fun h => ?_, true, ?_⟩
     · simp only [Bool.or_false, hmid_own, hs1_tgt] at h
-      rw [hs1_recv]; exact hany_bound h
+      exact hwin h
     · change rep = naReply false c.station.recog.station s1.ip.src s1.ip.dst s1.target
         (q_mid.nd.own.any fun o => o.address == s1.target && o.anycast) false true
       simp only [rep, _root_.Link.Calls.NdState.sender, hmid_own, hs1_tgt, anyc]
+  have hdef : q_mid.nd.deferrals = q.nd.deferrals := by
+    have h := congrArg (fun x : _root_.Link.Calls.State => x.nd.deferrals) hmid_next
+    simpa [_root_.Link.Calls.State.at] using h
+  have hans : _root_.Link.Calls.NaAnswers c q_mid.nd s1 cur_t rep := by
+    by_cases hwin : anyc = true → cur_t ≤ s.received + maxAnycastDelayTime
+    · exact Or.inl (hans_at _ (by rw [hs1_recv]; exact hrecv) (fun h => by rw [hs1_recv]; exact hwin h))
+    · have ha : anyc = true := Classical.byContradiction fun hna => hwin (fun h => absurd h hna)
+      have hmv : q.nd.Moved cur_t (s.received + maxAnycastDelayTime) (fun _ => True) := by
+        rcases hany_bound ha with h | h
+        · exact absurd (fun _ => h) hwin
+        · exact h
+      obtain ⟨b, hb, hd, -⟩ := hmv
+      refine Or.inr ⟨⟨b, by rw [hdef]; exact hb, by rw [hs1_recv]; exact hd, trivial⟩,
+        hans_at _ (Nat.le_add_right _ _) (fun _ => le_refl _)⟩
   let q' : _root_.Link.Calls.State :=
     { q.at cur_t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q_mid (.na cur_t s1 rep opts ip icmp r w) q' := by

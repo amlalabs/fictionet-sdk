@@ -49,6 +49,8 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep; have hq' := hstep.next; rw [hq']; simp
   | nd _ _ _ _ _ _ _ _ =>
     have h := hsil.below_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
+  | deferred _ =>
+    have h := hsil.below_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | na _ _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | dropUnresolvedNa _ _ =>
@@ -177,11 +179,12 @@ theorem clean_owedNa_of_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLin
       exfalso
       have hx := hdrop x List.mem_cons_self
       rw [hnm] at hx
-      rcases hx with h | ⟨ha, hr, ht⟩
+      rcases hx with h | ⟨ha, hr, ht, hnd⟩
       · cases h
       · exact hno ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x,
           hperm.mem_iff.mpr (List.mem_append_left lv List.mem_cons_self),
-          ha, hr, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
+          ha, hr, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega,
+          fun ⟨b, hb, _⟩ => by rw [hnd _ (by omega)] at hb; cases hb⟩)))⟩
   subst hdr; exact ⟨lv, hperm, hrel⟩
 
 theorem activeCount_zero_of_due_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
