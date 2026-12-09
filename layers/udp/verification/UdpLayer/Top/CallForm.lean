@@ -542,10 +542,12 @@ theorem udp_meets_rfc
     · -- prepare
       intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
       refine Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True) (fun _ h => h) ?_ ?_
-      · intro _ _ _ _ hrel'
+      · intro _ _ _ t hrel'
         obtain ⟨q', r'⟩ := hrel'
-        exact ⟨q', { r' with kept := r'.kept.deferred (fun _ => rfl),
-          sim := by rw [ups_deferred]; exact r'.sim }⟩
+        have kept' := r'.kept.deferred (fun _ => rfl) (now := t)
+        have sim' := r'.sim
+        rw [← ups_deferred _ t] at sim'
+        exact ⟨q', { r' with kept := kept', sim := sim' }⟩
       obtain ⟨o, s1, hres⟩ :=
         prepare_sim mem hM' hRows' hsim now
       have hprep := hres.prepare
