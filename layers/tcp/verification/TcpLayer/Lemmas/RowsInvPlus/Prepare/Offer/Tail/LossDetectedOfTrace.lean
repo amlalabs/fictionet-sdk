@@ -30,7 +30,8 @@ namespace TcpLayerTopRowsInvPlusPrepare
 theorem lossDetected_of_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
     {agreed : Agreed} {history : List (Entry Msg)} {reopened : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg agreed history reopened) :
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg agreed history reopened offer handed) :
     LossDetectedOk agreed history := by
   unfold EndpointTraceUntimed at trace
   repeat
