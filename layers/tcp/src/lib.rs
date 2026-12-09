@@ -782,7 +782,7 @@ impl<M: Memory> Tcp<M> {
             return;
         }
         let owed = match reply {
-            Reply::None => return,
+            Reply::None | Reply::Advise => return,
             Reply::Reset(seq) => Owed {
                 ends,
                 seq,
@@ -1173,7 +1173,7 @@ impl<M: Memory> Tcp<M> {
             },
             None => None,
         };
-        let (reply, reported, advised, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
+        let (reply, reported, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = if mtu == 0 {
                     arrive_row_with(
@@ -1223,24 +1223,21 @@ impl<M: Memory> Tcp<M> {
                         row.reset_tsval(),
                     )
                 };
-                (
-                    r,
-                    row.reports.pending,
-                    row.incarnation.retrans.negative_advice_owed,
-                    tos,
-                    hop,
-                    ts_val,
-                )
+                (r, row.reports.pending, tos, hop, ts_val)
             }
-            None => (Reply::None, false, false, 0, None, 0),
+            None => (Reply::None, false, 0, None, 0),
         };
         if reported {
             self.reports_owed = true;
         }
-        if advised {
-            self.advice_owed = true;
-        }
         if !matches!(reply, Reply::None) {
+            // Only a passive SYN retry past R1 raises negative advice in an
+            // arrival, and it says so in its reply: no other take reads the
+            // row's flag here.
+            if matches!(reply, Reply::Advise) {
+                self.advice_owed = true;
+                return Arrived::Row(at);
+            }
             let ends = ends_of(network, source_port, destination_port);
             self.owe_with_ts(
                 ends,
