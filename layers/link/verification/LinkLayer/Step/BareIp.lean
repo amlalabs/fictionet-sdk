@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Unblocked
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -69,7 +70,11 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
       have hpos : s1.owed_up_len > 0#usize := by have : s1.owed_up_len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); scalar_tac
       rw [ite_eq_left hpos] at hw; subst hw; have := u64_max_nat; simp at hw_max; omega
     exact ⟨q1, hrun1, (bare_done_iff inv1).mpr (by rw [inv1.owed_up_eq, hup0]; simp [ringElems])⟩
-  unblocked := fun hrel => ⟨_, rfl, hrel⟩
+  unblocked := fun {s l h} hrel => by
+    obtain ⟨q, _, _, inv⟩ := id hrel
+    refine ⟨s, (LinkEffect.unblocked_eq Mem s).trans ?_, hrel⟩
+    have hd := inv.deferred_never
+    cases s; simp only at hd; subst hd; rfl
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
     refine ⟨if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX, bare_wake_eq inv, ?_⟩
     intro _ t hnot

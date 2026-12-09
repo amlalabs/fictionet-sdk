@@ -131,8 +131,9 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
   have prepared : ∀ {header s'}, LinkEffect.PrepareRun Mem s now header s' →
       linkTakes.LayerInst.prepare s now = ok (header, s') := fun run =>
     (LinkEffect.prepare_effect Mem s now _ _).mpr run
-  cases hdef : LinkEffect.deferredAt s_p'.deferred s_p'.now
-  case true => exact Or.inr hdef
+  by_cases hheld : LinkEffect.deferredAt s_p'.deferred s_p'.now = true
+  · exact Or.inr hheld
+  have hdef : LinkEffect.deferredAt s_p'.deferred s_p'.now = false := by simpa using hheld
   refine Or.inl ?_
   by_cases hready_eq : s_p'.owed_len = 0#usize
   · rcases hready_branch with hpos | ⟨len, hdue, hlen_ok, hlen_pos⟩ | ⟨hd, s_req, harp, hreq⟩
