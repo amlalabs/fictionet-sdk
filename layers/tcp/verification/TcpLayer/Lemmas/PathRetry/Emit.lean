@@ -129,7 +129,8 @@ theorem ready_repair_selected {c : conn.Conn B E} {built : output.Built}
   obtain ⟨⟨beforeMax, positiveRaw⟩, ⟨⟨⟨⟨_, atMaxRow⟩, _⟩, noResendRow⟩, _⟩⟩ := repair
   have positive : 0 < built.plan.text.val := positiveRaw
   have noResend : c.incarnation.resend = .No := by
-    cases hr : c.incarnation.resend <;> rw [hr] at noResendRow <;> first | rfl | cases noResendRow
+    revert noResendRow
+    cases c.incarnation.resend <;> simp
   have occupies : 0 < built.plan.text.val ∨
       (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8 := Or.inl positive
   obtain ⟨source, rowEq, cwndVal, planned⟩ := ready.plan_source occupies
