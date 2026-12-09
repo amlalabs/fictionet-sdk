@@ -208,6 +208,7 @@ theorem keep4At_dropped {entries : Slice PathMtu4} {count aged now : Nat} {expir
       subst hx
       have := hlive.2
       omega
-    · exact absurd ⟨fun h => hsome.1 (by simp [h]), hsome.2⟩ hlive
+    · simp at hsome
+      exact absurd ⟨fun h => hsome.1 (by simp [h]), hsome.2⟩ hlive
 
 end IpLayerPmtu
