@@ -296,7 +296,7 @@ happens once R2 is reached, the timeouts before the fourth do not reach it,
 and the fourth is answered by the close. -/
 theorem r2_500ms_fourth_timeout_r2_ok :
     R2Ok ecfgR agreed r2PosTr := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro j z n hz _ y hoz _ _ r2 hth
     have hlt : j < 15 := (List.getElem?_eq_some_iff.1 hz).1
     rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨
@@ -326,6 +326,17 @@ theorem r2_500ms_fourth_timeout_r2_ok :
          obtain rfl : r2 = .timeoutsAndElapsed 4 500 :=
            Option.some.inj (hth.symm.trans (by decide +kernel))
          exact absurd hre (by decide +kernel))
+  · have none : (prefixes r2PosTr).all (fun pe => match pe.2 with
+        | .sent x _ => !retryAckForm agreed (proj pe.1) x.seg (owedReplies agreed (proj pe.1))
+        | _ => true) = true := by decide +kernel
+    intro pe member
+    have each := List.all_eq_true.mp none pe member
+    split
+    · rename_i x _ event
+      rw [event] at each
+      intro form
+      simp [form] at each
+    · trivial
 
 /-- **Positive.** R2 = 500 ms: R1 is reached at the third timeout, and the
 third retransmission is preceded by negative advice and by the report of the
@@ -370,7 +381,7 @@ theorem r2_500ms_advice_before_close :
 instead of closing violates R2. -/
 theorem r2_reached_no_close_rejected : ¬ R2Ok ecfgR agreed r2NoCloseTr := by
   intro h
-  obtain ⟨k, t', hres, hk⟩ := h.2 13 15100 rfl (by decide) 1001 (by decide +kernel)
+  obtain ⟨k, t', hres, hk⟩ := h.2.1 13 15100 rfl (by decide) 1001 (by decide +kernel)
     (.timeoutsAndElapsed 4 500) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   have h13 := lt_of_inResponse hres
   have hk15 : k < 15 := by
@@ -623,7 +634,7 @@ close fails the trace rule even though no segment was physically sent. -/
 theorem deferred_data_ecn_hold_no_r2_close_rejected :
     ¬ R2Ok ecfgR agreed (deferredDataEceExpiries ++ [.negativeAdvice 16001]) := by
   intro valid
-  obtain ⟨k, t, response, close⟩ := valid.2 14 16001 rfl (by decide) 1002
+  obtain ⟨k, t, response, close⟩ := valid.2.1 14 16001 rfl (by decide) 1002
     (by decide +kernel) (.timeoutsAndElapsed 4 500) (by decide +kernel)
     (by decide +kernel) (by decide +kernel)
   have later := lt_of_inResponse response
@@ -823,11 +834,21 @@ theorem tsTw_state :
     peerFinSeq agreedTs (proj tsTwTr) = some 5001 := by
   decide +kernel
 
+/-- A fresh SYN that the selected listener cannot take (MSS 1 leaves it no
+send room). Ruling M (2026-12-08): a refused hand-off leaves ordinary
+TIME-WAIT processing in effect, so the old connection answers with its
+ordinary acknowledgment; the reset this record used to owe is rejected. -/
 private def rejectedFreshSyn : Rx :=
+  withTimestampOffer (twSyn 6000 (some 200) .replyAck 1) true
+
+/-- The same SYN classified for the reset of the old rule. -/
+private def rejectedFreshSynRst : Rx :=
   withTimestampOffer (twSyn 6000 (some 200) .replyRst 1) true
 
-private def rejectedFreshSynReset : Tx :=
-  mkTx 40 0 6001 (fRst + fAck) (opts := [.timestamps 0 200]) (window := 0)
+/-- The retained connection's acknowledgment: SND.NXT 1002, RCV.NXT 5002,
+echoing TS.Recent 96. -/
+private def rejectedFreshSynAck : Tx :=
+  mkTx 40 1002 5002 fAck (opts := [.timestamps 40 96])
 
 /-- A connection acknowledgment still moves the timestamp checkpoint when it
 announces the peer's newly consumed sequence position. -/
@@ -839,23 +860,24 @@ theorem ordinary_ack_advances_timestamp_checkpoint :
     lastAckSentIn after = some 5002 := by
   decide +kernel
 
-/-- The reset acknowledges the rejected SYN, and the retained connection keeps
-the acknowledgment checkpoint from its own sequence space. -/
-theorem time_wait_reset_keeps_timestamp_checkpoint :
+/-- The ordinary acknowledgment of the refused SYN keeps the acknowledgment
+checkpoint at the retained connection's own RCV.NXT. -/
+theorem time_wait_refused_ack_keeps_timestamp_checkpoint :
     let before := proj tsTwTr ++ [.received rejectedFreshSyn]
-    let after := before ++ [.sent rejectedFreshSynReset]
-    rejectedFreshSynReset.seg.header.ack = 6001 ∧
+    let after := before ++ [.sent rejectedFreshSynAck]
+    rejectedFreshSynAck.seg.header.ack = 5002 ∧
     (tsState agreedTs after).map (·.st.lastAckSent) = some 5002 ∧
     lastAckSentIn after = some 5002 := by
   decide +kernel
 
-/-- Sending the reset owed to the rejected SYN leaves the old TIME-WAIT
-record free to continue. -/
-theorem time_wait_reset_reply_preserves_incarnation :
+/-- Ruling M: the refused SYN is answered by the old connection's ordinary
+acknowledgment, which leaves the TIME-WAIT record running; classifying it
+for a reset is rejected. -/
+theorem time_wait_refused_syn_ordinary_ack :
     let before := proj tsTwTr ++ [.received rejectedFreshSyn]
-    let after := before ++ [.sent rejectedFreshSynReset]
+    let after := before ++ [.sent rejectedFreshSynAck]
     ActionOk cfg6191 agreedTs (proj tsTwTr) rejectedFreshSyn ∧
-    RstFormOk rejectedFreshSyn.seg rejectedFreshSynReset.seg ∧
+    ¬ ActionOk cfg6191 agreedTs (proj tsTwTr) rejectedFreshSynRst ∧
     timeWait agreedTs after = true ∧ ended after = false ∧ pendingAbort agreedTs after = false := by
   decide +kernel
 
