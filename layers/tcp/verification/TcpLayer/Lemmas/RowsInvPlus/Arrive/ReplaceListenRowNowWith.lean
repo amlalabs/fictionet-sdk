@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Conn.SendColdEmpty
@@ -145,7 +146,7 @@ theorem recordsInv_of_closed_or_listen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat 
 and `s.reports_owed`. -/
 theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
-    (hrep : s0.reports_owed = s.reports_owed) (hclk : s0.clock = s.clock)
+    (_hrep : s0.reports_owed = s.reports_owed) (hclk : s0.clock = s.clock)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
@@ -180,21 +181,10 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
         timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) }
   · exact
-      { owed_conn_replies := fun i r inc ha hne =>
-          owedHeld_mono (hdue.owed_conn_replies i r inc ((hact_iff i r inc).mp ha) hne)
-            (Nat.le_of_eq (by rw [hclk]))
-        active_open_syn_due := fun i r inc ha => by
-          rw [hclk]; exact hdue.active_open_syn_due i r inc ((hact_iff i r inc).mp ha)
-        ack_deadline_armed := fun i r inc idx rx ha => by rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx ((hact_iff i r inc).mp ha)
-        unacked_rto_armed := fun i r inc t0 ha => by rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 ((hact_iff i r inc).mp ha)
-        unacked_retransmit_armed := fun i r inc ha => by rw [hclk]; exact hdue.unacked_retransmit_armed i r inc ((hact_iff i r inc).mp ha)
-        zwp_armed := fun i r inc b ha => by rw [hclk]; exact hdue.zwp_armed i r inc b ((hact_iff i r inc).mp ha)
-        fin_queued_progress := fun i r inc ha => by rw [hclk]; exact hdue.fin_queued_progress i r inc ((hact_iff i r inc).mp ha)
-        fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc ((hact_iff i r inc).mp ha)
-        unsent_progress := fun i r inc ha => by rw [hclk]; exact hdue.unsent_progress i r inc ((hact_iff i r inc).mp ha)
-        pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
-        pending_report_pullable := fun i r inc ha hnp => by
-          rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
+      TcpLayerTopFrameHostDue.due_after_slots (Nat.le_of_eq (by rw [hclk]))
+        (fun _ h => h) hdue
+        (fun i r inc ha => Or.inr ((hact_iff i r inc).mp ha))
+        (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
 
 /-- `tcpTopRel_of_owed_view_eq` at a named witness `cs`. -/
 theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -291,58 +281,10 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         rtt_min_floor := hnb.rtt_min_floor
         timers_wake_eq := hnb.timers_wake_eq }
   · exact
-      { owed_conn_replies := fun i row inc ha hne =>
-          owedHeld_mono (hdue.owed_conn_replies i row inc (hact_mp i row inc ha) hne)
-            (by show s.clock.val ≤ eff.val; rw [heff]; exact Nat.le_max_left _ _)
-        active_open_syn_due := fun i row inc ha hss hnx =>
-          (hdue.active_open_syn_due i row inc (hact_mp i row inc ha) hss hnx).imp id
-            (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by dsimp only [s1]; omega)⟩)
-        ack_deadline_armed := fun i row inc idx rx ha hidx hna hno => by
-          obtain ⟨h1, h2, h3, hdisj⟩ := hdue.ack_deadline_armed i row inc idx rx (hact_mp i row inc ha) hidx hna hno
-          refine ⟨h1, h2, h3, ?_⟩
-          rcases hdisj with ha1 | ⟨ha2a, ha2b, hdef⟩ | ha3
-          · exact Or.inl ha1
-          · exact Or.inr (Or.inl ⟨ha2a, ha2b,
-              hdef.imp (ackDeferredBelow_mono (fun e he' => List.mem_append_left _ he'))
-                (fun hle => by dsimp only [s1]; omega)⟩)
-          · exact Or.inr (Or.inr ha3)
-        unacked_rto_armed := fun i row inc t0 ha heo => by
-          obtain ⟨hlt, hdisj⟩ := hdue.unacked_rto_armed i row inc t0 (hact_mp i row inc ha) heo
-          refine ⟨hlt, ?_⟩
-          rcases hdisj with h1 | h2 | h3
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr (h3.clock_mono (by dsimp only [s1]; omega)))
-        unacked_retransmit_armed := fun i row inc ha hlt =>
-          (hdue.unacked_retransmit_armed i row inc (hact_mp i row inc ha) hlt).imp id
-            (fun h => h.imp (fun h3 => h3.clock_mono (by dsimp only [s1]; omega)) id)
-        zwp_armed := fun i row inc b ha hpw hlen => by
-          obtain ⟨h1, h2⟩ := hdue.zwp_armed i row inc b (hact_mp i row inc ha) hpw hlen
-          refine ⟨fun heq => ?_, fun hlt => ?_⟩
-          · rcases h1 heq with a1 | a2 | hrt_zwp | a3
-            · exact Or.inl a1
-            · exact Or.inr (Or.inl a2)
-            · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-            · exact Or.inr (Or.inr (Or.inr (a3.clock_mono (by dsimp only [s1]; omega))))
-          · rcases h2 hlt with a1 | a2 | a3
-            · exact Or.inl a1
-            · exact Or.inr (Or.inl a2)
-            · exact Or.inr (Or.inr (a3.clock_mono (by dsimp only [s1]; omega)))
-        fin_queued_ready := fun i row inc ha => hdue.fin_queued_ready i row inc (hact_mp i row inc ha)
-        fin_queued_progress := fun i row inc ha hq => by
-          rcases hdue.fin_queued_progress i row inc (hact_mp i row inc ha) hq with a1 | a2 | a3 | a4
-          · exact Or.inl a1
-          · exact Or.inr (Or.inl a2)
-          · exact Or.inr (Or.inr (Or.inl a3))
-          · exact Or.inr (Or.inr (Or.inr (by dsimp only [s1]; omega)))
-        unsent_progress := fun i row inc ha hft hns hlen hum => by
-          rcases hdue.unsent_progress i row inc (hact_mp i row inc ha) hft hns hlen hum with a1 | a2 | a3
-          · exact Or.inl a1
-          · exact Or.inr (Or.inl a2)
-          · exact Or.inr (Or.inr (by dsimp only [s1]; omega))
-        pending_reset_tracked := hdue.pending_reset_tracked
-        pending_report_pullable := fun i row inc ha =>
-          hdue.pending_report_pullable i row inc (hact_mp i row inc ha) }
+      TcpLayerTopFrameHostDue.due_after_slots (by show s.clock.val ≤ eff.val; rw [heff]; exact Nat.le_max_left _ _)
+        (fun _ h => List.mem_append_left _ h) hdue
+        (fun i r inc ha => Or.inr (hact_mp i r inc ha))
+        (fun _ _ hs => Or.inr hs)
 
 /-! ## `LISTEN` unmatched / non-SYN / full-queue / rejected zero-MSS SYN arrivals -/
 

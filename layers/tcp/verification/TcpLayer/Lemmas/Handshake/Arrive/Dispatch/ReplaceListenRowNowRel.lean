@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Constants
@@ -179,27 +180,10 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
           idle_deadlines_exact := fun i r hs => hnb.idle_deadlines_exact i r ((hslot_iff i r).mp hs)
           rtt_min_floor := fun i r hs => hnb.rtt_min_floor i r ((hslot_iff i r).mp hs)
           timers_wake_eq := fun i r hs => hnb.timers_wake_eq i r ((hslot_iff i r).mp hs) },
-        { owed_conn_replies := fun i r inc ha hne =>
-            owedHeld_mono (hdue.owed_conn_replies i r inc (hact_mp i r inc ha) hne)
-              (Nat.le_of_eq (by rw [hclk]))
-          active_open_syn_due := fun i r inc ha => by
-            rw [hclk]; exact hdue.active_open_syn_due i r inc (hact_mp i r inc ha)
-          ack_deadline_armed := fun i r inc idx rx ha => by
-            rw [hclk]; exact hdue.ack_deadline_armed i r inc idx rx (hact_mp i r inc ha)
-          unacked_rto_armed := fun i r inc t0 ha => by
-            rw [hclk]; exact hdue.unacked_rto_armed i r inc t0 (hact_mp i r inc ha)
-          unacked_retransmit_armed := fun i r inc ha => by
-            rw [hclk]; exact hdue.unacked_retransmit_armed i r inc (hact_mp i r inc ha)
-          zwp_armed := fun i r inc b ha => by
-            rw [hclk]; exact hdue.zwp_armed i r inc b (hact_mp i r inc ha)
-          fin_queued_ready := fun i r inc ha => hdue.fin_queued_ready i r inc (hact_mp i r inc ha)
-          fin_queued_progress := fun i r inc ha => by
-            rw [hclk]; exact hdue.fin_queued_progress i r inc (hact_mp i r inc ha)
-          unsent_progress := fun i r inc ha => by
-            rw [hclk]; exact hdue.unsent_progress i r inc (hact_mp i r inc ha)
-          pending_reset_tracked := fun i r hs => hdue.pending_reset_tracked i r ((hslot_iff i r).mp hs)
-          pending_report_pullable := fun i r inc ha => by
-            rw [hrep]; exact hdue.pending_report_pullable i r inc (hact_mp i r inc ha) }⟩ }
+        TcpLayerTopFrameHostDue.due_after_slots (Nat.le_of_eq (by rw [hclk]))
+          (fun _ h => h) hdue
+          (fun i r inc ha => Or.inr (hact_mp i r inc ha))
+          (fun i r hs => Or.inr ((hslot_iff i r).mp hs))⟩ }
 
 /-! ## Stateless reset reply construction (`WireRoundTrip.encode`) -/
 
