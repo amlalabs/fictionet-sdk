@@ -15,35 +15,34 @@ namespace Calls
 
 /-- No deferral at `t - 1`: no frame is moved at `t`. -/
 def NdState.NoDeferralBefore (n : NdState) (t : Nat) : Prop :=
-  ∀ s, n.deferred ≠ some (t - 1, s)
+  n.deferrals (t - 1) = none
 
 /-- With no deferral at `t - 1`, nothing is moved at `t`. -/
 theorem NdState.not_moved {n : NdState} {t : Nat} (h : n.NoDeferralBefore t) (due : Nat)
     (src : Bool → Prop) : ¬ n.Moved t due src := by
   rintro ⟨s, hs, -⟩
-  exact h s hs
-
-/-- A state that never deferred moves nothing. -/
-theorem NdState.noDeferralBefore_none {n : NdState} (h : n.deferred = none) (t : Nat) :
-    n.NoDeferralBefore t := by
-  intro s hs
   rw [h] at hs
   cases hs
+
+/-- A state that never deferred moves nothing. -/
+theorem NdState.noDeferralBefore_none {n : NdState} (h : ∀ x, n.deferrals x = none) (t : Nat) :
+    n.NoDeferralBefore t :=
+  h (t - 1)
 
 /-- With no deferral at `t - 1` before or after, setting the deferral
 changes no deadline at `t`. -/
 theorem NdState.overdue_with_deferred (c : Config) {n : NdState} {t : Nat}
-    (x : Option (Nat × Bool)) (hn : n.NoDeferralBefore t) (hx : ∀ s, x ≠ some (t - 1, s)) :
-    NdState.Overdue c { n with deferred := x } t ↔ NdState.Overdue c n t := by
+    (x : Nat → Option Bool) (hn : n.NoDeferralBefore t) (hx : x (t - 1) = none) :
+    NdState.Overdue c { n with deferrals := x } t ↔ NdState.Overdue c n t := by
   have h₁ := NdState.not_moved hn
-  have h₂ := NdState.not_moved (n := { n with deferred := x }) hx
+  have h₂ := NdState.not_moved (n := { n with deferrals := x }) hx
   simp only [NdState.Overdue, h₁, h₂, not_false_eq_true, and_true]
   exact Iff.rfl
 
 /-- The same for `missedAt`. -/
 theorem missedAt_with_deferred (c : Config) {n : NdState} {t : Nat} {m : Bool}
-    (x : Option (Nat × Bool)) (hn : n.NoDeferralBefore t) (hx : ∀ s, x ≠ some (t - 1, s)) :
-    missedAt c { n with deferred := x } t m ↔ missedAt c n t m := by
+    (x : Nat → Option Bool) (hn : n.NoDeferralBefore t) (hx : x (t - 1) = none) :
+    missedAt c { n with deferrals := x } t m ↔ missedAt c n t m := by
   unfold missedAt
   rw [NdState.overdue_with_deferred c x hn hx]
 
@@ -51,8 +50,8 @@ theorem missedAt_with_deferred (c : Config) {n : NdState} {t : Nat} {m : Bool}
 that never deferred. -/
 theorem NdState.overdue_of_noDeferralBefore (c : Config) {n : NdState} {t : Nat}
     (hn : n.NoDeferralBefore t) :
-    NdState.Overdue c n t ↔ NdState.Overdue c { n with deferred := none } t :=
-  (NdState.overdue_with_deferred c none hn (fun _ h => by cases h)).symm
+    NdState.Overdue c n t ↔ NdState.Overdue c { n with deferrals := fun _ => none } t :=
+  (NdState.overdue_with_deferred c (fun _ => none) hn rfl).symm
 
 end Calls
 end Link

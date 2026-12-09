@@ -268,9 +268,10 @@ structure NdState where
   /-- Per-address six-octet nonce drawn when each tentative address began
   Duplicate Address Detection (`none` when absent or exhausted). -/
   dadNonce : Ip6 → Option Nat := fun _ => none
-  /-- The layer below's last "later" for a frame (`Ev.deferred`): its time,
-  and whether an address was assigned then to send a solicitation from. -/
-  deferred : Option (Nat × Bool) := none
+  /-- The layer below's "later"s for frames (`Ev.deferred`), by time: at
+  each time it answered "later", whether an address was assigned at the last
+  one then to send a solicitation from. -/
+  deferrals : Nat → Option Bool := fun _ => none
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
@@ -882,7 +883,7 @@ timer moves, and nothing moves past the time after the last deferral.
 /-- The layer below deferred at `t - 1`, a frame due by `due` was due by
 then, and `src` held at the deferral. -/
 def NdState.Moved (n : NdState) (t due : Nat) (src : Bool → Prop) : Prop :=
-  ∃ s, n.deferred = some (t - 1, s) ∧ due ≤ t - 1 ∧ src s
+  ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s
 
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
@@ -1450,7 +1451,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .deferred t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assigned a = true) ∧
-      q' = { q.at t with nd := { q.nd with missedDeadline := m, deferred := some (t, src) } }
+      q' = { q.at t with nd := { q.nd with missedDeadline := m,
+        deferrals := fun x => if x = t then some src else q.nd.deferrals x } }
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       q' = { q with nd := { q.nd with owedUp := pre ++ post } }
   | .bareIpIn b out, q' => c.bareIp = true ∧ q' = q ∧
