@@ -287,7 +287,7 @@ private def sentTailExec {B E : Type}
   let (r10, b11) ← match self9.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self9.reset, false)
-  if ((((((¬ self9.incarnation.ack_owed) && (¬ more_text)) && b8) && b9) &&
+  if (((((((¬ self9.incarnation.ack_owed) && (¬ (self9.flight.retry_end != 0#u64))) && (¬ more_text)) && b8) && b9) &&
     (¬ b10)) && b11) && (self9.incarnation.send.next != self9.incarnation.send.iss) then
     ok { self9 with incarnation := { self9.incarnation with resend := r9, keep_alive_owed := ka1, send := { self9.incarnation.send with fin := f } }, owes := false, reset := r10 }
   else
@@ -711,7 +711,7 @@ private theorem sent_tail_preserves {B E : Type}
       exfalso
       simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne] at hclr_ow
       rcases hcond with h1 | h2 | h3 | h4 | h5 | h6 | h7
-      · rw [h1] at hclr_ow; cases hclr_ow.1.1.1.1.1.1
+      · rw [h1] at hclr_ow; cases hclr_ow.1.1.1.1.1.1.1
       · exact h2 (hf9_eq.2.mp hclr_ow.1.1.1.1.2)
       · exact h3 (hr9_eq.2.mp hclr_ow.1.1.1.2)
       · exact absurd (hka1_eq.2.mpr h4) (of_decide_eq_true hclr_ow.1.1.2)
@@ -1153,7 +1153,7 @@ private theorem sent_next_rtt_config {B E : Type}
     cases (TcpEffect.resent_effect bR bM eR eM x a d e y).mp hr <;> rfl
   match (TcpEffect.sent_effect bR bM eR eM c b now c1).mp hrun with
   | .mk (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
-      (self6 := self6) (self7 := self7) resend_run idle_run end_run karn_run ack_run retrans_run
+      (self6 := self6) (self7 := self7) _ resend_run idle_run end_run karn_run _ ack_run retrans_run
       syn_fin_cold_run tail_run =>
     have h1 : self1.next_rtt_config = c.next_rtt_config := by
       cases resend_run with
@@ -1268,12 +1268,13 @@ theorem sent_post_spec {B E : Type}
   match (TcpEffect.sent_effect bR bM eR eM c b now c1).mp hrun with
   | .mk (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
       (self6 := self6_in) (self7 := self6_fin) (endSeq := end1) (idle := idle)
-      (timerChanged1 := tc0) (timerChanged2 := tc_in)
+      (timerChanged1 := tc0) (timerChanged2 := tc_in) (f0 := f0) (f1 := f1)
+      (repair_run := _hrepair_run) (flight_record_run := _hrecord_run)
       (resend_run := hresend_run) (idle_run := hidle_run) (end_run := hend_run)
       (karn_run := hkarn_run) (ack_run := hack_run) (retrans_run := hretrans_run)
       (syn_fin_cold_run := hsyn_fin_run) (tail_run := htail_run) =>
     -- Step 1: resent / resend_waits
-    have hres_f : ∀ c0, output.Conn.resent bR bM eR eM c b.plan.seq b.plan.text c.incarnation.send.max = ok c0 →
+    have hres_f : ∀ c0, output.Conn.resent bR bM eR eM { c with flight := f0 } b.plan.seq b.plan.text c.incarnation.send.max = ok c0 →
         ColdMaskSound c0 ∧ c0.incarnation.state = c.incarnation.state ∧ c0.incarnation.send = c.incarnation.send ∧
         c0.incarnation.recv = c.incarnation.recv ∧ c0.incarnation.agreed = c.incarnation.agreed ∧
         c0.incarnation.congestion = c.incarnation.congestion ∧ c0.incarnation.cc = c.incarnation.cc ∧
@@ -1296,7 +1297,7 @@ theorem sent_post_spec {B E : Type}
         c0.settings = c.settings ∧ c0.owes = c.owes ∧ c0.reset = c.reset ∧
         c0.reopen = c.reopen ∧ c0.send_buffer = c.send_buffer ∧ c0.recv_buffer = c.recv_buffer := by
       intro c0 hc0
-      obtain ⟨c0', hc0', h1, h2⟩ := TcpLayerTopTimersEmitSent.resent_spec bR bM eR eM c
+      obtain ⟨c0', hc0', h1, h2⟩ := TcpLayerTopTimersEmitSent.resent_spec bR bM eR eM { c with flight := f0 }
         b.plan.seq b.plan.text c.incarnation.send.max (fun _ _ => by omega)
       obtain rfl := ok_inj (hc0'.symm.trans hc0)
       by_cases hsk : c.incarnation.send.max.val ≤ b.plan.seq.val ∨ b.plan.text = 0#u64
