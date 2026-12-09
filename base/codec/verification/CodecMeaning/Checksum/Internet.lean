@@ -499,7 +499,7 @@ theorem complement_spec (bytes : Slice U8) (t : U64)
     rw [BitVec.toNat_not]; rfl
   suffices key : ∀ (opt : Option U8) (t1 : U64) (wo : Nat),
       CodecEffect.ComplementOddByte bytes opt →
-      CodecEffect.ComplementOddAdd t opt t1 wo →
+      CodecEffect.ComplementOddAdd t opt t1 →
       foldCarries t1.val = foldCarries (leSum bytes.val) →
       checksum.complement bytes t ⦃ v => v.val = internetChecksum bytes.val ⦄ by
     rcases Nat.mod_two_eq_zero_or_one bytes.val.length with heven | hodd

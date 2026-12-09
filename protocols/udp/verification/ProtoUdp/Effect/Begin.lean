@@ -11,9 +11,8 @@ import Library
 destination port, and truncated 16-bit length, and initializes a checksum state
 with `Internet::of_total`.
 
-`begin_effect` states its run as `BeginRun`, carrying the step count of the
-call plus `pseudo_sum` and `Internet::of_total`. This is the only file that
-unfolds `datagram.begin`. -/
+`begin_effect` states its run as `BeginRun`. This is the only file that unfolds
+`datagram.begin`. -/
 
 @[expose] public section
 
@@ -24,44 +23,21 @@ set_option autoImplicit false
 
 namespace ProtoUdpEffect
 
-/-- What a run of `datagram::begin` answers and the steps it takes. -/
+/-- What a run of `datagram::begin` answers. -/
 inductive BeginRun (addresses : datagram.Addresses) (source destination : Std.U16)
-    (length : Usize) : fictionet_codec.checksum.Internet → Nat → Prop
-  | mk {pseudo s1 s2 s3 : U64} {w_pseudo : Nat}
-      (pseudo_run : PseudoSumRun addresses length pseudo w_pseudo)
+    (length : Usize) : fictionet_codec.checksum.Internet → Prop
+  | mk {pseudo s1 s2 s3 : U64}
+      (pseudo_run : PseudoSumRun addresses length pseudo)
       (add_src : pseudo + UScalar.cast .U64 source = ok s1)
       (add_dst : s1 + UScalar.cast .U64 destination = ok s2)
       (add_len : s2 + UScalar.cast .U64 (UScalar.cast .U16 length) = ok s3) :
       BeginRun addresses source destination length
         (fictionet_codec.checksum.Internet.mk (CodecEffect.foldTo16Value s3) none)
-        (1 + w_pseudo + 1)
-
-/-- Exact step count of `datagram::begin` from its address family. -/
-def beginSteps (addresses : datagram.Addresses) : Nat :=
-  1 + pseudoSumSteps addresses + 1
-
-/-- Every run of `datagram::begin` produces the same checksum state and step count. -/
-theorem BeginRun.det {addresses : datagram.Addresses} {source destination : Std.U16}
-    {length : Usize} {out1 out2 : fictionet_codec.checksum.Internet} {s1 s2 : Nat}
-    (r1 : BeginRun addresses source destination length out1 s1)
-    (r2 : BeginRun addresses source destination length out2 s2) :
-    out1 = out2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .mk (pseudo_run := hp1) (add_src := hs1) (add_dst := hd1) (add_len := hl1),
-    .mk (pseudo_run := hp2) (add_src := hs2) (add_dst := hd2) (add_len := hl2) =>
-    obtain ⟨rfl, rfl⟩ := PseudoSumRun.det hp1 hp2
-    rw [hs1, Result.ok.injEq] at hs2
-    subst hs2
-    rw [hd1, Result.ok.injEq] at hd2
-    subst hd2
-    rw [hl1, Result.ok.injEq] at hl2
-    subst hl2
-    exact ⟨rfl, rfl⟩
 
 theorem begin_to_run {addresses : datagram.Addresses} {source destination : Std.U16}
     {length : Usize} {out : fictionet_codec.checksum.Internet}
     (h : datagram.begin addresses source destination length = ok out) :
-    BeginRun addresses source destination length out (beginSteps addresses) := by
+    BeginRun addresses source destination length out := by
   unfold datagram.begin at h
   obtain ⟨pseudo, hp, h1⟩ := Library.bind_ok_inv h
   have hrp := pseudo_sum_to_run hp
@@ -74,8 +50,8 @@ theorem begin_to_run {addresses : datagram.Addresses} {source destination : Std.
   exact .mk hrp hs1 hs2 hs3
 
 theorem begin_of_run {addresses : datagram.Addresses} {source destination : Std.U16}
-    {length : Usize} {out : fictionet_codec.checksum.Internet} {steps : Nat}
-    (run : BeginRun addresses source destination length out steps) :
+    {length : Usize} {out : fictionet_codec.checksum.Internet}
+    (run : BeginRun addresses source destination length out) :
     datagram.begin addresses source destination length = ok out := by
   unfold datagram.begin
   match run with
@@ -88,7 +64,7 @@ theorem begin_of_run {addresses : datagram.Addresses} {source destination : Std.
 theorem begin_effect (addresses : datagram.Addresses) (source destination : Std.U16)
     (length : Usize) (out : fictionet_codec.checksum.Internet) :
     datagram.begin addresses source destination length = ok out ↔
-      BeginRun addresses source destination length out (beginSteps addresses) :=
+      BeginRun addresses source destination length out :=
   ⟨begin_to_run, begin_of_run⟩
 
 end ProtoUdpEffect
