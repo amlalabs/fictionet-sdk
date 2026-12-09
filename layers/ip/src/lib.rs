@@ -1968,7 +1968,7 @@ impl<M: Memory> Layer for Ip<M> {
         }
     }
 
-    #[inline]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn prepare(&mut self, now: u64) -> Option<Header<Frame<u32>>> {
         let now = call_time(now);
         if self.host.want_wake != u64::MAX {
@@ -2004,13 +2004,15 @@ impl<M: Memory> Layer for Ip<M> {
                 self.expire(eff);
             }
         }
-        let eff = if now > self.host.now {
-            now
-        } else {
-            self.host.now
-        };
-        if self.deferred_at == eff {
-            return None;
+        if self.host.icmp.len != 0 {
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
+            if self.deferred_at == eff {
+                return None;
+            }
         }
         self.host.icmp.front()
     }

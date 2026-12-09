@@ -1989,13 +1989,13 @@ impl<M: Memory> Layer for Link<M> {
         if self.owed_len > 0 {
             self.prune_owed(now);
         }
-        if self.deferred_now() {
-            return None;
-        }
         if self.owed_len == 0 {
             if now >= self.due {
                 let len = self.nd_ready_len(now);
                 if len > 0 {
+                    if self.deferred_now() {
+                        return None;
+                    }
                     return Some(Header {
                         len,
                         requested: Device,
@@ -2004,10 +2004,13 @@ impl<M: Memory> Layer for Link<M> {
                 }
                 self.due = self.next_due();
             }
-            if now < self.arp_due {
+            if (now < self.arp_due) || self.deferred_now() {
                 return None;
             }
             return self.request_header();
+        }
+        if self.deferred_now() {
+            return None;
         }
         Some(Header {
             len: Self::owed_len_of(&self.owed.as_ref()[self.owed_start]),
@@ -2089,16 +2092,21 @@ impl<M: Memory> Layer for Link<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if self.deferred_now() {
-            return self.wake_deferred();
-        }
         if (self.owed_len > 0) | (self.owed_up_len > 0) {
-            0
-        } else if self.arp_due < self.due {
+            if (self.owed_up_len == 0) && self.deferred_now() {
+                return self.wake_deferred();
+            }
+            return 0;
+        }
+        let at = if self.arp_due < self.due {
             self.arp_due
         } else {
             self.due
+        };
+        if (at <= self.now) && self.deferred_now() {
+            return self.wake_deferred();
         }
+        at
     }
 }
 
