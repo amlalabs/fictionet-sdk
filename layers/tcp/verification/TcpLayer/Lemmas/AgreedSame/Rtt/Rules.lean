@@ -225,15 +225,27 @@ theorem lastTxOf_same {tr : List (Entry Message)} (h : Same a a' (proj tr)) (y :
 exemptions of RFC 5681 §§3.2, 4.3 and RFC 6675 §4, for `a'` on a log `a` and `a'`
 read the same. -/
 theorem retransmitTimingOk_agreed_same (p : RtoProfile) {tr : List (Entry Message)}
-    (h : Same a a' (proj tr)) (H : RetransmitTimingOk p a tr) : RetransmitTimingOk p a' tr := by
-  unfold RetransmitTimingOk at H ⊢
+    (h : Same a a' (proj tr)) {profile : Bool}
+    (H : RetransmitTimingOkFor p a tr profile) : RetransmitTimingOkFor p a' tr profile := by
+  unfold RetransmitTimingOkFor at H ⊢
   intro pe hpe
   have H' := H pe hpe
   obtain ⟨r, e⟩ := pe
   have h1 : Same a a' (proj r) := same_pe1 h hpe
+  have sameCut (j : Nat) (y : UInt32) (limit : Nat) :
+      PathMtuRetryCut a (r.take j) y limit ↔ PathMtuRetryCut a' (r.take j) y limit := by
+    have sendState := take_sndState a a' h1 j
+    have lastTransmission := lastTxOf_same a a' (same_take h1 j) y
+    constructor
+    · intro cut
+      exact ⟨by rw [← sendState]; exact cut.outstandingAtCut,
+        by rw [← lastTransmission]; exact cut.oversizedBeforeCut⟩
+    · intro cut
+      exact ⟨by rw [sendState]; exact cut.outstandingAtCut,
+        by rw [lastTransmission]; exact cut.oversizedBeforeCut⟩
   cases e <;> first
     | trivial
-    | simpa only [fastRetransmit_same a a' h1, retransmits_same a a' h1,
+    | simpa only [RetransmitTimingAtSend, sameCut, fastRetransmit_same a a' h1, retransmits_same a a' h1,
         lossEpisode_same a a' h1, episodeRetransmitted_same a a' h1,
         sackIsLost_same a a' h1, sndState_agreed_same a a' (proj r) h1,
         dupAcks_same a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,

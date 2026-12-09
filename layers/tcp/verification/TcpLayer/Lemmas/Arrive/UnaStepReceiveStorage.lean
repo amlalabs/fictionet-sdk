@@ -12,6 +12,16 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.EndLimitedCredit
+import TcpLayer.Effect.Arrive.AdvanceUnaInner
+import TcpLayer.Effect.Arrive.AdvanceUna
+import TcpLayer.Effect.Arrive.LeftHandshakeEdge
+import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Flight.Mutate
+import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Consume
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,80 +59,198 @@ theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
     advance_una_cold_receive_frame iR iM eR eM true x d una ack acked stamps eceBlock h
   exact ⟨recv, state, send⟩
 
+/-- The exact send-buffer and flight-store observations of an advancing ACK. -/
+structure AdvanceUnaFlightPost {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (before after : conn.Conn B E) (ack : U64) : Prop where
+  iss : after.send.iss = before.send.iss
+  una : after.send.una = ack
+  max : after.send.max = before.send.max
+  fin : after.send.fin = before.send.fin
+  updates : ∃ (acked : U64) (pending : Bool),
+    acked.val = min ack.val (TcpEffect.advanceUnaFinAt before.send.fin).val - TcpLayerTopInv.textStart before ∧
+    TcpEffect.AdvanceUnaBuffer bR bM before acked after.send_buffer ∧
+    flight.Flight.acknowledge eR eM before.flight ack = ok (pending, after.flight) ∧
+    after.owes = (if pending then true else before.owes)
+
+private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
+    (stamps : Option (U32 × U32)) (eceBlock full : Bool)
+    (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eceBlock = ok d)
+    (belowMax : full = false → ack.val < x.incarnation.send.max.val) :
+    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧
+      ackReceiveStorage full d = ackReceiveStorage full x ∧
+      AdvanceUnaFlightPost iR iM eR eM x d ack := by
+  let base (tracked : Bool × flight.Flight E) (sendBuf : ring.Ring B) :=
+    TcpEffect.advanceUnaBase (TcpEffect.advanceUnaFlight x tracked) ack sendBuf
+  have handshake {issNext : U64} {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
+      {row : conn.Conn B E} (edge : TcpEffect.AdvanceUnaHandshake iR iM eR eM
+        (TcpEffect.advanceUnaFlight x tracked) issNext ack sendBuf row) :
+      AckStorageFrame full (base tracked sendBuf) row := by
+    match edge with
+    | .left_edge (edge_ok := step) .. =>
+      cases (TcpEffect.left_handshake_edge_effect iR iM eR eM _ _ _ _).mp step <;>
+        rfl
+    | .past_edge .. => exact AckStorageFrame.refl (base tracked sendBuf)
+  have coldAndCong {entered out : conn.Conn B E} {acked : U64}
+      (step : TcpEffect.AdvanceUnaCongestion iR iM eR eM x entered ack acked stamps eceBlock out) :
+      AckStorageFrame full entered out := by
+    cases step with
+    | cold _ cold =>
+      exact advance_una_cold_storage_frame iR iM eR eM full _ _ _ _ _ _ _ cold
+    | fast _ _ sample _ recovery =>
+      exact (sample_from_ack_storage_frame iR iM eR eM full _ _ _ _ sample).trans
+        (recovery_ack_storage_frame iR iM eR eM full _ _ _ _ recovery)
+    | @open_ack sampled _ _ _ sample _ _ =>
+      have frame := sample_from_ack_storage_frame iR iM eR eM full entered sampled stamps ack sample
+      exact frame
+  have finish {row : conn.Conn B E} {issNext textStart textEnd acked : U64}
+      {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
+      (frame : AckStorageFrame full (base tracked sendBuf) row)
+      (issNextRun : x.incarnation.send.iss + 1#u64 = ok issNext)
+      (startRun : seq.max64 x.incarnation.send.una issNext = ok textStart)
+      (endRun : seq.min64 ack (TcpEffect.advanceUnaFinAt x.incarnation.send.fin) = ok textEnd)
+      (ackedRun : seq.sub0 textEnd textStart = ok acked)
+      (buffer : TcpEffect.AdvanceUnaBuffer iR iM x acked sendBuf)
+      (flightAck : flight.Flight.acknowledge eR eM x.flight ack = ok tracked) :
+      row.incarnation.recv = x.incarnation.recv ∧ row.incarnation.state = x.incarnation.state ∧
+        ackReceiveStorage full row = ackReceiveStorage full x ∧
+        AdvanceUnaFlightPost iR iM eR eM x row ack := by
+    obtain ⟨pending, stored⟩ := tracked
+    have storedBuffer : row.send_buffer = sendBuf := frame.sendBuffer
+    have flightNow : row.flight = stored := frame.flight
+    have owesNow : row.owes = (if pending then true else x.owes) := frame.owes
+    refine ⟨frame.recv, frame.state, frame.receiveStorage, ?_⟩
+    have iss := congrArg conn.Sending.iss frame.send
+    have una := congrArg conn.Sending.una frame.send
+    have max := congrArg conn.Sending.max frame.send
+    have fin := congrArg conn.Sending.fin frame.send
+    refine ⟨iss, una, max, fin,
+      ⟨acked, pending, ?_, storedBuffer.symm ▸ buffer, flightNow.symm ▸ flightAck, owesNow⟩⟩
+    have issNextValue : issNext.val = x.send.iss.val + 1 := Library.add_val issNextRun
+    rw [TcpEffect.sub0_val ackedRun, TcpEffect.max64_val startRun, TcpEffect.min64_val endRun, issNextValue]
+    rfl
+  match TcpEffect.advance_una_inner_to_run iR iM eR eM h with
+  | .all_acked (self2 := before) (acknowledged := tracked) (sendBuf := sendBuf)
+      (edge_step := edge) (cong_step := cong)
+      (reached_max := reached) (timer_step := timer)
+      (iss_next_ok := issNext) (text_start_ok := startRun) (text_end_ok := endRun)
+      (acked_ok := acked) (buf_step := buffer) (flight_ack := flightAck) =>
+    have pre := (handshake edge).trans (coldAndCong cong)
+    have sendMax : before.incarnation.send.max = x.incarnation.send.max := by
+      have kept := congrArg conn.Sending.max pre.send
+      cases tracked
+      exact kept
+    have fullAck : full = true := by
+      apply Bool.eq_true_of_not_eq_false
+      intro notFull
+      have below := belowMax notFull
+      rw [← sendMax] at below
+      exact Nat.not_lt_of_le reached below
+    have afterAck : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaAllAcked before) := by
+      subst full
+      exact pre
+    match timer with
+    | .disarm (self3 := set) (set_ok := step) ..
+    | .hold_rearm (self3 := set) (set_ok := step) .. =>
+      have timerFrame := set_retransmit_storage_frame iR iM eR eM full _ set _ step
+      exact finish (afterAck.trans timerFrame) issNext startRun endRun acked buffer flightAck
+    | .hold_keep .. => exact finish afterAck issNext startRun endRun acked buffer flightAck
+  | .in_flight (self2 := before) (self3 := rearmed) (acknowledged := tracked) (sendBuf := sendBuf)
+      (edge_step := edge) (cong_step := cong)
+      (timer_step := timer) (idle_step := idle)
+      (iss_next_ok := issNext) (text_start_ok := startRun) (text_end_ok := endRun)
+      (acked_ok := acked) (buf_step := buffer) (flight_ack := flightAck) .. =>
+    have pre := (handshake edge).trans (coldAndCong cong)
+    have inFlight : AckStorageFrame full (base tracked sendBuf) (TcpEffect.advanceUnaInFlight before) := pre
+    have kept : AckStorageFrame full (base tracked sendBuf) rearmed := by
+      match timer with
+      | .rearm (set_ok := step) .. =>
+        exact inFlight.trans (set_retransmit_storage_frame iR iM eR eM full _ _ _ step)
+      | .hold_keep .. => exact inFlight
+    cases idle <;> exact finish kept issNext startRun endRun acked buffer flightAck
+
+theorem advance_una_inner_flight_post (x d : conn.Conn B E) (ack : U64)
+    (stamps : Option (U32 × U32)) (eceBlock : Bool)
+    (run : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eceBlock = ok d) :
+    AdvanceUnaFlightPost iR iM eR eM x d ack := by
+  obtain ⟨_, _, _, flightPost⟩ :=
+    advance_una_inner_reads iR iM eR eM x d ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
+  exact flightPost
+
+/-- Moving SND.UNA and dropping its acknowledged bytes preserves each stored flight bound. -/
+theorem advance_una_inner_preserves_planning_flight
+    {law : PoolProofs.Lawful eR eM} {x d : conn.Conn B E} {ack : U64}
+    {stamps : Option (U32 × U32)} {eceBlock : Bool}
+    (wf : TcpLayerTopInv.PlanningFlightWf law x)
+    (iss : x.send.iss.val ≤ x.send.una.val)
+    (advances : x.send.una.val < ack.val) (inFlight : ack.val ≤ x.send.max.val)
+    (maxInRange : x.send.max.val ≤ seq.LIMIT.val)
+    (run : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps eceBlock = ok d) :
+    TcpLayerTopInv.PlanningFlightWf law d := by
+  have post := advance_una_inner_flight_post iR iM eR eM x d ack stamps eceBlock run
+  obtain ⟨acked, _, ackedVal, buffer, flightAck, _⟩ := post.updates
+  have removed : x.send_buffer.len.val ≤ d.send_buffer.len.val + acked.val := by
+    have castBound : (UScalar.cast .Usize acked).val ≤ acked.val := by
+      rw [UScalar.cast_val_eq]
+      exact Nat.mod_le _ _
+    cases buffer with
+    | clear all cleared =>
+      have within : x.send_buffer.len.val ≤ (UScalar.cast .Usize acked).val := all
+      exact (within.trans castBound).trans (Nat.le_add_left _ _)
+    | consume _ consumed =>
+      have remaining := TcpEffect.consume_len consumed
+      have used := Nat.min_le_left (UScalar.cast .Usize acked).val x.send_buffer.len.val
+      omega
+  have bound : TcpLayerTopInv.textStart x + x.send_buffer.len.val ≤
+      TcpLayerTopInv.textStart d + d.send_buffer.len.val := by
+    obtain ⟨start, afterUna⟩ := TcpLayerTopInv.textStart_bounds_of_ack post.iss
+      (by rw [post.una]; exact advances.le)
+    have endBefore : min ack.val (TcpEffect.advanceUnaFinAt x.send.fin).val ≤
+        TcpLayerTopInv.textStart d := by
+      rw [← post.una]
+      exact (Nat.min_le_left _ _).trans afterUna
+    omega
+  obtain ⟨pending, stored, acknowledges, keepsFlight, _⟩ :=
+    TcpLayerFlight.flight_acknowledge_total wf.bounds maxInRange ack
+  obtain ⟨_, sameFlight⟩ := Prod.mk.inj (ok_inj (acknowledges.symm.trans flightAck))
+  rw [sameFlight] at keepsFlight
+  constructor
+  · rw [← post.max, ← post.iss] at keepsFlight
+    exact keepsFlight.mono (Nat.le_refl _) bound (fun synchronized =>
+      synchronized.trans (by rw [post.una]; exact advances))
+  · intro unsent
+    have noRoom := congrArg UScalar.val unsent
+    rw [post.iss, post.max] at noRoom
+    omega
+
+theorem advance_una_preserves_planning_flight
+    {law : PoolProofs.Lawful eR eM} {x d : conn.Conn B E} {ack : U64}
+    {stamps : Option (U32 × U32)}
+    (wf : TcpLayerTopInv.PlanningFlightWf law x)
+    (iss : x.send.iss.val ≤ x.send.una.val)
+    (advances : x.send.una.val < ack.val) (inFlight : ack.val ≤ x.send.max.val)
+    (maxInRange : x.send.max.val ≤ seq.LIMIT.val)
+    (run : arrive.Conn.advance_una iR iM eR eM x ack stamps = ok d) :
+    TcpLayerTopInv.PlanningFlightWf law d := by
+  rw [TcpEffect.advance_una_eq] at run
+  let pre : conn.Conn B E := { x with recovery_exit := none }
+  have initialFlight : TcpLayerTopInv.PlanningFlightWf law pre := by
+    constructor
+    · change TcpLayerTopInv.RowFlightWf law x
+      exact wf.bounds
+    · change TcpLayerTopInv.EmptyFlightBeforeSyn x
+      exact wf.beforeSyn
+  exact advance_una_inner_preserves_planning_flight iR iM eR eM
+    (x := pre) initialFlight iss advances inFlight maxInRange run
+
 theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece_block = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = ack := by
-  unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have hy1 : y.incarnation.recv = x.incarnation.recv ∧ y.incarnation.state = x.incarnation.state ∧ y.incarnation.send.una = ack := by
-    split at hy
-    · unfold arrive.Conn.left_handshake_edge at hy
-      simp only [lift, bind_ok] at hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl⟩
-    · rw [← ok_inj hy]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : x1.incarnation.recv = x.incarnation.recv ∧ x1.incarnation.state = x.incarnation.state ∧ x1.incarnation.send.una = ack := by
-    split at hx1
-    · obtain ⟨r1, r2, r3⟩ := advance_una_cold_frame iR iM eR eM _ _ _ _ _ _ _ hx1
-      exact ⟨r1.trans hy1.1, r2.trans hy1.2.1, by rw [r3]; exact hy1.2.2⟩
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      obtain ⟨r1, r2, r3⟩ := sample_from_ack_frame iR iM eR eM _ _ _ _ hx2
-      obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
-      simp only [uncurry_apply_pair] at hx1
-      split at hx1
-      · obtain ⟨q1, q2, q3⟩ := recovery_ack_frame iR iM eR eM _ _ _ _ hx1
-        exact ⟨q1.trans (r1.trans hy1.1), q2.trans (r2.trans hy1.2.1),
-          by rw [q3]; show x2.incarnation.send.una = ack; rw [r3]; exact hy1.2.2⟩
-      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]; exact ⟨r1.trans hy1.1, r2.trans hy1.2.1, by rw [r3]; exact hy1.2.2⟩
-  split at h
-  · split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-      rw [← ok_inj h]
-      exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-    · split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-          rw [← ok_inj h]
-          exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-        · rw [← ok_inj h]; exact h1
-      · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-        rw [← ok_inj h]
-        exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-    have h2 : x2.incarnation.recv = x.incarnation.recv ∧ x2.incarnation.state = x.incarnation.state ∧ x2.incarnation.send.una = ack := by
-      split at hx2
-      · obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-        exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-      · split at hx2
-        · split at hx2
-          · obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-            exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-          · split at hx2
-            · obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-              exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-            · rw [← ok_inj hx2]; exact h1
-        · obtain ⟨r1, r2, r3⟩ := set_retransmit_frame iR iM eR eM _ _ _ hx2
-          exact ⟨by rw [r1]; exact h1.1, by rw [r2]; exact h1.2.1, by rw [r3]; exact h1.2.2⟩
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h <;> (rw [← ok_inj h]; exact h2)
+  obtain ⟨recv, state, _, flightPost⟩ := advance_una_inner_reads iR iM eR eM x d ack stamps ece_block
+    true h (fun h => Bool.noConfusion h)
+  exact ⟨recv, state, flightPost.una⟩
 
 private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     (ece_block new_sack : Bool)
@@ -241,80 +369,8 @@ private theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps ece_block = ok d)
     (hfull : full = false → ack.val < x.incarnation.send.max.val) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.advance_una_inner at h
-  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
-  have hfin : f = x.incarnation.send.fin := by
-    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
-      first
-      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
-      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
-  subst hfin
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  have hy1 : ackReceiveStorage full y = ackReceiveStorage full x := by
-    split at hy
-    · unfold arrive.Conn.left_handshake_edge at hy
-      simp only [lift, bind_ok] at hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      obtain ⟨_, _, hy⟩ := bind_ok_inv hy
-      rw [← ok_inj hy]
-    · rw [← ok_inj hy]
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : ackReceiveStorage full x1 = ackReceiveStorage full x := by
-    split at hx1
-    · exact (advance_una_cold_ack_storage iR iM eR eM full _ _ _ _ _ _ _ hx1).trans hy1
-    · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have r1 := sample_from_ack_ack_storage iR iM eR eM full _ _ _ _ hx2
-      obtain ⟨⟨_, _⟩, _, hx1⟩ := bind_ok_inv hx1
-      simp only [uncurry_apply_pair] at hx1
-      split at hx1
-      · exact (recovery_ack_ack_storage iR iM eR eM full _ _ _ _ hx1).trans (r1.trans hy1)
-      · obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
-        rw [← ok_inj hx1]; exact r1.trans hy1
-  split at h
-  · rename_i hge
-    have hmax : x1.incarnation.send.max = x.incarnation.send.max :=
-      congrArg (fun t => t.2.2.2.2.2.2.1) h1
-    cases full
-    · exfalso
-      have hlt := hfull rfl
-      rw [← hmax] at hlt
-      scalar_tac
-    split at h
-    · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-      have r1 := set_retransmit_ack_storage iR iM eR eM true _ _ _ hx2
-      rw [← ok_inj h]; exact r1.trans h1
-    · split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-          have r1 := set_retransmit_ack_storage iR iM eR eM true _ _ _ hx2
-          rw [← ok_inj h]; exact r1.trans h1
-        · rw [← ok_inj h]; exact h1
-      · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-        have r1 := set_retransmit_ack_storage iR iM eR eM true _ _ _ hx2
-        rw [← ok_inj h]; exact r1.trans h1
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-    have h2 : ackReceiveStorage full x2 = ackReceiveStorage full x := by
-      split at hx2
-      · exact (set_retransmit_ack_storage iR iM eR eM full _ _ _ hx2).trans h1
-      · split at hx2
-        · split at hx2
-          · exact (set_retransmit_ack_storage iR iM eR eM full _ _ _ hx2).trans h1
-          · split at hx2
-            · exact (set_retransmit_ack_storage iR iM eR eM full _ _ _ hx2).trans h1
-            · rw [← ok_inj hx2]; exact h1
-        · exact (set_retransmit_ack_storage iR iM eR eM full _ _ _ hx2).trans h1
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h <;> (rw [← ok_inj h]; exact h2)
+  obtain ⟨_, _, storage, _⟩ := advance_una_inner_reads iR iM eR eM x d ack stamps ece_block full h hfull
+  exact storage
 
 private theorem duplicate_ack_storage (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :

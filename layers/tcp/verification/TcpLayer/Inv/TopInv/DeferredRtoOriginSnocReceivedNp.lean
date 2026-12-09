@@ -518,6 +518,21 @@ theorem lro_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M)) (x : Rx)
     lastReductionOffset a (tr ++ [.received x m]) = lastReductionOffset a tr := by
   unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl
 
+/-- An entry other than a window cut, an expiry, a loss detection and a
+congestion record is no reduction (`lastReductionOffset`). -/
+theorem lro_snoc_other {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
+    (h : (match e with
+      | .wire (.cwndReduced _) | .timerExpired _ | .lossDetected _ _ | .congestion _ _ => False
+      | _ => True)) :
+    lastReductionOffset a (tr ++ [e]) = lastReductionOffset a tr := by
+  unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]
+  cases e with
+  | wire ev => cases ev <;> first | exact h.elim | rfl
+  | timerExpired _ => exact h.elim
+  | lossDetected _ _ => exact h.elim
+  | congestion _ _ => exact h.elim
+  | _ => rfl
+
 /-- An entry other than a send sends no new data (`sentNew`). -/
 theorem sentNew_snoc_other {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (h : ∀ s m, e ≠ .sent s m) : sentNew a (tr ++ [e]) = sentNew a tr := by

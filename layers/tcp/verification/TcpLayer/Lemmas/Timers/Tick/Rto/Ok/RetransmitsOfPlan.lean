@@ -499,12 +499,7 @@ theorem outstanding_pos_of_row (hrm : RowMatchesInc lwB lwE l nm r inc)
     {pos : Nat} (start : r.send.una.val ≤ pos) (finish : pos < r.send.max.val) :
     TcpProtoSpec.outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat pos) = true := by
   obtain ⟨iss, una, maxSent, _⟩ := hrm.snd_sync four (by omega)
-  unfold TcpProtoSpec.outstanding
-  rw [iss, una, maxSent]
-  simp only [Option.isSome_some, Bool.true_and]
-  rw [TcpLayerTopDataProcPos.inRange32_iff_nat, TcpLayerTopDataProcPos.ofNat32_sub_toNat start (by omega),
-    TcpLayerTopDataProcPos.ofNat32_sub_toNat (by omega) (by omega)]
-  omega
+  exact TcpLayerTopDataProcPos.outstanding_of_lifted iss una maxSent (by omega) start finish
 
 /-- The emitted sequence and length determine retransmission coverage
 on the lifted outstanding interval, including across a wire wrap. -/
@@ -520,20 +515,10 @@ theorem retransmits_of_plan (hrm : RowMatchesInc lwB lwE l nm r inc)
     (start : r.send.una.val ≤ pos) (finish : pos < r.send.max.val) :
     retransmits inc.agreed inc.proto x.seg (UInt32.ofNat pos) =
       decide (seqNo ≤ pos ∧ pos < endSeq) := by
-  unfold retransmits occupies
-  rw [outstanding_pos_of_row hrm four issUna flight start finish, stream, wireSeq, wireLen]
-  simp only [Bool.true_and, Bool.and_true]
-  apply Bool.eq_iff_iff.mpr
-  rw [TcpLayerTopDataProcPos.inRange32_iff_nat, decide_eq_true_eq]
-  by_cases ordered : seqNo ≤ pos
-  · rw [TcpLayerTopDataProcPos.ofNat32_sub_toNat ordered (by omega)]
-    omega
-  · have reversed := TcpLayerTopDataProcPos.le32_ofNat_false
-      (a := seqNo) (b := pos) (by omega) (by omega)
-    rw [TcpLayerArrive.le32_nat, decide_eq_false_iff_not] at reversed
-    rw [UInt32.toNat_sub]
-    have beforeRing := (UInt32.ofNat seqNo).toNat_lt
-    omega
+  unfold retransmits
+  rw [outstanding_pos_of_row hrm four issUna flight start finish, stream]
+  simpa only [Bool.true_and, Bool.and_true] using
+    TcpLayerTopDataProcPos.occupies_of_lifted_window x.seg wireSeq wireLen flight len planLo planHi start finish
 
 #print axioms retransmits_of_plan
 

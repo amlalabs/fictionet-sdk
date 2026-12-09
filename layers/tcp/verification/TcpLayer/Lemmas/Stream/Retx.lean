@@ -120,12 +120,13 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
     (hsyn : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (hfin : x.seg.header.flags.fin = built.plan.flags.val.testBit 0)
     (hack : x.seg.header.flags.ack = built.plan.flags.val.testBit 4)
-    (htext_acked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val) :
+    (htext_acked : 0 < built.plan.text.val → row.send.iss.val < row.send.una.val)
+    (delayedPathMtuRetry : Bool := false) :
     TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
-      tcpEndpointConfig.rto inc.agreed (entries inc.log) x := by
+      tcpEndpointConfig.rto inc.agreed (entries inc.log) x delayedPathMtuRetry := by
   let a := inc.agreed
   let tr := entries inc.log
-  change TcpLayerTopTimersSendEndpoint.RetxTimingAtSend tcpEndpointConfig.rto a tr x
+  change TcpLayerTopTimersSendEndpoint.RetxTimingAtSend tcpEndpointConfig.rto a tr x delayedPathMtuRetry
   unfold TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
   intro q _ y hret
   have hproto : proj (entries inc.log) = inc.proto := rfl

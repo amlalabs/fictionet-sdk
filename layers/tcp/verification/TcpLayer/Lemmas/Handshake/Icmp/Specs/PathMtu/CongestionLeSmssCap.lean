@@ -298,6 +298,88 @@ def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat
       incarnation.congestion := { row.congestion with mss := cmss, cwnd := after.congestion.cwnd },
       incarnation.send_cold := { row.send_cold with path_mss := pmss } }
 
+/-- The data and FIN thresholds are the same TCP wire budget. Data also
+reserves the options that accompany every transmitted payload. -/
+structure PathMtuRepairBudget {B E : Type} (row : conn.Conn B E) (limit options : Nat) : Prop where
+  data : row.agreed.send_mss.val + 20 + options = limit
+  fin : row.send_cold.path_mss.val + 20 = limit
+
+theorem PathMtuWrite.repair_budget {B E : Type} {row after : conn.Conn B E} {room ip options : Nat}
+    (write : PathMtuWrite row after room ip options)
+    (fits : ip + 20 + options ≤ room)
+    (oldFit : row.agreed.send_mss.val + options ≤ row.send_cold.path_mss.val)
+    (lowers : after.agreed.send_mss.val < row.agreed.send_mss.val) :
+    PathMtuRepairBudget after (room - ip) options := by
+  obtain ⟨pathMss, sendMss, _, _, pathRead, sendRead, _, _, _, _, _, _, _, shape⟩ := write
+  have smaller : room - ip - 20 - options < row.agreed.send_mss.val := by
+    rw [shape] at lowers
+    change sendMss.val < row.agreed.send_mss.val at lowers
+    rw [sendRead] at lowers
+    omega
+  have pathSmaller : room - ip - 20 ≤ row.send_cold.path_mss.val := by omega
+  have sendBudget : sendMss.val = room - ip - 20 - options :=
+    sendRead.trans (Nat.min_eq_right smaller.le)
+  have finBudget : pathMss.val = room - ip - 20 :=
+    pathRead.trans (Nat.min_eq_right pathSmaller)
+  rw [shape]
+  constructor
+  · change sendMss.val + 20 + options = room - ip
+    omega
+  · change pathMss.val + 20 = room - ip
+    omega
+
+/-- Reducing the path budget does not change the packet history or send cursors. -/
+theorem FlightAtWireCut.after_path_update {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row reduced : conn.Conn B E} {room ip options : Nat}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    (history : FlightAtWireCut law row agreed trace)
+    (native : PathMtuWrite row reduced room ip options) :
+    FlightAtWireCut law reduced agreed trace := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, shape⟩ := native
+  rw [shape]
+  exact ⟨history.outstanding, history.dataLast, history.finLast⟩
+
+/-- A data group selected above the reduced MSS has an oversized packet at
+the exact TCP budget recorded on the wire. -/
+theorem IcmpPathRepairOrigin.data_cut_of_budget {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    (origin : IcmpPathRepairOrigin law row after) (history : FlightAtWireCut law row agreed trace)
+    {i pos limit : Nat} (budget : PathMtuRepairBudget row limit (if agreed.tsOk then 12 else 0))
+    (indexed : i < after.len.val) (fromUna : row.send.una.val ≤ pos) (beforeMax : pos < row.send.max.val)
+    (inGroup : (flightGroupAt law after i).1 ≤ pos) (beforeGroupEnd : pos < (flightGroupAt law after i).2.1)
+    (large : row.agreed.send_mss.val < (flightGroupAt law after i).2.2)
+    (time : Nat) (error : TcpProtoSpec.IcmpError Message) :
+    TcpProtoSpec.PathMtuRetryCut agreed
+      ((trace ++ [TcpProtoSpec.Entry.icmp time error, TcpProtoSpec.Entry.wire (.pathMtuReduced time limit)]).take
+        (trace.length + 1)) (UInt32.ofNat pos) limit := by
+  apply origin.data_cut history indexed fromUna beforeMax inGroup beforeGroupEnd _ time error
+  rw [← budget.data]
+  unfold flightDataHeaderLen
+  omega
+
+/-- The FIN retry uses the same wire budget without subtracting its options. -/
+theorem IcmpPathRepairOrigin.fin_cut_of_budget {B E Message : Type}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {row : conn.Conn B E} {after : flight.Flight E}
+    {agreed : TcpProtoSpec.Agreed} {trace : List (TcpProtoSpec.Entry Message)}
+    (origin : IcmpPathRepairOrigin law row after) (history : FlightAtWireCut law row agreed trace)
+    {limit options : Nat} (budget : PathMtuRepairBudget row limit options) (pending : after.retry_fin = true)
+    (finBelowMax : ∀ at_, row.send.fin = .Sent at_ → at_.val < row.send.max.val)
+    (time : Nat) (error : TcpProtoSpec.IcmpError Message) :
+    ∃ at_, row.send.fin = .Sent at_ ∧
+      TcpProtoSpec.PathMtuRetryCut agreed
+        ((trace ++ [TcpProtoSpec.Entry.icmp time error, TcpProtoSpec.Entry.wire (.pathMtuReduced time limit)]).take
+          (trace.length + 1)) (UInt32.ofNat at_.val) limit :=
+  origin.fin_cut history pending (by
+    have tcpHeader : (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN).val = 20 := by
+      rw [UScalar.cast_val_eq]
+      norm_num [fictionet_proto_tcp.segment.FIXED_LEN, UScalarTy.numBits]
+    rw [tcpHeader]
+    exact Nat.le_of_eq budget.fin.symm) finBelowMax time error
+
 def pathMtuReject
     (network : fictionet_proto_tcp.segment.Network) (mtu : U32) (total : U16) : Prop :=
   if quotedNetworkIpv6 network then mtu < icmp.MTU_MIN_V6

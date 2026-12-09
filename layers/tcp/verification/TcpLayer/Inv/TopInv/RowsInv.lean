@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.RowDefs.ActiveRow
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
+import TcpLayer.Inv.TopInv.RowDefs.FlightWf
 import TcpLayer.Inv.TopInv.RowDefs.SlotWf
 import TcpLayer.Inv.TopInv.RowDefs.TsOffset
 import TcpLayer.Lemmas.Frame.ToListen
@@ -55,6 +56,95 @@ end TcpLayerTopTimersTickLogParts
 namespace TcpLayerTopInv
 
 variable {M Bf Rn Rw Ow : Type}
+
+/-- A row's flight groups and retry cursor respect its send bounds. -/
+abbrev RowFlightWf
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) : Prop :=
+  FlightWf law row.flight row.send.iss.val row.send.una.val row.send.max.val
+    (textStart row + row.send_buffer.len.val)
+
+/-- The packet store has no sequence history at an unsent SYN. -/
+def EmptyFlightBeforeSyn (row : conn.Conn Bf Rn) : Prop :=
+  row.send.max = row.send.iss → row.flight.len.val = 0 ∧ row.flight.retry_end.val = 0
+
+/-- Flight facts the planner needs when it can change the initial sequence number. -/
+structure PlanningFlightWf
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (law : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) : Prop where
+  bounds : RowFlightWf law row
+  beforeSyn : EmptyFlightBeforeSyn row
+
+theorem EmptyFlightBeforeSyn.of_frame {before after : conn.Conn Bf Rn}
+    (initial : EmptyFlightBeforeSyn before)
+    (max : after.send.max = before.send.max) (iss : after.send.iss = before.send.iss)
+    (groups : after.flight.len = before.flight.len)
+    (retry : after.flight.retry_end.val ≤ before.flight.retry_end.val) :
+    EmptyFlightBeforeSyn after := by
+  intro unsent
+  rw [max, iss] at unsent
+  obtain ⟨empty, noRetry⟩ := initial unsent
+  exact ⟨by rw [groups]; exact empty, by omega⟩
+
+/-- Every seated row has valid flight bounds. -/
+def RowsFlightWf {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ i row, SlotSome mem s i row → RowFlightWf (runsLaw laws) row
+
+/-- Every seated row has valid packet history, including before SYN seating. -/
+def RowsPlanningFlightWf {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) : Prop :=
+  ∀ i row, SlotSome mem s i row → PlanningFlightWf (runsLaw laws) row
+
+theorem RowsPlanningFlightWf.bounds {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow}
+    (wf : RowsPlanningFlightWf laws s) : RowsFlightWf laws s :=
+  fun i row present => (wf i row present).bounds
+
+theorem RowFlightWf.of_frame
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before after : conn.Conn Bf Rn} {flight : flight.Flight Rn}
+    (wf : FlightWf law flight before.send.iss.val before.send.una.val before.send.max.val
+      (textStart before + before.send_buffer.len.val))
+    (tracked : after.flight = flight)
+    (iss : after.send.iss = before.send.iss) (una : after.send.una = before.send.una)
+    (max : after.send.max = before.send.max) (len : after.send_buffer.len = before.send_buffer.len) :
+    RowFlightWf law after := by
+  change FlightWf law after.flight after.send.iss.val after.send.una.val after.send.max.val _
+  unfold textStart at wf ⊢
+  rw [tracked, iss, una, max, len]
+  exact wf
+
+theorem PlanningFlightWf.buffer_grows
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before after : conn.Conn Bf Rn}
+    (wf : PlanningFlightWf law before)
+    (tracked : after.flight = before.flight) (send : after.send = before.send)
+    (length : before.send_buffer.len.val ≤ after.send_buffer.len.val) :
+    PlanningFlightWf law after := by
+  have iss := congrArg conn.Sending.iss send
+  have max := congrArg conn.Sending.max send
+  have una := congrArg conn.Sending.una send
+  refine ⟨?_, EmptyFlightBeforeSyn.of_frame wf.beforeSyn max iss
+    (congrArg flight.Flight.len tracked) (by rw [tracked])⟩
+  obtain ⟨textStartLe, _⟩ := textStart_bounds_of_ack iss (congrArg UScalar.val una.symm).le
+  change FlightWf law after.flight after.send.iss.val after.send.una.val after.send.max.val _
+  rw [tracked, iss, una, max]
+  exact wf.bounds.mono (Nat.le_refl _) (Nat.add_le_add textStartLe length) id
+
+theorem PlanningFlightWf.kept
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
+    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {law : PoolProofs.Lawful eR eM} {before after : conn.Conn Bf Rn}
+    (wf : PlanningFlightWf law before)
+    (tracked : after.flight = before.flight) (send : after.send = before.send)
+    (buffer : after.send_buffer = before.send_buffer) :
+    PlanningFlightWf law after :=
+  wf.buffer_grows tracked send (congrArg (fun buf => buf.len.val) buffer.symm).le
 
 /-- The clauses of `RowsBody` that read one row only, for row `row`: cold mask,
 no reset or close report while live, FIN and shift bounds, `MUST-41`

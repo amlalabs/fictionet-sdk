@@ -198,6 +198,7 @@ theorem arrive_ack_with_hold_sack
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -253,7 +254,7 @@ theorem arrive_ack_with_hold_sack
     obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage, -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE
         { c with incarnation.cold_mask := cm, incarnation.send := { c.send with window := wnd, wl1 := pos, wl2 := ack, max_window := mw } }
-        seg sack sack_len ack hir1 hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+        seg sack sack_len ack hir1 hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
         huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans (hrun.trans acc)))
     exact ack_hold_sack_of_stage iR iM eR eM
@@ -261,7 +262,7 @@ theorem arrive_ack_with_hold_sack
       rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin rfl (fun a => (nonadv a).2.2.2.2.2.1) stage after
   · obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage, -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
-        hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+        hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
         hvalid hbound hflight_usize
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans ((wrapper synAck).trans acc)))
     exact ack_hold_sack_of_stage iR iM eR eM (x := c) rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin rfl
@@ -282,6 +283,7 @@ theorem accept_ack_idle_far
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -299,7 +301,7 @@ theorem accept_ack_idle_far
       c'.timers.retransmit = seq.FAR) := by
   obtain ⟨step', c'', r, ⟨acc, rstate, -, -, -, -, rfin, -, -, -, -, nonadv, -⟩, after, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, stage, -⟩ :=
     accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms
-      hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+      hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
       hvalid hbound hflight_usize
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans acc))
   have h := ack_hold_sack_of_stage iR iM eR eM (x := c) rfl rfl rfl rfl rfl rfl rfl rfl rstate rfin

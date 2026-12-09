@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.seq_le32
+import TcpLayer.Effect.Flight.HasRetry
 
 /-! # `Conn::update_window_scaled`, the one place proofs read it
 
@@ -6,7 +7,7 @@ import FictionetLayerTcp.Groups.seq_le32
 `send.wl1`, and `send.wl2` when `(position, ack)` is at least as new as
 `(wl1, wl2)` in 32-bit wire sequence space (`SND.WL1 < SEG.SEQ`, or
 `SND.WL1 = SEG.SEQ` and `SND.WL2 ≤ SEG.ACK`), and leaves `self` unchanged
-otherwise.
+otherwise. An accepted increase schedules a pending path-MTU retry.
 
 `update_window_scaled_eq` is the effect lemma and the only proof that unfolds
 `arrive.Conn.update_window_scaled`. -/
@@ -38,8 +39,8 @@ def updateWindowNewer (self : conn.Conn B E) (position ack : U64) : Bool :=
   else le32Bool 0#u32 d
 
 /-- The connection after `Conn::update_window_scaled`: updates `send.window`,
-`send.wl1`, and `send.wl2` when `updateWindowNewer` holds, and leaves `self`
-unchanged otherwise. -/
+`send.wl1`, and `send.wl2` when `updateWindowNewer` holds. It also schedules a
+pending path-MTU retry when the accepted window grows. -/
 def updateWindowScaled (self : conn.Conn B E) (position ack window : U64) : conn.Conn B E :=
   if updateWindowNewer self position ack then
     { self with
@@ -47,7 +48,10 @@ def updateWindowScaled (self : conn.Conn B E) (position ack window : U64) : conn
         { self.incarnation with
           send :=
             { self.incarnation.send with
-              window := window, wl1 := position, wl2 := ack } } }
+              window := window, wl1 := position, wl2 := ack } }
+      owes := if window > self.incarnation.send.window then
+        if self.flight.retry_end != 0#u64 then true else self.owes
+      else self.owes }
   else self
 
 private theorem seq_wire_eq (x : U64) : seq.wire x = ok (wire32 x) := by
@@ -139,19 +143,25 @@ theorem update_window_scaled_eq (self : conn.Conn B E) (position ack window : U6
     arrive.Conn.update_window_scaled iR iM eR eM self position ack window =
       ok (updateWindowScaled self position ack window) := by
   unfold arrive.Conn.update_window_scaled updateWindowScaled updateWindowNewer
-  simp only [seq_wire_eq, seq_le32_eq, lift, bind_ok]
+  simp only [seq_wire_eq, seq_le32_eq, flight_has_retry_eq, lift, bind_ok]
   by_cases hd : core.num.U32.wrapping_sub (wire32 position) (wire32 self.incarnation.send.wl1) = 0#u32
   · simp only [hd, ↓reduceIte, bind_ok]
     cases le32Bool (wire32 self.incarnation.send.wl2) (wire32 ack) <;>
       simp only [Bool.false_eq_true, ↓reduceIte]
+    by_cases larger : window > self.incarnation.send.window <;>
+      cases retry : (self.flight.retry_end != 0#u64) <;> simp_all
+    simp [Nat.not_lt_of_ge larger]
   · simp only [hd, ↓reduceIte, bind_ok]
     cases le32Bool 0#u32
         (core.num.U32.wrapping_sub (wire32 position) (wire32 self.incarnation.send.wl1)) <;>
       simp only [Bool.false_eq_true, ↓reduceIte]
+    by_cases larger : window > self.incarnation.send.window <;>
+      cases retry : (self.flight.retry_end != 0#u64) <;> simp_all
+    simp [Nat.not_lt_of_ge larger]
 
 /-- When `(position, ack)` is at least as new as `(wl1, wl2)`,
 `Conn::update_window_scaled` updates `send.window`, `send.wl1`, and `send.wl2`
-and leaves all other fields unchanged. -/
+and schedules a pending path-MTU retry when the window grows. -/
 theorem update_window_scaled_update_eq {self : conn.Conn B E} {position ack window : U64}
     (newer : updateWindowNewer self position ack = true) :
     arrive.Conn.update_window_scaled iR iM eR eM self position ack window =
@@ -161,7 +171,10 @@ theorem update_window_scaled_update_eq {self : conn.Conn B E} {position ack wind
             { self.incarnation with
               send :=
                 { self.incarnation.send with
-                  window := window, wl1 := position, wl2 := ack } } } := by
+                  window := window, wl1 := position, wl2 := ack } }
+          owes := if window > self.incarnation.send.window then
+            if self.flight.retry_end != 0#u64 then true else self.owes
+          else self.owes } := by
   rw [update_window_scaled_eq]
   unfold updateWindowScaled
   simp only [newer, ↓reduceIte]
@@ -184,8 +197,27 @@ theorem update_window_scaled_exists (self : conn.Conn B E) (position ack window 
   ⟨updateWindowScaled self position ack window,
     update_window_scaled_eq iR iM eR eM self position ack window, rfl⟩
 
+/-- The new-window branch carries the updated output scheduling flag. -/
+theorem updateWindowScaled_shape (self : conn.Conn B E) (position ack window : U64) :
+    let out := updateWindowScaled self position ack window
+    out = if updateWindowNewer self position ack then
+      { self with
+        incarnation.send := { self.incarnation.send with window := window, wl1 := position, wl2 := ack }
+        owes := out.owes }
+    else self := by
+  unfold updateWindowScaled
+  cases updateWindowNewer self position ack <;> rfl
+
+theorem updateWindowScaled_window (self : conn.Conn B E) (position ack window : U64) :
+    let out := updateWindowScaled self position ack window
+    out.incarnation.send.window = window ∨ out.incarnation.send.window = self.incarnation.send.window := by
+  unfold updateWindowScaled
+  cases updateWindowNewer self position ack
+  · exact Or.inr rfl
+  · exact Or.inl rfl
+
 /-- `updateWindowScaled` changes only `incarnation.send.window`,
-`incarnation.send.wl1`, and `incarnation.send.wl2`. -/
+`incarnation.send.wl1`, `incarnation.send.wl2`, and `owes`. -/
 theorem updateWindowScaled_frame (self : conn.Conn B E) (position ack window : U64) :
     let out := updateWindowScaled self position ack window
     out =
@@ -196,7 +228,8 @@ theorem updateWindowScaled_frame (self : conn.Conn B E) (position ack window : U
               { self.incarnation.send with
                 window := out.incarnation.send.window,
                 wl1 := out.incarnation.send.wl1,
-                wl2 := out.incarnation.send.wl2 } } } := by
+                wl2 := out.incarnation.send.wl2 } }
+        owes := out.owes } := by
   unfold updateWindowScaled
   cases updateWindowNewer self position ack <;> rfl
 

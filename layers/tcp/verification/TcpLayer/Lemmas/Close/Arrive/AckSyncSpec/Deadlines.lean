@@ -56,6 +56,7 @@ theorem arrive_ack_with_full_held_deadline
     (inRange : TcpEffect.AckInside c ack)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -87,7 +88,7 @@ theorem arrive_ack_with_full_held_deadline
     iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, deadline, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
-      (Or.inl established) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
+      (Or.inl established) hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max
       hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   have selected := run.symm.trans ((wrapper notInitial).trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
@@ -103,6 +104,7 @@ theorem arrive_ack_with_full_ece_deadline
     (hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -124,7 +126,7 @@ theorem arrive_ack_with_full_ece_deadline
     (core.num.U64.saturating_add result.now (TcpEffect.rtoMs result)).val ≤ result.timers.retransmit.val :=
   arrive_ack_with_full_held_deadline iR iM eR eM lwB lwE c seg sack sack_len ack
     (TcpEffect.AckInside.of_una_le advancing.le hir.2)
-    hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
+    hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max hmax_lim huna_lim hrx_lim hsh hwf
     hvalid hbound hflight_usize result established synAcked advancing full lifted run (Or.inr hold)
 
 #print axioms arrive_ack_with_full_ece_deadline
@@ -140,6 +142,7 @@ theorem arrive_ack_with_advancing_timers
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -171,7 +174,7 @@ theorem arrive_ack_with_advancing_timers
     iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, timers, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
-      (Or.inl established) hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge huna_le_max
+      (Or.inl established) hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge huna_le_max
       hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   have selected := run.symm.trans ((wrapper notInitial).trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
@@ -189,6 +192,7 @@ theorem arrive_ack_with_karn_kept
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack : U64)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -222,7 +226,7 @@ theorem arrive_ack_with_karn_kept
     iR iM eR eM c seg sack sack_len ack lifted inside notSynReceived
   obtain ⟨step, actual, accepted, _, _, _, _, _, _, _, _, _, _, _, _, _, kept, _⟩ :=
     accept_ack_sync_detail_spec iR iM eR eM lwB lwE c seg sack sack_len ack hir
-      hstate hcms hsend_buf hsacked hiss_lo hiss_hi huna_ge
+      hstate hcms hsend_buf flightWf hsacked hiss_lo hiss_hi huna_ge
       huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   have selected := run.symm.trans ((wrapper notInitial).trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)
@@ -240,6 +244,7 @@ theorem arrive_ack_with_karn_kept_syn
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ack pos : U64)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -276,7 +281,7 @@ theorem arrive_ack_with_karn_kept_syn
         max_window := if wnd > c.incarnation.send.max_window then wnd
           else c.incarnation.send.max_window } }
       seg sack sack_len ack ⟨Nat.le_trans (Nat.sub_le _ _) (Nat.le_of_lt advancing), hack_le⟩
-      hstate hcms1 hsend_buf hsacked hiss_lo hiss_hi huna_ge
+      hstate hcms1 hsend_buf ⟨flightWf.bounds, flightWf.beforeSyn⟩ hsacked hiss_lo hiss_hi huna_ge
       huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound hflight_usize
   have selected := run.symm.trans (hrun.trans accepted)
   obtain ⟨sameStep, sameRow⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj selected)

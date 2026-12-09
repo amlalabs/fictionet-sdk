@@ -115,20 +115,24 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   ece_owed_kept : c'.ecn.ece_owed = c.ecn.ece_owed
   has_rx_ack_window : c'.has_rx_ack_window = true
   last_rx_ack_window : c'.last_rx_ack_window = seg.window
+  flight_stage : ∃ beforeFin : conn.Conn B E,
+    AcceptAckFlightPost lwE c beforeFin c' ack ∧
+      (c'.state ≠ .Closed → c'.owes = beforeFin.owes)
+  receive_storage : c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early
   fin_transition :
     let finAcked : Bool := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false
     (finAcked = false →
-      step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+      step = .Go ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed ∧
       c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed) ∧
     (finAcked = true →
       (c.state = .FinWait1 →
-        step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+        step = .Go ∧ c'.state = .FinWait2 ∧ c'.changed = true ∧
         c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
         c'.keep_alive_owed = c.keep_alive_owed) ∧
       (c.state = .Closing →
-        step = .Go ∧ c'.state = .TimeWait ∧ c'.changed = true ∧ c'.owes = c.owes ∧
+        step = .Go ∧ c'.state = .TimeWait ∧ c'.changed = true ∧
         c'.ack_owed = c.ack_owed ∧ c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧
         c'.keep_alive_owed = c.keep_alive_owed ∧
         c'.timers.retransmit = seq.FAR ∧ c'.timers.ack = seq.FAR ∧
@@ -146,7 +150,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         c'.reports = { c.reports with close := .Normal, pending := true } ∧
         c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧ c'.tw_at_far = false) ∧
       (c.state ≠ .FinWait1 → c.state ≠ .Closing → c.state ≠ .LastAck →
-        step = .Go ∧ c'.state = c.state ∧ c'.owes = c.owes ∧ c'.ack_owed = c.ack_owed ∧
+        step = .Go ∧ c'.state = c.state ∧ c'.ack_owed = c.ack_owed ∧
         c'.reports = c.reports ∧ c'.send.fin = c.send.fin ∧ c'.keep_alive_owed = c.keep_alive_owed))
 
 /-- `accept_ack` on any non-`TimeWait` synchronized state (`Established`,
@@ -162,6 +166,7 @@ theorem accept_ack_sync_detail_spec
               c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
+    (flightWf : PlanningFlightWf lwE c)
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (c.send.una.val + 1) c.send.max.val)
     (hiss_lo : seq.CYCLE.val ≤ c.send.iss.val) (hiss_hi : c.send.iss.val < seq.LIMIT.val)
     (huna_ge : c.send.iss.val ≤ c.send.una.val) (_huna_le_max : c.send.una.val ≤ c.send.max.val)
@@ -284,7 +289,7 @@ theorem accept_ack_sync_detail_spec
       (c'.state ≠ .Closed → c'.state ≠ .TimeWait →
         AckHoldSource c c') ∧
       c'.congestion.repair = c.congestion.repair ∧ c'.congestion.mss = c.congestion.mss := by
-    obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
+    obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, flightStage, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
         basePersist, ⟨baseTw, h3_twf, baseWake⟩, stageSame, stageDuplicate, stageObservation,
         stageHeld, stageTimers, -⟩,
       haa, ⟨sackStage, _⟩, -, h6_cms, h5_def, h3_wf, h3_bd, ⟨h3_rcfg, h3_nrtt⟩,
@@ -298,7 +303,7 @@ theorem accept_ack_sync_detail_spec
       stageArmed, stageProbe, stageKept, -, bufferStorage, earlyStorage, stageHold, stageRepair, stageMss,
       -⟩ :=
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms hsend_buf
-        hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
+        flightWf hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
     obtain ⟨_, _, _, stage⟩ := sackStage
     obtain ⟨_, _, _, _, _, _, _, owner, _⟩ := after_ack_congestion_frame iR iM eR eM r haa
@@ -539,10 +544,12 @@ theorem accept_ack_sync_detail_spec
         urgent_send_kept := h3_scu, path_mss_kept := h3_scpm, ts_bytes_at_kept := h3_sctba
         ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto, ecn_enabled_kept := h3_e1
         ece_owed_kept := h3_e2, has_rx_ack_window := h_rx1, last_rx_ack_window := h_rx2
+        flight_stage := ⟨_, flightStage, fun _ => rfl⟩
+        receive_storage := recvStorage
         fin_transition := by
           dsimp only
           rw [← hfinAcked, hfinb]
-          exact ⟨fun _ => ⟨rfl, h3_st, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao⟩, fun h => by cases h⟩
+          exact ⟨fun _ => ⟨rfl, h3_st, h3_ao, h3_rep, h3_fin, h3_kao⟩, fun h => by cases h⟩
       }
     | true =>
       have hfa' : match r.send.fin with | .Sent at' => r.send.una.val > at'.val | _ => false := by
@@ -579,12 +586,14 @@ theorem accept_ack_sync_detail_spec
           ts_bytes_at_kept := h3_sctba, ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto
           ecn_enabled_kept := h3_e1, ece_owed_kept := h3_e2, has_rx_ack_window := h_rx1
           last_rx_ack_window := h_rx2
+          flight_stage := ⟨_, flightStage, fun _ => rfl⟩
+          receive_storage := recvStorage
           fin_transition := by
             dsimp only
             rw [← hfinAcked, hfinb]
             exact ⟨(fun h => by cases h), fun _ => ⟨(fun h => (notFinWait1 h).elim),
             (fun h => (notClosing h).elim), (fun h => (notLastAck h).elim),
-            fun _ _ _ => ⟨rfl, h3_st, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao⟩⟩⟩
+            fun _ _ _ => ⟨rfl, h3_st, h3_ao, h3_rep, h3_fin, h3_kao⟩⟩⟩
         }
       rcases hstate with hst | hst | hst | hst | hst | hst
       · exact unchangedState (by simp [hst]) (by simp [hst]) (by simp [hst]) (by simp [hst])
@@ -654,11 +663,13 @@ theorem accept_ack_sync_detail_spec
           ecn_enabled_kept := (by rw [hc'_eq]; exact h3_e1), ece_owed_kept := (by rw [hc'_eq]; exact h3_e2)
           has_rx_ack_window := (by rw [hc'_eq]; exact h_rx1)
           last_rx_ack_window := (by rw [hc'_eq]; exact h_rx2)
+          flight_stage := ⟨r, flightStage, fun _ => by rw [hc'_eq]⟩
+          receive_storage := by rw [hc'_eq]; exact recvStorage
           fin_transition := by
             dsimp only
             rw [← hfinAcked, hfinb]
             exact ⟨(fun h => by cases h), fun _ =>
-            ⟨fun _ => ⟨rfl, by rw [hc'_eq], by rw [hc'_eq], by rw [hc'_eq]; exact h3_ow,
+            ⟨fun _ => ⟨rfl, by rw [hc'_eq], by rw [hc'_eq],
                 by rw [hc'_eq]; exact h3_ao, by rw [hc'_eq]; exact h3_rep,
                 by rw [hc'_eq]; exact h3_fin, by rw [hc'_eq]; exact h3_kao⟩,
              (fun h => by rw [hst] at h; cases h), (fun h => by rw [hst] at h; cases h),
@@ -713,12 +724,14 @@ theorem accept_ack_sync_detail_spec
           ecn_enabled_kept := (by rw [hc'_eq]; exact h3_e1), ece_owed_kept := (by rw [hc'_eq]; exact h3_e2)
           has_rx_ack_window := (by rw [hc'_eq]; exact h_rx1)
           last_rx_ack_window := (by rw [hc'_eq]; exact h_rx2)
+          flight_stage := ⟨r, flightStage, fun _ => by rw [hc'_eq]⟩
+          receive_storage := by rw [hc'_eq]; exact recvStorage
           fin_transition := by
             dsimp only
             rw [← hfinAcked, hfinb]
             exact ⟨(fun h => by cases h), fun _ =>
             ⟨(fun h => by rw [hst] at h; cases h),
-             fun _ => ⟨rfl, by rw [hc'_eq], by rw [hc'_eq], by rw [hc'_eq]; exact h3_ow,
+             fun _ => ⟨rfl, by rw [hc'_eq], by rw [hc'_eq],
                by rw [hc'_eq]; exact h3_ao, by rw [hc'_eq]; exact h3_rep,
                by rw [hc'_eq]; exact h3_fin, by rw [hc'_eq]; exact h3_kao,
                by rw [hc'_eq]; exact hrt, by rw [hc'_eq]; exact ha,
@@ -796,6 +809,8 @@ theorem accept_ack_sync_detail_spec
           ecn_enabled_kept := (by rw [hc'_eq]; exact h3_e1), ece_owed_kept := (by rw [hc'_eq]; exact h3_e2)
           has_rx_ack_window := (by rw [hc'_eq]; exact h_rx1)
           last_rx_ack_window := (by rw [hc'_eq]; exact h_rx2)
+          flight_stage := ⟨r, flightStage, fun live => (live (by rw [hc'_eq])).elim⟩
+          receive_storage := by rw [hc'_eq]; exact recvStorage
           fin_transition := by
             dsimp only
             rw [← hfinAcked, hfinb]

@@ -21,11 +21,14 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
+import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.HostReceive
 import TcpLayer.Effect.Tcp.HostSend
+import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.User.Consume
 
 import TcpLayer.Effect.Conn.MatchesName
@@ -252,6 +255,7 @@ theorem tcp_host_receive_spec
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
         row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     ∃ ans s', Tcp.host_receive mem s now nm count = ok (ans, s') ∧
+      (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s') ∧
       s'.clock = s.clock ∧ s'.generation = s.generation ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
@@ -299,7 +303,7 @@ theorem tcp_host_receive_spec
   | none =>
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
     have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
-    refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq],
+    refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq], id,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl⟩,
       fun row hr => by rw [hrow] at hr; cases ok_inj hr⟩
@@ -312,6 +316,7 @@ theorem tcp_host_receive_spec
       simp only [stale, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
+        fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut rfl (keep nm.row row),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
         (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
         (fun hn => by rw [hrow] at hn; cases ok_inj hn),
@@ -325,6 +330,10 @@ theorem tcp_host_receive_spec
       have hnow_eq : (if now > row.now then ok now else ok row.now) = ok now' := by
         by_cases h : now > row.now <;> simp [now', h]
       rw [hnow_eq, bind_ok]
+      have clocked (keep : RowsPlanningFlightWf laws s) :
+          RowsPlanningFlightWf laws { s with rows := back (some { row with now := now' }) } :=
+        TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut rfl
+          (fun present => (keep nm.row row present).kept rfl rfl rfl)
       obtain ⟨rec, hrec, hrec_dne, hrec_pos, hrec_cl, hrec_ok⟩ := user_receive_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -347,7 +356,7 @@ theorem tcp_host_receive_spec
               rw [hrc] at this; cases this
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
         refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some { row with now := now' }) },
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, clocked, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -369,7 +378,7 @@ theorem tcp_host_receive_spec
           rw [hrc] at this; cases this
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
         refine ⟨.Refused .ConnectionClosing, { s with rows := back (some { row with now := now' }) },
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
+          rfl, clocked, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
@@ -409,14 +418,20 @@ theorem tcp_host_receive_spec
             simp only [n, h, ↓reduceIte]; omega
           · have : ¬ count.val < row.recv_buffer.len.val := h
             simp only [n, h, ↓reduceIte]; omega
-        obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
+        obtain ⟨row1, hcons, shape, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl)
           (fun state => (hsh_rx state).1) (fun state => (hsh_rx state).2)
         simp only [hn_eq, hcons, bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
-        refine ⟨.Received n, { s with rows := back (some row1) }, rfl,
+        have consumed (keep : RowsPlanningFlightWf laws s) :
+            RowsPlanningFlightWf laws { s with rows := back (some row1) } := by
+          apply TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut rfl
+          intro present
+          rw [shape]
+          exact (keep nm.row row present).kept rfl rfl rfl
+        refine ⟨.Received n, { s with rows := back (some row1) }, rfl, consumed,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
@@ -439,6 +454,7 @@ theorem tcp_host_send_spec
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans s', Tcp.host_send mem s now nm count urgent = ok (ans, s') ∧
+      (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s') ∧
       s'.clock = s.clock ∧ s'.generation = s.generation ∧
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.reports_owed = s.reports_owed ∧
@@ -475,7 +491,7 @@ theorem tcp_host_send_spec
     have hback_id : back none = s.rows := laws.rows.2.2.2 s.rows nm.row back hmut
     have hs_eq : ({ s with rows := back none } : Tcp M Bf Rn Rw Ow) = s := by rw [hback_id]
     refine ⟨.Refused .ConnectionDoesNotExist, s, by rw [hs_eq],
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
+      id, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl,
       fun _ => ⟨rfl, rfl⟩,
       fun row hr => by rw [hrow] at hr; cases ok_inj hr⟩
   | some row =>
@@ -487,6 +503,7 @@ theorem tcp_host_send_spec
       simp only [stale, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
+        fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut rfl (keep nm.row row),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
         (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
         (fun hn => by rw [hrow] at hn; cases ok_inj hn),
@@ -506,10 +523,18 @@ theorem tcp_host_send_spec
         (bufLaw laws) { row with now := now' } count urgent (hwf row hrow)
       simp only [hsd, bind_ok, uncurry_apply_pair]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row'
+      have keepsFlight (keep : RowsPlanningFlightWf laws s) :
+          RowsPlanningFlightWf laws { s with rows := back (some row') } := by
+        apply TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut rfl
+        intro present
+        have clocked : PlanningFlightWf (runsLaw laws) { row with now := now' } :=
+          (keep nm.row row present).kept rfl rfl rfl
+        exact user_send_written_preserves_planning_flight
+          (before := { row with now := now' }) (hwf row hrow) clocked hsd
       cases res with
       | Ok u =>
         cases u
-        refine ⟨.Taken, { s with rows := back (some row') }, rfl,
+        refine ⟨.Taken, { s with rows := back (some row') }, rfl, keepsFlight,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
@@ -521,7 +546,7 @@ theorem tcp_host_send_spec
         have hte : ∃ te, tcp_error_of e = ok te := by cases e <;> exact ⟨_, rfl⟩
         obtain ⟨te, hte_eq⟩ := hte
         simp only [hte_eq, bind_ok]
-        refine ⟨.Refused te, { s with rows := back (some row') }, rfl,
+        refine ⟨.Refused te, { s with rows := back (some row') }, rfl, keepsFlight,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
@@ -531,6 +556,51 @@ theorem tcp_host_send_spec
               ⟨.Err e, row', hsd, by rw [hread nm.row]; simp,
                (fun h => by cases h),
                fun e' he' => by cases he'; exact ⟨te, hte_eq, rfl⟩⟩⟩⟩
+
+/-- The application SEND call keeps the host's flight table well formed. -/
+theorem tcp_host_call_send_preserves_planning_flight
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s after : Tcp M Bf Rn Rw Ow} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
+    {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}
+    (buffer : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
+      RingWf (bufLaw laws) row.send_buffer)
+    (flight : RowsPlanningFlightWf laws s)
+    (native : Tcp.host_call mem s now (.SendWritten nm count urgent) = ok (answer, after)) :
+    RowsPlanningFlightWf laws after := by
+  let stepped := TcpLayerStepClock.stepped s now
+  have sameRows : stepped.rows = s.rows := by
+    change (TcpLayerStepClock.stepped s now).rows = s.rows
+    rw [TcpLayerStepClock.stepped_eq]
+  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair] at native
+  obtain ⟨observedAnswer, observedState, observed, kept, _⟩ :=
+    tcp_host_send_spec mem laws stepped (TcpLayerStepClock.effNow s now) nm count urgent
+      (fun row read => buffer row (by rwa [sameRows] at read))
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (native.symm.trans observed))
+  exact kept (TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq flight sameRows)
+
+/-- The application RECEIVE call keeps the host's flight table well formed. -/
+theorem tcp_host_call_receive_preserves_planning_flight
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s after : Tcp M Bf Rn Rw Ow} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
+    {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
+    (ready : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
+      RingWf (bufLaw laws) row.recv_buffer ∧
+      (row.incarnation.state ≠ .Closed → row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) ∧
+      (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
+        row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2))
+    (flight : RowsPlanningFlightWf laws s)
+    (native : Tcp.host_call mem s now (.ReceiveRead nm count) = ok (answer, after)) :
+    RowsPlanningFlightWf laws after := by
+  let stepped := TcpLayerStepClock.stepped s now
+  have sameRows : stepped.rows = s.rows := by
+    change (TcpLayerStepClock.stepped s now).rows = s.rows
+    rw [TcpLayerStepClock.stepped_eq]
+  rw [TcpEffect.Tcp.host_call_eq, TcpLayerStepClock.step_clock_eq, bind_ok, uncurry_apply_pair] at native
+  obtain ⟨observedAnswer, observedState, observed, kept, _⟩ :=
+    tcp_host_receive_spec mem laws stepped (TcpLayerStepClock.effNow s now) nm count
+      (fun row read => ready row (by rwa [sameRows] at read))
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (native.symm.trans observed))
+  exact kept (TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq flight sameRows)
 
 #print axioms user_consume_spec
 #print axioms tcp_host_receive_spec

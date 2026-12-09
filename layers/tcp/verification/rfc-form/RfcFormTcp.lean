@@ -556,24 +556,6 @@ def ValidTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   AckCountOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf secret) a pe
 
-/-- TIME-WAIT has already consumed the peer's FIN. -/
-theorem timeWait_peer_fin_present {a : Agreed} {p : List Event}
-    (live : timeWait a p = true) : (peerFinSeq a p).isSome = true := by
-  unfold timeWait at live
-  exact (Bool.and_eq_true_iff.mp live).2
-
-/-- An active timestamp agreement was negotiated in the connection history. -/
-theorem tsOkNow_agreed {a : Agreed} {p : List Event}
-    (enabled : tsOkNow a p = true) : a.tsOk = true := by
-  unfold tsOkNow at enabled
-  simp only [Bool.and_eq_true] at enabled
-  exact enabled.1.1.2
-
-/-- Read the most recent peer timestamp from the connection's state. -/
-theorem lastTsVal_of_state {a : Agreed} {p : List Event} {state : TsConn}
-    (found : tsState a p = some state) : lastTsVal a p = some state.st.tsRecent := by
-  simp [lastTsVal, found]
-
 theorem ValidTraceUntimed.event_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {a : Agreed} {tr : List Event}
@@ -641,7 +623,7 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) ∧
-  RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr (cfgOf secret).delayedPathMtuRetry ∧ TimeoutResendOk a tr ∧
+  RttClearOk cfg.rto a tr ∧ RetransmitTimingOkFor cfg.rto a tr (cfgOf secret).delayedPathMtuRetry ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧

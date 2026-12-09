@@ -71,6 +71,7 @@ abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
     owes := resetOwes c.reset,
     changed := true,
     reopen := reopenStateNoneVal,
+    flight := TcpEffect.flightCleared c.flight,
     incarnation := { c.incarnation with
       state := conn.State.Closed,
       ack_owed := false,

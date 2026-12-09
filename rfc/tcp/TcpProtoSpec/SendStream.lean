@@ -65,6 +65,11 @@ theorem inRange32_toNat (lo : UInt32) (n : Nat) (x : UInt32) :
     inRange32 lo n x = decide ((x - lo).toNat < n) := by
   rw [← SerialEquivalence.inRange32_eq]; rfl
 
+/-- The offset from the wire sequence number selects the positions occupied by a segment. -/
+theorem occupies_toNat (s : Segment) (y : UInt32) :
+    occupies s y = decide ((y - s.header.seq).toNat < s.segLen) := by
+  exact inRange32_toNat s.header.seq s.segLen y
+
 theorem pos_add (s : UInt32) (a b : Nat) : s + UInt32.ofNat a + UInt32.ofNat b = s + UInt32.ofNat (a + b) := by
   rw [UInt32.add_assoc]
   congr 1
@@ -3844,25 +3849,6 @@ theorem syn_seq_iss : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net 
         simp [this]
     | _ => simp [Event.tx?] at hx
 
-/-- In a valid send history each local SYN has the same wire sequence. The
-committed repeated SYN,ACK is therefore determined by its flags, whether the
-SYN is still unacknowledged, and the earlier physical SYN,ACK. -/
-theorem repeatsOutstandingSynAck_iff {p : List Event} {tx : Tx}
-    (valid : ∀ pe ∈ withPrefix p, EventOk net cfg a pe)
-    (rules : SendRules net cfg a p tx) :
-    repeatsOutstandingSynAck a p tx.seg = true ↔ tx.seg.isSynAck = true ∧
-      (sndState a p).synAcked = false ∧ (ourSyns p).any (·.isSynAck) = true := by
-  simp only [repeatsOutstandingSynAck, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_true,
-    beq_iff_eq, and_assoc]
-  refine ⟨fun ⟨wire, unacked, prev, member, ack, _⟩ => ⟨wire, unacked, prev, member, ack⟩, ?_⟩
-  rintro ⟨wire, unacked, prev, member, ack⟩
-  refine ⟨wire, unacked, prev, member, ack, ?_⟩
-  obtain ⟨listed, syn⟩ := List.mem_filter.mp member
-  obtain ⟨old, oldMem, rfl⟩ := List.mem_map.mp listed
-  have nowSyn := (Bool.and_eq_true_iff.mp wire).1
-  have oldAt := syn_seq_iss p valid old oldMem syn
-  exact (rules.2.2.2.1 nowSyn old.seg.header.seq oldAt).symm
-
 /-- A segment in the protocol log of an endpoint log whose segments are
 entered with their values was sent at an entry `.sent`. -/
 theorem txs_entry {tr : List (Entry Message)} (hshape : ShapeOk tr) {x : Tx} (hx : x ∈ txs (proj tr)) :
@@ -3916,16 +3902,6 @@ theorem sndState_synAcked_append (a : Agreed) (p q : List Event)
     rw [← List.append_assoc]
     rw [ZeroWindow.sndState_append]
     exact sndStep_synAcked_mono a (sndState a (p ++ init)) (p ++ init, e) ih
-
-/-- After the peer's SYN is taken and the local SYN is acknowledged,
-both facts hold in every extension of the log. -/
-theorem established_append (a : Agreed) (p q : List Event) (h : established a p = true) :
-    established a (p ++ q) = true := by
-  obtain ⟨peer, acked⟩ := Bool.and_eq_true_iff.mp h
-  obtain ⟨ps, found⟩ := Option.isSome_iff_exists.mp peer
-  exact Bool.and_eq_true_iff.mpr ⟨Option.isSome_iff_exists.mpr ⟨ps, Handshake.peerSyn_append found q⟩,
-    sndState_synAcked_append a p q acked⟩
-
 
 private theorem sndStep_syn_una (a : Agreed) (st : SndState) (pe : List Event × Event)
     (h : ∀ iss, st.iss = some iss → st.synAcked = false → st.una = iss) :

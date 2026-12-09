@@ -1,5 +1,7 @@
 import FictionetLayerTcp
+import Library
 import ReceiveBufferProofs
+import TcpLayer.Effect.Flight.FinNeedsRepair
 import TcpLayer.Effect.Icmp.SentUnacknowledged
 
 /-! # `Conn::icmp_error_with_quote`, the one place proofs read it
@@ -17,7 +19,7 @@ reported.
 
 `icmp_error_with_quote_effect` states a run as `IcmpErrorWithQuoteRun`. It is
 the only proof that unfolds `icmp.Conn.icmp_error_with_quote`. Read a run with
-`cases (icmp_error_with_quote_effect …).mp h with | quench … | outside … | tooBig … | ordinary … => …`.
+`cases (icmp_error_with_quote_effect …).mp h with | quench … | outside … | tooBig … | tooBigRetry … | ordinary … => …`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -51,6 +53,44 @@ def icmpDisposition (row : conn.Conn B E) (msg : fictionet_interface_datagrams.I
      reports := reports
      incarnation.soft_error := if abort then row.incarnation.soft_error else some msg })
 
+private abbrev icmpFinOutstanding (row : conn.Conn B E) : Bool :=
+  match row.incarnation.send.fin with
+  | .None | .Queued => false
+  | .Sent at_ => decide (row.incarnation.send.una ≤ at_)
+
+/-- FIN can be selected only while it is outstanding and its last packet
+exceeds the reduced TCP limit. -/
+abbrev icmpRetryFin (row : conn.Conn B E) : Bool :=
+  icmpFinOutstanding row &&
+    decide (core.num.U64.saturating_sub row.flight.fin_packet_len
+      (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN) >
+      row.incarnation.send_cold.path_mss)
+
+theorem icmp_retry_fin_facts (row : conn.Conn B E) (eligible : icmpRetryFin row = true) :
+    ∃ at_, row.incarnation.send.fin = .Sent at_ ∧ row.incarnation.send.una ≤ at_ ∧
+      row.incarnation.send_cold.path_mss.val +
+        (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN).val < row.flight.fin_packet_len.val := by
+  obtain ⟨pending, oversized⟩ := (Bool.and_eq_true _ _).mp eligible
+  have larger := of_decide_eq_true oversized
+  have length := Library.u64_saturating_sub_val row.flight.fin_packet_len
+    (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN)
+  change row.incarnation.send_cold.path_mss.val <
+    (core.num.U64.saturating_sub row.flight.fin_packet_len
+      (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN)).val at larger
+  cases fin : row.incarnation.send.fin with
+  | None => simp [icmpFinOutstanding, fin] at pending
+  | Queued => simp [icmpFinOutstanding, fin] at pending
+  | Sent at_ =>
+    simp only [icmpFinOutstanding, fin, decide_eq_true_eq] at pending
+    exact ⟨at_, rfl, pending, by omega⟩
+
+theorem icmp_retry_fin_has_history (row : conn.Conn B E) (eligible : icmpRetryFin row = true) :
+    row.flight.fin_packet_len ≠ 0#u64 := by
+  obtain ⟨at_, fin, outstanding, oversized⟩ := icmp_retry_fin_facts row eligible
+  intro zero
+  rw [zero] at oversized
+  exact (Nat.not_lt_zero _ oversized).elim
+
 /-- What a run of `icmp_error_with_quote` answered. -/
 inductive IcmpErrorWithQuoteRun (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
@@ -64,13 +104,28 @@ inductive IcmpErrorWithQuoteRun (self : conn.Conn B E)
       (position : seq.lift_seq self.incarnation.send.una quotedSeq = ok pos)
       (outside : pos < self.incarnation.send.una ∨ self.incarnation.send.max ≤ pos) :
       IcmpErrorWithQuoteRun self message v6 quotedSeq total ihl (.Kept, self)
-  /-- A reported MTU for a segment in flight: the row `path_mtu` answers. -/
+  /-- A reported MTU for a segment in flight that does not arm a flight retry. -/
   | tooBig {mtu : U32} {pos : U64} {reduced : conn.Conn B E}
       (reading : icmp.reading message v6 = ok (.TooBig mtu))
       (position : seq.lift_seq self.incarnation.send.una quotedSeq = ok pos)
       (inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max)
-      (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced) :
+      (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced)
+      (noRetry : ¬ (reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss ∧
+        reduced.incarnation.send.iss < reduced.incarnation.send.una)) :
       IcmpErrorWithQuoteRun self message v6 quotedSeq total ihl (.Kept, reduced)
+  /-- A reported MTU that lowers `send_mss` after SYN is acked: arms flight retry and sets `owes`. -/
+  | tooBigRetry {mtu : U32} {pos : U64} {reduced : conn.Conn B E} {f : flight.Flight E}
+      (reading : icmp.reading message v6 = ok (.TooBig mtu))
+      (position : seq.lift_seq self.incarnation.send.una quotedSeq = ok pos)
+      (inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max)
+      (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced)
+      (lowered : reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss)
+      (synced : reduced.incarnation.send.iss < reduced.incarnation.send.una)
+      (beginRetry : flight.Flight.begin_retry eR eM reduced.flight
+        reduced.incarnation.send.una reduced.incarnation.send.max
+        reduced.incarnation.agreed.send_mss (icmpRetryFin reduced) = ok f) :
+      IcmpErrorWithQuoteRun self message v6 quotedSeq total ihl
+        (.Kept, { reduced with owes := true, flight := f })
   /-- A hard or soft error for a segment in flight: recorded. -/
   | ordinary {said : icmp.Reading} {pos : U64} (reading : icmp.reading message v6 = ok said)
       (ordinary : said = .Hard ∨ said = .Soft)
@@ -114,14 +169,60 @@ private theorem tooBig_eq (self : conn.Conn B E)
     (reading : icmp.reading message v6 = ok (.TooBig mtu))
     (position : seq.lift_seq self.incarnation.send.una quotedSeq = ok pos)
     (inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max)
-    (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced) :
+    (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced)
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una)) :
     icmp.Conn.icmp_error_with_quote iR iM eR eM self message v6 quotedSeq total ihl =
       ok (.Kept, reduced) := by
   have isIn : ((pos >= self.incarnation.send.una) && (pos < self.incarnation.send.max)) = true := by
-    simp [inFlight.1, inFlight.2]
+    obtain ⟨atOrAbove, belowMax⟩ := inFlight
+    simp [atOrAbove, belowMax]
+  have hcond :
+      (decide (reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss) &&
+        decide (reduced.incarnation.send.iss < reduced.incarnation.send.una)) = false := by
+    cases hb : decide (reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss) &&
+        decide (reduced.incarnation.send.iss < reduced.incarnation.send.una) with
+    | false => rfl
+    | true =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hb
+      exact absurd hb noRetry
   unfold icmp.Conn.icmp_error_with_quote
-  simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position,
-    isIn, pathMtu]
+  simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn,
+    pathMtu, hcond]
+
+private theorem tooBigRetry_eq (self : conn.Conn B E)
+    (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
+    (total ihl : U16) {mtu : U32} {pos : U64} {reduced : conn.Conn B E} {f : flight.Flight E}
+    (reading : icmp.reading message v6 = ok (.TooBig mtu))
+    (position : seq.lift_seq self.incarnation.send.una quotedSeq = ok pos)
+    (inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max)
+    (pathMtu : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok reduced)
+    (lowered : reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss)
+    (synced : reduced.incarnation.send.iss < reduced.incarnation.send.una)
+    (beginRetry : flight.Flight.begin_retry eR eM reduced.flight
+      reduced.incarnation.send.una reduced.incarnation.send.max
+      reduced.incarnation.agreed.send_mss (icmpRetryFin reduced) = ok f) :
+    icmp.Conn.icmp_error_with_quote iR iM eR eM self message v6 quotedSeq total ihl =
+      ok (.Kept, { reduced with owes := true, flight := f }) := by
+  have isIn : ((pos >= self.incarnation.send.una) && (pos < self.incarnation.send.max)) = true := by
+    obtain ⟨atOrAbove, belowMax⟩ := inFlight
+    simp [atOrAbove, belowMax]
+  unfold icmp.Conn.icmp_error_with_quote
+  simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn,
+    pathMtu, lowered, synced, decide_true, Bool.and_self]
+  cases fin : reduced.incarnation.send.fin with
+  | None | Queued =>
+    simp only [icmpRetryFin, icmpFinOutstanding, fin, Bool.false_and] at beginRetry
+    simp [bind_ok, uncurry_apply_pair, beginRetry]
+    rw [← fin]
+  | Sent at_ =>
+    by_cases outstanding : reduced.incarnation.send.una ≤ at_
+    · simp only [icmpRetryFin, icmpFinOutstanding, fin, outstanding, decide_true, Bool.true_and] at beginRetry
+      simp [outstanding, bind_ok, uncurry_apply_pair, flight_fin_needs_repair_eq] at beginRetry ⊢
+      rw [beginRetry, bind_ok, ← fin]
+    · simp only [icmpRetryFin, icmpFinOutstanding, fin, outstanding, decide_false, Bool.false_and] at beginRetry
+      simp [outstanding, bind_ok, uncurry_apply_pair, beginRetry]
+      rw [← fin]
 
 private theorem ordinary_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
@@ -180,10 +281,37 @@ theorem icmp_error_with_quote_effect (self : conn.Conn B E)
             rw [← hb1]; simp [inFlight.1, inFlight.2]
           subst hb1T
           simp only [↓reduceIte] at run
-          obtain ⟨reduced, pathMtu, _⟩ := ReceiveBufferProofs.bind_ok_inv run
-          rw [answer (tooBig_eq iR iM eR eM self message v6 quotedSeq total ihl reading position
-            inFlight pathMtu)]
-          exact .tooBig reading position inFlight pathMtu
+          obtain ⟨reduced, pathMtu, run⟩ := ReceiveBufferProofs.bind_ok_inv run
+          by_cases retry : reduced.incarnation.agreed.send_mss < self.incarnation.agreed.send_mss ∧
+              reduced.incarnation.send.iss < reduced.incarnation.send.una
+          · obtain ⟨lowered, synced⟩ := retry
+            simp only [lowered, synced, decide_true, Bool.and_self, ↓reduceIte] at run
+            have finish {retryFin : Bool} {f : flight.Flight E}
+                (eligible : icmpRetryFin reduced = retryFin)
+                (beginRetry : flight.Flight.begin_retry eR eM reduced.flight
+                  reduced.incarnation.send.una reduced.incarnation.send.max
+                  reduced.incarnation.agreed.send_mss retryFin = ok f) :
+                IcmpErrorWithQuoteRun iR iM eR eM self message v6 quotedSeq total ihl res := by
+              rw [← eligible] at beginRetry
+              rw [answer (tooBigRetry_eq iR iM eR eM self message v6 quotedSeq total ihl reading
+                position inFlight pathMtu lowered synced beginRetry)]
+              exact .tooBigRetry reading position inFlight pathMtu lowered synced beginRetry
+            cases fin : reduced.incarnation.send.fin with
+            | None | Queued =>
+              simp [fin, bind_ok, uncurry_apply_pair] at run
+              obtain ⟨_, beginRetry, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+              exact finish (by simp [icmpRetryFin, icmpFinOutstanding, fin]) beginRetry
+            | Sent at_ =>
+              by_cases outstanding : reduced.incarnation.send.una ≤ at_
+              · simp [fin, outstanding, bind_ok, uncurry_apply_pair, flight_fin_needs_repair_eq] at run
+                obtain ⟨_, beginRetry, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+                exact finish (by simp [icmpRetryFin, icmpFinOutstanding, fin, outstanding]) beginRetry
+              · simp [fin, outstanding, bind_ok, uncurry_apply_pair] at run
+                obtain ⟨_, beginRetry, _⟩ := ReceiveBufferProofs.bind_ok_inv run
+                exact finish (by simp [icmpRetryFin, icmpFinOutstanding, fin, outstanding]) beginRetry
+          · rw [answer (tooBig_eq iR iM eR eM self message v6 quotedSeq total ihl reading
+              position inFlight pathMtu retry)]
+            exact .tooBig reading position inFlight pathMtu retry
         · rw [answer (outside_eq iR iM eR eM self message v6 quotedSeq total ihl reading
             (fun e => by cases e) position (outsideOf pos inFlight))]
           exact .outside reading (fun e => by cases e) position (outsideOf pos inFlight)
@@ -214,8 +342,11 @@ theorem icmp_error_with_quote_effect (self : conn.Conn B E)
     | quench reading => exact quench_eq iR iM eR eM self message v6 quotedSeq total ihl reading
     | outside reading notQuench position outside =>
       exact outside_eq iR iM eR eM self message v6 quotedSeq total ihl reading notQuench position outside
-    | tooBig reading position inFlight pathMtu =>
-      exact tooBig_eq iR iM eR eM self message v6 quotedSeq total ihl reading position inFlight pathMtu
+    | tooBig reading position inFlight pathMtu noRetry =>
+      exact tooBig_eq iR iM eR eM self message v6 quotedSeq total ihl reading position inFlight pathMtu noRetry
+    | tooBigRetry reading position inFlight pathMtu lowered synced beginRetry =>
+      exact tooBigRetry_eq iR iM eR eM self message v6 quotedSeq total ihl reading
+        position inFlight pathMtu lowered synced beginRetry
     | ordinary reading ordinary position inFlight =>
       exact ordinary_eq iR iM eR eM self message v6 quotedSeq total ihl reading ordinary position inFlight
 

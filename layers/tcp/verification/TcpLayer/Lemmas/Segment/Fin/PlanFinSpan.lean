@@ -29,6 +29,7 @@ import TcpLayer.Effect.Output.FinGoes
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.Flight.Query
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -286,7 +287,41 @@ theorem plan_fin_span (c : conn.Conn B E) (pl : output.Plan)
     | syn _ ho hs =>
       have := son _ hs; subst this
       exact plan_syn_fin_span iR iM eR eM c _ pl (bit0_syn_ack _ rfl) ho
-    | fresh _ _ hs => exact plan_new_fin_span iR iM eR eM c pl hN hs
+    | fresh _ _ _ hs => exact plan_new_fin_span iR iM eR eM c pl hN hs
+    | pathRetry _ _ _ hpr _ =>
+      obtain ⟨_, _, aboveUna, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure hpr
+      cases payload with
+      | @data fin raw positive again planned =>
+        obtain ⟨_, _, _, _, _, heldText, _, _, _⟩ := TcpLayerFlight.plan_path_retry_retry_bounds hpr positive
+        obtain ⟨rawFin, rawSpan⟩ := plan_again_fin_span iR iM eR eM c pl.seq pl.text raw
+          aboveUna (fun _ => by omega) finAt again
+        subst pl
+        cases fin with
+        | some => exact ⟨rawFin, rawSpan⟩
+        | none =>
+          have cleared : ((~~~ arrive.FIN : U8).val.testBit 0) = false := by
+            rw [arrive.FIN_eq]
+            decide
+          have preserved : ((~~~ arrive.FIN : U8).val.testBit 1) = true := by
+            rw [arrive.FIN_eq]
+            decide
+          refine ⟨finOk_of_bit0 c _ ?_, fun hasText => ?_⟩
+          · change ((raw.flags &&& ~~~ arrive.FIN).val.testBit 0) = false
+            rw [UScalar.val_and, Nat.testBit_and, cleared, Bool.and_false]
+          · obtain ⟨lower, upper, noSyn⟩ := rawSpan hasText
+            refine ⟨lower, upper, ?_⟩
+            change ((raw.flags &&& ~~~ arrive.FIN).val.testBit 1) = false
+            rw [UScalar.val_and, Nat.testBit_and, noSyn, preserved, Bool.false_and]
+      | fin _ _ sent empty flags _ _ _ =>
+        refine ⟨fun _ => ⟨?_, ?_, aboveUna, ?_, ?_⟩, no_text_span c _ (by rw [empty]; rfl)⟩
+        · rw [sent]; intro impossible; cases impossible
+        · rw [flags]; exact (bits_fin _ (Or.inl rfl)).2
+        · have bound := finAt pl.seq sent aboveUna
+          rw [empty]
+          exact bound
+        · rw [empty]; exact fun positive => (Nat.lt_irrefl 0 positive).elim
+    | pathRetryAck _ _ _ _ _ ho =>
+      exact plan_ack_fin_span iR iM eR eM c pl ho
     | owed _ _ hs =>
       have goOwed : ∀ out, TcpEffect.PlanOwedRun iR iM eR eM c out →
           out = .Segment pl → FinOk c pl ∧ PlanTextSpan c pl := by

@@ -15,7 +15,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Hold.FinMask
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Take.Open
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Ops
@@ -166,6 +165,22 @@ theorem arrive_text_open_frame
   cases limitStep with
   | reset over _ => exact absurd over (Nat.not_le_of_gt nextBound)
   | below => exact nextStep
+
+/-- The actual text result of an open synchronized row retains its flight bounds. -/
+theorem arrive_text_open_preserves_planning_flight
+    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    {c final : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8}
+    (flight : PlanningFlightWf lwE c)
+    (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
+    (mask : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
+    (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
+      (min c.recv.edge.val (c.recv.next.val +
+        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+    (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
+    (fits : seg.at.val + seg.text.val ≤ bytes.length)
+    (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
+    PlanningFlightWf lwE final :=
+  (arrive_text_open_frame iR iM eR eM lwB lwE state mask ring runs window edge fits run).frame.planning_flight flight
 
 #print axioms arrive_text_open_frame
 

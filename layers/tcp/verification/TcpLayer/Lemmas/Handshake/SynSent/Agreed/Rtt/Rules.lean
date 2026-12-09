@@ -216,15 +216,27 @@ theorem lastTxOf_noProc {tr : List (Entry Message)} (h : NoProc (proj tr)) (y : 
 exemptions of RFC 5681 §§3.2, 4.3 and RFC 6675 §4, for any `Agreed` before a
 segment is processed. -/
 theorem retransmitTimingOk_agreed_noProc (p : RtoProfile) {tr : List (Entry Message)}
-    (h : NoProc (proj tr)) (H : RetransmitTimingOk p a tr) : RetransmitTimingOk p a' tr := by
-  unfold RetransmitTimingOk at H ⊢
+    (h : NoProc (proj tr)) {profile : Bool}
+    (H : RetransmitTimingOkFor p a tr profile) : RetransmitTimingOkFor p a' tr profile := by
+  unfold RetransmitTimingOkFor at H ⊢
   intro pe hpe
   have H' := H pe hpe
   obtain ⟨r, e⟩ := pe
   have h1 : NoProc (proj r) := noProc_pe1 h hpe
+  have sameCut (j : Nat) (y : UInt32) (limit : Nat) :
+      PathMtuRetryCut a (r.take j) y limit ↔ PathMtuRetryCut a' (r.take j) y limit := by
+    have sendState := take_sndState a a' h1 j
+    have lastTransmission := lastTxOf_noProc a a' (noProc_take h1 j) y
+    constructor
+    · intro cut
+      exact ⟨by rw [← sendState]; exact cut.outstandingAtCut,
+        by rw [← lastTransmission]; exact cut.oversizedBeforeCut⟩
+    · intro cut
+      exact ⟨by rw [sendState]; exact cut.outstandingAtCut,
+        by rw [lastTransmission]; exact cut.oversizedBeforeCut⟩
   cases e <;> first
     | trivial
-    | simpa only [fastRetransmit_noProc a a' h1, retransmits_noProc a a' h1,
+    | simpa only [RetransmitTimingAtSend, sameCut, fastRetransmit_noProc a a' h1, retransmits_noProc a a' h1,
         lossEpisode_noProc a a' h1, episodeRetransmitted_noProc a a' h1,
         sackIsLost_noProc a a' h1, sndState_agreed_noProc a a' (proj r) h1,
         dupAcks_noProc a a' h1, take_lossEpisode a a' h1, take_acksNew a a' h1,
@@ -291,19 +303,12 @@ theorem r1Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
 timer next expires, for any `Agreed` before a segment is processed. -/
 theorem r2Ok_agreed_noProc (cfg : EndpointConfig) {tr : List (Entry Message)}
     (h : NoProc (proj tr)) (H : R2Ok cfg a tr) : R2Ok cfg a' tr := by
-  refine ⟨?_, ?_, ?_⟩
-  · simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
-      take_effectiveTransmissions a a' h, take_reached a a' h, take_probesAnswered a a' h] using H.1
-  · simpa only [take_earliestRtoPosition a a' h, take_thresholds a a' h,
-      take_r2ReachedAtTimeout a a' h, take_probesAnswered a a' h,
-      TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H.2.1
-  · intro pe member
-    have prior := noProc_pe1 h member
-    obtain ⟨before, event⟩ := pe
-    cases event with
-    | sent tx more =>
-      simp [RetryAckThresholdOk, Replies.retryAckForm_of_no_received (receiveState_none_of_noProc a' (proj before) prior)]
-    | _ => trivial
+  unfold R2Ok at H ⊢
+  simpa only [take_streamSend a a' h, take_sndState a a' h, take_thresholds a a' h,
+    take_effectiveTransmissions a a' h, take_reached a a' h, take_r2ReachedAtTimeout a a' h,
+    take_probesAnswered a a' h, take_earliestRtoPosition a a' h,
+    TcpLayerTopDataAgreedIndep.phase_agreed_indep a a',
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using H
 
 /-- RFC 9293 §§3.8.3, 3.8.4, 3.9.1.1: a timeout closes the connection only for
 R2, the user timeout or keep-alives, for any `Agreed` before a segment is

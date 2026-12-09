@@ -1,4 +1,6 @@
 import RfcAcceptance
+import TcpLayer.Acceptance.UserFixtures
+import TcpLayer.Acceptance.SliceFixtures
 import TcpLayer.Effect.Ring.Clear
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
@@ -196,60 +198,7 @@ def emptyAck : TcpProtoSpec.Segment :=
   (pin := 1298701296620954343)
 
 
-/-! ## The user calls (`TcpLayerUser`)
-
-Rows for the witnesses and refutations: every field the default of its
-type (CLOSED, no FIN), then the state and FIN each case needs. -/
-
-deriving instance Inhabited for fictionet_core.rtt.Interval, fictionet_core.rtt.Estimate,
-  fictionet_core.rtt.TcpConfig, fictionet_core.rtt.Tcp, fictionet_proto_tcp.segment.Network,
-  conn.State, conn.Opened, conn.Isn, conn.Ends, conn.Bound, conn.Reset, ring.Ring, conn.Fin,
-  conn.Sending, assemble.Run, assemble.Runs, conn.Receiving, conn.Scaling, conn.Stamps, conn.Sack, conn.Ecn,
-  conn.Agreed, conn.Timers, congestion.Recovery,
-  congestion.Repair, congestion.HyStart, congestion.Congestion, conn.Nagle, conn.KeepAlive, conn.Answered, conn.Idle, conn.Resend,
-  conn.FirstHandoff, conn.RetransLimits, conn.KarnRtt, conn.ReportSwitch, conn.CloseReport, conn.IcmpReport,
-  conn.Reports, conn.ChallengeLimit, conn.EcnState, conn.PartialAck, conn.SynTimestampOffer, conn.Crossing,
-  conn.FirstSynAck, conn.SendCold, conn.RecvCold, congestion.Algorithm, congestion.Cubic, conn.Cc,
-  conn.Settings, conn.Incarnation, conn.ReopenState, conn.Conn
-
-/-- A row in ESTABLISHED, no CLOSE. -/
-def heldRow : conn.Conn Unit Unit :=
-  { (default : conn.Conn Unit Unit) with
-    incarnation :=
-      { (default : conn.Incarnation) with
-        state := .Established,
-        send := { (default : conn.Incarnation).send with fin := .None } } }
-
-/-- A CLOSED row. -/
-def closedRow : conn.Conn Unit Unit :=
-  { (default : conn.Conn Unit Unit) with
-    incarnation :=
-      { (default : conn.Incarnation) with
-        state := .Closed,
-        send := { (default : conn.Incarnation).send with fin := .None } } }
-
-/-- A row in FIN-WAIT-1 after CLOSE. -/
-def closingRow : conn.Conn Unit Unit :=
-  { (default : conn.Conn Unit Unit) with
-    incarnation :=
-      { (default : conn.Incarnation) with
-        state := .FinWait1,
-        send := { (default : conn.Incarnation).send with fin := .Queued } } }
-
-/-- An active OPEN to the multicast group 224.0.0.1 (MUST-46's example
-class) from 0.0.0.1, port 80. -/
-def groupEnds : conn.Ends :=
-  { network := .V4 1#u32 3758096385#u32, local_port := 1#u16, remote_port := 80#u16 }
-
-def testAgreed : TcpProtoSpec.Agreed where
-  sendMss := 536
-  rcvShift := 0
-  sndShift := 0
-  tsOk := false
-
-theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
-    TcpProtoSpec.RefusedOk (Message := Unit) net a [] := by
-  intro pe h; simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux] at h
+/-! ## The user calls (`TcpLayerUser`) -/
 
 #rfc_acceptance TcpLayerUser.calls_sockets
   (witness := ⟨Unit, Unit, heldRow, 0, ⟨by simp [heldRow], by simp [heldRow]⟩, by simp [heldRow], trivial⟩)
@@ -300,163 +249,6 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
     simp [TcpProtoSpec.Entry.closeCall] at this)
   (pin := 17523097546200571016)
 /-! ## The arrival -/
-
-/-- The send and receive buffers of the example rows: slices. -/
-def asRef : core.convert.AsRef (Slice U8) (Slice U8) := ⟨fun x => ok x⟩
-def asMut : core.convert.AsMut (Slice U8) (Slice U8) := ⟨fun x => ok (x, fun y => y)⟩
-
-/-- An ACK segment with no data: sequence and acknowledgment numbers 0, the
-checksum right for IPv4 between 0.0.0.0 and 0.0.0.0. -/
-def ackBytes : List U8 := [0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
-  80#u8, 16#u8, 0#u8, 0#u8, 175#u8, 213#u8, 0#u8, 0#u8]
-
-/-- What `rfc/tcp` decodes `ackBytes` to. -/
-def ackSeg : TcpProtoSpec.Segment :=
-  { header :=
-      { srcPort := 0, dstPort := 0, seq := 0, ack := 0, dataOffset := 5, reserved := 0,
-        flags := TcpProtoSpec.Flags.ofNat 16, window := 0, checksum := 0xAFD5, urgent := 0 },
-    options := [], data := [] }
-
-theorem ack_decodes : TcpProtoSpec.decode (TcpProtoSpec.Network.ipv4 (UScalar.bv (0#u32)) (UScalar.bv (0#u32)))
-    ((sl ackBytes).val.map (fun b : U8 => UInt8.ofNat (UScalar.val b))) = .ok ackSeg := by
-  rw [sl_val]; decide +kernel
-
-def defRetrans : conn.RetransLimits :=
-  { r2_syn_ms := 0#u64, una_since := 0#u64, retry_since := 0#u64,
-    probe_since := 0#u64, probe_at := 0#u64, retransmissions := 0#u8, first_handoff := .None,
-    r1_advised := false, probe_seen := false, negative_advice_owed := false }
-def defKarn : conn.KarnRtt := { seq := 0#u64, sent_at := 0#u64, active := false }
-def defIcmpRep : conn.IcmpReport := { active := false, ipv6 := false, kind := 0#u8, code := 0#u8 }
-def defReports : conn.Reports :=
-  { close := .None, urgent := false, urgent_remaining := 0#u64,
-    icmp := defIcmpRep, r1 := false, abandoned := 0#u64, pending := false }
-def defChallenge : conn.ChallengeLimit := { window_ms := 0#u64, count := 0#u32 }
-def defAgreed : conn.Agreed :=
-  { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
-    stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
-def defEcn : conn.EcnState :=
-  { enabled := .Off, ece_owed := false, cwr_owed := false, reduced_until := 0#u64, timer_hold := false }
-def defSendCold : conn.SendCold :=
-  { conn.SendCold.EMPTY with urgent := 0#u64, path_mss := 536#u64 }
-def defCong : congestion.Congestion :=
-  { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-    recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial,
-    hystart := congestion.HyStart.INITIAL }
-def defRtt : fictionet_core.rtt.Tcp :=
-  { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
-def defReopen : conn.ReopenState :=
-  { from_tw := false, prev_max := 0#u64 }
-/-- The run tables of the example rows: slices of rows, read and written
-in place. -/
-def asRefRuns : core.convert.AsRef (Slice assemble.Run) (Slice assemble.Run) := ⟨fun x => ok x⟩
-def asMutRuns : core.convert.AsMut (Slice assemble.Run) (Slice assemble.Run) :=
-  ⟨fun x => ok (x, fun y => y)⟩
-
-def lawfulRuns : PoolProofs.Lawful asRefRuns asMutRuns where
-  view := id
-  as_ref := fun _ => rfl
-  as_mut := fun _ => ⟨id, rfl, fun _ _ => rfl⟩
-
-/-- Rows of a run table. -/
-def runRows (l : List assemble.Run) (h : l.length ≤ 4294967295 := by decide) : Slice assemble.Run :=
-  Slice.from l (by have := h; scalar_tac)
-
-@[simp] theorem runRows_val (l : List assemble.Run) (h : l.length ≤ 4294967295) : (runRows l h).val = l :=
-  Slice.from_val _ _
-
-/-- A table of no runs on four places. -/
-def noRuns : assemble.Runs (Slice assemble.Run) :=
-  { rows := runRows (List.replicate 4 { start := 0#u64, «end» := 0#u64 }), len := 0#usize,
-    dropped := 0#u64 }
-def defRecvCold : conn.RecvCold :=
-  { consumed := 0#u64, urgent_signaled := false, early_fin := 0#u64,
-    early_last := 0#usize, ts_recent_at := 0#u64,
-    sack_recent := Array.repeat 4#usize 0#u64, sack_recent_len := 0#usize,
-    invalid_ack_at := seq.FAR }
-def defCubic : congestion.Cubic :=
-  { w_max := 0#u64, cwnd_prior := 0#u64, cwnd_epoch := 0#u64, w_est := 0#u64,
-    k_ms := 0#u64, t_epoch := 0#u64, epoch_active := false, fast_convergence := false,
-    cwnd_cnt := 0#u64, est_rem := 0#u64 }
-def defCc : conn.Cc := { cubic := defCubic }
-def defSettings : conn.Settings :=
-  { nagle := .On, r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
-    keep_alive_intvl_ms := conn.TCP_KEEPALIVE_INTVL_MS, keep_alive_probes := conn.TCP_KEEPALIVE_PROBES,
-    fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
-    reports := .Off, tos := 0#u8, hop_limit := none, offer_timestamps := false,
-    offer_ecn := .Off, ack_delay_ms := 0#u64, algorithm := .Reno,
-    challenge_limit := 0#u32, challenge_interval_ms := 1000#u64 }
-
-/-- An established row whose RCV.NXT is the position of sequence number 1
-and whose receive window is closed; nothing else read. -/
-def row : conn.Conn (Slice U8) (Slice assemble.Run) where
-  incarnation :=
-    { state := .Established
-      ack_owed := false
-      idle := .Off
-      resend := .No
-      keep_alive_owed := .No
-      ts_recent := 0#u32
-      cold_mask := 0#u8
-      has_rx_ack_window := false
-      last_rx_ack_window := 0#u16
-      last_ack_sent := 4294967297#u64
-      last_send := 0#u64
-      ends := { network := v4, local_port := 0#u16, remote_port := 0#u16 }
-      tx_base_sum := 6#u64
-      tx_max_len := 65515#usize
-      agreed :=
-        { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
-          stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
-      timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
-      send :=
-        { iss := 4294967296#u64, una := 4294967296#u64, «next» := 4294967296#u64,
-          «max» := 4294967296#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, fin := .None }
-      recv :=
-        { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
-          urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
-      congestion :=
-        { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial,
-          hystart := congestion.HyStart.INITIAL }
-      rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
-      min_rtt_sample := none
-      rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
-      opened := .Active
-      isn := .Seated
-      probes_unanswered := 0#u8
-      probe_answered := .No
-      last_heard := 0#u64
-      keep_alive_from := 0#u64
-      last_keep_alive := 0#u64
-      outstanding_since := 0#u64
-      keep_alive_at := 0#u64
-      user_timeout_at := 0#u64
-      soft_error := none
-      retrans := defRetrans
-      karn := defKarn
-      challenge := defChallenge
-      ecn := defEcn
-      send_cold := defSendCold
-      recv_cold := defRecvCold
-      cc := defCc
-      tw_at_far := false, isn_chosen_at := 0#u64 }
-  recovery_exit := none
-  settings := defSettings
-  next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
-  orphaned := false
-  owes := false
-  changed := false
-  now := 0#u64
-  bound := .Any
-  reset := .None
-  generation := 0#u64
-  reports := defReports
-  reopen := defReopen
-  sacked := noRuns
-  send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  early := noRuns
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
 theorem time_wait_again_est {B E : Type} (iR : core.convert.AsRef B (Slice U8))
@@ -513,9 +305,12 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     refine ⟨.None, challenge, (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _
       false _ _).mpr ?_⟩
     have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c (r.pacedLength c.incarnation.state)
+    have retry : arrive.Conn.retry_passive_syn iR iM eR eM c sg r.lifted r.pawsHit r.unsent =
+        ok (false, c) := by
+      simp [TcpEffect.retry_passive_syn_eq, hst, TcpLayerStateRead.synReceived]
     by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
-    · exact .unacceptable checks rejected pacing rfl (.crossing rfl mask same tw)
-    · exact .unacceptable checks rejected pacing rfl (.outside rfl mask tw)
+    · exact .unacceptable checks rejected retry pacing rfl (.crossing rfl mask same tw)
+    · exact .unacceptable checks rejected retry pacing rfl (.outside rfl mask tw)
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -631,7 +426,11 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
-    have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
+    rcases h.2.2 (fun x => by have := x.1; simp [row] at this) with h2 | ⟨_, _, retry⟩
+    swap
+    · obtain ⟨_, _, _, _, state, _⟩ :=
+        TcpEffect.retry_passive_syn_guard asRef asMut asRefRuns asMutRuns retry
+      simp [row] at state
     have hpacedF : decide (row.incarnation.recv_cold.invalid_ack_at.val ≤ row.now.val ∧
         row.now.val - row.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = false := by
       simp [row, defRecvCold, seq.FAR_val]
@@ -651,81 +450,6 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
   (pin := 3895051397722609124)
 
 /-! ## The segment out -/
-
-def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
-  incarnation :=
-    { state := .Established
-      ack_owed := true
-      idle := .Off
-      resend := .No
-      keep_alive_owed := .No
-      ts_recent := 0#u32
-      cold_mask := 0#u8
-      has_rx_ack_window := false
-      last_rx_ack_window := 0#u16
-      last_ack_sent := 4294967297#u64
-      last_send := 0#u64
-      ends := { network := v4, local_port := 0#u16, remote_port := 0#u16 }
-      tx_base_sum := 6#u64
-      tx_max_len := 65515#usize
-      agreed :=
-        { send_mss := 536#u64, receive_mss := 1460#u64, send_shift := 0#u8, receive_shift := 0#u8,
-          stamps := .Off, scaling := .Off, sack := .Off, ecn := .Off }
-      timers := { retransmit := 0#u64, persist := 0#u64, time_wait := 0#u64, ack := 0#u64, idle := 0#u64, wake := 0#u64 }
-      send :=
-        { iss := 4294967296#u64, una := 4294967297#u64, «next» := 4294967297#u64,
-          «max» := 4294967297#u64, window := 0#u64, wl1 := 4294967296#u64, wl2 := 4294967296#u64,
-          max_window := 0#u64, fin := .None }
-      recv :=
-        { irs := 4294967296#u64, «next» := 4294967297#u64, edge := 4294967297#u64,
-          urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
-      congestion :=
-        { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial,
-          hystart := congestion.HyStart.INITIAL }
-      rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
-      min_rtt_sample := none
-      rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
-      opened := .Active
-      isn := .Seated
-      probes_unanswered := 0#u8
-      probe_answered := .No
-      last_heard := 0#u64
-      keep_alive_from := 0#u64
-      last_keep_alive := 0#u64
-      outstanding_since := 0#u64
-      keep_alive_at := 0#u64
-      user_timeout_at := 0#u64
-      soft_error := none
-      retrans := defRetrans
-      karn := defKarn
-      challenge := defChallenge
-      ecn := defEcn
-      send_cold := defSendCold
-      recv_cold := defRecvCold
-      cc := defCc
-      tw_at_far := false, isn_chosen_at := 0#u64 }
-  recovery_exit := none
-  settings := defSettings
-  next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
-  orphaned := false
-  owes := true
-  changed := false
-  now := 0#u64
-  bound := .Any
-  reset := .None
-  generation := 0#u64
-  reports := defReports
-  reopen := defReopen
-  sacked := noRuns
-  send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  early := noRuns
-
-def rowT : conn.Conn (Slice U8) (Slice assemble.Run) :=
-  { rowA with incarnation := { rowA.incarnation with state := .TimeWait } }
-
-def ackPlan : output.Plan := { flags := 16#u8, seq := 4294967297#u64, text := 0#u64 }
 
 theorem plan_T : output.Conn.plan asRef asMut asRefRuns asMutRuns rowT = ok (.Segment ackPlan) := by
   have same : TcpEffect.ackPlan rowT = ackPlan := by
@@ -1512,7 +1236,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 17250811999845032214)
+  (pin := 18114055043349307418)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -3303,12 +3027,12 @@ theorem owe_challenge_throttled_wit :
     simp [cBad, chalThrottledRow] at ha)
   (pin := 2209541604744345116)
 
-#rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
-  (mutant arrive.Conn.can_reopen_time_wait := fun _ _ _ _ c _ =>
+#rfc_acceptance TcpLayerTier1.may_hand_off_time_wait_rfc
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, true, trivial⟩)
+  (mutant arrive.Conn.may_hand_off_time_wait := fun _ _ _ _ c _ _ =>
     ok (match c.incarnation.state with | .TimeWait => true | _ => false))
   (refutes := fun claim => by
-    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR
+    have h := claim asRef asMut asRefRuns asMutRuns rowT ackSegR true
     simp [rowT, rowA, ackSegR, seq.LIMIT_eq, seq.FAR_eq] at h)
   (pin := 238813717095146429)
 
@@ -4330,10 +4054,12 @@ private theorem no_sent_recv_phase_start (a : TcpProtoSpec.Agreed) (tr : List Tc
 private theorem prefix_record_empty {Msg Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig}
+    {staleOffer : TcpProtoSpec.HostForm.Inc Msg → Nat → List (Option Bool)}
+    {handedOff : TcpProtoSpec.HostForm.Inc Msg → Bool}
     (pre suf : List (TcpProtoSpec.HostForm.HostEv Msg))
     (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)) (nm : Nat)
     (hrr : TcpProtoSpec.HostForm.RecReads cfgOf secret tolPpm cfg
-      (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm))
+      (TcpProtoSpec.HostForm.subLog nm (pre ++ suf)) (cs nm) staleOffer handedOff)
     (hab_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.above = [])
     (hbel_pre : pre.flatMap TcpProtoSpec.HostForm.HostEv.below = [])
     (hdown_pre : ∀ d ∈ pre.flatMap TcpProtoSpec.HostForm.HostEv.down,
@@ -4396,7 +4122,7 @@ private theorem prefix_record_empty {Msg Secret : Type}
       (before : Option (TcpProtoSpec.Conn Msg)) (k : Nat) c l,
       (∀ d0 r0, incs = d0 :: r0 → d0.start = .fresh ∧ d0.carried = []) →
       TcpProtoSpec.Linked before (incs.map TcpProtoSpec.HostForm.Inc.toConn) →
-      (∀ d ∈ incs, d.Ok cfgOf secret tolPpm cfg) →
+      (∀ d ∈ incs, d.Ok cfgOf secret tolPpm cfg (staleOffer d) (handedOff d)) →
       (∀ e ∈ ((incs.map fun x => x.own).flatten).take k,
         (∀ tx sm, e ≠ .entry (.sent tx sm)) ∧ (∀ rx rm, e ≠ .entry (.received rx rm)) ∧
         (∀ t uc, e = .entry (.user t uc) → match uc with | .openActive .. => False | _ => True)) →
@@ -5052,7 +4778,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 10701979351866377941)
+  (pin := 5785525227864206658)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

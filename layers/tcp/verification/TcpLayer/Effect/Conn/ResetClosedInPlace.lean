@@ -40,6 +40,7 @@ theorem conn.Conn.reset_closed_in_place_eq
   let r3 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.sacked
+  let f ← flight.Flight.clear self.flight
   ok
     {
       incarnation := i,
@@ -56,6 +57,7 @@ theorem conn.Conn.reset_closed_in_place_eq
       reports := conn.Reports.EMPTY,
       reopen := conn.ReopenState.NONE,
       sacked := r3,
+      flight := f,
       send_buffer := r,
       recv_buffer := r1,
       early := r2

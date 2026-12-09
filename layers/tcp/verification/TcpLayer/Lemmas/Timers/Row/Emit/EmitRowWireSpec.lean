@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -32,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTotalAndCore
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.SendOfWith
@@ -51,7 +53,8 @@ open TcpLayerTopTimersEmitRow (PreparedPlanRuns)
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost TcpLayerTopFrameHostRows
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
-open TcpLayerTopTimersBurst (rowAtClock_result_same write_chosen_row_spec)
+open TcpLayerTopTimersBurst (rowAtClock rowAtClock_same rowAtClock_result_same write_chosen_row_spec
+  unsent_chosen_row_spec unsentAfterSent planOccupies)
 open TcpLayerTopTimersBurstHost (PreparedRowReady build_header_and_len write_ok_of_built prepare_some_spec)
 open TcpLayerTopTimersBurstSent (SentCursor sent_cursor sent_retransmit_timer sent_starts_wire_retry
   sent_keeps_armed_retry)
@@ -327,6 +330,117 @@ section WriteSentEmitTotal
 
 variable {M Bf Rn Rw Ow : Type}
 
+theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)} {history : List LayerEv}
+    {i len : Usize} {row : conn.Conn Bf Rn}
+    (rel : TcpTopRel mem laws config key s events history)
+    (present : SlotSome mem s i row)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built len)
+    (span : TcpLayerSegmentFin.PlanTextSpan row s.built.plan)
+    (flight : RowFlightWf (runsLaw laws) row) :
+    ∃ after, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built s.clock = ok after ∧
+      SentCorePreserved row after ∧
+      SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst row after s.built.plan := by
+  obtain ⟨records, _, rows, _, _⟩ := rel.witness
+  have rowWf := rows.slot_wf i row present
+  have connected := rowWf.connected ready.live
+  have queuedEnd : textStart row + row.send_buffer.len.val < seq.LIMIT.val := by
+    obtain ⟨_, bound⟩ := connected.send_room
+    unfold sendEnd at bound
+    omega
+  exact sent_total_and_core _ _ _ _ (runsLaw laws) row s.built len s.clock ready
+    (rows.cold_mask_sound i row present) rowWf.sack_board
+    (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
+    connected.next_le_edge connected.congestion_wf.1 flight queuedEnd
+
+theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {events es : List (CallsEv Msg)} {history : List LayerEv}
+    {i : Usize} {row after : conn.Conn Bf Rn}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (rel : TcpTopRel mem laws config key s events history)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
+    (nextRel : TcpTopRel mem laws config key s' (events ++ es) history)
+    (selected : s'.prepared = .Row i) (present : SlotSome mem s' i row)
+    (flight : RowFlightWf (runsLaw laws) row)
+    (actual : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) row) s'.built
+      (effNow s' now) = ok after) :
+    SentCorePreserved (rowAtClock (effNow s' now) row) after ∧
+    SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) after s'.built.plan := by
+  obtain ⟨selectedRow, selectedSlot, ready, _, span, _, effective, clock, _⟩ :=
+    prepare_row_origin_spec now hd i rel prep selected nextRel
+  have same : selectedRow = row := by
+    obtain ⟨_, _, _, selectedRead⟩ := selectedSlot
+    obtain ⟨_, _, _, rowRead⟩ := present
+    exact Option.some.inj (ok_inj (selectedRead.symm.trans rowRead))
+  subst selectedRow
+  have unchanged : rowAtClock (effNow s' now) row = row := by
+    rw [effective]
+    exact rowAtClock_same clock
+  rw [unchanged, effective] at actual
+  rw [unchanged]
+  obtain ⟨result, native, core, post⟩ := prepared_sent_total_of_slot nextRel present ready span flight
+  obtain rfl := ok_inj (actual.symm.trans native)
+  exact ⟨core, post⟩
+
+theorem write_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s chosen after : Tcp M Bf Rn Rw Ow} {events es : List (CallsEv Msg)} {history : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (out out' : Slice U8)
+    (rel : TcpTopRel mem laws config key s events history)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen))
+    (chosenRel : TcpTopRel mem laws config key chosen (events ++ es) history)
+    (selected : chosen.prepared = .Row i) (present : SlotSome mem chosen i row)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built hd.len)
+    (flightRows : RowsPlanningFlightWf laws chosen)
+    (len : out.length = hd.len.val) (write : Tcp.write_chosen mem chosen now out = ok (after, out')) :
+    RowsPlanningFlightWf laws after := by
+  have keepSlot := present
+  obtain ⟨_, _, _, read⟩ := present
+  obtain ⟨back, written, rowMut, _, sent, _, rows, _, _, _⟩ :=
+    write_chosen_row_spec mem laws.rows chosen after now out out' i row selected read
+      (fun flag packet run => write_ok_of_built _ _ _ _ row chosen.built.plan chosen.built
+        out packet flag ready.cold_tx_sound ready.tx_ok ready.built_ok (by rw [len, ready.len_eq]) run) write
+  have selectedFlight := flightRows i row keepSlot
+  obtain ⟨_, post⟩ := prepared_sent_post_of_run now hd rel prep chosenRel
+    selected keepSlot selectedFlight.bounds sent
+  exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut flightRows rowMut rows
+    fun _ => ⟨post.wf, post.beforeSyn selectedFlight.beforeSyn⟩
+
+theorem unsent_chosen_preserves_flight_rows {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s chosen after : Tcp M Bf Rn Rw Ow} {events es : List (CallsEv Msg)} {history : List LayerEv}
+    {i : Usize} {row : conn.Conn Bf Rn}
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (rel : TcpTopRel mem laws config key s events history)
+    (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen))
+    (chosenRel : TcpTopRel mem laws config key chosen (events ++ es) history)
+    (selected : chosen.prepared = .Row i) (present : SlotSome mem chosen i row)
+    (flightRows : RowsPlanningFlightWf laws chosen) (refused : Tcp.unsent_chosen mem chosen now = ok after) :
+    RowsPlanningFlightWf laws after := by
+  have keepSlot := present
+  obtain ⟨_, _, _, read⟩ := present
+  obtain ⟨back, written, rowMut, sent, _, rows, _, _, _⟩ :=
+    unsent_chosen_row_spec mem laws.rows chosen after now i row selected read refused
+  have selectedFlight := flightRows i row keepSlot
+  obtain ⟨_, post⟩ := prepared_sent_post_of_run now hd rel prep chosenRel
+    selected keepSlot selectedFlight.bounds sent
+  exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut flightRows rowMut rows
+    fun _ => ⟨post.wf, post.beforeSyn selectedFlight.beforeSyn⟩
+
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
 theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
@@ -338,6 +452,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (flightRows : RowsFlightWf laws s')
     (hout : out.length = hd.len.val) :
     ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
       (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
@@ -371,24 +486,14 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
         0 < n.val → s''.turn.val < n.val) := by
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
-  obtain ⟨cs', _, hRows', _, _⟩ := rel'.witness
-  have hwf0 := hRows'.slot_wf at_ row hslot
-  have hwf_sb := hwf0.send_ring
-  have hsack := hwf0.sack_board
-  have hft_wf := hwf0.connected
-  obtain ⟨_, _, _, _, _, hspan_max, _, _, _, hrx_sh, _, _, hrx_nxt_le, _, _, hrx_edge_lt,
-    _, _, _, _, _, _, _, _, _, hcong_wf, _, _, _, _, _, _, _⟩ := hft_wf ready.live
-  have hcms := hRows'.cold_mask_sound at_ row hslot
-  have hmss_le : row.incarnation.congestion.mss.val ≤ 65535 := hcong_wf.1
+  obtain ⟨_, _, rows, _, _⟩ := rel'.witness
+  have rowWf := rows.slot_wf at_ row hslot
   obtain ⟨out', hwr, hout'_len⟩ := write_total_of_ready
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) row s'.built hd.len out ready hwf_sb hspan hout
-  obtain ⟨row', hsent, hcore⟩ := sent_total_and_core
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (runsLaw laws) row s'.built hd.len s'.clock ready hcms hsack
-    (span_of_room hspan_max) hspan hrx_sh hrx_edge_lt hrx_nxt_le hmss_le
+    (bufLaw laws) row s'.built hd.len out ready rowWf.send_ring hspan hout
+  obtain ⟨row', hsent, hcore, _⟩ :=
+    prepared_sent_total_of_slot rel' hslot ready hspan (flightRows at_ row hslot)
   -- Execute `Tcp.write_chosen mem s' now out`.
   have ⟨cnt, hcnt, hat_lt, hrow_at⟩ := hslot
   obtain ⟨o0, back0, hrow0, hmut0⟩ := laws.rows.1 s'.rows at_
