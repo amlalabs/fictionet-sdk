@@ -596,8 +596,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 decoded.options.sack_len,
                 ce,
             )
-        } else {
+        } else if matches!(self.incarnation.state, State::Established) {
             self.arrive_open(seg, bytes)
+        } else {
+            self.arrive_open_general(seg, bytes)
         };
         if crossing {
             self.crossing_syn_ack(&seg);
