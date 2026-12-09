@@ -53,6 +53,38 @@ theorem limit_estimates4 (c : Whole.Pmtu4Cache) (link : Nat) (d : BitVec 32) :
 theorem estimates4_keep (c : Whole.Pmtu4Cache) (keep : Nat → Bool) :
     estimates4 (c.keep keep) = (estimates4 c).keep keep := rfl
 
+/-- `learn` reads no time: learning in a cache with other times gives the same estimates. -/
+theorem learn_tooBigAt (c : Whole.Pmtu4Cache) (f : Nat → Option Nat) (link : Nat) (d : BitVec 32)
+    (r total header : Nat) :
+    ({ c with tooBigAt := f } : Whole.Pmtu4Cache).learn link d r total header =
+      { c.learn link d r total header with tooBigAt := f } := by
+  unfold Whole.Pmtu4Cache.learn Whole.Pmtu4Cache.lower Whole.Pmtu4Cache.limit Whole.Pmtu4Cache.slot
+  dsimp only
+  split_ifs <;> rfl
+
+/-- The estimates `learnAt` leaves are the ones `learn` leaves. -/
+theorem estimates4_learnAt (c : Whole.Pmtu4Cache) (link : Nat) (d : BitVec 32) (r total header now : Nat) :
+    estimates4 (c.learnAt link d r total header now) = (estimates4 c).learn link d r total header := by
+  unfold estimates4
+  rw [learn_tooBigAt]
+  rfl
+
+/-- When `learnAt` restarts a bucket's time. -/
+theorem learnAt_tooBigAt (c : Whole.Pmtu4Cache) (link : Nat) (d : BitVec 32) (r total header now i : Nat) :
+    (c.learnAt link d r total header now).tooBigAt i =
+      if c.count ≠ 0 ∧ i = c.slot d ∧
+          ((c.learnAt link d r total header now).entry i).any (fun e => e.1 == d) = true ∧
+          (c.named link d r total header).any (fun m => decide (m ≤ c.limit link d)) = true
+      then some now else c.tooBigAt i := rfl
+
+/-- A report naming no MTU restarts no time. -/
+theorem learnAt_tooBigAt_of_none {c : Whole.Pmtu4Cache} {link : Nat} {d : BitVec 32}
+    {r total header : Nat} (now : Nat) (h : c.named link d r total header = none) :
+    (c.learnAt link d r total header now).tooBigAt = c.tooBigAt := by
+  funext i
+  rw [learnAt_tooBigAt, h]
+  simp
+
 /-- Each IPv4 bucket the native entries hold at `aged` got its last Datagram Too Big, as
 `cache` records it, at least five minutes before the native entry expires (RFC 1191 3). -/
 def Times4 (entries : Slice PathMtu4) (count aged : Nat) (expiry : U64) (cache : Whole.Pmtu4Cache) :
