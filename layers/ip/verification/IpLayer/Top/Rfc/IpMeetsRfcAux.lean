@@ -716,7 +716,8 @@ theorem ip_meets_rfc_aux
       fun hrec => by simpa using hrec⟩
   · -- `prepare`
     intro s l h now hrel
-    refine Machines.Calls.prepare_of_plain (r := r) (sizedDown := fun rd n => n = rd.bytes.val)
+    refine Machines.Calls.prepare_of_plain (r := r)
+      (sizedDown := fun (rd : fictionet_interface_packets.Frame U32) n => n = rd.bytes.val)
       (fun _ h => h) ?_ ?_
     · intro _ _ _ _ hrel'
       obtain ⟨q, hrq⟩ := hrel'
