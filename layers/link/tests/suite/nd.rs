@@ -2871,7 +2871,10 @@ fn an_anycast_advertisement_not_deferred_at_the_end_of_its_delay_expires() {
             l.deferred(now);
         }
     }
-    assert!(not_rs(drain(&mut l, 1101)).is_empty(), "expired at 1101: no deferral at 1100");
+    assert!(
+        not_rs(drain(&mut l, 1101)).is_empty(),
+        "expired at 1101: no deferral at 1100"
+    );
 }
 
 /// The same when the layer below says it is unblocked after the deferral:
@@ -2929,6 +2932,10 @@ fn an_anycast_advertisement_deferred_twice_past_its_window_is_sent_after() {
     }
     assert!(l.prepare(1101).is_none(), "held at 1101");
     let sent = not_rs(drain(&mut l, 1102));
-    assert_eq!(sent.len(), 1, "offered at 1102, after the deferrals at 1100 and 1101");
+    assert_eq!(
+        sent.len(),
+        1,
+        "offered at 1102, after the deferrals at 1100 and 1101"
+    );
     assert_eq!(sent[0].kind, 136);
 }
