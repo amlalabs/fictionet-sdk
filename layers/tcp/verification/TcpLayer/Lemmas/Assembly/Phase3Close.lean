@@ -219,3 +219,12 @@ theorem TakenArriveObl.toArriveObl
     Or.inl ⟨es, rel, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 end TcpLayerTopHandshakeSynSentDue
+
+namespace TcpLayerTopDataArriveDueKeep
+
+open TcpLayerTopAssembly
+
+theorem open_four {st : conn.State} (h : IsOpenDataState st) : HasFourTuple st := by
+  cases st <;> simp [IsOpenDataState, HasFourTuple] at h ⊢
+
+end TcpLayerTopDataArriveDueKeep
