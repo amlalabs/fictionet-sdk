@@ -460,10 +460,10 @@ theorem udp_eth_emit_returns
       exact ⟨_, rfl⟩
   cases hnh : ipHd.requested.next_hop with
   | V4 a =>
-    simp only [hnh, bind_ok, Aeneas.Std.uncurry, Bool.false_eq_true, ↓reduceIte]
+    simp only [bind_ok, Aeneas.Std.uncurry, Bool.false_eq_true, ↓reduceIte]
     exact pad _ _
   | V6 a =>
-    simp only [hnh, bind_ok, Aeneas.Std.uncurry, ↓reduceIte]
+    simp only [bind_ok, Aeneas.Std.uncurry, ↓reduceIte]
     obtain ⟨st₃, hsy', -⟩ := sync_keeps
       { st₁ with last_now := s.stack.last_now, link := link₂, ip := ip' }
     rw [hsy', bind_ok]
