@@ -351,7 +351,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
       rw [take_snoc_two_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_two_le (by omega)] at hout
       have sampled := (rttSamplingPossible_append a tr [_, _] i j hltj).mp hsample
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout sampled
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hout sampled
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hltj]; exact hkr,
         t, r, by rw [getElem?_snoc_two_lt hkl]; exact hk⟩

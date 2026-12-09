@@ -165,7 +165,7 @@ private theorem pendingRtt_snoc_process_react
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have oldSampling :=
       (rttSamplingPossible_append a tr (Entry.received x m :: rs) i j hltj).mp sampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hocc oldSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
       by rw [hget_lt (by omega)]; exact hk⟩

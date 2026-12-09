@@ -273,7 +273,7 @@ theorem noPending_snoc_closed_abort {cfg : EndpointConfig} {a : Agreed}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t .abort)] i j hltj).mp hsampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc hsamp
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hck hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -382,7 +382,7 @@ theorem noPending_snoc_closed_normal {cfg : EndpointConfig} {a : Agreed}
       List.take_append_of_le_length (by omega)] at hocc
     rw [List.take_append_of_le_length (Nat.le_of_lt hltj)] at hso
     have hsamp := (rttSamplingPossible_append a tr suf i j hltj).mp hsampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc hsamp
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj' hck hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_nonReaction tr _ _ j hltj hnr]; exact hkre,
       t', r, by rw [List.getElem?_append_left (by omega)]; exact hk⟩

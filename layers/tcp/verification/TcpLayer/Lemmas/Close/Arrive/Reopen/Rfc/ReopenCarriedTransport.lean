@@ -196,6 +196,10 @@ theorem entries_settingsCarried {M : Type} (l : List (Ev M)) :
       cases he : en.setting <;>
         simp [settingsCarried, entries, Ev.setting, he] at ih ⊢
       all_goals rw [ih]
+    | rebuilt en =>
+      cases he : en.setting <;>
+        simp [settingsCarried, entries, Ev.setting, he] at ih ⊢
+      all_goals rw [ih]
     | _ => simpa [settingsCarried, entries, Ev.setting, Entry.setting] using ih
 
 theorem reopenCarried_entries {M : Type} (old : List (Ev M)) (y : Rx) (m : RecvMore) :

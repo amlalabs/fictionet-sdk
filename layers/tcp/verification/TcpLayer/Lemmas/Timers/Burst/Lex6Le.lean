@@ -483,28 +483,13 @@ theorem owe_with_burst_fields
     s1.rows = s.rows ∧ s1.clock = s.clock ∧
     s1.deferred_mask = s.deferred_mask ∧ s1.deferred_at = s.deferred_at ∧
     s1.owed_len.val ≤ s.owed_len.val + 1 := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
-  obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
-  · cases rep with
-    | None =>
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
-    | Reset _ =>
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨i, hi, h⟩ := bind_ok_inv h
-      have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, le_of_eq hiv⟩
-    | ResetAck _ =>
-      simp only [lift, bind_ok] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨i, hi, h⟩ := bind_ok_inv h
-      have hiv : i.val = s.owed_len.val + 1 := add_ok s.owed_len 1#usize i hi
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, le_of_eq hiv⟩
+  rcases (TcpEffect.owe_with_ts_effect mem s ends rep tos hop ts_p ts_v ts_e s1).mp h with
+    _ | ⟨_, q⟩ | ⟨_, q⟩
+  · exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
+  all_goals
+    cases q with
+    | full => exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
+    | queued _ _ _ _ _ grow => exact ⟨rfl, rfl, rfl, rfl, le_of_eq (add_ok _ 1#usize _ grow)⟩
 
 /-- The wake time a refusal leaves: `settle` with the persist timer cleared. -/
 def refusalWake (t : conn.Timers) : U64 := TcpEffect.wakeOf { t with persist := seq.FAR }

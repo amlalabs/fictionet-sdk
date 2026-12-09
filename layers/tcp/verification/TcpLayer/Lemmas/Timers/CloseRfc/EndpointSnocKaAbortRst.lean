@@ -1163,8 +1163,8 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
           rcases member with rfl | rfl | rfl | rfl <;> cases same))
     -- IsnClockDrivenOk
-    · refine ⟨fun noHand => TcpLayerTopTimersUserTimeout.property_append_of_snoc
-        (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) (hIsn.1 noHand)
+    · refine ⟨fun noHand ck => TcpLayerTopTimersUserTimeout.property_append_of_snoc
+        (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) (hIsn.1 noHand ck)
         (fun _ e member prior => by
           intro fresh pe hpe
           rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.mem_append, List.mem_singleton] at hpe

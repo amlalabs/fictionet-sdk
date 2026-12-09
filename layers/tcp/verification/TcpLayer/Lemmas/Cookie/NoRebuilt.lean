@@ -17,7 +17,7 @@ namespace TcpLayerCookie
 
 variable {Message : Type}
 
-private theorem conn_mem_of_mem_subLog {nm : Nat} {x : Tagged Message}
+theorem conn_mem_of_mem_subLog {nm : Nat} {x : Tagged Message}
     {log : List (HostEv Message)} (h : x ∈ subLog nm log) : HostEv.conn nm x ∈ log := by
   induction log with
   | nil => cases h
@@ -52,5 +52,14 @@ theorem own_rebuilt_false {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   cases hx : x.ev with
   | rebuilt en => exact noneRebuilt i nm x en at_i hx
   | _ => rw [hx] at isRebuilt; cases isRebuilt
+
+/-- Under `HostReads` with no cookie tag, no event of a record is rebuilt. -/
+theorem not_rebuilt_of_reads {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs) {nm : Nat} {x : Tagged Message}
+    (member : x ∈ subLog nm log) (en : Entry Message) : x.ev ≠ .rebuilt en := by
+  obtain ⟨i, at_i⟩ := List.mem_iff_getElem?.mp (conn_mem_of_mem_subLog member)
+  exact (cookieOpensOk_none_iff log cs).mp reads.2.cookieOpensOk i nm x en at_i
 
 end TcpLayerCookie

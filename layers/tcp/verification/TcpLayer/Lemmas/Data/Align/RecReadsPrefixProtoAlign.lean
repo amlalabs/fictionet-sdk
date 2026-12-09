@@ -365,7 +365,8 @@ theorem recReads_prefix_proto_align {Secret : Type}
     (hreop_clean : Uniq.AllReopenClean cs₁)
     (hlisten_clean : Uniq.AllListenStartClean cs₁)
     (hown₂ : ∀ x ∈ slog₂, x.ev.below = [])
-    (hfrom₂ : ∀ x ∈ slog₂, ∀ te, x.ev.time = some te → t ≤ te) :
+    (hfrom₂ : ∀ x ∈ slog₂, ∀ te, x.ev.time = some te → t ≤ te)
+    (hnorb₂ : ∀ x ∈ slog₂, ∀ en, x.ev ≠ .rebuilt en) :
     last₁.proto = [] ∨
     ∃ c₂ rest₂ suf,
       (∃ pfx₂, cs₂ = pfx₂ ++ c₂ :: rest₂) ∧
@@ -384,31 +385,34 @@ theorem recReads_prefix_proto_align {Secret : Type}
   have hextra : ∀ e ∈ proj (entries (slog₂.map Tagged.ev)), (∀ r, e ≠ .received r) ∧ t ≤ e.time := by
     intro e he
     obtain ⟨ent, hent, hev⟩ := List.mem_filterMap.mp he
-    have hmem_ev : ∀ xs : List (Tagged Message), ent ∈ entries (xs.map Tagged.ev) →
+    have hmem_ev : ∀ xs : List (Tagged Message), (∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en) →
+        ent ∈ entries (xs.map Tagged.ev) →
         ∃ x ∈ xs, (x.ev = .entry ent ∨ ∃ t0 s err, x.ev = .reset t0 s err ∧ ent = .optionReset t0 s.bytes err) := by
       intro xs
       induction xs with
-      | nil => intro h; cases h
+      | nil => intro _ h; cases h
       | cons x rest ih =>
-        intro h
+        intro norb h
+        have norb_r := fun y hy => norb y (List.mem_cons_of_mem _ hy)
         cases hx : x.ev with
         | entry en =>
           simp only [List.map_cons, hx, entries, List.mem_cons] at h
           rcases h with rfl | hr
           · exact ⟨x, List.mem_cons_self, Or.inl hx⟩
-          · obtain ⟨y, hy, hyev⟩ := ih hr
+          · obtain ⟨y, hy, hyev⟩ := ih norb_r hr
             exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
         | dropped _ _ _ =>
           simp only [List.map_cons, hx, entries] at h
-          obtain ⟨y, hy, hyev⟩ := ih h
+          obtain ⟨y, hy, hyev⟩ := ih norb_r h
           exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
         | reset t0 s err =>
           simp only [List.map_cons, hx, entries, List.mem_cons] at h
           rcases h with rfl | hr
           · exact ⟨x, List.mem_cons_self, Or.inr ⟨t0, s, err, hx, rfl⟩⟩
-          · obtain ⟨y, hy, hyev⟩ := ih hr
+          · obtain ⟨y, hy, hyev⟩ := ih norb_r hr
             exact ⟨y, List.mem_cons_of_mem _ hy, hyev⟩
-    obtain ⟨x, hx, hxe⟩ := hmem_ev slog₂ hent
+        | rebuilt en => exact absurd hx (norb x List.mem_cons_self en)
+    obtain ⟨x, hx, hxe⟩ := hmem_ev slog₂ hnorb₂ hent
     rcases hxe with hxe | ⟨t0, s, err, hxe, rfl⟩
     · have hbl := hown₂ x hx
       rw [hxe] at hbl
@@ -443,6 +447,7 @@ theorem recReads_prefix_proto_align {Secret : Type}
               · cases a <;> simp only [entries]
                 · exact List.mem_cons_of_mem _ (ihy htl)
                 · exact ihy htl
+                · exact List.mem_cons_of_mem _ (ihy htl)
                 · exact List.mem_cons_of_mem _ (ihy htl)
           exact hmem_e c.own (hxe ▸ hx_ow)
         obtain ⟨_, _, _, htr_c⟩ := hok₂ c hc

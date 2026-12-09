@@ -178,6 +178,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   /-- The host clock stays below `FAR`: `step_clock` reads every call at `callTime now`, which
   is below `FAR` (`seq::clock_at`), so the clock never takes the value that reads as no clock. -/
   clock_lt_far : s.clock.val < seq.FAR.val
+  /-- The host answers no SYN with a cookie: the relation reads the host form
+  without a cookie tag (`tcpHostForm receiveBytes key`), and only
+  `set_cookie_key` writes `cookies` (RFC 4987 3.6). -/
+  cookies_none : s.cookies = none
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and

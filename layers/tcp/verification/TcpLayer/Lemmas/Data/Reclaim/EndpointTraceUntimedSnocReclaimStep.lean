@@ -158,7 +158,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
-    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc hsamp
+    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hck hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t0, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -913,10 +913,10 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       rfl
     · exact hChallenge.snoc_nonReceive (rs_ne_received he)
     · refine ⟨?_, hIsn.2.snoc ?_⟩
-      · intro context fresh pe member
+      · intro context ck fresh pe member
         rw [prefixes_snoc, List.mem_append] at member
         rcases member with old | added
-        · exact hIsn.1 context fresh pe old
+        · exact hIsn.1 context ck fresh pe old
         · rw [List.mem_singleton] at added
           subst pe
           rcases he with rfl | rfl | ⟨_, rfl, _⟩

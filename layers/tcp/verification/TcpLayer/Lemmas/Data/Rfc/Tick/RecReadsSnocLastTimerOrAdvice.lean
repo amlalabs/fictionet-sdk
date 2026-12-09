@@ -301,7 +301,7 @@ theorem recReads_snoc_last_timerOrAdvice {Secret : Type}
         · exact hok ev hev
         · rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-        exact hlast_ok net hnet
+        exact (hlast_ok net hnet).withCookie _
 
 /-! ## Pure endpoint observer snoc lemmas for `.timerExpired` and `.negativeAdvice` -/
 

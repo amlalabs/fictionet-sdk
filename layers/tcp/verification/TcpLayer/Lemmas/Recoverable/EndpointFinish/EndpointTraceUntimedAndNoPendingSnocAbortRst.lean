@@ -2254,10 +2254,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       simp only [Segment.isSynAck, hsyn_false, Bool.false_and]
     · exact hChallenge.snoc_nonReceive hne_recv
     · refine ⟨?_, hIsn.2.snoc (fun _ same => nomatch same)⟩
-      intro handed fresh pe hpe
+      intro handed ck fresh pe hpe
       rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with old | rfl
-      · exact hIsn.1 handed fresh pe old
+      · exact hIsn.1 handed ck fresh pe old
       · intro hs
         rw [hsyn_false] at hs
         cases hs

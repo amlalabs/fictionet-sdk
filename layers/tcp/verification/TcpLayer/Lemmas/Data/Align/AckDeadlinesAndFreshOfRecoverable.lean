@@ -8,6 +8,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Align.AcksRxOfTx
 import TcpLayer.Lemmas.Data.Align.RecReadsPrefixProtoAlign
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopDataAgreedIndep TcpLayerTopDataRfc
@@ -159,7 +160,9 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
           simp only [toHostLog] at h; exact ih h hown_r hfrom_r
     exact hmem_ext ext hx hown hfrom
   rcases recReads_prefix_proto_align hrec_l hrec_fin hcs hend hreop_clean hlisten_clean
-      (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2) with
+      (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2)
+      (fun x hx en => TcpLayerCookie.not_rebuilt_of_reads hreads_fin
+        (by rw [toHostLog_append, subLog_append]; exact List.mem_append_right _ hx) en) with
     hnil | ⟨c₂, rest₂, suf, ⟨pfx₂, hpfx₂⟩, hns, hpeq, hc₂_sp, hsuf⟩
   · rw [hnil]
     exact ⟨fun i _ _ _ hi => by simp at hi, fun i _ hi => by simp at hi⟩

@@ -38,24 +38,14 @@ theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
     (h : Tcp.write_reset mem s out = ok (s', out')) : s'.generation = s.generation := by
   simp only [TcpEffect.Tcp.write_reset_eq] at h
   obtain ⟨⟨_, s1⟩, h1, h⟩ := bind_ok_inv h
-  try simp only [uncurry_apply_pair] at h
   rw [← take_owed_generation h1]
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s2, _⟩, h2, h⟩ := bind_ok_inv h
-  have hs2 : s2 = s1 := by
-    split at h2
-    · exact (Prod.mk.inj (ok_inj h2)).1.symm
-    · obtain ⟨_, -, h2⟩ := bind_ok_inv h2
-      exact (Prod.mk.inj (ok_inj h2)).1.symm
-  subst hs2
-  try simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  try simp only [uncurry_apply_pair] at h
-  split at h
-  · split at h <;> (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)) <;> rfl
-  · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); rfl
+  -- Every later step keeps the host but for `cookie_sent_at`: split each
+  -- condition as soon as it is not under a binder, then take the next bind.
+  iterate 14 (all_goals (try (first
+    | (split at h)
+    | (simp only [bind_ok] at h)
+    | (obtain ⟨_, -, h⟩ := bind_ok_inv h))))
+  all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); rfl)
 
 theorem write_chosen_generation {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
     (h : Tcp.write_chosen mem s now out = ok (s', out')) : s'.generation = s.generation := by

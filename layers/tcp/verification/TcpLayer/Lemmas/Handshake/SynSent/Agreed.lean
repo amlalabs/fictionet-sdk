@@ -143,10 +143,10 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
       invalidAckPaced_agreed (cfgOf secret) a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i) t
     simpa only [ChallengeThrottleOk, challengeAnswered, phases, paced,
       TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using h44.2.2.1
-  · intro formula fresh pe member
+  · intro formula ck fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_pe1 h member
-    have was := oldIss formula fresh (pre, entry) member
+    have was := oldIss formula ck fresh (pre, entry) member
     cases entry <;> first | trivial |
       simpa only [IsnFormulaOk, sndState_agreed_noProc a a' _ hn] using was
   · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'
