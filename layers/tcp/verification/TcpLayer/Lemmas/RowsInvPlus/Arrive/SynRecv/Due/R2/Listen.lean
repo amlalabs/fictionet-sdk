@@ -107,11 +107,10 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
         (row.timers.retransmit.val ≤ (effNow s now).val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         RtoR2Hit row (effNow s now) ∧
-        ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
         TcpLayerReturnsToListen.returnsToListen row = true) →
       ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast hsy hign
-    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, hnotSaved, _⟩
+    hfind hslot hsr ⟨⟨hsent, hwake⟩, hnoIdle, hret, hr2, _⟩
   obtain ⟨sg, wireSeg, ce, cs0, s0, after, current, closed, events, hsg, hign_sg, ceRead,
     hrec_raw, hseg_hdr, hcontrol, hnow_le, heff_clk, hs0_clk_eq, hs0_owed, hs0_owed_len, s0Rows,
     steppedReads, hfind_s0, hslot_s0, htick, hframe, hslot_after, hafter_clk, hPlus_after, hAt,
@@ -124,15 +123,9 @@ theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       hign_sg ceRead hcontrol hnow_le heff_clk hs0_clk_eq hs0_owed hs0_owed_len s0Rows hfind_s0
       hslot_s0 htick hframe hslot_after hafter_clk hPlus_after hAt hOT hpublic
       (.closed _ hst) hst
-  | timeWait _ htw _ _ _ _ _ _ _ =>
-    rcases branch with hcl | ⟨_, hsv⟩ | ⟨hls, _⟩
-    · rw [hcl] at htw; cases htw
-    · exact absurd hsv hnotSaved
-    · rw [hls] at htw; cases htw
   | synRecv _ hst _ _ _ _ _ =>
-    rcases branch with hcl | ⟨htw, _⟩ | ⟨hls, _⟩
+    rcases branch with hcl | ⟨hls, _⟩
     · rw [hcl] at hst; cases hst
-    · rw [htw] at hst; cases hst
     · rw [hls] at hst; cases hst
   | listen _ hlis _ _ hport hbound hpassive _ =>
     have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>

@@ -165,9 +165,6 @@ theorem synRecv_due_outcome_of_deferred_r2
   | listen selected state now wake port bound passive ordinary =>
     exact ⟨_, selected, .listen _ state now wake port bound passive ordinary,
       fun stay => conn.State.noConfusion (state.symm.trans stay)⟩
-  | timeWait selected state now quietTw retry timeout ends quietWake quietFar =>
-    exact ⟨_, selected, .timeWait _ state now quietTw retry timeout ends quietWake quietFar,
-      fun stay => conn.State.noConfusion (state.symm.trans stay)⟩
 
 #print axioms synRecv_r2_hit_iff
 

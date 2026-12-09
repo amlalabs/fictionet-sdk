@@ -801,6 +801,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)
         (sampOf c sg.stamps ack tv) none none []
+  intro offer handed
   refine TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (x := X) (m := m) H.env H.match0 hiu
     (fun hfw2 => by rcases H.st with h0 | h0 | h0 <;> rw [h0] at hfw2 <;> cases hfw2)

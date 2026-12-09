@@ -90,8 +90,8 @@ receiver's decision is the one on the row read with Timestamps off
 * `nonProc`: `unsent_arm_nonProc`, the shared non-processing step
   `TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel`;
 * `reset`: `unsent_arm_reset`, `TcpLayerTopDataArriveRst.arrive_reset_step_rel`;
-* `toListenPassive`, `toListenRestore`: the SYN-RECEIVED arms
-  `arm_toListen_passive` and `arm_toListen_restore`, which take any decision;
+* `toListenPassive`: the SYN-RECEIVED arm
+  `arm_toListen_passive`, which takes any decision;
 * `replyRst0`: `unsent_arm_replyRst0`, the reset `<SEQ=0><CTL=RST>` queued
   with `owe_with_ts` and the step `unsent_replyRst_step_rel`
   (`TcpLayerTopHandshakeConnRstStep.connRst_step_rel` with the row as it
@@ -597,10 +597,11 @@ theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (hfull : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
-    (ts_present : Bool) (ts_val ts_ecr : U32) :
+    (ts_present : Bool) (ts_val ts_ecr : U32)
+    (quiet : reply ≠ .Advise := by nofun) :
     ∃ o, Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok { s with owed := o } ∧
       (owedLaw laws).view o = (owedLaw laws).view s.owed := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises_false quiet, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   have hge : s.owed_len >= Slice.len ((owedLaw laws).view s.owed) := by
     rw [hfull]

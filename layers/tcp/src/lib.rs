@@ -764,7 +764,11 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Queues a reset for `ends` with per-connection `tos`, `hop_limit`, and
-    /// optional RFC 7323 Timestamps option, unless the queue is full.
+    /// optional RFC 7323 Timestamps option, unless the queue is full. The
+    /// `Advise` reply of a passive SYN retry past R1 queues no reset: it
+    /// raises the host's negative advice (RFC 9293 section 3.8.3 (b)), full
+    /// queue or not. Only that arrival raises advice, so no other take reads
+    /// the row's flag after its arrival.
     #[allow(clippy::too_many_arguments)]
     fn owe_with_ts(
         &mut self,
@@ -776,13 +780,17 @@ impl<M: Memory> Tcp<M> {
         ts_val: u32,
         ts_ecr: u32,
     ) {
+        if matches!(reply, Reply::Advise) {
+            self.advice_owed = true;
+            return;
+        }
         let places = self.owed.as_mut();
         let size = places.len();
         if self.owed_len >= size {
             return;
         }
         let owed = match reply {
-            Reply::None => return,
+            Reply::None | Reply::Advise => return,
             Reply::Reset(seq) => Owed {
                 ends,
                 seq,

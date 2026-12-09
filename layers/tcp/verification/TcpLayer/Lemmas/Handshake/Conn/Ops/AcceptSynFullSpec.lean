@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Arrive.SendMssFor
+import TcpLayer.Effect.Arrive.Agree
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Ring.Clear
@@ -129,7 +130,8 @@ theorem start_sending_with_initial_count_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧
-      c'.send_cold = conn.SendCold.EMPTY ∧ c'.send.wl2 = seq.CYCLE := by
+      c'.send_cold = conn.SendCold.EMPTY ∧ c'.send.wl2 = seq.CYCLE ∧
+      c'.retrans.negative_advice_owed = false := by
   simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow]
   obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
@@ -166,7 +168,7 @@ theorem start_sending_with_initial_count_spec {B E : Type}
     by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
     by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
     by simpa [conn.Timers.NONE_eq] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY_eq],
-    rfl, hstart_eq⟩
+    rfl, hstart_eq, rfl⟩
 
 theorem start_sending_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -248,12 +250,40 @@ theorem start_sending_send_wl2 {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
     (run : user.Conn.start_sending bR bM eR eM c = ok row) :
     row.send.wl2 = seq.CYCLE := by
-  obtain ⟨actual, ⟨selected, _⟩, _, _, _, wl2⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
+  obtain ⟨actual, ⟨selected, _⟩, _, _, _, wl2, _⟩ := start_sending_with_initial_count_spec bR bM eR eM lw c
   rw [run] at selected
   obtain rfl := Result.ok_injective selected
   exact wl2
 
 #print axioms start_sending_send_wl2
+
+/-- Initializing send state clears the advice field. -/
+private theorem start_sending_advice_false {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM) (c row : conn.Conn B E)
+    (run : user.Conn.start_sending bR bM eR eM c = ok row) :
+    row.retrans.negative_advice_owed = false := by
+  obtain ⟨actual, ⟨selected, _⟩, _, _, _, _, advice⟩ :=
+    start_sending_with_initial_count_spec bR bM eR eM lw c
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact advice
+
+/-- Option negotiation preserves the advice field. -/
+private theorem agree_advice_eq {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {row row' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {stamps : Option (U32 × U32)} {sack : fictionet_proto_tcp.segment.Permitted} {shift : U8}
+    (run : arrive.Conn.agree bR bM eR eM row mss ws stamps sack shift = ok row') :
+    row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed := by
+  match TcpEffect.agree_to_run bR bM eR eM run with
+  | .agreed (refresh_ok := refresh) .. =>
+    obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM _
+    rw [mask] at refresh
+    obtain rfl := Result.ok_injective refresh
+    rfl
 
 theorem start_sending_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -759,7 +789,8 @@ theorem accept_syn_full_spec {B E : Type}
       c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
       c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened ∧
       (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
-      c'.congestion.recovery = .None := by
+      c'.congestion.recovery = .None ∧
+      c'.retrans.negative_advice_owed = false := by
   simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow]
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
@@ -880,7 +911,8 @@ theorem accept_syn_full_spec {B E : Type}
       show s2.congestion.repair = .Sack ↔ a.sack = .On
       have hsk : a.sack = s2.agreed.sack := by dsimp only [a]; split <;> rfl
       rw [hsk]; exact h2_sackIff,
-    h2_ry⟩
+    h2_ry, (agree_advice_eq bR bM eR eM hs2).trans
+      (start_sending_advice_false bR bM eR eM lw _ s1 hs1)⟩
 
 #print axioms accept_syn_full_spec
 #print axioms agree_full_spec

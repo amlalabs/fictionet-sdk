@@ -2746,7 +2746,12 @@ STATE, fourth, the SYN bit): "Otherwise, enter SYN-RECEIVED, form a SYN,ACK
 segment <SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK> ... and send it." That <SYN,ACK> goes at
 ISS while our SYN at ISS is still outstanding, so it retransmits ISS at once, with
 no loss evidence and no timer. So the first <SYN,ACK> this side sends may also
-retransmit its ISS at once; any later <SYN,ACK> resending ISS needs the timer.
+retransmit its ISS at once.
+
+A passive open in SYN-RECEIVED that gets the peer's SYN again at IRS answers it with
+its <SYN,ACK> again (`passiveSynRetry`, which makes the log owe `.synAck`): the
+peer's SYN shows that our <SYN,ACK> did not arrive. So a <SYN,ACK> the log owes may
+also resend ISS at once. Any other later <SYN,ACK> resending ISS needs the timer.
 
 RFC 5681 §3.1: after a retransmission timeout the sender is in slow start
 from one segment and sends again what it had sent from SND.UNA on ("go-back-N",
@@ -2788,6 +2793,7 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
         (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧ inResponse pe.1 j pe.1.length = true ∧
           ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
         (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
+        (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ Reply.synAck ∈ owedReplies a q) ∨
         (∃ k t, k < pe.1.length ∧ pe.1[k]? = some (.timerExpired t) ∧
           earliestOutstanding a (proj (pe.1.take k)) ≠ none ∧
           outstanding (sndState a (proj (pe.1.take k))) y = true ∧

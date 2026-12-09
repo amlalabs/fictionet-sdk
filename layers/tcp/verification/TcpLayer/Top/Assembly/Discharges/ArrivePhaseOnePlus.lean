@@ -44,7 +44,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch
 import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Proc
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Inputs
-import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.SavedTw
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Selected
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Quiet
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.GoNoPendingSynRecv
@@ -208,12 +207,12 @@ theorem connected_synSent_plus_joined
 
 /-- Records-aware `SYN-RECEIVED` Phase-1 continuation wiring
 `TcpLayerTopHandshakeSynRecvDuePlus.{synRecv_due_arrive_plus, synRecv_unsent_route_plus,
-twOrdinary_of_twChallenge, savedTwRecords_of_rowsInvPlus, synRecvProcArmTakenPlus_of_go}`,
+synRecvProcArmTakenPlus_of_go}`,
 `TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited`, and
 `TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm` directly into
 `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing`, eliminating `rowReads`,
-`savedTwRecords`, `plusRecords`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
-`synRecvDueTwStay`, and due-tick `hco`/`hnc`/`hchallenge`. -/
+`plusRecords`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
+and due-tick `hco`/`hnc`/`hchallenge`. -/
 theorem connected_synRecv_crossing_plus_joined
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
@@ -273,13 +272,9 @@ theorem connected_synRecv_crossing_plus_joined
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
           TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel hR hRowsPlus
             hslot
-        savedTwRecords := fun cs slot row sv pre prev inc _ hRowsPlus hslot hsr hftw hsav hcs =>
-          TcpLayerTopHandshakeSynRecvDuePlus.savedTwRecords_of_rowsInvPlus cs slot row sv pre prev
-            inc hRowsPlus hslot hsr hftw hsav hcs
         prepareAfter := fun H_after pos =>
           TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
             (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
-        twOrdinary := TcpLayerTopHandshakeSynRecvDuePlus.twOrdinary_of_twChallenge
         hprocTaken := TcpLayerTopHandshakeSynRecvDuePlus.synRecvProcArmTakenPlus_of_go hgo }
   have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val) :=
@@ -330,10 +325,6 @@ theorem connected_synRecv_crossing_plus_joined
     exact TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead)
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
-  have hreopened : row.reopen.from_tw = true → row.incarnation.send_cold.crossing ≠ .Awaited := by
-    obtain ⟨inc0, hlast0, _, _⟩ :=
-      TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
-    exact (hRowsPlus.reads selected hlast0).reopened_settled state
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by
     obtain ⟨inc, last, _, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRowsPlus.rows selected four
@@ -349,7 +340,6 @@ theorem connected_synRecv_crossing_plus_joined
     (TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go hgo)
     (fun haw inc hgl _ hpassive =>
       (hRowsPlus.reads selected hgl).awaited_syns state hpassive haw)
-    hreopened
     (fun _ => TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited)
     (fun _ => TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm)
     (fun _ _ hgl _ => hRowsPlus.reads selected hgl)

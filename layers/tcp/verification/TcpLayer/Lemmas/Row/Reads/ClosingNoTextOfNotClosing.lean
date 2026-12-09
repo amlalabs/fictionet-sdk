@@ -148,11 +148,13 @@ structure SynRecvCong {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
   reopen clears `recv_cold`, and the crossing SYN keeps SYN-SENT's FAR. -/
   early_far : row.recv_cold.early_fin = seq.FAR
   /-- RFC 6582 section 3.2 step 1 ("recover is set to the initial send sequence number"):
-  once the ISS is seated and until the SYN,ACK goes (SND.MAX = ISS), `recover` is the ISS.
-  `seat_iss` sets both, the crossing SYN keeps SYN-SENT's, the TIME-WAIT reopen opens the
-  congestion state at its ISS, and a retransmission timeout with nothing outstanding backs
-  off without writing `recover`. -/
-  recover_unsent : row.send.max = row.send.iss → row.isn ≠ conn.Isn.Due →
+  once the ISS is seated (and so once the SYN,ACK has gone), `recover` is the ISS for as long
+  as the row is in SYN-RECEIVED.
+  `seat_iss` sets both, the crossing SYN keeps SYN-SENT's, a retransmission timeout sets
+  `recover` to SND.MAX - 1 = ISS (SND.MAX is at most ISS + 1 here), a held expiry sets it to
+  SND.UNA = ISS, a timeout with nothing outstanding backs off without writing it, and no
+  send or arrival that keeps the row in SYN-RECEIVED writes it. -/
+  recover_iss : row.isn ≠ conn.Isn.Due ∨ row.send.iss.val < row.send.max.val →
     row.congestion.recover = row.send.iss
 
 /-- `SynRecvCong` of every SYN-RECEIVED row. -/

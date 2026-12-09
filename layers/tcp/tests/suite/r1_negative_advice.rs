@@ -744,3 +744,57 @@ fn r1_answered_zero_window_probes_count_no_timeouts() {
         "no R1 for answered probes"
     );
 }
+
+/// A general arrival on an ESTABLISHED row (a duplicate ACK in the window) leaves the
+/// row's negative-advice-owed bit as the tick left it: not owed before R1, owed once
+/// R1 is reached. Only a timeout and the passive SYN retry set it.
+#[test]
+fn general_arrival_keeps_the_advice_bit() {
+    let mut a = make_host(1, RESETS, 71);
+    let mut b = make_host(1, RESETS, 72);
+    establish_pair(&mut a, &mut b, 0, 19041, 80, 100);
+    let _ = crate::common::row_send(&mut a, 0, b"hello").expect("send");
+    let mut buf = [0u8; 256];
+    let _ = crate::common::pull(&mut a, &mut buf, 105).expect("first send");
+    let peer_net = Network::V4 {
+        source: B_IP,
+        destination: A_IP,
+    };
+    let dup = |a: &Host| {
+        let r = &a.rows[0].incarnation;
+        let wnd = (r.send.window >> r.agreed.send_shift) as u16;
+        build_seg(
+            &peer_net,
+            80,
+            19041,
+            wire(r.recv.next),
+            wire(r.send.una),
+            ACK,
+            wnd,
+            &[],
+        )
+    };
+    assert!(!a.rows[0].incarnation.retrans.negative_advice_owed);
+    let _ = a.take(&peer_net, &dup(&a), Syns::Taken, 106);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert!(
+        !a.rows[0].incarnation.retrans.negative_advice_owed,
+        "a general arrival before R1 owes no advice"
+    );
+    for k in 1..=fictionet_layer_tcp::R1_RETRANSMISSIONS {
+        let at = a.rows[0].incarnation.timers.retransmit;
+        let _ = crate::common::pull(&mut a, &mut buf, at).expect("resend");
+        assert_eq!(a.rows[0].incarnation.retrans.retransmissions, k);
+    }
+    assert!(
+        a.rows[0].incarnation.retrans.negative_advice_owed,
+        "advice owed at R1"
+    );
+    let t = a.rows[0].now;
+    let _ = a.take(&peer_net, &dup(&a), Syns::Taken, t);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert!(
+        a.rows[0].incarnation.retrans.negative_advice_owed,
+        "a general arrival keeps the advice owed"
+    );
+}

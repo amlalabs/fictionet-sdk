@@ -104,7 +104,11 @@ theorem go_matched
 /-- The processed arrival reads the updated incarnation from the actual host log. -/
 theorem go_inc_ok
     (hout : ProcOut mem laws config key s' cs l t at_ c c' init inc x m rest inc' urg) :
-    inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+    inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest))
+        (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (slotRecordId at_ c) inc')
+      (hostHandedOff (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest))
+        (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (slotRecordId at_ c) inc') := by
   have named : slotRecordId at_ c ∈ names
       (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)) := by
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]

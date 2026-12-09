@@ -439,7 +439,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
           simp only [refusedRow, conn.Conn.send, hrec]; exact Nat.le_refl _)
       | None | Fast =>
         exact h.1.go_back_pending.of_same id (by simp only [refusedRow, conn.Conn.send, hrec])
-          rfl [] (by simp) (by simp) rfl),
+          rfl [] (by simp) (by simp) rfl (.of_eq rfl rfl)),
    -- `unsentAfterSent` moves only SND.NXT (and the persist timer) of the row.
    TcpLayerTopRowReads.RowReads.frame h.2.1 [.sendNext] (by parts_same) [.persist] (by xparts_same)
      TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)

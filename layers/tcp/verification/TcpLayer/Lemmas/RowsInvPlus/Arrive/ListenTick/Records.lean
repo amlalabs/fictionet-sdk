@@ -242,10 +242,10 @@ theorem listen_tick_records
         · rw [finBit, bne_iff_ne.mpr hfin]; simp
     have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
       eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
-      hign_seg stampMarks hfind_s0' htick' mutate readEnds (fun _ => hwrF) (fun _ => howF)
+      hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => hwrF) (fun _ => howF)
     let ready : conn.Conn Bf Rn := { current with now := eff }
     have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, ready) := by
+        decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.None, ready) := by
       rw [TcpLayerTopCloseArriveTwListener.listener_row_reads bR bM eR eM current after.key
         decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime]
       have ls := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
@@ -327,11 +327,11 @@ theorem listen_tick_records
           (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
         have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
           eff eff decoded seg slot after current back ends true present echo hs0_clk hdec hseg
-          hign_seg stampMarks hfind_s0' htick' mutate readEnds (fun full => (roomNe full).elim)
+          hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
           (fun full => (roomNe full).elim)
         let ready : conn.Conn Bf Rn := { current with now := eff }
         have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
-            decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.Reset seg.ack, ready) := by
+            decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.Reset seg.ack, ready) := by
           rw [TcpLayerTopCloseArriveTwListener.listener_row_reads bR bM eR eM current after.key
             decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime]
           exact (TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
@@ -451,7 +451,7 @@ theorem listen_tick_records
               offsetTs offsetRun noRst noAck (bne_iff_ne.mpr synSet) noFin, acceptRun, bind_ok]
             simp only [nonzeroMss, ↓reduceIte]; rfl
           have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
-              decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, stamped) :=
+              decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.None, stamped) :=
             (TcpLayerTopCloseArriveTwListener.listener_row_reads bR bM eR eM current after.key
               decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime).trans listened
           have quietReset : Tcp.row_would_owe_reset mem after slot seg = ok false := by
@@ -461,7 +461,7 @@ theorem listen_tick_records
             rw [opening, usableStampMss, Bool.and_false, Bool.false_and]
           have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
             eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
-            hign_seg stampMarks hfind_s0' htick' mutate readEnds (fun _ => quietReset)
+            hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => quietReset)
             (fun _ => quietOpening)
           obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
               conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
@@ -539,7 +539,7 @@ theorem listen_tick_records
             (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
           have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
             eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
-            hign_seg stampMarks hfind_s0' htick' mutate readEnds (fun full => (roomNe full).elim)
+            hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
             (fun full => (roomNe full).elim)
           obtain ⟨_, inc, latest, matched, _⟩ :=
             (rows0.slot_wf slot current hslot_after).listener hlistens

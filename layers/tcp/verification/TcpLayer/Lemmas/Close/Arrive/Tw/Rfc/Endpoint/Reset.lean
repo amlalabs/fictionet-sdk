@@ -35,7 +35,8 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -59,7 +60,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     let tr2 := tr ++ [.received x m, .report x.t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr2 reopened ∧
     owedReplies a (proj tr2) = [] ∧
     pendingAbort a (proj tr2) = false ∧
@@ -84,9 +85,10 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     exact (het.2.2.2.2.1.2.2.2.1 cap hcap).1
   -- Step 1: `tr1 := tr ++ [.received x m]` satisfies `EndpointTraceUntimed`
   set tr1 : List (Entry M) := tr ++ [.received x m]
-  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
+  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff :=
     endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
-      hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr offer challenge
+      hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
+      (by simpa [isTwSynDrop, hact_rst] using offer) challenge
   have htr2_eq : tr2 = tr1 ++ [.report x.t .aborted] := by simp [tr2, tr1]
   have hproj1 : proj tr1 = proj tr ++ [.received x] := by
     simp [tr1, proj, List.filterMap_append, Entry.event?]
@@ -211,7 +213,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         simp [h] at hout
     · omega
   -- Prove `EndpointTraceUntimed` on `tr2 = tr1 ++ [er]`
-  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened := by
+  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff := by
     rw [htr2_eq]
     refine ⟨?_, ?_, hCfgV1, hTsEq1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -697,7 +699,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     · -- ReportSoundOk: `i = tr1.length` (`er = .report x.t .aborted`) points to `j = tr.length` (`received x m`)!
       refine ⟨?_, ?_, ?_, ?_⟩
       rotate_left
-      · exact timestampOfferOk_snoc (fun s n eq => (hne_r_sent s n eq).elim)
+      · exact timestampOfferOkWith_snoc (fun s n eq => (hne_r_sent s n eq).elim)
           (fun _ _ eq _ => by simp [er] at eq) hTsOffer1
       · exact hChallenge1.snoc_nonReceive (fun _ _ eq => by simp [er] at eq)
       · exact ⟨hIsn1.1.snoc_nonSend hne_r_sent,

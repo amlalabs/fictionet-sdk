@@ -83,6 +83,10 @@ Kinds:
   progress clock every other armed row uses). Earlier the invariant said
   an owed reply always meant ready or deferred, which is false for this
   state.
+- **Retransmission timing.** The resend is timed by the owed reply, not by
+  a timer expiry: `RetransmitTimingOk` accepts a SYN,ACK at the ISS while
+  the log owes one. Earlier only the first SYN,ACK after a crossing SYN was
+  accepted there, so the spec owed the reply and forbade sending it.
 - **Goes away:** no.
 
 ## Reno fast-recovery inflation capped

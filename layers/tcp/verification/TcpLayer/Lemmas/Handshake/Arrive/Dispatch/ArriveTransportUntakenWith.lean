@@ -100,6 +100,7 @@ theorem rstFormOk_of_reset_for (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
     (hrep : arrive.reset_for sg = ok rep)
     (hitem : match rep with
       | .None => False
+      | .Advise => False
       | .Reset q => item.seq = q ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
       | .ResetAck a => item.seq = 0#u32 ∧ item.ack = a ∧ item.flags = (arrive.RST ||| arrive.ACK))
     (hsp : r.header.srcPort = s_in.header.dstPort)
@@ -139,13 +140,18 @@ private theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
+  cases advises : TcpEffect.Tcp.replyAdvises reply
+  case true =>
+    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at howe
+    rw [← ok_inj howe]
+  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at howe
   obtain ⟨⟨places, back⟩, -, howe⟩ := bind_ok_inv howe
   change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
   split at howe
   · rw [← ok_inj howe]
   · cases reply with
     | None => rw [← ok_inj howe]
+    | Advise => rw [← ok_inj howe]
     | Reset sq =>
       obtain ⟨_, _, howe⟩ := bind_ok_inv howe
       obtain ⟨_, _, howe⟩ := bind_ok_inv howe
@@ -273,6 +279,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [ho0, hos0]; exact hRel.clock_inv.owed_start_lt)
       (by rw [ho0, hol0]; exact hlt_cap)
       ends rep 0#u8 none sg.stamps.isSome 0#u32 (TcpLayerTakeGeneral.stampEcr sg)
+      (TcpEffect.reset_for_not_advise hrep)
   have hs2_gen : s2.generation = s.generation :=
     (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
