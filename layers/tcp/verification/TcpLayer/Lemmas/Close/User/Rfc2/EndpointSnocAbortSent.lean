@@ -23,7 +23,8 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (pre : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
     (ts : Option (UInt32 × UInt32) := none)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (pre ++ [.user t .abort]) reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (pre ++ [.user t .abort]) reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a (pre ++ [.user t .abort]) reopened)
     (hne : ended (proj (pre ++ [.user t .abort])) = false)
     (hnrst : awaitingRstClose (proj (pre ++ [.user t .abort])) = false)
@@ -46,7 +47,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     let tr := pre ++ [.user t .abort]
     let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
     let more := abortRstMore net cfg tr
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened := by
   intro tr tx more
   set tr' := tr ++ [Entry.sent tx more]
@@ -884,7 +885,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
           by rwa [getElem?_snoc_lt (by omega)], hc,
           by rwa [take_snoc_le tr _ (by omega)],
           by rwa [take_snoc_le tr _ (by omega)]⟩
-  · refine timestampOfferOk_snoc (fun x m h => ?_) (fun _ _ h => by cases h) hTsOffer
+  · refine timestampOfferOkWith_snoc (fun x m h => ?_) (fun _ _ h => by cases h) hTsOffer
     obtain ⟨rfl, _⟩ := Entry.sent.inj h
     simp [Segment.isSynAck, hsyn]
   · exact hChallenge.snoc_nonReceive hne_recv
