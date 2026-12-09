@@ -50,6 +50,8 @@ extern crate self as fictionet_layer_tcp;
 #[path = "../tests/common/mod.rs"]
 mod common;
 #[cfg(test)]
+mod flow_tests;
+#[cfg(test)]
 #[path = "../tests/suite/mod.rs"]
 mod suite;
 
