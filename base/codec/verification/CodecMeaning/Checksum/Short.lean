@@ -145,8 +145,8 @@ theorem add_words_loop_run_spec (span : Slice U8) (count : Usize) (acc : Nat) (t
     (hw : word.val ≤ count.val) (hcarry : carry = true → total.val < 18446744073709551615)
     (hs : foldCarries (total.val + carryNat carry) =
       foldCarries (acc + leSum (span.val.take (8 * word.val)))) :
-    ∃ (outT : U64) (outC : Bool) (steps : Nat),
-      CodecEffect.AddWordsLoopRun span count total carry word (outT, outC) steps ∧
+    ∃ (outT : U64) (outC : Bool),
+      CodecEffect.AddWordsLoopRun span count total carry word (outT, outC) ∧
         (outC = true → outT.val < 18446744073709551615) ∧
         foldCarries (outT.val + carryNat outC) =
           foldCarries (acc + leSum (span.val.take (8 * count.val))) := by
@@ -160,15 +160,16 @@ theorem add_words_loop_run_spec (span : Slice U8) (count : Usize) (acc : Nat) (t
     (s.2 = true → s.1.val < 18446744073709551615) ∧
       foldCarries (s.1.val + carryNat s.2) =
         foldCarries (acc + leSum (span.val.take (8 * count.val)))
-  obtain ⟨out, steps, hrun, hpost⟩ :=
-    Loop.LoopFoldSteps.exists_of_invariant (n := count)
-      (Step := fun i a a' w => CodecEffect.AddWordsStep span a.1 a.2 i a' w)
-      Inv Post
-      (fun w s hge hinv => by
-        obtain ⟨hwb, hcs, hss⟩ := hinv
-        have he : w.val = count.val := by omega
-        exact ⟨hcs, by rw [← he]; exact hss⟩)
-      (fun w w1 s hlt _ hw1 hinv => by
+  obtain ⟨out, hrun, hpost⟩ :=
+    Loop.LoopFold.exists_of_invariant (n := count)
+      (Step := fun i a a' => CodecEffect.AddWordsStep span a.1 a.2 i a')
+      Inv Post (i := word) (s := (total, carry)) ⟨hw, hcarry, hs⟩
+      (fun w w1 s hlt hinc hinv => by
+        have hw1 : w1.val = w.val + 1 := by
+          obtain ⟨w2, hw2, hv⟩ := Loop.loopIndex_next w count hlt
+          rw [hinc] at hw2
+          cases Library.ok_inj hw2
+          exact hv
         obtain ⟨_, hcs, hss⟩ := hinv
         obtain ⟨i, hiok, hi⟩ := ok_of_spec (Usize.mul_spec (x := 8#usize) (y := w) (by scalar_tac))
         simp only [UScalar.ofNatCore_val_eq] at hi
@@ -181,9 +182,12 @@ theorem add_words_loop_run_spec (span : Slice U8) (count : Usize) (acc : Nat) (t
           rw [hw1, show 8 * (w.val + 1) = 8 * w.val + 8 by ring]
           exact chain_word span.val (8 * w.val) acc _ _ v.val (by omega) (by omega)
             (by rw [hv, hi]) (chain_fold heq) hss
-        exact ⟨(t1, c1), _, .mk hiok hrw hra, ⟨by omega, hc1, hs1⟩⟩)
-      (i := word) (acc := (total, carry)) ⟨hw, hcarry, hs⟩
-  exact ⟨out.1, out.2, steps, ⟨hrun, hpost⟩⟩
+        exact ⟨(t1, c1), .mk hiok hrw hra, ⟨by omega, hc1, hs1⟩⟩)
+      (fun w s hge hinv => by
+        obtain ⟨hwb, hcs, hss⟩ := hinv
+        have he : w.val = count.val := by omega
+        exact ⟨hcs, by rw [← he]; exact hss⟩)
+  exact ⟨out.1, out.2, ⟨hrun, hpost⟩⟩
 
 /-- `add_words` adds the first `count` 8-byte words of `span` to `sum` in
 one chain, folding as the sum and those bytes do. -/
@@ -191,7 +195,7 @@ theorem add_words_spec (sum : U64) (span : Slice U8) (count : Usize)
     (hc : 8 * count.val ≤ span.val.length) :
     checksum.add_words sum span count ⦃ r =>
       foldCarries r.val = foldCarries (sum.val + leSum (span.val.take (8 * count.val))) ⦄ := by
-  obtain ⟨t, c, wl, hloop, hc1, hs1⟩ :=
+  obtain ⟨t, c, hloop, hc1, hs1⟩ :=
     add_words_loop_run_spec span count sum.val sum false 0#usize hc (by simp) (by simp)
       (by simp [carryNat, leSum])
   obtain ⟨r, hrok, hr⟩ := ok_of_spec (with_carry_spec t c hc1)
@@ -205,8 +209,8 @@ theorem add_words_spec (sum : U64) (span : Slice U8) (count : Usize)
 theorem block_run_spec (bytes : Slice U8) (sum : U64) (pos n k : Usize) (hn : n.val = 8 * k.val)
     (hpos : pos.val ≤ bytes.val.length) (hpe : pos.val % 2 = 0)
     (hs : foldCarries sum.val = foldCarries (leSum (bytes.val.take pos.val))) :
-    ∃ (s' : U64) (p' : Usize) (steps : Nat),
-      CodecEffect.SumRestBlock bytes n k sum pos (s', p') steps ∧
+    ∃ (s' : U64) (p' : Usize),
+      CodecEffect.SumRestBlock bytes n k sum pos (s', p') ∧
         p'.val ≤ bytes.val.length ∧ p'.val % 2 = 0 ∧
         foldCarries s'.val = foldCarries (leSum (bytes.val.take p'.val)) ∧
         ((p'.val = pos.val ∧ bytes.val.length < pos.val + n.val) ∨
@@ -216,14 +220,14 @@ theorem block_run_spec (bytes : Slice U8) (sum : U64) (pos n k : Usize) (hn : n.
   have hrs := CodecEffect.span_at_to_run ho
   rcases o with _ | span
   · simp only at hpost
-    exact ⟨sum, pos, _, .skip hrs, hpos, hpe, hs, Or.inl ⟨rfl, hpost⟩⟩
+    exact ⟨sum, pos, .skip hrs, hpos, hpe, hs, Or.inl ⟨rfl, hpost⟩⟩
   · simp only at hpost
     obtain ⟨hfit, hspan⟩ := hpost
     have hsl : span.val.length = n.val := by rw [hspan]; simp; omega
     obtain ⟨s, hsok, hs1⟩ := ok_of_spec (add_words_spec sum span k (by omega))
     have hrw := CodecEffect.add_words_to_run hsok
     obtain ⟨a, haok, ha⟩ := ok_of_spec (Usize.add_spec (x := pos) (y := n) (by scalar_tac))
-    refine ⟨s, a, _, .take hrs hrw haok, by omega, by omega, ?_, Or.inr ha⟩
+    refine ⟨s, a, .take hrs hrw haok, by omega, by omega, ?_, Or.inr ha⟩
     rw [ha, hs1, leSum_take_add _ _ _ hpe (by omega) hfit, ← hspan, ← hn,
       List.take_of_length_le (by omega)]
     exact foldCarries_add_congr hs rfl
@@ -362,11 +366,11 @@ theorem sum_rest_spec (bytes : Slice U8) (s1 : U64) (a1 : Usize)
     (hrest : bytes.val.length < a1.val + 64) :
     checksum.sum_rest bytes s1 a1 ⦃ s =>
       foldCarries s.val = foldCarries (leSum (evenPart bytes.val)) ⦄ := by
-  obtain ⟨s2, a2, w32, h32, ha2, ha2e, hs2, hb2⟩ :=
+  obtain ⟨s2, a2, h32, ha2, ha2e, hs2, hb2⟩ :=
     block_run_spec bytes s1 a1 32#usize 4#usize (by simp) ha1 ha1e hs1
-  obtain ⟨s3, a3, w16, h16, ha3, ha3e, hs3, hb3⟩ :=
+  obtain ⟨s3, a3, h16, ha3, ha3e, hs3, hb3⟩ :=
     block_run_spec bytes s2 a2 16#usize 2#usize (by simp) ha2 ha2e hs2
-  obtain ⟨s4, a4, w8, h8r, ha4, ha4e, hs4, hb4⟩ :=
+  obtain ⟨s4, a4, h8r, ha4, ha4e, hs4, hb4⟩ :=
     block_run_spec bytes s3 a3 8#usize 1#usize (by simp) ha3 ha3e hs3
   simp only [UScalar.ofNatCore_val_eq] at hb2 hb3 hb4
   have h8 : bytes.val.length < a4.val + 8 := by omega

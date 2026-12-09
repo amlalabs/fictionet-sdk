@@ -10,8 +10,7 @@ import Library
 - `Specific.Unknown` / `Specific.Acquiring`: returns `none`.
 
 `errored_specific_destination_effect` states its run as
-`ErroredSpecificDestinationRun`, summing the call step with `destination` when
-taken. This is the only file that unfolds
+`ErroredSpecificDestinationRun`. This is the only file that unfolds
 `ErroredSharedASliceU8.specific_destination`. -/
 
 open Aeneas Aeneas.Std Result
@@ -21,67 +20,32 @@ set_option autoImplicit false
 
 namespace DatagramsEffect
 
-/-- What a run of `Errored.specific_destination` answers and the steps it takes. -/
+/-- What a run of `Errored.specific_destination` answers. -/
 inductive ErroredSpecificDestinationRun (self : Errored (Slice U8)) :
-    Option fictionet_core.addresses.Address → Nat → Prop
+    Option fictionet_core.addresses.Address → Prop
   /-- `Specific.Destination`: delegates to `Errored.destination`. -/
-  | destination {a : fictionet_core.addresses.Address} {w_dst : Nat}
+  | destination {a : fictionet_core.addresses.Address}
       (spec : self.specific = .Destination)
-      (dst_run : ErroredDestinationRun self a w_dst) :
-      ErroredSpecificDestinationRun self (some a) (1 + w_dst)
+      (dst_run : ErroredDestinationRun self a) :
+      ErroredSpecificDestinationRun self (some a)
   /-- `Specific.Own4 a`: returns `some (.V4 a)`. -/
   | own4 {a : Std.Array U8 4#usize}
       (spec : self.specific = .Own4 a) :
-      ErroredSpecificDestinationRun self (some (.V4 a)) 1
+      ErroredSpecificDestinationRun self (some (.V4 a))
   /-- `Specific.Unknown`: returns `none`. -/
   | unknown
       (spec : self.specific = .Unknown) :
-      ErroredSpecificDestinationRun self none 1
+      ErroredSpecificDestinationRun self none
   /-- `Specific.Acquiring`: returns `none`. -/
   | acquiring
       (spec : self.specific = .Acquiring) :
-      ErroredSpecificDestinationRun self none 1
-
-/-- Every run of `Errored.specific_destination` produces the same result and step count. -/
-theorem ErroredSpecificDestinationRun.det {self : Errored (Slice U8)}
-    {o1 o2 : Option fictionet_core.addresses.Address} {s1 s2 : Nat}
-    (r1 : ErroredSpecificDestinationRun self o1 s1)
-    (r2 : ErroredSpecificDestinationRun self o2 s2) :
-    o1 = o2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .destination (dst_run := hd1) .., .destination (dst_run := hd2) .. =>
-    obtain ⟨rfl, rfl⟩ := ErroredDestinationRun.det hd1 hd2
-    exact ⟨rfl, rfl⟩
-  | .destination (spec := hs1) .., .own4 (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .destination (spec := hs1) .., .unknown (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .destination (spec := hs1) .., .acquiring (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .own4 (spec := hs1), .own4 (spec := hs2) => rw [hs1] at hs2; cases hs2; exact ⟨rfl, rfl⟩
-  | .own4 (spec := hs1), .destination (spec := hs2) .. => rw [hs1] at hs2; cases hs2
-  | .own4 (spec := hs1), .unknown (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .own4 (spec := hs1), .acquiring (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .unknown .., .unknown .. => exact ⟨rfl, rfl⟩
-  | .unknown (spec := hs1), .destination (spec := hs2) .. => rw [hs1] at hs2; cases hs2
-  | .unknown (spec := hs1), .own4 (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .unknown (spec := hs1), .acquiring (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .acquiring .., .acquiring .. => exact ⟨rfl, rfl⟩
-  | .acquiring (spec := hs1), .destination (spec := hs2) .. => rw [hs1] at hs2; cases hs2
-  | .acquiring (spec := hs1), .own4 (spec := hs2) => rw [hs1] at hs2; cases hs2
-  | .acquiring (spec := hs1), .unknown (spec := hs2) => rw [hs1] at hs2; cases hs2
-
-/-- Exact step count of `Errored.specific_destination` from its input. -/
-noncomputable def erroredSpecificDestinationSteps (self : Errored (Slice U8)) : Nat :=
-  match self.specific with
-  | .Destination => 1 + erroredDestinationSteps self
-  | .Own4 _ => 1
-  | .Unknown => 1
-  | .Acquiring => 1
+      ErroredSpecificDestinationRun self none
 
 theorem errored_specific_destination_to_run {self : Errored (Slice U8)}
     {out : Option fictionet_core.addresses.Address}
     (h : ErroredSharedASliceU8.specific_destination self = ok out) :
-    ErroredSpecificDestinationRun self out (erroredSpecificDestinationSteps self) := by
+    ErroredSpecificDestinationRun self out := by
   unfold ErroredSharedASliceU8.specific_destination at h
-  unfold erroredSpecificDestinationSteps
   cases hs : self.specific with
   | Destination =>
     rw [hs] at h
@@ -102,8 +66,8 @@ theorem errored_specific_destination_to_run {self : Errored (Slice U8)}
     exact .acquiring hs
 
 theorem errored_specific_destination_of_run {self : Errored (Slice U8)}
-    {out : Option fictionet_core.addresses.Address} {steps : Nat}
-    (run : ErroredSpecificDestinationRun self out steps) :
+    {out : Option fictionet_core.addresses.Address}
+    (run : ErroredSpecificDestinationRun self out) :
     ErroredSharedASliceU8.specific_destination self = ok out := by
   unfold ErroredSharedASliceU8.specific_destination
   match run with
@@ -121,7 +85,7 @@ theorem errored_specific_destination_of_run {self : Errored (Slice U8)}
 theorem errored_specific_destination_effect (self : Errored (Slice U8))
     (out : Option fictionet_core.addresses.Address) :
     ErroredSharedASliceU8.specific_destination self = ok out ↔
-      ErroredSpecificDestinationRun self out (erroredSpecificDestinationSteps self) :=
+      ErroredSpecificDestinationRun self out :=
   ⟨errored_specific_destination_to_run, errored_specific_destination_of_run⟩
 
 end DatagramsEffect

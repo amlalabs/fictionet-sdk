@@ -11,9 +11,8 @@ import PzProofs
 shorter than that length, and returns the header together with the datagram
 octets and payload slices.
 
-`datagram_read_effect` states all four outcomes as `DatagramReadRun`, carrying
-the step count of the call plus the helpers each branch runs. This is the only
-file that unfolds `datagram.read`. -/
+`datagram_read_effect` states all four outcomes as `DatagramReadRun`. This is
+the only file that unfolds `datagram.read`. -/
 
 @[expose] public section
 
@@ -36,23 +35,23 @@ inductive DatagramSlices (bytes : Slice U8) (length : Usize) (header : udp.Heade
         { start := udp.HEADER_LEN, «end» := length } = ok out.data) :
       DatagramSlices bytes length header out
 
-/-- What a run of `datagram::read` answers and the steps it takes. -/
+/-- What a run of `datagram::read` answers. -/
 inductive DatagramReadRun (bytes : Slice U8) :
-    core.result.Result datagram.Datagram datagram.Refusal → Nat → Prop
+    core.result.Result datagram.Datagram datagram.Refusal → Prop
   | short
       (parse_short : Pz.parseOf 8#usize udp.Header.ofBytes udp.Header.check udp.Error.Short bytes =
         .Err .Short) :
-      DatagramReadRun bytes (.Err .Short) (1 + 1)
+      DatagramReadRun bytes (.Err .Short)
   | length_err
       (parse_length : Pz.parseOf 8#usize udp.Header.ofBytes udp.Header.check udp.Error.Short bytes =
         .Err .Length) :
-      DatagramReadRun bytes (.Err .Length) (1 + 1)
+      DatagramReadRun bytes (.Err .Length)
   | exceeds {header : udp.Header} {rest : Slice U8}
       (parse_ok : Pz.parseOf 8#usize udp.Header.ofBytes udp.Header.check udp.Error.Short bytes =
         .Ok (header, rest))
       (too_short : Slice.len bytes <
         core.convert.num.FromUsizeU16.from (core.num.U16.from_be_bytes header.length)) :
-      DatagramReadRun bytes (.Err .Exceeds) (1 + 1 + 1)
+      DatagramReadRun bytes (.Err .Exceeds)
   | ok {header : udp.Header} {rest : Slice U8} {out : datagram.Datagram}
       (parse_ok : Pz.parseOf 8#usize udp.Header.ofBytes udp.Header.check udp.Error.Short bytes =
         .Ok (header, rest))
@@ -61,13 +60,7 @@ inductive DatagramReadRun (bytes : Slice U8) :
       (slices : DatagramSlices bytes
         (core.convert.num.FromUsizeU16.from (core.num.U16.from_be_bytes header.length))
         header out) :
-      DatagramReadRun bytes (.Ok out) (1 + 1 + 1)
-
-/-- Exact step count of `datagram::read` from its input. -/
-def datagramReadSteps (bytes : Slice U8) : Nat :=
-  match Pz.parseOf 8#usize udp.Header.ofBytes udp.Header.check udp.Error.Short bytes with
-  | .Err _ => 2
-  | .Ok _ => 3
+      DatagramReadRun bytes (.Ok out)
 
 private theorem datagram_ext {d1 d2 : datagram.Datagram}
     (hh : d1.header = d2.header) (ho : d1.octets = d2.octets) (hd : d1.data = d2.data) :
@@ -78,70 +71,12 @@ private theorem datagram_ext {d1 d2 : datagram.Datagram}
   subst hh ho hd
   rfl
 
-private theorem datagram_slices_det {bytes : Slice U8} {length : Usize} {header : udp.Header}
-    {d1 d2 : datagram.Datagram}
-    (r1 : DatagramSlices bytes length header d1) (r2 : DatagramSlices bytes length header d2) :
-    d1 = d2 := by
-  match r1, r2 with
-  | .mk (header_eq := hh1) (octets_slice := ho1) (data_slice := hd1),
-    .mk (header_eq := hh2) (octets_slice := ho2) (data_slice := hd2) =>
-    rw [ho1, Result.ok.injEq] at ho2
-    rw [hd1, Result.ok.injEq] at hd2
-    exact datagram_ext (hh1.trans hh2.symm) ho2 hd2
-
-/-- Every run of `datagram::read` produces the same value and step count. -/
-theorem DatagramReadRun.det {bytes : Slice U8}
-    {out1 out2 : core.result.Result datagram.Datagram datagram.Refusal} {s1 s2 : Nat}
-    (r1 : DatagramReadRun bytes out1 s1) (r2 : DatagramReadRun bytes out2 s2) :
-    out1 = out2 ∧ s1 = s2 := by
-  match r1, r2 with
-  | .short (parse_short := _), .short (parse_short := _) => exact ⟨rfl, rfl⟩
-  | .short (parse_short := hp1), .length_err (parse_length := hp2) =>
-    rw [hp1] at hp2; cases hp2
-  | .short (parse_short := hp1), .exceeds (parse_ok := hp2) .. =>
-    rw [hp1] at hp2; cases hp2
-  | .short (parse_short := hp1), .ok (parse_ok := hp2) .. =>
-    rw [hp1] at hp2; cases hp2
-  | .length_err (parse_length := hp1), .short (parse_short := hp2) =>
-    rw [hp1] at hp2; cases hp2
-  | .length_err (parse_length := _), .length_err (parse_length := _) => exact ⟨rfl, rfl⟩
-  | .length_err (parse_length := hp1), .exceeds (parse_ok := hp2) .. =>
-    rw [hp1] at hp2; cases hp2
-  | .length_err (parse_length := hp1), .ok (parse_ok := hp2) .. =>
-    rw [hp1] at hp2; cases hp2
-  | .exceeds (parse_ok := hp1) .., .short (parse_short := hp2) =>
-    rw [hp1] at hp2; cases hp2
-  | .exceeds (parse_ok := hp1) .., .length_err (parse_length := hp2) =>
-    rw [hp1] at hp2; cases hp2
-  | .exceeds .., .exceeds .. => exact ⟨rfl, rfl⟩
-  | .exceeds (parse_ok := hp1) (too_short := hlt1),
-    .ok (parse_ok := hp2) (fits := hge2) .. =>
-    rw [hp1] at hp2
-    cases hp2
-    exact absurd hlt1 hge2
-  | .ok (parse_ok := hp1) .., .short (parse_short := hp2) =>
-    rw [hp1] at hp2; cases hp2
-  | .ok (parse_ok := hp1) .., .length_err (parse_length := hp2) =>
-    rw [hp1] at hp2; cases hp2
-  | .ok (parse_ok := hp1) (fits := hge1) ..,
-    .exceeds (parse_ok := hp2) (too_short := hlt2) =>
-    rw [hp1] at hp2
-    cases hp2
-    exact absurd hlt2 hge1
-  | .ok (parse_ok := hp1) (slices := hs1) ..,
-    .ok (parse_ok := hp2) (slices := hs2) .. =>
-    rw [hp1] at hp2
-    cases hp2
-    rw [datagram_slices_det hs1 hs2]
-    exact ⟨rfl, rfl⟩
-
 theorem datagram_read_to_run {bytes : Slice U8}
     {out : core.result.Result datagram.Datagram datagram.Refusal}
     (h : datagram.read bytes = ok out) :
-    DatagramReadRun bytes out (datagramReadSteps bytes) := by
+    DatagramReadRun bytes out := by
   unfold datagram.read at h
   rw [udp.Header.parse_eq, bind_ok] at h
-  unfold datagramReadSteps
   cases hparse : Pz.parseOf 8#usize udp.Header.ofBytes udp.Header.check udp.Error.Short bytes with
   | Err err =>
     rw [hparse] at h
@@ -190,8 +125,8 @@ private theorem datagram_slices_eval {bytes : Slice U8} {length : Usize}
     exact datagram_ext hhdr.symm rfl rfl
 
 theorem datagram_read_of_run {bytes : Slice U8}
-    {out : core.result.Result datagram.Datagram datagram.Refusal} {steps : Nat}
-    (run : DatagramReadRun bytes out steps) :
+    {out : core.result.Result datagram.Datagram datagram.Refusal}
+    (run : DatagramReadRun bytes out) :
     datagram.read bytes = ok out := by
   unfold datagram.read
   rw [udp.Header.parse_eq, bind_ok]
@@ -211,7 +146,7 @@ theorem datagram_read_of_run {bytes : Slice U8}
 /-- `datagram::read` returns `out` if and only if a `DatagramReadRun` yields `out`. -/
 theorem datagram_read_effect (bytes : Slice U8)
     (out : core.result.Result datagram.Datagram datagram.Refusal) :
-    datagram.read bytes = ok out ↔ DatagramReadRun bytes out (datagramReadSteps bytes) :=
+    datagram.read bytes = ok out ↔ DatagramReadRun bytes out :=
   ⟨datagram_read_to_run, datagram_read_of_run⟩
 
 end ProtoUdpEffect
