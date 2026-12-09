@@ -1,20 +1,10 @@
-import FictionetStack.Groups.error_taken
 import FictionetStack.Groups.Stack_udp_max_sizes
+import StackProofs.Effect.Ingress.ErrorTaken
+import StackProofs.Lemmas.StackMemory
 import StackProofs.Lemmas.Clock
 import IpLayer.Step.PathTooBig
 
-/-! # Transport-validated Path MTU handoff and aging in `stack`
-
-Characterizes `fictionet_stack.error_taken`, `fictionet_stack.is_error`, and the
-end-to-end Stack path from accepted transport error (`error_taken`) through
-`Stack.advance_clock` to `Stack.udp_max_sizes` on nonempty IPv4 and IPv6 caches:
-- When the upper layer returns no `TooBig` report (`too_big_taken = ok (none, _)`),
-  `error_taken` leaves `ip` untouched.
-- When the upper layer returns `some t`, `error_taken` passes `t` to
-  `Ip.path_too_big`.
-- Across `Stack.advance_clock` and `Stack.udp_max_sizes`, a learned IPv4 or
-  IPv6 path MTU stays lowered before expiry and returns to the link MTU once
-  its configured expiry interval has elapsed. -/
+/-! # Composite handoff and sizing facts -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -23,61 +13,6 @@ open fictionet_layer_ip
 set_option autoImplicit false
 
 namespace StackEffect
-
-abbrev StackIp :=
-  fictionet_layer_ip.Ip IpArena
-    (Array fictionet_layer_ip.Cidr4 4#usize)
-    (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Array U8 7280#usize)
-    (Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Array U8 3000#usize)
-    (Array fictionet_layer_ip.PathMtu4 61#usize)
-    (Array fictionet_layer_ip.Pmtu6 61#usize)
-
-abbrev stackMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-
-/-- `error_taken` leaves `ip` (and its path MTU tables) untouched when the upper
-layer accepted no `TooBig` report. -/
-theorem error_taken_none {U : Type _} (inst : Upper U)
-    (ip : StackIp) (upper upper1 : U) (now : U64)
-    (hnone : inst.too_big_taken upper = ok (none, upper1)) :
-    fictionet_stack.error_taken inst ip upper now = ok (ip, upper1) := by
-  unfold fictionet_stack.error_taken
-  simp only [hnone, bind_ok]
-  rfl
-
-/-- `error_taken` invokes `Ip.path_too_big` on `t` when the upper layer accepted
-a `TooBig` report `some t`. -/
-theorem error_taken_some {U : Type _} (inst : Upper U)
-    (ip ip1 : StackIp) (upper upper1 : U) (now : U64)
-    (t : fictionet_interface_datagrams.TooBig)
-    (hsome : inst.too_big_taken upper = ok (some t, upper1))
-    (hptb : fictionet_layer_ip.Ip.path_too_big stackMem ip now t = ok ip1) :
-    fictionet_stack.error_taken inst ip upper now = ok (ip1, upper1) := by
-  unfold fictionet_stack.error_taken
-  simp only [hsome, bind_ok]
-  change (do
-    let ip1 ← fictionet_layer_ip.Ip.path_too_big stackMem ip now t
-    ok (ip1, upper1)) = ok (ip1, upper1)
-  rw [hptb, bind_ok]
-
-/-- `is_error` returns `true` only for `Up.Upward (Upward.Error _ _)`. -/
-theorem is_error_eq
-    (record : fictionet_interface_datagrams.Up
-      (fictionet_interface_datagrams.Datagram (Slice U8))
-      (fictionet_interface_datagrams.Errored (Slice U8))) :
-    fictionet_stack.is_error record =
-      ok (match record with
-          | .Upward (.Error _ _) => true
-          | _ => false) := by
-  unfold fictionet_stack.is_error
-  cases record with
-  | Upward u => cases u <;> rfl
-  | ProbeDue _ _ => rfl
 
 /-- IPv4 source address passed by `Stack.udp_max_sizes` to `Ip.max_sizes4`. -/
 def local4Of (loc : fictionet_core.addresses.Address) : U32 :=

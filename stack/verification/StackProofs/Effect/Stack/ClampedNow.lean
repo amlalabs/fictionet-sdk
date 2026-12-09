@@ -1,0 +1,19 @@
+import FictionetStack.Groups.Stack_clamped_now
+
+open Aeneas Aeneas.Std Result ControlFlow Error
+open fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackEffect
+
+theorem clamped_now_eq
+  (self : Stack) (raw_now_ms : Std.U64) :
+    Stack.clamped_now self raw_now_ms = (
+  do
+    if raw_now_ms < self.last_now
+    then ok self.last_now
+    else ok raw_now_ms) := by
+  rfl
+
+end StackEffect
