@@ -4376,8 +4376,8 @@ theorem DisabledV6EthInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayL
         rcases h with h | h
         · change q.nd.missedDeadline = true at h
           rw [inv.q_missed_false] at h; cases h
-        · exact absurd h (not_overdue_of_ndEmpty (s := shadowLink s)
-            { inv.nd_empty with } _))
+        · exact absurd h (not_overdue_of_ndEmpty (c := shadowCfg c) (s := shadowLink s)
+            (q := shadowState q) { inv.nd_empty with } _))
       (fun out hout => by
         obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp hout
         cases o with
@@ -4418,7 +4418,7 @@ theorem disabled_deferred {c : _root_.Link.Calls.Config} {s_p : ArrayLink}
   let N := s_p.now.val
   let src : Bool := decide (∃ a, q.nd.assigned a = true)
   have hm : _root_.Link.Calls.missedAt c q.nd N false := by
-    refine ⟨fun h => by cases h, fun h => ?_⟩
+    refine ⟨fun h => (by cases h), fun h => ?_⟩
     rcases h with h | h
     · rw [inv.q_missed_false] at h; cases h
     · have := h.1; rw [inv.q_ipv6_disabled] at this; cases this
@@ -4441,12 +4441,12 @@ theorem disabled_deferred {c : _root_.Link.Calls.Config} {s_p : ArrayLink}
   rw [LinkLayerState.linkReading_eq_core] at hkept''
   have inv'' : DisabledV6EthInv c (LinkEffect.markDeferred s_p) q'' := inv.markDeferred src
   refine ⟨LinkEffect.markDeferred s_p, [.deferred N], ?_,
-    ⟨⟨q'', LinkLayerTop.runs_append hrun (LinkLayerTop.runs_single hstep), hkept'', inv''⟩,
+    ⟨⟨q'', runs_append hrun (LinkLayerTop.runs_single hstep), hkept'', inv''⟩,
       Or.inr ⟨.deferred N, rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
     LinkLayerTop.at_of_time_eq (fun e he => by
       simp only [List.mem_singleton] at he; subst he
       exact Or.inr (by rw [hclk]; rfl)),
-    disabled_onTime (LinkLayerTop.runs_append hrun (LinkLayerTop.runs_single hstep)) inv'' _ _⟩
+    disabled_onTime (runs_append hrun (LinkLayerTop.runs_single hstep)) inv'' _ _⟩
   · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s_p now = _
     rw [LinkEffect.deferred_eq, hadv]
   · intro e hw
@@ -5088,16 +5088,28 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             rw [hs2_f]; rfl
           have hsh_inv2 : StateInv (shadowCfg c) (shadowLink s2) (shadowState q2) := by
             rw [hsh2_f]
+            have hnds2 : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) = [] := by
+              unfold owedNds; rw [List.filterMap_eq_nil_iff]
+              intro it hm; cases it with | Arp _ => rfl | Nd o => exact absurd hm (hno_nd2 o)
             exact
-              { inv1.shadow with
-                owed_start_lt := post_pop.owed_start_lt
-                owed_len_le := by dsimp only; have h1 := post_pop.owed_len_dec; have h2 : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le; omega
-                owed_arp_rel := hrel_rest
-                owed_nd_rel := ⟨[], [], by simp [q2, shadowState, inv1.nd_empty.q_owedNa_nil], by simp, by
-                  have : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) = [] := by
-                    unfold owedNds; rw [List.filterMap_eq_nil_iff]
-                    intro it hm; cases it with | Arp _ => rfl | Nd o => exact absurd hm (hno_nd2 o)
-                  rw [this]; exact .nil⟩ }
+              (LinkStateFrame.inv_frame inv1.shadow [.owed, .owedStart, .owedLen] [.arpOwed]
+                (by frame_same)
+                (by frame_same)
+                (by
+                  state_frame_rest
+                  case owedStartLt => exact post_pop.owed_start_lt
+                  case owedLenLe =>
+                    dsimp only; have h1 := post_pop.owed_len_dec
+                    have h2 : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le; omega
+                  case owedArpRel => exact hrel_rest
+                  case owedNdRel =>
+                    exact ⟨[], [], by simp [q2, shadowState, inv1.nd_empty.q_owedNa_nil], by simp, by
+                      change List.Forall₂ _ (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) []
+                      rw [hnds2]; exact .nil⟩
+                  case deferredNowFresh =>
+                    intro _ out hout
+                    change out ∈ owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) at hout
+                    rw [hnds2] at hout; cases hout))
           have hcap2 : ResolutionCapacity (shadowLink s2) :=
             inv1.cap.frame (by rw [hsh2_f]) (by rw [hsh2_f]) (by rw [hsh2_f])
           have inv2 : DisabledV6EthInv c s2 q2 :=
