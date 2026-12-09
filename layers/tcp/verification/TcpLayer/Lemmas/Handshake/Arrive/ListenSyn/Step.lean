@@ -401,6 +401,13 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         exact (ok_inj hrep_idem)
     have taken := (result.2 (fun impossible => by cases impossible.2)
       .None row_ts tos_r row_ts.hop_limit harr_row1 marks).1 rfl
+    have adviceFalse : row_ts.retrans.negative_advice_owed = false :=
+      TcpLayerTopHandshakeConnOps.accept_syn_advice_false
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (bufLaw laws) row1 row' decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted sg ends eff hacc_syn
+    rw [TcpLayerTakeGeneral.adviseHost_eq_self row_ts _ (Or.inl adviceFalse)] at taken
     simpa only [s2, s0_ticked, reportsKeep] using taken
   have harr := htake_arr (.Row at_) s2 htake_ok
   refine ⟨eff, ts_off, s2, row', sg, ends, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
