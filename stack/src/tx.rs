@@ -350,20 +350,8 @@ impl Stack {
         let Some(unit) = tcp.prepare(now) else {
             return TcpIpStep::None;
         };
-        let ip_hdr = match self.tx_ip_header(&unit.requested) {
-            Sending::Now(hdr) => hdr,
-            Sending::Later => {
-                self.ip.want(now, &unit.requested);
-                tcp.deferred(now);
-                return TcpIpStep::None;
-            }
-            Sending::Never(why) => {
-                self.tcp_unsent(tcp, now, why, unit.requested.destination);
-                return TcpIpStep::Retry;
-            }
-        };
-        match self.link.header_to(&ip_hdr.requested) {
-            Sending::Now(_) => {
+        match self.tx_ip_header(&unit.requested) {
+            Sending::Now(ip_hdr) => {
                 let hdr_len = ip_hdr.len;
                 TcpIpStep::Emit(IpPlan {
                     hdr_len,
@@ -372,12 +360,12 @@ impl Stack {
                 })
             }
             Sending::Later => {
-                self.link.want(now, &ip_hdr.requested);
+                self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
                 TcpIpStep::None
             }
             Sending::Never(why) => {
-                tcp.unsent(now, why);
+                self.tcp_unsent(tcp, now, why, unit.requested.destination);
                 TcpIpStep::Retry
             }
         }
@@ -516,21 +504,8 @@ impl Stack {
         let Some(unit) = udp.prepare(now) else {
             return UdpIpStep::None;
         };
-        let ip_hdr = match self.tx_ip_header(&unit.requested) {
-            Sending::Now(hdr) => hdr,
-            Sending::Later => {
-                self.ip.want(now, &unit.requested);
-                udp.deferred(now);
-                return UdpIpStep::None;
-            }
-            Sending::Never(why) => {
-                udp.unsent(now, why);
-                drain_udp_pulls(udp, now);
-                return UdpIpStep::Retry;
-            }
-        };
-        match self.link.header_to(&ip_hdr.requested) {
-            Sending::Now(_) => {
+        match self.tx_ip_header(&unit.requested) {
+            Sending::Now(ip_hdr) => {
                 let hdr_len = ip_hdr.len;
                 UdpIpStep::Emit(IpPlan {
                     hdr_len,
@@ -539,7 +514,7 @@ impl Stack {
                 })
             }
             Sending::Later => {
-                self.link.want(now, &ip_hdr.requested);
+                self.ip.want(now, &unit.requested);
                 udp.deferred(now);
                 UdpIpStep::None
             }

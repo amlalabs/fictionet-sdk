@@ -23,8 +23,7 @@ use fictionet_layer_udp::{
 use std::{vec, vec::Vec};
 
 use crate::{
-    IFACE_MAX_ADDR_COUNT, IpAbove, IpRefusal, Routing, Stack, TcpEthStep, TcpIpStep, UdpEthStep,
-    UdpIpStep, Upper,
+    IFACE_MAX_ADDR_COUNT, IpAbove, IpRefusal, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
 };
 
 struct Streams;
@@ -392,29 +391,47 @@ fn ipv6_loopback_hop_is_refused() {
     );
 }
 
-/// Row 5, at the function level: on a bare IP link, a datagram longer
-/// than the link MTU for its next hop. `Link::header` refuses it
-/// (`Never(TooLarge)`, RFC 8200 5); the fused path must not emit it.
+/// Row 5: on a bare IP link the fused paths take no link decision, so a
+/// datagram over the link MTU must be ruled out by IP itself. IP's MTU is
+/// the link's for both families (the link learns no other on a bare IP
+/// link, which takes no Router Advertisement), and IP refuses a longer
+/// datagram (`Never(TooLarge)`) before the link is asked. The proofs state
+/// this as the stack's own fact (`Own.ip_fits_link`), not as a native
+/// guard.
 #[test]
-fn ip_medium_datagram_over_the_link_mtu_is_refused() {
-    let mut stack = stack(LinkMedium::Ip, true);
+fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
+    let stack = stack(LinkMedium::Ip, true);
     assert!(stack.ip.host.holds6(ME6));
-    stack.link.nd.link_mtu = 1280;
-    let hop = Address::v6(YOU6);
-    assert!(matches!(
-        Layer::header(&stack.link, &frame_to(hop, 1400)),
-        Sending::Never(_)
-    ));
-    let mut udp = udp(&stack);
-    udp_send(&mut udp, 0, Address::v6(ME6), hop, 1352);
-    let step = stack.prepare_udp_ip(&mut udp);
-    assert!(
-        matches!(step, UdpIpStep::Retry),
-        "the fused path must refuse a datagram over the link MTU: {step:?}"
-    );
-    let mut tcp = tcp_opening(0, Address::v6(ME6), hop);
-    // A SYN fits; the link's answer is `Now` and the segment goes.
-    assert!(matches!(stack.prepare_tcp_ip(&mut tcp), TcpIpStep::Emit(_)));
+    let mtu = u32::try_from(stack.ip.host.config.mtu).unwrap();
+    for (source, destination, header) in [
+        (Address::v4(ME4), Address::v4(YOU4), 20),
+        (Address::v6(ME6), Address::v6(YOU6), 40),
+    ] {
+        assert_eq!(stack.link.mtu_for(&destination), mtu);
+        let send = |payload: u32| fictionet_layer_ip::Send {
+            source,
+            destination,
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: false,
+            options: (),
+            payload,
+            receiver_limit: None,
+            initializing: false,
+        };
+        match Layer::header(&stack.ip, &send(mtu - header)) {
+            Sending::Now(h) => {
+                assert_eq!(h.requested.bytes, mtu);
+                assert!(stack.link.fits_mtu(&h.requested));
+            }
+            other => panic!("IP refused a datagram of the MTU: {other:?}"),
+        }
+        assert!(matches!(
+            Layer::header(&stack.ip, &send(mtu - header + 1)),
+            Sending::Never(fictionet_interface_datagrams::SendRefusal::TooLarge)
+        ));
+    }
 }
 
 /// Counts what IP hands up and the link's notices that a frame came.
