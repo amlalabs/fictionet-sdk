@@ -116,6 +116,6 @@ theorem sentHandshakeFields_ordinary (row : conn.Conn B E) (plan : output.Plan) 
       plan.seq < prevMax ∧ row.incarnation.send_cold.first_syn_ack ≠ .Owed)) :
     sentHandshakeFields row plan prevMax sent =
       (row.incarnation.congestion.cwnd, row.incarnation.ecn.reduced_until) := by
-  rw [sentHandshakeFields_eq, if_neg ordinary]
+  rw [sentHandshakeFields_eq, ite_eq_right ordinary]
 
 end TcpEffect
