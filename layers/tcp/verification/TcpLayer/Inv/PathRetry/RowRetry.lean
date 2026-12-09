@@ -1,4 +1,4 @@
-import TcpLayer.Inv.PathRetry.Frame
+import TcpLayer.Inv.PathRetry.Inert
 
 /-! # The path retry of a row against its record (`RowRetry`)
 
@@ -154,13 +154,38 @@ theorem RowRetry.of_quiet {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     rw [agreed, log] at out ⊢
     exact (retry.last (state four)).quiet tracked una max fin mss out unsent unconfirmed
 
+/-- The frame of `RowRetry` when the last log grows by inert entries
+(`Inert`: received segments, timers, segments of ours that carry no position)
+and no path confirmation, while every position from SND.UNA to SND.MAX is
+still outstanding in the new log. -/
+theorem RowRetry.of_inert {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
+    {inc inc' : Inc Msg} {es : List (Entry Msg)}
+    (retry : RowRetry lwE row (init ++ [inc]))
+    (tracked : row'.flight = row.flight)
+    (una : row'.send.una = row.send.una) (max : row'.send.max = row.send.max)
+    (fin : row'.incarnation.send.fin = row.incarnation.send.fin)
+    (mss : row'.agreed.send_mss = row.agreed.send_mss)
+    (state : HasFourTuple row'.state → HasFourTuple row.state)
+    (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
+    (outstanding : HasFourTuple row'.state →
+      ∀ pos : Nat, row'.send.una.val ≤ pos → pos < row'.send.max.val →
+        TcpProtoSpec.outstanding (sndState inc'.agreed (proj (entries inc'.log)))
+          (UInt32.ofNat pos) = true)
+    (inert : Inert es)
+    (unconfirmed : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuConfirmed t n)) :
+    RowRetry lwE row' (init ++ [inc']) :=
+  RowRetry.snoc fun four => by
+    have out := outstanding four
+    rw [agreed, log] at out ⊢
+    exact (retry.last (state four)).inert tracked una max fin mss out inert unconfirmed
+
 end TcpLayerPathRetry
 
 /-- `RowRetry lwE row' L`, or `RowRetry lwE row L → RowRetry lwE row' L`, from
 a hypothesis about a row whose flight table, SND.UNA, SND.MAX, sent FIN, MSS
 and state `row'` keeps by `rfl`: the hypothesis is `RowRetry` of that row or
 a structure with a `retry` clause. -/
-elab "retry_kept" : tactic => do
+elab "retry_kept_base" : tactic => do
   let frame : Lean.Elab.Tactic.TacticM Unit :=
     TcpLayerTopInv.FlightKept.fromHypotheses #[
       fun h => `(tactic| exact $h),
@@ -169,3 +194,7 @@ elab "retry_kept" : tactic => do
       fun h => `(tactic| exact TcpLayerPathRetry.RowRetry.of_kept ($h).retry rfl rfl rfl rfl rfl id)]
   (do Lean.Elab.Tactic.evalTactic (← `(tactic| intro old)); frame) <|> frame
 
+/-- `retry_kept_base`, first as the goal stands and then with every
+variable equation of the context substituted. -/
+macro "retry_kept" : tactic =>
+  `(tactic| first | retry_kept_base | (subst_vars; retry_kept_base))

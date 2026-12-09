@@ -2246,6 +2246,32 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_ack_during_a_path_retry_owes_output() {
+        let mut row: Conn<[u8; 4096], [Run; 8]> = Conn::closed_with_flight(
+            [0; 4096],
+            [0; 4096],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+        );
+        let base = CYCLE + 100;
+        row.incarnation.state = State::Established;
+        row.incarnation.send.iss = base - 1;
+        row.incarnation.send.una = base;
+        row.incarnation.send.next = base + 2400;
+        row.incarnation.send.max = base + 2400;
+        row.flight.record(base, base + 1200, base);
+        row.flight.record(base + 1200, base + 2400, base);
+        row.flight.begin_retry(base, base + 2400, 900, false);
+        assert!(row.flight.has_retry());
+        row.owes = false;
+
+        row.advance_una(base + 1200, None);
+        assert_eq!(row.incarnation.send.una, base + 1200);
+        assert!(row.owes);
+    }
+
+    #[test]
     fn closing_or_listening_again_clears_the_flight_table() {
         for listen in [false, true] {
             let mut row: Conn<[u8; 4096], [Run; 8]> = Conn::closed_with_flight(

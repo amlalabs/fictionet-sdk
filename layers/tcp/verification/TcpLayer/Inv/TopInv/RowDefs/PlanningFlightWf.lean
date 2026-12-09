@@ -216,11 +216,17 @@ end TcpLayerTopInv.FlightKept
 hypothesis: the clause itself or a structure that has it, for a row whose
 flight table, send positions and send buffer length the new row keeps by
 `rfl`; or `PlanningFlightWf` of the new row. -/
-elab "flight_kept" : tactic =>
+elab "flight_kept_base" : tactic =>
   TcpLayerTopInv.FlightKept.fromHypotheses #[
     fun h => `(tactic| exact $h),
     fun h => `(tactic| exact ($h).flight),
+    fun h => `(tactic| exact ($h).slot_wf.flight),
     fun h => `(tactic| exact TcpLayerTopInv.PlanningFlightWf.slot $h),
     fun h => `(tactic| exact (TcpLayerTopInv.FlightSlotWf.of_cleared _ _ _ _ _ _).of_eq $h),
     fun h => `(tactic| exact (TcpLayerTopInv.FlightSlotWf.of_new _ _ _ _ _ _).of_eq $h)]
 
+/-- `flight_kept_base`, first as the goal stands and then with every
+variable equation of the context substituted (a new row given as
+`row' = { row with … }`). -/
+macro "flight_kept" : tactic =>
+  `(tactic| first | flight_kept_base | (subst_vars; flight_kept_base))
