@@ -151,7 +151,8 @@ theorem synRecv_connRst_step_plus
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := ow }))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -223,7 +224,7 @@ theorem synRecv_connRst_step_plus
     ((tcpHostForm config.receive_bytes key).clock l now) stamp hold hack tsval] at hitem
   have hmatchR := hmatch'
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp _ hack tsval] at hmatchR
-  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (ow := ow)
+  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (ow := ow)
     hrel hR hRows hNB hDue hslot (Or.inr hsr) hcs_nm hmatch0 hph hnet hact
     (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
@@ -360,7 +361,8 @@ theorem synRecv_reset_step_plus
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -379,7 +381,7 @@ theorem synRecv_reset_step_plus
   have hrep_ph : Report.refused = resetReport inc.agreed inc.proto := by
     unfold resetReport; rw [hph0]; rfl
   obtain ⟨⟨hRel', hAt, hOT⟩, cs', hR', rows', nb', due', off⟩ :=
-    TcpLayerTopDataArriveRst.arrive_reset_step_with
+    TcpLayerTopDataArriveRst.arrive_reset_step_with (hs'_ck := hs'_ck)
     (x := x) (m := m) (row' := row') (s' := s') (rep := .refused) (crep := .Refused) (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hrst hxt hb hfits hretRoute
     hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv

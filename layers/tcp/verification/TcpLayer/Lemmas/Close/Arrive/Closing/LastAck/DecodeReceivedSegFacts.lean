@@ -268,7 +268,7 @@ theorem lastAck_close_take_general_ticked
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc))
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)

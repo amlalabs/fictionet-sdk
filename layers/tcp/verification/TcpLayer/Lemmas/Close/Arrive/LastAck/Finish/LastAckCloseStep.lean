@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -128,7 +129,7 @@ theorem lastAck_close_step
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc))
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
@@ -240,7 +241,7 @@ theorem lastAck_close_step
   have traceBefore : ∀ net0, network inc.pair = some net0 →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ .received x m :: rsE) inc.start.isReopened
-        (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) := by
+        (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) (inc.own.any Ev.isRebuilt) := by
     intro net0 hnet0
     rw [hnet_pair] at hnet0
     obtain rfl := Option.some.inj hnet0
@@ -303,7 +304,7 @@ theorem lastAck_close_step
   subst net0
   have htrR : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ .received x m :: rsE) inc.start.isReopened
-      (hostStaleOffer L2 cs2 nmId incR) (hostHandedOff L2 cs2 nmId incR) := by
+      (hostStaleOffer L2 cs2 nmId incR) (hostHandedOff L2 cs2 nmId incR) (incR.own.any Ev.isRebuilt) := by
     rw [hincR_ent] at traceR
     exact traceR
   have hno_abortR : (entries inc.log ++ .received x m :: rsE).any Entry.abortCall = false := by
@@ -317,7 +318,7 @@ theorem lastAck_close_step
     rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
   have hokF : incF.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer L2 cs2 nmId incR) (hostHandedOff L2 cs2 nmId incR) := by
-    refine ⟨net', hnet_pair, ?_, by rw [hincF_ent]; exact htrF⟩
+    refine ⟨net', hnet_pair, ?_, by rw [hincF_ent]; exact_flag htrF⟩
     intro ev hev
     simp only [incF, incC, TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with (h0 | rfl) | rfl

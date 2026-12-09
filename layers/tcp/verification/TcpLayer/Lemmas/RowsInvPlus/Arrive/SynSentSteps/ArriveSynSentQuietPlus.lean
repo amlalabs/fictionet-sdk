@@ -450,7 +450,7 @@ theorem arrive_synSent_quiet_taken_plus
     have geometry := baseRel.clock_inv
     obtain ⟨after, rowsFinal, ends, present, ecr, tos, item, take, frame, count, atRow, other,
       cap, len, older, queuedItem, endRead, _, tosRead, itemEnds, itemTos, itemHop,
-      itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
+      itemPresent, itemStamp, itemEcho, itemMss, itemSeq, itemAck, itemFlags⟩ :=
       take_general_synSent_ack_reply_reset
         mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state
         clockAtMax oldClock quietAtClock far unaLimit reply.1 reply.2.1

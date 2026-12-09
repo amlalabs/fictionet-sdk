@@ -35,6 +35,7 @@ import TcpLayer.Effect.Congestion.NewAck
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Congestion.HystartOn
 import TcpLayer.Lemmas.Congestion.HyStartOnly
+import TcpLayer.Lemmas.Log.LastCallAppendNoUser
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -555,15 +556,6 @@ theorem inRecovery_append_headEs {M : Type} (a : Agreed) (tr rs : List (Entry M)
     · exact TcpLayerTopCloseArriveOpenFinRfc.inRecovery_snoc_nonCong_reaction a tr _
         (Or.inr (Or.inl ⟨t, rep, rfl⟩))
     · exact absurd rfl (hnc t c)
-
-theorem lastCall_append_noUser {M α : Type} (tr es : List (Entry M)) (f : UserCall → Option α)
-    (hes : ∀ e ∈ es, ∀ t c, e ≠ .user t c) : lastCall (tr ++ es) f = lastCall tr f := by
-  unfold lastCall
-  rw [List.reverse_append, List.filterMap_append, List.filterMap_eq_nil_iff.mpr ?_,
-    List.nil_append]
-  intro e he
-  have hne := hes e (List.mem_reverse.mp he)
-  cases e <;> first | rfl | exact absurd rfl (hne _ _)
 
 theorem foldl_max_ge_mem (l : List Nat) (a v : Nat) (h : v ∈ l) : v ≤ l.foldl max a := by
   induction l generalizing a with

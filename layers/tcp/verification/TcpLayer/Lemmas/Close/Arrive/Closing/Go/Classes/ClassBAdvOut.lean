@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -382,7 +383,9 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn t_est
   unfold Out
   refine ⟨hrs, hstep, hreact, ?_, (fun _ => t_est), hloss⟩
-  exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X) H.reads hRows H.nb
+  exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X)
+    (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest _ _ _ _ _ _ _ _ _ _ _
+      (fun e he => (hrs e he).1)) H.reads hRows H.nb
     H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
     H.run hes0 hs_le hr_names

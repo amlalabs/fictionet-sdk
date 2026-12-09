@@ -968,7 +968,6 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => dsimp only [s']; rw [hi_clk]; exact hclk_le
-            case cookies => dsimp only [s']; first | exact hi_ck | exact hi_ck.symm
           · clock_rest
             case clock_lt_far => dsimp only [s']; rw [hi_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case non_decreasing => exact hnd'

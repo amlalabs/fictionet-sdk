@@ -40,6 +40,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: case 5: a hard ICMP error in SYN-SENT in flight (user.Conn.abort) -/
 
@@ -107,7 +108,8 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some (synSentAbortedRow row rs))
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
   let row2 : conn.Conn Bf Rn :=
     synSentAbortedRow row rs
@@ -212,7 +214,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       hhard_ie hinf hrm.not_ended hrm.not_awaiting_rst hphase_ss hnla hntw pmtu
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'⟩
+    refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact_flag htrace'⟩
     rw [List.mem_append, List.mem_cons, List.mem_singleton] at hz
     rcases hz with h0 | rfl | rfl
     · exact hev_ok z h0
@@ -450,7 +452,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨hja, hsj, hne, hlast, hrm_other_back _ _ _ hne_id hm0⟩
   have hcm_bits := cold_mask_clear_deferred_bits row.cold_mask
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
-    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+    refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
     · clock_rest

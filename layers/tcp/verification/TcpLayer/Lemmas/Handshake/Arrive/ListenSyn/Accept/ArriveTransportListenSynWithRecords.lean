@@ -620,7 +620,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
-      finalOther, finalGeneration⟩ :=
+      finalOther, finalGeneration, finalCookies⟩ :=
     arrive_listen_syn_step now proto dg net bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded

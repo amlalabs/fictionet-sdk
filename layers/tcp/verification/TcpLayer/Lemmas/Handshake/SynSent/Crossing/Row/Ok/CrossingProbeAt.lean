@@ -622,7 +622,7 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
       exact hlisten
     simp only [Fld.holds] at h ⊢
     rw [hl']
-    exact ⟨fun ht => nomatch ht, fun _ => h.2 hlisten⟩
+    exact ⟨fun ht => absurd ht (by decide), fun _ => h.2 hlisten⟩
 
 #print axioms crossing_fieldKept
 

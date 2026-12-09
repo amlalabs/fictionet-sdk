@@ -271,7 +271,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) ∧
       inc.start ≠ .reopened ∧
       listens (listenCarried inc.agreed inc.log) = true ∧
       proj (entries (listenCarried inc.agreed inc.log)) = [] ∧

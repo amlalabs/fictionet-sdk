@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnate
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -143,7 +144,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     rfl
   have endTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ es) inc.start.isReopened
-      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt) := by
     obtain ⟨after, _, _, _, _⟩ :=
       opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie false
         matched opening endpoint entryTime hard flight mtu
@@ -164,7 +165,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
         exact (opening_hard_icmp_entries_quiet t ie false reported inc.pair e he).2.2.2.2 net
     · rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
         TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-      exact endTrace
+      exact_flag endTrace
   let endedRow : Inc Msg := extendMany inc
     [.entry (.icmp t ie), .entry (.wire (.closed t (.hardIcmp false)))]
   have endedHistory : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
@@ -216,6 +217,9 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
   have endHistory' := TcpLayerTopTimersTickReads.incOk_extendMany_tickTags_no_receive
     hrec oldRecords complete ordinary noReceive endHistory
   have ending := TcpLayerTopTimersTickReads.hostReads_append_entries_checked reads
+    (notRebuilt := fun x hx en h => by
+      obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
+      first | cases h | (simp only [tickTag] at h; cases h))
     matched.in_names oldRecords tags hostTime
     (by
       intro x hx
@@ -237,6 +241,11 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (by
       intro ys hpref _ q heldPair
       refine TcpLayerTopTimersTickReads.tcbs_extendMany_sub init inc (ys.map (·.ev))
+        (hnoR := fun e he en h => by
+          subst h
+          have inTags := (List.IsPrefix.map (·.ev) hpref).subset he
+          rw [tagsEv] at inTags
+          simp at inTags)
         (awaitsAt nm (toHostLog l)) ?_ ?_ q (by rwa [List.length_map])
       · intro event member
         obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member
@@ -344,7 +353,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
           inc.pair e he).2.2.2.2 net
     · rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _,
         TcpLayerTopDataRfc.entries_append, TcpLayerTopTimersTickCloseInc.entries_map_entry]
-      exact (passive_hard_icmp_trace_with_abandoned (tcpLocalConfigOf config.receive_bytes) key net
+      exact_flag (passive_hard_icmp_trace_with_abandoned (tcpLocalConfigOf config.receive_bytes) key net
         t ie matched state sendMax endpoint entryTime hard flight mtu).1
   have oldReopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc]) := by
     rw [← oldRecords]

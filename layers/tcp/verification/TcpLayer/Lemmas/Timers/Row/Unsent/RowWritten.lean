@@ -128,7 +128,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
       s''.reports_owed = s'.reports_owed ∧ s''.advice_owed = s'.advice_owed ∧
       s''.prepared = Prepared.Nothing ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
-      s''.key = s'.key ∧ s''.generation = s'.generation := by
+      s''.key = s'.key ∧ s''.generation = s'.generation ∧ s''.cookies = s'.cookies := by
   obtain ⟨row, tos, hop, hslot, hready, htx_ip, hrq, -⟩ :=
     prepare_row_origin now hd at_ hRel hprep hsel hRel'
   obtain ⟨_, _, hRows', _, _⟩ := hRel'.witness
@@ -306,11 +306,13 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
         fun n hn hpos => hpos, h1.2.2.2.2.2.2.2⟩
   have hgen'' : s''.generation = s'.generation := by
     dsimp only [s'', s1]; split <;> (unfold TcpLayerStepClock.stepped; split <;> rfl)
+  have hck'' : s''.cookies = s'.cookies := by
+    dsimp only [s'', s1]; split <;> (unfold TcpLayerStepClock.stepped; split <;> rfl)
   refine ⟨row, after, row', tos, hop, out', TcpProtoSpec.WireRoundTrip.sent net⟦row.ends.network⟧ s_w,
     endSeq, s'', hslot_keep, hready, htx_ip, hrq, hwrite, hout'_len, hencs, ?_, ?_, hdl', ?_, ?_,
     hunsent_layer, hsent, hcore, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
     hrow_s''.1, hrow_s''.2.1, hrow_s''.2.2.1, hrow_s''.2.2.2.1, hrow_s''.2.2.2.2.1, hrow_s''.2.2.2.2.2.1,
-    hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen''⟩
+    hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen'', hck''⟩
   · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] using hseq
   · intro ha
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] at ha ⊢

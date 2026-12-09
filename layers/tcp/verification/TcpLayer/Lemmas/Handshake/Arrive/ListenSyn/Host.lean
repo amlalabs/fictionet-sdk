@@ -142,7 +142,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_rst : row'.reset = .None) (hr'_rep : row'.reports = row.reports)
     (hr'_cm_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hr'_nega : row'.retrans.negative_advice_owed = false)
-    (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due) :
+    (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due)
+    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩
@@ -311,7 +312,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
           TcpProtoSpec.Ev.down, he])
   -- `ClockInv`
   have hclk_inv' : ClockInv mem laws config.receive_bytes key s2 (l ++ [.host he]) := by
-    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+    refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs2_clk]; exact hclk_le
     · clock_rest

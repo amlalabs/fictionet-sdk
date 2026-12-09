@@ -122,7 +122,7 @@ theorem timerRowUnsent_of_cond
   obtain ⟨row, after, row', tos, hop, out', seg, endSeq, s'',
     hslot, hready, htx_ip, hrq, _, hout'_len, henc, hseq, hack, hlen, hsyn, hfin,
     hunsent, hsent, hcore, hslot', hcursor, hrow'_eq, hclk'', hs_other, hs_cnt,
-    hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key, hs_gen⟩ :=
+    hs_ow, hs_os, hs_ol, hs_dm, hs_da, hs_ro, hs_ao, _, hturn, hs_key, hs_gen, hs_ck⟩ :=
     unsent_row_written now hd at_ hRel hprep hsel hRel' f
   obtain ⟨inc, hgl, hmatch0, _⟩ := ((hRows'.slot_wf at_ row hslot).connected hready.live).matched
   have hne_cs : cs (slotRecordId at_ row) ≠ [] := fun h0 => by rw [h0] at hgl; cases hgl

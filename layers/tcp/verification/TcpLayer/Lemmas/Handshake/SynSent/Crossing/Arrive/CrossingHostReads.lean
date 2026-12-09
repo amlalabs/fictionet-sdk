@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -347,8 +348,9 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       · trivial
     · show EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
         (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)]))) inc.start.isReopened
+        (fun _ => []) false ((inc.own ++ [.entry (.received x m)]).any Ev.isRebuilt)
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
-      exact htr'
+      exact_flag htr'
   have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_snoc_conn_received_swap_of_tcb a' hR hnm hcs
     hstart hnp hend (hph.imp (fun h => by rw [h]; decide) And.right) htime hlast_ok hfits
     ⟨by rw [hact]; decide, by rw [hact]; decide⟩ hdispatch complete

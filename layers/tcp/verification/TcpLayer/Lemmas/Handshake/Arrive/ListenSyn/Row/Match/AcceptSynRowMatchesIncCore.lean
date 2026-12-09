@@ -42,6 +42,9 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -242,10 +245,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         have hok1 := hok_old e h1
         cases e with
         | entry x => cases x <;> first | exact trivial | exact hok1
+        | rebuilt x => cases x <;> first | exact trivial | exact hok1 | simp [Ev.addressed] at hna
         | dropped _ _ _ => simp [Ev.addressed] at hna
         | reset _ _ _ => simp [Ev.addressed] at hna
       · rw [List.mem_singleton] at h2; subst h2; trivial
-    · rw [hlog', hreop_f']; exact htr'
+    · rw [hlog', hreop_f']; exact_flag htr'
   have hseg_data_lt : seg.data.length < 65536 := by
     have hmax := hrec_raw.2.1
     have hmax_le : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
@@ -409,6 +413,25 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         simp [phase, established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init,
           peerSyn, ourSyns, ourFinSeq, rxs, txs, Event.rx?, Event.tx?, rx, Rx.taken, Rx.seg,
           Segment.isSyn, harr_arr.1, hsyn, hrst]
+  case passive_binding_sync =>
+    -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
+    -- nor closes the record
+    have hHas : TcpLayerOuter.Has row.bound row.listener_port row' := by
+      refine (TcpLayerOuter.user_Conn_accept_syn_out _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
+      exact ⟨rfl, rfl⟩
+    have hlistens : listens inc'.log = listens inc.log := by
+      show listens (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
+      rw [← List.append_assoc]
+      exact TcpLayerTopDataArriveRfcCore.listens_snoc_rx _ rx more
+    have haw : awaitsAt nm (toHostLog (l ++ [.host he])) = awaitsAt nm (toHostLog l) := by
+      rw [toHostLog_append]
+      exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open _ _ _ rfl
+    show (listens inc'.log = true → ∃ p, row'.listener_port = some p ∧
+        awaitsAt nm (toHostLog (l ++ [.host he])) =
+          some ⟨boundToAddr row'.bound, UInt16.ofNat p.val, none⟩) ∧
+      (listens inc'.log = false → row'.listener_port = none)
+    rw [haw, hlistens, hHas.1, hHas.2]
+    exact hrm.passive_binding_sync
   case listening_eq =>
         rw [h1_st, hlog']
         unfold listening

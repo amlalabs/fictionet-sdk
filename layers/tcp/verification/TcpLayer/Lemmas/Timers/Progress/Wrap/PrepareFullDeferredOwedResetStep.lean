@@ -465,11 +465,8 @@ theorem choose_len_of_deferred_owed_of_cold_walk
       | none =>
         let items ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref after.owed
         let head ← Slice.index_usize items after.owed_start
-        if head.ts_present then
-          let len ← fictionet_proto_tcp.segment.FIXED_LEN + 12#usize
-          ok (some len, { after with prepared := .Reset })
-        else
-          ok (some fictionet_proto_tcp.segment.FIXED_LEN, { after with prepared := .Reset })
+        let len ← Owed.wire_len head
+        ok (some len, { after with prepared := .Reset })
   have native : Tcp.choose_len mem s now = finish choice after := by
     have pos : s.owed_len > 0#usize := positive
     simp only [TcpEffect.Tcp.choose_len_eq]
@@ -498,10 +495,8 @@ theorem choose_len_of_deferred_owed_of_cold_walk
   | none =>
     obtain ⟨head, atHead, _⟩ := ok_of_spec
       (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterQueue.1)
-    simp only [finish, (owedLaw laws).as_ref, bind_ok, atHead] at native
-    cases stamp : head.ts_present
-    · exact ⟨head, atHead, by simpa only [stamp, Bool.false_eq_true, ↓reduceIte,
-        TcpEffect.wireLen] using native⟩
+    simp only [finish, (owedLaw laws).as_ref, bind_ok, atHead, TcpEffect.owed_wire_len_eq] at native
+    exact ⟨head, atHead, native⟩
     · have lengthEq : fictionet_proto_tcp.segment.FIXED_LEN + 12#usize = ok 32#usize := by
         have length20 : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
           unfold fictionet_proto_tcp.segment.FIXED_LEN

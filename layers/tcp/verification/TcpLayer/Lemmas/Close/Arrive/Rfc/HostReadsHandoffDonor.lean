@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.IncReopensExtendLast
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
@@ -137,7 +138,7 @@ theorem hostReads_snoc_handoff_donor
       · obtain rfl := List.mem_singleton.mp added
         trivial
     · rw [entryLog]
-      exact closedTrace
+      exact_flag closedTrace
   have ok := incOk_snoc_no_receive reads named record x
     (by simp [x, closeTag, closeEv, entries]) complete oldRead
   have count := subLog_length_last reads named record

@@ -358,7 +358,7 @@ theorem offer_fresh_records
     laws.rows.2.1 (stepped s now).rows i row back mutableAtClock nextRow
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
     refine { clock := (stepped_clock s now).symm
-             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, generation := ?_, turn := ?_
+             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, generation := ?_, cookies := ?_, turn := ?_
              deferred_mask := ?_, deferred_at := ?_, count := sameCount
              other := ?_, at_row := ?_ }
     all_goals first

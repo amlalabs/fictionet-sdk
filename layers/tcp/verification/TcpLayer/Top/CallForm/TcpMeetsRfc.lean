@@ -1310,7 +1310,7 @@ theorem tcp_meets_rfc {Secret : Type}
               cases hts : o.ts_present <;>
                 simp only [hts, hmss, bne_self_eq_false, TcpEffect.owed_wire_len_reset_eq hmss, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
                   fictionet_proto_tcp.segment.Summary.absent, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
-                (rw [hwr]; simp only [bind_ok, uncurry_apply_pair])
+                (rw [hwr]; simp only [bind_ok, uncurry_apply_pair, ite_self])
             let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
             have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
                 mem s1 now out = ok (s3, out') := by
@@ -1639,7 +1639,7 @@ theorem tcp_meets_rfc {Secret : Type}
             cases hts : o.ts_present <;>
               simp only [s1, htake, hts, hmss, bne_self_eq_false, TcpEffect.owed_wire_len_reset_eq hmss, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
                 fictionet_proto_tcp.segment.Summary.absent, lift, bind_ok, uncurry, uncurry_apply_pair] at hwr ⊢ <;>
-              (rw [hwr]; simp only [bind_ok, uncurry_apply_pair])
+              (rw [hwr]; simp only [bind_ok, uncurry_apply_pair, ite_self])
           have hemit0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
               mem s1 now out = ok (s'', out') := hemit
           rw [hemit'] at hemit0

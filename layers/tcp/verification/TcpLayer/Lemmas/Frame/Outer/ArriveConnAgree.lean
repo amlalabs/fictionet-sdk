@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.Outer.Run
+import TcpLayer.Lemmas.Frame.Outer.ConnConnRefreshColdMask
 
 /-! # `arrive.Conn.agree` keeps the row's bound address and listener port
 
@@ -25,6 +26,6 @@ theorem arrive_Conn_agree_out
     {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
     Out b l (arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale stamps sack_permitted offered_shift) id := by
   unfold arrive.Conn.agree
-  outer_run []
+  outer_run [conn_Conn_refresh_cold_mask_out]
 
 end TcpLayerOuter

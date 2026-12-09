@@ -608,14 +608,14 @@ theorem synSent_reset_step_records
   obtain rfl := Option.some.inj readNet
   change EndpointTraceUntimed _ _ _ _ _ inc1.agreed (entries inc1.log) inc1.start.isReopened
     (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
-    (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) at trace1
+    (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace1
   rw [hent1] at trace1
   have hrep_ph : Report.aborted = resetReport inc.agreed inc.proto := by
     unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
-      (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) := by
+      (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
     refine TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
       (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) trace1
       (fun y hy => by

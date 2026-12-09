@@ -1085,7 +1085,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
       have sameNet : net' = net := Option.some.inj (netRead.symm.trans networkEq)
       subst net'
       rw [show r2.agreed = inc.agreed from rfl, show r2.start = inc.start from rfl] at tr
-      rw [same, exactRecords]
+      rw [exactRecords]
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
         Bool.false_eq_true, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using tr
@@ -1102,7 +1102,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     obtain ⟨trace, pending⟩ := queueReport hasQueued
     have good3Before : r3.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (hostStaleOffer L0 c0 nm r0) (hostHandedOff L0 c0 nm r0) :=
-      ⟨net, networkEq, addOwn r2 closing trivial own2, by rw [r3Entry, r2Entry, r1Entry]; exact trace⟩
+      ⟨net, networkEq, addOwn r2 closing trivial own2, by rw [r3Entry, r2Entry, r1Entry]; exact_flag trace⟩
     let c3 := TcpLayerTopRecoverable.csSnoc c2 nm init r2 closing
     let L3 := L2 ++ [HostEv.conn nm ⟨none, none, closing⟩]
     have complete2 : TcpLayerTopFrameToListen.HandOffsComplete L2 := by

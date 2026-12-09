@@ -268,7 +268,8 @@ theorem unsent_replyRst_step_rel
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n' }))
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp
@@ -339,7 +340,7 @@ theorem unsent_replyRst_step_rel
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
     ((tcpHostForm config.receive_bytes key).clock l now) stamp hold hack tsval] at hitem
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack tsval] at hmatch'
-  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (ow := row.owes)
+  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (ow := row.owes)
     hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact
     (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
@@ -420,12 +421,12 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rw [F.owed, F.owed_len]; exact hroom
   obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
     hcap4, _, hsome4⟩ :=
-    TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3' hcap_pos hcap_ok hstart_lt hlen_lt ends
+    TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3' hcap_pos hcap_ok hstart_lt hlen_lt ends
       (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present
       (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
   have hsome4' := hsome4 (fun h0 => by cases h0)
   dsimp only at hsome4'
-  obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hseqf⟩ := hsome4'
+  obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hitem_mss, hseqf⟩ := hsome4'
   obtain ⟨hiseq, hiack, hifl⟩ := hseqf
   have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
     fun h0 => by cases h0.2
@@ -600,12 +601,16 @@ theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}
     (ts_present : Bool) (ts_val ts_ecr : U32) :
     ∃ o, Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok { s with owed := o } ∧
       (owedLaw laws).view o = (owedLaw laws).view s.owed := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
-  have hge : s.owed_len >= Slice.len ((owedLaw laws).view s.owed) := by
+  have hge : Slice.len ((owedLaw laws).view s.owed) ≤ s.owed_len := by
     rw [hfull]
-  simp only [hmut, bind_ok, uncurry_apply_pair, hge, ↓reduceIte]
-  exact ⟨_, rfl, hback _ rfl⟩
+  cases reply with
+  | None => exact ⟨s.owed, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+      (.none rfl), rfl⟩
+  | Reset sq => exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+      (.reset (r := (false, _)) rfl (.full hmut hge)), hback _ rfl⟩
+  | ResetAck ak => exact ⟨_, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+      (.resetAck (r := (false, _)) rfl (.full hmut hge)), hback _ rfl⟩
 
 /-- SEG.ACK = 0 before the SYN,ACK with the reset ring full and the take's
 check answering `false`: the row takes the segment, answers
@@ -728,7 +733,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hp] at this; cases this
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := eff } s3' at_ c1' :=
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-      key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
+      key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.back_count c1', other := F.back_other c1',
       at_row := F.back_at c1' }
   have hRel3 := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump hRel1 hslot hup

@@ -71,6 +71,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Log.LastCallAppendNoUser
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -567,6 +569,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)
     (hkao : c'.state = .TimeWait → c'.keep_alive_owed = .No)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
+    (hawaits : awaitsAt nm (toHostLog (l ++ r)) = awaitsAt nm (toHostLog l))
     (named : CloseGoOpenFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
     (cubic : Fld.cubic_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
     (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
@@ -628,12 +631,13 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         hack hverd hgo hrun
     rw [t_retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
+  have hbind := TcpLayerOuter.open_general_keeps_binding hrun
   have hrow : ∀ p, p ∉ closeGoChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
+      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hbind.1, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
           k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, e_cia, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle, k.orphaned,
           Nat.le_refl, and_self]
@@ -665,6 +669,23 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
+  case passive_binding_sync =>
+    -- the arrival keeps the row's binding, and neither it nor its reactions open or close
+    -- the record
+    have hlistens : listens (procInc inc (Entry.received x m :: es)).log = listens inc.log := by
+      unfold listens
+      rw [TcpLayerTopDataGeneralGoLog.procInc_entries,
+        TcpLayerTopDataGeneralGoAdvCong.lastCall_append_noUser]
+      intro e member t call same
+      subst same
+      rcases List.mem_cons.mp member with arrival | reaction
+      · cases arrival
+      · rcases hes _ reaction with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
+    show (listens (procInc inc (Entry.received x m :: es)).log = true → ∃ p, c'.listener_port = some p ∧
+        awaitsAt nm (toHostLog (l ++ r)) = some ⟨boundToAddr c'.bound, UInt16.ofNat p.val, none⟩) ∧
+      (listens (procInc inc (Entry.received x m :: es)).log = false → c'.listener_port = none)
+    rw [hawaits, hlistens, hbind.1, hbind.2]
+    exact hm.passive_binding_sync
   case early_last_newest =>
     -- the peer's FIN is consumed: the arrival names no newest octet
     refine TcpLayerTopSackNewest.earlyLastNewest_of_none fun y hy _ => ?_
@@ -912,6 +933,8 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         c'.state = .Listen)
     -- named inputs
     (hreads : TcpLayerTopRowReads.RowReads c inc)
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l))
     (named : CloseGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
@@ -988,7 +1011,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     hsyn hack hverd hgo hrun hsmb hfinpos hfin_flight
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
-  have hM := close_go_rowMatchesInc (r := r) (m := m) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
+  have hM := close_go_rowMatchesInc (r := r) (m := m) (hawaits := hawaits) (bufLaw laws) (runsLaw laws) htr env hmatch0 hst
     hrfin ((hRows.syn_una_iss_sync at_ c hslot hft).2) hseg hrst hsyn hack hverd hxa hact hacc hgo hrun hes hnxt hq
     hle hiss_max hsmb hfinpos hfin_flight hkao hshift named cubic hscRx hscEs
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial

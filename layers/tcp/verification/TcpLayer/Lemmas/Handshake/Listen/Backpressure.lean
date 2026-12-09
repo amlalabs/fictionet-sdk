@@ -140,8 +140,7 @@ theorem arrive_listen_reset_full_of_guard_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
     (hrows : RowsInv mem laws config key host cs log)
-    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log)
-    (noKey : start.cookies = none := by cookie_none) :
+    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key host cs) host log events now
       (.Upward (.Transport proto dg)) := by
@@ -166,6 +165,8 @@ theorem arrive_listen_reset_full_of_guard_with
   have equivFields := equiv
   obtain ⟨owed, _, owedLen, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows, _⟩ := equivFields
   change start.clock = eff at startClock
+  have startNoKey : start.cookies = none :=
+    equiv.cookies.trans rel.clock_inv.cookies_none
   have startRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows slot = ok (some row) :=
     (startRows slot).trans rowRun
   have startSelected : SlotSome mem start slot row :=
