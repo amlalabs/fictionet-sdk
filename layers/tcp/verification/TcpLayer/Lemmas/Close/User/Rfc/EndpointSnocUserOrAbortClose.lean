@@ -161,14 +161,14 @@ theorem endpoint_snoc_user_or_abort_close
           by rwa [take_snoc_le tr e (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     -- R1Ok
@@ -813,14 +813,14 @@ theorem endpoint_snoc_user_or_abort_close
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hilt],
         by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i ti hi hexp

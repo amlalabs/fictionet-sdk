@@ -148,7 +148,7 @@ theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hk (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hlt hr),
       by rw [getElem?_snoc_lt hkl]; exact hkv, hpc, hrest⟩
-  · intro i j s n x m hij hi hj hss honce hy possible
+  · intro i j s n x m hij hi hj hck hss honce hy possible
     obtain ⟨hltj, hj⟩ := index_of_nonReaction hr hj rfl
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -156,7 +156,7 @@ theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at honce
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega : j + 1 ≤ tr.length)] at hy
     have oldPossible := (rttSamplingPossible_append a tr [e] i j hltj).mp possible
-    obtain ⟨k, hik, hk, t, r, hkv⟩ := h10 i j s n x m hij hi hj hss honce hy oldPossible
+    obtain ⟨k, hik, hk, t, r, hkv⟩ := h10 i j s n x m hij hi hj hck hss honce hy oldPossible
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hk (reactionEnd_le_length tr j hltj)
     exact ⟨k, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hltj hr), t, r,
       by rw [getElem?_snoc_lt hkl]; exact hkv⟩

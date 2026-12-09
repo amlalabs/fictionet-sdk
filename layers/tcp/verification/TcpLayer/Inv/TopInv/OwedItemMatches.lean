@@ -32,6 +32,9 @@ structure OwedReplyMatches (o : Owed) (ends : conn.Ends)
     else [])
   bytes : bs = TcpProtoSpec.WireRoundTrip.encode net seg
   encodes : Encodes net seg bs
+  /-- The item is a reset: it carries no MSS option (`Owed::syn_mss` is 0). A
+  cookie <SYN,ACK> item is unit P2's arm. -/
+  reset_item : o.syn_mss = 0#u16 := by first | rfl | assumption
 
 /-- Native owed state and the corresponding connection-level reset. -/
 structure OwedConnMatches (o : Owed) (ends : conn.Ends)
@@ -57,6 +60,8 @@ structure OwedConnMatches (o : Owed) (ends : conn.Ends)
   dont_fragment : dontFragment = true
   ect : ectMarked = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1))
   encodes : Encodes net seg bs
+  /-- A connection-level reset carries no MSS option (`Owed::syn_mss` is 0). -/
+  reset_item : o.syn_mss = 0#u16 := by first | rfl | assumption
 
 /-- Row's `Owed` entry matches a queued `HostCalls.QueuedReply` entry. -/
 def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
@@ -73,5 +78,13 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
   | .reply a seg bs => OwedReplyMatches o o.ends src dst net a.source a.destination seg bs
   | .conn src' dst' tx more => OwedConnMatches o o.ends src dst net src' dst' tx.seg tx.bytes
       tx.dontFragment tx.ect more.diffserv more.ttl
+
+/-- A queued item that matches a reply is a reset: it carries no MSS option. -/
+theorem OwedItemMatches.syn_mss_eq {o : Owed} {entry : QueuedReply}
+    (h : OwedItemMatches o entry) : o.syn_mss = 0#u16 := by
+  unfold OwedItemMatches at h
+  cases entry with
+  | reply a seg bs => exact h.reset_item
+  | conn src' dst' tx more => exact h.reset_item
 
 end TcpLayerTopInv

@@ -288,7 +288,7 @@ theorem noPendingEndpointObligations_same (cfg : EndpointConfig) (a a' : Agreed)
   · intro i x m hi hrep
     exact c8 i x m hi (by rwa [repairs_same a a' (same_take_received h hi)])
   · simpa only [hle, hc, hf] using c9
-  · unfold PendingRttSamplesOk at c10 ⊢
+  · unfold PendingRttSamplesOkWith at c10 ⊢
     simpa only [hss, hso, hst,
       TcpLayerTopAgreedSameRttRules.rttSamplingPossible_same a a' h] using c10
   · simpa only [hu] using c11

@@ -191,14 +191,14 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           by rwa [List.take_append_of_le_length (by omega)]⟩
       · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], hticks⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_ne hj (fun y hy => hne_recv y hy x m)
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr es i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
@@ -1169,7 +1169,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
           hne_recv e member⟩) hTsOffer
     · exact TcpLayerTopTimersUserTimeout.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior (hne_recv e member))
-    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith handedOff net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨TcpLayerTopTimersUserTimeout.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith handedOff false net (cfgOf secret) a q reopened) hIsn.1
         (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior (hne_sent e member)), ?_⟩
       cases kind with
       | orphanExpired => exact hIsn.2.append_expiry hcond
@@ -1283,14 +1283,14 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq hilt],
         by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_recv w hw x m)
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr es i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     · intro i ti hi hexp

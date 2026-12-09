@@ -49,6 +49,7 @@ theorem lastCall_append {M α : Type} (xs ys : List (Entry M)) (f : UserCall →
 listener settings. -/
 def keepSetting {M : Type} : Ev M → Bool
   | .entry (.user _ c) => isListenerSetting c
+  | .rebuilt (.user _ c) => isListenerSetting c
   | _ => false
 
 theorem listenCarried_eq {M : Type} (a : Agreed) (l : List (Ev M)) :
@@ -80,6 +81,12 @@ theorem lastCall_entries_filter {M α : Type} (l : List (Ev M)) (f : UserCall �
           | _ => simp [entries, lastCall]
         | dropped => simp [entries, lastCall]
         | reset => simp [entries, lastCall]
+        | rebuilt en =>
+          cases en with
+          | user t c =>
+            have hc : isListenerSetting c = false := by simpa [keepSetting] using hk
+            simp [entries, lastCall, hf c hc]
+          | _ => simp [entries, lastCall]
       rw [hnone]
       simp
 

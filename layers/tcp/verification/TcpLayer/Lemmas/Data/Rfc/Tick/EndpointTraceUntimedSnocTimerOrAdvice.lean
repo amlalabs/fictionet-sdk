@@ -127,7 +127,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss hso hocc hsamples
+  · intro i j s n x m hij _ hi hj hck hss hso hocc hsamples
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ta_ne_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi

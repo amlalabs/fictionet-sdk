@@ -150,7 +150,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij hre hi hj hss hso hocc hsampling
+  · intro i j s n x m hij hre hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rs_ne_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi

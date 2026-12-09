@@ -67,7 +67,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
-  PendingRttSamplesOk a tr ∧
+  PendingRttSamplesOkWith false a tr ∧
   (∀ i ti, tr[i]? = some (.timerExpired ti) → userTimeoutExpiredAt a (tr.take i) ti = true →
     i + 2 < tr.length) ∧
   (∀ i ti, tr[i]? = some (.wire (.closed ti .timeout)) →
@@ -212,14 +212,14 @@ private theorem endpoint_snoc_close_early_core
         by rwa [take_snoc_le tr e (by omega)]⟩
     · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
   -- RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss honce hout hsampling
+  · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss honce
     rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)], tk, r,
       by rwa [getElem?_snoc_lt hklt]⟩
@@ -912,14 +912,14 @@ private theorem noPending_other_snoc {M : Type}
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, tk, cv, pc, hik, by rwa [hre_pres i hilt (fun _ h => by rw [hi] at h; cases h)],
       by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-  · intro i j s n x m hij hi hj hss honce hout hsampling
+  · intro i j s n x m hij hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss honce
     rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)], tk, r,
       by rwa [getElem?_snoc_lt hklt]⟩

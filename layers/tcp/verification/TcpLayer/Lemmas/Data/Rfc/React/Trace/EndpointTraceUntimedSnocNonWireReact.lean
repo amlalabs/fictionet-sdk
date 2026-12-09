@@ -282,7 +282,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       · have : (tr ++ [e]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none this] at hk; cases hk
   -- 10. RttPerRttOk (discharged cleanly via reactionEnd_snoc_reaction_lt!)
-  · intro i j s n x m hij hre hi hj hss hso hocc hno_ret
+  · intro i j s n x m hij hre hi hj hck hss hso hocc hno_ret
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
     obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hltj hreact hre
     have hlti : i < tr.length := by omega

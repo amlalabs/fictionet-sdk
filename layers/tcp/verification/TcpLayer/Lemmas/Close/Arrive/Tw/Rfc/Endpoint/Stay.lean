@@ -169,7 +169,7 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_nonReaction_tw tr e hnr hilt],
       by rwa [getElem?_snoc_lt_tw hklt], hpc, h1, h2, h3, h4⟩
-  · intro i j s n xr mr hij hi hj hss hso hocc hsamp
+  · intro i j s n xr mr hij hi hj hck hss hso hocc hsamp
     have hj_le : j < tr.length + 1 := by
       have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
     by_cases hjeq : j = tr.length
@@ -181,7 +181,7 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
       rw [take_snoc_le_tw tr e (by omega)] at hso
       rw [take_snoc_le_tw tr e (by omega), take_snoc_le_tw tr e (by omega)] at hocc
       have hsamp' := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsamp
-      obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij hi hj hss hso hocc hsamp'
+      obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij hi hj hck hss hso hocc hsamp'
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction_tw tr e hnr hjlt], tk, rk,
         by rwa [getElem?_snoc_lt_tw hklt]⟩

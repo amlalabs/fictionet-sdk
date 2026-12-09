@@ -265,7 +265,7 @@ theorem noPending_snoc_closed_abort {cfg : EndpointConfig} {a : Agreed}
     have hre_le := reactionEnd_le_length tr i hlti
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlti hnr]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-  · intro i j s n x m hij hi hj hss hso hocc hsampling
+  · intro i j s n x m hij hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (by intro h; cases h)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -373,7 +373,7 @@ theorem noPending_snoc_closed_normal {cfg : EndpointConfig} {a : Agreed}
     have hre_le := reactionEnd_le_length tr i hlti
     exact ⟨k, t', c0, pc, hik, by rw [reactionEnd_append_nonReaction tr _ _ i hlti hnr]; exact hkre,
       by rw [List.getElem?_append_left (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-  · intro i j s n x m hij hi hj hss hso hocc hsampling
+  · intro i j s n x m hij hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := hne_suf j _ hj (by intro h; cases h) (by intro h; cases h)
     have hlti : i < tr.length := by omega
     rw [List.getElem?_append_left hlti] at hi

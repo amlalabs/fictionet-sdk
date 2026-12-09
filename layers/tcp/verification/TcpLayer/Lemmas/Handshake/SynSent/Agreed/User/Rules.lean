@@ -278,7 +278,7 @@ theorem noPendingEndpointObligations_noProc (cfg : EndpointConfig) (a a' : Agree
   · intro i x m hi hrep
     exact c8 i x m hi (by rwa [repairs_noProc a a' (noProc_take_received h hi)])
   · simpa only [hle, hc, hf] using c9
-  · unfold PendingRttSamplesOk at c10 ⊢
+  · unfold PendingRttSamplesOkWith at c10 ⊢
     simpa only [hss, hso, hst,
       TcpLayerTopHandshakeSynSentAgreedRttRules.rttSamplingPossible_noProc a a' h] using c10
   · simpa only [hu] using c11

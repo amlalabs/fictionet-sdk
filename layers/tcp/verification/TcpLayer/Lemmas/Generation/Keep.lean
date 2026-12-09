@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Effect.Tcp.FlushRowReset
 
 /-! # Host calls that keep the host's generation
@@ -29,25 +30,21 @@ theorem owe_with_ts_generation
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.generation = s.generation := by
   simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
-  obtain ⟨⟨places, back⟩, -, howe⟩ := bind_ok_inv howe
-  change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
-  split at howe
-  · rw [← ok_inj howe]
-  · cases reply with
-    | None => rw [← ok_inj howe]
-    | Reset sq =>
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      rw [← ok_inj howe]
-    | ResetAck ak =>
-      simp only [lift, bind_ok] at howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      obtain ⟨_, _, howe⟩ := bind_ok_inv howe
-      rw [← ok_inj howe]
+  have gen : ∀ (o : Owed) (r : Bool × Tcp M Bf Rn Rw Ow), Tcp.queue_owed mem s o = ok r →
+      r.2.generation = s.generation := by
+    intro o r h
+    cases (TcpEffect.queue_owed_effect mem s o r).mp h <;> rfl
+  cases reply with
+  | None => rw [← ok_inj howe]
+  | Reset sq =>
+    obtain ⟨⟨_, s1⟩, hq, howe⟩ := bind_ok_inv howe
+    cases ok_inj howe
+    exact gen _ _ hq
+  | ResetAck ak =>
+    simp only [lift, bind_ok] at howe
+    obtain ⟨⟨_, s1⟩, hq, howe⟩ := bind_ok_inv howe
+    cases ok_inj howe
+    exact gen _ _ hq
 
 theorem flush_row_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (h : Tcp.flush_row_reset mem s at_ = ok s') : s'.generation = s.generation := by

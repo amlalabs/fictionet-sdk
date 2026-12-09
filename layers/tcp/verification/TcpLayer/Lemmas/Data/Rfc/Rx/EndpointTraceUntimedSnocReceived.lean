@@ -160,7 +160,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk (j < tr.length via hnp10; j = tr.length impossible since reactionEnd = length!)
-  · intro i j s n rx0 m0 hij hre hi hj hss hso hocc hsampling
+  · intro i j s n rx0 m0 hij hre hi hj hck hss hso hocc hsampling
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_lt hltj] at hj
       have hlti : i < tr.length := by omega
@@ -169,7 +169,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hocc
       rw [take_snoc_of_le (by omega)] at hocc
       have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
-      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hss hso hocc hsamp
+      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hck hss hso hocc hsamp
       have hre_le := reactionEnd_le_length tr j hltj
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
         t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩

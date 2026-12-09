@@ -32,8 +32,10 @@ theorem rtt_cleared_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
     cases tracked
     rw [empty]
     simp
+  obtain ⟨k, atK⟩ := List.mem_iff_getElem?.mp present
   exact linked_no_rtt_cleared none incs reads.2.1 (fun _ impossible => by cases impossible)
-    own carried inc present (rtt_cleared_mem_of_entries wireClose)
+    own carried inc present
+    (rtt_cleared_mem_of_entries (TcpProtoSpec.HostCalls.Uniq.rebuilt_rttCleared_not_mem reads atK) wireClose)
 
 #print axioms rtt_cleared_origin
 

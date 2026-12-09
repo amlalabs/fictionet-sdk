@@ -202,6 +202,12 @@ private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry 
     · exact ⟨.reset t0 s0 e0, List.mem_cons_self, rfl⟩
     · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
       exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
+  | .rebuilt ent :: rest, e, h => by
+    simp only [entries, List.mem_cons] at h
+    rcases h with rfl | hr
+    · exact ⟨.rebuilt e, List.mem_cons_self, rfl⟩
+    · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
+      exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
 theorem entries_time_le_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}

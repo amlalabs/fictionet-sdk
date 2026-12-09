@@ -137,13 +137,13 @@ theorem endpointTraceUntimed_snoc_closed_normal
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
         by rwa [take_snoc_le tr e (by omega)]⟩
     · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
-  · intro i j s n x m hij _ hi hj hss honce hout hsampling
+  · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
     rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss honce
     rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
@@ -761,7 +761,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
           by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)], hr,
           by rwa [take_snoc_le tr1 rpt (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)], hticks⟩
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       have hjlt0 := hne_last (.received x m) (by simp) j hj
@@ -774,7 +774,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t cause)] i j hjlt0).mp
         (by simpa only [htr1_def] using
           (rttSamplingPossible_append a tr1 [rpt] i j hjlt).mp hsampling)
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
@@ -1368,7 +1368,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       rw [hre_eq i hilt0, hre1_tr i hilt0]
       exact ⟨k, tk, cv, pc, hik, hkre, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk,
         hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       have hjlt0 := hne_last (.received x m) (by simp) j hj
@@ -1379,7 +1379,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t cause)] i j hjlt0).mp
         (by simpa only [htr1_def] using
           (rttSamplingPossible_append a tr1 [rpt] i j hjlt).mp hsampling)
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
@@ -1619,13 +1619,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
           by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
           by rwa [take_snoc_le tr e (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
-    · intro i j s n x n' hij _ hi hj hss honce hout hsampling
+    · intro i j s n x n' hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x n').symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i j x n z n' y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
@@ -2320,13 +2320,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hilt],
         by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x n' hij hi hj hss honce hout hsampling
+    · intro i j s n x n' hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x n').symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i ti hi hexp

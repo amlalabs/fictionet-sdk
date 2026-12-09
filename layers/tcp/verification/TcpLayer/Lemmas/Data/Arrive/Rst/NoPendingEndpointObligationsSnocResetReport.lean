@@ -342,7 +342,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hlt]; exact hkr,
       by rw [getElem?_snoc_two_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
   · -- 10. Karn RTT sample
-    intro i j s n x' m' hij hi hj hss hso hout hsample
+    intro i j s n x' m' hij hi hj hck hss hso hout hsample
     have hlen := (List.getElem?_eq_some_iff.mp hj).1; simp at hlen
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_two_lt (by omega)] at hi

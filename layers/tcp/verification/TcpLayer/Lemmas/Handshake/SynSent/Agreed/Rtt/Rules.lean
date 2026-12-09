@@ -274,8 +274,8 @@ theorem rttSamplingPossible_noProc {tr : List (Entry Message)}
 /-- RFC 6298 §3: "at least one RTT measurement per RTT", for any `Agreed`
 before a segment is processed. -/
 theorem rttPerRttOk_agreed_noProc {tr : List (Entry Message)} (h : NoProc (proj tr))
-    (H : RttPerRttOk a tr) : RttPerRttOk a' tr := by
-  unfold RttPerRttOk at H ⊢
+    {cookie : Bool} (H : RttPerRttOkWith cookie a tr) : RttPerRttOkWith cookie a' tr := by
+  unfold RttPerRttOkWith at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_sentOnce a a' h,
     take_tsOkNow a a' h, take_retransmits a a' h, rttSamplingPossible_noProc a a' h] using H
 

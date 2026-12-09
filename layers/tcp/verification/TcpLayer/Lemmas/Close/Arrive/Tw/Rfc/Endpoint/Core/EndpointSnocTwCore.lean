@@ -172,7 +172,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         by rwa [take_snoc_le_tw tr e (by omega)]⟩
     · exact Or.inr ⟨by rwa [take_snoc_le_tw tr e (by omega)], hticks⟩
   · -- RttPerRttOk
-    intro i j s n xr mr hij _ hi hj hss hso hocc hsamp
+    intro i j s n xr mr hij _ hi hj hck hss hso hocc hsamp
     have hj_le : j < tr.length + 1 := by
       have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
     by_cases hjeq : j = tr.length

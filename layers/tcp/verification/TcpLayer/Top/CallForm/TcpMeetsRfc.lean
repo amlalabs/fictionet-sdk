@@ -291,7 +291,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
   | Reset sq =>
     dsimp only
     let o : Owed :=
-      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, tos := 0#u8, hop_limit := none,
+      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16, tos := 0#u8, hop_limit := none,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
     rw [hat0, bind_ok, hat1, bind_ok, hupd, bind_ok, hlen1, bind_ok]
@@ -299,7 +299,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
   | ResetAck ak =>
     dsimp only
     let o : Owed :=
-      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, tos := 0#u8, hop_limit := none,
+      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16, tos := 0#u8, hop_limit := none,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨places1, hupd, -⟩ := ok_of_spec (Slice.update_spec (lw.view s.owed) at1 o hat1_lt)
     simp only [lift, bind_ok]

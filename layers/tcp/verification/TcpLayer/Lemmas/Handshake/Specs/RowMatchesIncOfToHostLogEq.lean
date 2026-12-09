@@ -369,7 +369,7 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨at0, rfl, by rw [hat0v, Nat.mod_eq_of_lt (by omega)], hlt'⟩
     obtain ⟨at1, hat1, hat1m, hat1_lt⟩ := hmod
     let item : Owed :=
-      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop,
+      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16, tos := tos, hop_limit := hop,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
@@ -416,7 +416,7 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨at0, rfl, by rw [hat0v, Nat.mod_eq_of_lt (by omega)], hlt'⟩
     obtain ⟨at1, hat1, hat1m, hat1_lt⟩ := hmod
     let item : Owed :=
-      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, tos := tos, hop_limit := hop,
+      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16, tos := tos, hop_limit := hop,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)

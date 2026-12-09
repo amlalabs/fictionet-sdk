@@ -112,7 +112,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
           hdt, by rw [take_snoc_of_le (by omega)]; exact hok⟩
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
-  · intro i j s n x m hij _ hi hj hss hso hocc hsampling
+  · intro i j s n x m hij _ hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ld_ne_received t y x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi

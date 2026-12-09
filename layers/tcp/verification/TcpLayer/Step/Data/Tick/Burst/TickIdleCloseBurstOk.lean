@@ -516,7 +516,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
         lt32 y0 (sndState a (proj (tr1.take (j + 1)))).una = true) →
       RttSamplingPossible a tr1 i j →
       ∃ k, i < k ∧ k < reactionEnd tr1 j ∧ ∃ t' r, tr1[k]? = some (.rtt t' r) := by
-    intro i j s n x m hij hi hj hss hso hocc sampling
+    intro i j s n x m hij hi hj hck hss hso hocc sampling
     have hltj := hlt1_of_ne hj (by intro h; cases h)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi; rw [getElem?_snoc_lt hltj] at hj
@@ -525,7 +525,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     have beforeSampling :=
       (rttSamplingPossible_append a tr [.timerExpired t] i j hltj).mp sampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj hss hso hocc beforeSampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x m hij hi hj hck hss hso hocc beforeSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj rfl]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩

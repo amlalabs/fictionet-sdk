@@ -1205,6 +1205,7 @@ def owedRst : Owed where
   seq := 0#u32
   ack := 0#u32
   flags := arrive.RST
+  syn_mss := 0#u16
   tos := 0#u8
   hop_limit := none
   ts_present := false

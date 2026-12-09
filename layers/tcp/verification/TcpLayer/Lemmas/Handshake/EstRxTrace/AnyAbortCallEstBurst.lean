@@ -509,7 +509,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             · right
               exact ⟨by rw [htk_tr_r]; exact hts, hticks⟩
     -- RttPerRttOk
-    · intro i j s n x0 m0 hij _ hi hj hss honce hout hsampling
+    · intro i j s n x0 m0 hij _ hi hj hck hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -517,7 +517,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
         have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hck hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0
@@ -1191,7 +1191,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
       exact property_append_of_snoc (P := fun q => TimestampOfferOkWith staleOffer a q reopened ∧
           ChallengeThrottleOk (cfgOf secret) cfg a q ∧
-          IsnClockDrivenOkWith handedOff net (cfgOf secret) a q reopened ∧
+          IsnClockDrivenOkWith handedOff false net (cfgOf secret) a q reopened ∧
           OrphanCloseOk cfg a q)
         ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member
@@ -1284,7 +1284,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       rw [getElem?_append_lt hilt] at hi
       exact absurd rfl (hno_loss _ (List.mem_of_getElem? hi) ti y)
     -- 10. RTT per RTT
-    · intro i j s n x0 m0 hij hi hj hss honce hout hsampling
+    · intro i j s n x0 m0 hij hi hj hck hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -1292,7 +1292,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
         have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hck hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0

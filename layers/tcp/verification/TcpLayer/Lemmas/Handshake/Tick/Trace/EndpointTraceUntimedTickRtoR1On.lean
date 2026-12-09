@@ -219,7 +219,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       · right
         exact ⟨by rwa [take_append_le tr suf (by omega)], hticks⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -227,7 +227,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       rw [take_append_le tr suf (by omega)] at honce
       rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
     -- R1Ok
@@ -1085,7 +1085,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
           fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
     · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
-    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false false net (cfgOf secret) a q reopened) hIsn.1
         (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member)))), hIsn.2.append ?_⟩
       cases kind <;> simp [suf, TickKind.suffix]
   -- NoPendingEndpointObligations
@@ -1195,7 +1195,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hpc, h1, h2, h3, h4⟩
     -- 10. RTT per RTT
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -1203,7 +1203,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       rw [take_append_le tr suf (by omega)] at honce
       rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
     -- 11. userTimeout timerExpired

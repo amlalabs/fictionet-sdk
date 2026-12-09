@@ -263,7 +263,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
           by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le_tw tr1 er (by omega)], hticks⟩
     · -- RttPerRttOk
-      intro i j s n xr mr hij _ hi hj hss hso hocc hsamp
+      intro i j s n xr mr hij _ hi hj hck hss hso hocc hsamp
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm
       have hilt1 : i < tr1.length := by omega
       rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj
@@ -853,7 +853,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_tr1 i hilt], by rwa [getElem?_snoc_lt_tw hklt],
         hpc, h1, h2, h3, h4⟩
-    · intro i j s n xr mr hij hi hj hss hso hocc hsamp
+    · intro i j s n xr mr hij hi hj hck hss hso hocc hsamp
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm
       have hilt1 : i < tr1.length := by omega
       rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj

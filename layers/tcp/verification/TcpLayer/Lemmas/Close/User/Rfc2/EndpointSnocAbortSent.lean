@@ -199,14 +199,14 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
         by rwa [take_snoc_le tr _ (by omega)]⟩
     · exact Or.inr ⟨by rwa [take_snoc_le tr _ (by omega)], hticks⟩
   -- RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss honce hout hsampling
+  · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr _ (by omega)] at hss honce
     rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
     exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
@@ -962,14 +962,14 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       have hipre := hlt_pre i (.lossDetected ti y) hilt hi (by intro h; cases h)
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hipre], by rwa [getElem?_snoc_lt hklt],
         hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr _ (by omega)] at hss honce
       rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
       exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩

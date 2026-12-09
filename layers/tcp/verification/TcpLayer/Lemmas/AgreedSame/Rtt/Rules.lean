@@ -276,8 +276,8 @@ theorem rttSamplingPossible_same {tr : List (Entry Message)}
 /-- RFC 6298 §3: "at least one RTT measurement per RTT", under `a'` on a log `a` and `a'`
 read the same. -/
 theorem rttPerRttOk_agreed_same {tr : List (Entry Message)} (h : Same a a' (proj tr))
-    (H : RttPerRttOk a tr) : RttPerRttOk a' tr := by
-  unfold RttPerRttOk at H ⊢
+    {cookie : Bool} (H : RttPerRttOkWith cookie a tr) : RttPerRttOkWith cookie a' tr := by
+  unfold RttPerRttOkWith at H ⊢
   simpa only [take_streamSend a a' h, take_sndState a a' h, take_sentOnce a a' h,
     take_tsOkNow a a' h, take_retransmits a a' h, rttSamplingPossible_same a a' h] using H
 

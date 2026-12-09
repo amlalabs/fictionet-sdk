@@ -611,7 +611,7 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
   | nil =>
     constructor
     · simp [EndpointTraceUntimed, ShapeOk, EntryTimesOk, proj, hcfg, hts, hvalid,
-        RttClearOk, RetransmitTimingOk, TimeoutResendOk, RttSamplesOk, RttPerRttOk,
+        RttClearOk, RetransmitTimingOk, TimeoutResendOk, RttSamplesOk, RttPerRttOk, RttPerRttOkWith,
         R1Ok, R2Ok, TimeoutCloseOk, KeepAliveOk, CongestionRecordsOk, CaPerRttOk,
         CwndBoundOk, EceTimerOk, EcnResponseOk, CwndReducedOk, CloseReportOk,
         UrgentReportOk, SendUrgentOk, WindowUpdateBackedOk, UserCallsStateOk, OpenOk,
@@ -620,7 +620,7 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
         ReceiveDataOk, AbortCloseOk, RefusedOk, CloseCallOk, LossDetectedOk, SynRequiresOpenOk,
         UserTimeoutOk, ReportSoundOk, TimestampOfferOk, TimestampOfferOkWith, ChallengeThrottleOk, IsnClockDrivenOk, IsnClockDrivenOkWith,
         OrphanCloseOk, prefixes, prefixesAux]
-    · simp [NoPendingEndpointObligations, PendingRttSamplesOk]
+    · simp [NoPendingEndpointObligations, PendingRttSamplesOkWith]
   | append_singleton tr e ih =>
     have hprev : ∀ x ∈ tr, x.setting = true :=
       fun x h => hsettings x (List.mem_append_left _ h)
