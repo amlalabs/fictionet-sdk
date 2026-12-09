@@ -434,7 +434,7 @@ theorem timers_loop0_preserves_cache_now :
          y.nd.rs_delay, y.nd.last_rs, y.nd.ns_unheld, y.nd.dest_next,
          y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due) →
+         y.now, y.due, y.arp_due, y.deferred) →
       y.nd.cache = x.nd.cache ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧ y.now = x.now := by
   intro m; induction m with
   | zero =>
@@ -489,7 +489,7 @@ theorem timers_loop1_no_expired :
         (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
-         y.now, y.due, y.arp_due) →
+         y.now, y.due, y.arp_due, y.deferred) →
       y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
       (0 < x.nd.retrans_ms.val →
         HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
@@ -498,7 +498,7 @@ theorem timers_loop1_no_expired :
     intro x y now pl hle hm hinv hl
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hl
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hl; rcases hl with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     have hpl8 : pl.val = 8 := by omega
     refine ⟨rfl, rfl, fun hret => (hinv hret).imp id (fun h j hj => h j (by omega))⟩

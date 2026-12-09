@@ -34,12 +34,12 @@ private def arpTriple (s : ArrayLink) :
 
 private def tuple22Arp (r : LinkLayerNdCore.LinkStateFields) :
     Std.Array Neighbour 8#usize × Usize × NeighbourHint :=
-  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
   (nb, used, hint)
 
 private def tuple43Arp (r : LinkLayerTop.LinkTuple38) :
     Std.Array Neighbour 8#usize × Usize × NeighbourHint :=
-  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
   (nb, used, hint)
 
 private theorem arpUnchanged_of_triple {s s' : ArrayLink} (h : arpTriple s' = arpTriple s) :
@@ -154,7 +154,7 @@ private theorem drop_owed_na_arp_unchanged {s s' : ArrayLink} {address : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact arpUnchanged_of_triple ht
 
@@ -189,7 +189,7 @@ private theorem drop_owed_na_to_arp_unchanged {s s' : ArrayLink} {destination : 
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact arpUnchanged_of_triple ht
 
@@ -265,7 +265,7 @@ private theorem resolve_owed_na_arp_unchanged {s s' : ArrayLink} {now : U64}
   · obtain ⟨sl, -, h⟩ := bind_ok_elim h
     obtain ⟨res, hlp, h⟩ := bind_ok_elim h
     have ht := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     rw [← ok.injEq.mp h]
     exact arpUnchanged_of_triple ht
 
@@ -510,7 +510,7 @@ theorem timers_arp_unchanged {s s' : ArrayLink} {now : U64}
   rcases r0 with ⟨_, _, _, _, _, _, _, _, _, nb0, used0, hint0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   obtain ⟨r1, hr1, h⟩ := bind_ok_elim h
   have ht1 := hloop1 _ 0#usize r1 hr1
-  rcases r1 with ⟨_, _, _, _, _, _, _, _, _, nb1, used1, hint1, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases r1 with ⟨_, _, _, _, _, _, _, _, _, nb1, used1, hint1, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -630,7 +630,7 @@ private theorem expire_anycast_owed_arp_unchanged {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact arpUnchanged_of_triple ht
 
@@ -1170,6 +1170,9 @@ theorem prepare_preserves_coherent {s s' : ArrayLink} {now : U64}
     split at hs3
     · exact prune_owed_preserves_coherent coh2 hs3
     · rw [ok.injEq] at hs3; rw [← hs3]; exact coh2
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
   split at h
   · split at h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h

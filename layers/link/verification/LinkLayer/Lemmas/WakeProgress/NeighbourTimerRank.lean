@@ -645,7 +645,7 @@ structure TimersLoop1RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.upward_notices,
-       s'.now, s'.due, s'.arp_due)
+       s'.now, s'.due, s'.arp_due, s'.deferred)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with

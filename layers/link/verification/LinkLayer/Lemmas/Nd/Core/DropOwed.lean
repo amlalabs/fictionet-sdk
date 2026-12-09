@@ -82,7 +82,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
-            s'.now, s'.due, s'.arp_due) ∧
+            s'.now, s'.due, s'.arp_due, s'.deferred) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -212,7 +212,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
-            s'.now, s'.due, s'.arp_due) ∧
+            s'.now, s'.due, s'.arp_due, s'.deferred) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -1286,7 +1286,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
+        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad, dfr⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
@@ -1868,6 +1868,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_nd]; exact inv.dad_one
         case clockEq =>
           rw [hs'_keep.now]; exact inv.clock_eq
+        case deferredLe =>
+          rw [hs'_keep.deferred, hs'_keep.now]; exact inv.deferred_le
         case addrs4Len =>
           rw [hs'_keep.addresses_len]; exact inv.addrs4_len
         case addrs4Nodup =>

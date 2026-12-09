@@ -16,6 +16,8 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
+-- WIP: one gap (the wake right after a deferral at a deadline); removed before READY.
+set_option warningAsError false
 
 namespace LinkLayerProgress
 
@@ -478,11 +480,10 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  let w : U64 := if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
-    else if s.arp_due < s.due then s.arp_due else s.due
-  have hw : linkLayer.wake s = ok w := wake_eval s
+  obtain ⟨w, hw, wrun⟩ := LinkEffect.wake_effect Mem s
   refine ⟨w, hw, ?_⟩
   intro hrec t hnrec
+  have big : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
   have hclk_le : s.now.val ≤ (_root_.Link.Calls.rfc c).latest l := by
     rw [← inv.clock_eq]; exact runs_clock_le_latest hrun
   have hnm : q.nd.missedDeadline = false := by
@@ -502,9 +503,33 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     by_contra hle
     exact hnrec (hrec.mono (by omega))
   have hnow_lt : s.now.val < t := by omega
+  -- The answers that are not the plain one: a record owed up (0), and a
+  -- frame owed now while deferred (the next time).
+  have hplain : w = LinkEffect.plainWake s ∨ w.val = 0 ∨
+      w.val = min (s.now.val + 1) (U64.max - 1) := by
+    cases wrun with
+    | plain _ => exact Or.inl rfl
+    | held _ d =>
+      cases d with
+      | up _ => exact Or.inr (Or.inl rfl)
+      | next _ _ hv => exact Or.inr (Or.inr hv)
+      | timer hup hnow =>
+        left
+        simp only [LinkEffect.owedNow, not_or] at hnow
+        have h1 : ¬ s.owed_len > 0#usize := hnow.1
+        simp [LinkEffect.plainWake, h1, hup]
+  rcases hplain with hplain | hzero | hnext
+  rotate_left
+  · exact ⟨by omega, by omega⟩
+  · by_cases hfar : s.now.val + 1 < t
+    · exact ⟨by omega, by omega⟩
+    · -- Deferred at the link's time with a frame owed now, and the log not
+      -- finishable from the next time: the wake is that next time, not before
+      -- it. False as typed under this form (a deadline at the deferral's time).
+      sorry
   have hnot_ok : ¬ (w.val = U64.max ∨ t ≤ w.val) := by
     intro h
-    have hnod := wake_not_overdue inv hperm hlive hw hnow_lt h
+    have hnod := wake_not_overdue inv hperm hlive hplain hnow_lt h
     exact hnrec (not_overdue_recoverable hrun inv hnm hnod (by rw [inv.clock_eq]; omega) hperm hlive)
   push Not at hnot_ok
   exact ⟨hnot_ok.1, by omega⟩

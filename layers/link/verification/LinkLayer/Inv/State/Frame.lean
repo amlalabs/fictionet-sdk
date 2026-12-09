@@ -129,6 +129,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         nb_hint_valid := h (.arp .nbHintValid)
         owed_start_lt := h (.owed .owedStartLt)
         owed_len_le := h (.owed .owedLenLe)
+        deferred_le := h (.owed .deferredLe)
         owed_arp_rel := h (.owed .owedArpRel)
         owed_nd_rel := h (.owed .owedNdRel)
         owed_up_start_lt := h (.owed .owedUpStartLt)

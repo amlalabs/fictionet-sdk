@@ -361,8 +361,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hwake_of_arp : ∀ (st : ArrayLink), st.owed_start.val < 8 → st.owed_len.val ≤ 8 →
             (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, linkLayer.wake st = ok w ∧ w.val ≠ U64.max := by
           intro st _ _ hlt
-          have hw := LinkLayerProgress.wake_eval st
-          refine ⟨_, hw, ?_⟩
+          apply LinkEffect.wake_ne_max_of_plain Mem st
+          unfold LinkEffect.plainWake
           split
           · have := u64_max_nat; intro h0; change (0 : Nat) = _ at h0; omega
           · rename_i noOutput
@@ -419,6 +419,12 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           · exact ⟨s2, q2, .empty hpos_o, inv2, ⟨now2, addresses2, neighbours2, keep2, arpDue2⟩, h2_up⟩
         have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 :=
           { advance := hadv', timers := htm, prune := hpr }
+        by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+        · obtain ⟨-, rfl⟩ := run.held_of settle hheld
+          apply hwake_of_arp s3 inv3.owed_start_lt inv3.owed_len_le
+          exact progress.elim (fun upper => Or.inr (upper.trans_le h3_up))
+            (fun ⟨scheduledAt, _⟩ => Or.inl (by rw [h3_arp.2.2.2.2]; exact scheduledAt))
+        have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
         obtain ⟨s3d, inv3d, ⟨now3d, addresses3d, neighbours3d, -, arpDue3d⟩, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧
               s3d.neighbours = s'.neighbours ∧ s3d.keep_ms = s'.keep_ms ∧ s3d.arp_due = s'.arp_due) ∧
@@ -430,18 +436,18 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 LinkLayerNdWire.nd_ready_len_spec s3 s'.now inv3.own_len_le
               have hrl := nd_ready_len_post.len_run
               by_cases hlpos : len > 0#usize
-              · cases (run.nd_of settle hreq_eq hgd hrl hlpos).1
+              · cases (run.nd_of settle hdef hreq_eq hgd hrl hlpos).1
               · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
                 exact ⟨{ s3 with due := d }, inv3.with_due hd_bound, h3_arp, h3_up,
-                  run.due_of settle hreq_eq hgd hrl hlpos hd_ok⟩
-            · exact ⟨s3, inv3, h3_arp, h3_up, run.idle_of settle hreq_eq hgd⟩
+                  run.due_of settle hdef hreq_eq hgd hrl hlpos hd_ok⟩
+            · exact ⟨s3, inv3, h3_arp, h3_up, run.idle_of settle hdef hreq_eq hgd⟩
           · exfalso
             obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
               (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
                 (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
             obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
             have hn := owed_len_of_post.run
-            cases (run.owed_of settle hreq_eq (mem_owed_ref s3.owed) hitem hn).1
+            cases (run.owed_of settle hdef hreq_eq (mem_owed_ref s3.owed) hitem hn).1
         by_cases hlt_a : s'.now < s3d.arp_due
         · obtain ⟨-, rfl⟩ := hreq_or_lt.quiet_of hlt_a
           apply hwake_of_arp s3d inv3d.owed_start_lt inv3d.owed_len_le
