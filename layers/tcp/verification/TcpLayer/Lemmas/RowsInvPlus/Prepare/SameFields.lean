@@ -193,6 +193,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       exact ⟨sack, fun repair => by
         rw [hroundResend est episode fast repair]
         exact partialRounds repair⟩
+    case recover_cover =>
+      exact hrec0.recover_cover.of_same hft.mp (by rw [hsend]) (by rw [hsend]) (by rw [hcong]) rfl []
+        (List.append_nil _).symm (by simp)
     case go_back =>
       exact hrec0.go_back.of_same hft.mp hsend rfl [] (List.append_nil _).symm (by simp)
     case go_back_pending =>

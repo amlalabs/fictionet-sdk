@@ -596,6 +596,8 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         rw [hag, hlog, TcpLayerTopRowRecovery.lossEpisode_fst_snoc_received_old _ _ x m hno_ack] at hep
         exact hep)
       (by simp)
+  case recover_cover =>
+    exact TcpLayerTopRowRecovery.RecoverCover.of_same old.recover_cover id rfl rfl rfl hag _ hlog (by simp)
   case go_back =>
     exact TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _ hlog (by simp)
   case go_back_pending =>

@@ -1021,6 +1021,11 @@ pub struct Incarnation {
     pub(crate) cc: Cc,
     /// Millisecond clock at which the initial send sequence was selected.
     pub(crate) isn_chosen_at: u64,
+    /// SND.MAX at the last retransmission timeout with data outstanding in
+    /// this sequence space (the ISS before any): the check of the Lean
+    /// `RowRecovery.recover_cover` reads it.
+    #[cfg(test)]
+    pub(crate) rto_max: u64,
 }
 
 /// Congestion values after ACK processing, just before entering SACK recovery.
@@ -1284,6 +1289,8 @@ impl Incarnation {
         recv_cold: RecvCold::EMPTY,
         cc: Cc::DEFAULT,
         isn_chosen_at: 0,
+        #[cfg(test)]
+        rto_max: 0,
     };
 }
 

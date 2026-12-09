@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Row.IdleProbeFar
 import TcpLayer.Lemmas.Row.Iw.Count
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
+import TcpLayer.Lemmas.Row.Recovery.Base.RecoverCover
 import TcpLayer.Lemmas.Row.Recovery.FastGate
 import TcpLayer.Lemmas.Row.Recovery.R1
 import TcpLayer.Lemmas.Row.Recovery.Retx
@@ -221,7 +222,8 @@ theorem GoBackPending.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
 * `go_back_pending`: `GoBackPending`.
 * `rxt_high`: `RxtHigh`.
 * `lost_owed`: `LostFast`.
-* `r1`: `R1Row`. -/
+* `r1`: `R1Row`.
+* `recover_cover`: `RecoverCover`. -/
 structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   newreno_sync : HasFourTuple row.state → row.send.iss.val < row.send.max.val →
     (∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
@@ -277,6 +279,7 @@ structure RowRecovery {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   r1 : R1Row row inc
   iw_count : TcpLayerTopRowIwCount.IwCount row inc
   lt_credit : TcpLayerTopRowIwCount.LtCredit row inc
+  recover_cover : RecoverCover row inc
 
 /-! ## Consumer forms -/
 

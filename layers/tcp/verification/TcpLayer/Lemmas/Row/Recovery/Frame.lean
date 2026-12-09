@@ -126,7 +126,7 @@ inductive RFld where
   | syn_resent_timeout | karn_unsampled | rto_est_sync | last_send_sync | deferred_origin
   | una_since_far | flight_cover | resent_sync | dup_idle | fast_gate | go_back | go_back_pending
   | rxt_high | lost_owed | spec_round | r1
-  | iw_count | lt_credit
+  | iw_count | lt_credit | recover_cover
   deriving DecidableEq, Repr
 
 section
@@ -137,7 +137,8 @@ def RFld.all : List RFld :=
   [.newreno_sync, .limited_sync, .retrans_origin_sync, .rto_sync, .handoff_sync,
     .syn_resent_timeout, .karn_unsampled, .rto_est_sync, .last_send_sync, .deferred_origin,
     .una_since_far, .flight_cover, .resent_sync, .dup_idle, .fast_gate, .go_back,
-    .go_back_pending, .rxt_high, .lost_owed, .spec_round, .r1, .iw_count, .lt_credit]
+    .go_back_pending, .rxt_high, .lost_owed, .spec_round, .r1, .iw_count, .lt_credit,
+    .recover_cover]
 
 /-- The statement of field `f` for `row` against `inc`. -/
 def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
@@ -196,6 +197,7 @@ def RFld.holds : RFld → conn.Conn Bf Rn → Inc Msg → Prop
   | .iw_count, row, inc => TcpLayerTopRowIwCount.IwCount row inc
   | .lt_credit, row, inc => TcpLayerTopRowIwCount.LtCredit row inc
   | .r1, row, inc => R1Row row inc
+  | .recover_cover, row, inc => RecoverCover row inc
 
 /-- The row parts field `f` reads. -/
 def RFld.reads : RFld → List RPart
@@ -225,6 +227,7 @@ def RFld.reads : RFld → List RPart
   | .iw_count => [.four, .sendIss, .sendUna, .sendMax, .sendFin, .sendBufLen, .iwBit, .iwSent,
       .cwnd, .mss, .recovery, .ntw]
   | .lt_credit => [.four, .limitedCredit, .ntw]
+  | .recover_cover => [.state, .sendUna, .sendMax, .recover]
   | .r1 => [.four, .sendIss, .sendUna, .sendNext, .sendMax, .sendWindow, .recover, .recovery,
       .retryClock, .handoff, .probeSince, .r1Advised, .reportSwitch, .probeAnswered]
 
@@ -262,6 +265,7 @@ theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row
   | .iw_count => h.iw_count
   | .lt_credit => h.lt_credit
   | .r1 => h.r1
+  | .recover_cover => h.recover_cover
 
 /-- A record from its fields. -/
 theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -269,7 +273,8 @@ theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
   ⟨h .newreno_sync, h .limited_sync, h .retrans_origin_sync, h .rto_sync, h .handoff_sync,
     h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
     h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
-    h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round, h .r1, h .iw_count, h .lt_credit⟩
+    h .fast_gate, h .go_back, h .go_back_pending, h .rxt_high, h .lost_owed, h .spec_round, h .r1, h .iw_count, h .lt_credit,
+    h .recover_cover⟩
 
 /-- Every field holds for a row without a four-tuple (CLOSED, LISTEN), against any log: each
 is about a connected row. -/
@@ -506,6 +511,12 @@ theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     exact old.append_quiet (es := []) s i u m n rc ry d rfl (by simp) (by simp)
       (fun _ a' s' => ⟨by rw [← a]; exact a', by rw [← rs]; exact s'⟩)
       (fun c => c.of_same s i u m d w p pa c2)
+  | recover_cover =>
+    have s : row'.state = row.state := e .state (by simp [RFld.reads])
+    have u : row'.send.una = row.send.una := e .sendUna (by simp [RFld.reads])
+    have m : row'.send.max = row.send.max := e .sendMax (by simp [RFld.reads])
+    have r : row'.congestion.recover = row.congestion.recover := e .recover (by simp [RFld.reads])
+    simpa only [RFld.holds, RecoverCover, s, u, m, r] using h
 
 /-- **The frame theorem.** A step that changes only the row parts in `changed`
 and keeps the log reading of the fields in `logKept` keeps every field that reads
@@ -561,6 +572,13 @@ theorem RFld.logKept_rst {inc inc' : Inc Msg} (agreed : inc'.agreed = inc.agreed
   · exact fun _ h => h
   · exact fun _ h => RxtHigh.append_rst h agreed es log rst
   · exact RFld.lost_owed_logKept inc inc'
+
+/-- `recover_cover` across entries with no timeout. -/
+theorem RFld.recover_cover_logKept {inc inc' : Inc Msg} (agreed : inc'.agreed = inc.agreed)
+    (es : List (Entry Msg)) (log : entries inc'.log = entries inc.log ++ es)
+    (quiet : ∀ e ∈ es, ∀ t, e ≠ .timerExpired t) :
+    RFld.LogKept (Bf := Bf) (Rn := Rn) .recover_cover inc inc' :=
+  fun _ h => RecoverCover.append h agreed es log quiet
 
 /-- The fields that read no log, kept across any log change. -/
 theorem RFld.logKept_rowOnly (inc inc' : Inc Msg) :

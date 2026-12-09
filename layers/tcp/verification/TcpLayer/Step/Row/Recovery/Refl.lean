@@ -216,7 +216,9 @@ theorem RowRecovery.append_reaction {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         (react e he).elim Quiet.silent (fun ⟨_, _, hy⟩ => by subst hy; exact Or.inl rfl)))),
       ltRow (h.lt_credit.of_log (ltLogKept_append_ltQuiet agreed log (fun e he =>
         (react e he).elim Quiet.ltQuiet (fun ⟨_, _, hy⟩ => by
-          subst hy; exact ⟨Or.inl rfl, fun _ hc => by cases hc⟩))))⟩
+          subst hy; exact ⟨Or.inl rfl, fun _ hc => by cases hc⟩)))),
+      h.recover_cover.of_same four una smax recover agreed es log
+        (fun e he t => (react e he).not_timer t)⟩
     · intro hf hflight
       rw [una, smax] at hflight
       obtain ⟨hpos, hsince, hcount⟩ := h.retrans_origin_sync (four hf) hflight

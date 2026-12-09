@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Lemmas.Stream.GoBack.EmitGoBackPending
+import TcpLayer.Lemmas.Stream.GoBack.EmitRecoverCover
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
@@ -546,6 +547,7 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
   lost_owed := emit_lost_owed C h
   spec_round := TcpLayerTopRoundEmit.emit_spec_round C h h.spec_round
   r1 := emit_r1 C h
+  recover_cover := TcpLayerTopStreamGoBack.emit_recover_cover C h
 
 #print axioms emit_recovery
 

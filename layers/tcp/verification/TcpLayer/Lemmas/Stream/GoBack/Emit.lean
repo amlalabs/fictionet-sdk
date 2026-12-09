@@ -274,7 +274,6 @@ theorem row_seq_origin
     exact Or.inr (Or.inr ⟨atMax, low, high, source.first_arm retry flightWf
       ((rows.slot_wf at_ row slot).connected four).max_lt_limit⟩)
 
-set_option warningAsError false in -- TEMPORARY: one sub-case below is not proved (sorry)
 /-- **`EmitStreamOblResidual.timResend_new` at the emit** (RFC 2018 section 5.1, RFC 6675
 section 5.1): after a timeout with data outstanding and no SACK since, a data segment that
 sends its first octet again starts at SND.NXT, with every position from SND.UNA to it taken by
@@ -374,9 +373,15 @@ theorem row_timResend_new {nm : Nat} {x : Tx}
       have atUna := congrArg UScalar.val (source.at_una inRecovery)
       dsimp only [conn.Conn.send] at *
       omega
-    · -- NOT PROVED: SND.UNA is past `recover` and SND.NXT is at SND.MAX. No record of the row
-      -- says that the positions from SND.UNA to the repair were sent after the timeout `i`.
-      sorry
+    · -- SND.UNA is past `recover`: every position from SND.UNA to the repair was sent after
+      -- the timeout (`RecoverCover`).
+      have hrec : row.incarnation.congestion.recover.val < row.incarnation.send.una.val :=
+        Nat.lt_of_not_le (fun hle => inRecovery hle)
+      obtain ⟨k, y, n, hik, hk, hstream, hocc'⟩ :=
+        h.recover_cover four i t hi hout Z
+          (by dsimp only [conn.Conn.send, conn.Conn.congestion] at *; omega) hZ1
+          (by dsimp only [conn.Conn.send] at *; omega)
+      exact ⟨k, y, n, hik, (List.getElem?_eq_some_iff.mp hk).1, hk, hstream, hocc'⟩
 
 end TcpLayerTopStreamGoBack
 

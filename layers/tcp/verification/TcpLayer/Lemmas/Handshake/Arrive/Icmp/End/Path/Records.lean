@@ -408,6 +408,10 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
         rw [hag', hent'] at hep
         unfold lossEpisode at hep ⊢
         rwa [TcpLayerUser.prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil] at hep
+    case recover_cover =>
+      exact TcpLayerTopRowRecovery.RecoverCover.of_same hrec0.recover_cover
+          (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape]) (by rw [ha_shape])
+          hag' [e] hent' (by simp [e])
     case go_back =>
       exact TcpLayerTopRowRecovery.GoBackCover.of_same hrec0.go_back
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' [e] hent' (by simp [e])

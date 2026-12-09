@@ -2466,6 +2466,17 @@ impl<M: Memory> Tcp<M> {
                     send.max,
                     text_start + row.send_buffer.len as u64,
                 );
+                // Lean `RowRecovery.recover_cover`: every position from SND.UNA
+                // above `recover` and below SND.MAX was first sent after the
+                // last retransmission timeout with data outstanding.
+                let low = seq::max64(
+                    send.una,
+                    row.incarnation.congestion.recover.saturating_add(1),
+                );
+                assert!(
+                    send.max <= low || row.incarnation.rto_max <= low,
+                    "a position above recover was sent before the last timeout"
+                );
             }
             at += 1;
         }
