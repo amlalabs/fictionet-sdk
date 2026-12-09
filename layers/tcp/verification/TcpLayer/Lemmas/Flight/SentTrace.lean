@@ -204,7 +204,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
       | cold _ _ _ applied => exact sent_cold_kept iR iM eR eM applied
     have k9 : Kept self7 after := by
       match tail with
-      | .mk (self8 := self8) (self9 := self9) _ _ armed settled _ =>
+      | .mk (self8 := self8) (self9 := self9) (moreText := moreText) _ _ armed settled _ =>
         have k8 : Kept self7 self8 := by
           cases armed with
           | off _ => exact ⟨rfl, rfl, rfl⟩
@@ -216,7 +216,7 @@ theorem sent_flight_trace {before after : conn.Conn B E} {built : output.Built} 
           cases settled with
           | unchanged _ => exact .refl _
           | settle _ _ => exact ⟨rfl, rfl, rfl⟩
-        have last : Kept self9 (sentFinalRow self9 _) := by
+        have last : Kept self9 (sentFinalRow self9 moreText) := by
           unfold sentFinalRow
           split <;> exact ⟨rfl, rfl, rfl⟩
         exact (k8.trans k9).trans last
