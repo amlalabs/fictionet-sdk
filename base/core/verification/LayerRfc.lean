@@ -1444,9 +1444,13 @@ theorem nothing_only_drops (wake : U64) {api : Api S Q A} {r : Rfc E B U W D}
   obtain ⟨a, s', e, -, k⟩ := hm.arrive now b rel
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e
   obtain ⟨rfl, rfl⟩ := e
-  rcases k with ⟨es, r', at', onA, -⟩ | ⟨-, ⟨hd, s₁, ep⟩, -⟩
+  rcases k with ⟨es, r', at', onA, -⟩ | ⟨-, owes, -⟩
   swap
-  · simp [nothing] at ep
+  · rcases owes with ⟨hd, s₁, ep⟩ | ⟨s₁, eu, hd, s₂, ep⟩
+    · simp [nothing] at ep
+    · simp only [nothing, ok.injEq] at eu
+      subst eu
+      simp [nothing] at ep
   have r' := r' (by intro c; cases c)
   obtain ⟨o', s'', es', e', r'', -, -, none'⟩ := hm.prepare now r'
   simp only [nothing, ok.injEq, Prod.mk.injEq] at e'
