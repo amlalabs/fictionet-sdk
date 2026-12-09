@@ -581,7 +581,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨self5, timerChanged1⟩, hack, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  have hack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max idle self5 timerChanged1 := by
+  have hack_run : SentAckRun iR iM eR eM self4 built.plan built.window endSeq self.incarnation.send.max f1 idle self5 timerChanged1 := by
     by_cases haf : (built.plan.flags &&& arrive.ACK) = 0#u8
     · simp only [bne_eq_false_iff_eq.mpr haf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hack
       obtain ⟨rfl, rfl⟩ := hack; exact .no_ack haf
@@ -593,7 +593,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         simp only [hne, Bool.false_eq_true, ↓reduceIte] at hc; exact .ack haf hsf hc
       · have hne := bne_iff_ne.mpr hsf; simp only [sentSynFin] at hne
         simp only [hne, ↓reduceIte] at hc
-        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq)
+        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq f1)
           built.plan.seq self.incarnation.send.max, bind_ok] at hc
         exact .ack_syn haf hsf hc
   obtain ⟨tuple, hretrans, h⟩ := Library.bind_ok_inv h
@@ -843,7 +843,7 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       | .ack_syn haf hsf hof =>
         have hne := bne_iff_ne.mpr hsf; simp only [sentSynFin] at hne
         simp only [bne_iff_ne.mpr haf, ↓reduceIte, ack_timer_step_eq, bind_ok, uncurry_apply_pair, hne]
-        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq)
+        rw [sentSynAckFields_eq iR iM eR eM (sentPreOffered self4 built.plan endSeq f1)
           built.plan.seq self.incarnation.send.max, bind_ok]
         simp only [uncurry_apply_pair, hof, bind_ok]
       | .ack haf hsf hof =>

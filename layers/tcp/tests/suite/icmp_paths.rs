@@ -905,6 +905,53 @@ fn path_retry_leaves_a_separate_fin_that_fits() {
     );
 }
 
+/// A CLOSE made while a path repair is armed: every queued octet has been
+/// sent and the FIN is queued, yet the next segment is the repair of the
+/// oversized packet at its old sequence number, not the FIN at SND.NXT.
+#[test]
+fn close_during_a_path_retry_sends_the_repair_before_the_fin() {
+    let (mut a, _b) = pair(false, 16384);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x18));
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+
+    a.rows[0].close().unwrap();
+    let row = &a.rows[0];
+    let send = &row.incarnation.send;
+    assert_eq!(row.incarnation.state, State::FinWait1);
+    assert!(matches!(send.fin, fictionet_layer_tcp::Fin::Queued));
+    assert!(send.una + row.send_buffer.len as u64 <= send.next);
+    assert_ne!(send.next, send.iss);
+    assert!(matches!(
+        row.incarnation.resend,
+        fictionet_layer_tcp::conn::Resend::No
+    ));
+    assert!(!row.incarnation.ecn.timer_hold);
+    assert!(!matches!(
+        row.incarnation.congestion.recovery,
+        fictionet_layer_tcp::congestion::Recovery::Fast
+    ));
+
+    let mut segments = Vec::new();
+    while let Some((len, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        segments.push((seq_of(&out[..len]), len, out[13]));
+    }
+    assert_eq!(
+        segments,
+        [
+            (seq, 980, 0x18),
+            (seq.wrapping_add(960), 520, 0x18),
+            (seq.wrapping_add(1460), 20, 0x11)
+        ]
+    );
+}
+
 #[test]
 fn path_retry_includes_the_fin_of_an_oversized_data_packet() {
     let (mut a, _b) = pair(false, 16384);
