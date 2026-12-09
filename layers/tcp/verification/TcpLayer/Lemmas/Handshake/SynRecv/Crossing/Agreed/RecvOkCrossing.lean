@@ -581,7 +581,7 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
       (by
         simp [crossingDecision, TcpLayerTopDataGeneralRxAction.oowReplyActionOf,
           TcpLayerTopDataGeneralRxAction.oowPaceableOf, TcpLayerTopDataGeneralRx.openRx, Rx.seg,
-          env.phase, hsyn])
+          env.phase, hsyn, passiveSynRetry, relistens, hpo])
     rintro ⟨-, hs, -⟩
     exact absurd (hsyn.symm.trans hs) (by decide)
   · have hch : ChallengeOk (tcpLocalConfigOf rb key) false .replyAck := by
