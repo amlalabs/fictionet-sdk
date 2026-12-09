@@ -14,10 +14,11 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 theorem TopRel.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {l h} (hrel : TopRel c s l h)
-    (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val) :
+    (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val)
+    (hl : ∀ t : U64, d = .At t → s.last_deferral = .At t) :
     TopRel c { s with deferred := d } l h := by
   obtain ⟨q, body⟩ := hrel
   refine ⟨q, ?_⟩
-  exact { body with inv := LinkLayerState.StateInv.mark body.inv d hd }
+  exact { body with inv := LinkLayerState.StateInv.mark body.inv d hd hl }
 
 end LinkLayerTop

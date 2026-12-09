@@ -5355,7 +5355,7 @@ theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
   unblocked := fun {s _ _} hrel => by
     obtain ⟨q, hrun, hkept, inv⟩ := hrel
     exact ⟨_, LinkEffect.unblocked_eq Mem s, q, hrun, hkept,
-      inv.mark .Never (inv.shadow.mark .Never (fun _ hn => nomatch hn))⟩
+      inv.mark .Never (inv.shadow.mark .Never (fun _ hn => nomatch hn) (fun _ hn => nomatch hn))⟩
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
     obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect Mem s
     exact ⟨w, hw, fun _ t hnot => absurd (disabled_recoverable_any hrun inv t) hnot⟩

@@ -316,6 +316,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               owed_start_lt := by simp
               owed_len_le := by simp
               deferred_le := fun _ ht => by cases ht
+              deferred_last := fun _ ht => by cases ht
               last_deferral_le := fun _ ht => by cases ht
               prior_deferral_lt := fun _ ht => by cases ht
               deferrals_rel := fun _ _ => by simp [LinkEffect.whenAt, _root_.Link.Calls.State.initial]

@@ -130,6 +130,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         owed_start_lt := h (.owed .owedStartLt)
         owed_len_le := h (.owed .owedLenLe)
         deferred_le := h (.owed .deferredLe)
+        deferred_last := h (.owed .deferredLast)
         last_deferral_le := h (.owed .lastDeferralLe)
         prior_deferral_lt := h (.owed .priorDeferralLt)
         deferrals_rel := h (.owed .deferralsRel)

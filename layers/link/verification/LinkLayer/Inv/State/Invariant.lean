@@ -644,6 +644,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   owed_len_le : s.owed_len.val ≤ 8
   /-- A deferral mark is at a time the link has reached. -/
   deferred_le : ∀ t : U64, s.deferred = .At t → t.val ≤ s.now.val
+  /-- The deferral mark is at the last "later": both are set together, and the
+  mark is only cleared after. -/
+  deferred_last : ∀ t : U64, s.deferred = .At t → s.last_deferral = .At t
   /-- The last "later" is at a time the link has reached. -/
   last_deferral_le : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val
   /-- The "later" before the last one is at an earlier time. -/

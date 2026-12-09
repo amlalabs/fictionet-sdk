@@ -73,6 +73,10 @@ theorem StateInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [LinkEffect.markDeferred] at ht ⊢
         cases ht
         exact le_refl _
+      case deferredLast =>
+        intro t ht
+        simp only [LinkEffect.markDeferred] at ht ⊢
+        exact ht
       case lastDeferralLe =>
         intro t ht
         simp only [LinkEffect.markDeferred] at ht ⊢

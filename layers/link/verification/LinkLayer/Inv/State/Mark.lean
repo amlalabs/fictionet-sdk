@@ -15,13 +15,15 @@ set_option autoImplicit false
 namespace LinkLayerState
 
 theorem StateInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val) :
+    (inv : StateInv c s q) (d : When) (hd : ∀ t : U64, d = .At t → t.val ≤ s.now.val)
+    (hl : ∀ t : U64, d = .At t → s.last_deferral = .At t) :
     StateInv c { s with deferred := d } q :=
   LinkStateFrame.inv_frame inv [.deferred] []
     (by frame_same)
     (by frame_same)
     (by
       state_frame_rest
-      case deferredLe => exact hd)
+      case deferredLe => exact hd
+      case deferredLast => exact hl)
 
 end LinkLayerState
