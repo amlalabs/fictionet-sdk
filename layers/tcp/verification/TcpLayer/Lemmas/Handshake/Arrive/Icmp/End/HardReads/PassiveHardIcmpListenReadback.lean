@@ -222,7 +222,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
   have ending := TcpLayerTopTimersTickReads.hostReads_append_entries_checked reads
     (notRebuilt := fun x hx en h => by
       obtain ⟨e, _, rfl⟩ := List.mem_map.mp hx
-      first | cases h | (simp only [tickTag] at h; cases h))
+      cases h)
     matched.in_names oldRecords tags hostTime
     (by
       intro x hx
