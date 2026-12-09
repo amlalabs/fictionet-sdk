@@ -630,10 +630,10 @@ theorem sent_walk_prefix_karn {B E : Type}
             by rw [hs4_eq, hs3_eq, hs2_eq, hs1_eq]⟩⟩
       | ack_syn hack_ne hsyn hc_ack =>
         have hf := offered_syn_fields iR iM eR eM _ self5 _ hc_ack
-        refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn, next1, max1, TcpEffect.sentSynAckFields], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
+        refine ⟨by rw [hf], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
       | ack hack_ne hsyn hc_ack =>
         have hf := offered_fields iR iM eR eM _ self5 _ hc_ack
-        refine ⟨by rw [hf]; simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, hack_ne, hsyn, next1, max1, TcpEffect.sentSynAckFields], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
+        refine ⟨by rw [hf], fun _ => ⟨by rw [hf], by rw [hf]⟩, fun h0 => absurd h0 hack_ne⟩
     obtain ⟨hs5_eq, hs5_ack_t, hs5_ack_f⟩ := hs5_facts
     -- Step 6-8: bridge `SentRetransRun`, `SentSynFinColdRun`, `SentTailRun` to `sentTupStep` and `sentAfterTuple`.
     set tup := sentTupOfConn self6 tc2
