@@ -135,6 +135,11 @@ theorem payload_max6_spec
   rw [hslot, sameCount, IpLayerPmtu.slot_held6]
   have hm2 := hinv.pmax.payload6
   have floor := hinv.pmax.mtu6_floor
+  change r.val = (if IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
+      s.host.now s.host.config.path_mtu_expiry_ms.2
+    then min ((IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val)).mtu.val - 40)
+      s.host.payload_max.2.val
+    else s.host.payload_max.2.val) at hrv
   by_cases holds : IpLayerPmtu.holds6Spec (IpLayerPmtu.slot t (d.val % s.host.path_mtu_entries.2.val))
       s.host.now s.host.config.path_mtu_expiry_ms.2
   · have hin : d.val % s.host.path_mtu_entries.2.val < t.length := by
