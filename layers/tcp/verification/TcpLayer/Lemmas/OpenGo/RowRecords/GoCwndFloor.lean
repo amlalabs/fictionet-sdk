@@ -788,6 +788,37 @@ theorem ack_r1 (k : TailKeep c2 c')
           obtain ⟨w0, pa⟩ := ((hm.alive_sync four).2.2.1 notTw).mpr hp
           exact probe ⟨paIss pa, Or.inl w0⟩
 
+omit hrel hNB hDue hrun in
+/-- `RowRecovery.recover_cover` of `c2` against `inc'`: the arrival and its reactions add no
+timeout; the ACK stage keeps `recover` (SND.UNA does not go down, SND.MAX is kept) or sets it to
+SND.MAX - 1 on entering loss recovery (`ack_cases`). -/
+theorem ack_recoverCover (hcong : c'.congestion = c2.congestion)
+    (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
+    (ackFlag : arv.segment.header.flags.ack = true) :
+    TcpLayerTopRowRecovery.RecoverCover c2 inc' := by
+  have react : ∀ e ∈ es, Reaction e := fun e he => reaction_of_react (hes e he)
+  have hagreed := go_agreed henv hout
+  obtain ⟨_, _, _, _, smax⟩ :=
+    ack_snd_after hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  obtain ⟨-, unaLe⟩ := ack_karn hR hRows hslot hst hcs hm henv hack x hx segment ackFlag
+  have hm2 : c2.send.max.val = c.send.max.val := congrArg UScalar.val smax
+  have quiet : ∀ e ∈ Entry.received x m :: es, ∀ t, e ≠ .timerExpired t := fun e he t => by
+    rcases List.mem_cons.mp he with rfl | he
+    · intro h; cases h
+    · exact (react e he).not_timer t
+  have kept : c2.congestion.recover = c.congestion.recover →
+      TcpLayerTopRowRecovery.RecoverCover c2 inc' := fun recover =>
+    hrec.1.recover_cover.of_step_quiet (fun _ z h1 h2 h3 =>
+      ⟨hst.four, by rw [← recover]; exact h1, Nat.le_trans unaLe h2, by omega⟩) hagreed
+      (.received x m :: es) hlog quiet
+  rcases ack_cases hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
+      hcong segment notSyn ackFlag with
+    ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩ | ⟨-, -, -, recover, -⟩
+  · exact kept recover
+  · exact kept recover
+  · exact TcpLayerTopRowRecovery.RecoverCover.of_recover (by omega)
+  · exact TcpLayerTopRowRecovery.RecoverCover.of_recover (by omega)
+
 omit hNB hDue hrun in
 /-- `RowRecovery` of the row after the ACK stage against the new log. -/
 theorem ack_recovery (k : TailKeep c2 c')
@@ -819,7 +850,9 @@ theorem ack_recovery (k : TailKeep c2 c')
     ack_r1 hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_iw_count hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag,
     ack_lt_credit hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k segment notSyn ackFlag
-      options sackArg⟩
+      options sackArg,
+    ack_recoverCover hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k.cong segment
+      notSyn ackFlag⟩
 
 omit hrel hNB hDue in
 /-- The processed open row preserves the recovery rounds through the ACK and receive tail. -/

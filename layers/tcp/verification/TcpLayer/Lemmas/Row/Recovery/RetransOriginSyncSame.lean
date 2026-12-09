@@ -104,7 +104,8 @@ theorem RowRecovery.append_quiet {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     h.r1.append_quiet four iss una smax next recover recovery handoff agreed log quiet advisedKept
       (fun c => c.of_same four iss una smax handoff window probeSince answered count),
     iwRow (h.iw_count.of_log (iwLogKept_append_quiet agreed log quiet)),
-    ltRow (h.lt_credit.of_log (ltLogKept_append_quiet agreed log quiet))⟩
+    ltRow (h.lt_credit.of_log (ltLogKept_append_quiet agreed log quiet)),
+    h.recover_cover.of_same four una smax recover agreed es log (fun e he t => (quiet e he).2.1 t)⟩
   · intro hf hsyn
     rw [agreed, log, append_quiet_of_snoc _ (newRenoRecoveryEnd_snoc_quiet inc.agreed) _ _ quiet,
       una, smax, recover, recovery]
@@ -197,7 +198,8 @@ theorem RowRecovery.backoff {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     RxtHigh.of_noEp (by
       rw [agreed, hlog, append_quiet_of_snoc _ (lossEpisode_snoc_quiet inc.agreed) _ _ quiet]
       exact lossEpisode_fst_snoc_timer _ _ _),
-    LostFast.of_not_lost notLost, specRound_of_rto agreed log quiet, r1, iwCount h.iw_count, ltCredit h.lt_credit⟩
+    LostFast.of_not_lost notLost, specRound_of_rto agreed log quiet, r1, iwCount h.iw_count, ltCredit h.lt_credit,
+    RecoverCover.of_recover (Nat.le_of_eq (by rw [smax, recover]))⟩
   · intro _ _
     have hend : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         some (UInt32.ofNat row.send.max.val) := by
@@ -507,7 +509,8 @@ theorem RowRecovery.lowerDeferred {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     iwRow (h.iw_count.of_log (iwLogKept_append_silent agreed log
       (by simp [Silent, Entry.event?]))),
     ltRow (h.lt_credit.of_log (ltLogKept_append_ltQuiet agreed log
-      (by simp [LtQuiet, Silent, Entry.event?])))⟩
+      (by simp [LtQuiet, Silent, Entry.event?]))),
+    RecoverCover.of_idle (Nat.le_of_eq (by rw [una, smax, idle]))⟩
   · intro hf' hsyn
     have hn : newRenoRecoveryEnd inc'.agreed (entries inc'.log) =
         newRenoRecoveryEnd inc.agreed (entries inc.log) := by
@@ -600,7 +603,8 @@ theorem RowRecovery.of_tail {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc : I
       (by simp) id, rxtHigh, lostFast,
     specRound_append_kept (es := []) h.spec_round four
       (by rw [cong]) (by rw [cong]) (by rw [send]) (by unfold RoundColdKept; rw [cold]; simp) resend
-      rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible), r1, iwRow h.iw_count, ltRow h.lt_credit⟩
+      rfl (List.append_nil _).symm id id (fun _ impossible => nomatch impossible), r1, iwRow h.iw_count, ltRow h.lt_credit,
+    h.recover_cover.of_same four (by rw [send]) (by rw [send]) (by rw [cong]) rfl [] (by simp) (by simp)⟩
   · intro hf; rw [send, cong]; exact h.newreno_sync (four hf)
   · intro hf; rw [cold]; exact h.limited_sync (four hf)
   · intro hf; rw [send, retrans]; exact h.retrans_origin_sync (four hf)

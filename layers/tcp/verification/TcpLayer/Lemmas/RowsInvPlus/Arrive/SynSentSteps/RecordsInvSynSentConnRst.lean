@@ -482,6 +482,9 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     intro _ he _ _
     rw [hnotEst] at he
     cases he
+  case recover_cover =>
+    exact TcpLayerTopRowRecovery.RecoverCover.of_same old.recover_cover id rfl rfl rfl hag _
+        (by rw [hlog, List.append_assoc]) (by simp)
   case go_back =>
     exact TcpLayerTopRowRecovery.GoBackCover.of_same old.go_back id rfl hag _
         (by rw [hlog, List.append_assoc]) (by simp)
