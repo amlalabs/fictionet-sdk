@@ -462,10 +462,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           _root_.Link.Calls.NdState.test] using hov
       rcases overdue_after_raLearn_or_na inv hov_q with hq_ov | hna
       · exact hq_nod hq_ov
-      · obtain ⟨-, s0, hs0, hanyc, -, hexp⟩ := hna
-        have hle := no_expired_of_clean_noExpiredAnycast inv hnoexp hq_nm hq_nod s0 hs0 hanyc
+      · obtain ⟨-, s0, hs0, hanyc, -, hexp, hmv⟩ := hna
         have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-        omega
+        rcases no_expired_of_clean_noExpiredAnycast inv hnoexp hq_nm hq_nod s0 hs0 hanyc with hle | hm
+        · omega
+        · exact hmv hm
   have hmd_app0 : q_app0.nd.missedDeadline = m0 := by simp [q_app0]
   have hov_app0' : q_app0.nd.Overdue c s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val :=
     fun hov => Or.inl (hmd_app0.trans (hov_app0 hov))
@@ -602,7 +603,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       · intro e he
         rcases List.mem_append.mp he with h1 | h2
         · simp only [List.mem_singleton] at h1; subst h1; rfl
-        · rcases hnoev e h2 with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> rfl
+        · rcases hnoev e h2 with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
     cases hes1 : es1 with
     | nil => exact hno_ev_branch (fun _ h => by rw [hes1] at h; cases h)
     | cons e0 es_rest =>
@@ -784,7 +785,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           · rcases List.mem_cons.mp h1 with rfl | h1'
             · rfl
             · simp only [List.mem_singleton] at h1'; subst h1'; rfl
-          · rcases hrest_noev e h2 with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> rfl
+          · rcases hrest_noev e h2 with ⟨act, rfl⟩ | ⟨sol, mac, rfl⟩ <;> first | rfl | trivial
       · exact hno_ev_branch fun e he => by
           rw [hes1] at he
           rcases List.mem_cons.mp he with rfl | ht

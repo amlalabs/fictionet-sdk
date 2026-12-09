@@ -1157,39 +1157,34 @@ theorem prepare_preserves_coherent {s s' : ArrayLink} {now : U64}
     (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare Mem s now =
       ok (o, s')) : LinkCoherent s' := by
-  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have coh1 := advance_preserves_coherent coh hs1
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have coh2 : LinkCoherent s2 := by
-    split at hs2
-    · exact timers_preserves_coherent coh1 hs2
-    · rw [ok.injEq] at hs2; rw [← hs2]; exact coh1
-  obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-  have coh3 : LinkCoherent s3 := by
-    split at hs3
-    · exact prune_owed_preserves_coherent coh2 hs3
-    · rw [ok.injEq] at hs3; rw [← hs3]; exact coh2
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
-  split at h
-  · split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact coh3.of_unchanged ⟨rfl, rfl, rfl⟩
-        · exact coh_of_upd coh3 (fun c => request_header_preserves_coherent c h)
-    · split at h
-      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
-      · exact request_header_preserves_coherent coh3 h
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
+  have run := (LinkEffect.prepare_effect Mem s now o s').mp h
+  have settled : ∀ {s1 s2 s3 : ArrayLink}, LinkEffect.PrepareSettle Mem s now s1 s2 s3 →
+      LinkCoherent s3 := by
+    intro s1 s2 s3 settle
+    have coh1 := advance_preserves_coherent coh settle.advance
+    have coh2 : LinkCoherent s2 := by
+      cases settle.timers with
+      | due _ run => exact timers_preserves_coherent coh1 run
+      | early _ => exact coh1
+    cases settle.prune with
+    | owed _ run => exact prune_owed_preserves_coherent coh2 run
+    | empty _ => exact coh2
+  have arp : ∀ {at_ : U64} {t s'' : ArrayLink}
+      {hd : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)},
+      LinkCoherent t → LinkEffect.PrepareArp Mem at_ t hd s'' → LinkCoherent s'' := by
+    intro at_ t s'' hd ct tail
+    cases tail with
+    | quiet _ => exact ct
+    | request _ r => exact request_header_preserves_coherent ct r
+  cases run with
+  | owed settle => exact settled settle
+  | nd settle => exact settled settle
+  | held settle _ held =>
+    cases held <;> first | exact settled settle | exact (settled settle).of_unchanged ⟨rfl, rfl, rfl⟩
+  | due settle _ _ _ _ _ _ tail =>
+    refine arp ?_ tail
+    exact (settled settle).of_unchanged ⟨rfl, rfl, rfl⟩
+  | idle settle _ _ _ tail => exact arp (settled settle) tail
 
 theorem emit_preserves_coherent {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
     (coh : LinkCoherent s)

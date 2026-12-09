@@ -115,7 +115,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
     rcases held.eq_or_due with h | ⟨len, d, -, -, -, -, hd, h⟩
     · rw [h]; exact wake_ne_max_of_hasActiveOrTentative inv3 hhat3
     · obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-      rw [hd] at hd'; cases hd'
+      rw [hd, ok.injEq] at hd'; subst hd'
       rw [h]; exact wake_ne_max_of_hasActiveOrTentative (inv3.with_due hdb) hhat3
   have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
   by_cases hreq_eq : s3.owed_len = 0#usize
