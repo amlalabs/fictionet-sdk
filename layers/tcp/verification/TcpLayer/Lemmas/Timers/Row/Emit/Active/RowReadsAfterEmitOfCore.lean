@@ -1323,11 +1323,31 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hmss_pos : TcpLayerTopRowReads.MssPos row')
     (hrst : tx.seg.header.flags.rst = false)
     (hseat : TcpLayerTopRowReads.SeatReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hcong_keep : row'.state = .SynReceived →
-      row'.congestion.mss = row.congestion.mss ∧
-        row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
-        row'.congestion.cwnd = row.congestion.cwnd ∧
-        row'.congestion.recover = row.congestion.recover)
+    -- a repeated SYN,ACK caps the window at one SMSS and the rest of the congestion state is
+    -- kept (`SentPost.congestion_eq`)
+    (hcong : row'.incarnation.congestion = { row.incarnation.congestion with
+      cwnd := (TcpEffect.sentHandshakeFields row pl row.incarnation.send.max
+        row'.incarnation.send).1 })
+    (hprev_keep : row'.state = .SynReceived →
+      row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end)
+    -- SND.UNA = ISS in SYN-RECEIVED (`SlotInv.syn_una_iss_sync`)
+    (hsr_una : row.state = .SynReceived → row.send.una = row.send.iss)
+    (hbounds : row.send.iss.val ≤ row.send.next.val ∧ row.send.next.val ≤ row.send.max.val)
+    -- a SYN goes at ISS (`PlanFlagFacts.syn_at_iss`)
+    (hsyn_seq : tx.seg.isSyn = true → pl.seq = row.incarnation.send.iss)
+    -- a SYN,ACK on the log moved SND.MAX past ISS
+    (hprior_max : (ourSyns inc.proto).any (·.isSynAck) = true →
+      row.send.iss.val < row.send.max.val)
+    -- with SND.NXT at ISS and our SYN unacknowledged, the SYN,ACK goes first; when the
+    -- retransmission limit holds it, only an acknowledgment alone goes (`plan_row`)
+    (hsyn_first : SynUnackedState row.state → row.send.next = row.send.iss →
+      tx.seg.isSyn = true ∨ end1 = pl.seq)
+    -- while a SYN,ACK is owed the row sends that SYN,ACK or an acknowledgment alone
+    (hfin_owed : Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      tx.seg.header.flags.fin = false)
+    -- every segment of a SYN-RECEIVED row carries ACK, which pays the owed acknowledgment
+    -- (`SentPost.ack_set`)
+    (hsr_ack_clear : row'.state = .SynReceived → row'.ack_owed = false)
     -- a FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged was FIN-WAIT-1, CLOSING or
     -- SYN-RECEIVED (CLOSE after the SYN,ACK: the FIN goes at SND.UNA = ISS), sends with its
     -- congestion state kept, a SYN,ACK only at SND.NXT = ISS, and leaves SND.NXT at ISS only by
@@ -1335,7 +1355,6 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     (hfw1_keep : (row'.state = .FinWait1 ∨ row'.state = .Closing) → row'.send.una = row'.send.iss →
       (row.state = .FinWait1 ∨ row.state = .Closing ∨ row.state = .SynReceived) ∧
         row.send.una = row.send.iss ∧
-        row'.congestion = row.congestion ∧
         row'.send_cold.prev_loss_end = row.send_cold.prev_loss_end ∧
         tx.seg.isInitialSyn = false ∧
         (tx.seg.isSyn = true → row.send.next = row.send.iss) ∧
@@ -1446,6 +1465,73 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
   have hca_eq_sr : row.state = .SynReceived →
       crossingAckSeen (inc.proto ++ [.sent tx]) = crossingAckSeen inc.proto := fun hsr =>
     TcpProtoSpec.Progress.crossingAckSeen_snoc_sent _ tx (hno_init_syn_in_synRecv hsr)
+  have hmss' : row'.congestion.mss = row.congestion.mss := by
+    change row'.incarnation.congestion.mss = row.incarnation.congestion.mss
+    rw [hcong]
+  have hrec' : row'.congestion.recover = row.congestion.recover := by
+    change row'.incarnation.congestion.recover = row.incarnation.congestion.recover
+    rw [hcong]
+  have hcwnd_le' : row'.congestion.cwnd.val ≤ row.congestion.cwnd.val := by
+    change row'.incarnation.congestion.cwnd.val ≤ row.incarnation.congestion.cwnd.val
+    rw [hcong]
+    exact TcpEffect.sentHandshakeFields_cwnd_le _ _ _ _
+  have hack_ne : ((pl.flags &&& arrive.ACK) != 0#u8) = pl.flags.val.testBit 4 :=
+    testBit_and_mask_ne_zero pl.flags arrive.ACK 4 (by simp [arrive.ACK_eq])
+  -- a SYN,ACK that repeats one already sent leaves a window of at most one SMSS
+  have hrepeat_le : tx.seg.isSynAck = true → row.send.iss.val < row.send.max.val →
+      row.send_cold.first_syn_ack ≠ conn.FirstSynAck.Owed →
+      row'.congestion.cwnd.val ≤ row.congestion.mss.val := by
+    intro hsa hlt hprior
+    have hs : tx.seg.header.flags.syn = true ∧ tx.seg.header.flags.ack = true := by
+      simpa [Segment.isSynAck] using hsa
+    have ack : (pl.flags &&& arrive.ACK) ≠ 0#u8 := by
+      intro e
+      have h1 : ((pl.flags &&& arrive.ACK) != 0#u8) = true := by
+        rw [hack_ne, ← hack_bit]; exact hs.2
+      rw [e] at h1; exact absurd h1 (by decide)
+    have syn : (TcpEffect.sentSynFin pl &&& arrive.SYN) ≠ 0#u8 := by
+      intro e
+      have h1 : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+        rw [synMask_testBit, ← hsyn_bit]; exact hs.1
+      unfold TcpEffect.sentSynFin at e
+      rw [e] at h1; exact absurd h1 (by decide)
+    have hseq := congrArg UScalar.val (hsyn_seq hs.1)
+    have hlt' : row.incarnation.send.iss.val < row.incarnation.send.max.val := hlt
+    have below : pl.seq < row.incarnation.send.max := by
+      show pl.seq.val < row.incarnation.send.max.val
+      omega
+    change row'.incarnation.congestion.cwnd.val ≤ row.incarnation.congestion.mss.val
+    rw [hcong]
+    exact TcpEffect.sentHandshakeFields_retry row pl _ _ ack syn below hprior
+  have hunacked_back : SynUnackedState row'.state → row'.send.una = row'.send.iss →
+      SynUnackedState row.state ∧ row.send.una = row.send.iss ∧ tx.seg.isInitialSyn = false := by
+    intro st hu
+    refine ⟨?_, hcore.send_una_eq.symm.trans (hu.trans hcore.send_iss_eq), ?_⟩
+    · rcases st with e | e | e
+      · exact Or.inl (hst_synRecv e)
+      · rcases (hfw1_keep (Or.inl e) hu).1 with h | h | h
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr h)
+        · exact Or.inl h
+      · rcases (hfw1_keep (Or.inr e) hu).1 with h | h | h
+        · exact Or.inr (Or.inl h)
+        · exact Or.inr (Or.inr h)
+        · exact Or.inl h
+    · rcases st with e | e | e
+      · exact hno_init_syn_in_synRecv (hst_synRecv e)
+      · exact (hfw1_keep (Or.inl e) hu).2.2.2.1
+      · exact (hfw1_keep (Or.inr e) hu).2.2.2.1
+  have hfour_unacked : SynUnackedState row.state → HasFourTuple row.state := by
+    intro st0
+    rcases st0 with e | e | e <;> rw [e] <;> trivial
+  -- a SYN,ACK on the log means the first SYN,ACK is no longer owed
+  have hfirst_gone : SynUnackedState row.state → row.send.una = row.send.iss →
+      (ourSyns inc.proto).any (·.isSynAck) = true →
+      row.send_cold.first_syn_ack ≠ conn.FirstSynAck.Owed := by
+    intro st0 hu0 prior owed
+    have none := ((hrr0.first_syn_ack (hfour_unacked st0)).2 owed).2 st0 hu0
+    rw [none] at prior
+    cases prior
   refine TcpLayerTopRowReads.RowReads.of_states TcpLayerTopRowReads.allStates
     (TcpLayerTopRowReads.mem_allStates _) ?_
   states_rest
@@ -1541,22 +1627,41 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
     rw [hag2, hproto2]
     exact TcpLayerTopRowSynUnacked.head_snoc_sent
-      (hrr0.synack_head (hfour_back four) (htw_back ntw))
+      (hrr0.synack_head (hfour_back four) (htw_back ntw)) (fun member => Or.inl (hfin_owed member))
   case shift_off => exact hshift_off
   case closing_no_text => exact hclosing_no_text
   case synack_ack =>
-    intro st _ hm
+    intro st hu
     have four' : HasFourTuple row'.state := by rcases st with e | e | e <;> rw [e] <;> trivial
     have ntw' : row'.state ≠ .TimeWait := by
       rcases st with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
-    rw [hag2, hproto2] at hm
-    exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
-      (hrr0.synack_head (hfour_back four') (htw_back ntw')))
+    obtain ⟨st0, hu0, -⟩ := hunacked_back st hu
+    refine ⟨fun hm ho => ?_, fun _ _ hsr' hack => ?_⟩
+    · -- a first SYN,ACK still owed after a send would have survived a send with no SYN,ACK
+      -- before it, which only a held retransmission's acknowledgment allows
+      exfalso
+      rw [hag2, hproto2] at hm
+      have hnot : ¬ ((pl.flags &&& arrive.ACK) ≠ 0#u8 ∧
+          ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) ≠ 0#u8) := by
+        intro hc
+        rw [ite_eq_left hc] at hfsa
+        rw [hfsa] at ho
+        cases ho
+      rw [ite_eq_right hnot] at hfsa
+      have none := ((hrr0.first_syn_ack (hfour_back four')).2 (hfsa.symm.trans ho)).2 st0 hu0
+      have prior := TcpLayerTopRowSynUnacked.retained_synAck_has_prior hrst
+        (hrr0.synack_head (hfour_back four') (htw_back ntw')) hm
+      rw [none] at prior
+      cases prior
+    · rw [hsr_ack_clear hsr'] at hack
+      cases hack
   case seat_reads => exact hseat
   case syn_recv_fresh =>
     intro hsr'
     have hsr0 := hst_synRecv hsr'
-    obtain ⟨hmss, hprev, hcw, hrec⟩ := hcong_keep hsr'
+    have hmss := hmss'
+    have hprev := hprev_keep hsr'
+    have hrec := hrec'
     have h0 := hrr0.syn_recv_fresh hsr0
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · change row'.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
@@ -1566,7 +1671,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       rw [hcur.recovery]
       exact h0.not_fast
     · rw [hprev]; exact h0.prev_loss_zero
-    · rw [hcw, hmss]; exact h0.iw_cap
+    · rw [hmss]; exact Nat.le_trans hcwnd_le' h0.iw_cap
     · rw [show row'.recv_cold = row.recv_cold from hcore.recv_cold_eq]; exact h0.early_far
     · intro hm hd
       have hmv := congrArg UScalar.val hm
@@ -1590,7 +1695,7 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     -- RFC 5681 section 3.1: a second SYN,ACK goes only after the RTO pulled SND.NXT
     -- back to ISS, which the old row's `syn_recv_lost` reads as one SMSS
     have hsr0 := hst_synRecv hsr'
-    obtain ⟨hmss, -, hcw, -⟩ := hcong_keep hsr'
+    have hmss := hmss'
     have old := hrr0.syn_recv_lost hsr0
     have hnis := hno_init_syn_in_synRecv hsr0
     rw [hproto2]
@@ -1604,12 +1709,10 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         simpa using hnis
       obtain ⟨hmax', hnext'⟩ := hsyn_after hsr' hs
       refine ⟨fun _ => hmax', fun hl => ?_⟩
-      rw [hcw, hmss]
-      rcases hl with hl | ⟨hn, _⟩
-      · rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
-        · exact old.2 (Or.inl h)
-        · exact old.2 (Or.inr ⟨hsyn_next hsr0 hs, h⟩)
-      · exact absurd hn hnext'
+      rw [hmss]
+      rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
+      · exact Nat.le_trans hcwnd_le' (old.2 h)
+      · exact hrepeat_le hsa (old.1 h) (hfirst_gone (Or.inl hsr0) (hsr_una hsr0) h)
     | false =>
       have hours : ourSyns (inc.proto ++ [.sent tx]) = ourSyns inc.proto := by
         rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
@@ -1620,17 +1723,20 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       · rw [hours] at ha
         rw [hiss, hmax]
         exact old.1 ha
-      · rw [hcw, hmss]
-        rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs, hours, hnext, hiss] at hl
-        exact old.2 hl
+      · rw [hmss]
+        rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs] at hl
+        exact Nat.le_trans hcwnd_le' (old.2 hl)
   case fw1_syn_cong =>
     intro hfw hu
     -- RFC 5681 section 3.1: as `syn_recv_lost`, a second SYN,ACK goes only at SND.NXT = ISS
-    obtain ⟨hfw0, hu0, hcg, hpl, hnis, hsyn, hnext⟩ := hfw1_keep hfw hu
+    obtain ⟨hfw0, hu0, hpl, hnis, _, _⟩ := hfw1_keep hfw hu
+    have st0 : SynUnackedState row.state := by
+      rcases hfw0 with e | e | e
+      · exact Or.inr (Or.inl e)
+      · exact Or.inr (Or.inr e)
+      · exact Or.inl e
     have hold : TcpLayerTopRowReads.SynUnackedCong row ∧
-        ((synLost inc.proto = true ∨
-          (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
-          row.congestion.cwnd.val ≤ row.congestion.mss.val) := by
+        (synLost inc.proto = true → row.congestion.cwnd.val ≤ row.congestion.mss.val) := by
       rcases hfw0 with e | e | e
       · exact hrr0.fw1_syn_cong (Or.inl e) hu0
       · exact hrr0.fw1_syn_cong (Or.inr e) hu0
@@ -1638,29 +1744,31 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
         exact ⟨⟨f.mss_eq, f.not_fast, f.prev_loss_zero, f.iw_cap⟩, (hrr0.syn_recv_lost e).2⟩
     obtain ⟨h0, hl0⟩ := hold
     refine ⟨⟨?_, ?_, ?_, ?_⟩, fun hl => ?_⟩
-    · rw [hcg]
+    · rw [hmss']
       change row.incarnation.congestion.mss = row'.incarnation.agreed.send_mss
       rw [hcore.agreed_eq]
       exact h0.mss_eq
-    · rw [hcg]; exact h0.not_fast
+    · change row'.incarnation.congestion.recovery ≠ .Fast
+      rw [hcur.recovery]
+      exact h0.not_fast
     · rw [hpl]; exact h0.prev_loss_zero
-    · rw [hcg]; exact h0.iw_cap
-    · rw [hcg]
+    · rw [hmss']; exact Nat.le_trans hcwnd_le' h0.iw_cap
+    · rw [hmss']
       rw [hproto2] at hl
-      rcases hl with hl | ⟨hn, hsa⟩
-      · rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
-        · exact hl0 (Or.inl h)
-        · cases hs : tx.seg.isSyn with
-          | true => exact hl0 (Or.inr ⟨hsyn hs, h⟩)
-          | false =>
-            rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs] at hl
-            exact hl0 (Or.inl hl)
-      · obtain ⟨hn0, hs⟩ := hnext hn
-        have hours : ourSyns (inc.proto ++ [.sent tx]) = ourSyns inc.proto := by
-          rw [TcpLayerTopTimersSendRfc.ourSyns_snoc_sent]
-          simp [hs]
-        rw [hours] at hsa
-        exact hl0 (Or.inr ⟨hn0, hsa⟩)
+      rcases TcpLayerTopRowReads.synLost_snoc_sent_cases _ _ hnis hl with h | h
+      · exact Nat.le_trans hcwnd_le' (hl0 h)
+      · cases hs : tx.seg.isSyn with
+        | true =>
+          have hsa : tx.seg.isSynAck = true := by
+            unfold Segment.isSyn at hs
+            unfold Segment.isInitialSyn at hnis
+            unfold Segment.isSynAck
+            rw [hs] at hnis ⊢
+            simpa using hnis
+          exact hrepeat_le hsa (hprior_max h) (hfirst_gone st0 hu0 h)
+        | false =>
+          rw [TcpLayerTopRowReads.synLost_snoc_sent _ _ hs] at hl
+          exact Nat.le_trans hcwnd_le' (hl0 hl)
   case recv_fin_state => exact hrecv_fin_state
   case fin_past_iss => exact hfin_past_iss
   case fast_una_le => exact hfast_una_le
@@ -1703,12 +1811,69 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
     -- any segment sent answers the owed <SYN,ACK> (`owedStep`), and a <SYN,ACK> sent clears
     -- `first_syn_ack` (`Conn::sent`)
     intro four'
-    refine ⟨fun st _ _ hm => ?_, fun ho => ?_⟩
-    · have ntw' : row'.state ≠ .TimeWait := by
-        rcases st with e | e | e <;> rw [e] <;> exact conn.State.noConfusion
-      rw [hag2, hproto2] at hm
-      exact absurd hm (TcpLayerTopRowSynUnacked.notMem_snoc_sent hrst
-        (hrr0.synack_head (hfour_back four') (htw_back ntw')))
+    refine ⟨fun st hu hlt => ?_, fun ho => ?_⟩
+    · obtain ⟨st0, hu0, hnis⟩ := hunacked_back st hu
+      rw [hproto2, TcpLayerTopTimersSendRfc.ourSyns_snoc_sent, List.any_append]
+      by_cases hc : (pl.flags &&& arrive.ACK) ≠ 0#u8 ∧
+          ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) ≠ 0#u8
+      · -- the SYN,ACK itself went
+        rw [ite_eq_left hc] at hfsa
+        have h4 : pl.flags.val.testBit 4 = true := by
+          rw [← hack_ne]; exact bne_iff_ne.mpr hc.1
+        have h1 : pl.flags.val.testBit 1 = true := by
+          rw [← synMask_testBit]; exact bne_iff_ne.mpr hc.2
+        have hsyn1 : tx.seg.header.flags.syn = true := hsyn_bit.trans h1
+        have hack1 : tx.seg.header.flags.ack = true := hack_bit.trans h4
+        have hs : tx.seg.isSyn = true := hsyn1
+        have hsa : tx.seg.isSynAck = true := by simp [Segment.isSynAck, hsyn1, hack1]
+        rw [hfsa]
+        simp [hs, hsa]
+      · -- any other segment keeps the mark and adds no SYN,ACK to the log
+        rw [ite_eq_right hc] at hfsa
+        have hnsa : tx.seg.isSynAck = false := by
+          cases h : tx.seg.isSynAck
+          · rfl
+          · exfalso
+            apply hc
+            have hs : tx.seg.header.flags.syn = true ∧ tx.seg.header.flags.ack = true := by
+              simpa [Segment.isSynAck] using h
+            refine ⟨fun e => ?_, fun e => ?_⟩
+            · have h1 : ((pl.flags &&& arrive.ACK) != 0#u8) = true := by
+                rw [hack_ne, ← hack_bit]; exact hs.2
+              rw [e] at h1; exact absurd h1 (by decide)
+            · have h1 : (((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true := by
+                rw [synMask_testBit, ← hsyn_bit]; exact hs.1
+              rw [e] at h1; exact absurd h1 (by decide)
+        have hsynF : tx.seg.isSyn = false := by
+          cases hs : tx.seg.isSyn
+          · rfl
+          · exfalso
+            have h1 : tx.seg.header.flags.syn = true := hs
+            cases ha : tx.seg.header.flags.ack
+            · have init : tx.seg.isInitialSyn = true := by simp [Segment.isInitialSyn, h1, ha]
+              rw [init] at hnis; cases hnis
+            · have both : tx.seg.isSynAck = true := by simp [Segment.isSynAck, h1, ha]
+              rw [both] at hnsa; cases hnsa
+        -- SND.MAX was already past ISS: at SND.MAX = ISS only the SYN,ACK occupies sequence space
+        have hlt0 : row.send.iss.val < row.send.max.val := by
+          have hlt1 : row'.incarnation.send.iss.val < row'.incarnation.send.max.val := hlt
+          have hle0 : row.incarnation.send.iss.val ≤ row.incarnation.send.max.val := hiss_le_max
+          have hb1 : row.incarnation.send.iss.val ≤ row.incarnation.send.next.val := hbounds.1
+          have hb2 : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := hbounds.2
+          show row.incarnation.send.iss.val < row.incarnation.send.max.val
+          by_contra hge
+          have hni : row.send.next = row.send.iss := by
+            apply UScalar.eq_of_val_eq
+            show row.incarnation.send.next.val = row.incarnation.send.iss.val
+            omega
+          rcases hsyn_first st0 hni with hs | he
+          · rw [hsynF] at hs; cases hs
+          · have hm := hcur.max_val
+            have hi := congrArg UScalar.val hcore.send_iss_eq
+            have he' := congrArg UScalar.val he
+            omega
+        rw [hfsa, (hrr0.first_syn_ack (hfour_back four')).1 st0 hu0 hlt0]
+        simp [hsynF]
     · have hnot : ¬ ((pl.flags &&& arrive.ACK) ≠ 0#u8 ∧
           ((pl.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) ≠ 0#u8) := by
         intro hc

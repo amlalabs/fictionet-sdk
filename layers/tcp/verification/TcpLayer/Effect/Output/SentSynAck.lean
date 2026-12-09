@@ -96,4 +96,26 @@ theorem sentHandshakeFields_retry (row : conn.Conn B E) (plan : output.Plan) (pr
     (sentHandshakeFields row plan prevMax sent).1.val ≤ row.incarnation.congestion.mss.val := by
   simp [sentHandshakeFields_eq, ack, syn, below, prior, lesser_val]
 
+/-- The handshake fields read the row's congestion window and SMSS, its ECN
+boundary and its first-SYN,ACK mark, and the send row passed in. -/
+theorem sentHandshakeFields_congr {row row' : conn.Conn B E} (plan : output.Plan) (prevMax : U64)
+    {sent sent' : conn.Sending}
+    (cong : row'.incarnation.congestion = row.incarnation.congestion)
+    (ecn : row'.incarnation.ecn = row.incarnation.ecn)
+    (first : row'.incarnation.send_cold.first_syn_ack = row.incarnation.send_cold.first_syn_ack)
+    (same : sent' = sent) :
+    sentHandshakeFields row' plan prevMax sent' = sentHandshakeFields row plan prevMax sent := by
+  subst same
+  rw [sentHandshakeFields_eq, sentHandshakeFields_eq, cong, ecn, first]
+
+/-- A segment that is not a repeated SYN,ACK keeps the congestion window and the
+ECN boundary. -/
+theorem sentHandshakeFields_ordinary (row : conn.Conn B E) (plan : output.Plan) (prevMax : U64)
+    (sent : conn.Sending)
+    (ordinary : ¬ ((plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (sentSynFin plan &&& arrive.SYN) ≠ 0#u8 ∧
+      plan.seq < prevMax ∧ row.incarnation.send_cold.first_syn_ack ≠ .Owed)) :
+    sentHandshakeFields row plan prevMax sent =
+      (row.incarnation.congestion.cwnd, row.incarnation.ecn.reduced_until) := by
+  rw [sentHandshakeFields_eq, if_neg ordinary]
+
 end TcpEffect

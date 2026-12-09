@@ -110,7 +110,9 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
     (hm : RowMatchesInc lwB lwE (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) nm after inc2)
     (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
-    (noSynAck : after.state ≠ .TimeWait → Reply.synAck ∉ owedReplies inc2.agreed inc2.proto) :
+    -- a refused segment that occupied sequence space left SND.NXT past ISS; an
+    -- acknowledgment alone leaves the row as `sent` made it, a held SYN,ACK still owed
+    (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     RowMatchesInc lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) nm
       (unsentAfterSent occ after) inc2 := by
   have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) =
@@ -141,7 +143,12 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
       change (unsentAfterSent occ after).incarnation.send.next = after.incarnation.send.iss
       cases recovery : refusalPhase occ after <;>
         simp only [unsentAfterSent, recovery] <;> first | exact nextIss | exact nextMax.symm.trans nextIss
-    · exact (noSynAck timeWait member).elim
+    · cases hocc : occ with
+      | true => exact (cursor hocc timeWait nextIss).elim
+      | false =>
+        refine Or.inr (Or.inr ⟨rfl, ?_⟩)
+        change (unsentAfterSent false after).incarnation.send.next = after.incarnation.send.iss
+        exact nextIss
 
 variable {M Bf Rn Rw Ow : Type}
 

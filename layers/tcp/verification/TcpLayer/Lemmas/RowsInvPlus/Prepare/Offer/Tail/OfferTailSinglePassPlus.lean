@@ -208,7 +208,7 @@ theorem offer_tail_single_pass_plus
       · exact passive
       · obtain ⟨inc0, hlast0, hm0, _⟩ := ((nextRows.1.slot_wf i row nextSlot).connected four0).matched
         exact (nextRows.1.reopen_saved_sync i row inc0
-          ⟨nextSlot, by rw [hs]; decide, hlast0, hm0⟩ reopened).2.1
+          ⟨nextSlot, by rw [hs]; intro h; cases h, hlast0, hm0⟩ reopened).2.1
     have hUnaIss : row.send.una = row.send.iss :=
       (inv.syn_una_iss_sync four0).1 hSeats.2.1
     have hFinUnsent : ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
