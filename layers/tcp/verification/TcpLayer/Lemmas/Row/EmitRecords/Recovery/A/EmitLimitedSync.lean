@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Ecn.EcnHoldClockAfterEmit
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
@@ -130,7 +131,8 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
   have htxseg : tx.seg = seg := by rw [C.htx]
   have hu : row'.send.una = row.send.una := C.hcur.una
   have hiss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
-  have hcong : row'.congestion = row.congestion := C.hpost.congestion_eq
+  have hrecover : row'.congestion.recover = row.congestion.recover := C.hpost.recover_eq
+  have hrecovery : row'.congestion.recovery = row.congestion.recovery := C.hpost.recovery_eq
   have hm := C.hcur.max_val
   obtain ⟨hiu, hun, hnm, _, _⟩ := emit_send_wf C
   have hum : row.send.una.val ≤ row.send.max.val := C.ready.una_max
@@ -162,7 +164,7 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     exact C.ready.unsent_syn hnx hmx ntw
   apply TcpLayerTopRowRecovery.newreno_sync_sent (x := tx) (m := more) (es := []) h
     (fun _ => C.hfour) (fun _ => hu) (fun _ => hmax_ge)
-    (fun _ => congrArg congestion.Congestion.recover hcong)
+    (fun _ => hrecover)
   · -- `pre`
     by_cases hlt : row.send.iss.val < row.send.max.val
     · exact Or.inl hlt
@@ -186,7 +188,7 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
     have hb1 := unsentFacts hmi
     obtain ⟨hseqI, htext0, hb0⟩ := C.hplan.1.syn_at_iss hb1
     have hrec : row'.congestion.recover = row.send.iss := by
-      rw [hcong]; exact emit_recover_unsent C (UScalar.eq_of_val_eq hmi)
+      rw [hrecover]; exact emit_recover_unsent C (UScalar.eq_of_val_eq hmi)
     have hseqv : s'.built.plan.seq.val = row.send.iss.val := congrArg (·.val) hseqI
     have htextv : s'.built.plan.text.val = 0 := by rw [htext0]; rfl
     rw [hb1, hb0] at hend
@@ -198,7 +200,7 @@ theorem emit_newreno_sync (C : EmitRecCtx mem laws config key s' s'' cs l at_ ro
       rfl
     · rw [hrv, hu]; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
     · rw [hrv, hmax']; ((try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)
-  · intro hf; rw [hcong] at hf; exact hf
+  · intro hf; rw [hrecovery] at hf; exact hf
   · rfl
   · rw [hent]
   · intro e he; cases he

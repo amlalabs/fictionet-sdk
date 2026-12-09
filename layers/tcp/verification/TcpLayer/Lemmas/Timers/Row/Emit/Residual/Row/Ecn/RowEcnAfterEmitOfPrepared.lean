@@ -107,6 +107,9 @@ theorem row_ecn_after_emit_of_prepared
     (textEq : tx.seg.data.length = s'.built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (finBit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
+    (ackBit : tx.seg.header.flags.ack = s'.built.plan.flags.val.testBit 4)
+    (first : TcpLayerTopRowReads.FirstSynAckOwed row inc)
+    (finPast : TcpLayerTopRowReads.FinPastIss row)
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
@@ -263,7 +266,10 @@ theorem row_ecn_after_emit_of_prepared
     (TcpLayerTopTimersRowEmitActive.ect_clears_cwr _ _ _ _ tosRun actualEct synBit newCount probeZero)
     acknowledged (ecn_setup_agreed_after_write matched ready span flags synBit write encoded)
     (sent_cwr_matches_update post synBit newCount probeZero maxFar)
-    post.ecn_ece_eq post.ecn_hold_kept post.ecn_reduced_eq (fun _ => timer)
+    post.ecn_ece_eq post.ecn_hold_kept
+    (TcpLayerTopTimersRowEmitActive.ecn_boundary_after_send rows slot four flags matched first finPast
+      core cursor synBit ackBit events sendOk.2.1 newCount monotone post.ecn_reduced_eq)
+    (fun _ => timer)
     newCount newTextSynSent monotone covered dataEndLe
 
 end TouchedFields
