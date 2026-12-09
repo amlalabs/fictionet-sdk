@@ -191,7 +191,8 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
-      (result = none → next.owed_len = 0#usize) := by
+      (result = none → next.owed_len = 0#usize ∨ ∃ s1 s2, LinkEffect.PrepareSettle Mem s now s1 s2 next ∧
+        LinkEffect.deferredAt next.deferred next.now = true) := by
   let clock : U64 := if callNow now > s.now then callNow now else s.now
   let advanced : ArrayLink := { s with now := clock }
   have clockVal : clock.val = max (min now.val (U64.max - 1)) s.now.val := by
@@ -240,16 +241,19 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
   | nd settle =>
     obtain ⟨-, retained, -⟩ := settled settle
     exact ⟨retained, fun h => by cases h⟩
-  | due settle empty _ _ _ _ tail =>
+  | due settle _ empty _ _ _ _ tail =>
     obtain ⟨clockStep, retained, prunedArp⟩ := settled settle
     rw [clockStep] at tail
     obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
-    exact ⟨retained, fun _ => empty⟩
-  | idle settle empty _ tail =>
+    exact ⟨retained, fun _ => Or.inl empty⟩
+  | idle settle _ empty _ tail =>
     obtain ⟨clockStep, retained, prunedArp⟩ := settled settle
     rw [clockStep] at tail
     obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
-    exact ⟨retained, fun _ => empty⟩
+    exact ⟨retained, fun _ => Or.inl empty⟩
+  | held settle hdef =>
+    obtain ⟨-, retained, -⟩ := settled settle
+    exact ⟨retained, fun _ => Or.inr ⟨_, _, settle, hdef⟩⟩
 
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
