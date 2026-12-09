@@ -885,6 +885,11 @@ then, and `src` held at the deferral. -/
 def NdState.Moved (n : NdState) (t due : Nat) (src : Bool → Prop) : Prop :=
   ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s
 
+/-- `n` with the layer below's "later" at `t` recorded, `src` saying
+whether an address was assigned then. -/
+def NdState.withDeferral (n : NdState) (t : Nat) (src : Bool) : NdState :=
+  { n with deferrals := fun x => if x = t then some src else n.deferrals x }
+
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
 deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
 moved by a deferral (`NdState.Moved`) not counting at `t`. -/
@@ -1451,8 +1456,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .deferred t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assigned a = true) ∧
-      q' = { q.at t with nd := { q.nd with missedDeadline := m,
-        deferrals := fun x => if x = t then some src else q.nd.deferrals x } }
+      q' = { q.at t with nd := { q.nd.withDeferral t src with missedDeadline := m } }
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       q' = { q with nd := { q.nd with owedUp := pre ++ post } }
   | .bareIpIn b out, q' => c.bareIp = true ∧ q' = q ∧
