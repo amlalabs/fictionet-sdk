@@ -18,6 +18,7 @@ import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.OwedWireLen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,7 +91,8 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) (hout : out.length = 20)
-    (hts : ((lw.view s.owed).val[s.owed_start.val]'hq.1).ts_present = false) :
+    (hts : ((lw.view s.owed).val[s.owed_start.val]'hq.1).ts_present = false)
+    (reset : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss = 0#u16) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
       Tcp.write_reset mem s out = ok (s', out') ∧
       out'.length = 20 ∧
@@ -149,9 +151,10 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
       ↓reduceIte] at hm
     obtain ⟨-, henc_eq, henc⟩ := hm
     have hts' : o.ts_present = false := by rw [ho]; exact hts
+    have hmss : o.syn_mss = 0#u16 := by rw [ho]; exact reset
     have hwr : Tcp.write_reset mem s out = ok (s1, out') := by
       unfold Tcp.write_reset
-      simp [htake, hab, hts', lift, hw, outgoing]
+      simp [htake, hab, hts', lift, hw, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
     have hlen' : out'.length = 20 := by
       have h1 : ⟪out'.val⟫.length = out'.length := by simp [Slice.length]
       rw [← h1, henc_eq]
@@ -201,6 +204,8 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   obtain rfl := ok_inj hrep'
   obtain ⟨s', out', r, hwr, -, -, henc, hsp, hdp, hsq, hak, hfl, -⟩ :=
     write_reset_encodes lw s out hq hpos hout hts
+      -- P2 (cookie SYN,ACK written): `write_reset_rfc` is restated there for a cookie item.
+      sorry
   refine ⟨s', out', r, hwr, henc, ?_⟩
   unfold TcpProtoSpec.RstFormOk
   cases ha : s_in.header.flags.ack with

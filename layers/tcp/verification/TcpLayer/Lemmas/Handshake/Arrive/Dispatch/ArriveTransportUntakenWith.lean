@@ -391,7 +391,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [hs2_rows]; exact hcnt0,
-       fun j => by rw [hs2_rows]; exact hrow0_eq j, rfl⟩
+       fun j => by rw [hs2_rows]; exact hrow0_eq j, rfl, rfl⟩
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by

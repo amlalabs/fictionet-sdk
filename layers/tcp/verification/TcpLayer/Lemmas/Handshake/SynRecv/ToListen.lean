@@ -225,18 +225,25 @@ theorem handoff_listenCarried {M : Type} {log : List (HostEv M)} {cs : Nat → L
   obtain ⟨live, start, openLog⟩ := handoff_startPrefix handed
   have carriedOpen : listens (listenCarried c.agreed c.log) = true := by
     unfold listenCarried
-    rw [TcpLayerTopTimersTickReads.listens_append_noOpen]
+    rw [TcpLayerTopTimersTickReads.listens_append_noOpen _ _ (fun event member => ?_)
+      (fun event member t c same => ?_)]
     · exact openLog
-    · intro event member
-      have setting := (List.mem_filter.mp member).2
+    · have setting := (List.mem_filter.mp member).2
       have setting' : event.setting = true := by
         cases event with
         | entry entry => cases entry <;> exact setting
+        | rebuilt entry => cases entry <;> exact setting
         | _ => exact setting
       cases opened : event.isOpen
       · rfl
       · rw [Uniq.not_setting_of_isOpen opened] at setting'
         cases setting'
+    · subst same
+      have setting : (Ev.entry (.user t c) : Ev M).setting = true := (List.mem_filter.mp member).2
+      cases opened : (Ev.entry (.user t c) : Ev M).isOpen
+      · rfl
+      · rw [Uniq.not_setting_of_isOpen opened] at setting
+        cases setting
   refine ⟨carriedOpen, ?_⟩
   have before : Uniq.isStartPhase (proj (entries (startPrefix c.agreed c.log))) = true := by
     rw [← Uniq.phase_eq_start_iff, start]

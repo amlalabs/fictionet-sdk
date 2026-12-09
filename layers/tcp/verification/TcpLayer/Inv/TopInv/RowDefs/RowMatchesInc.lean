@@ -594,6 +594,13 @@ structure RowMatchesInc {Bf Rn : Type}
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
+  /-- The row's listener port and bound address follow the record's last OPEN: after a
+  passive OPEN the record awaits on the row's `listener_port` at its `bound` address; after
+  an active OPEN the row has no listener port (`open_active_with_mtu` clears it). -/
+  passive_binding_sync :
+    (listens inc.log = true → ∃ p, row.listener_port = some p ∧
+      awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
+    (listens inc.log = false → row.listener_port = none)
 
 section
 

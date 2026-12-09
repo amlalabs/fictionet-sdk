@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.WriteResetFrame
 
 /-! # Writing a chosen segment keeps the host's generation
 
@@ -36,18 +37,7 @@ theorem take_owed_generation {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
 
 theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
     (h : Tcp.write_reset mem s out = ok (s', out')) : s'.generation = s.generation := by
-  simp only [TcpEffect.Tcp.write_reset_eq] at h
-  obtain ⟨⟨_, s1⟩, h1, h⟩ := bind_ok_inv h
-  rw [← take_owed_generation h1]
-  -- Every later step keeps the host but for `cookie_sent_at`: split each
-  -- condition as soon as it is not under a binder, then take the next bind.
-  iterate 24 (all_goals (try (first
-    | (split at h)
-    | (simp only [uncurry_apply_pair] at h)
-    | (simp only [bind_ok] at h)
-    | (obtain ⟨_, _, -, h⟩ := Library.bind_pair_ok_inv h; try simp only at h)
-    | (obtain ⟨_, -, h⟩ := bind_ok_inv h))))
-  all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); rfl)
+  obtain ⟨_, s1, h1, rfl | rfl⟩ := TcpEffect.write_reset_frame h <;> exact take_owed_generation h1
 
 theorem write_chosen_generation {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}
     (h : Tcp.write_chosen mem s now out = ok (s', out')) : s'.generation = s.generation := by

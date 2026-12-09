@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
@@ -69,15 +70,10 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   simp only [hp'] at h
   obtain ⟨⟨s2, out1⟩, hwr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   rcases Prod.mk.inj (ok_inj h) with ⟨hs'', _⟩; subst hs''
-  simp only [TcpEffect.Tcp.write_reset_eq] at hwr
-  obtain ⟨⟨owed, s3⟩, htake, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
-  obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
-  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
-  simp only [lift, bind_ok] at hwr
-  obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
-  rcases Prod.mk.inj (ok_inj hwr) with ⟨hs2, _⟩; subst hs2
+  obtain ⟨owed, s3, htake, hs2⟩ := TcpEffect.write_reset_frame hwr
   have htake_lt := take_owed_burst_lt mem (stepped s now) s3 owed htake
-  have hprep_eq : burst mem { s3 with prepared := Prepared.Nothing } = burst mem s3 := rfl
+  have hprep_eq : burst mem { s2 with prepared := Prepared.Nothing } = burst mem s3 := by
+    rcases hs2 with rfl | rfl <;> rfl
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s3 : s3.clock = (stepped s now).clock := by

@@ -601,7 +601,6 @@ theorem startPrefix_passive_of_toListen {Message Secret : Type}
     have entrySplit : entries l = entries (l.take i) ++ [Entry.received peer m] ++
         entries (l.drop (i + 1)) := by
       conv_lhs => rw [splitLog, step, entries_append, entries_append, eventEntries]
-      try rfl
     rw [entrySplit]
     exact mem_prefixes_split _ _ _
   have peerFacts : peer.seg.isSyn = true ∧ peer.d.action = .process := by

@@ -125,7 +125,7 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
             exact TcpLayerTier1.reached_ok _ _
           obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s1.rows at_ row back hmut1 row
           have heq_row : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl⟩
             rw [hrow' j]
             by_cases hja : j = at_
             · subst hja; simp [ho1]

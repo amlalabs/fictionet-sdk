@@ -13,6 +13,7 @@ their callers that hold the relation pass nothing.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines Machines.Calls
 
 set_option autoImplicit false
 

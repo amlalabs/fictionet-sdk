@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.After
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Effect.Tcp.OwedWireLen
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
@@ -63,17 +64,8 @@ private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     {s2 : Tcp M Bf Rn Rw Ow} {out' : Slice U8}
     (hw : Tcp.write_reset mem s out = ok (s2, out')) :
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
-  simp only [TcpEffect.Tcp.write_reset_eq] at hw
-  obtain ⟨⟨_, s_tk⟩, htk, hw⟩ := bind_ok_inv hw
-  obtain ⟨hr, hc, hro⟩ := take_owed_rows_and_ro s htk
-  -- Every later step keeps the host but for `cookie_sent_at`.
-  iterate 24 (all_goals (try (first
-    | (split at hw)
-    | (simp only [uncurry_apply_pair] at hw)
-    | (simp only [bind_ok] at hw)
-    | (obtain ⟨_, _, -, hw⟩ := Library.bind_pair_ok_inv hw; try simp only at hw)
-    | (obtain ⟨_, -, hw⟩ := bind_ok_inv hw))))
-  all_goals (obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hw); exact ⟨hr, hc, hro⟩)
+  obtain ⟨_, s_tk, htk, rfl | rfl⟩ := TcpEffect.write_reset_frame hw <;>
+    exact take_owed_rows_and_ro s htk
 
 theorem encode_eq_of_fields_local (net : TcpProtoSpec.Network)
     (r seg : TcpProtoSpec.Segment)

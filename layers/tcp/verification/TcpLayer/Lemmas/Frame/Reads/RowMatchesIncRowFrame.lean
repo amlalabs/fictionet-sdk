@@ -125,6 +125,7 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
   | .recvColdLast, r, r' => r'.recv_cold.early_last = r.recv_cold.early_last
   | .recvColdInvalidAck, r, r' => r'.incarnation.recv_cold.invalid_ack_at = r.incarnation.recv_cold.invalid_ack_at
+  | .listenerPort, r, r' => r'.listener_port = r.listener_port
 
 theorem Part.prevLossEnd {B E : Type} {row next : conn.Conn B E}
     (same : Part.sendColdLoss.Same row next) :

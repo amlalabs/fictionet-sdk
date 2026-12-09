@@ -138,6 +138,8 @@ inductive Fld where
   /-- After unanswered probes, an owed keep-alive implies processed arrivals are `keep_alive_ms` old. -/
   | ka_owed_rxs_due
   | invalid_ack_sync
+  /-- The listener port and bound address follow the record's last OPEN. -/
+  | passive_binding_sync
   deriving DecidableEq, Repr
 
 section
@@ -633,6 +635,10 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
+  | .passive_binding_sync =>
+    (listens inc.log = true → ∃ p, row.listener_port = some p ∧
+      awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
+    (listens inc.log = false → row.listener_port = none)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -659,7 +665,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
       h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed,
-      h.early_last_newest, h.orphan_release, h.ka_owed_rxs_due, h.invalid_ack_sync
+      h.early_last_newest, h.orphan_release, h.ka_owed_rxs_due, h.invalid_ack_sync,
+      h.passive_binding_sync
       ]
   · intro h
     exact ⟨
@@ -684,7 +691,8 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
       h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed,
-      h Fld.early_last_newest, h Fld.orphan_release, h Fld.ka_owed_rxs_due, h Fld.invalid_ack_sync
+      h Fld.early_last_newest, h Fld.orphan_release, h Fld.ka_owed_rxs_due, h Fld.invalid_ack_sync,
+      h Fld.passive_binding_sync
       ⟩
 
 /-- Field `f` of a match. -/

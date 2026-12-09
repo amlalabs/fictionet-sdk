@@ -72,7 +72,7 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (hdue : DueInv mem laws s cs l) :
     RowsInv mem laws config key s0 cs l ∧ NotBeforeInv mem laws s0 cs l ∧
       DueInv mem laws s0 cs l := by
-  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow, hgen⟩ := heq
+  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow, hgen, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -346,7 +346,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hs1, hset])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
     have heq : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl⟩
       rw [hrow' j]
       by_cases hjn : j = nm.row
       · subst hjn; simp [ho]

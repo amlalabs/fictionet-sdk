@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: the two-event HostReads extension for a live incarnation -/
 
@@ -68,10 +69,12 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
     (huniq_tcb2 : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf (init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }])
         ((subLog nm log).length + 2) (awaitsAt nm log)).tcbs →
-      p ∉ (recordAt cs log nm').tcbs) :
+      p ∉ (recordAt cs log nm').tcbs)
+    (notRebuilt1 : ∀ en, x1.ev ≠ .rebuilt en := by intro _ h; cases h)
+    (notRebuilt2 : ∀ en, x2.ev ≠ .rebuilt en := by intro _ h; cases h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x1, .conn nm x2])
       (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, cookieOpens⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x1.ev, x2.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n
   have hrec_nm := hrecs nm hmem
@@ -196,7 +199,13 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
       exact (noHandoff donor close t (List.mem_of_getElem? got) closes).elim))
     donorFrame prefixFrame
   rw [records] at nextOk
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, newHandoffs⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, newHandoffs,
+    TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun e member n y en same => by
+      subst same
+      rw [List.mem_cons, List.mem_singleton] at member
+      rcases member with same | same
+      · obtain rfl := (HostEv.conn.inj same).2; exact notRebuilt1 en
+      · obtain rfl := (HostEv.conn.inj same).2; exact notRebuilt2 en)⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostLog.names_append] at hn

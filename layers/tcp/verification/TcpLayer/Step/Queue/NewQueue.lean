@@ -16,6 +16,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.WriteResetFrame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,17 +37,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_reset mem s out = ok (s', out')) : HostOk lw s' := by
-  simp only [TcpEffect.Tcp.write_reset_eq] at h
-  obtain ⟨⟨o, s1⟩, h1, h⟩ := bind_ok_inv h
-  have hq1 := take_owed_queue lw s s1 o hq h1
-  -- Every later step keeps the queue: it writes only `cookie_sent_at`.
-  iterate 24 (all_goals (try (first
-    | (split at h)
-    | (simp only [uncurry_apply_pair] at h)
-    | (simp only [bind_ok] at h)
-    | (obtain ⟨_, _, -, h⟩ := Library.bind_pair_ok_inv h; try simp only at h)
-    | (obtain ⟨_, -, h⟩ := bind_ok_inv h))))
-  all_goals (obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h); exact hq1)
+  obtain ⟨o, s1, h1, rfl | rfl⟩ := TcpEffect.write_reset_frame h <;>
+    exact take_owed_queue lw s s1 o hq h1
 
 theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_chosen mem s now out = ok (s', out')) : HostOk lw s' := by

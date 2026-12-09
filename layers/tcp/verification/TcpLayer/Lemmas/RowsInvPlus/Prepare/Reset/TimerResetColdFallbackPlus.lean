@@ -36,6 +36,8 @@ import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.WriteResetFrame
+import TcpLayer.Lemmas.Queue.QueuedResets
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,6 +122,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     simp only [hs1_ow, hs1_os]
   obtain ⟨r, henc_eq, hsp, hdp, hsq, hak, hfl, hwn, hur, hop, hdt⟩ :=
     write_reset_encodes_owed (laws := laws) s1 out hstart1 (by rw [ho_eq]; exact hout) hwr
+      (by rw [ho_eq]; exact hq.head_syn_mss hpos hci.owed_start_lt)
   rw [ho_eq] at henc_eq hsp hdp hsq hak hfl hop
   -- Extract `take_owed` inside `hwr` for `s_wr`'s fields
   have hs_wr_fields :
@@ -130,25 +133,13 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       s_wr.owed_start.val = (s.owed_start.val + 1) % ((owedLaw laws).view s.owed).length ∧
       s_wr.owed_len.val = s.owed_len.val - 1 ∧
       s_wr.owed_start.val < ((owedLaw laws).view s.owed).length := by
-    simp only [TcpEffect.Tcp.write_reset_eq] at hwr
-    obtain ⟨⟨_, s_tk⟩, htk, hwr⟩ := bind_ok_inv hwr
-    simp only [uncurry_apply_pair] at hwr
+    obtain ⟨_, s_tk, htk, hs_wr⟩ := TcpEffect.write_reset_frame hwr
     obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ :=
       take_owed_fields_readback (laws := laws) s1 hstart1 hlen1 hpos1 htk
     rw [hs1_rows] at f1; rw [hs1_clk] at f2; rw [hs1_key] at f3; rw [hs1_ow] at f4 f10 f12
     rw [hs1_ro] at f5; rw [hs1_ao] at f6; rw [hs1_turn] at f7; rw [hs1_dm] at f8 f9
     rw [hs1_da] at f9; rw [hs1_os] at f10; rw [hs1_ol] at f11
-    obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
-    split at hwr
-    · obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
-      simp only [lift, bind_ok] at hwr
-      obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hwr)
-      exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩
-    · simp only [lift, bind_ok] at hwr
-      obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
-      obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hwr)
-      exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩
+    rcases hs_wr with rfl | rfl <;> exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩
   obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ := hs_wr_fields
   set o := ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt
   obtain ⟨ost, host_eq, host_len, host_rep, -⟩ := hq.owed_match

@@ -148,7 +148,8 @@ theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
   have hpair : (extendMany c es).pair = c.pair := rfl
   have hpr : proj (entries (c.log ++ es)) = proj (entries c.log) ++ proj (entries es) := by
     rw [TcpLayerTopRecoverable.entries_append]; exact List.filterMap_append
-  rw [hag, hpair, hpr, listens_append_noOpen c.log es hno hnoR, activeOpen_append_noOpen c.log es hno hnoR,
+  rw [hag, hpair, hpr, listens_append_noOpen c.log es hno (NoRebuiltOpen.of_none hnoR),
+    activeOpen_append_noOpen c.log es hno (NoRebuiltOpen.of_none hnoR),
     phase_append_nonTxRx c.agreed _ _ hnt] at hq
   cases hend' : ended (proj (entries c.log) ++ proj (entries es))
   · rw [hend'] at hq
