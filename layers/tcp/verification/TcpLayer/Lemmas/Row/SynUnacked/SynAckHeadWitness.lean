@@ -50,9 +50,12 @@ theorem suffix_events :
 /-- Before the suffix the peer's SYN is in the log, nothing is owed and the reads hold. -/
 theorem before : (peerSyn l2).isSome = true ∧ SynAckHeadLog peerAgreed l2 := by
   have owed2 : owedReplies peerAgreed l2 = [] := by decide +kernel
+  have none : Reply.synAck ∉ owedReplies peerAgreed l2 := by
+    rw [owed2]
+    exact List.not_mem_nil
   exact ⟨by decide +kernel,
-    ⟨fun member => by rw [owed2] at member; cases member,
-      fun _ member => by rw [owed2] at member; cases member⟩⟩
+    { before_fin := fun member => absurd member none
+      first_order := fun _ member => absurd member none }⟩
 
 /-- After the suffix the <SYN,ACK> is owed with our FIN in the log. -/
 theorem after : ¬ SynAckHeadLog peerAgreed (l2 ++ suffix) := by
