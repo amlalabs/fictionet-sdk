@@ -47,7 +47,8 @@ def Link.freed_at_loop
   Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
   (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
   (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When)
-  (neighbours : Slice Neighbour) (earliest : Std.U64) («at» : Std.Usize) :
+  (w2 : When) (neighbours : Slice Neighbour) (earliest : Std.U64)
+  («at» : Std.Usize) :
   Result Std.U64
   := do
   let i16 := Slice.len neighbours
@@ -96,7 +97,8 @@ def Link.freed_at_loop
               due := i14,
               arp_due := i15,
               deferred := w,
-              last_deferral := w1
+              last_deferral := w1,
+              prior_deferral := w2
             } «at»
         let i20 ← lift (core.num.U64.saturating_add i19 retry_ms)
         ok (core.num.U64.saturating_add i20 i7)
@@ -115,7 +117,7 @@ def Link.freed_at_loop
                       else ok earliest
     let at1 ← «at» + 1#usize
     Link.freed_at_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n
-      t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 neighbours earliest1 at1
+      t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 w w1 w2 neighbours earliest1 at1
   else ok earliest
 partial_fixpoint
 
@@ -143,7 +145,7 @@ def Link.freed_at
     self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms
     self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
     self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
-    self.now self.due self.arp_due self.deferred self.last_deferral neighbours
-    core.num.U64.MAX 0#usize
+    self.now self.due self.arp_due self.deferred self.last_deferral
+    self.prior_deferral neighbours core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

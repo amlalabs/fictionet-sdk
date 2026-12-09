@@ -56,7 +56,7 @@ def discovery.Link.resolve_owed_na_loop
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
     × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
-    When × When)
+    When × When × When)
   := do
   if k < self.owed_len
   then
@@ -107,7 +107,8 @@ def discovery.Link.resolve_owed_na_loop
       self.neighbours_used, self.neighbour_hint, self.keep_ms,
       self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
       self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
-      self.now, self.due, self.arp_due, self.deferred, self.last_deferral)
+      self.now, self.due, self.arp_due, self.deferred, self.last_deferral,
+      self.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolve_owed_na]:
@@ -140,7 +141,7 @@ def discovery.Link.resolve_owed_na
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
     let size := Slice.len s
     let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i8, i9, t4,
-      i10, i11, i12, i13, i14, i15, w, w1) ←
+      i10, i11, i12, i13, i14, i15, w, w1, w2) ←
       discovery.Link.resolve_owed_na_loop memoryMemoryInst self now destination
         en.link size 0#usize
     ok
@@ -171,7 +172,8 @@ def discovery.Link.resolve_owed_na
         due := i14,
         arp_due := i15,
         deferred := w,
-        last_deferral := w1
+        last_deferral := w1,
+        prior_deferral := w2
       }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::finish_apply6]:

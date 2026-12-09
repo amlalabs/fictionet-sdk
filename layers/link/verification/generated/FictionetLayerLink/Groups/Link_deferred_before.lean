@@ -35,12 +35,18 @@ def Link.deferred_before
   Clause0_OwedUp) (now : Std.U64) :
   Result Bool
   := do
-  match self.last_deferral with
-  | When.Never => ok false
-  | When.At «at» =>
-    if «at» < now
-    then let i ← now - «at»
-         ok (i = 1#u64)
-    else ok false
+  if now = 0#u64
+  then ok false
+  else
+    let before ← now - 1#u64
+    let last ←
+      match self.last_deferral with
+      | When.Never => ok false
+      | When.At «at» => ok («at» = before)
+    let prior ←
+      match self.prior_deferral with
+      | When.Never => ok false
+      | When.At «at» => ok («at» = before)
+    ok (last || prior)
 
 end fictionet_layer_link

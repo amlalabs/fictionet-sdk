@@ -91,7 +91,7 @@ def Stack.configure_loop0
     fictionet_layer_link.Owed 8#usize) × Std.Usize × Std.Usize × (Array
     fictionet_layer_link.OwedUp 32#usize) × Std.Usize × Std.Usize ×
     Std.Usize × Std.U64 × Std.U64 × Std.U64 × fictionet_layer_link.When ×
-    fictionet_layer_link.When)
+    fictionet_layer_link.When × fictionet_layer_link.When)
   := do
   if link.addresses_len > 0#usize
   then
@@ -108,7 +108,8 @@ def Stack.configure_loop0
       link.neighbours_used, link.neighbour_hint, link.keep_ms,
       link.unreachable_ms, link.nd, link.owed, link.owed_start, link.owed_len,
       link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices,
-      link.now, link.due, link.arp_due, link.deferred, link.last_deferral)
+      link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
+      link.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack}::configure]: loop 1:
@@ -257,7 +258,7 @@ def Stack.configure_loop3
     (Array fictionet_layer_link.Owed 8#usize) × Std.Usize × Std.Usize ×
     (Array fictionet_layer_link.OwedUp 32#usize) × Std.Usize × Std.Usize ×
     Std.Usize × Std.U64 × Std.U64 × Std.U64 × fictionet_layer_link.When ×
-    fictionet_layer_link.When)
+    fictionet_layer_link.When × fictionet_layer_link.When)
   := do
   if «at» < link.nd.own_len
   then
@@ -288,7 +289,7 @@ def Stack.configure_loop3
       link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
       link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
       link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
-      link.last_deferral)
+      link.last_deferral, link.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack}::configure]:
@@ -308,7 +309,7 @@ def Stack.configure
                then ok addrs6_len
                else ok i
   let (m, i1, i2, a, a1, i3, a2, i4, i5, a3, i6, nh, i7, i8, n, a4, i9, i10,
-    a5, i11, i12, i13, i14, i15, i16, w, w1) ←
+    a5, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
     Stack.configure_loop0 self.link
   let broadcasts := Array.repeat 4#usize 0#u32
   let (host, link, broadcasts1, broadcast_count) ←
@@ -340,7 +341,8 @@ def Stack.configure
         due := i15,
         arp_due := i16,
         deferred := w,
-        last_deferral := w1
+        last_deferral := w1,
+        prior_deferral := w2
       } broadcasts 0#usize 0#usize
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
@@ -353,8 +355,8 @@ def Stack.configure
   let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
   let (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, a10,
     i25, a11, a12, i26, i27, i28, i29, i30, i31, i32, i33, s1, s2, i34, a13, e,
-    i35, i36, w2, w3, i37, a14, i38, i39, a15, i40, i41, i42, i43, i44, i45,
-    w4, w5) ←
+    i35, i36, w3, w4, i37, a14, i38, i39, a15, i40, i41, i42, i43, i44, i45,
+    w5, w6, w7) ←
     Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
   let host1 ←
     install_routes
@@ -409,8 +411,8 @@ def Stack.configure
                   enabled := e,
                   enabled_at := i35,
                   rs_delay := i36,
-                  last_rs := w2,
-                  ns_unheld := w3,
+                  last_rs := w3,
+                  ns_unheld := w4,
                   dest_next := i37
                 },
               owed := a14,
@@ -423,8 +425,9 @@ def Stack.configure
               now := i43,
               due := i44,
               arp_due := i45,
-              deferred := w4,
-              last_deferral := w5
+              deferred := w5,
+              last_deferral := w6,
+              prior_deferral := w7
             },
           ip := i46
       }
