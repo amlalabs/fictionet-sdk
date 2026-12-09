@@ -48,7 +48,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem inc_trace (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened := by
+      inc.start.isReopened (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+      (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) := by
   have hnet_eq : network inc.pair = some (rowNet row.ends.network) := by
     rw [← C.hrm0.pair_eq C.hft]
     unfold endsToPair rowNet network
