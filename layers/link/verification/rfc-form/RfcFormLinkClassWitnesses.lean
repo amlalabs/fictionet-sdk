@@ -439,7 +439,46 @@ theorem others_never_put_off_retransmission (cache : Ip6 → Option Entry)
     (soliciting cache owed times sinces).Overdue Checks.x
       ((State.initial Checks.x).nd.vars.retransTimer + Checks.x.timerSlack + 1) :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [soliciting],
-    by simp [soliciting, State.initial, Checks.x]⟩))⟩
+    by simp [soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+
+/-- `yLl` of `soliciting` alone, after the layer below answered "later" at
+2000, its retransmission's deadline, with an address assigned then (`src`)
+or not. -/
+def solicitingDeferred (src : Bool) : NdState :=
+  { soliciting (fun _ => none) [] (fun _ => []) (fun _ => 0) with deferred := some (2000, src) }
+
+/-- Positive: the deferral at 2000 moves the retransmission due at 2000 to
+2001, as in the native run on #215 (a solicitation due, deferred, offered
+again at the next time). -/
+theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Checks.x 2001 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · simp [solicitingDeferred, soliciting, State.initial, NdState.test] at h
+  · by_cases ha : a = yLl
+    · subst ha
+      rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+      · simp [solicitingDeferred, soliciting] at h; subst h; cases hr
+      · simp [solicitingDeferred, soliciting] at hm
+    · simp [solicitingDeferred, soliciting, ha] at h
+  · simp only [solicitingDeferred, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    exact hmv ⟨true, rfl, by simp [solicitingDeferred, soliciting, State.initial, Checks.x], rfl⟩
+  · simp [solicitingDeferred, soliciting, State.initial] at h
+  · simp [solicitingDeferred, soliciting, State.initial] at h
+
+/-- Negative: the deferral moves the deadline one time only: not sent at
+2001, the retransmission is overdue at 2002. -/
+theorem deferral_moves_one_time : (solicitingDeferred true).Overdue Checks.x 2002 :=
+  ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
+    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+
+/-- Negative: with no address assigned at the deferral the solicitation
+could not have gone then (`nsUnsendable` makes no frame), so the deferral
+does not move it: overdue at 2001. -/
+theorem deferral_without_source_moves_nothing :
+    (solicitingDeferred false).Overdue Checks.x 2001 :=
+  ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
+    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
 
 /-- `zLl` resolved at 1500 with its solicitation at 1500, beside `yLl`. -/
 def solicitingZ : NdState :=
