@@ -670,8 +670,8 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
   exact old.of_snoc (row' := { row with now := eff, owes := ow }) (inc' := inc')
     (fun hr => rowRecords_synSent_connRst eff ow hr hss hpeer hle hact hq howed hag hlog)
     (fun _ _ waiting => conn.State.noConfusion (hss.symm.trans waiting))
-    (fun r => r.of_inert_snd rfl rfl rfl rfl rfl id hag
-      (by rw [hlog, List.append_assoc]; rfl)
+    (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id hag
+      (by rw [hlog, List.append_assoc]; simp)
       (by
         rw [hlog, hag, TcpLayerTopRowRecovery.sndState_snoc_sent_rst _ _ _ _ hq,
           TcpLayerTopDataRfc.proj_append]
