@@ -38,7 +38,8 @@ theorem emit_recover_cover
       entries inc.log ++ [.sent tx more] := by rw [appendOwn_entries]; rfl
   have htxseg : tx.seg = seg := by rw [C.htx]
   have hu : row'.incarnation.send.una = row.incarnation.send.una := C.hcur.una
-  have hcg : row'.incarnation.congestion = row.incarnation.congestion := C.hpost.congestion_eq
+  have hcg : row'.incarnation.congestion.recover = row.incarnation.congestion.recover :=
+    congrArg (·.recover) C.hpost.congestion_eq
   have hseq_le : s'.built.plan.seq.val ≤ row.send.max.val := C.ready.plan_facts.seq_le_max
   have hend := emit_end_val C
   have hseglen := emit_segLen C
