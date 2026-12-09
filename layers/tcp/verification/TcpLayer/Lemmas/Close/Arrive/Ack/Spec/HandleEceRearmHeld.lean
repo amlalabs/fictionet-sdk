@@ -70,7 +70,9 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
            TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))
        c' = if isNewer then { c with
               incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
-              owes := (decide (window > c.incarnation.send.window) && (c.flight.retry_end != 0#u64)) || c.owes }
+              owes := if window > c.incarnation.send.window then
+                  (if c.flight.retry_end != 0#u64 then true else c.owes)
+                else c.owes }
             else c) := by
   unfold arrive.Conn.update_window_scaled
   obtain ⟨wp, hwp, hwpv⟩ := TcpLayerArrive.wire_val position
@@ -117,7 +119,9 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
     refine ⟨if TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val)
         then { c with
           incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
-          owes := (decide (window > c.incarnation.send.window) && (c.flight.retry_end != 0#u64)) || c.owes } else c,
+          owes := if window > c.incarnation.send.window then
+                  (if c.flight.retry_end != 0#u64 then true else c.owes)
+                else c.owes } else c,
       ?_, ?_⟩
     · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, hwl2, hwa, seq_le32_spec, hwl2_eq, hwa_eq,
         TcpEffect.flight_has_retry_eq]
@@ -149,7 +153,9 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
     refine ⟨if TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val)
         then { c with
           incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
-          owes := (decide (window > c.incarnation.send.window) && (c.flight.retry_end != 0#u64)) || c.owes } else c,
+          owes := if window > c.incarnation.send.window then
+                  (if c.flight.retry_end != 0#u64 then true else c.owes)
+                else c.owes } else c,
       ?_, ?_⟩
     · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, seq_le32_spec, hle_eq,
         TcpEffect.flight_has_retry_eq]

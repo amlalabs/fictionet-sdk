@@ -32,6 +32,7 @@ import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
 import TcpLayer.Effect.Arrive.SampleKarn
 import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -279,8 +280,8 @@ theorem cap_successive_loss_kc (x d : conn.Conn B E) (una cwnd thresh : U64)
 
 theorem update_window_scaled_kc (x d : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : Kc d = Kc x := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  unfold TcpEffect.updateWindowScaled at h
   split at h <;> rw [← ok_inj h]
 
 theorem take_window_kc (x d : conn.Conn B E) (p u a w : U64)

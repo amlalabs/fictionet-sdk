@@ -190,14 +190,14 @@ theorem deferred_backoff_branch
     let r1Hit : Prop := R1Hit ready now
     let marked : conn.Conn Bf Rn :=
       if r1Hit then
-        { clearLimitedTransmit ready with
-          incarnation.cold_mask := if ready.retrans.r1_advised then (clearLimitedTransmit ready).cold_mask
-            else (clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX,
+        { clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
+          incarnation.cold_mask := if ready.retrans.r1_advised then (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask
+            else (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask ||| conn.COLD_RX,
           incarnation.retrans := { ready.retrans with
             retransmissions := rtoExpiryCount ready, r1_advised := true, negative_advice_owed := true },
           reports := r1Reports ready }
       else
-        { clearLimitedTransmit ready with
+        { clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
           incarnation.retrans := { ready.retrans with retransmissions := rtoExpiryCount ready } }
     have hwaitMarked : TcpLayerTopTimersTickRto.WaitingBackoff
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -222,33 +222,33 @@ theorem deferred_backoff_branch
     have hr1Iff : r1Hit ↔ RtoR1Due row now := r1Hit_ready_iff hready
     have hcmMarked : ColdMaskSound marked ∧
         (marked.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-      have hcmCleared := coldMaskSound_clearLimitedTransmit ready hready.cold_sound
+      have hcmCleared := coldMaskSound_clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) hready.cold_sound
       have hdefReady : (ready.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
         refine hready.deferred_bit.trans ?_
         obtain ⟨_, _, _, _, _, _, hrI⟩ := idleKept_eq hready.idle
         rw [hrI]
-      have hdefCleared : ((clearLimitedTransmit ready).cold_mask.val &&& conn.COLD_DEFERRED.val) =
+      have hdefCleared : ((clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (row.cold_mask.val &&& conn.COLD_DEFERRED.val) :=
-        (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred ready).trans hdefReady
+        (TcpLayerTopTimersTickRto.clearLimitedTransmit_deferred (TcpLayerRetransmitTimeout.retransmitCancelled ready)).trans hdefReady
       by_cases hr1 : r1Hit
       · simp only [marked, hr1, ↓reduceIte]
         refine ⟨?_, ?_⟩
-        · exact coldMaskSound_r2_cleared (row := clearLimitedTransmit ready) hcmCleared 255#u8
+        · exact coldMaskSound_r2_cleared (row := clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)) hcmCleared 255#u8
             (by rewrite [conn.COLD_TX_eq]; decide) (by rewrite [conn.COLD_RX_eq]; decide)
             (by
               apply UScalar.eq_of_val_eq
               rw [UScalar.val_and]
-              have hlt : (if ready.retrans.r1_advised = true then (clearLimitedTransmit ready).cold_mask
-                  else (clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX).val < 2 ^ 8 := by
-                have hb := (if ready.retrans.r1_advised = true then (clearLimitedTransmit ready).cold_mask
-                  else (clearLimitedTransmit ready).cold_mask ||| conn.COLD_RX).hBounds
+              have hlt : (if ready.retrans.r1_advised = true then (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask
+                  else (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask ||| conn.COLD_RX).val < 2 ^ 8 := by
+                have hb := (if ready.retrans.r1_advised = true then (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask
+                  else (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask ||| conn.COLD_RX).hBounds
                 dsimp only [UScalar.max, UScalarTy.numBits] at hb; omega
               exact (Nat.mod_eq_of_lt hlt).symm.trans (Nat.and_two_pow_sub_one_eq_mod _ 8).symm)
             (fun ht => by simpa [coldTx, clearLimitedTransmit] using ht)
             (fun ha _ => by unfold coldRx; simp [ha])
         · exact (TcpLayerTopTimersTickRto.r1_cold_mask_deferred ready.retrans.r1_advised
-            (clearLimitedTransmit ready).cold_mask).trans hdefCleared
+            (clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).cold_mask).trans hdefCleared
       · simp only [marked, hr1, ↓reduceIte]
         refine ⟨?_, hdefCleared⟩
         exact ⟨fun ht => hcmCleared.1 (by simpa [coldTx] using ht),

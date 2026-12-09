@@ -445,7 +445,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           hftw0, rfl, rfl, hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
-          rfl, rfl, rfl, (by dsimp only [s2, c1]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
+          rfl, rfl, rfl, (by dsimp only [s2, c1, flightBase]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
           Or.inr ⟨rfl, hsk0⟩⟩
   obtain ⟨self1, hs1_t, hs1_f,
     h_st, _, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,

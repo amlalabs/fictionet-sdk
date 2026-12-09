@@ -288,7 +288,7 @@ theorem sent_walk {B E : Type}
         · simp only [hIdle, ↓reduceIte] at hs6_op
           exact (arm_idle_spec iR iM eR eM c_pre6 self6 hs6_op).reopen
       have htail := sent_tail_burst_eq now self6 self7 self8 c1 tc2 b_mt unsent_v hs7 hs8 h
-      left
+      refine .ordinary (Or.inl ?_)
       rw [htail.1]
       exact probeAnsBit_clear_reopen c self6 beforeTw
         (by rw [hs6_reopen, cp_reo, s5_reo3]; exact afterTw)
@@ -304,7 +304,7 @@ theorem sent_walk {B E : Type}
     rcases hpa_disj with hpa_eq | ⟨hpa_yes, hpa_no⟩
     swap
     · have hs6_pa_reo := sent_pa_drop_idle iR iM eR eM idle c c_pre6 self6 hpa_no (cp_reo.trans s5_reo) hs6_op
-      left
+      refine .ordinary (Or.inl ?_)
       rw [htail_eq.1]
       unfold probeAnsBit
       rw [hs6_pa_reo.1, hs6_pa_reo.2, hpa_yes]
