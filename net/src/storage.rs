@@ -149,25 +149,265 @@ pub(crate) fn shift_left<T: Copy>(buf: &mut [T], from: usize, end: usize, dst_st
     }
 }
 
+/// The storage laws clause by clause (#64). Lean states the laws a top
+/// theorem takes of the storage a layer is given (`SliceLawful`,
+/// `RowsLawful` and `PlacesLawful`, `base/core/verification/StorageLaws.lean`;
+/// `PlacesLawful` as restated on #64: a successful `place` does not lower
+/// the count and leaves the place below it). `net` is not translated, so
+/// for `net`'s own storage each clause is one function here, and each
+/// storage kind runs it in a Kani harness named after the kind, the bound
+/// and the clause, with the index and the values symbolic.
+///
+/// A row has no `PartialEq`, and Kani cannot compare a row's octets (the
+/// unused octets of its enums read differently each time, and a TCP row's
+/// 1,568 octets exhaust memory), so a row is followed by where it is: a
+/// row read at the same place, which no write touched, is the same row;
+/// a row read where it was written is the row written. Where a row has a
+/// field to read (`key`: a UDP row's port, symbolic), the harness reads it
+/// as well.
+#[cfg(kani)]
+pub(crate) mod laws {
+    use fictionet_core::layer::{Places, Rows};
+
+    /// `SliceLawful` (`base/core/verification/StorageLaws.lean`) for `x`.
+    /// `as_ref` and `as_mut` show the same slice, and what is written back
+    /// through `as_mut` at that length (`new`'s first elements, as many as
+    /// the slice holds) is what `as_ref` then shows.
+    pub(crate) fn slice_lawful<T, S, const N: usize>(x: &mut S, new: &[T; N])
+    where
+        T: Copy + PartialEq,
+        S: AsRef<[T]> + AsMut<[T]>,
+    {
+        let shown = x.as_ref();
+        let len = shown.len();
+        kani::assume(len <= N);
+        let mut seen = *new;
+        for k in 0..N {
+            if k < len {
+                seen[k] = shown[k];
+            }
+        }
+        let view = x.as_mut();
+        assert!(view.len() == len);
+        for k in 0..N {
+            if k < len {
+                assert!(view[k] == seen[k]);
+            }
+        }
+        for k in 0..N {
+            if k < len {
+                view[k] = new[k];
+            }
+        }
+        let shown = x.as_ref();
+        assert!(shown.len() == len);
+        for k in 0..N {
+            if k < len {
+                assert!(shown[k] == new[k]);
+            }
+        }
+    }
+
+    /// Where a row is, and what its key reads.
+    pub(crate) type Seen<K> = Option<(usize, K)>;
+
+    /// What `rows` shows at `at`.
+    pub(crate) fn look<T, K, R: Rows<T>>(rows: &R, at: usize, key: fn(&T) -> K) -> Seen<K> {
+        rows.row(at).map(|row| (core::ptr::from_ref(row).addr(), key(row)))
+    }
+
+    /// Whether the row at `a` and the row at `b` share no octet.
+    const fn apart<T>(a: usize, b: usize) -> bool {
+        let size = size_of::<T>();
+        a.saturating_add(size) <= b || b.saturating_add(size) <= a
+    }
+
+    /// A slice as its rows and places show it: where it is, its length, and
+    /// what `place` reads of each element, for up to `N` elements.
+    pub(crate) fn shape<T, P: Copy, const N: usize>(
+        s: &[T],
+        place: fn(&T) -> P,
+        none: P,
+    ) -> (usize, usize, [P; N]) {
+        assert!(s.len() <= N);
+        let mut seen = [none; N];
+        for (k, kept) in seen.iter_mut().enumerate() {
+            if let Some(element) = s.get(k) {
+                *kept = place(element);
+            }
+        }
+        (s.as_ptr().addr(), s.len(), seen)
+    }
+
+    /// Storage whose whole state, as its rows and places show it, a harness
+    /// can keep and compare, for the clauses that say a call changed
+    /// nothing (`t' = t`).
+    pub(crate) trait Whole {
+        /// The state kept.
+        type Was: PartialEq;
+        /// The state now.
+        fn keep(&self) -> Self::Was;
+    }
+
+    /// `RowsLawful`, first clause: `row` and `row_mut` read the same row.
+    pub(crate) fn rows_row_mut_reads_row<T, R: Rows<T>>(rows: &mut R, at: usize) {
+        let seen = rows.row(at).map(|row| core::ptr::from_ref(row).addr());
+        let got = rows.row_mut(at).map(|row| core::ptr::from_mut(row).addr());
+        kani::cover!(got.is_some(), "a row is there");
+        assert!(seen == got);
+    }
+
+    /// `RowsLawful`, second clause: a row written back through `row_mut` is
+    /// read back as written, the count and every other row unchanged.
+    pub(crate) fn rows_write_back_reads_back<T, K: PartialEq, R: Rows<T>>(
+        rows: &mut R,
+        at: usize,
+        other: usize,
+        new: T,
+        key: fn(&T) -> K,
+    ) {
+        let count = rows.count();
+        let seen = look(rows, other, key);
+        let written = key(&new);
+        if let Some(row) = rows.row_mut(at) {
+            *row = new;
+            let place = core::ptr::from_mut(row).addr();
+            kani::cover!(other != at && seen.is_some(), "another row is read after the write");
+            assert!(rows.count() == count);
+            if other == at {
+                assert!(look(rows, at, key) == Some((place, written)));
+            } else {
+                assert!(look(rows, other, key) == seen);
+                assert!(seen.as_ref().is_none_or(|(there, _)| apart::<T>(place, *there)));
+            }
+        }
+    }
+
+    /// `RowsLawful`, third clause: there is no row from the count on.
+    pub(crate) fn rows_none_from_count<T, R: Rows<T>>(rows: &R, at: usize) {
+        kani::assume(at >= rows.count());
+        assert!(rows.row(at).is_none());
+    }
+
+    /// `RowsLawful`, fourth clause: writing back nothing where there was
+    /// nothing changes nothing.
+    pub(crate) fn rows_empty_write_back_keeps<T, R: Rows<T> + Whole>(rows: &mut R, at: usize) {
+        let was = rows.keep();
+        let empty = rows.row_mut(at).is_none();
+        kani::cover!(empty, "no row there");
+        if empty {
+            assert!(rows.keep() == was);
+        }
+    }
+
+    /// `PlacesLawful` (as restated on #64), first clause: a row put into a
+    /// place was put into an empty one and is read there; the count does
+    /// not fall and is past the place; every other row is unchanged.
+    pub(crate) fn places_place_into_empty_reads_back<T, K: PartialEq, R: Places<T>>(
+        rows: &mut R,
+        at: usize,
+        other: usize,
+        row: T,
+        key: fn(&T) -> K,
+    ) {
+        let empty = rows.row(at).is_none();
+        let count = rows.count();
+        let seen = look(rows, other, key);
+        let placed = key(&row);
+        if rows.place(at, row).is_ok() {
+            kani::cover!(other != at && seen.is_some(), "another row is read after the place");
+            assert!(empty);
+            let now = rows.count();
+            assert!(count <= now && at < now);
+            let there = look(rows, at, key);
+            assert!(there.as_ref().is_some_and(|(_, k)| *k == placed));
+            if other != at {
+                assert!(look(rows, other, key) == seen);
+                if let (Some((place, _)), Some((kept, _))) = (there, seen) {
+                    assert!(apart::<T>(place, kept));
+                }
+            }
+        }
+    }
+
+    /// `PlacesLawful`, second clause: a refused `place` changes nothing.
+    pub(crate) fn places_refused_place_keeps<T, R: Places<T> + Whole>(
+        rows: &mut R,
+        at: usize,
+        row: T,
+    ) {
+        let was = rows.keep();
+        let refused = rows.place(at, row).is_err();
+        kani::cover!(refused, "a place is refused");
+        if refused {
+            assert!(rows.keep() == was);
+        }
+    }
+
+    /// `PlacesLawful`, third clause: a row taken out was there, and the
+    /// place then reads empty, the count and every other row unchanged.
+    pub(crate) fn places_take_was_there<T, K: PartialEq, R: Places<T>>(
+        rows: &mut R,
+        at: usize,
+        other: usize,
+        key: fn(&T) -> K,
+    ) {
+        let count = rows.count();
+        let there = look(rows, at, key);
+        let seen = look(rows, other, key);
+        if let Some(row) = rows.take(at) {
+            kani::cover!(other != at && seen.is_some(), "another row is read after the take");
+            assert!(there.as_ref().is_some_and(|(_, k)| *k == key(&row)));
+            assert!(rows.count() == count);
+            if other == at {
+                assert!(rows.row(at).is_none());
+            } else {
+                assert!(look(rows, other, key) == seen);
+            }
+        }
+    }
+
+    /// `PlacesLawful`, fourth clause: an empty `take` changes nothing.
+    pub(crate) fn places_empty_take_keeps<T, R: Places<T> + Whole>(rows: &mut R, at: usize) {
+        let was = rows.keep();
+        let empty = rows.take(at).is_none();
+        kani::cover!(empty, "nothing to take");
+        if empty {
+            assert!(rows.keep() == was);
+        }
+    }
+}
+
 #[cfg(kani)]
 mod kani_proofs {
+    use super::laws::slice_lawful;
     use super::{ManagedSlice, copy_prefix, shift_left};
 
+    /// `SliceLawful` for a borrowed `ManagedSlice` of up to 4 octets: the
+    /// length, the octets it holds and the octets written back symbolic.
     #[kani::proof]
-    fn kani_managed_slice_borrowed_lawful() {
+    #[kani::unwind(5)]
+    fn managed_slice_borrowed_len4_slice_lawful() {
         let mut backing: [u8; 4] = kani::any();
-        let idx: usize = kani::any();
-        let other: usize = kani::any();
-        let val: u8 = kani::any();
-        kani::assume(idx < 4 && other < 4 && idx != other);
-        let before_other = backing[other];
+        let len: usize = kani::any();
+        kani::assume(len <= 4);
+        let new: [u8; 4] = kani::any();
+        let mut ms = ManagedSlice::from(&mut backing[..len]);
+        slice_lawful(&mut ms, &new);
+    }
 
-        let mut ms = ManagedSlice::from(&mut backing[..]);
-        assert!(ms.as_ref().len() == 4);
-        assert!(ms.as_mut().len() == 4);
-        ms.as_mut()[idx] = val;
-        assert!(ms.as_ref()[idx] == val);
-        assert!(ms.as_ref()[other] == before_other);
+    /// `SliceLawful` for an owned `ManagedSlice` of up to 4 octets: the
+    /// length, the octets it holds and the octets written back symbolic.
+    #[cfg(feature = "alloc")]
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn managed_slice_owned_len4_slice_lawful() {
+        let backing: [u8; 4] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= 4);
+        let new: [u8; 4] = kani::any();
+        let mut ms = ManagedSlice::from(backing[..len].to_vec());
+        slice_lawful(&mut ms, &new);
     }
 
     #[kani::proof]
