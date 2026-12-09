@@ -118,7 +118,7 @@ structure ChangedDue (mem : memory.Memory M Bf Rn Rw Ow)
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
   owed_conn_replies : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.owedReplies inc2.agreed inc2.proto ≠ [] →
-    RowReadyOrDeferred row'
+    RowReadyOrDeferred row' ∨ SynAckHeld row' inc2 s'.clock
   active_open_syn_due : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.state = .SynSent → row'.send.next = row'.send.iss →
     RowReadyOrDeferred row' ∨
@@ -312,7 +312,8 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
   · intro i r0 inc0 hact_i
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.owed_conn_replies hact_i
-    · exact before.owed_conn_replies i r0 inc0 hact1
+    · intro hne
+      exact owedHeld_mono (before.owed_conn_replies i r0 inc0 hact1 hne) clock
   · intro i r0 inc0 hact_i
     rcases active i r0 inc0 hact_i with C | hact1
     · exact C.active_open_syn_due hact_i
@@ -459,7 +460,8 @@ theorem changedDue_now_owes {n' : U64} {ow : Bool}
     ChangedDue mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
   owed_conn_replies := fun hact how_ne => by
     rw [howed] at how_ne
-    exact ready_mono how (hDue.owed_conn_replies at_ row inc (active_before H hact.2.1) how_ne)
+    exact owedHeld_frame (hDue.owed_conn_replies at_ row inc (active_before H hact.2.1) how_ne)
+      (ready_mono how) H.clk_le howed rfl rfl rfl rfl rfl rfl rfl rfl
   active_open_syn_due := fun hact hss hnx =>
     (hDue.active_open_syn_due at_ row inc (active_before H hact.2.1) hss hnx).imp
       (ready_mono how) (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => Nat.le_trans h3 (Nat.add_le_add_right H.clk_le _))⟩)
