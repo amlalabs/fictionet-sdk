@@ -706,18 +706,18 @@ theorem tcpObsEq_symm {a b : Tcp M Bf Rn Rw Ow} (h : TcpObsEq mem a b) :
   refine ⟨?_, h.2.1.symm, fun j => (h.2.2 j).symm⟩
   have h1 := h.1
   cases a; cases b
-  injection h1 with _ h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15
-  subst h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15; rfl
+  injection h1 with _ h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16
+  subst h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16; rfl
 
 theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
     (h1 : TcpObsEq mem a b) (h2 : TcpObsEq mem b c) : TcpObsEq mem a c := by
   refine ⟨?_, h1.2.1.trans h2.2.1, fun j => (h1.2.2 j).trans (h2.2.2 j)⟩
   have e1 := h1.1; have e2 := h2.1
   cases a; cases b; cases c
-  injection e1 with _ a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
-  injection e2 with _ b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15
-  subst a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
-  subst b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15; rfl
+  injection e1 with _ a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16
+  injection e2 with _ b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16
+  subst a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16
+  subst b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16; rfl
 
 /-- Compose a prior `events` burst (at effective arrival clock `clock`) with a second-lookup
 `TcpTopInvPlus` suffix (modulo `TcpObsEq`) into `ArriveOblPlus`. -/
