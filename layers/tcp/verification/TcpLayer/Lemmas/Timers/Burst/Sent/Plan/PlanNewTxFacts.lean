@@ -635,9 +635,9 @@ theorem plan_unsent_syn {B E : Type}
       cases segOf h
       exact syn_case _ (by rewrite [arrive.SYN_eq, arrive.ACK_eq]; decide) pl ho
     | owed hne _ _ => exact absurd hni hne
-    | pathRetry hne .. => exact absurd hni hne
-    | pathRetryAck hne .. => exact absurd hni hne
-    | fresh hne .. => exact absurd hni hne
+    | pathRetry hne _ _ _ _ => exact absurd hni hne
+    | pathRetryAck hne _ _ _ _ _ => exact absurd hni hne
+    | fresh hne _ _ _ => exact absurd hni hne
 
 #print axioms plan_unsent_syn
 
