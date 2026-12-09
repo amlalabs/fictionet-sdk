@@ -272,8 +272,11 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
       { advance := advance_spec s now, timers := htm, prune := hpr }
     by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
-    · obtain ⟨-, rfl⟩ := run.held_of settle hheld
-      exact Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)
+    · obtain ⟨-, held⟩ := run.held_of settle hheld
+      rcases held.eq_or_due with rfl | ⟨_, _, -, -, -, -, hd_ok, rfl⟩
+      · exact Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1)
+      · exact Nat.le_trans (deps.rank_next_due_le inv3.own_len_le hd_ok)
+          (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1))
     have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
     have howed0 : s3.owed_len = 0#usize := by
       by_contra hne
@@ -338,7 +341,7 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
         obtain ⟨a, s', ha, hh, hdisj⟩ := link_arrive_spec deps now b hrel
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr h2⟩
+        · exact ⟨a, s', ha, hh, Or.inr ⟨h2.1, Or.inl h2.2.1, h2.2.2⟩⟩
       call := fun now call hadm hrel => link_call_spec deps now call hadm hrel
       pull := fun now hrel => link_pull_spec deps now hrel
       header := fun rq hrel => link_header_spec deps rq hrel
