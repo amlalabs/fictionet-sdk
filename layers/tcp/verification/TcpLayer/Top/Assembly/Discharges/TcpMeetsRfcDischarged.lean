@@ -64,7 +64,6 @@ import TcpLayer.Step.Close.Arrive.PeerFin.KeptJoinStep
 import TcpLayer.Step.Close.Arrive.PeerFin.Residual.Leaf.PeerFinArrivalPlusOfSteps
 import TcpLayer.Step.Close.Arrive.PeerFin.Untaken
 import TcpLayer.Step.Close.Arrive.Tw.Leaves.TimeWaitDueListener
-import TcpLayer.Step.Close.Arrive.Tw.NoRoom.TimeWaitNoRoom
 import TcpLayer.Step.Data.Arrive.OtherGo.FinWait.FastCutVacuous
 import TcpLayer.Step.Data.Arrive.OtherGo.Kept.Quiet.OtherGoKeptJoinStepHolds
 import TcpLayer.Step.Data.Arrive.OtherGoCloseWait

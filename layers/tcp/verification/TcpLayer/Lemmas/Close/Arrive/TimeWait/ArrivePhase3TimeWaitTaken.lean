@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
-import TcpLayer.Lemmas.Close.Arrive.Reopen.ArrivePhase3ReopenTaken
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -35,7 +34,6 @@ import TcpLayer.Lemmas.Close.Arrive.TimeWait.SlotWfTwStay
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Classify.TwBranchClassify
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
-import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.AckFin
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.EndpointSnocTwCore

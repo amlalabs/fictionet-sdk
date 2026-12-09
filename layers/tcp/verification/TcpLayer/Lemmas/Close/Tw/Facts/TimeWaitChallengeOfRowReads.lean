@@ -677,27 +677,6 @@ theorem RowTwFacts.of_accept_syn {B E : Type}
         rw [hc_not_ftw] at this
         cases this }
 
-/-- `arrive.Conn.restore_time_wait` preserves `RowTwFacts` from `saved_tw`. -/
-theorem RowTwFacts.of_restore_time_wait {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)}
-    {eM : core.convert.AsMut E (Slice assemble.Run)}
-    {c c' : conn.Conn B E} {sv : conn.Incarnation}
-    (facts : RowTwFacts c) (ftw : c.reopen.from_tw = true)
-    (present : c.reopen.saved = some sv)
-    (h : arrive.Conn.restore_time_wait bR bM eR eM c = ok c') :
-    RowTwFacts c' := by
-  obtain ⟨_, run, _⟩ := restore_time_wait_spec bR bM eR eM c sv present
-  rw [run] at h
-  obtain rfl := ok_inj h
-  obtain ⟨hsv_p, hsv_e⟩ := facts.saved_tw ftw sv present
-  exact
-    { keep_alive_off_probes := fun _ _ => hsv_p
-      tw_probes := fun _ => hsv_p
-      ecn_off_quiet := fun _ hoff => hsv_e (by simpa [timeWaitRestoreRow] using hoff)
-      reopen_from_tw_state := fun hfalse => by simp [timeWaitRestoreRow] at hfalse
-      saved_tw := fun hfalse => by simp [timeWaitRestoreRow] at hfalse }
-
 #print axioms hostTwFacts_of_tcp_new
 #print axioms reset_closed_in_place_runs_cleared
 #print axioms time_wait_challenge_of_rowReads
@@ -711,6 +690,5 @@ theorem RowTwFacts.of_restore_time_wait {B E : Type}
 #print axioms RowTwFacts.of_open_active
 #print axioms RowTwFacts.of_open_passive
 #print axioms RowTwFacts.of_accept_syn
-#print axioms RowTwFacts.of_restore_time_wait
 
 end TcpLayerTopCloseTwFacts
