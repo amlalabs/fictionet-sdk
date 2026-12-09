@@ -73,7 +73,7 @@ theorem lastAck_arrive_row_closed
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) row a p rs)
     (hla : row.state = .LastAck) (hreset : row.reset = .None)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (hends : ends_of net sp dp = ok ends)
+    (_hends : ends_of net sp dp = ok ends)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hchecks : TcpLayerTopDataGeneralOpenBranch.ChecksPass
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -103,7 +103,7 @@ theorem lastAck_arrive_row_closed
         reply = .None ∧ final = { ackRow with owes := ackRow.ack_owed || ackRow.owes } ∧
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce row.now =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
             ok (.None, final) ∧ LastAckCloseRel laws config i row final row.now := by
   intro useWith sack sack_len ce' reply final run
   have inactive : row.state ≠ .SynReceived := by
@@ -134,14 +134,15 @@ theorem lastAck_arrive_row_closed
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row row key decoded sg bytes net sp dp ce row.now ends htick
-    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla)))))) hends
+    row row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hla))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row decoded sg bytes ends ce row.now
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
-      (by rw [hla]; exact conn.State.noConfusion))
+    row decoded sg bytes ce (TcpEffect.rowSynOffer row sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
+        (by rw [hla]; exact conn.State.noConfusion)))
     (Or.inl (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion))
     (by rw [show row.incarnation.state = .LastAck from hla]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
@@ -206,7 +207,9 @@ theorem lastAck_close_take_general
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
-        inc.start.isReopened)
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
@@ -223,7 +226,7 @@ theorem lastAck_close_take_general
     (harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce row.now =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, c'))
     {ackRow : conn.Conn Bf Rn} {ack : U64} {ackState : ReceiveState}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -321,7 +324,9 @@ theorem lastAck_close_take_general_from_source
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
-        inc.start.isReopened)
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
