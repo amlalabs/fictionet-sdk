@@ -153,7 +153,7 @@ theorem udp_ip_prepare_grown
       exact ⟨H ++ E, ⟨l₁', l₂', l₃, l₄', _, _, _, h₃, _, i₁', i₂', i₃, by simpa using i₄₃, j'', t₁', t₂',
         t₃, t₄''⟩, ⟨by simp [c], by simp [d]⟩, rfl, IpOwnKept.refl _ _⟩
     rcases cases with ⟨carried, rfl⟩ | ⟨uncarried, ⟨⟨ipHd, rfl⟩, rfl⟩ | ⟨notNow, rfl⟩⟩
-    · cases a with
+    · cases r with
       | Now ipHd =>
         obtain ⟨len, hlen, hc⟩ := bind_ok_inv hc
         have := Result.ok_injective hc
@@ -194,7 +194,7 @@ theorem udp_ip_prepare_grown
       exact refused .LocalNetwork st.ip (l₂ ++ es₂) _ st.link (l₁ ++ es₁) _ i₂'
         (stamped_grow t₂ at₂ on₂) rfl i₁' (stamped_grow t₁ at₁ on₁) rfl
         (fun j => joins_link_never j hd.requested ipHd.requested .LocalNetwork) hc
-    · cases a with
+    · cases r with
       | Now hd' => exact absurd rfl (notNow hd')
       | Later =>
         obtain ⟨ip', es₂, hw, i₂', at₂, on₂⟩ := m₂.want st.last_now hd.requested i₂
