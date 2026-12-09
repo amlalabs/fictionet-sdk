@@ -210,6 +210,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         queued & (text == unsent)
     }
 
+    /// Whether this end's FIN is still to go: queued by CLOSE, or sent and
+    /// then SND.NXT pulled back to it or below.
+    #[inline]
+    pub(crate) const fn fin_unsent(&self) -> bool {
+        match self.incarnation.send.fin {
+            Fin::None => false,
+            Fin::Queued => true,
+            Fin::Sent(at) => self.incarnation.send.next <= at,
+        }
+    }
+
     /// What a pull sends now, if anything.
     #[must_use]
     pub(crate) fn plan(&self) -> Planned {
@@ -1532,16 +1543,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             false
         };
-        if !self.incarnation.ack_owed
-            & !more_text
-            & matches!(self.incarnation.send.fin, Fin::None)
-            & matches!(self.incarnation.resend, Resend::No)
-            & !matches!(
-                self.incarnation.keep_alive_owed,
-                crate::conn::KeepAlive::Owed
-            )
-            & matches!(self.reset, crate::conn::Reset::None)
-            & (self.incarnation.send.next != self.incarnation.send.iss)
+        if !more_text
+            && !self.incarnation.ack_owed
+                & matches!(self.incarnation.resend, Resend::No)
+                & !matches!(
+                    self.incarnation.keep_alive_owed,
+                    crate::conn::KeepAlive::Owed
+                )
+                & matches!(self.reset, crate::conn::Reset::None)
+                & (self.incarnation.send.next != self.incarnation.send.iss)
+            && !self.fin_unsent()
         {
             self.owes = false;
         }
