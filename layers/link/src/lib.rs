@@ -317,6 +317,9 @@ pub struct Link<M: Memory> {
     /// The earliest time an ARP request may be ready to go; `u64::MAX`
     /// for none.
     pub arp_due: u64,
+    /// When the layer below last answered "later" for the frame `prepare`
+    /// offered: nothing is offered again until the link's time moves on.
+    pub deferred: When,
 }
 
 struct NeighbourHint {
@@ -485,6 +488,7 @@ impl<M: Memory> Link<M> {
             now: 0,
             due: u64::MAX,
             arp_due: u64::MAX,
+            deferred: When::Never,
         };
         link.neighbours.as_mut().fill(NO_NEIGHBOUR);
         link.owed_up.as_mut().fill(NOTHING_UP);
@@ -1377,6 +1381,41 @@ impl<M: Memory> Link<M> {
         }
     }
 
+    /// Whether the layer below deferred a frame at the link's time now.
+    #[inline]
+    const fn deferred_now(&self) -> bool {
+        match self.deferred {
+            When::At(at) => at == self.now,
+            When::Never => false,
+        }
+    }
+
+    /// `wake` while a frame is deferred at the link's time: at once for a
+    /// record owed up; else, while a frame is owed now, the next time (it
+    /// is offered again then); else the first timer still to come;
+    /// else never. The next time stops at `u64::MAX - 1`, the last time a
+    /// call runs at.
+    #[cold]
+    #[inline(never)]
+    const fn wake_deferred(&self) -> u64 {
+        if self.owed_up_len > 0 {
+            return 0;
+        }
+        let owed_now = (self.owed_len > 0) | (self.arp_due <= self.now) | (self.due <= self.now);
+        if owed_now {
+            return if self.now < u64::MAX - 1 {
+                self.now + 1
+            } else {
+                u64::MAX - 1
+            };
+        }
+        if self.arp_due < self.due {
+            self.arp_due
+        } else {
+            self.due
+        }
+    }
+
     /// Makes `at` the earliest timer if it is earlier.
     pub const fn schedule(&mut self, at: u64) {
         if at < self.due {
@@ -1950,6 +1989,9 @@ impl<M: Memory> Layer for Link<M> {
         if self.owed_len > 0 {
             self.prune_owed(now);
         }
+        if self.deferred_now() {
+            return None;
+        }
         if self.owed_len == 0 {
             if now >= self.due {
                 let len = self.nd_ready_len(now);
@@ -2030,8 +2072,26 @@ impl<M: Memory> Layer for Link<M> {
         self.wrap_resolved(now, request, to, out);
     }
 
+    /// The frame `prepare` offered cannot go yet: nothing is offered again
+    /// until the link's time moves on.
+    #[cold]
+    #[inline(never)]
+    fn deferred(&mut self, now: u64) {
+        self.advance(now);
+        self.deferred = When::At(self.now);
+    }
+
+    /// The layer below may now take what it deferred.
+    #[inline]
+    fn unblocked(&mut self) {
+        self.deferred = When::Never;
+    }
+
     #[inline]
     fn wake(&self) -> u64 {
+        if self.deferred_now() {
+            return self.wake_deferred();
+        }
         if (self.owed_len > 0) | (self.owed_up_len > 0) {
             0
         } else if self.arp_due < self.due {

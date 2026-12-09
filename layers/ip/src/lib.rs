@@ -1524,6 +1524,10 @@ pub struct Ip<M: Memory> {
     pub host: Host<M>,
     /// The datagrams in reassembly.
     pub reasm: Reasm<M>,
+    /// The clock of the call at which the layer below last answered
+    /// "later" for the message `prepare` offered: nothing is offered again
+    /// at that clock. `u64::MAX` for none.
+    pub deferred_at: u64,
 }
 
 impl<M: Memory> Ip<M> {
@@ -1565,7 +1569,30 @@ impl<M: Memory> Ip<M> {
         Some(Self {
             host,
             reasm: Reasm::new(reassembly, slots, &need),
+            deferred_at: u64::MAX,
         })
+    }
+
+    /// `wake` while a message is owed and the layer below deferred it at a
+    /// clock IP's time has not passed: the earliest of the next time after
+    /// that clock and the timers. The next time stops at `u64::MAX - 1`,
+    /// the last time a call runs at.
+    #[cold]
+    #[inline(never)]
+    const fn wake_deferred(&self) -> u64 {
+        let mut at = if self.deferred_at < u64::MAX - 1 {
+            self.deferred_at + 1
+        } else {
+            u64::MAX - 1
+        };
+        let rw = self.reasm.wake();
+        if rw < at {
+            at = rw;
+        }
+        if self.host.want_wake < at {
+            at = self.host.want_wake;
+        }
+        at
     }
 
     /// Validates a host's initial IPv4 and IPv6 address lists against RFC
@@ -1977,6 +2004,14 @@ impl<M: Memory> Layer for Ip<M> {
                 self.expire(eff);
             }
         }
+        let eff = if now > self.host.now {
+            now
+        } else {
+            self.host.now
+        };
+        if self.deferred_at == eff {
+            return None;
+        }
         self.host.icmp.front()
     }
 
@@ -1992,6 +2027,26 @@ impl<M: Memory> Layer for Ip<M> {
     /// echo reply is not owed again, RFC 1122 3.2.2).
     fn unsent(&mut self, _now: u64, _why: SendRefusal) {
         self.host.icmp.pop();
+    }
+
+    /// The message `prepare` offered cannot go yet: nothing is offered
+    /// again at this call's clock. The clock is not moved: IP's time is the
+    /// latest time it acted at.
+    #[cold]
+    #[inline(never)]
+    fn deferred(&mut self, now: u64) {
+        let now = call_time(now);
+        self.deferred_at = if now > self.host.now {
+            now
+        } else {
+            self.host.now
+        };
+    }
+
+    /// The layer below may now take what it deferred.
+    #[inline]
+    fn unblocked(&mut self) {
+        self.deferred_at = u64::MAX;
     }
 
     #[cfg_attr(not(feature = "small"), inline(always))]
@@ -2038,7 +2093,10 @@ impl<M: Memory> Layer for Ip<M> {
     #[inline]
     fn wake(&self) -> u64 {
         if self.host.icmp.len > 0 {
-            return 0;
+            if (self.deferred_at == u64::MAX) | (self.deferred_at < self.host.now) {
+                return 0;
+            }
+            return self.wake_deferred();
         }
         let rw = self.reasm.wake();
         if self.host.want_wake < rw {
