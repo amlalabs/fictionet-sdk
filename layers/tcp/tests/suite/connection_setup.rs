@@ -2852,7 +2852,10 @@ fn passive_retry_after_r1_owes_negative_advice() {
     let _ = b.take(&A_TO_B, &syn, Syns::Taken, now);
     let pending = b.rows[0].incarnation;
     assert_eq!(pending.state, State::SynReceived);
-    assert_eq!(pending.send.next, pending.send.iss, "the retry rewound SND.NXT");
+    assert_eq!(
+        pending.send.next, pending.send.iss,
+        "the retry rewound SND.NXT"
+    );
     let retry = drain(&mut b, now);
     assert_eq!(retry.len(), 1, "the SYN,ACK goes again");
     assert_eq!(retry[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
