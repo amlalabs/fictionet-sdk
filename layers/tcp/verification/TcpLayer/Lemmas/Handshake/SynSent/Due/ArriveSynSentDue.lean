@@ -1138,7 +1138,8 @@ theorem finish_synSent_due_closed_case
         have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
-          (by rw [listening]; exact conn.State.noConfusion) readEnds
+          (fun tw => conn.State.noConfusion
+            ((show listener.state = conn.State.TimeWait from tw).symm.trans listening)) readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent

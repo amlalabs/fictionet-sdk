@@ -546,7 +546,8 @@ theorem finish_closing_after_closing_tick
           start net bytes sy ce now (effNow start now) decoded seg i index (stepped start now) after
           listener back ends present echo step decode segment keepSeg stamps findStepped tick found
           mutate
-          (by rw [listening]; exact conn.State.noConfusion) readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
+          (fun tw => conn.State.noConfusion
+            ((show listener.state = conn.State.TimeWait from tw).symm.trans listening)) readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
           segment (fullBefore offered.1) (by simp [noRst])
