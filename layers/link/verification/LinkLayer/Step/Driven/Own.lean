@@ -1,4 +1,5 @@
 import LinkLayer.Lemmas.BareIp.Def
+import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Step.DisabledV6Eth
 
 /-! # What the stack's own facts read of a related link
@@ -55,5 +56,13 @@ theorem bare_ip_own {c : _root_.Link.Calls.Config} {s : ArrayLink} {l : List _ro
   obtain ⟨q, runs, -, inv⟩ := rel
   exact ⟨inv.clock_eq.symm.trans (runs_clock_eq_latest runs), inv.medium, inv.device_mtu_eq.1.symm,
     inv.s_mtu⟩
+
+/-- **The bare IP medium plans no frame.** A related link's `prepare`
+answers nothing: no Neighbor Discovery or ARP runs on it. -/
+theorem bare_ip_plans_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {l : List _root_.Link.Calls.Ev} (rel : LinkLayerBareIp.BareIpRel c s l h) (now : U64) :
+    ∃ s', linkLayer.prepare s now = ok (none, s') := by
+  obtain ⟨q, -, -, inv⟩ := rel
+  exact ⟨_, LinkLayerBareIp.bare_prepare_none inv now⟩
 
 end LinkDriven
