@@ -32,6 +32,7 @@ import TcpLayer.Effect.Output.PlanLost
 import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.TsByteRoom
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.Flight.Query
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,6 +202,56 @@ theorem plan_resend_flag_facts {B E : Type}
         fun h0 => absurd (hb0.symm.trans h0) Bool.false_ne_true, or_bit_true_left ack_bit4_true⟩
     | .planned (again_ok := hp0) .. =>
       exact plan_again_flag_facts bR bM eR eM _ _ _ p hp0
+
+/-- The flags of a path-MTU repair: `plan_again`'s for the oversized portion (FIN cleared
+unless the FIN goes again), or ACK|FIN alone at the sent FIN. -/
+theorem plan_path_retry_flag_facts {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (p : output.Plan)
+    (h : output.Conn.plan_path_retry bR bM eR eM c = ok (some p)) :
+    p.flags.val.testBit 2 = false ∧ p.flags.val.testBit 1 = false ∧
+    (p.flags.val.testBit 0 = true → ∃ at0, c.incarnation.send.fin = conn.Fin.Sent at0) ∧
+    (p.flags.val.testBit 0 = true → ∀ at0, c.incarnation.send.fin = conn.Fin.Sent at0 →
+      p.seq.val + p.text.val = at0.val) ∧
+    p.flags.val.testBit 4 = true := by
+  obtain ⟨_, _, _, _, _, _, payload⟩ := TcpLayerFlight.plan_path_retry_some_pure h
+  cases payload with
+  | @data fin raw _ again result =>
+    obtain ⟨r2, r1, r0, rfs, r4⟩ := plan_again_flag_facts bR bM eR eM c _ _ raw again
+    cases fin with
+    | some _ =>
+      simp only [TcpEffect.pathRetryDataPlan, Option.isNone_some, Bool.false_eq_true,
+        ↓reduceIte] at result
+      subst result
+      exact ⟨r2, r1, r0, rfs, r4⟩
+    | none =>
+      simp only [TcpEffect.pathRetryDataPlan, Option.isNone_none, ↓reduceIte] at result
+      subst result
+      have nf0 : ((~~~ arrive.FIN : U8).val.testBit 0) = false := by rw [arrive.FIN_eq]; decide
+      have nf4 : ((~~~ arrive.FIN : U8).val.testBit 4) = true := by rw [arrive.FIN_eq]; decide
+      have bits : ∀ k, ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit k) =
+          (raw.flags.val.testBit k && (~~~ arrive.FIN : U8).val.testBit k) := fun k => by
+        rw [UScalar.val_and, Nat.testBit_and]
+      have noFin : ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 0) = false := by
+        rw [bits, nf0, Bool.and_false]
+      refine ⟨?_, ?_, fun hb => ?_, fun hb => ?_, ?_⟩
+      · change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 2) = false
+        rw [bits, r2, Bool.false_and]
+      · change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 1) = false
+        rw [bits, r1, Bool.false_and]
+      · change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 0) = true at hb
+        rw [noFin] at hb; cases hb
+      · change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 0) = true at hb
+        rw [noFin] at hb; cases hb
+      · change ((raw.flags &&& ~~~ arrive.FIN : U8).val.testBit 4) = true
+        rw [bits, r4, nf4]; rfl
+  | fin _ _ sent empty flags _ _ _ =>
+    refine ⟨?_, ?_, fun _ => ⟨_, sent⟩, fun _ at0 hs => ?_, ?_⟩
+    · rw [flags]; exact or_bit2_false ack_bit2_false fin_bit2_false
+    · rw [flags]; exact or_bit_false ack_bit1_false fin_bit1_false
+    · rw [sent] at hs; cases hs; rw [empty]; rfl
+    · rw [flags]; exact or_bit_true_left ack_bit4_true
 
 /-! ### The Timestamps byte budget (RFC 7323 section 5.4)
 
@@ -380,7 +431,9 @@ theorem plan_next_iss {B E : Type}
     cases (TcpEffect.plan_open_effect bR bM eR eM c _).mp run with
     | syn _ syn seg => exact synSeg _ _ (or_bit_true_left syn_bit1_true) syn seg
     | owed past _ _ => exact absurd hni past
-    | fresh past _ _ => exact absurd hni past
+    | pathRetry past => exact absurd hni past
+    | pathRetryAck past => exact absurd hni past
+    | fresh past => exact absurd hni past
 
 theorem quiet_not_occ {pl : output.Plan} (t : pl.text = 0#u64)
     (f : (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8)

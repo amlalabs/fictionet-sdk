@@ -87,6 +87,11 @@ theorem icmp_error_facts (c c' : conn.Conn B E) (m : fictionet_interface_datagra
     refine ⟨(fun aborted => nomatch aborted), fun hv hk => ?_⟩
     rw [reading_quench m v6 hv hk] at reading
     cases ok_inj reading
+  | tooBigRetry reading _ _ _ _ _ _ =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
+    refine ⟨(fun aborted => nomatch aborted), fun hv hk => ?_⟩
+    rw [reading_quench m v6 hv hk] at reading
+    cases ok_inj reading
   | ordinary reading ordinary _ _ =>
     rename_i said _
     refine ⟨fun aborted => ?_, fun hv hk => ?_⟩

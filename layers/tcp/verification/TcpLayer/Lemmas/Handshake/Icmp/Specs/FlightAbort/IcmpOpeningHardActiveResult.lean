@@ -177,7 +177,7 @@ theorem icmpPathMtuOk_snoc_of_outside_flight {M : Type} {cfg : LocalConfig} {a :
   · simp
   · simp [IcmpError.pathMtuFeedback, outside, guard, Option.bind]
 
-/-- The native aborted SYN-SENT row with its buffers cleared. -/
+/-- The native aborted SYN-SENT row with its buffers and flight table cleared. -/
 def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     (reopen : conn.ReopenState) : conn.Conn B E :=
   { row with
@@ -196,6 +196,7 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     incarnation.keep_alive_at := seq.FAR
     incarnation.user_timeout_at := seq.FAR
     incarnation.tw_at_far := false
+    flight := TcpEffect.flightCleared row.flight
     reopen := reopen }
 
 /-- A hard ICMP error on a row that does not return to LISTEN clears the row and its

@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.User.StartSending
 
 /-! # An accepted SYN has no FIN
 
@@ -30,17 +31,16 @@ variable {B E : Type}
 theorem start_sending_send_fin_none {row row' : conn.Conn B E}
     (run : user.Conn.start_sending bR bM eR eM row = ok row') :
     row'.incarnation.send.fin = .None := by
-  unfold user.Conn.start_sending at run
-  iterate 11 (obtain ⟨_, -, run⟩ := Library.bind_ok_inv run)
-  obtain ⟨settled, settle, run⟩ := Library.bind_ok_inv run
-  obtain ⟨started, start, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, mask, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM started
-  cases Library.ok_inj (run.symm.trans mask)
-  obtain ⟨_, _, _, _, idle, -⟩ := TcpLayerTopHandshakeConnSpecs.start_idle_spec bR bM eR eM settled
-  cases Library.ok_inj (start.symm.trans idle)
-  rw [TcpLayerSettleIdle.settle_idle_eq] at settle
-  cases Library.ok_inj settle
-  rfl
+  match TcpEffect.start_sending_to_run bR bM eR eM run with
+  | .started (settled := settled) (idled := started) (settleIdle := settle) (startIdle := start)
+      (refreshColdMask := masking) .. =>
+    obtain ⟨_, mask, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM started
+    cases Library.ok_inj (masking.symm.trans mask)
+    obtain ⟨_, _, _, _, idle, -⟩ := TcpLayerTopHandshakeConnSpecs.start_idle_spec bR bM eR eM settled
+    cases Library.ok_inj (start.symm.trans idle)
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settle
+    cases Library.ok_inj settle
+    rfl
 
 /-- A row that accepted a SYN has no FIN queued or sent. -/
 theorem accept_syn_send_fin_none {row row' : conn.Conn B E} {mss : Option U16} {ws : Option U8}

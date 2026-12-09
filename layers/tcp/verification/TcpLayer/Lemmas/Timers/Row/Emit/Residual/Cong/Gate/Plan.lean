@@ -32,6 +32,7 @@ import TcpLayer.Effect.Output.PlanNewInitial
 import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 /-! # TcpLayerTopTimersRowEmitResidualCongGatePlan: what `output.Conn.plan` sends in fast recovery
 
@@ -303,7 +304,9 @@ theorem plan_fast_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
   | opened _ run =>
     cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp run with
     | syn atIss _ _ => exact absurd atIss hni
-    | fresh _ _ h => exact new_gate iR iM eR eM c pl F h
+    | pathRetry _ _ _ retry _ => exact absurd F.fast (TcpLayerFlight.plan_path_retry_not_fast retry)
+    | pathRetryAck _ _ _ _ _ ack => exact Or.inl (planQuiet_of_ack iR iM eR eM c pl ack)
+    | fresh _ _ _ h => exact new_gate iR iM eR eM c pl F h
     | owed _ resend h => exact owed_gate iR iM eR eM c pl F resend h
 
 end GatePlan

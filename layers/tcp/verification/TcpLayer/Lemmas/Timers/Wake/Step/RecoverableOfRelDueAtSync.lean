@@ -670,6 +670,7 @@ theorem wake_far_no_deferred
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (rows : RowsInv mem laws config key s cs l) (queue : HostQueueInv mem laws s l)
+    (flight : RowsFlightWf laws s)
     (wake : (tcpTakes mem).LayerInst.wake s = ok seq.FAR) :
     ∀ i row, SlotSome mem s i row → (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   intro i row slot
@@ -689,7 +690,7 @@ theorem wake_far_no_deferred
     have plan : ∀ j row, j.val < count.val →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         ∃ p, planOf mem row = ok p :=
-      fun j row hj hr => planOf_total mem laws config key rows ⟨count, counted, hj, hr⟩
+      fun j row hj hr => planOf_total mem laws config key rows flight ⟨count, counted, hj, hr⟩
     obtain ⟨w, run, _, finite⟩ := earliest_deferred_with_bounds mem laws.rows s count counted plan
       _ ((owedLaw laws).as_ref s.owed)
     change Tcp.earliest mem s = ok seq.FAR at wake

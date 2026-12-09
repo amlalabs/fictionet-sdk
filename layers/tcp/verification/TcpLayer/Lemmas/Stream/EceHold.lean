@@ -48,6 +48,7 @@ import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.Flight.Query
 
 /-! # TcpLayerTopStreamEceHold: no new data under the ECN timer hold, and `eceTim_new`
 
@@ -293,7 +294,11 @@ theorem plan_hold_within (c : conn.Conn B E) (pl : output.Plan)
   | opened _ h =>
     cases (TcpEffect.plan_open_effect iR iM eR eM c _).mp h with
     | syn _ ho h => exact syn_ok _ _ ho h
-    | fresh _ _ h => exact new_within iR iM eR eM c pl hold cold h
+    | pathRetry _ _ _ retry _ =>
+      obtain ⟨_, noHold, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      exact (Bool.false_ne_true (noHold.symm.trans hold)).elim
+    | pathRetryAck _ _ _ _ _ ack => exact withinMax_of_quiet c _ (planQuiet_of_ack iR iM eR eM c _ ack)
+    | fresh _ _ _ h => exact new_within iR iM eR eM c pl hold cold h
     | owed _ _ h => exact owed_within iR iM eR eM c pl hold cold hlost h
 
 end HoldPlan

@@ -32,6 +32,7 @@ import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 /-! # Row emit: every planned segment lies in the send window
 
@@ -311,7 +312,11 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
     | syn _ planned seg =>
       have := son _ seg; subst this
       exact syn _ planned
-    | fresh _ _ hs => exact nw hs
+    | pathRetry _ _ _ retry _ =>
+      obtain ⟨_, _, _, _, within, _, _⟩ := TcpLayerFlight.plan_path_retry_some_pure retry
+      exact Or.inr (Or.inl within)
+    | pathRetryAck _ _ _ _ _ ack => exact plan_ack_text iR iM eR eM _ _ ack
+    | fresh _ _ _ hs => exact nw hs
     | owed _ _ hs =>
       match (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp hs with
       | .none (new_ok := hnew) .. => exact nw hnew

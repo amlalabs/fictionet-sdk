@@ -418,7 +418,7 @@ theorem tcp_host_receive_spec
             simp only [n, h, ↓reduceIte]; omega
           · have : ¬ count.val < row.recv_buffer.len.val := h
             simp only [n, h, ↓reduceIte]; omega
-        obtain ⟨row1, hcons, -, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
+        obtain ⟨row1, hcons, shape, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl)

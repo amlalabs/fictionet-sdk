@@ -541,6 +541,7 @@ theorem call_close_records
               owes := false,
               changed := true,
               reopen := TcpLayerTopCloseSpec.reopenStateNoneVal,
+              flight := TcpEffect.flightCleared r.flight,
               reports := { r.reports with close := conn.CloseReport.Closing, pending := true },
               send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
               incarnation := { r.incarnation with
@@ -1170,6 +1171,7 @@ theorem call_close_records
                 owes := false,
                 changed := true,
                 reopen := TcpLayerTopCloseSpec.reopenStateNoneVal,
+                flight := TcpEffect.flightCleared r.flight,
                 send_buffer := match r.state with
                   | conn.State.SynSent => { r.send_buffer with start := 0#usize, len := 0#usize }
                   | _ => r.send_buffer,

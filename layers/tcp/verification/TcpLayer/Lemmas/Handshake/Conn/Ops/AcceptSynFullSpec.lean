@@ -36,6 +36,7 @@ import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Effect.Conn.CcDefault
 import TcpLayer.Effect.Conn.EcnStateOff
 import TcpLayer.Effect.Conn.SendColdEmpty
@@ -135,7 +136,8 @@ theorem start_sending_with_initial_count_spec {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hs1, bind_ok]
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw]
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
+      TcpEffect.capacity_lawful lw]
   obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok]
   have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok t ∧ t.estimate = none := by
@@ -628,7 +630,8 @@ theorem open_active_ecn_spec {B E : Type}
     simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
     obtain ⟨start, urg, hst, -, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     rw [hst, bind_ok] at hs1
-    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
+    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
+      TcpEffect.capacity_lawful lw] at hs1
     obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c0.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
     have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c0.next_rtt_config = ok t := by
