@@ -15,6 +15,7 @@ use fictionet_interface_datagrams::SendRefusal;
 use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
 
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
+use crate::common::Opens;
 use crate::common::{A_TO_B, B_TO_A, F_ACK, made, prepare, pull, row_send};
 use crate::{Arenas, Bound, Conn, Ends, NO_RESET, Run, State, Syns, Tcp, layout};
 
