@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -298,8 +299,9 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     accepted, restored, offset, mask, acceptedRun, restoreRun, restoredShape, clearDeferred, enqueue⟩
 
 /-- With room for a reply, the ordinary selector keeps the listening slot
-through its quiet tick and enters the native receive path. -/
-theorem take_listen_room [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+through its quiet tick and enters the native receive path. The segment is a
+<SYN>, which the confirm hook never seats (RFC 4987 §3.6), at any key. -/
+theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -310,7 +312,8 @@ theorem take_listen_room [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
-    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length) :
+    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
+    (syn : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true) :
     ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
@@ -328,8 +331,6 @@ theorem take_listen_room [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
       clocked.reports_owed = start.reports_owed ∧ clocked.advice_owed = start.advice_owed ∧
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce eff eff decoded sg
         slot clocked stepped back ends false present echo := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨wire, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have raw : Received (netOf net) (tcpOcts bytes.val) (.accept wire) := by
@@ -412,7 +413,6 @@ theorem take_listen_room [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     have fullLen := congrArg UScalar.val full
     rw [Slice.len_val, update.owed, update.owed_len, owed, len] at fullLen
     exact (Nat.ne_of_lt room) fullLen
-  have startNoKey : start.cookies = none := equiv.cookies.trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :)
   refine ⟨eff, start, clocked, second, sg, ends, present, echo, effVal, equiv, update,
     writeSecond, takeEq, segRead, endsRead, stamps, rfl, rfl, ?_⟩
   exact TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws start net bytes sy ce eff eff
@@ -420,6 +420,7 @@ theorem take_listen_room [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     segRead (by rwa [flags]) stamps (by rwa [sameClock]) (by rwa [sameClock]) writeSecond
     (by change row.state ≠ .TimeWait; rw [state]; exact conn.State.noConfusion) endsRead
     (fun full => (notFull full).elim) (fun full => (notFull full).elim)
+    (TcpLayerCookieQuiet.quiet_of_syn (by rw [flags]; exact syn))
 
 /-- The listener restored after a zero-MSS accept keeps the LISTEN row's listener port:
 `accept_syn` and `listen_again` keep the row's binding. -/

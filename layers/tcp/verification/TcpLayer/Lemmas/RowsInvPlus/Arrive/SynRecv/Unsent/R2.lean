@@ -216,7 +216,7 @@ theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
       (arrive_transport_listen_non_syn_with (cookieKey := none) now proto dg src dst net bytes sy ce input decoded seg
         slot row rel network decode syns ignored find selected state nonSyn notFull receivedWire
         header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below
-        finishUnicast reads0 rows0 nb0 due0).mono (fun _ _ _ hr => recordsStep_of_rowBump hr)
+        finishUnicast reads0 rows0 nb0 due0)
 
 /-! ## Route 4 -/
 
