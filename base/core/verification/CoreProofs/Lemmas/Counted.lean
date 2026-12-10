@@ -17,7 +17,7 @@ open Aeneas Aeneas.Std Result Lean.Order
 
 namespace Counted
 
-universe u v
+universe u v w
 
 /-- A run with its step count. -/
 @[irreducible] def C (α : Type u) : Type u := Result (α × Nat)
@@ -29,7 +29,7 @@ def C.run {α : Type u} (m : C α) : Result (α × Nat) := m
 
 def C.pure {α : Type u} (a : α) : C α := (Result.ok (a, 0) : Result (α × Nat))
 
-def C.bind {α β : Type u} (m : C α) (k : α → C β) : C β :=
+def C.bind {α : Type u} {β : Type v} (m : C α) (k : α → C β) : C β :=
   (Std.bind (m : Result (α × Nat)) fun p =>
     Std.bind (k p.1 : Result (β × Nat)) fun q => Result.ok (q.1, p.2 + q.2) : Result (β × Nat))
 
@@ -84,7 +84,7 @@ theorem result_bind_ite {α β : Type u} (c : Prop) [Decidable c] (a b : Result 
     (k : α → Result β) : ((if c then a else b) >>= k) = if c then a >>= k else b >>= k := by
   split <;> rfl
 
-theorem result_bind_ite' {α β : Type u} (c : Prop) [Decidable c] (a b : Result α)
+theorem result_bind_ite' {α : Type u} {β : Type v} (c : Prop) [Decidable c] (a b : Result α)
     (k : α → Result β) :
     Std.bind (if c then a else b) k = if c then Std.bind a k else Std.bind b k := by
   split <;> rfl
@@ -95,13 +95,24 @@ by `Std.bind` (or the other way) still reassociates. -/
 theorem result_bind_std {α β : Type u} (e : Result α) (g : α → Result β) :
     (e >>= g) = Std.bind e g := rfl
 
-theorem c_bind_ite {α β : Type u} (c : Prop) [Decidable c] (a b : C α) (k : α → C β) :
-    ((if c then a else b) >>= k) = if c then a >>= k else b >>= k := by
+/-- The ordinary monad bind is the same-universe case of the counted bind. -/
+theorem c_bind_std {α β : Type u} (m : C α) (k : α → C β) :
+    (m >>= k) = C.bind m k := rfl
+
+theorem c_bind_ite {α : Type u} {β : Type v} (c : Prop) [Decidable c] (a b : C α) (k : α → C β) :
+    C.bind (if c then a else b) k = if c then C.bind a k else C.bind b k := by
   split <;> rfl
 
-theorem c_bind_assoc {α β γ : Type u} (m : C α) (f : α → C β) (g : β → C γ) :
-    ((m >>= f) >>= g) = m >>= fun x => f x >>= g := by
-  simp only [Bind.bind, C.bind, Std.bind_assoc, bind_ok, Nat.add_assoc]
+theorem c_bind_assoc {α : Type u} {β : Type v} {γ : Type w}
+    (m : C α) (f : α → C β) (g : β → C γ) :
+    C.bind (C.bind m f) g = C.bind m (fun x => C.bind (f x) g) := by
+  simp only [C.bind, Std.bind_assoc, bind_ok, Nat.add_assoc]
+
+/-- Returning the value of a counted action preserves both value and count. -/
+theorem c_bind_pure {α : Type u} (m : C α) : C.bind m Pure.pure = m := by
+  show Std.bind m (fun p => Std.bind (ok (p.1, 0))
+    (fun q => ok (q.1, p.2 + q.2))) = m
+  simp only [bind_ok, Nat.add_zero, Prod.mk.eta, Std.bind_pure]
 
 /-- A pattern `let (a, b) := p` of the original, read by projections as the
 twin's `do` reads it. -/
@@ -109,7 +120,7 @@ theorem uncurry_proj {α β γ : Type _} (f : α → β → γ) (p : α × β) :
     Aeneas.Std.uncurry f p = f p.1 p.2 := by
   cases p; rfl
 
-theorem bind_ok_inv {α β : Type u} {m : Result α} {k : α → Result β} {r : β}
+theorem bind_ok_inv {α : Type u} {β : Type v} {m : Result α} {k : α → Result β} {r : β}
     (h : Std.bind m k = ok r) : ∃ a, m = ok a ∧ k a = ok r := by
   cases m with
   | ret a => exact ⟨a, rfl, by simpa using h⟩
@@ -195,21 +206,21 @@ theorem Up.fill {T : Type u} (i : core.clone.Clone T) (s : Slice T) (v : T) :
 theorem Down.fill {T : Type u} (i : core.clone.Clone T) (s : Slice T) (v : T) :
     Down (core.slice.Slice.fill i s v) (Counted.fill i s v) := Down.costed _ _
 
-theorem Up.bind {α β : Type u} {m : Result α} {t : C α} {k : α → Result β} {u : α → C β}
-    (hm : Up m t) (hk : ∀ a, Up (k a) (u a)) : Up (Std.bind m k) (t >>= u) := by
+theorem Up.bind {α : Type u} {β : Type v} {m : Result α} {t : C α} {k : α → Result β} {u : α → C β}
+    (hm : Up m t) (hk : ∀ a, Up (k a) (u a)) : Up (Std.bind m k) (C.bind t u) := by
   intro r h
   obtain ⟨a, ha, hka⟩ := bind_ok_inv h
   obtain ⟨c₁, h₁⟩ := hm a ha
   obtain ⟨c₂, h₂⟩ := hk a r hka
   simp only [C.run] at h₁ h₂
   exact ⟨c₁ + c₂, by
-    simp only [C.run, Bind.bind, C.bind]
+    simp only [C.run, C.bind]
     rw [h₁, bind_ok]; dsimp only; rw [h₂, bind_ok]⟩
 
-theorem Down.bind {α β : Type u} {m : Result α} {t : C α} {k : α → Result β} {u : α → C β}
-    (hm : Down m t) (hk : ∀ a, Down (k a) (u a)) : Down (Std.bind m k) (t >>= u) := by
+theorem Down.bind {α : Type u} {β : Type v} {m : Result α} {t : C α} {k : α → Result β} {u : α → C β}
+    (hm : Down m t) (hk : ∀ a, Down (k a) (u a)) : Down (Std.bind m k) (C.bind t u) := by
   intro r c h
-  simp only [C.run, Bind.bind, C.bind] at h
+  simp only [C.run, C.bind] at h
   obtain ⟨p, hp, h'⟩ := bind_ok_inv h
   obtain ⟨q, hq, e⟩ := bind_ok_inv h'
   simp only [ok.injEq, Prod.mk.injEq] at e
@@ -222,17 +233,17 @@ theorem Up.bind' {α β : Type u} {m : Result α} {t : C α} {k : α → Result 
 theorem Down.bind' {α β : Type u} {m : Result α} {t : C α} {k : α → Result β} {u : α → C β}
     (hm : Down m t) (hk : ∀ a, Down (k a) (u a)) : Down (m >>= k) (t >>= u) := Down.bind hm hk
 
-theorem Up.tick {α : Type u} {m : Result α} {t : PUnit.{u+1} → C α} (h : Up m (t PUnit.unit)) :
-    Up m (Counted.tick >>= t) := by
+theorem Up.tick {α : Type u} {m : Result α} {t : PUnit.{v+1} → C α} (h : Up m (t PUnit.unit)) :
+    Up m (C.bind Counted.tick t) := by
   intro r hr
   obtain ⟨c, hc⟩ := h r hr
   simp only [C.run] at hc
-  exact ⟨1 + c, by simp only [C.run, Bind.bind, C.bind, Counted.tick, bind_ok]; rw [hc, bind_ok]⟩
+  exact ⟨1 + c, by simp only [C.run, C.bind, Counted.tick, bind_ok]; rw [hc, bind_ok]⟩
 
-theorem Down.tick {α : Type u} {m : Result α} {t : PUnit.{u+1} → C α} (h : Down m (t PUnit.unit)) :
-    Down m (Counted.tick >>= t) := by
+theorem Down.tick {α : Type u} {m : Result α} {t : PUnit.{v+1} → C α} (h : Down m (t PUnit.unit)) :
+    Down m (C.bind Counted.tick t) := by
   intro r c hc
-  simp only [C.run, Bind.bind, C.bind, Counted.tick, bind_ok] at hc
+  simp only [C.run, C.bind, Counted.tick, bind_ok] at hc
   obtain ⟨q, hq, e⟩ := bind_ok_inv hc
   simp only [ok.injEq, Prod.mk.injEq] at e
   obtain ⟨rfl, _⟩ := e
@@ -358,6 +369,63 @@ theorem Down.loop {α β : Type u} {f : α → Result (ControlFlow α β)} {g : 
       simp only [Pure.pure, C.pure, ok.injEq] at hq'
       subst hq'
       rfl
+
+/-- The ordinary result order used by generated fixpoint inductions. -/
+noncomputable abbrev resultCurryOrder (α : Type u) : CCPO (Result α) := inferInstance
+
+/-- The counted result order used by generated fixpoint inductions. -/
+noncomputable abbrev countedCurryOrder (α : Type u) : CCPO (C α) := inferInstance
+
+open Lean Meta in
+/-- Build a function-space order from its result order, one binder at a time.
+This avoids asking typeclass search to rediscover a long curried instance. -/
+private meta partial def curriedCCPO (ty : Expr) : MetaM Expr := do
+  let ty := (← instantiateMVars ty).cleanupAnnotations
+  match ty with
+  | .forallE n dom body _ =>
+    withLocalDeclD n dom fun x => do
+      let tail := body.instantiate1 x
+      let orderInst ← curriedCCPO tail
+      let family ← mkLambdaFVars #[x] tail
+      let instances ← mkLambdaFVars #[x] orderInst
+      mkAppOptM ``Lean.Order.instCCPOPi #[some dom, some family, some instances]
+  | _ =>
+    if ty.isAppOfArity ``Aeneas.Std.Result 1 then
+      mkAppM ``resultCurryOrder #[ty.getAppArgs[0]!]
+    else if ty.isAppOfArity ``Counted.C 1 then
+      mkAppM ``countedCurryOrder #[ty.getAppArgs[0]!]
+    else
+      throwError "curriedCCPO: expected an original or counted result order"
+
+open Lean Meta Elab Tactic in
+/-- Curry one pair of arguments of an admissibility goal, supplying the
+remaining function-space order structurally. -/
+elab "count_curry_admissible" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt := (← instantiateMVars (← g.getType)).cleanupAnnotations
+  let_expr Lean.Order.admissible ty _ P := tgt
+    | throwError "count_curry_admissible: not an admissibility goal"
+  let .forallE _ a1 rest _ := ty
+    | throwError "count_curry_admissible: not a curried function"
+  let .forallE _ a2 a3 _ := rest
+    | throwError "count_curry_admissible: fewer than two arguments"
+  if a2.hasLooseBVars || a3.hasLooseBVars then
+    throwError "count_curry_admissible: dependent argument type"
+  let inst ← curriedCCPO a3
+  let thm ← mkConstWithFreshMVarLevels ``Aeneas.DspecInduction.curry_admissible
+  replaceMainGoal (← g.apply (mkAppN thm #[a1, a2, a3, P, inst]))
+
+example : Lean.Order.admissible (fun (_ : Nat → Nat → Nat → Nat → Result Nat) => True) := by
+  iterate 3 count_curry_admissible
+  unfold Lean.Order.admissible
+  intros
+  exact True.intro
+
+example : Lean.Order.admissible (fun (_ : Nat → Nat → Nat → Nat → C Nat) => True) := by
+  iterate 3 count_curry_admissible
+  unfold Lean.Order.admissible
+  intros
+  exact True.intro
 
 open Lean Meta Elab Tactic in
 /-- A plain `Result` action lifted with count 0. Refuses a translated
@@ -519,8 +587,9 @@ macro "count_step" : tactic => `(tactic| first
   | count_lift
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (simp only [Counted.result_bind_std, Std.bind_assoc_eq, Std.bind_assoc, Counted.result_bind_ite,
-      Counted.result_bind_ite', Counted.c_bind_assoc, Counted.c_bind_ite])
+  | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
+      Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_ite,
+      Counted.c_bind_pure])
   | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
@@ -534,5 +603,32 @@ macro "count_step" : tactic => `(tactic| first
 
 /-- Walk an original body and its twin side by side. -/
 macro "count_walk" : tactic => `(tactic| repeat' count_step)
+
+-- An original action may return its value through a redundant bind, while
+-- the elaborated counted action returns it directly.
+example {α : Type u} (m : Result α) :
+    Up (do let a ← m; ok a) (Counted.lift m) := by
+  count_walk
+
+example {α : Type u} (m : Result α) :
+    Down (do let a ← m; ok a) (Counted.lift m) := by
+  count_walk
+
+example {α : Type u} (m : Result α) (t : C α) (h : Up m t) :
+    Up m (do let a ← t; pure a) := by
+  count_walk
+
+example {α : Type u} (m : Result α) (t : C α) (h : Down m t) :
+    Down m (do let a ← t; pure a) := by
+  count_walk
+
+-- The explicit counted bind admits either order of independent universes.
+example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
+    Up (Std.bind m (fun _ => n)) (C.bind (Counted.storage m) (fun _ => Counted.storage n)) := by
+  count_walk
+
+example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
+    Down (Std.bind n (fun _ => m)) (C.bind (Counted.storage n) (fun _ => Counted.storage m)) := by
+  count_walk
 
 end Counted
