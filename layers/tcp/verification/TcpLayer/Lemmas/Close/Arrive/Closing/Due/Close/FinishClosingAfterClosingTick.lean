@@ -59,6 +59,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -309,8 +310,10 @@ theorem r2RetryMatches_of_same_host
 /-- Second-lookup classification after a closing `tick_row_for_take` on a
 selected `CLOSING` or `LAST-ACK` row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
-closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem closing_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
+no-row path: the take on `after` (`restart`, answered as
+`after_tick_no_row_with` says at any cookie key), or a reset dropped
+(`receiveReset`). -/
+theorem closing_after_closing_tick_lookup
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -347,12 +350,7 @@ theorem closing_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
         (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
           (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Closed, { after with owed := owed' })) ∧
-        (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+            ok (.Closed, { after with owed := owed' })))) := by
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -382,7 +380,7 @@ theorem closing_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
     obtain ⟨different, listening⟩ := closing_next_listener steppedRows frame steppedSlot state
       currentSlot closed listenerSlot findBefore found
     exact Or.inl ⟨j, listener, different, listenerSlot, listening, found⟩
-  · refine Or.inr ⟨noMatch, ?_, ?_, ?_⟩
+  · refine Or.inr ⟨noMatch, ?_, ?_⟩
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
       have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
         TcpLayerStepClock.step_clock_at_clock mem afterClock
@@ -394,11 +392,6 @@ theorem closing_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
         s steppedHost after net bytes sy ce now clock decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
-    · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-      intro ce full noReset
-      exact (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
-        mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
-        step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
 /-- Complete post-closing-tick `ArriveObl` dispatcher for a `CLOSING` or
 `LAST-ACK` arrival whose `tick_row_for_take` closed slot `i`, covering all
@@ -509,7 +502,7 @@ theorem finish_closing_after_closing_tick [noCookie : NoCookieKey cookieKey]
     rw [← clockBefore]
     exact onTime
   rcases lookup with ⟨index, listener, _, slot, listening, found⟩ |
-      ⟨unmatched, restart, receiveReset, untaken⟩
+      ⟨unmatched, restart, receiveReset⟩
   · -- Second lookup found a matching listener at another slot.
     by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
         (seg.flags &&& arrive.ACK) = 0#u8 ∧
@@ -616,30 +609,18 @@ theorem finish_closing_after_closing_tick [noCookie : NoCookieKey cookieKey]
               clockAfter clockBefore kept atTime onTime publicRun
   · -- Second lookup found no matching row after the closing tick.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
-      · have arrived := publicRun .Untaken after (untaken ce full resetFlag)
-        have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
-          segment (fullBefore full) resetFlag
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel (fullBefore full)
-          prepare control arrived kept atTime' onTime'
-      · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := kept.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-            intro same
-            apply full
-            apply UScalar.eq_of_val_eq
-            rw [Slice.len_val]
-            exact same
-          omega
-        have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
-            ok (r, next)) :
-            (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
-          apply publicRun r next
-          rw [restart ce (.inr full)]
-          exact run
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_closed now (effNow start now) proto dg
-          addresses network data decode syns ceRead keep broadcastFree unmatched roomAfter
-          clockAfter clockBefore kept atTime onTime resume
+    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
+          ok (r, next)) :
+          (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+        apply publicRun r next
+        rw [restart ce (.inl resetFlag)]
+        exact run
+      refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
+        addresses network data decode syns ceRead keep broadcastFree unmatched
+        clockAfter clockBefore kept atTime onTime resume fun full => ?_
+      have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
+      refine ⟨prepare ?_, controlOf proto dg src dst decoded seg inputEq addresses network data decode segment fs resetFlag⟩
+      rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
     · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
       have arrived := publicRun .Closed { after with owed := owed } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, _, addresses'', network'', data'',

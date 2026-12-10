@@ -126,6 +126,7 @@ import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1230,28 +1231,17 @@ theorem finish_synSent_due_closed_case [noCookie : NoCookieKey cookieKey]
               hafter_clk heff_clk hRel_after hAt hOT hpublic_now
   · -- No match after tick: CLOSED port path (RST, full-ring offered, or room).
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
-      · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))
-          mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
-        have control := synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent
-          haddr hnet hbytes hdec hseg hfind_s resetFlag
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s (fullBefore full)
-          hprepare control (hpublic .Untaken after untaken) hRel_after hAt' hOT'
-      · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := hRel_after.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := fun same =>
-            full (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact same))
-          omega
-        have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
-          TcpLayerStepClock.step_clock_at_clock mem hafter_clk
-        have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-          s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
-          hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_closed now eff proto dg haddr hnet
-          hbytes hdec hsy hce hign hunicast unmatched roomAfter hafter_clk heff_clk hRel_after
-          hAt hOT (fun r next run => hpublic r next (hrestart.trans run))
+    · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
+        TcpLayerStepClock.step_clock_at_clock mem hafter_clk
+      have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
+        s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
+        hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
+      refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now eff proto dg haddr hnet
+        hbytes hdec hsy hce hign hunicast unmatched hafter_clk heff_clk hRel_after
+        hAt hOT (fun r next run => hpublic r next (hrestart.trans run)) fun full => ?_
+      have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
+      refine ⟨hprepare ?_, synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent haddr hnet hbytes hdec hseg hfind_s resetFlag⟩
+      rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec
           mem laws

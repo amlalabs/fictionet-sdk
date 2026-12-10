@@ -490,50 +490,6 @@ theorem take_general_after_tick_no_match_eq
 
 #print axioms take_general_after_tick_no_match_eq
 
-/-- When the tick closes the selected row, a second lookup with no match takes
-the closed-port path in the actual arrival. Both outcomes retain the tick's
-writeback. The closed outcome also applies the exact reset queue operation. -/
-theorem take_general_after_tick_no_match_spec
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s clocked ticked : Tcp M Bf Rn Rw Ow)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (slot : Usize) (present : Bool) (echo : U32)
-    (clock : Tcp.step_clock mem s now = ok (eff, clocked))
-    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
-    (keep : syn_ignored seg.flags syns net = ok false)
-    (stamps : StampMarks seg present echo)
-    (selected : Tcp.find_for mem clocked net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some slot))
-    (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
-    (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
-      decoded.fields.destination_port = ok none)
-    (noKey : s.cookies = none := by cookie_none) :
-    (ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
-      ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, ticked)) ∧
-    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) ∨
-      ((seg.flags &&& arrive.RST) != 0#u8) = true →
-      ∀ (ends : conn.Ends) (reply : arrive.Reply) (after : Tcp M Bf Rn Rw Ow),
-        ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
-        arrive.reset_for seg = ok reply →
-        Tcp.owe_with_ts mem ticked ends reply 0#u8 none present 0#u32 echo = ok after →
-        Tcp.take_general mem s net bytes syns ce now = ok (.Closed, after)) := by
-  obtain ⟨rfl, rfl⟩ := stampMarks_eq stamps
-  have view := (owedLaw laws).as_ref ticked.owed
-  refine ⟨fun full rst => TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
-    (.gone selected tick noMatch (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey clock) tick)) view (TcpLayerHas.has_eq seg.flags arrive.RST) full rst)), ?_⟩
-  intro refuse ends reply after endsEq replyEq owe
-  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
-    (.goneClosed selected tick noMatch (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey clock) tick)) view (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsEq replyEq owe))
-  rintro ⟨full, rst⟩
-  rcases refuse with space | set
-  · exact space full
-  · rw [rst] at set
-    cases set
-
 /-- A reset after expiry takes the closed-port path regardless of ring
 space, at any cookie key: `cookie_overflow` answers nothing to a reset
 (`cookie_overflow_none_of_rst`). It queues nothing and preserves the
@@ -577,7 +533,6 @@ theorem take_general_after_tick_no_match_rst_spec
   cases clear
 
 #print axioms take_general_after_tick_no_match_rst_spec
-#print axioms take_general_after_tick_no_match_spec
 #print axioms find_after_tick_spec
 
 end TcpLayerTopHandshakeSynRecvTake

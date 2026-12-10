@@ -71,6 +71,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -578,65 +579,26 @@ theorem arrive_time_wait_due_records [noCookie : NoCookieKey cookieKey]
     have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept wireSeg) := by
       cases net <;> exact wireReceived
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · by_cases fullAfter : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
-      · have full : s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
-          rw [← sameLen, ← sameOwed]
-          exact fullAfter
-        have notRst := resetFlag
-        obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        have untakenRun := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
-          mem laws start (TcpLayerStepClock.stepped start now) after net bytes sy ce now
-          (TcpLayerStepClock.effNow start now) decoded seg i present echo
-          step decode segment keepSegment stamps findBefore tick noMatch).1 fullAfter notRst
-        have arrived := publicRun .Untaken after untakenRun
-        have control := TcpLayerTopCloseArriveTwLeaves.due_control (h := h) (proto := proto)
-          startRel state addresses network data decode segment found startSlot notRst
-        rw [← input] at control
-        have clockEq := TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
-        change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (TcpLayerStepClock.effNow s now).val events at atTime
-        change OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
-          (TcpLayerStepClock.effNow s now).val (TcpLayerStepClock.effNow s now).val at onTime
-        rw [clockEq] at atTime onTime
-        exact finish_time_wait_due_untaken_records now b rel full prepare control arrived kept recStep atTime onTime
-      · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := kept.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-            intro same
-            apply fullAfter
-            apply UScalar.eq_of_val_eq
-            rw [Slice.len_val]
-            exact same
-          omega
-        have stepAfter : Tcp.step_clock mem after (TcpLayerStepClock.effNow start now) = ok (TcpLayerStepClock.effNow start now, after) :=
-          TcpLayerStepClock.step_clock_at_clock mem afterClock
-        have restart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-          start (TcpLayerStepClock.stepped start now) after net bytes sy ce now (TcpLayerStepClock.effNow start now)
-          decoded seg i step stepAfter decode segment keepSegment findBefore tick noMatch
-          (.inl resetFlag)
-        obtain ⟨cs', reads', rows', nb', due', recs⟩ := recStep
-        obtain ⟨next, suffix, raw, same, later, laterOn⟩ :=
-          TcpLayerTopRowsInvPlusArrive.arrive_transport_closed_with (TcpLayerStepClock.effNow start now) proto dg src dst net
-            bytes sy ce segIn decoded wireSeg kept network decode syns keep noMatch roomAfter wire
-            header inputBytes inputLocal unicastIn broadcast sourceValid pairNet below
-            (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _) reads' rows' nb' due'
-        have toCe : ∀ c : Bool,
-            (if c then Tcp.take_with_ce mem after net bytes sy true (TcpLayerStepClock.effNow start now)
-             else Tcp.take mem after net bytes sy (TcpLayerStepClock.effNow start now)) = ok (.Closed, next) →
-            Tcp.take_with_ce mem after net bytes sy c (TcpLayerStepClock.effNow start now) = ok (.Closed, next) := by
-          intro c run
-          cases c <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using run
-        have took := toCe ce raw
-        rw [TcpLayerTopCloseArriveUntaken.take_with_ce_no_match_eq mem after net bytes sy ce _
-          decode noMatch] at took
-        have arrived := publicRun .Closed next (restart.trans took)
-        have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) (TcpLayerStepClock.effNow start now) =
-            (TcpLayerStepClock.effNow start now).val := by
-          unfold Rfc.clock
-          rw [← kept.clock_inv.clock_eq, afterClock]; clock_max
-        rw [suffixClock] at later laterOn
-        rw [← input] at same
-        exact finish_time_wait_due_after_records now b (TcpLayerStepClock.effNow start now) clockBefore arrived recs same
-          atTime onTime later laterOn
+    · have stepAfter : Tcp.step_clock mem after (TcpLayerStepClock.effNow start now) =
+          ok (TcpLayerStepClock.effNow start now, after) :=
+        TcpLayerStepClock.step_clock_at_clock mem afterClock
+      have restart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
+        start (TcpLayerStepClock.stepped start now) after net bytes sy ce now
+        (TcpLayerStepClock.effNow start now) decoded seg i step stepAfter decode segment keepSegment
+        findBefore tick noMatch (.inl resetFlag)
+      have control := TcpLayerTopCloseArriveTwLeaves.due_control (h := h) (proto := proto)
+        startRel state addresses network data decode segment found startSlot resetFlag
+      have resume (r next) (run : Tcp.take_general mem after net bytes sy ce
+          (TcpLayerStepClock.effNow start now) = ok (r, next)) :
+          (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+        rw [← input]; exact publicRun r next (restart.trans run)
+      rw [input]
+      refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_records now
+        (TcpLayerStepClock.effNow start now) proto dg addresses network data decode syns readCe keep
+        (unicast _ _ _ _ _ input addresses network) noMatch afterClock clockBefore kept recStep
+        atTime onTime resume fun full => ⟨prepare ?_, control⟩
+      rw [← sameLen, full]
+      exact kept.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws start
           (TcpLayerStepClock.stepped start now) after net bytes sy ce now (TcpLayerStepClock.effNow start now)

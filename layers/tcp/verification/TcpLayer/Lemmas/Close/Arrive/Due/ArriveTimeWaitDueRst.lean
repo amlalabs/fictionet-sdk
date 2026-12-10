@@ -48,6 +48,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -309,10 +310,7 @@ theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
           (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
             (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
             Tcp.take_general mem s net bytes sy ce now =
-              ok (.Closed, { after with owed := owed' })) ∧
-          (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-            ((seg.flags &&& arrive.RST) != 0#u8) = false →
-            Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
+              ok (.Closed, { after with owed := owed' })))) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   dsimp only
@@ -348,7 +346,7 @@ theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
       ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row clock).mp deadline).1
       currentSlot closed listenerSlot findBefore found
     exact Or.inl ⟨j, listener, different, listenerSlot, listening, found⟩
-  · refine Or.inr ⟨noMatch, ?_, ?_, ?_⟩
+  · refine Or.inr ⟨noMatch, ?_, ?_⟩
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
       have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
         TcpLayerStepClock.step_clock_at_clock mem afterClock
@@ -360,12 +358,6 @@ theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
         s steppedHost after net bytes sy ce now clock decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
-
-    · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-      intro ce full noReset
-      exact (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
-        mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
-        step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
 private theorem time_wait_due_control
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -496,7 +488,7 @@ theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
-    _, find, selected, _⟩ := observed
+    keep, find, selected, ceRead⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have deadlineStart : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow start now) = true := deadline
   obtain ⟨p, d, src', dst', net', bytes', decoded', seg, sy', transport, addresses',
@@ -519,24 +511,27 @@ theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
   subst decoded'
   rw [syns] at syns'
   obtain rfl := Result.ok_injective syns'
-  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨_, _, _, untaken⟩
+  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨unmatched, restart, _⟩
   · exact .inr ⟨rows, after, events, index, listener, net, decoded.fields.source_port,
       decoded.fields.destination_port, tick, kept, different, slot, listening, found⟩
-  · have fullAfter : after.owed_len = Slice.len ((owedLaw laws).view after.owed) := by
-      rw [frame.owed_len, frame.owed]
-      unfold stepped
-      split <;> exact full
-    have notRst := noReset proto dg net bytes decoded seg input data decode segment
+  · have notRst := noReset proto dg net bytes decoded seg input data decode segment
     have control := time_wait_due_control (h := h) (proto := proto) startRel state
       addresses network data decode segment find selected notRst
-    have arrived := publicRun .Untaken after (untaken ce fullAfter notRst)
-    rw [← input] at control
-    have clockEq := TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
-    change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (effNow s now).val events at atTime
-    change OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
-      (effNow s now).val (effNow s now).val at onTime
-    rw [clockEq] at atTime onTime
-    exact .inl (finish_time_wait_due_untaken now b rel full prepare control arrived kept atTime onTime)
+    have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
+    have clockBefore := TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
+    have take (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
+        ok (r, next)) :
+        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+      rw [← input]
+      apply publicRun r next
+      rw [restart ce (.inl notRst)]
+      exact run
+    rw [input]
+    refine .inl (TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
+      addresses network data decode syns ceRead keep (unicast _ _ _ _ _ input addresses network)
+      unmatched clockAfter clockBefore kept atTime onTime take fun _ => ⟨prepare ?_, control⟩)
+    rw [full, Slice.len_val]
+    exact rel.clock_inv.owed_cap_pos
 
 /-- A reset delivered after the TIME-WAIT timeout is consumed even if
 the reset ring is full, unless a listener takes the redispatched segment. -/
@@ -591,7 +586,7 @@ theorem arrive_time_wait_due_rst [noCookie : NoCookieKey cookieKey]
   subst decoded'
   rw [syns] at syns'
   obtain rfl := Result.ok_injective syns'
-  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨unmatched, _, receiveReset, _⟩
+  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨unmatched, _, receiveReset⟩
   · exact .inr ⟨rows, after, events, index, listener, net, decoded.fields.source_port,
       decoded.fields.destination_port, tick, kept, different, slot, listening, found⟩
   · have rst := isReset proto dg net bytes decoded seg input data decode segment
