@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,6 +54,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstReact
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts)
 
@@ -136,7 +139,7 @@ record's last log. -/
 theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
+    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
     (list : cs (slotRecordId at_ row) = init ++ [inc]) :
@@ -145,8 +148,8 @@ theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SynSentFactsOk` holds: the named row facts at the witness are its row
 records' (`synSentFacts_of_rowsInvPlus`). -/
-theorem synSentFactsOk_of_records : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
-  fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list
+theorem synSentFactsOk_of_records : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey) :=
+  (fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list)
 
 /-- The SMSS of the ESTABLISHED row a bare `<SYN,ACK>` leaves is within the
 spec's cap after the arrival and its RTT entry (RFC 5681 section 2). -/
@@ -285,6 +288,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
   omega
 
 section RttOff
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -474,15 +479,16 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     {a' : Agreed} {x : Rx} {m : RecvMore} {ack : U64}
     (hts : ∀ q, tsOkNow a' q = false)
     (hackv : ack.val = c.send.iss.val + 1) (htime : x.t = c.now.val)
     (ht : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (sel : ¬ KarnSelected c ack) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend a' (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce a' (entries inc.log) i s →
       RttSamplingPossible a' (entries inc.log ++ [.received x m]) i (entries inc.log).length →
@@ -493,7 +499,7 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
   have hs := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match hm hst sent maxBound una
   have noProcE : NoProc (proj (entries inc.log)) := noProc
   have hunaEq : c.send.una.val = c.send.iss.val := congrArg UScalar.val una
-  intro i s n hi hget hss honce hsamp hcov
+  intro i s n hi hget _ hss honce hsamp hcov
   obtain ⟨y, hocc, hout, -⟩ := hcov
   have hssI : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true :=
     (TcpLayerTopHandshakeSynSentAgreedRttRules.take_streamSend inc.agreed a'
@@ -548,9 +554,9 @@ theorem synAck_rtt_off
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact after)
@@ -583,6 +589,7 @@ theorem synAck_rtt_off
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
@@ -617,6 +624,8 @@ theorem synAck_rtt_off
 end RttOff
 
 section RttOn
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -734,6 +743,8 @@ end RttOn
 
 section BareRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact)
@@ -748,9 +759,9 @@ than 2^31 ms before the arrival, which is the timestamp clock at that send
 theorem synAck_echo {B E : Type} {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {v echo : U32}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (offset : c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
     (ports : ConnectionPortsOk (inc.proto ++ [.received x]))

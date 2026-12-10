@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.user_Conn_seat_iss
+import FictionetLayerTcp.Groups.user_Conn_accept_syn
 
 /-! # `listen` and `listen_with_mtu`, the one place proofs read them
 

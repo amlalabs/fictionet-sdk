@@ -35,6 +35,7 @@ def NO_RESET : Owed :=
     seq := 0#u32,
     ack := 0#u32,
     flags := 0#u8,
+    syn_mss := 0#u16,
     tos := 0#u8,
     hop_limit := none,
     ts_present := false,

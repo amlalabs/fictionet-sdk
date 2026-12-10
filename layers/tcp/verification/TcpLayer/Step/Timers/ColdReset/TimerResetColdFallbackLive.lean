@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -29,12 +30,13 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
-open TcpLayerTopTimersReset (owedHdrLen)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersColdReset
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -46,28 +48,28 @@ theorem timerResetColdFallback_live
     (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    TcpTopRel mem laws config key s l h →
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    TcpTopRel mem laws config key cookieKey s l h →
     (s.owed_len = 0#usize ∨
       ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
         s.deferred_at = TcpLayerStepClock.effNow s now)) →
     m.LayerInst.prepare s now = ok (some hd, s') →
     s'.prepared = .Reset →
-    TcpTopRel mem laws config key s' (l ++ es) h →
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) h →
     hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
     (∀ out : Slice U8, out.length = hd.len.val →
       ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-        TcpTopRel mem laws config key s'' (l ++ es ++ es')
+        TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
           (h ++ [.down (.unit hd.requested out'.val)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
     (∀ f : Nr, ∃ s'' es', m.LayerInst.unsent s' now f = ok s'' ∧
-      TcpTopRel mem laws config key s'' (l ++ es ++ es')
+      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
     (∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      TcpTopRel mem laws config key s'' (l ++ es ++ es') h ∧
+      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
   intro m r rel _ run hreset kept

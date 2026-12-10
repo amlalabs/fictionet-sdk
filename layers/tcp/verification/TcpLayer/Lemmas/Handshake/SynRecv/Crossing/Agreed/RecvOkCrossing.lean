@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,6 +51,8 @@ open TcpLayerArrive (bind_ok_inv ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingAgreed
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The `Agreed` a crossing SYN,ACK completes (`TcpLayerTopHandshakeSynRecvCrossingAgreed`)
 
@@ -343,6 +346,8 @@ theorem crossingSynAck_of_awaited {Bf Rn : Type} (row : conn.Conn Bf Rn) (p : Li
 
 section spec
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## `Same` and `AgreedOk` on the log -/
 
 /-- On crossed SYNs, a Timestamps offer in the peer's initial SYN and in ours
@@ -535,6 +540,8 @@ theorem agreedOk_snoc_crossing {v : IpVersion} {r : Nat} {p : List Event} {x : R
 end spec
 
 section recv
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -716,7 +723,7 @@ theorem fresh_same {Mg : Type} {log : List (CallsEv Mg)} {nm : Nat} {a a' : Agre
 last log (the log's endpoint trace). -/
 theorem agreedOk_prefixes_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) (hnet : network inc.pair = some net) :
     ∀ pe ∈ withPrefix inc.proto,
       AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted (pe.1 ++ [pe.2]) inc.agreed := by

@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Seat.Swap
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Effect.Tcp.Seat
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `Tcp::seat` keeps the invariant
 
@@ -28,6 +29,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSeat
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -36,13 +39,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem seat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {r : core.result.Result Unit (conn.Conn Bf Rn)}
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (fits : ∃ lay, memory.layout config = ok lay ∧
       memory.row_fits mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row lay = ok true)
     (run : Tcp.seat mem s at_ row = ok (r, s')) :
-    TcpTopInvPlus mem laws config key s' l h := by
+    TcpTopInvPlus mem laws config key cookieKey s' l h := by
   obtain ⟨lay, hlay, hfits⟩ := fits
   simp only [TcpEffect.Tcp.seat_eq] at run
   obtain ⟨_, _, run⟩ := bind_ok_inv run

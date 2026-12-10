@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Send.SynAck
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the `<SYN,ACK>` clause of `SendRules` from `EmitSendCtx`
 
@@ -37,6 +38,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHSynAckFill
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -47,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The ACK bit on the wire is set exactly when the plan's flags carry `ACK`. -/
 theorem ack_iff_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     seg.header.flags.ack = true ↔ (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 := by
   rw [C.hack_bit]
   constructor
@@ -69,7 +72,7 @@ theorem ack_iff_of_ctx
     simp
 
 theorem synAck_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).seg.header.flags.syn = true →
       (emitTx s' row inc hd out' seg).seg.header.flags.ack = true →
         (peerSyn inc.proto).isSome = true ∧ (sndState inc.agreed inc.proto).synAcked = false ∧

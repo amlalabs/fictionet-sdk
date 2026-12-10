@@ -61,10 +61,11 @@ private theorem proj_entries_listenCarried {M : Type} (a : Agreed) (l : List (Ev
   unfold listenCarried
   rw [entries_append, proj_append]
   have hnil : proj (entries ((l.drop (startPrefix a l).length).filter fun
-      | .entry (.user _ c) => isListenerSetting c
+      | .entry (.user _ c) | .rebuilt (.user _ c) => isListenerSetting c
       | _ => false)) = [] := by
     suffices ∀ xs : List (Ev M),
-        (∀ e ∈ xs, ∃ t c, e = .entry (.user t c) ∧ isListenerSetting c = true) →
+        (∀ e ∈ xs, ∃ t c, (e = .entry (.user t c) ∨ e = .rebuilt (.user t c)) ∧
+          isListenerSetting c = true) →
         proj (entries xs) = [] by
       apply this
       intro e he
@@ -72,14 +73,21 @@ private theorem proj_entries_listenCarried {M : Type} (a : Agreed) (l : List (Ev
       cases e with
       | entry en =>
         cases en with
-        | user t c => exact ⟨t, c, rfl, hf⟩
+        | user t c => exact ⟨t, c, Or.inl rfl, hf⟩
+        | _ => simp at hf
+      | rebuilt en =>
+        cases en with
+        | user t c => exact ⟨t, c, Or.inr rfl, hf⟩
         | _ => simp at hf
       | _ => simp at hf
     intro xs hxs
     induction xs with
     | nil => rfl
     | cons x rest ih =>
-      obtain ⟨t, c, rfl, hc⟩ := hxs x (List.mem_cons_self ..)
+      obtain ⟨t, c, hx, hc⟩ := hxs x (List.mem_cons_self ..)
+      have hent : entries (x :: rest) = Entry.user t c :: entries rest := by
+        rcases hx with rfl | rfl <;> rfl
+      rw [hent]
       have hne : c ≠ .close := by intro h; subst h; simp [isListenerSetting, UserCall.isSetting] at hc
       have hev : (Entry.user t c : Entry M).event? = none := by
         cases c <;> simp_all [Entry.event?]
@@ -90,10 +98,10 @@ private theorem proj_entries_listenCarried {M : Type} (a : Agreed) (l : List (Ev
 
 /-- In `HostReads`, if a record `nm` has `c ∈ cs nm` and `phase c.agreed c.proto ≠ .start`,
 then every `.sent` or `.received` event in `c.proto` carries `c.pair`'s `(localPort, remotePort)`. -/
-theorem hostReads_proto_ports_match_pair {Secret M : Type}
+theorem hostReads_proto_ports_match_pair {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm,
       phase c.agreed c.proto ≠ .start →
@@ -109,24 +117,29 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
       y = (c.pair.localSocket.port, c.pair.remoteSocket.port) := by
     intro c hc ev hev y hy
     obtain ⟨net_c, -, -, htr_c⟩ := hok c hc
-    obtain ⟨en0, hen0, hpr⟩ := mem_proj_entries hev
+    obtain ⟨en0, x0, hx0, hshape, hpr⟩ := mem_proj_entries hev
     cases en0 with
     | sent x m =>
       simp only [Entry.event?, Option.some.injEq] at hpr; subst hpr
       simp only [portOfEvent, Option.some.injEq] at hy; subst hy
-      have h1 := hown c hc (.entry (.sent x m)) hen0
-        x.seg.header.srcPort x.seg.header.dstPort m.localAddress rfl
+      have h1 := hown c hc x0 hx0
+        x.seg.header.srcPort x.seg.header.dstPort m.localAddress
+        (by rcases hshape with rfl | rfl <;> rfl)
       exact Prod.ext h1.1 h1.2.1
     | received r m =>
       simp only [Entry.event?, Option.some.injEq] at hpr; subst hpr
       simp only [portOfEvent, Option.some.injEq] at hy; subst hy
-      have h1 := hown c hc (.entry (.received r m)) hen0
-        r.seg.header.dstPort r.seg.header.srcPort m.localAddress rfl
+      have h1 := hown c hc x0 hx0
+        r.seg.header.dstPort r.seg.header.srcPort m.localAddress
+        (by rcases hshape with rfl | rfl <;> rfl)
       exact Prod.ext h1.1 h1.2.1
     | wire w =>
       simp only [Entry.event?, Option.some.injEq] at hpr; subst hpr
-      have hmem_log : Ev.entry (Entry.wire w) ∈ c.log := List.mem_append_right _ hen0
-      have hsh := htr_c.1 (.wire w) (mem_entries_of_entry hmem_log)
+      have hmem_log : x0 ∈ c.log := List.mem_append_right _ hx0
+      have hsh := htr_c.1 (.wire w) (by
+        rcases hshape with rfl | rfl
+        · exact mem_entries_of_entry hmem_log
+        · exact mem_entries_of_rebuilt hmem_log)
       cases w <;> simp [ShapeOk, portOfEvent] at hsh hy
     | user t uc =>
       cases uc <;> simp [Entry.event?] at hpr
@@ -243,10 +256,10 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
 
 /-- In `HostReads`, every `.sent` or `.received` entry in `entries c.log`
 (including `c.carried`!) carries `c.pair`'s `(localPort, remotePort, localAddress)`. -/
-theorem hostReads_entries_ends_match_pair {Secret M : Type}
+theorem hostReads_entries_ends_match_pair {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm, ∀ en ∈ entries c.log,
       (∀ x m, en = .sent x m →
@@ -273,10 +286,10 @@ private theorem proto_extend_eq {M : Type} (c : Inc M) (e : Ev M) :
 protocol projection does not end in a `.toListen` reception (e.g., `.user`,
 `.sent`, `.wire .closed`, `.report`, or any `.received` with `action ≠ .toListen`)
 preserves `IncReopens` (via `ReopenOkUntimed`). -/
-theorem incReopens_extendLast_nonToListen {Secret M : Type}
+theorem incReopens_extendLast_nonToListen {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
     {t : Nat} {e : Ev M}
     (_ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
@@ -286,7 +299,9 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
     (hiss : (sndState c.agreed (TcpLayerTopRecoverable.extendLast c e).proto).iss =
             (sndState c.agreed c.proto).iss)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff) :
+    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
+    (hrb : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) := by
   set c' := TcpLayerTopRecoverable.extendLast c e with hc'
   have hrec := hR.1 nm hnm
@@ -298,13 +313,17 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
   have hproto_c' : c'.proto = c.proto ++ proj (entries [e]) := proto_extend_eq c e
   have hnot_tl_last : ∀ ev ∈ proj (entries [e]), ∀ z, ev = Event.received z → z.d.action ≠ .toListen := by
     intro ev hev z hz
-    obtain ⟨en0, hev0, hpr⟩ := mem_proj_entries hev
-    rw [List.mem_singleton] at hev0
+    obtain ⟨en0, x0, hx0, hshape, hpr⟩ := mem_proj_entries hev
+    rw [List.mem_singleton] at hx0
+    subst x0
+    rcases hshape with hev0 | hev0
+    swap
+    · exact False.elim (hrb en0 hev0)
     cases en0 with
     | received r m =>
       simp only [Entry.event?, Option.some.injEq] at hpr; rw [← hpr] at hz
       obtain rfl := Event.received.inj hz
-      exact hntl r m hev0.symm
+      exact hntl r m hev0
     | sent _ _ => simp [Entry.event?] at hpr; rw [← hpr] at hz; cases hz
     | wire w =>
       simp only [Entry.event?, Option.some.injEq] at hpr; subst hpr; subst hz
@@ -316,12 +335,16 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
     | _ => simp [Entry.event?] at hpr
   have hnot_tlt_last : ∀ ev ∈ proj (entries [e]), ∀ t0, ev ≠ Event.closed t0 .toListenTimeout := by
     intro ev hev t0 ht0
-    obtain ⟨en0, hev0, hpr⟩ := mem_proj_entries hev
-    rw [List.mem_singleton] at hev0
+    obtain ⟨en0, x0, hx0, hshape, hpr⟩ := mem_proj_entries hev
+    rw [List.mem_singleton] at hx0
+    subst x0
+    rcases hshape with hev0 | hev0
+    swap
+    · exact False.elim (hrb en0 hev0)
     cases en0 with
     | wire w =>
       simp only [Entry.event?, Option.some.injEq] at hpr; subst hpr; subst ht0
-      exact hntlt t0 hev0.symm
+      exact hntlt t0 hev0
     | sent _ _ => simp [Entry.event?] at hpr; subst hpr; cases ht0
     | received _ _ => simp [Entry.event?] at hpr; subst hpr; cases ht0
     | user _ uc => cases uc <;> simp [Entry.event?] at hpr; subst hpr; cases ht0
@@ -409,10 +432,10 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
 
 /-- Extending the last incarnation `c` of `pre ++ [c]` with a non-received, non-SYN
 event `e` preserves `IncReopens`. -/
-theorem incReopens_extendLast_closeAbort {Secret M : Type}
+theorem incReopens_extendLast_closeAbort {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
     {t : Nat} {e : Ev M}
     (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
@@ -422,9 +445,12 @@ theorem incReopens_extendLast_closeAbort {Secret M : Type}
     (hiss : (sndState c.agreed (TcpLayerTopRecoverable.extendLast c e).proto).iss =
             (sndState c.agreed c.proto).iss)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff) :
+    (hok : (TcpLayerTopRecoverable.extendLast c e).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
+    (hrb : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c e]) :=
   incReopens_extendLast_nonToListen hR hnm hcs ht het (fun r m he => absurd he (hnrx r m)) hntlt hiss hok
+    hrb
 
 #print axioms TcpLayerTopCloseReopen.hostReads_proto_ports_match_pair
 #print axioms TcpLayerTopCloseReopen.incReopens_extendLast_nonToListen

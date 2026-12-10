@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickNow`): the row clock moves forward
 
@@ -41,7 +42,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickNow
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -49,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A live slot matches the last incarnation of its record. -/
 theorem rmi_last_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hne : row.state ≠ .Closed)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
@@ -72,7 +77,7 @@ theorem rmi_last_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 was. -/
 theorem activeAt_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hst : row'.state = row.state) (hgen : row'.generation = row.generation)
     (ha : ActiveAt laws cs l i row' inc) :
     ActiveAt laws cs l i row inc := by
@@ -85,9 +90,9 @@ theorem activeAt_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 /-- The slot facts hold after `row.now := n'` with `row.now ≤ n' ≤ clk`. -/
 theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {n' : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ clk.val) :
-    SlotInv laws config key cs l clk ro ao i { row with now := n' } := by
+    SlotInv laws config key cookieKey cs l clk ro ao i { row with now := n' } := by
   have hback : ∀ inc, ActiveAt laws cs l i { row with now := n' } inc →
       ActiveAt laws cs l i row inc := fun inc ha =>
     activeAt_back (row' := { row with now := n' }) h rfl rfl ha

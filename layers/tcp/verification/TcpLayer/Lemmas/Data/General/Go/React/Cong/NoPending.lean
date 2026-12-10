@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Rfc.React.Trace.EndpointTraceUntimedSnocNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.React.Trace.ReactionEndSnocReactionEqOrEnd
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Tick.Burst.ProjTimeLeOfAll
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A congestion record after the same-ACK receive (`TcpLayerTopDataGeneralGoReactCong`)
 
@@ -90,10 +91,10 @@ private theorem reactionEnd_snoc_reaction_ge {tr : List (Entry Message)} {e : En
   · omega
 
 /-- A reaction entry opens no endpoint obligation and closes none. -/
-theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_reaction {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) (hr : e.isReaction = true) :
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) (hr : e.isReaction = true) :
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   have hlen : (tr ++ [e]).length = tr.length + 1 := by simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -148,7 +149,7 @@ theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hk (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hlt hr),
       by rw [getElem?_snoc_lt hkl]; exact hkv, hpc, hrest⟩
-  · intro i j s n x m hij hi hj hss honce hy possible
+  · intro i j s n x m hij hi hj hck hss honce hy possible
     obtain ⟨hltj, hj⟩ := index_of_nonReaction hr hj rfl
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -156,7 +157,7 @@ theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at honce
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega : j + 1 ≤ tr.length)] at hy
     have oldPossible := (rttSamplingPossible_append a tr [e] i j hltj).mp possible
-    obtain ⟨k, hik, hk, t, r, hkv⟩ := h10 i j s n x m hij hi hj hss honce hy oldPossible
+    obtain ⟨k, hik, hk, t, r, hkv⟩ := h10 i j s n x m hij hi hj hck hss honce hy oldPossible
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hk (reactionEnd_le_length tr j hltj)
     exact ⟨k, hik, Nat.lt_of_lt_of_le hk (reactionEnd_snoc_reaction_ge hltj hr), t, r,
       by rw [getElem?_snoc_lt hkl]; exact hkv⟩
@@ -176,11 +177,11 @@ theorem noPending_snoc_reaction {cfg : EndpointConfig} {a : Agreed}
       · rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlt)]; exact hji'
       · rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hkl)]; exact hjk
 
-theorem noPending_append_reactions {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_append_reactions {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {rs : List (Entry Message)}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hrs : ∀ e ∈ rs, e.isReaction = true) :
-    NoPendingEndpointObligations cfg a (tr ++ rs) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ rs) reopened (cookie := cookie) := by
   induction rs using List.reverseRecOn with
   | nil => simpa using hnp
   | append_singleton rs e ih =>
@@ -193,9 +194,9 @@ theorem noPending_append_reactions {cfg : EndpointConfig} {a : Agreed}
 entry that is not a report) and `endpointTraceUntimed_snoc_cwndReduced`,
 from no pending obligations and a last entry that is not a CLOSE by the user
 timeout. -/
-theorem tail_obligations_of_noPending {cfg : EndpointConfig} {a : Agreed}
+theorem tail_obligations_of_noPending {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hlast : ∀ i t, i + 1 = tr.length → tr[i]? ≠ some (.wire (.closed t .timeout))) :
     (∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset → False) ∧
@@ -242,9 +243,9 @@ theorem congestion_burst_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CongestionVars} {reduced : Bool}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hlast : ∀ i t0, i + 1 = tr.length → tr[i]? ≠ some (.wire (.closed t0 .timeout)))
     (hstep : CongestionStepOk a tr (congestionNow tr) c)
@@ -309,12 +310,12 @@ theorem congestion_burst_ok {Secret : Type}
             ecnMayMark (proj (tr1.take j)) = true ∧
             reducedThisWindow a (tr1.take j) = false))) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-        (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened offer handed ∧
+        (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened offer handed cookie ∧
       NoPendingEndpointObligations cfg a
-        (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened := by
+        (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened (cookie := cookie) := by
   have htail := tail_obligations_of_noPending hnp hlast
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.congestion t c])
-      reopened offer handed :=
+      reopened offer handed cookie :=
     endpointTraceUntimed_snoc_nonWireReact (e := Entry.congestion t c)
       (Or.inr (Or.inl ⟨t, c, rfl⟩)) htr (by simpa [Entry.time] using htime)
       (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail.1 i hi).1 x0 m0 h hr),
@@ -328,7 +329,7 @@ theorem congestion_burst_ok {Secret : Type}
       (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hlrec4)
       (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hlrec5)
       (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
-  have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [Entry.congestion t c]) reopened :=
+  have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [Entry.congestion t c]) reopened cookie :=
     noPending_snoc_reaction hnp rfl
   have hproj1 : proj (tr ++ [Entry.congestion t c]) = proj tr := proj_snoc_none tr _ rfl
   have htime1 : ∀ y ∈ tr ++ [Entry.congestion t c], y.time ≤ t := by
@@ -363,7 +364,7 @@ theorem congestion_burst_ok {Secret : Type}
     simp only [TcpLayerTopDataProcBurst.optCwnd_true]
     rw [show tr ++ [Entry.congestion t c, Entry.wire (.cwndReduced t)] =
       (tr ++ [Entry.congestion t c]) ++ [Entry.wire (.cwndReduced t)] by simp]
-    exact ⟨htr2, hnp2⟩
+    exact ⟨htr2, (by exact_flag hnp2)⟩
 
 end CongestionStep
 

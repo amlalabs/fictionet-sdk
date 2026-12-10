@@ -30,6 +30,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestNearMax
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,7 +54,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersFinished
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RfcHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4: `prepare_none_finished` (`wake = U64.max → Finished`)
 
@@ -342,13 +347,13 @@ private theorem prefixes_mem_of_getElem? {α : Type} (l : List α) (i : Nat) (x 
     simp [prefixesAux]
   rwa [← hsplit] at hmem'
 
-theorem listen_no_closeCall {M : Type} {a : Agreed} {tr : List (Entry M)}
+theorem listen_no_closeCall {cookie : Bool}{M : Type} {a : Agreed} {tr : List (Entry M)}
     {reopened : Bool} {cfg : EndpointConfig}
     (hlist : listening tr = true)
     (hnot_end : ended (proj tr) = false)
     (huser : UserCallsStateOk a tr reopened)
     (hclose : CloseCallOk a tr reopened)
-    (hno_obl : NoPendingEndpointObligations cfg a tr reopened) :
+    (hno_obl : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     tr.any Entry.closeCall = false := by
   by_contra hne
   have hany : tr.any Entry.closeCall = true := Bool.eq_true_of_not_eq_false hne
@@ -516,6 +521,8 @@ end RfcHelpers
 
 section WakeFar
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## 2. Host `wake = seq.FAR` Extraction -/
@@ -540,9 +547,9 @@ theorem wake_far_facts
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     {cs' : Nat → List (Inc Msg)} (now w : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (hRows' : RowsInv mem laws config key s' cs' (l ++ es))
+    (hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
     (hNB' : NotBeforeInv mem laws s' cs' (l ++ es))
     (hDue' : DueInv mem laws s' cs' (l ++ es))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
@@ -714,6 +721,8 @@ theorem wake_far_facts
 end WakeFar
 
 section Main
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

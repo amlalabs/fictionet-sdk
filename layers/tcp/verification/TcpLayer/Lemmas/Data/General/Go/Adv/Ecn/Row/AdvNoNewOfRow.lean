@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -633,7 +634,7 @@ theorem adv_reduction_marker_row {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
 unestablished log there is no previous record to match. -/
 theorem adv_ecn_prior_window {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none) :
     ∀ cv, congestionNow (entries inc.log) = some cv →
       cv.cwnd = c.congestion.cwnd.val ∧ cv.smss = c.congestion.mss.val := by

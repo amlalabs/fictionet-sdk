@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Handshake.SynRecv.SndStateSnocRx
 import TcpLayer.Lemmas.Recoverable.Ports
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A record's log ends with a `toListen` arrival: the ended log's facts
 
@@ -55,6 +57,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextArrive
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ofNat32 ok_inj lt32_nat)
 
 private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
@@ -75,13 +79,13 @@ private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
 
 /-- No obligation is pending after an arrival that is neither processed nor a
 reset (as `noPendingEndpointObligations_snoc_nonProcessReply`). -/
-theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
+theorem noPendingEndpointObligations_snoc_toListen {cookie : Bool} {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (hne : x.d.action ≠ .process) (hne_rst : x.d.action ≠ .reset)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -161,7 +165,7 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt hnr]; exact hkr,
       by rw [getElem?_snoc_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
-  · intro i j s n x' m' hij hi hj hss hso hout hsample
+  · intro i j s n x' m' hij hi hj hck hss hso hout hsample
     obtain ⟨hlen, _⟩ := List.getElem?_eq_some_iff.mp hj
     have hlej : j ≤ tr.length := by simp at hlen; omega
     rcases Nat.lt_or_eq_of_le hlej with hltj | heqj
@@ -171,7 +175,7 @@ theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_of_le (by omega)] at hout
       have sampled := (rttSamplingPossible_append a tr [_] i j hltj).mp hsample
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout sampled
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hout sampled
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj hnr]; exact hkr,
         t, r, by rw [getElem?_snoc_lt hkl]; exact hk⟩
@@ -211,15 +215,15 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -232,7 +236,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened ∧
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     (TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
@@ -253,7 +257,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph]; intro h; cases h
   have hnow_le_t : s.clock.val ≤ x.t := by
     rw [hxt]
-    show s.clock.val ≤ max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    show s.clock.val ≤ max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
     rw [← hclk.clock_eq]; exact Nat.le_max_right _ _
   have hent1 : entries (endInc inc x m).log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
@@ -348,7 +352,8 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
     · subst hnet; rfl
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
-      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
+      (inc.own.any Ev.isRebuilt) :=
     endpointTraceUntimed_snoc_received (x := x) (m := m)
       (originalOffer := Or.inl (by
         change isTwSynDrop inc.agreed inc.proto x = false
@@ -372,8 +377,8 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
         exact False.elim (outstanding_lt32_una_false _ y hflt (by have h := ho _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hl))
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
-  refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1⟩,
-    by rw [hent1]; exact hnp1, ?_⟩
+  refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩,
+    by rw [hent1]; exact (by exact_flag hnp1), ?_⟩
   · simp only [endInc, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0

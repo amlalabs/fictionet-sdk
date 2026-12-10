@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Stream.HeldNotPrepared
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedDue after the emit -/
 
@@ -71,7 +72,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PostSlot
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -91,7 +96,7 @@ theorem changedDue_after_emit
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hDue : DueInv mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hclk : s''.clock = s'.clock)

@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

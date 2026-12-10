@@ -33,9 +33,9 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htsTw : (timeWait a (proj tr) = true ∨
       (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
       x.d.timestampOffer = tsOfferSetting a tr reopened)
@@ -81,7 +81,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     (originalOffer : isTwSynDrop a (proj tr) x = false ∨ staleOffer tr.length = [] :=
       by exact Or.inr rfl) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened
-      staleOffer handedOff := by
+      staleOffer handedOff cookie := by
   let e : Entry Message := .received x m
   have hnr : e.isReaction = false := rfl
   rcases htr with
@@ -160,7 +160,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk (j < tr.length via hnp10; j = tr.length impossible since reactionEnd = length!)
-  · intro i j s n rx0 m0 hij hre hi hj hss hso hocc hsampling
+  · intro i j s n rx0 m0 hij hre hi hj hck hss hso hocc hsampling
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_lt hltj] at hj
       have hlti : i < tr.length := by omega
@@ -169,7 +169,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hocc
       rw [take_snoc_of_le (by omega)] at hocc
       have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
-      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hss hso hocc hsamp
+      obtain ⟨k, hik, hkre, t, r, hk⟩ := hnp10 i j s n rx0 m0 hij hi hj hck hss hso hocc hsamp
       have hre_le := reactionEnd_le_length tr j hltj
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
         t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩

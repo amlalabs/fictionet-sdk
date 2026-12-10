@@ -13,7 +13,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
-public import FictionetLayerTcp.Groups.user_Conn_seat_iss
+public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
 public import FictionetLayerTcp.Groups.output_Conn_window_field

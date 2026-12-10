@@ -88,6 +88,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,7 +112,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClasses
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -123,11 +129,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -524,7 +530,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -575,7 +581,7 @@ theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
   have hls : lossSuffix c c2 (X).t (ecnOn c) = lossSuffix c r (X).t (ecnOn c) := by
     unfold lossSuffix; rw [hc2]
   rw [hls]
-  intro offer handed htr hnp
+  intro offer handed _cookie htr hnp
   exact TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (x := X) (seg := sg) (ack := ack) (m := m) (optUrg := none)
     (reduced := ecnOn c) H.env H.match0 hft hestL hact H.ackf H.syn hfinS hempty_x hak hgd.1
@@ -761,8 +767,8 @@ peer's FIN of a CLOSE-WAIT row from its `RowReads`). -/
 theorem procOut_of_out (H : CTX) {optCong : Option CongestionVars}
     {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf c sg.stamps ack tv) optCong emit rr) :
     ∃ ceHon q samp rest inc' urg,
-      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+      TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
   obtain ⟨hrs, hstep, hreact, hok, est, hloss⟩ := hout
   exact TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts H.rel H.reads H.rows

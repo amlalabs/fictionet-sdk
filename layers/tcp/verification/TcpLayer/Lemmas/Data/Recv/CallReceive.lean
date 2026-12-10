@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Data.Recv.CallReceiveRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,6 +34,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRecv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Phase 2 `call_receive`.** -/
@@ -42,8 +45,8 @@ theorem call_receive
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.ReceiveRead nm count, data) := by
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
+    CallObl mem laws config key cookieKey s l h now (.ReceiveRead nm count, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_receive_records now nm count data hrel hreads hrows hnb hdue).toCallObl
 

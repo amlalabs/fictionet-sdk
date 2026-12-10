@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,7 +48,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgressWrap
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OwedPrepare
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -57,7 +62,7 @@ zero dependency on row planning or `choose_rows_cold`. -/
 theorem owes_prepare_of_owed_pos_no_def_owed
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hpos : 0 < s.owed_len.val)
     (hno_block : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now) :
     Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
@@ -71,12 +76,12 @@ theorem offer_tail_reset_or_quiet_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h) (slot : SlotSome mem s i row)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h) (slot : SlotSome mem s i row)
     (writer : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (quiet : row.owes = false ∨ row.reset ≠ .None) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-      TcpTopRel mem laws config key after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨count, counted, inside, read⟩ := slot
@@ -86,7 +91,7 @@ theorem offer_tail_reset_or_quiet_records
   have emptySuffix
       (run : TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, written)) :
       ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-        TcpTopRel mem laws config key after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
         OnTime r l es (r.clock l now) (r.clock l now) := by
     refine ⟨none, written, [], run, by simpa only [List.append_nil] using kept, ?_, ?_⟩
     · intro e member
@@ -153,7 +158,7 @@ theorem prepare_first_fresh_offer
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i count : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (relation : TcpTopRel mem laws config key s l h)
+    (now : U64) (relation : TcpTopRel mem laws config key cookieKey s l h)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (first : i = if s.turn < count then s.turn else 0#usize)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
@@ -173,13 +178,13 @@ theorem prepare_first_fresh_offer
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } plan = ok (some built))
     (length : output.Built.length built = ok len) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
     let after : Tcp M Bf Rn Rw Ow := { s with
       rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
     ∃ hd, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, after) ∧ hd.len = len ∧
-      TcpTopRel mem laws config key after (l ++ es) h ∧ SlotSome mem after i nextRow ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ SlotSome mem after i nextRow ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r es nextRow after
   obtain ⟨offered, kept, nextSlot, atEvents, timed⟩ :=
@@ -204,21 +209,21 @@ completing the corresponding output continuation. -/
 theorem prepare_records_of_empty_queue_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
     (Selected : Usize → Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → Prop)
-    (offer : let r := tcpHostForm config.receive_bytes key
-      ∀ current prior i, TcpTopRel mem laws config key current (l ++ prior) h → i < count →
+    (offer : let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      ∀ current prior i, TcpTopRel mem laws config key cookieKey current (l ++ prior) h → i < count →
       ∃ length next events, Tcp.offer mem current i (TcpLayerStepClock.clockAt now) = ok (length, next) ∧
-        TcpTopRel mem laws config key next ((l ++ prior) ++ events) h ∧
+        TcpTopRel mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
         ∀ len, length = some len → Selected len next ((l ++ prior) ++ events)) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, m.LayerInst.prepare s now = ok (header, after) ∧
-      TcpTopRel mem laws config key after (l ++ events) h ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) :=
@@ -235,7 +240,7 @@ theorem prepare_first_pending_reset_step
     (now : U64) (i count : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sequence : U32) (tos : U8) (hop : Option U8)
     (present : Bool) (value echo : U32)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (first : i = if s.turn < count then s.turn else 0#usize)
     (slot : SlotSome mem s i row)
@@ -243,8 +248,8 @@ theorem prepare_first_pending_reset_step
     (future : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    let Rel := TcpTopRel mem laws config key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey
     ∃ hd after es, m.LayerInst.prepare s now = ok (some hd, after) ∧
       Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
@@ -290,21 +295,21 @@ reset queue. -/
 theorem prepare_records_of_deferred_owed_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (positive : 0 < s.owed_len.val)
     (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
     (deferred : s.deferred_at = effNow s now)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
-    (offer : let r := tcpHostForm config.receive_bytes key
-      ∀ current prior i, TcpTopRel mem laws config key current (l ++ prior) h →
+    (offer : let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      ∀ current prior i, TcpTopRel mem laws config key cookieKey current (l ++ prior) h →
       i < count →
       ∃ length next events, Tcp.offer mem current i (effNow s now) = ok (length, next) ∧
-        TcpTopRel mem laws config key next ((l ++ prior) ++ events) h ∧
+        TcpTopRel mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
-      TcpTopRel mem laws config key after (l ++ events) h ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) :=
   prepare_records_of_deferred_owed_offers_at_prior mem now rel positive mask deferred count counted
     (fun current prior i priorRel _ inside => offer current prior i priorRel inside)
@@ -316,7 +321,7 @@ of a nonempty owed queue, including when its head is deferred. -/
 theorem owes_prepare_of_owed_pos_of_row_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h) (positive : 0 < s.owed_len.val)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h) (positive : 0 < s.owed_len.val)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (Ready : Tcp M Bf Rn Rw Ow → Prop)
     (start : Ready (TcpLayerStepClock.stepped s now))
@@ -348,7 +353,7 @@ full queue. The cold scan is executed before the native reset fallback. -/
 theorem owes_prepare_of_full_queue_on_quiet_rows
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧

@@ -33,11 +33,11 @@ variable {Message : Type}
 unclosed `.timerExpired` at `tr.length - 1`!) preserves all 44 conjuncts of
 `EndpointTraceUntimed`, discharging `R2Ok.2` and `UserTimeoutOk.1.1` at
 `i = tr.length - 1` via `inResponse_next`. -/
-theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
+theorem endpointTraceUntimed_snoc_closed_timeout {cookie : Bool} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .timeout)])))
@@ -80,7 +80,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
-    (hnp10 : PendingRttSamplesOk a tr)
+    (hnp10 : PendingRttSamplesOkWith cookie a tr)
     (hnp11_lt : ∀ i t0, i + 1 < tr.length → tr[i]? = some (.timerExpired t0) →
       userTimeoutExpiredAt a (tr.take i) t0 = true → i + 2 < tr.length)
     (hnp12 : ∀ i t0, tr[i]? = some (.wire (.closed t0 .timeout)) →
@@ -105,7 +105,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
         2 ≤ keepAlivesUnanswered a p ∧
         ∀ tk, lastKeepAliveTime a p = some tk →
           (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .timeout)]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .timeout)]) reopened (cookie := cookie) := by
   let e : Entry Message := .wire (.closed t .timeout)
   have hnr : e.isReaction = false := rfl
   have htxs_eq : txs (proj (tr ++ [e])) = txs (proj tr) := by
@@ -183,7 +183,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
         by rw [take_snoc_of_le (by omega)]; exact hok⟩
     · exact Or.inr ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss hso hocc hsamples
+  · intro i j s n x m hij _ hi hj hck hss hso hocc hsamples
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ct_ne_received t x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -191,7 +191,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have sampling := (rttSamplingPossible_append a tr [e] i j hltj).mp hsamples
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hck hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -812,8 +812,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
 /-- After appending `[.wire (.closed t .timeout), .report t rep]` (with
 `rep = .userTimeout` whenever `userTimeoutExpiredAt` held, and `rep = .aborted`
 otherwise), ALL 12 conjuncts of `NoPendingEndpointObligations` hold again! -/
-theorem noPendingEndpointObligations_snoc_closed_timeout_report
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem noPendingEndpointObligations_snoc_closed_timeout_report {cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {t : Nat} {rep : Report}
     (hrep_ut :
       (userTimeoutExpiredAt a tr t = true → rep = .userTimeout) ∧
@@ -852,14 +851,14 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
-    (hnp10 : PendingRttSamplesOk a tr)
+    (hnp10 : PendingRttSamplesOkWith cookie a tr)
     (hnp12 : ∀ i t0, tr[i]? = some (.wire (.closed t0 .timeout)) →
       userTimeoutExpiredAt a (tr.take i) t0 = true →
       ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
         (inResponse tr i k = true ∨
           ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
             inResponse tr j i = true ∧ inResponse tr j k = true)) :
-    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened (cookie := cookie) := by
   let e1 : Entry Message := .wire (.closed t .timeout)
   let e2 : Entry Message := .report t rep
   have hsplit : tr ++ [e1, e2] = (tr ++ [e1]) ++ [e2] := by simp
@@ -936,7 +935,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [hre_two i hlt]; exact hkre, by rw [hget_lt (by omega)]; exact hk,
       hpc, h1, h2, h3, h4⟩
-  · intro i j s n x m hij hi hj hss hso hocc hsamples
+  · intro i j s n x m hij hi hj hck hss hso hocc hsamples
     have hltj := hlt_of_ne hj (by intro h; simp [e1] at h) (by intro h; simp [e2] at h)
     have hlti : i < tr.length := by omega
     rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
@@ -944,7 +943,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have sampling := (rttSamplingPossible_append a tr [e1, e2] i j hltj).mp hsamples
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj hss hso hocc sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj hck hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [hre_two j hltj]; exact hkre, t', r, by rw [hget_lt (by omega)]; exact hk⟩
   · intro i t0 hi hexp

@@ -146,7 +146,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
       (proj es) hws
   obtain ⟨g_settings, g_abort, g_closecall, g_mss, -, -, -⟩ :=
-    go_log (row' := c') (es := Entry.received x m :: es) hm
+    go_log (row' := c') (es := Entry.received x m :: es) hm.butKarn
       (fun e he => by
         rcases List.mem_cons.mp he with h | h
         · exact Or.inl ⟨x, m, h⟩
@@ -184,7 +184,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       syn_sent_edge := hoff _ (by rcases k.state with h | h | h | h <;> rw [h] <;> rfl),
       syn_ack_ts_offer := TcpLayerTopInv.syn_ack_ts_offer_of_ourSyns_ne
         (by rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]; exact hsyns),
-      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_live hm hft
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_live hm.syn_ack_ts_stamps hft
         (by rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h') (by rw [k.agreed])
         (by rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]),
       syn_unacked_fin_sent := fun _ hu _ => by
@@ -606,9 +606,9 @@ theorem close_go_send_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   have hiss' : c'.send.iss = c.send.iss := by rw [hsend]; exact h2iss
   have hmax' : c'.send.max = c.send.max := by rw [hsend]; exact h2max
-  exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hm hft hes hiss_max env.iss_le_una
+  exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hm.butKarn hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' hmax' huna' hlen',
-    TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hm hft hes hiss_max env.iss_le_una
+    TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hm.butKarn hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' k.fin huna' hlen' hbytes⟩
 
 #print axioms close_go_send_fields

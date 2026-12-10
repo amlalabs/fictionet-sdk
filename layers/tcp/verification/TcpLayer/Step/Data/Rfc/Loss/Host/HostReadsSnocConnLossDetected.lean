@@ -10,6 +10,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Recoverable.Step
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
@@ -98,7 +99,7 @@ theorem recReads_snoc_last_lossDetected {Secret : Type}
     (htime : ∀ x ∈ tl, ∀ tx, x.ev.time = some tx → tx ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.lossDetected t y]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [.lossDetected t y]) last.start.isReopened (cookie := last.own.any Ev.isRebuilt)) :
     RecReads cfgOf secret tolPpm cfg (tl ++ [⟨none, none, .entry (.lossDetected t y)⟩])
       (init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }]) := by
   let last' : Inc Message := { last with own := last.own ++ [.entry (.lossDetected t y)] }
@@ -184,30 +185,30 @@ theorem recReads_snoc_last_lossDetected {Secret : Type}
         · exact hok ev hev
         · trivial
       · simp only [last', Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-        exact hlast_ok net hnet
+        exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
 
 /-- Append a loss detection to the existing record, given the extended log's
 endpoint rules read with the host observations of `last` before the event. -/
-theorem hostReads_snoc_conn_lossDetected {Secret : Type}
+theorem hostReads_snoc_conn_lossDetected {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {t : Nat} {y : UInt32}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.lossDetected t y]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt))
     (hnot_tl : ended last.proto = true → nextStart last.toConn ≠ .listen)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.lossDetected t y)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry (.lossDetected t y)⟩
   have reads := hhr.1 nm hmem
@@ -232,8 +233,9 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry (.lossDetected t y)])))
         last.start.isReopened (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
+        ((last.own ++ [Ev.entry (.lossDetected t y)]).any Ev.isRebuilt)
       rw [← List.append_assoc, entries_snoc_entry]
-      exact hlast_ok net hnet
+      exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have noReceive : ∀ rx more, Entry.received rx more ∉ entries [tag.ev] := by
     intro rx more
     simp [tag, entries]

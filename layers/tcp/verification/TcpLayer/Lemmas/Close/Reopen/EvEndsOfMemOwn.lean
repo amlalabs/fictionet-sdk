@@ -33,30 +33,54 @@ theorem mem_entries_of_entry {M : Type} {xs : List (Ev M)} {e : Entry M}
       | entry _ => exact List.mem_cons_of_mem _ (ih hrest)
       | dropped _ _ _ => exact ih hrest
       | reset _ _ _ => exact List.mem_cons_of_mem _ (ih hrest)
+      | rebuilt _ => exact List.mem_cons_of_mem _ (ih hrest)
 
+/-- A rebuilt entry of a log is one of its entries. -/
+theorem mem_entries_of_rebuilt {M : Type} {xs : List (Ev M)} {e : Entry M}
+    (h : Ev.rebuilt e ∈ xs) : e ∈ entries xs := by
+  induction xs with
+  | nil => cases h
+  | cons x rest ih =>
+    rw [List.mem_cons] at h
+    rcases h with rfl | hrest
+    · exact List.mem_cons_self ..
+    · cases x with
+      | entry _ => exact List.mem_cons_of_mem _ (ih hrest)
+      | dropped _ _ _ => exact ih hrest
+      | reset _ _ _ => exact List.mem_cons_of_mem _ (ih hrest)
+      | rebuilt _ => exact List.mem_cons_of_mem _ (ih hrest)
+
+/-- An event of a log's projection comes from an entry of the log, logged as
+an entry or rebuilt (RFC 4987 3.6). -/
 theorem mem_proj_entries {M : Type} {xs : List (Ev M)} {ev : Event}
     (h : ev ∈ proj (entries xs)) :
-    ∃ en : Entry M, Ev.entry en ∈ xs ∧ en.event? = some ev := by
+    ∃ en : Entry M, ∃ x ∈ xs, (x = Ev.entry en ∨ x = Ev.rebuilt en) ∧ en.event? = some ev := by
   obtain ⟨en, hen, hpr⟩ := List.mem_filterMap.mp h
-  suffices ∀ ys : List (Ev M), en ∈ entries ys → en.event? = some ev → Ev.entry en ∈ ys from
-    ⟨en, this xs hen hpr, hpr⟩
+  suffices ∀ ys : List (Ev M), en ∈ entries ys → ∃ x ∈ ys, (x = Ev.entry en ∨ x = Ev.rebuilt en) from
+    (this xs hen).elim fun x hx => ⟨en, x, hx.1, hx.2, hpr⟩
   intro ys
   induction ys with
-  | nil => intro h0 _; cases h0
+  | nil => intro h0; cases h0
   | cons x rest ih =>
-    intro h0 hpr0
+    intro h0
     cases x with
     | entry e0 =>
       simp only [entries, List.mem_cons] at h0
       rcases h0 with rfl | hrest
-      · exact List.mem_cons_self ..
-      · exact List.mem_cons_of_mem _ (ih hrest hpr0)
-    | dropped _ _ _ => exact List.mem_cons_of_mem _ (ih h0 hpr0)
+      · exact ⟨_, List.mem_cons_self .., Or.inl rfl⟩
+      · obtain ⟨y, hy, hs⟩ := ih hrest; exact ⟨y, List.mem_cons_of_mem _ hy, hs⟩
+    | dropped _ _ _ =>
+      obtain ⟨y, hy, hs⟩ := ih h0; exact ⟨y, List.mem_cons_of_mem _ hy, hs⟩
     | reset _ _ _ =>
       simp only [entries, List.mem_cons] at h0
       rcases h0 with rfl | hrest
-      · simp [Entry.event?] at hpr0
-      · exact List.mem_cons_of_mem _ (ih hrest hpr0)
+      · simp [Entry.event?] at hpr
+      · obtain ⟨y, hy, hs⟩ := ih hrest; exact ⟨y, List.mem_cons_of_mem _ hy, hs⟩
+    | rebuilt e0 =>
+      simp only [entries, List.mem_cons] at h0
+      rcases h0 with rfl | hrest
+      · exact ⟨_, List.mem_cons_self .., Or.inr rfl⟩
+      · obtain ⟨y, hy, hs⟩ := ih hrest; exact ⟨y, List.mem_cons_of_mem _ hy, hs⟩
 
 private theorem mem_of_mem_take {α : Type} {xs : List α} {n : Nat} {x : α} (h : x ∈ xs.take n) :
     x ∈ xs := by

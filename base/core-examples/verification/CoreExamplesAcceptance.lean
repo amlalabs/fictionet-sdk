@@ -141,6 +141,68 @@ B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port
 #guard_msgs in
 #stack_shape assumed_start (starts := DiscardExample.discard_starts_port9)
 
+/-- A translated initialization may follow a constructor. -/
+theorem initialized_start (port : U16) (s₀ s₁ : discard.Discard) (choice : Option Unit)
+    (start : discard.Discard.new ports port = ok (some s₀))
+    (installed : Option.casesOn choice (s₁ = s₀)
+      (fun _ => discard.Discard.Insts.CoreCloneClone.clone s₀ = ok s₁)) : Meets s₁ := by
+  cases choice with
+  | none =>
+    change s₁ = s₀ at installed
+    subst s₁
+    exact discard_meets_rfc port s₀ start
+  | some value =>
+    change ok s₀ = ok s₁ at installed
+    simp only [Result.ok.injEq] at installed
+    subst s₁
+    exact discard_meets_rfc port s₀ start
+
+/--
+info: #stack_shape DiscardAcceptance.initialized_start: accepted
+constructor: start, fictionet_core_examples.discard.Discard.new on [port] builds s₀
+initialization: installed
+form: Machines.Calls.MeetsRfc
+starts: DiscardExample.discard_starts_port9
+-/
+#guard_msgs in
+#stack_shape initialized_start (starts := DiscardExample.discard_starts_port9)
+
+/-- A direct translated initialization is also part of the constructor path. -/
+theorem directly_initialized_start (port : U16) (s₀ s₁ : discard.Discard)
+    (start : discard.Discard.new ports port = ok (some s₀))
+    (installed : discard.Discard.Insts.CoreCloneClone.clone s₀ = ok s₁) : Meets s₁ := by
+  change ok s₀ = ok s₁ at installed
+  simp only [Result.ok.injEq] at installed
+  subst s₁
+  exact discard_meets_rfc port s₀ start
+
+/--
+info: #stack_shape DiscardAcceptance.directly_initialized_start: accepted
+constructor: start, fictionet_core_examples.discard.Discard.new on [port] builds s₀
+initialization: installed
+form: Machines.Calls.MeetsRfc
+starts: DiscardExample.discard_starts_port9
+-/
+#guard_msgs in
+#stack_shape directly_initialized_start (starts := DiscardExample.discard_starts_port9)
+
+/-- Having constructed a different state cannot justify an assumed one. -/
+theorem assumed_initialized_start (port : U16) (s₀ s₁ : discard.Discard)
+    (start : discard.Discard.new ports port = ok (some s₀))
+    (fresh : s₁.discarded = 0#u64) : Meets s₁ := by
+  have _built := start
+  exact assumed_start s₁ fresh
+
+/--
+error: #stack_shape DiscardAcceptance.assumed_initialized_start refused:
+B1 (hypotheses): no hypothesis is the constructor's answer `new cfg = ok (some s₀)` of a function of an Aeneas translation on binders, so the start state is assumed, not built
+B1 (hypotheses): start names [port, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: discard.Discard.new discard.Rfc6335.Insts.Fictionet_core_examplesDiscardPorts port = ok (some s₀)
+B1 (hypotheses): fresh names [s₁] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: s₁.discarded = 0#u64
+B2 (a configuration the constructor accepts): DiscardExample.discard_starts_port9 cannot be checked: the statement has no constructor answer
+-/
+#guard_msgs in
+#stack_shape assumed_initialized_start (starts := DiscardExample.discard_starts_port9)
+
 /-- B1: a hypothesis carried in a binder's type. -/
 theorem proof_in_type (port : U16) (s₀ : { s : discard.Discard // s.discarded = 0#u64 })
     (start : discard.Discard.new ports port = ok (some s₀.1)) : Meets s₀.1 :=

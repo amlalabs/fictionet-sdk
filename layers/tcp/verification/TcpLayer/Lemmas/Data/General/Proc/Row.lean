@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The row a `.process` arrival leaves (`TcpLayerTopDataGeneralProcRow`)
 
@@ -44,12 +45,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The per-slot clauses of `TcpTopRel`'s row invariants at slot `at_`, for the
 row `row'` whose record's last incarnation is `inc'`. -/
 structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg)
     : Prop extends RowClauses laws config key row' where
@@ -147,7 +150,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopInv.QueuedOutputTimer row' s'.clock
   pending_reset_tracked : row'.reset ≠ conn.Reset.None → row'.owes = true
   pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened →
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
     row'.reports.pending = true ∧ s'.reports_owed = true
   -- RowsInv.reopen_saved_sync, at slot `at_`
   from_tw_clear : row'.reopen.from_tw = false

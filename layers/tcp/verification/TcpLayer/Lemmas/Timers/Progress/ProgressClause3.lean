@@ -31,6 +31,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +51,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress
 
+variable {cookieKey : Option TcpCookieKey}
+
 section WalkFacts
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -465,20 +470,11 @@ theorem choose_len_facts
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
           obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          cases hts : o1.ts_present with
-          | false =>
-            simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
-              by rw [hcnt3, hs2_cnt],
-              fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
-          | true =>
-            simp only [hts, ↓reduceIte] at hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
-              by rw [hcnt3, hs2_cnt],
-              fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+          exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
+            by rw [hcnt3, hs2_cnt],
+            fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
         | some p =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain ⟨row, hrow⟩ := hp3 p rfl
@@ -489,18 +485,10 @@ theorem choose_len_facts
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        cases hts : o1.ts_present with
-        | false =>
-          simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          exact ⟨by change s.clock.val ≤ s2.clock.val; omega, hs2_cnt,
-            fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
-        | true =>
-          simp only [hts, ↓reduceIte] at hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          exact ⟨by change s.clock.val ≤ s2.clock.val; omega, hs2_cnt,
-            fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
+        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        exact ⟨by change s.clock.val ≤ s2.clock.val; omega, hs2_cnt,
+          fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
     · have how' : ¬ (s2.owed_len > 0#usize) := how
       have hs2_owed0 : s2.owed_len = 0#usize := UScalar.eq_of_val_eq (by change s2.owed_len.val = 0; omega)
       simp only [how', ↓reduceIte, hs2_cnt, bind_ok] at hcl
@@ -637,12 +625,14 @@ end WalkFacts
 
 section Clauses
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Clause 3 of `progress_step`: `Layer.prepare` returning `none` never increases `rank`. -/
 theorem progress_clause3 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hRel : TcpTopRel mem laws config key s l h)
+    (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     rank s' ≤ rank s := by
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness

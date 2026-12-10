@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Data.General.Go.Out
 import TcpLayer.Lemmas.PathRetry.AckHistory
 import TcpLayer.Lemmas.OpenGo.TailOut
 import TcpLayer.Lemmas.OpenGo.Retry.Flight
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The path retry of a processed open row (`TcpLayerTopOpenGoRetry`)
 
@@ -36,6 +37,8 @@ open TcpLayerPathRetry (RowRetry RowPathRetry)
 set_option autoImplicit false
 
 namespace TcpLayerTopOpenGoRetry
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -70,7 +73,7 @@ theorem open_go_retry
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {urg : Option Nat}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c) (four : HasFourTuple c.state)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
@@ -89,8 +92,8 @@ theorem open_go_retry
     (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hout : ProcOut mem laws config key s' cs l
-      ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+    (hout : ProcOut mem laws config key cookieKey s' cs l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
       (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg) :
     RowRetry (runsLaw laws) c (init ++ [inc]) → RowRetry (runsLaw laws) c' (init ++ [inc']) := by
   intro retry

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -319,7 +320,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 
 /-- The groups of log observers that quiet reaction entries keep. -/
 def reactKept : List Obs :=
-  [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
+  [.names, .live, .owed, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd, .streams,
     .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch,
     .newest, .pfx, .invalidAckAt]
 
@@ -377,6 +378,8 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively,
         TcpLayerTopDataGeneralGoLog.lastCall_append_burst _ _ hburst, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, TcpLayerTopDataGeneralGoLog.lastCall_append_burst _ _ hburst]
   case syns =>
     refine ⟨ourSyns_cwnd _ _ hws, hrecv.2.2.2.2.2.2.2.2.1, peerSyn_cwnd _ _ hws,
       cw_list passiveOpen (fun t p => passiveOpen_cw true t p) _ _ hws,
@@ -461,7 +464,8 @@ theorem procInc_cons_split (inc : Inc Msg) (e : Entry Msg) (es : List (Entry Msg
 groups `react_kept` keeps. -/
 theorem reads_kept (f : Fld) (h1 : f ≠ .cong_sync) (h2 : f ≠ .ecn_sync) (h3 : f ≠ .karn_sync)
     (h4 : f ≠ .retrans_sync) (h5 : f ≠ .listen_sync) (h6 : f ≠ .syn_recv_listen_carried)
-    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) (hsc : f ≠ .stream_closed) :
+    (h7 : f ≠ .no_pending_obl) (hcubic : f ≠ .cubic_sync) (hsc : f ≠ .stream_closed)
+    (h8 : f ≠ .passive_binding_sync) :
     ∀ o ∈ f.logReads, o ∈ reactKept := by
   cases f <;> first | contradiction | decide
 

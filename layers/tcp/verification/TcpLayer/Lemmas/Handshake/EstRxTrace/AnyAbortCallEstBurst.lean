@@ -159,9 +159,9 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
@@ -190,6 +190,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hrtt_none : rtt = none →
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+        (cookie = false ∨ s.seg.header.flags.syn = false) →
         streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
         RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
         ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
@@ -209,8 +210,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       (match rcvUpOffset a (proj tr) with
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff cookie ∧
+    NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened (cookie := cookie) := by
   let suf := estBurst M x m rtt cg urg
   let tr' := tr ++ suf
   have hsuf_eq : suf = .received x m :: estTail M x.t rtt cg urg := estBurst_eq_cons M x m rtt cg urg
@@ -509,7 +510,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             · right
               exact ⟨by rw [htk_tr_r]; exact hts, hticks⟩
     -- RttPerRttOk
-    · intro i j s n x0 m0 hij _ hi hj hss honce hout hsampling
+    · intro i j s n x0 m0 hij _ hi hj hck hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -517,7 +518,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
         have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hck hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0
@@ -532,7 +533,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [take_append_le tr _ (by omega)] at hss
           rw [htk_tr] at honce hout
           rw [htk_tr1, proj_snoc_rx] at hout
-          exact hrtt_none hrtt_eq i s n hij hi hss honce (hsamp_rx i hsampling) hout
+          exact hrtt_none hrtt_eq i s n hij hi hck hss honce (hsamp_rx i hsampling) hout
     -- R1Ok
     · intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
@@ -1191,7 +1192,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
       exact property_append_of_snoc (P := fun q => TimestampOfferOkWith staleOffer a q reopened ∧
           ChallengeThrottleOk (cfgOf secret) cfg a q ∧
-          IsnClockDrivenOkWith handedOff net (cfgOf secret) a q reopened ∧
+          IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a q reopened ∧
           OrphanCloseOk cfg a q)
         ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member
@@ -1284,7 +1285,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       rw [getElem?_append_lt hilt] at hi
       exact absurd rfl (hno_loss _ (List.mem_of_getElem? hi) ti y)
     -- 10. RTT per RTT
-    · intro i j s n x0 m0 hij hi hj hss honce hout hsampling
+    · intro i j s n x0 m0 hij hi hj hck hss honce hout hsampling
       rcases hrx_idx j x0 m0 hj with hjlt | ⟨hj_eq, hx_eq, hm_eq⟩
       · have hilt : i < tr.length := by omega
         rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -1292,7 +1293,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
         have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hss honce hout hsamp
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hck hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0
@@ -1307,7 +1308,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [take_append_le tr _ (by omega)] at hss
           rw [htk_tr] at honce hout
           rw [htk_tr1, proj_snoc_rx] at hout
-          exact hrtt_none hrtt_eq i s n hij hi hss honce (hsamp_rx i hsampling) hout
+          exact hrtt_none hrtt_eq i s n hij hi hck hss honce (hsamp_rx i hsampling) hout
     -- 11. userTimeout timerExpired
     · intro i ti hi hexp
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)

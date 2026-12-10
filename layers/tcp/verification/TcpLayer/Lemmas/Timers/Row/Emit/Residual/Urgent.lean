@@ -102,7 +102,7 @@ theorem emitStep_hurg_active (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.L
     {planSeq : U64} {seg : Segment}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_max : row.send.una.val ≤ row.send.max.val)

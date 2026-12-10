@@ -6,6 +6,9 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Log.ReleasedKept
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The log observers across a negative-advice entry
 
@@ -136,7 +139,7 @@ theorem streamClosed_snoc_advice {net? : Option Network} {a : Agreed} {tr : List
 /-- The log observers a negative-advice entry keeps. Not kept: the congestion, CUBIC and ECN
 fields and the LISTEN log; the step proves the fields reading them. -/
 def adviceKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt, .karnF, .listenCarried,
    .closures]
@@ -145,7 +148,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
     (pair : Lookup.Pair AddressesRoutes.Address)
     (started : phase inc.agreed inc.proto ≠ .start)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened) :
+      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ adviceKept, o.Kept nm l inc (l ++ [.negativeAdvice nm pair t])
       [Ev.entry (.negativeAdvice t)] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.negativeAdvice t)]).log =
@@ -190,7 +193,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
       simpa [List.any_append, Entry.abortCall] using h
     · rw [TcpLayerTopDataRfcTick.connectionLive_snoc_timerOrAdvice _ _ _ _ (isTimerOrAdvice t)]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩ :=
@@ -200,6 +203,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
     · unfold listens
       rw [htr, hlc_call]
     · rw [List.any_append]; simp [Entry.closeCall]
+  case released => released_kept
   case syns => simp
   case stateFlags => simp
   case snd => simp

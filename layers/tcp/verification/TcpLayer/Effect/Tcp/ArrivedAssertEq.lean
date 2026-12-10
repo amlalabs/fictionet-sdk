@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Arrived
+import FictionetLayerTcp.Groups.Arrived_Insts_CoreCmpEq_assert_fields_are_eq
 
 /-! The translated Arrived assert fields are eq call. -/
 

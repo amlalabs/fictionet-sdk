@@ -1,4 +1,5 @@
 import TcpLayer.Step.Data.OnTime.HostReadsAppendFinish
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv (Msg)
@@ -170,12 +171,14 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     {net : Network} {suf : List (Entry Message)}
     (hnet : network c.pair = some net)
     {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed
+      (c.own.any Ev.isRebuilt))
     (hdead : AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)))
     (how : owedReplies c.agreed (proj (entries c.log ++ suf)) = [])
     (hpa : pendingAbort c.agreed (proj (entries c.log ++ suf)) = false)
     (hfinAck : FinishedAckOkCalls l nm c.agreed (proj (entries c.log ++ suf)))
-    (hnp : NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened)
+    (hnp : NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened
+      (c.own.any Ev.isRebuilt))
     (hend : ended (proj (entries c.log ++ suf)) = true) :
     let c' := extendOwn c (suf.map Ev.entry)
     AckDeadlinesOkCalls l nm c'.agreed c'.proto ∧
@@ -185,8 +188,11 @@ private theorem incFinishedCalls_of_finish {Secret : Type}
     unfold Conn.log; simp [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
   have hpro_eq : c'.proto = proj (entries c.log ++ suf) := by
     unfold Conn.proto; rw [hlog_eq]
+  have hck : c'.own.any Ev.isRebuilt = c.own.any Ev.isRebuilt :=
+    TcpLayerCookie.any_isRebuilt_append fun e member => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl
   unfold IncFinishedCalls
-  rw [hpro_eq, hlog_eq]
+  rw [hpro_eq, hlog_eq, hck]
   refine ⟨hdead, net, hnet, htr, hdead, how, hpa, hfinAck,
     fun _ => hend, hnp, fun _ => Or.inr hend, fun _ => hend,
     fun _ _ _ _ _ => Or.inr (Or.inr hend), fun _ _ _ _ _ _ _ => Or.inr hend⟩
@@ -211,7 +217,7 @@ theorem host_finish_live_records {Secret : Type}
     (hst : owedState l = some st)
     (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l)
-    (unmatched : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
+    (unmatched : UnmatchedIcmpOk cfgOf secret tolPpm cfg l none)
     (hostLimit : (cfgOf secret).hostChallengeLimit = none)
     (hle : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest l ≤ t)
     (hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -273,7 +279,7 @@ theorem host_finish_live_records {Secret : Type}
     have hstep_own : ∀ e ∈ step, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e := by
       intro e he; obtain ⟨ent, hent, rfl⟩ := List.mem_map.mp he
       exact finishEntryToCalls_own (hvf ent hent)
-    have unmatched' : UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ step) := by
+    have unmatched' : UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ step) none := by
       apply unmatchedIcmpOk_append unmatched
       intro e member ti imp equal
       have owned := hstep_own e member
@@ -299,7 +305,9 @@ theorem host_finish_live_records {Secret : Type}
         · obtain ⟨ent, hent, rfl⟩ := List.mem_map.mp hs; exact (hvf ent hent).2.2.2.1
       · have hlog_eq : entries c'.log = entries c.log ++ suf := by
           unfold Conn.log; simp [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
-        rw [hlog_eq]; exact htr'
+        rw [hlog_eq]
+        exact htr'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
     have hre_c' : IncReopens cfgOf secret tolPpm (pre ++ [c']) :=
       incReopens_append_finish hrec_nm.2.1 hrec_nm.2.2.1 hrec_nm.2.2.2.1 hnet hvf hrst_only
         htr'.2.2.2.2.1 hlast' hcause_ne ht_pre

@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the waiting row fields and the backoff log they keep -/
 
@@ -254,6 +256,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   generation : row1.generation = row.generation
   ends : row1.ends = row.ends
   bound : row1.bound = row.bound
+  listener_port : row1.listener_port = row.listener_port
   reset : row1.reset = row.reset
   /-- A held expiry is a retransmission timeout: `recover` := SND.UNA (RFC 6582 section 3.2
   step 4). -/
@@ -359,7 +362,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
     | { simp only [Part.Same, TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps,
         hwf.state, hwf.send, hwf.rtt_config, hwf.settings, hwf.reopen, hwf.opened,
         hwf.probe_answered, hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms,
-        hwf.generation, hwf.ends, hwf.bound, hwf.reset, hwf.congestion, hwf.cc, hwf.agreed,
+        hwf.generation, hwf.ends, hwf.bound, hwf.listener_port, hwf.reset, hwf.congestion, hwf.cc, hwf.agreed,
         hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer, hwf.recv_buffer,
         hwf.early, hwf.sacked, hwf.karn, hwf.resend, hwf.ecn, hwf.probes_unanswered, hwf.last_heard,
         hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
@@ -371,7 +374,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
 `.listenCarried`, so `.SynSent` where `phase = .start` is covered directly and
 `syn_recv_listen_carried` is discharged under its own `row1.state = .SynReceived` hypothesis). -/
 def waitingBackoffKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
     .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .stall,
     .pfx, .pathRoom, .ackAllowance, .settingsRead, .probeLatch, .newest]
 
@@ -379,7 +382,7 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
     (t : Nat) (cong : Option CongestionVars) (cr na rep : Bool)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep)
-      inc.start.isReopened) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let es := TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep
     ∀ o ∈ waitingBackoffKept, o.Kept nm l inc (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) := by
   dsimp only
@@ -434,7 +437,7 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
     rw [openCall_backoff, hproj, phase_cw, ended_cw]
     exact id
   case owed => exact owedReplies_cw _ _ _ _
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact congrFun (bytesSent_cw _ _ _)
   case phase => exact phase_cw _ _ _ _
   case calls =>
@@ -446,6 +449,8 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
       exact TcpLayerTopTimersTickReads.listens_append_noOpen _ _ hnoOpen
     · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn,
         diffservNow, ttlNow, openedPassively, lastCall_backoff, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, es, lastCall_backoff]
   case syns =>
     simp only [ourSyns_cw, peerSyns_cw, peerSyn_cw, passiveOpen_cw, crossingSyns_cw,
       crossingOptionsSettled_cw, established_cw, and_self]

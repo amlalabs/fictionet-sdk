@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -38,6 +39,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED -/
 
@@ -61,6 +63,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 1: Stepping `Tcp.arrive` for `Listen + SYN → SynReceived` -/
@@ -130,7 +134,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
@@ -187,7 +191,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }) ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
-      s2.generation = s.generation := by
+      s2.generation = s.generation ∧ s2.cookies = s.cookies := by
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
       SlotSome mem s j rj → rj.state ≠ .Established := by
@@ -201,7 +205,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, -⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
@@ -393,6 +397,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       (by rwa [sameClock]) hdec hsg (by rwa [gfl]) stamps
       (by rwa [sameClock]) (by rwa [sameClock]) hmut2 (by rw [show row1.incarnation.state = .Listen from hlis]; nofun)
       hends (fun _ => hrwor_false) (fun _ => guardOpening)
+      (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_syn (hsyn_iff.mpr hsyn))))
     have reportsKeep : (row_ts.reports.pending || s0.reports_owed) = s0.reports_owed := by
       cases pending : row_ts.reports.pending with
       | false => rfl
@@ -405,7 +410,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr := htake_arr (.Row at_) s2 htake_ok
   refine ⟨eff, ts_off, s2, row', sg, ends, heff, harr, hsg, gseq, gfl, gwnd, gstamps, hends, hel, her,
     (by cases net <;> exact hen), (by rwa [← hk0]), hacc_syn, ho0, hos0, hol0, hk0, ht0, hrep0, hadv0,
-    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0⟩
+    hdm0, hda0, hclk0_eq, (hcnt_b2.trans hcnt_b1).trans hcnt0, ?_, ?_, hgen0, hck0⟩
   · dsimp only [s2]
     rw [hrow_b2 at_]
     simp [row_ts]

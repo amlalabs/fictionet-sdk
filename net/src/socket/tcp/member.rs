@@ -4,6 +4,7 @@
 //! with the host: makes it at the key, seats and unseats rows, makes the
 //! OPENs asked before, and pulls the host's reports.
 
+use fictionet_core::CookieKey;
 use fictionet_core::layer::{Pulled, Takes};
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -200,12 +201,12 @@ impl<'a> Member<'a> {
         self.keyed
     }
 
-    /// Makes the host with the interface's `key`, at the first moment the
-    /// set has it: the storage moves into `Tcp::new`, then each TCP socket's
-    /// row is seated and its OPEN made.
+    /// Makes the host with the interface's keys when the set first has
+    /// them. The storage moves into `Tcp::new`, then each TCP socket's row
+    /// is seated and its OPEN made.
     #[cold]
     #[inline(never)]
-    pub(crate) fn key(&mut self, key: [u8; 32]) {
+    pub(crate) fn key(&mut self, key: [u8; 32], cookie_key: Option<[u8; 32]>) {
         if self.keyed {
             return;
         }
@@ -214,6 +215,9 @@ impl<'a> Member<'a> {
             SocketRows::new(ManagedSlice::Borrowed(&mut [])),
         );
         self.host = host_on(rows.storage, key);
+        if let Some(cookie_key) = cookie_key {
+            self.host.set_cookie_key(CookieKey::new(cookie_key));
+        }
         self.keyed = true;
         let at = self.at;
         let mut place = 0;

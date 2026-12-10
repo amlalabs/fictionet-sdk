@@ -585,9 +585,8 @@ theorem offerTail_none_preserves_deferred
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨o1, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases (Prod.mk.inj (ok_inj h)).1
-        · cases (Prod.mk.inj (ok_inj h)).1
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        cases (Prod.mk.inj (ok_inj h)).1
     | true =>
       simp only [↓reduceIte] at h
       obtain ⟨⟨_, eff⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h

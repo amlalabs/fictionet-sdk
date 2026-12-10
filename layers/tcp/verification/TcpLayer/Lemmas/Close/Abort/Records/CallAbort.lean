@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Abort.Records.CallAbortRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,7 +35,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseAbort
 
+variable {cookieKey : Option TcpCookieKey}
+
 section main
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -42,8 +47,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem call_abort
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.Abort nm, data) := by
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
+    CallObl mem laws config key cookieKey s l h now (.Abort nm, data) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_abort_records now nm data hrel hreads hrows hnb hdue).toCallObl
 

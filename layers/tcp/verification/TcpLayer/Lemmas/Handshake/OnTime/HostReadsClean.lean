@@ -15,6 +15,8 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.OpensFrame
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopHandshakeHostLog
@@ -26,11 +28,11 @@ namespace TcpLayerTopHandshakeOnTime
 
 /-! ## Cleaning a `HostReads` witness outside `names log` -/
 
-theorem hostReads_clean {Secret M : Type}
+theorem hostReads_clean {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs) :
-    HostReads cfgOf secret tolPpm cfg log (fun n => if n ∈ names log then cs n else []) := by
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies) :
+    HostReads cfgOf secret tolPpm cfg log (fun n => if n ∈ names log then cs n else []) cookies := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n ∈ names log then cs n else []
   have hrec_mem : ∀ k n, n ∈ names log → recordAt cs' (log.take k) n = recordAt cs (log.take k) n := by
@@ -49,7 +51,7 @@ theorem hostReads_clean {Secret M : Type}
     ite_eq_left named
   have handoffs : HandOffsOk log cs' := by
     intro i nm x t atClose closes
-    obtain ⟨c, evs, currentRead, waiting, successor⟩ := hpw.2 i nm x t atClose closes
+    obtain ⟨c, evs, currentRead, waiting, successor⟩ := hpw.2.1 i nm x t atClose closes
     refine ⟨c, evs, ?_, ?_, ?_⟩
     · rwa [keptName nm (mem_names_of_getElem?_conn atClose)]
     · rwa [hheld]
@@ -58,7 +60,8 @@ theorem hostReads_clean {Secret M : Type}
       refine ⟨next, tag, r, m, different, atReceive, receives, pair, time, fresh, ?_⟩
       rw [keptName next (mem_names_of_getElem?_conn atReceive)]
       exact floor
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hpw.1, handoffs⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hpw.1, handoffs,
+    TcpLayerCookie.cookieOpensOk_congr hpw.2.2 (fun i _ n named => hrec_mem i n (mem_names_take named))⟩
   · intro nm hnm
     have unchanged := keptName nm hnm
     have stale := recReads_congr_staleOffer (s₂ := hostStaleOffer log cs' nm) (fun _ _ _ _ _ _ _ =>
@@ -116,6 +119,7 @@ theorem hostReads_clean {Secret M : Type}
         cases xp with
         | none => exact hev0
         | some p => unfold Holds at hev0 ⊢; rwa [hrec_mem i nm hmem]
+      | rebuilt _ => exact hev0
     | closed t a r => unfold EvOk at hev0 ⊢; rwa [hheld]
     | listen t nm a r =>
       unfold EvOk at hev0 ⊢
@@ -144,6 +148,18 @@ theorem hostReads_clean {Secret M : Type}
     | ignored t a => unfold EvOk at hev0 ⊢; rwa [hheld]
     | discarded _ _ _ _ _ => exact hev0
     | refused _ _ _ _ => exact hev0
+    | cookie t a r =>
+      unfold EvOk at hev0 ⊢
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev0
+      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
+        TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
+      exact ⟨h1, h2, h3, h4, by rwa [hheld], by rwa [hheld], by rwa [hk], h8⟩
+    | cookieHeld t a =>
+      unfold EvOk at hev0 ⊢
+      obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev0
+      have hk : kept cs' (log.take i) = kept cs (log.take i) :=
+        TcpLayerCookie.kept_eq_of_current (fun n named => by rw [keptName n (mem_names_take named)])
+      exact ⟨h1, h2, h3, by rwa [hheld], by rwa [hheld], by rwa [hk], h7⟩
   · refine ⟨hopen_ok.1, fun i t0 l la hi => ?_⟩
     obtain ⟨nm, hnm, c, evs, hcur, hend, hns, hnr, hdisj⟩ := hopen_ok.2 i t0 l la hi
     have hmem : nm ∈ names log := mem_names_take hnm

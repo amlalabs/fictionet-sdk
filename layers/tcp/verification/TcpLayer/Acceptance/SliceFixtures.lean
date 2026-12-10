@@ -155,6 +155,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
   changed := false
   now := 0#u64
   bound := .Any
+  listener_port := none
   reset := .None
   generation := 0#u64
   reports := defReports
@@ -226,6 +227,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
   changed := false
   now := 0#u64
   bound := .Any
+  listener_port := none
   reset := .None
   generation := 0#u64
   reports := defReports

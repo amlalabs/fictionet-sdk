@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.ring_Ring_front
 public import FictionetLayerTcp.Groups.stream_Tcp_named
 @[expose] public section

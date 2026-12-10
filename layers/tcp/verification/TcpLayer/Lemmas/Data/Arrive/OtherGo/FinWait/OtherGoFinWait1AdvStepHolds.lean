@@ -76,11 +76,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFinWait
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **The FIN-WAIT-1 advancing arm of `other_go`** (`FinWait1AdvSlice`): the ACK passes SND.UNA
 and stops short of our FIN, so the row keeps FIN-WAIT-1 (`AdvKept`); the peer's FIN is not taken
 (`takesText_recv_fin`), the history of a retained FIN from `HostReads`; then the ESTABLISHED
 advancing producer. -/
-theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
+theorem otherGoFinWait1AdvStep_holds : (OtherGoFinWait1AdvStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -119,7 +121,7 @@ theorem otherGoFinWait1AdvStep_holds : OtherGoFinWait1AdvStep := by
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        false := by
+        false (inc.own.any Ev.isRebuilt) := by
     subst hbts
     obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
       hseg hrst hsyn hack hgo hrun0 hk hrfin geom (hfin.untaken) hverd hbytes

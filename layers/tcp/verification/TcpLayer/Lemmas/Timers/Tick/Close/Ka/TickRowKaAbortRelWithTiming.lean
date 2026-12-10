@@ -58,6 +58,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,7 +96,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseKa
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -104,10 +110,10 @@ theorem tick_row_ka_abort_rel_with_timing
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l)
     (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now)
@@ -124,19 +130,19 @@ theorem tick_row_ka_abort_rel_with_timing
        (now = seq.FAR ∧ row.tw_at_far = true))))
     (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
     (hka_due : KeepAliveAbortDue row now) :
-    ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
+    ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' ∧
-      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   have hidle_exact :
       row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
@@ -229,7 +235,7 @@ theorem tick_row_ka_abort_rel_with_timing
   obtain ⟨net, hnet, hinc_mem_own, htr0⟩ := (hR.1 _ hnm).2.2.2.2.2.2.2.2 inc hmem
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hlat : (tcpHostForm config.receive_bytes key).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -403,7 +409,10 @@ theorem tick_row_ka_abort_rel_with_timing
       · simp only [E, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at h_new
         rcases h_new with rfl | rfl | rfl | rfl <;> trivial
     · rw [hent']
-      exact htr'
+      refine htr'.cookie_eq ?_
+      show inc.own.any Ev.isRebuilt = (inc.own ++ E.map Ev.entry).any Ev.isRebuilt
+      exact (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
   have hre' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (pre ++ [inc']) := by
     have hrec_nm := hR.1 nm hnm
     rw [hcs] at hrec_nm
@@ -449,7 +458,7 @@ theorem tick_row_ka_abort_rel_with_timing
         have h1 : extendMany inc ([x1].map (·.ev)) = extendLast inc x1.ev := rfl
         rw [h1] at hp
         exact stateOf_same_proto_tcbs pre inc x1.ev _ expiryProto hrmi.not_ended
-          (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) p (by simpa using hp)
+          (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) (hnoR := fun _ h => by cases h) p (by simpa using hp)
       | cons b ys2 =>
         cases ys2 with
         | nil =>
@@ -465,7 +474,7 @@ theorem tick_row_ka_abort_rel_with_timing
           have hp1 := stateOf_snoc_abortRst_tcbs pre inc1 tx more (awaitsAt nm (toHostLog l))
             hsyn_tx hrst_tx (by rw [show inc1.proto = inc.proto from expiryProto]; exact hrmi.not_ended) (by rw [show inc1.proto = inc.proto from expiryProto]; exact hrmi.not_awaiting_rst) p hp
           exact stateOf_same_proto_tcbs pre inc x1.ev _ expiryProto hrmi.not_ended
-            (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) p (by simpa [hlen1, Nat.add_assoc] using hp1)
+            (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h) (hnoR := fun _ h => by cases h) p (by simpa [hlen1, Nat.add_assoc] using hp1)
         | cons c0 ys3 =>
           cases ys3 with
           | nil =>
@@ -529,9 +538,13 @@ theorem tick_row_ka_abort_rel_with_timing
         exact TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) j
       · simp [csAppend, named]
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) := by
+      (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) := by
     rw [hhost_eq]
     have h1 := hostReads_append_entries hR hnm hcs xs hhost_t hE_time hE_tag hE_open hE_evok
+      (notRebuilt := fun x hx en h => by
+        have inEvs : x.ev ∈ xs.map (·.ev) := List.mem_map_of_mem hx
+        rw [hxs_ev, h] at inEvs
+        simp at inEvs)
       (fun _ => by rw [hxs_ev]; exact hfresh') htcb
       hRows.handOffs_complete ordinary
       (by rw [hxs_ev]; exact TcpLayerTopRecoverable.HandoffIssChange.of_eq hiss')
@@ -554,7 +567,7 @@ theorem tick_row_ka_abort_rel_with_timing
   have hgen1 : row1.generation = row.generation := by rw [hrow]
   have hends1 : row1.ends = row.ends := by rw [hrow]
   have hid : slotRecordId at_ row1 = nm := by simp only [nm, slotRecordId, hgen1]
-  have hslot1 : SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
+  have hslot1 : SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
     refine slotInv_after_discard (now := now)
       (reports := { row.reports with close := .Aborted, pending := true }) row1.reset hS hft ?_ ?_
     · conv_lhs => rw [hrow]
@@ -752,10 +765,10 @@ theorem tick_row_ka_abort_rel_with_timing
         simpa only [cs', csAppend, ite_eq_right hid_ne] using ha.2.2.1
       exact ⟨hj, hid_ne, hs, ha.2.1, hlast',
         rmi_last_of_slot (slotInv_of_invs hci hq hRows oldNotBefore oldDue hs) ha.2.1 hlast'⟩
-  have honTime (nextClock : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+  have honTime (nextClock : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
       (nextQueue : HostQueueInv mem laws s' (l ++ es))
-      (nextRows : RowsInv mem laws config key s' cs' (l ++ es)) :
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
+      (nextRows : RowsInv mem laws config key cookieKey s' cs' (l ++ es)) :
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
     refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step hci hR hRows nextClock nextQueue hR' nextRows
       (by rw [hnow]) (by rw [hup.clock, hnow]) ⟨hslot, hlive, hlast, hrmi⟩ hcs hcs'_nm hcs'_ne
       hnames rfl (fun j r' c ha => Or.inr (hback_act j r' c ha))
@@ -793,7 +806,7 @@ theorem tick_row_ka_abort_rel_with_timing
         refine ⟨cs', inc', hR', hcs'_ne, ⟨pre, inc, hcs, hcs'_nm, rfl, rfl, rfl, rfl⟩, hnsd, hlsc, hasw, hslot1,
           fun _ timed => ⟨hend', ⟨net, hnet, by unfold Conn.proto; rw [hent']; exact hNoReplies,
             by unfold Conn.proto; rw [hent']; exact hNoAbort, fun _ => hend',
-            by rw [hent']; exact hno', fun _ => Or.inr hend', fun _ => hend',
+            by rw [hent']; exact (by exact_flag hno'), fun _ => Or.inr hend', fun _ => hend',
             by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩)
   subst found
   exact ⟨es, after,

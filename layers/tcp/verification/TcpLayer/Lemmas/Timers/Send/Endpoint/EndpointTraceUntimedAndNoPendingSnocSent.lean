@@ -28,9 +28,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Tx) (m : SendMore)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ x.t)
     (hrst_owed : x.seg.header.flags.rst = true → owedReplies a (proj tr) ≠ [])
     (hne : ended (proj tr) = false)
@@ -45,8 +45,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           | none => passiveSynOffer a tr reopened && !syn.tsValues.isEmpty))
     (hopened : x.seg.isInitialSyn = true → openedActively tr = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened
-      staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
+      staleOffer handedOff cookie ∧
+    NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened (cookie := cookie) := by
   let e : Entry M := Entry.sent x m
   let tr' : List (Entry M) := tr ++ [e]
   have hne_recv : ∀ y n, e ≠ .received y n := fun _ _ h => by simp [e] at h
@@ -137,14 +137,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
           by rwa [List.take_append_of_le_length (by omega)]⟩
       · exact Or.inr ⟨by rwa [List.take_append_of_le_length (by omega)], hticks⟩
     -- RttPerRttOk
-    · intro i j s n r m' hij _ hi hj hss honce hout hsampling
+    · intro i j s n r m' hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_sent tr x m hjlt], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
@@ -841,7 +841,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.take_append_of_le_length (Nat.le_of_lt before)] at waiting ⊢
         exact hTsOffer.2 i received more entry waiting
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact ⟨fun handed fresh => forall_prefixes_snoc (hIsn.1 handed fresh) (hobl.isn_new (by rw [handed, fresh]; rfl)),
+    · exact ⟨fun handed ck fresh => forall_prefixes_snoc (hIsn.1 handed ck fresh) (hobl.isn_new (by rw [handed, fresh]; rfl)),
         hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -906,14 +906,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_sent tr x m hilt],
         by rwa [List.getElem?_append_left hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n r m' hij hi hj hss honce hout hsampling
+    · intro i j s n r m' hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv r m')
       have hilt : i < tr.length := by omega
       rw [List.getElem?_append_left hilt] at hi; rw [List.getElem?_append_left hjlt] at hj
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_sent tr x m hjlt], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     · intro i ti hi hexp

@@ -37,8 +37,8 @@ quiet entries `E`, all at a time `t` no earlier than any event of `L`, keeps
 the host reading with `c` extended by `E`, given that the final log meets the
 connection's rules under the host readings before the step (`hok`) and, if it
 ends, starts the record afresh (`hnext`). -/
-theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+theorem hostReads_append_quiet_tags {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message)) (E : List (Entry Message))
     (hxs : xs.map (·.ev) = E.map Ev.entry)
@@ -56,7 +56,7 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) := by
+      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   have hrec_nm := hR.1 nm hnm
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
@@ -104,11 +104,13 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     exact ordinary u ((Ev.entry.inj same) ▸ he)
   have noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry) := by
     intro r m mem
-    rcases mem_entries mem with before | ⟨_, _, _, impossible⟩
+    rcases mem_entries mem with before | fromRebuilt | ⟨_, _, _, impossible⟩
     · obtain ⟨e, member, same⟩ := List.mem_map.mp before
       have eq := Ev.entry.inj same
       subst e
       exact (hEq (.received r m) member : False)
+    · obtain ⟨_, _, same⟩ := List.mem_map.mp fromRebuilt
+      cases same
     · cases impossible
   have count : (subLog nm L).length = total pre + c.own.length := by
     have length := congrArg List.length hrec_nm.ownEvents
@@ -139,7 +141,9 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     obtain ⟨tag, present, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
     obtain rfl := (HostEv.conn.inj same).2
     exact (ordinaryTag tag present time closes).elim
-  have hevs := hostReads_append_entries hR hnm hcs xs ht
+  have hevs := hostReads_append_entries (notRebuilt := fun x hx en h => by
+      obtain ⟨e, he, read⟩ := evOf x hx
+      rw [read] at h; cases h) hR hnm hcs xs ht
     (fun x hx => by
       obtain ⟨e, he, read⟩ := evOf x hx
       rw [read]
@@ -152,7 +156,11 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     hevok
     (by rw [hxs]; exact hnext)
     (fun ys hys _ q hq => by
-      refine tcbs_extendMany_sub pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
+      refine tcbs_extendMany_sub (hnoR := fun e he en same => by
+          obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
+          obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
+          rw [read] at same; cases same)
+        pre c (ys.map (·.ev)) _ ?_ ?_ q (by rwa [List.length_map])
       · intro e he
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 he
         obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
@@ -160,12 +168,16 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
         exact isOpen_eq_false_of_openCall (openCall_quiet (hEq e' he'))
       · intro ev hev
         obtain ⟨a, ha, hav⟩ := List.mem_filterMap.1 hev
-        rcases mem_entries ha with ha | ⟨_, _, _, rfl⟩
+        rcases mem_entries ha with ha | fromRebuilt | ⟨_, _, _, rfl⟩
         · obtain ⟨y, hy, hya⟩ := List.mem_map.1 ha
           obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
           rw [read] at hya
           have eq := Ev.entry.inj hya
           exact hEnt e' he' ev (by rw [eq]; exact hav)
+        · obtain ⟨y, hy, hya⟩ := List.mem_map.1 fromRebuilt
+          obtain ⟨e', he', read⟩ := evOf y (hys.subset hy)
+          rw [read] at hya
+          cases hya
         · simp [Entry.event?] at hav)
     complete ordinaryTag
     (by rw [hxs]; exact HandoffIssChange.of_eq sameIss)

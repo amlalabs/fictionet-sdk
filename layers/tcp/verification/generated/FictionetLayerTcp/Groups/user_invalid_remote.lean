@@ -23,11 +23,11 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.conn_MSS_V6
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
 public import FictionetLayerTcp.Groups.Tcp_owed_matches_ends_loop
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
@@ -145,6 +145,7 @@ def user.Conn.open_active_with_mtu
             recovery_exit := none,
             owes := true,
             now,
+            listener_port := none,
             generation
         }
     let local_mss ← conn.device_mss ends.network mtu

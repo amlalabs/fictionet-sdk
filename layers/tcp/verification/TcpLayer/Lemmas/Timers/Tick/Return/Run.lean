@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRun`): the R2 returns of `Conn::tick`, run
 
@@ -51,6 +52,8 @@ open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnRun
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
 
@@ -193,7 +196,7 @@ theorem runPre_of_slotInv
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize} {row : conn.Conn Bf Rn}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     RunPre row := by
   have hfr := hinv.slot_wf.connected

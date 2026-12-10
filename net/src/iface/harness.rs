@@ -499,6 +499,7 @@ pub fn context() -> Context {
         addrs,
         routes: Routes::default(),
         tcp_key: [0; 32],
+        cookie_key: None,
         ports: fictionet_core::Stream::new([2; 32]),
         due: false,
         #[cfg(feature = "socket-dns")]
@@ -521,7 +522,7 @@ pub fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {
     // The host takes the interface's key, as at an interface's first poll
     // (`Interface::sync_sockets_slow`), so the socket's row is seated and
     // its calls are the host's from the start.
-    set.tcp_member_at(handle).key(cx.tcp_key);
+    set.tcp_member_at(handle).key(cx.tcp_key, cx.cookie_key);
     TestSocket {
         set,
         handle,

@@ -445,7 +445,7 @@ theorem connectionLive_snoc_close {M : Type} (a : Agreed) (tr : List (Entry M))
   rw [List.any_append, proj_snoc_close_user, ended_snoc_closeRequested, phase_snoc_closeRequested]
   simp [Entry.openCall]
 
-private theorem listens_extendLast_close {M : Type} (inc : Inc M) (t : Nat) :
+theorem listens_extendLast_close {M : Type} (inc : Inc M) (t : Nat) :
     listens (TcpLayerTopRecoverable.extendLast inc (.entry (.user t .close))).log =
       listens inc.log := by
   unfold listens
@@ -455,8 +455,8 @@ theorem userCallsStateOk_of_endpoint {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry M)} {reopened : Bool}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed) :
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie) :
     UserCallsStateOk a tr reopened :=
   htr.user_calls_state
 

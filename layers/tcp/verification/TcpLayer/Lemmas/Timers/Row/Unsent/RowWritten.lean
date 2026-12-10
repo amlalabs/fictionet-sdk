@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
 import TcpLayer.Lemmas.Timers.Row.Unsent.PrepareOrigin
 import TcpLayer.Lemmas.Timers.Row.Unsent.WriteTotal
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowUnsent: the unsent row is written -/
 
@@ -59,7 +60,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersRowUnsent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Section4B_UnsentRel
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost
 open TcpLayerTopFrameHostRows
@@ -75,10 +80,10 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (f : Nr) :
     ∃ (row after row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
       (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow),
@@ -128,7 +133,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
       s''.reports_owed = s'.reports_owed ∧ s''.advice_owed = s'.advice_owed ∧
       s''.prepared = Prepared.Nothing ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
-      s''.key = s'.key ∧ s''.generation = s'.generation := by
+      s''.key = s'.key ∧ s''.generation = s'.generation ∧ s''.cookies = s'.cookies := by
   obtain ⟨row, tos, hop, hslot, hready, htx_ip, hrq, -⟩ :=
     prepare_row_origin now hd at_ hRel hprep hsel hRel'
   obtain ⟨_, _, hRows', _, _⟩ := hRel'.witness
@@ -307,11 +312,13 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
         fun n hn hpos => hpos, h1.2.2.2.2.2.2.2⟩
   have hgen'' : s''.generation = s'.generation := by
     dsimp only [s'', s1]; split <;> (unfold TcpLayerStepClock.stepped; split <;> rfl)
+  have hck'' : s''.cookies = s'.cookies := by
+    dsimp only [s'', s1]; split <;> (unfold TcpLayerStepClock.stepped; split <;> rfl)
   refine ⟨row, after, row', tos, hop, out', TcpProtoSpec.WireRoundTrip.sent net⟦row.ends.network⟧ s_w,
     endSeq, s'', hslot_keep, hready, htx_ip, hrq, hwrite, hout'_len, hencs, ?_, ?_, hdl', ?_, ?_,
     hunsent_layer, hsent, hcore, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
     hrow_s''.1, hrow_s''.2.1, hrow_s''.2.2.1, hrow_s''.2.2.2.1, hrow_s''.2.2.2.2.1, hrow_s''.2.2.2.2.2.1,
-    hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen''⟩
+    hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen'', hck''⟩
   · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] using hseq
   · intro ha
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] at ha ⊢

@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,25 +47,27 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- Append the report to the ended passive connection's receive trace. -/
 theorem endpointTrace_abandoned_report {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (x : Rx) (m : RecvMore) (octets : Nat)
     (action : x.d.action = .toListen)
     (positive : 0 < queued a tr) (covers : queued a tr ≤ octets)
     (time : ∀ e ∈ tr, e.time ≤ x.t)
-    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff)
-    (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened) :
+    (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff cookie)
+    (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened staleOffer handedOff := by
+      (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened staleOffer handedOff cookie := by
   let before := tr ++ [Entry.received x m]
   have len : before.length = tr.length + 1 := by simp [before]
   have tailIndex {i : Nat} (hi : i + 1 = before.length) : i = tr.length := by omega
   have tail : before[tr.length]? = some (.received x m) := by simp [before]
   have valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (before ++ [.report x.t (.abandoned octets)]) reopened staleOffer handedOff := by
+      (before ++ [.report x.t (.abandoned octets)]) reopened staleOffer handedOff cookie := by
     apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
       (Or.inr (Or.inr ⟨x.t, .abandoned octets, rfl⟩)) receive
     · intro e he
@@ -128,7 +132,7 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
     (time : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (receive : (endInc inc x m).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
     (noPending : NoPendingEndpointObligations cfg inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened) :
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok cfgOf secret tolPpm cfg staleOffer handedOff := by
   let endedRow := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   obtain ⟨net, network, oldOwn, oldTrace⟩ := receive
@@ -149,14 +153,19 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
       rfl
     rw [original] at noPending oldTrace
     change EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
-      (entries endedRow.log) inc.start.isReopened staleOffer handedOff
+      (entries endedRow.log) inc.start.isReopened staleOffer handedOff (endedRow.own.any Ev.isRebuilt)
     have finished : entries endedRow.log =
         entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
       change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
       rw [endIncWith, extendMany_log, TcpLayerTopDataRfc.entries_append]
       rfl
     rw [finished]
-    exact endpointTrace_abandoned_report x m octets action positive covers time oldTrace noPending
+    have sameFlag : (endInc inc x m).own.any Ev.isRebuilt = endedRow.own.any Ev.isRebuilt :=
+      (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
+        (TcpLayerCookie.any_isRebuilt_append fun e member => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
+    exact (endpointTrace_abandoned_report x m octets action positive covers time oldTrace
+      (by exact_flag noPending)).cookie_eq sameFlag
 
 /-- Append an abandoned-SEND report to an ended passive connection trace whose
 qualifying return to LISTEN is a wire close (`.hardIcmp true` or
@@ -177,11 +186,11 @@ theorem endpointTrace_abandoned_wire_report {Secret : Type}
         cc ≠ .finished ∧ cc ≠ .timeWaitDone ∧ cc ≠ .timeout) ∧
       (∀ ti ie, before[i]? ≠ some (.icmp ti ie)) ∧
       (∀ te, before[i]? ≠ some (.timerExpired te)))
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened offer handed)
-    (noPending : NoPendingEndpointObligations cfg a before reopened) :
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened offer handed cookie)
+    (noPending : NoPendingEndpointObligations cfg a before reopened (cookie := cookie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (before ++ [.report t (.abandoned octets)]) reopened offer handed := by
+      (before ++ [.report t (.abandoned octets)]) reopened offer handed cookie := by
   apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
     (Or.inr (Or.inr ⟨t, .abandoned octets, rfl⟩)) validBefore
   · exact time
@@ -249,15 +258,15 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
@@ -266,7 +275,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
     (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened)
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
@@ -288,8 +297,9 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hcold : ColdMaskSound { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch })))
     (hrs : rs.from_tw = false)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    EndNextStep mem laws config key s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    EndNextStep mem laws config key cookieKey s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
       (listenNext inc x m) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial

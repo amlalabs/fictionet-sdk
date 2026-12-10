@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.SynCheck
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `SynRecvGoStepSyn` (`TcpLayerTopHandshakeSynRecvGoSyn`)
 
@@ -47,8 +48,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoSyn
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **`SynRecvGoStepSyn`** (see the module comment). -/
-theorem synRecvGoStepSyn : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn := by
+theorem synRecvGoStepSyn : (TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn cookieKey) := by
   unfold TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn
   -- the implicit binders up to `config key`, then up to `inc`, then the rest
   intro _ _ _ _ _ _ _ config key _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ inc

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.TcpTopRelSnocHostRefusedWith
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,6 +43,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRecv
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 2 `call_receive` (`Tcp.host_call` on `TcpHostCall.Receive`)
 
@@ -72,12 +75,12 @@ theorem call_receive_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.ReceiveRead nm count, data) := by
-  let r := tcpHostForm config.receive_bytes key
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.ReceiveRead nm count, data) := by
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let q : HostQ := (.ReceiveRead nm count, data)
   -- Step 1: `Tcp.step_clock`
@@ -129,7 +132,7 @@ theorem call_receive_records
       have edge := ((hrows.slot_wf nm.row row hslot).connected hft).edge_lt_limit
       exact ⟨shift, by omega⟩
   obtain ⟨ans, s2, hrecv, _, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
-    h2_adv, h2_dm, h2_da, h2_cnt, h2_other, h2_none, h2_some⟩ :=
+    h2_adv, h2_dm, h2_da, h2_ck, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_receive_spec mem laws s1 now1 nm count hwf_recv
   -- The caller reads the ready octets in place (`Tcp::readable`) before the call.
   obtain ⟨ra, rb, hread, hread_none, hread_some⟩ := tcp_readable_spec mem laws s nm
@@ -150,6 +153,7 @@ theorem call_receive_records
   have h2_adv' : s2.advice_owed = s.advice_owed := h2_adv.trans hs1_adv
   have h2_dm' : s2.deferred_mask = s.deferred_mask := h2_dm.trans hs1_dm
   have h2_da' : s2.deferred_at = s.deferred_at := h2_da.trans hs1_da
+  have h2_ck' : s2.cookies = s.cookies := h2_ck.trans (by rw [hs1_eq])
   have h2_gen' : s2.generation = s.generation := h2_gen.trans hs1_gen
   have h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
@@ -230,7 +234,7 @@ theorem call_receive_records
             EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
               last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
                 (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
-                (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
+                (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt) := by
           intro net hnet
           have hok := (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hsplit_c]; simp)
           obtain ⟨net0, hnet0, _, htr0⟩ := hok
@@ -246,10 +250,10 @@ theorem call_receive_records
           by_cases hgt : now1 > row.now
           · have : row.now.val < now1.val := hgt; simp [now', hgt]; omega
           · simp [now', hgt]
-        have C : LiveReceive mem laws config key s l h now nm count data cs now1 s2 row init last ans out' :=
+        have C : LiveReceive mem laws config key cookieKey s l h now nm count data cs now1 s2 row init last ans out' :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩
+            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck'⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
         · obtain ⟨hans, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2

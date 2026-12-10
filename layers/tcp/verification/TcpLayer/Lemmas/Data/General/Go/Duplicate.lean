@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopDataGeneralGo: the third duplicate ACK: history, recovery, loss trigger and fast retransmit -/
 
@@ -504,7 +505,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
       c.send.una.val ≤ c.congestion.recover.val + 1)
     (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (hsmssCap : c.congestion.mss.val ≤
       smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     let tr := entries inc.log ++ Entry.received x m ::
@@ -514,8 +515,8 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     let rest := Entry.lossDetected x.t (UInt32.ofNat c.send.una.val) ::
       TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
       TcpLayerTopDataProcBurst.optCwnd reduced x.t
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed →
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened →
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed cookie →
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) →
     (∀ y ∈ tr, y.time ≤ x.t) →
     ended (proj tr) = false →
     awaitingRstClose (proj tr) = false →
@@ -523,8 +524,8 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) →
     timeWait inc.agreed (proj tr) = false →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (tr ++ rest) inc.start.isReopened offer handed ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened := by
+      (tr ++ rest) inc.start.isReopened offer handed cookie ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := cookie) := by
   dsimp only
   intro htr hnp htime hend hrst hab hla htw
   have hbl : before.send_cold.limited_sent = c.send_cold.limited_sent := by rw [hbefore_send]
@@ -619,7 +620,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     · exact Or.inr ⟨rfl, hfr'⟩
     · exact Or.inl ⟨rfl, Or.inl hthree⟩
   refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
-    (emitCwndRed := reduced) htr hnp htime hend hrst hab hla htw
+    (emitCwndRed := reduced) htr (by exact_flag hnp) htime hend hrst hab hla htw
     ⟨hol, hlossOk.elim Or.inl (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
     (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
   · intro v hv

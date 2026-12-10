@@ -58,6 +58,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 /-! ## The deletion entry -/
@@ -202,11 +204,17 @@ private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry 
     · exact ⟨.reset t0 s0 e0, List.mem_cons_self, rfl⟩
     · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
       exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
+  | .rebuilt ent :: rest, e, h => by
+    simp only [entries, List.mem_cons] at h
+    rcases h with rfl | hr
+    · exact ⟨.rebuilt e, List.mem_cons_self, rfl⟩
+    · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
+      exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
 theorem entries_time_le_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {t : Nat} (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm, ∀ x ∈ entries c.log, x.time ≤ t := by

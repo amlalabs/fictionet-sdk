@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Tick.Early
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelOut`): what a row tick promises, and the tick with nothing due
 
@@ -47,7 +48,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickRelOut
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -81,14 +86,14 @@ theorem TickFrame.slotSome_iff_of_ne {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The conclusion of `tick_row_rel_step` for the arrival tick of the row `row` in slot
 `at_` at the host clock `now`, which answered `(closed, s')`. -/
 def TickRowOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row : conn.Conn Bf Rn) (now : U64) (closed : Bool)
     (s' : Tcp M Bf Rn Rw Ow) : Prop :=
   ∃ es,
-    TcpTopRel mem laws config key s' (l ++ es) h ∧
-    (tcpHostForm config.receive_bytes key).At now.val es ∧
-    (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+    (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
     TickFrame mem s s' at_ ∧
     (¬ (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) →
       ¬ (now = seq.FAR ∧ row.incarnation.tw_at_far = true) → es = []) ∧
@@ -146,11 +151,11 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1)
     (state : row1.state = row.state ∨ row1.state = .Closed)
-    (events : ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
-      (l ++ es) h ∧ (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e))
+    (events : ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
+      (l ++ es) h ∧ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' := by
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   rw [tick_row_for_take_spec mem s at_ now row row1 back read run] at tick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj tick)
   obtain ⟨es, rel, atNow, own⟩ := events
@@ -163,12 +168,12 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 due: `Conn::tick` only moves the row clock, nothing is logged. -/
 theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hnd : ¬ TickDue row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' := by
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by

@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,6 +61,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstProcRow
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The per-slot clauses of the new row -/
 
@@ -85,8 +88,8 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     -- the relation before the arrival, at the SYN-SENT row's slot
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
@@ -123,16 +126,16 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨RttProofs.config row.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs)
     -- the log before and after the arrival
     (hnp : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened staleOffer handedOff)
+        (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened staleOffer handedOff cookie)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)) :
-    ProcRowOk mem laws config key s'
+    ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))

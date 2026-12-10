@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,7 +41,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoCond
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -98,7 +103,7 @@ theorem syn_retry_readback_tick_backoff {M B E Rw Ow : Type}
     {config : memory.Config} {key : Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn B E}
-    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
+    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (branch : TcpLayerTopTimersTickRtoShape.TickRtoBackoff row clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

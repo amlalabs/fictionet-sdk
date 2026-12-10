@@ -137,32 +137,8 @@ private theorem owe_with_rows_clock
     (ts_p : Bool) (ts_v ts_e : U32)
     (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock := by
-  cases advises : TcpEffect.Tcp.replyAdvises rep
-  case true =>
-    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at h
-    obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
-  · cases rep with
-    | None =>
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
-    | Advise =>
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
-    | Reset _ =>
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
-    | ResetAck _ =>
-      simp only [lift, bind_ok] at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem h
+  exact ⟨rfl, rfl⟩
 
 /-- Planning flight and structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through
 `clock_at`. -/
@@ -234,22 +210,12 @@ theorem offer_reset_facts_at_with_flight
             fun present => (keep at_ row present).kept rfl rfl rfl
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨o1, _, h⟩ := bind_ok_inv h
-        cases hts : o1.ts_present with
-        | false =>
-          simp only [hts, Bool.false_eq_true, ↓reduceIte] at h
-          rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-          refine ⟨flightFrame, by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
-            by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
-            by rw [hrows2]; exact hc1,
-            fun _ _ => rfl, (fun hc => by cases hc)⟩
-        | true =>
-          simp only [hts, ↓reduceIte] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
-          refine ⟨flightFrame, by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
-            by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
-            by rw [hrows2]; exact hc1,
-            fun _ _ => rfl, (fun hc => by cases hc)⟩
+        obtain ⟨_, _, h⟩ := bind_ok_inv h
+        rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
+        refine ⟨flightFrame, by change s.clock.val ≤ s2.clock.val; rw [hclk2]; change s.clock.val ≤ (stepped s now).clock.val; omega,
+          by change s2.clock.val ≤ _; rw [hclk2]; exact le_of_eq hst_clk,
+          by rw [hrows2]; exact hc1,
+          fun _ _ => rfl, (fun hc => by cases hc)⟩
 
 /-- Structural facts for `Tcp.offer_reset` at any time: its `step_clock` reads the time through
 `clock_at`. -/

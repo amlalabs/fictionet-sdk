@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # The open-row take whose tick is a fixed point (`dataStillDue`'s body)
 
@@ -270,7 +271,7 @@ local macro "write_open_body" : tactic => `(tactic| (
     refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
       rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
     -- the take's run: the row found, ticked, taken, its reply none
-    rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick
+    rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow2 (TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_open hopen)))
       (.taken handoff ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) (.none rfl)
         (.live hmut_r hrw (.none rfl) fields
           (.none rfl)))))]

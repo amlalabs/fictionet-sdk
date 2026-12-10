@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.EndpointTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -199,9 +200,9 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (he : IsNonWireReactEntry e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (htime : ∀ y ∈ tr, y.time ≤ e.time)
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
@@ -327,7 +328,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
         (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
           (c = .hardIcmp true ∨ c = .toListenTimeout) ∧
           0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isNonWireReact_event?_none he)
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
   rcases htr with
@@ -418,7 +419,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
             exact ⟨by rw [take_snoc_of_le (Nat.le_of_lt hjk)]; exact hts, hticks⟩
       · have : (tr ++ [e]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none this] at hk; cases hk
-  · intro i j s n x m hij hre hi hj hss hso hocc hno_ret
+  · intro i j s n x m hij hre hi hj hck hss hso hocc hno_ret
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
     obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hltj hreact hre
     have hlti : i < tr.length := by omega
@@ -427,7 +428,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hno_ret' := (rttSamplingPossible_append a tr [e] i j hltj).mp hno_ret
-    obtain ⟨k, hik, hkre, t, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hss hso hocc hno_ret'
+    obtain ⟨k, hik, hkre, t, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hck hss hso hocc hno_ret'
     exact ⟨k, hik, by rw [hre_eq]; exact hkre, t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1
   · refine ⟨?_, ?_, ?_⟩
@@ -1506,7 +1507,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
-      tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf rb key)
       inc.agreed inc.proto x)
     (hact : x.d.action = .process)
@@ -1519,7 +1520,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (hret : x.arrival.returnRoute.isSome → ([] : List (Nat × List UInt8)).any ipOptionUnderstood)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig
       inc.agreed (entries inc.log) x) :
-    ∃ rsE : List (Entry Msg), FinAckedLog rb key net dst inc x rsE offer handed := by
+    ∃ rsE : List (Entry Msg), FinAckedLog rb key net dst inc x rsE offer handed (inc.own.any Ev.isRebuilt) := by
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let tr := entries inc.log
@@ -1553,7 +1554,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
   have hca_rx := adv_ca_acked (x := x) hm hft hestL hst_una hst_nxt huna_le_max (by omega)
   have hloss_rec5_rx := adv_repair_acked (x := x) hm hft hestL hst_una hst_nxt huna_le_max (by omega)
   have hrtt_ok := witnessOptRtt_ok inc.agreed tr x
-  have hrtt_new := witnessOptRtt_new inc.agreed tr x m hnew
+  have hrtt_new := witnessOptRtt_new (cookie := inc.own.any Ev.isRebuilt) inc.agreed tr x m hnew
   have hrep_new := witnessOptCong_rep_new inc.agreed tr x
   have hcong_ok := witnessOptCong_ok (optRtt := optRtt) (m := m)
     (tcpLocalConfigOf rb key) net' hm hft hestL hnew hst_una hst_nxt huna_le_max (by omega)
@@ -1569,7 +1570,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     rw [env.phase] at h2; cases h2
   set tr1 := tr ++ [Entry.received x m]
   have htr1 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed tr1 inc.start.isReopened offer handed :=
+      inc.agreed tr1 inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) :=
     endpointTraceUntimed_snoc_received htr hm.no_pending_obl
       (fun
         | .inl h => htsTw h
@@ -1581,7 +1582,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
   -- Step 2: optional `.rtt x.t r`
   set tr2 := tr1 ++ optEntry optRtt (Entry.rtt x.t)
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed tr2 inc.start.isReopened offer handed := by
+      inc.agreed tr2 inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     cases hr_opt : optRtt with
     | none =>
       have : tr2 = tr1 := by simp [tr2, hr_opt]
@@ -1605,7 +1606,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     headEs_react x.t optRtt none
   set tr4 := tr2 ++ optEntry optCong (Entry.congestion x.t)
   have htr4 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed tr4 inc.start.isReopened offer handed := by
+      inc.agreed tr4 inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     cases hc_opt : optCong with
     | none =>
       have : tr4 = tr2 := by simp [tr4, hc_opt]
@@ -1648,13 +1649,13 @@ theorem finAckedLog_of_recvOk {B E : Type}
     intro e he
     rcases (hrsE_info e he).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
   have htr_full : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-      inc.agreed (tr ++ Entry.received x m :: rsE) inc.start.isReopened offer handed := by
+      inc.agreed (tr ++ Entry.received x m :: rsE) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     have heq : tr ++ Entry.received x m :: rsE = tr4 := by
       simp [tr4, tr2, tr1, rsE, List.append_assoc]
     rw [heq]; exact htr4
   have htrk : ∀ k, k ≤ rsE.length →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
-        inc.agreed (tr ++ Entry.received x m :: rsE.take k) inc.start.isReopened offer handed := by
+        inc.agreed (tr ++ Entry.received x m :: rsE.take k) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     intro k hk
     by_cases hk0 : k = 0
     · subst hk0
@@ -1685,8 +1686,8 @@ theorem finAckedLog_of_recvOk {B E : Type}
             rw [← htr2_r]
             exact htr2
   have hnp_full : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (tr ++ Entry.received x m :: rsE) inc.start.isReopened := by
-    refine noPendingEndpointObligations_snoc_process_react hact hrsE_react hm.no_pending_obl
+      (tr ++ Entry.received x m :: rsE) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
+    refine noPendingEndpointObligations_snoc_process_react hact hrsE_react (by exact_flag hm.no_pending_obl)
       ?_ ?_ ?_
     · dsimp only
       intro _ hnone
@@ -1699,12 +1700,12 @@ theorem finAckedLog_of_recvOk {B E : Type}
       obtain ⟨c, hc_opt, hcw_le⟩ := hrep_new hrep
       refine ⟨(optEntry optRtt (Entry.rtt x.t)).length, x.t, c, by simp [rsE, optCong, hc_opt]; omega, ?_, hcw_le⟩
       cases hr_opt : optRtt <;> simp [rsE, optCong, hr_opt, hc_opt]
-    · intro i s n hilt hi hss hso hocc sampling
-      rcases hrtt_new i s n hilt hi hss hso hocc sampling with hold | ⟨r, hr_opt⟩
+    · intro i s n hilt hi hck hss hso hocc sampling
+      rcases hrtt_new i s n hilt hi hck hss hso hocc sampling with hold | ⟨r, hr_opt⟩
       · exact Or.inl hold
       · refine Or.inr ⟨0, x.t, r, by simp [rsE, optRtt, hr_opt], ?_⟩
         simp [rsE, optRtt, hr_opt]
-  exact ⟨rsE, hrsE_info, htrk, hnp_full⟩
+  exact ⟨rsE, hrsE_info, htrk, (by exact_flag hnp_full)⟩
 
 #print axioms witnessOptCong_ok
 #print axioms finAckedLog_of_recvOk

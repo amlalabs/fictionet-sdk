@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The SYN-RECEIVED classifier's facts from the invariant (`TcpLayerTopHandshakeSynRecvEnv`)
 
@@ -64,6 +65,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEnv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -89,8 +92,8 @@ private theorem ourFinSeq_none_of_sr (a : Agreed) (p : List Event) (hph : phase 
     simp at hph
 
 theorem synRecvEnv_of_slot
-    (hRows : RowsInv mem laws config key s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (noWire : NoWireClose (toHostLog l))
     (hslot : SlotSome mem s i row)
     (hsr : row.state = .SynReceived)

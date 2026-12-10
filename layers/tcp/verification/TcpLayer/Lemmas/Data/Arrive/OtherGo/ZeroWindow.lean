@@ -115,11 +115,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoZeroWindow
 
+variable {cookieKey : Option TcpCookieKey}
+
 
 /-- **The ESTABLISHED zero-window arm of `other_go`** (`EstZeroWindowSlice`): the zero-window
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
 the verdict `AcceptOrZeroWindow` and the CE mark not honored. -/
-theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
+theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -192,7 +194,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
             (sampOf c sg.stamps ack tv))
           m (rttOf c sg.stamps ack tv) optUrg
           (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-          false := by
+          false (inc.own.any Ev.isRebuilt) := by
       by_cases hfast : c.congestion.recovery = .Fast
       · exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_fast_reaction_ok_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent
       exact fun q optUrg => TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any optUrg hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo tailCong tailSend (TcpLayerTopCloseArrivePeerFinInputs.peerFin_iss_lt_una_of_not_finWait1 hRows hslot env (by simp [IsOpenDataState, hest]) (by rw [hest]; intro h0; cases h0)) hlift hadv htv hfast hno_ent hncut
@@ -328,7 +330,7 @@ theorem otherGoEstZeroWindowStep_holds : OtherGoEstZeroWindowStep := by
 is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); by ACK class: an ECN-Echo
 cut (`est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
 ACK keeping the recovery state (an ACK below SND.UNA always keeps it: `same_ack_congestion`). -/
-theorem otherGoTakesTextQuietStep_holds : OtherGoTakesTextQuietStep := by
+theorem otherGoTakesTextQuietStep_holds : (OtherGoTakesTextQuietStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

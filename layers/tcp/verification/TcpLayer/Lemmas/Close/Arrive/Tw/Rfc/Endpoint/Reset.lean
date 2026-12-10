@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.EndpointSnocTwCore
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.ForallPrefixesSnocTw
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the arrival resets the row -/
 
@@ -31,13 +32,13 @@ namespace TcpLayerTopCloseArriveTwRfc
 `.report x.t .aborted`: closes the incarnation with `EndpointTraceUntimed`,
 `NoPendingEndpointObligations`, `owedReplies = []`, `pendingAbort = false`, `ended = true`,
 `RetransmittedOnExpiry`, and `ActiveOpenSentOk`! -/
-theorem endpoint_snoc_tw_reset {Secret M : Type}
+theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -60,8 +61,8 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     let tr2 := tr ++ [.received x m, .report x.t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a tr2 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie ∧
+    NoPendingEndpointObligations cfg a tr2 reopened (cookie := cookie) ∧
     owedReplies a (proj tr2) = [] ∧
     pendingAbort a (proj tr2) = false ∧
     ended (proj tr2) = true ∧
@@ -85,7 +86,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     exact (het.2.2.2.2.1.2.2.2.1 cap hcap).1
   -- Step 1: `tr1 := tr ++ [.received x m]` satisfies `EndpointTraceUntimed`
   set tr1 : List (Entry M) := tr ++ [.received x m]
-  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff :=
+  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie :=
     endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
       hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
       (by simpa [isTwSynDrop, hact_rst] using offer) challenge
@@ -213,7 +214,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         simp [h] at hout
     · omega
   -- Prove `EndpointTraceUntimed` on `tr2 = tr1 ++ [er]`
-  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff := by
+  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie := by
     rw [htr2_eq]
     refine ⟨?_, ?_, hCfgV1, hTsEq1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -265,7 +266,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
           by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le_tw tr1 er (by omega)], hticks⟩
     · -- RttPerRttOk
-      intro i j s n xr mr hij _ hi hj hss hso hocc hsamp
+      intro i j s n xr mr hij _ hi hj hck hss hso hocc hsamp
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm
       have hilt1 : i < tr1.length := by omega
       rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj
@@ -277,7 +278,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       have hsamp0 := (rttSamplingPossible_append a tr [.received x m] i j hjlt).mp hsamp1
       obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij
         (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) (by omega)]; exact hi)
-        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj)
+        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) hck
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := i) (by omega)]; exact hss)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega)]; exact hso)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega),
@@ -802,7 +803,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
             by rwa [take_snoc_le_tw tr1 er (by omega)],
             by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
   -- Prove `NoPendingEndpointObligations` on `tr2`
-  have hno2 : NoPendingEndpointObligations cfg a tr2 reopened := by
+  have hno2 : NoPendingEndpointObligations cfg a tr2 reopened cookie := by
     rw [htr2_eq]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i xr mr hi _
@@ -855,7 +856,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       have hklt : k < tr1.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_tr1 i hilt], by rwa [getElem?_snoc_lt_tw hklt],
         hpc, h1, h2, h3, h4⟩
-    · intro i j s n xr mr hij hi hj hss hso hocc hsamp
+    · intro i j s n xr mr hij hi hj hck hss hso hocc hsamp
       have hjlt1 := lt_of_getElem?_snoc_ne_tw hj (hne_r_recv xr mr).symm
       have hilt1 : i < tr1.length := by omega
       rw [getElem?_snoc_lt_tw hilt1] at hi; rw [getElem?_snoc_lt_tw hjlt1] at hj
@@ -867,7 +868,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       have hsamp0 := (rttSamplingPossible_append a tr [.received x m] i j hjlt).mp hsamp1
       obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij
         (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) (by omega)]; exact hi)
-        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj)
+        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) hck
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := i) (by omega)]; exact hss)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega)]; exact hso)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega),
@@ -897,6 +898,6 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     rw [hproj2, hproj1]; exact ended_snoc_tw_reset hact_rst
   have hret2 : RetransmittedOnExpiry a tr2 := fun _ _ _ _ _ => Or.inr (Or.inr hend2)
   have hact2 : ActiveOpenSentOk net a tr2 := fun _ _ _ _ _ _ _ => Or.inr hend2
-  exact ⟨het2, hno2, howed2, hpab2, hend2, hret2, hact2⟩
+  exact ⟨het2, (by exact_flag hno2), howed2, hpab2, hend2, hret2, hact2⟩
 
 end TcpLayerTopCloseArriveTwRfc

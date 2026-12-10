@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,6 +48,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -54,8 +57,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- A taken carried arrival is a taken arrival. -/
 theorem takenArriveObl_of_plus {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (ht : TakenArriveOblPlus mem laws config key s l h now b) :
-    TakenArriveObl mem laws config key s l h now b := by
+    (ht : TakenArriveOblPlus mem laws config key cookieKey s l h now b) :
+    TakenArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨s', es, harr, H', hat, hot⟩ := ht
   exact ⟨s', es, harr, H'.toRel, hat, hot⟩
 

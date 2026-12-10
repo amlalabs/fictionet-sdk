@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A SEND or RECEIVE call keeps the log observers (`TcpLayerTopDataUserKept`)
 
@@ -47,7 +49,7 @@ namespace TcpLayerTopDataUserKept
 
 /-- The groups of log observers a SEND or RECEIVE call keeps. -/
 def dataUserKept : List Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa, .invalidAckAt]
 
@@ -56,7 +58,7 @@ obligations of the extended log. -/
 theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e : Entry Msg}
     (he : IsDataUserEntry e)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [e]) inc.start.isReopened) :
+      (entries inc.log ++ [e]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ dataUserKept, o.Kept nm l inc (l ++ [.host (.conn nm ⟨none, none, .entry e⟩)])
       [Ev.entry e] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry e]).log =
@@ -112,12 +114,17 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [habort]; exact h
     · rw [hlive]; exact h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     rw [TcpLayerTopFrame.appendOwn_log]
     exact ⟨hlistening, hlistens, hclose, hnagle, hcubic, hr2, huser, hkeep, hreports, hdiffserv,
       httl, hpassive⟩
+  case released =>
+    rw [TcpLayerTopFrame.appendOwn_log]
+    exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (by
+      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
+        intro _ h <;> cases h)
   case syns => simp
   case stateFlags => simp
   case snd => simp

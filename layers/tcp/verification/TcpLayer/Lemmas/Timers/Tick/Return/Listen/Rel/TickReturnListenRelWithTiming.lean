@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,7 +58,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnListenRel
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -99,10 +104,10 @@ theorem coldTx_listen {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
 theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
@@ -118,19 +123,19 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
-    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
       ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
         (closed = false → row' = row1) ∧
         es = retListenEvs at_ row now (r1Fresh row) ∧
         ∃ cs',
-          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-          RowsInv mem laws config key s' cs' (l ++ es) ∧
+          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+          RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-          OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
+          OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have due := hdue.1
   have hop := hdue.2
   have hst := due.syn_received

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Data.Arrive.Prep.TargetsRowDispatchTcb
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The SYN-RECEIVED continuation of the Phase 1 arrival (`TcpLayerTopHandshakeSynRecvConnected`)
 
@@ -41,13 +42,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvConnected
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A decoded unicast transport segment selected to a SYN-RECEIVED row, with
 a side condition `cond` on that row: the shape of the `unsent` and `due`
 routes. -/
 def SynRecvRoute (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64)
     (cond : conn.Conn Bf Rn → Prop) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -64,7 +67,7 @@ def SynRecvRoute (mem : memory.Memory M Bf Rn Rw Ow)
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived → cond row →
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 /-- The datagram's IP version nibble names the network `network_of` reads off
 its addresses (`dg_addresses_spec`: the native header guard picks the address

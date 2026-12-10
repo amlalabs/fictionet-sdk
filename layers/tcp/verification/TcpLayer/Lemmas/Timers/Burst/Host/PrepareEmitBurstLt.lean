@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,6 +46,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
@@ -52,9 +55,9 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (nextRel : TcpTopRel mem laws config key s' (l ++ es) h)
+    (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hlen : out.length = hd.len.val)
     (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
     retryBurst mem s'' < retryBurst mem s := by
@@ -79,9 +82,9 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (f : fictionet_interface_datagrams.SendRefusal)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (nextRel : TcpTopRel mem laws config key s' (l ++ es) h)
+    (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
   change Tcp.unsent_chosen mem s' now = ok s'' at hunsent

@@ -55,6 +55,8 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,7 +102,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
+variable {cookieKey : Option TcpCookieKey}
+
 section CoreSteps
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -114,9 +120,9 @@ theorem arrive_nonProcess_step_records
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8} {invAt : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -126,7 +132,7 @@ theorem arrive_nonProcess_step_records
     (hact : IsNonProcessReply x.d.action)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrow_now : x.t = row.now.val)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
@@ -185,15 +191,16 @@ theorem arrive_nonProcess_step_records
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
       | none => invAt = seq.FAR
       | some t => invAt.val = t)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
-    RecordsStep mem laws config key s cs s' (l ++ [ev]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
   intro r t nm ev
   let row' : conn.Conn Bf Rn := owing row ak ow ch ece cm invAt
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -208,7 +215,7 @@ theorem arrive_nonProcess_step_records
   have hpeer := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hphase
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
-    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := latest_le_clock l now
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
@@ -300,7 +307,8 @@ theorem arrive_nonProcess_step_records
         cases hla : inc.pair.localSocket.address <;> cases hra : inc.pair.remoteSocket.address <;>
           simp [hla, hra] at hnet <;> (subst hnet; rfl)
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
-      exact endpointTraceUntimed_snoc_nonProcess htr0 hmatch0.no_pending_obl
+      exact endpointTraceUntimed_snoc_nonProcess
+        (htr0.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm) (by exact_flag hmatch0.no_pending_obl)
         hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne
         (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
@@ -317,7 +325,7 @@ theorem arrive_nonProcess_step_records
   have hntw_log : timeWait inc.agreed inc.proto = false := by
     rw [(hmatch0.state_sync hft).1]; cases hs : row.state <;> first | exact absurd hs hne_st.2.1 | rfl
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     exact hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm hmatch0.not_ended (Or.inl hph_ne)
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
@@ -429,7 +437,7 @@ theorem arrive_nonProcess_step_records
     | true =>
       have h0 := hRows.reopen_saved_sync at_ row inc hact0 hftw
       exact absurd h0.1 hne_st.2.2.2.1
-  have hok : ProcRowOk mem laws config key s' (l ++ [ev]) at_ row' inc' :=
+  have hok : ProcRowOk mem laws config key cookieKey s' (l ++ [ev]) at_ row' inc' :=
     { cold_mask_sound := hcold'
       live_no_reset := hRows.live_no_reset at_ row hslot
       live_no_close_report := hRows.live_no_close_report at_ row hslot
@@ -588,9 +596,9 @@ theorem arrive_reset_step_records
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -598,7 +606,7 @@ theorem arrive_reset_step_records
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hrst : x.d.action = .reset)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -655,16 +663,17 @@ theorem arrive_reset_step_records
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
-    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t .aborted
-    TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t ∧
-    RecordsStep mem laws config key s cs s' (l ++ [ev1, ev2]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
   intro r t nm ev1 ev2
   have hft : HasFourTuple row.state := hopen.four
   have hne_st := hopen.ne_all

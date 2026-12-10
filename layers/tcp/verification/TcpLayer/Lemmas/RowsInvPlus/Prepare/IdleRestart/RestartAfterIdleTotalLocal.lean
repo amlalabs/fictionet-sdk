@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,19 +46,23 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowTickOfferAndPreparePlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.IdleRestartReceipt`. -/
 def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {plan : output.Plan} (now : U64),
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInvPlus mem laws config key s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInvPlus mem laws config key cookieKey s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
@@ -74,11 +79,11 @@ def IdleRestartReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) →
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' ∧
-      RowsInvPlus mem laws config key s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
       r.At (effNow s now).val esIdle ∧

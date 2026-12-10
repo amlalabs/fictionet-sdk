@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,6 +58,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpNoReduce
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj)
 
@@ -94,7 +97,7 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
     (at_ : Usize) (row reduced : conn.Conn Bf Rn)
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hpath : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       RowPathCong row inc)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -140,11 +143,12 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some reduced)
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
-  exact (arrive_icmp_path_mtu_no_reduce_records now eff p e at_ row reduced msg v6 mtu
+  exact (arrive_icmp_path_mtu_no_reduce_records (hs'_ck := hs'_ck) now eff p e at_ row reduced msg v6 mtu
     quoted_seq pos total ihl hRel.kept hRel.clock_inv hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first
     hreads hrows hnb hdue
     (fun inc hlast => hpath inc (match_of_last hrows hslot hne_cl hlast))
@@ -160,7 +164,7 @@ theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (at_ : Usize) (row reduced : conn.Conn Bf Rn)
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
@@ -204,11 +208,12 @@ theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some reduced)
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) := by
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue, hrec⟩ := H.witness_records
   exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 hrec)
-    (arrive_icmp_path_mtu_no_reduce_records now eff p e at_ row reduced msg v6 mtu
+    (arrive_icmp_path_mtu_no_reduce_records (hs'_ck := hs'_ck) now eff p e at_ row reduced msg v6 mtu
       quoted_seq pos total ihl H.kept H.clock_inv H.host_queue H.no_wire_close H.no_rtt_cleared H.open_first
       hreads hrows hnb hdue
       (fun inc hlast => ((hrec at_ row hslot).last inc hlast).2.2.1)

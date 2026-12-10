@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.OpenGo.Tail
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A peer FIN taken in order, with or without text (`TcpLayerTopCloseArrivePeerFinInOrder`)
 
@@ -84,6 +85,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinInOrder
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **The native step of a peer FIN taken in order** (case (A) of
@@ -101,7 +104,7 @@ theorem peerFin_in_order_step
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
@@ -387,7 +390,7 @@ theorem peerFin_in_order_urgent
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
@@ -470,7 +473,7 @@ theorem peerFin_in_order_urgent
   have hsyncA : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
     TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized _ _ x hsyn hsync0
   have hurgL := TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws)
-    (c6 := c') (x := x) hmatch0 hft hnss hph hfresh hseg hsyncA rfl hrem
+    (c6 := c') (x := x) hmatch0.butKarn hft hnss hph hfresh hseg hsyncA rfl hrem
   exact ⟨hurgL.1, hurgL.2,
     fun h0 => ⟨congrArg conn.Reports.pending (hnone h0), by unfold rowPendingReports; rw [hnone h0]⟩,
     hsome⟩

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: offerTail and Tcp.offer records -/
 
@@ -60,7 +61,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowTickOfferAndPreparePlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -68,26 +73,26 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem offer_tail_records_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInvPlus mem laws config key s cs l)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInvPlus mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopInvPlus mem laws config key s0 l0 h0 →
+      TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0)) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-      TcpTopInvPlus mem laws config key after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
-  have H_s : TcpTopInvPlus mem laws config key s l h :=
+  have H_s : TcpTopInvPlus mem laws config key cookieKey s l h :=
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, notBefore, due⟩,
       rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
   by_cases quiet : row.owes = false ∨ row.reset ≠ .None
@@ -107,7 +112,7 @@ theorem offer_tail_records_plus
         atClock, timely⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
       let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
-      have nextRows : RowsInvPlus mem laws config key (stepped s now) cs (l ++ es) :=
+      have nextRows : RowsInvPlus mem laws config key cookieKey (stepped s now) cs (l ++ es) :=
         ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
       have nextSlot : SlotSome mem (stepped s now) i row := by
         unfold SlotSome; rw [sameRows]; exact slot
@@ -137,7 +142,7 @@ theorem offer_tail_records_plus
       have hClk2 : r.clock ((l ++ es) ++ esIdle) now = r.clock l now := by
         have hlt := TcpLayerTopTimersReset.effNow_eq_clock now hRel2.clock_inv
         rw [← hlt, hEff2, hEffClk]
-      have H_s2 : TcpTopInvPlus mem laws config key s2 ((l ++ es) ++ esIdle) h :=
+      have H_s2 : TcpTopInvPlus mem laws config key cookieKey s2 ((l ++ es) ++ esIdle) h :=
         ⟨hRel2.kept, hRel2.clock_inv, hRel2.host_queue, ⟨csIdle, hReads2, hRows2, hNb2, hDue2⟩,
           hRel2.no_wire_close, hRel2.no_rtt_cleared, hRel2.open_first⟩
       rcases offer_tail_single_pass_plus now hRel2 hReads2 hRows2 hNb2 hDue2 hSlot2 mut2 hOwes2 hNoReset2
@@ -227,19 +232,19 @@ theorem offer_tail_records_plus
 theorem offer_row_records_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row)
-    (dueOffer : DueOfferReceiptPlus mem laws config key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
+    (dueOffer : DueOfferReceiptPlus mem laws config key cookieKey)
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopInvPlus mem laws config key s0 l0 h0 →
+      TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0)) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (length, after) ∧
-      TcpTopInvPlus mem laws config key after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
@@ -295,7 +300,7 @@ theorem offer_row_records_plus
       obtain ⟨_, sameRowsC, _, _, relC, readsC, rowsC0, nbC, dueC, atClk, onClk⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now rel1 reads rows1.1 nb1 due1
       let clocked := stepped written now
-      have rowsC : RowsInvPlus mem laws config key clocked cs
+      have rowsC : RowsInvPlus mem laws config key cookieKey clocked cs
           (l ++ (if TcpLayerStepClock.clockAt now > written.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) :=
         ⟨rowsC0, recordsInv_of_rows rows1.2 (by rw [sameRowsC]) (fun _ => by rw [sameRowsC])⟩
       have hClockedEq : clocked = { written with clock := effNow s now } := by
@@ -361,22 +366,22 @@ theorem offer_row_records_plus
 theorem offer_row_records_at_prior_plus
     {s current : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hAsked : asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now)
-    (currPlus : TcpTopInvPlus mem laws config key current (l ++ prior) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock l now) prior)
+    (currPlus : TcpTopInvPlus mem laws config key cookieKey current (l ++ prior) h)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) prior)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row current.rows i = ok (some row))
-    (dueOffer : DueOfferReceiptPlus mem laws config key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
+    (dueOffer : DueOfferReceiptPlus mem laws config key cookieKey)
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (offerInputs : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
-      TcpTopInvPlus mem laws config key s0 l0 h0 →
+      TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0)) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
-      TcpTopInvPlus mem laws config key next ((l ++ prior) ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) := by
   intro r

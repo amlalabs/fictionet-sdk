@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Go.Stage
 import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,7 +37,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 section SliceTimers
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 
@@ -56,7 +61,7 @@ theorem goStep_slice_timers {mem : memory.Memory M Bf Rn Rw Ow}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)

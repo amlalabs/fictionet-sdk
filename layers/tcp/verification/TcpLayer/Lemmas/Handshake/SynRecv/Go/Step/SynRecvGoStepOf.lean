@@ -95,6 +95,9 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,6 +121,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The producer of `SynRecvGoStep` -/
 
 /-- The CE mark the decision honors: the segment's, in the window, with ECN on
@@ -126,8 +131,8 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
   ce && rxInWin c s && (match c.agreed.ecn with | .On => true | .Off => false)
 
 /-- **`SynRecvGoStep`** from its named inputs (see the module comment). -/
-theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
-    SynRecvGoStep := by
+theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey)) :
+    (SynRecvGoStep cookieKey) := by
   unfold SynRecvGoStep
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
@@ -273,7 +278,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       (x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
-      hm1 hft hnss (by rw [env.phase]; intro h0; cases h0) hrfin hseg
+      hm1.butKarn hft hnss (by rw [env.phase]; intro h0; cases h0) hrfin hseg
       (phase_synchronized_of_established hest1) rfl hrem
     obtain ⟨-, -, hfits, hretx, hdispatch, hnetI⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -317,7 +322,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       simp only [hsr] at h0
       rw [h0] at hl
       cases hl
-    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx hR hm.in_names hmem
+    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := cookieKey) hR hm.in_names hmem
       (x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
@@ -325,7 +330,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ eff.val := by
       intro ev hev te hte
       have h1 := hRel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hRel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [← F.clock_eq]; omega
     -- The old row's log, reads and receive premises.
@@ -367,7 +372,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
           (arrOf srcA dstA segIn seg).arrival .process
           (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
-        segIn.ip optRtt optUrg optCong emitCwndRed := by
+        segIn.ip optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt) := by
       have nat := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native
         (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
         env.recv_win hwfR.early_runs hroomR
@@ -429,12 +434,12 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         (netSwap (netOf net)) htrR hm1
         (TcpLayerTopChallengeWire.rowReads_of_now_bump readsR hn)
         (TcpLayerTopDataArriveQuietInputs.rowPathCong_of_now_bump (hRowsPlus.path hslot hlastR))
-        (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel hRel hR hcs_nm hm)
+        (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel (cookieKey := cookieKey) hRel hR hcs_nm hm)
         hsr env.phase env.fin hnetI hiss_max nat hnest hest1 hseg rfl hsyn rfl hret
         (fun r hr => hrtt.2 segIn.bytes
           (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q r hr)
         honce hcut
-    have hreads := go_reads_synRecv config.receive_bytes key (netSwap (netOf net))
+    have hreads := go_reads_synRecv (cookieKey := cookieKey) config.receive_bytes key (netSwap (netOf net))
       (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
       hR hRows.handOffs_complete hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
@@ -509,13 +514,14 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
         cases rxInWin ({ row with now := eff } : conn.Conn Bf Rn) seg <;> cases ce <;> rfl
       | Off => simp
     have hkeep := (TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_ack_armed (c := ({ row with now := eff } : conn.Conn Bf Rn)) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp))
-      (m := segIn.ip) (l' := l) (clock' := s.clock.val) hsr timedSlot hm1 env env.phase env.una_iss
+      (m := segIn.ip) (l' := l) (clock' := s.clock.val) hsr timedSlot hm1.butKarn env env.phase env.una_iss
       env.fin hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept
       F.text_fit hgoA hgen rfl hdata rfl rfl rfl rfl rfl rfl old_armed).2
     have fields := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_open_fields
       (l' := (l ++ procEv (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) inc.pair (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp) segIn.ip :: (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed []))) (nm' := slotRecordId at_ c') (c := ({ row with now := eff } : conn.Conn Bf Rn)) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
       (optRtt := optRtt) (optUrg := optUrg)
-      htrR hsr timedSlot hm1 readsC hrec env hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1
+      htrR hsr timedSlot hm1.butKarn readsC.synrecv_max readsC.syn_recv_fresh readsC.ecn_may_mark
+      (TcpLayerTopHandshakeSynRecvGoOpen.synAckOwed_of_reads readsC hsr env.una_iss hiss_max) hrec.rto_sync env hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1
       hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen rfl rfl rfl rfl rfl hcex hpostA.2.1 huna'
       (fun ack' hl' _ tv' htv' => by
         have hl2 : seq.lift_seq row.send.una sg.ack = ok ack' := hl'
@@ -549,12 +555,16 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin
         (hR.1 _ hm.in_names) hmem wire
       exact hRel.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
-    have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
+    have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
+      (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair _ segIn.ip _
+        optRtt optUrg optCong emitCwndRed [] (fun _ h => nomatch h))
       (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
       (es := burstEs (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed ++ []) (rest := (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed []))
       (clk := s.clock)
-      htrR hsr timedSlot hm1 env env.phase env.una_iss env.fin hshift
-      (hRows.send_max_le_buf at_ row hslot hft) readsC
+      htrR hsr timedSlot hm1.butKarn (hm1.karnSeqLe hft)
+      (by obtain ⟨_, _, _, g⟩ := (timedSlot.connected hft).matched; exact g)
+      env env.phase env.una_iss env.fin hshift
+      (hRows.send_max_le_buf at_ row hslot hft) readsC.goReads
       ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
       old_cfg old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
       ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_us t_os t_lh
@@ -566,7 +576,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
       hwire hclk2 hnpo fields hecn
     -- `ProcOut` on the row after its clock step, which is the row's.
-    have hout := procOut_of_adv (hsettle := by
+    have hout := procOut_of_adv (cookieKey := cookieKey) (hsettle := by
         intro off cleared act adv cov
         exact Or.inl (TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf (c := ({ row with now := eff } : conn.Conn Bf Rn))
           (c' := c') (optRtt := optRtt) hm1 hft
@@ -584,7 +594,8 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
         hout.carried, hout.agreed, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
         hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
-        hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una⟩⟩
+        hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una,
+        hout.own_rebuilt⟩⟩
 
 #print axioms synRecvGoStep_of
 

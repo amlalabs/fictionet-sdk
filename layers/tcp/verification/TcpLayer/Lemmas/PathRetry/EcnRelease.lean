@@ -2,6 +2,7 @@ import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The path retry across an ECN timer-hold release
 
@@ -26,6 +27,8 @@ open TcpLayerTopTimersTickCalmIdle (IdleKept)
 set_option autoImplicit false
 
 namespace TcpLayerPathRetry
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -60,7 +63,7 @@ theorem retry_ecn_release
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (hbr : TickEcnRelease row clk)
     (hnoHf : row.retrans.first_handoff = .None)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

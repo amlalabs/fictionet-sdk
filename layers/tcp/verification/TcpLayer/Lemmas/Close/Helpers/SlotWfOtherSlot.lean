@@ -41,6 +41,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 private theorem prefixesAux_mem_of_getElem? {α : Type} (acc xs : List α) (k : Nat) (x : α)
     (hk : xs[k]? = some x) :
     (acc ++ xs.take k, x) ∈ prefixesAux acc xs := by
@@ -65,6 +67,8 @@ private theorem mem_prefixes_of_getElem? {α : Type} {xs : List α} {k : Nat} {x
 
 section other_slots
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -81,6 +85,7 @@ theorem rmi_of_subLog {l l' : List (CallsEv Msg)} {n : Nat}
     listen_sync := fun state => by
       rw [awaitsAt_eq_of_subLog same, same]
       exact before.listen_sync state
+    passive_binding_sync := by rw [awaitsAt_eq_of_subLog same]; exact before.passive_binding_sync
     syn_recv_listen_carried := by
       rw [awaitsAt_eq_of_subLog same]
       exact before.syn_recv_listen_carried }
@@ -149,7 +154,7 @@ end other_slots
 theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
     {cs : Nat → List (Inc M)} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {c : Inc M} (hc : c ∈ cs nm) {t : Nat}
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t) :
     ∀ x ∈ entries c.log, x.time ≤ t := by
@@ -268,6 +273,11 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
       simp only [entries, List.mem_cons] at hmem
       rcases hmem with rfl | hr
       · exact hys (.entry x) (List.mem_cons_self ..) x.time rfl
+      · exact ih (fun ev hev => hys ev (List.mem_cons_of_mem _ hev)) hr
+    | rebuilt en =>
+      simp only [entries, List.mem_cons] at hmem
+      rcases hmem with rfl | hr
+      · exact hys (.rebuilt x) (List.mem_cons_self ..) x.time rfl
       · exact ih (fun ev hev => hys ev (List.mem_cons_of_mem _ hev)) hr
     | dropped _ _ _ => exact ih (fun ev hev => hys ev (List.mem_cons_of_mem _ hev)) hmem
     | reset t0 s0 er0 =>

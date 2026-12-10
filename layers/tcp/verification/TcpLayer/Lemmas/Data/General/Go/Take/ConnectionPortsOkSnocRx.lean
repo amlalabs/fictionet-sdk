@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Recoverable.Ports
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,6 +25,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # TcpLayerTopDataGeneralGo: the slice with the ports and the dispatch proved -/
 
 /-! ## The slice with the ports and the dispatch proved -/
@@ -33,7 +36,7 @@ are the pair's (`hfits`): every segment of the log is for the pair
 (`hostReads_entries_ports_localAddr`), so `ConnectionPortsOk` holds. -/
 theorem connectionPortsOk_snoc_rx {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {x : Rx}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hmem : inc ∈ cs nm)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port) :

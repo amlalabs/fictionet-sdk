@@ -75,6 +75,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,9 +97,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecv
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 section NonProcAndRstRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -442,6 +447,8 @@ end NonProcAndRstRecords
 
 section NonProcNativeExtra
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -630,6 +637,8 @@ end NonProcNativeExtra
 
 section HostStepPlusHelpers
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -639,22 +648,22 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 preserves `TcpTopInvPlus`, `At`, and `OnTime`. -/
 def TakenArriveOblPlus
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   ∃ (s' : Tcp M Bf Rn Rw Ow) (events : List (CallsEv Msg)),
     (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
-    TcpTopInvPlus mem laws config key s' (l ++ events) (h ++ .below b :: answer .Done) ∧
-    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) events ∧
-    OnTime (tcpHostForm config.receive_bytes key) l events
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now)
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ events) (h ++ .below b :: answer .Done) ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
 
 theorem TakenArriveOblPlus.toArriveOblPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    (htaken : TakenArriveOblPlus mem laws config key s l h now b) :
-    ArriveOblPlus mem laws config key s l h now b := by
+    (htaken : TakenArriveOblPlus mem laws config key cookieKey s l h now b) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
   obtain ⟨s', events, harr, hPlus, hAt, hOT⟩ := htaken
   exact ⟨.Done, s', harr, trivial, Or.inl ⟨events, hPlus, hAt, hOT, nofun, nofun⟩⟩
 

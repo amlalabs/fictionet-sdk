@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`): a SYN-RECEIVED row drops a segment
 
@@ -59,6 +60,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmOtherNonProc
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A segment the SYN-RECEIVED row drops: `ArriveObl` by its first disjunct. -/
@@ -73,11 +76,11 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -133,7 +136,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
   have hle : row.now.val ≤ eff.val := by
@@ -158,6 +161,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have hF_gen := F.generation
+  have hF_ck := F.cookies2
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
     (hdrop_ack := fun drop _ _ flag => hsilent drop flag)
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon

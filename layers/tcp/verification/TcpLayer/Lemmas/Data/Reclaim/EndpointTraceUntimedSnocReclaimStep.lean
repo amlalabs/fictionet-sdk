@@ -31,13 +31,13 @@ namespace TcpLayerTopDataReclaim
 
 variable {Message : Type}
 
-theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
+theorem endpointTraceUntimed_snoc_reclaimStep {cookie : Bool} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {e : Entry Message}
     (he : IsReclaimStep cfg net p a tr t e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
@@ -58,7 +58,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       | .received _ _ => False
       | .wire (.closed _ c) => c = .abort
       | _ => True) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   have hnr : e.isReaction = false := rs_isReaction_false he
   have hte : e.time = t := rs_time he
   rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩
@@ -150,7 +150,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij hre hi hj hss hso hocc hsampling
+  · intro i j s n x m hij hre hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (rs_ne_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -158,7 +158,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
-    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc hsamp
+    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hnp10 i j s n x m hij hi hj' hck hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t0, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -913,10 +913,10 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       rfl
     · exact hChallenge.snoc_nonReceive (rs_ne_received he)
     · refine ⟨?_, hIsn.2.snoc ?_⟩
-      · intro context fresh pe member
+      · intro context ck fresh pe member
         rw [prefixes_snoc, List.mem_append] at member
         rcases member with old | added
-        · exact hIsn.1 context fresh pe old
+        · exact hIsn.1 context ck fresh pe old
         · rw [List.mem_singleton] at added
           subst pe
           rcases he with rfl | rfl | ⟨_, rfl, _⟩

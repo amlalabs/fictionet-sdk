@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the row records of the path cut and the branch without a reduction -/
 
@@ -82,6 +83,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-- `RowReads.iss_guard` across a path MTU cut. At
@@ -133,7 +136,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hfloor : row.congestion.mss.val ≤ row.congestion.cwnd.val → cmss.val ≤ cwnd.val)
     (honeSegment : row.send.una.val = row.send.iss.val + 1 →
       row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
-    (hsent : row.send.max ≠ row.send.iss) :
+    (hsent : row.send.max ≠ row.send.iss)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
@@ -322,7 +326,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           rw [hos_eq] at hsyns
           exact hrec0.syn_resent_timeout hst hsyns
     case karn_unsampled =>
-      exact TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
+      exact TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) hrec0.karn_unsampled
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
     case rto_est_sync =>
@@ -690,9 +694,9 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (tb : Option fictionet_interface_datagrams.TooBig)
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
@@ -738,9 +742,9 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some row1)) j =
         if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
-    (hs'_gen := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
+    (hs'_gen := by split <;> rfl) (hs'_ck := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue
     (fun inc last => ((hrec at_ row hslot).last inc last).2.2.1) heff
     harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading hlift huna_le hpos_lt

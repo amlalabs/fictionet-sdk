@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,6 +44,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `seat_syn_iss` + `now := eff` preserves `SlotInv`. -/
@@ -51,8 +54,8 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start eff : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hOwes : row.owes = true)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -84,7 +87,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
         else row.incarnation.send_cold })
     (hFresh : row.reopen.from_tw = false → FreshIssSelected key seated) :
-    SlotInv laws config key cs l eff ro ao i seated := by
+    SlotInv laws config key cookieKey cs l eff ro ao i seated := by
   have four : HasFourTuple row.state := by
     rcases hState with hs | hs <;> rw [hs] <;> trivial
   have hUnaIss : row.send.una = row.send.iss := (h.syn_una_iss_sync four).1 hState
@@ -288,8 +291,8 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {wake : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (noReset : row.reset = .None)
     (four : HasFourTuple row.state)
     (unaLtMax : row.send.una.val < row.send.max.val)
@@ -323,7 +326,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       ourFinSeq inc.proto = none)
     (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk) :
     let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
-    SlotInv laws config key cs l clk ro ao i
+    SlotInv laws config key cookieKey cs l clk ro ao i
       { row with
         owes := false,
         incarnation.resend := .No,

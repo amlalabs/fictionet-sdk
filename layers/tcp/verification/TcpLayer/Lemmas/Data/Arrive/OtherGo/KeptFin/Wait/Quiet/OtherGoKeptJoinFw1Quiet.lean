@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.General.Go.Out
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,11 +71,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `otherGoKeptJoinFw1NonAdv_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1NonAdv : OtherGoKeptStepOf
+theorem otherGoKeptJoinFw1NonAdv : OtherGoKeptStepOf cookieKey
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
         ¬ c.send.una.val < ack.val) :=
@@ -87,7 +90,7 @@ SND.UNA (`otherGoKeptJoinFw1NonAdv`, the row to CLOSING) or past it
 (`TcpLayerTopDataArriveOtherGoKeptFinWaitAdv.otherGoKeptJoinFw1AdvPart`, the row to CLOSING or,
 when the ACK covers our FIN, TIME-WAIT). -/
 theorem otherGoKeptJoinFw1Quiet_kept :
-    OtherGoKeptStepOf @KeptJoinFw1QuietSlice (fun _ _ => KeptFinStepOk) := by
+    OtherGoKeptStepOf cookieKey @KeptJoinFw1QuietSlice (fun _ _ => KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
   by_cases hadv : c.send.una.val < ack.val
@@ -95,9 +98,10 @@ theorem otherGoKeptJoinFw1Quiet_kept :
   · exact otherGoKeptJoinFw1NonAdv_kept ⟨hslice, hadv⟩
 
 /-- `otherGoKeptJoinFw1Quiet_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1Quiet : OtherGoKeptJoinFw1QuietStep :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Quiet_kept
+theorem otherGoKeptJoinFw1Quiet : (OtherGoKeptJoinFw1QuietStep cookieKey) :=
+  (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Quiet_kept)
 
 #print axioms otherGoKeptJoinFw1Quiet
 
 end TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet
+

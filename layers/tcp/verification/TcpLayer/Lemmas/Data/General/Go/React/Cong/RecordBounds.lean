@@ -377,7 +377,7 @@ theorem same_ack_record_step (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (optUrg := optUrg)
     (c := ⟨c2.congestion.cwnd.val, c2.congestion.ssthresh.val, c2.congestion.mss.val⟩)
     hpc (by rw [hproj]; exact hnew) hss (by rw [hproj]; exact hcw) (by rw [hproj]; exact hthird)
-  intro offer handed
+  intro offer handed cookie
   refine same_ack_congestion_step rb key net htime (by rw [hproj]; exact hun) (by rw [hproj]; exact hflt)
     hstep hmss (fun pc' hpc' => ?_) (fun pc' hpc' => ?_) hcwr
   · rw [hpc] at hpc'

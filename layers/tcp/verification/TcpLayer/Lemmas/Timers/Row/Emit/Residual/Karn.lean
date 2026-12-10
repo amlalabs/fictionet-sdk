@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowEmitResidual: `karn_sync` across a row emit
 
@@ -58,9 +59,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Native: the Karn marker across `Conn::sent` -/
 
 section NativeK
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -248,6 +253,8 @@ end TcpLayerTopRowEmitRecords
 
 namespace TcpLayerTopTimersRowEmitResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopRowEmitRecords (sent_karn_result finMask_testBit' ofNat_sub_val ofNat_ne_of_lt)
 open TcpLayerTopTimersRowEmit (SentCorePreserved)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
@@ -303,9 +310,9 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64} {net : Network} {bs : Bytes}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst

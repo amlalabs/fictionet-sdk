@@ -80,6 +80,8 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -88,6 +90,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -109,6 +112,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoAdvRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
@@ -123,8 +128,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {rest : List (CallsEv Msg)}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hHoldClock : EcnHoldClock c s.clock)
     (hslot : SlotSome mem s at_ c)
@@ -223,14 +228,14 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
-        inc'.agreed (entries inc'.log) inc'.start.isReopened →
+        inc'.agreed (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
       c'.reports.pending = true ∧ s'.reports_owed = true)
     -- the host clock after the call
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     -- at SND.UNA = ISS, the fields the ACK of our SYN reads off the log it establishes
     (hissRow : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
       IssAdvRow (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x) :
-    ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+    ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
@@ -529,7 +534,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hNagle, hCubic, hR2, hUserTimeout, hKeepAlive, hReports, hTos, hHop, hOpened⟩ :=
     hSettings
   obtain ⟨g_settings, g_abort, g_closecall, -, -, -, -⟩ :=
-    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0
+    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0.butKarn
       (fun e he => by
         rcases List.mem_cons.mp he with h | h
         · exact Or.inl ⟨x, m, h⟩
@@ -766,6 +771,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       env hmatch0 hft hgo ackTail (by rw [hentries, List.append_assoc])
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
+    obtain ⟨hLport, -⟩ := TcpLayerOuter.open_general_keeps_binding hrun
     have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by
       intro p hp hps
       cases p
@@ -774,7 +780,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, storageFrame.invalid_ack_at, hNagle, hCubic, hR2,
-            hReports, hTos, hHop, hOpened, hProbeAt, owner, Nat.le_refl]
+            hReports, hTos, hHop, hOpened, hProbeAt, owner, hLport, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
@@ -898,7 +904,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
         exact hmatch0.our_syns_ws
       case syn_ack_ts_stamps =>
-        exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft ht'.ne_synSent
+        exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0.syn_ack_ts_stamps hft ht'.ne_synSent
           (by rw [t_agr]) (by rw [hproto, ourSyns_cwnd _ _ hws, hours])
       case rx_ack_window_sync =>
         rw [hinc']
@@ -1107,7 +1113,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
           hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes _ _ samp m)
       case ack_allowance_sync =>
-        exact ack_allowance_sync_react hmatch0 hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
+        exact ack_allowance_sync_react hmatch0.butKarn hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
           hproto hagreed hact_x
           (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
             hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin

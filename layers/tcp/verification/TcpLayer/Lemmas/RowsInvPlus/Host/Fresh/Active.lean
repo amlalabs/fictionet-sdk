@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.Tcp.ConnectConflicts
 import TcpLayer.Effect.Tcp.OwedMatchesEnds
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: the fresh active open -/
 
@@ -53,7 +54,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OpenCalls
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -66,7 +71,7 @@ theorem step_fresh_open_active_plus
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (net : fictionet_proto_tcp.segment.Network) (data : Slice U8) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
@@ -78,7 +83,7 @@ theorem step_fresh_open_active_plus
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       s_in.generation + 1#u64 = ok g ∧
@@ -88,7 +93,7 @@ theorem step_fresh_open_active_plus
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopInvPlus mem laws config key
+      TcpTopInvPlus mem laws config key cookieKey
         { s_in with rows := back (some row'),
                     generation := g }
         (l ++ [ev])
@@ -97,7 +102,7 @@ theorem step_fresh_open_active_plus
       OnTime r l [ev] t t := by
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨g, row', back, ev, ⟨hg, hmut, hoa, hev_t, hRel', hOT⟩, hev_eq, -, -⟩ :=
     TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator now eff at_ la lp ra rp net
@@ -134,7 +139,7 @@ theorem step_fresh_open_active_plus
   have hclk_le : s.clock.val ≤ s'.clock.val := by
     change s.clock.val ≤ s_in.clock.val; rw [hi_clk]; change s.clock.val ≤ eff.val; rw [heff]; exact Nat.le_max_left _ _
   rw [hev_eq] at hRel'
-  have hPlus' : TcpTopInvPlus mem laws config key s' (l ++ [.host (.conn nm' tg)])
+  have hPlus' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)])
       (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
              .up (.answer (.Named { row := at_, generation := g }, []))]) := by
     refine tcpTopInvPlus_of_fresh_open_splice H hRel' hslot hcl hcnt' hrow' rfl hfresh hclk_le
@@ -255,7 +260,7 @@ theorem step_fresh_open_active_plus
       simpa using converted
     have hR_comb : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.host (.conn nm' tg)]))
-        (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) := by
+        (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) := by
       rw [hthl]
       refine TcpLayerTopHandshakeHostLog.hostReads_snoc_fresh_conn hR nm' tg inc' hfresh hstart hcar hown
         (fun h0 => by rw [hinc'_proto] at h0; cases h0) htag hokDefault trivial hht_le
@@ -288,7 +293,7 @@ theorem call_open_active_fresh_plus
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hnet : network_of la ra = ok (some net))
     (hslot : SlotSome mem s row c)
     (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
@@ -296,9 +301,9 @@ theorem call_open_active_fresh_plus
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false) :
-    CallOblPlus mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
+    CallOblPlus mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c) := slotSome_row hslot
   obtain ⟨breus, hreus, hreus_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s row

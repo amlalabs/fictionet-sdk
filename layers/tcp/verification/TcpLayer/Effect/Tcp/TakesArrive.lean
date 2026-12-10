@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
 import TcpLayer.Effect.Tcp.ArriveSlow
+import TcpLayer.Effect.Result.BindCongrOk
 
 /-! # `Tcp::arrive`, the one place proofs read it
 
@@ -14,23 +15,6 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpEffect
-
-private theorem bind_congr_ok {α β : Type _} (x : Result α) (f g : α → Result β)
-    (h : ∀ a, x = ok a → f a = g a) :
-    Aeneas.Std.bind x f = Aeneas.Std.bind x g := by
-  cases x with
-  | ret a =>
-    simp only [bind_ok]
-    exact h a rfl
-  | vis i k =>
-    cases i with
-    | fail err =>
-      simp only [bind_vis]
-      congr 1
-      funext e
-      cases e
-  | div =>
-    simp only [bind_div]
 
 /-- `Tcp::arrive` in expanded form after inlining `Tcp::arrive_slow`. -/
 theorem Tcp.takes_arrive_eq
@@ -132,7 +116,7 @@ theorem Tcp.takes_arrive_eq
              from_outside := d.from_outside, source_anycast := d.source_anycast } :
               fictionet_interface_datagrams.Datagram (Slice Std.U8)) = d := by
         rintro lc db rfl rfl; cases d; rfl
-      refine bind_congr_ok _ _ _ fun b hok => ?_
+      refine bind_congr_of_ok _ _ _ fun b hok => ?_
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte]
         cases hlink : d.link with
@@ -167,16 +151,16 @@ theorem Tcp.takes_arrive_eq
             have hdu := heta .Unicast false hlink hdir
             simp only [bind_ok, uncurry_apply_pair, not_false_eq_true, decide_true, Bool.true_and,
               hdu, Std.bind_assoc]
-            refine bind_congr_ok _ _ _ fun sd h4ok => ?_
+            refine bind_congr_of_ok _ _ _ fun sd h4ok => ?_
             obtain ⟨src, dst⟩ := sd
             simp only [uncurry_apply_pair, Std.bind_assoc]
-            refine bind_congr_ok _ _ _ fun i hsok => ?_
+            refine bind_congr_of_ok _ _ _ fun i hsok => ?_
             by_cases hc : ((i != 14#u32) && (dst != core.num.U32.MAX)) = true
             · simp only [hc, ↓reduceIte, bind_ok]
               cases hsyns : (d.source_directed_broadcast || d.source_anycast) with
               | false =>
                 simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-                refine bind_congr_ok _ _ _ fun ce hceok => ?_
+                refine bind_congr_of_ok _ _ _ fun ce hceok => ?_
                 cases ce with
                 | false =>
                   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -188,7 +172,7 @@ theorem Tcp.takes_arrive_eq
                     hdu, hceok]
               | true =>
                 simp only [↓reduceIte, bind_ok]
-                refine bind_congr_ok _ _ _ fun ce hceok => ?_
+                refine bind_congr_of_ok _ _ _ fun ce hceok => ?_
                 cases ce with
                 | false =>
                   simp only [Bool.false_eq_true, ↓reduceIte]
@@ -212,14 +196,14 @@ theorem Tcp.takes_arrive_eq
             Bool.false_eq_true, ↓reduceIte, hrec]
           rw [Tcp.arrive_slow_eq]
           simp only [hok, bind_ok, ↓reduceIte, hlink, uncurry_apply_pair, hrec]
-          refine bind_congr_ok _ _ _ fun net _ => ?_
+          refine bind_congr_of_ok _ _ _ fun net _ => ?_
           cases net with
           | none => rfl
           | some net =>
             dsimp only
             split
-            · refine bind_congr_ok _ _ _ fun syns _ => ?_
-              refine bind_congr_ok _ _ _ fun ce _ => ?_
+            · refine bind_congr_of_ok _ _ _ fun syns _ => ?_
+              refine bind_congr_of_ok _ _ _ fun ce _ => ?_
               cases ce <;> rfl
             · rfl
 

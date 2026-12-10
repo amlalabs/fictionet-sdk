@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,6 +58,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueClose
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
@@ -65,16 +68,16 @@ theorem arrive_closing_due_idle_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (total : PrepareTotal mem laws config key cookieKey)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (idle : ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now)) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -148,11 +151,11 @@ theorem arrive_closing_due_r2_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (total : PrepareTotal mem laws config key cookieKey)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row (effNow s now))
@@ -161,7 +164,7 @@ theorem arrive_closing_due_r2_close
     (outstanding : row.send.una.val < row.send.max.val)
     (reached : R2Hit row (effNow s now))
     (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -245,16 +248,16 @@ theorem arrive_lastAck_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (total : PrepareTotal mem laws config key cookieKey)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .LastAck)
     (closes : ClosingTickCloses row (effNow s now))
     (retry : R2Hit row (effNow s now) →
       TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨wake, idle | ⟨noIdle, retransmit, outstanding, reached⟩ | ⟨defDue, _⟩⟩ := closes
   · exact arrive_closing_due_idle_close rel total offerRead selected (.inr state) wake idle
   · exact arrive_closing_due_r2_close rel total offerRead selected (.inr state)
@@ -277,16 +280,16 @@ theorem arrive_closing_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
+    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (total : PrepareTotal mem laws config key cookieKey)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (closes : ClosingTickCloses row (effNow s now))
     (retry : R2Hit row (effNow s now) →
       TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now))
-    (deferred : TickDeferredReceipt laws config key)
+    (deferred : TickDeferredReceipt laws config key cookieKey)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
       R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -296,9 +299,9 @@ theorem arrive_closing_due_closed
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key).controlOnly l
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨wake, idle | ⟨noIdle, retransmit, outstanding, reached⟩ | ⟨defDue, reached⟩⟩ := closes
   · exact arrive_closing_due_idle_close rel total offerRead selected state wake idle
   · exact arrive_closing_due_r2_close rel total offerRead selected state
@@ -330,9 +333,9 @@ theorem arrive_closing_due_closed
         ok (true, after) := by
       rwa [sameClock]
     have defReceipt :
-        TickRowOut mem laws config key (stepped start now) (l ++ clockEvents) h i row
+        TickRowOut mem laws config key cookieKey (stepped start now) (l ++ clockEvents) h i row
           (stepped start now).clock true after ∧
-        TcpLayerTopTimersTickRtoOk.TickRowRecords laws config key after cs (l ++ clockEvents) h
+        TcpLayerTopTimersTickRtoOk.TickRowRecords laws config key cookieKey after cs (l ++ clockEvents) h
           (slotRecordId i row) (stepped start now).clock := by
       rcases defDue with unheldDue | heldDue
       · have unheldClock : TickDeferredDue row (stepped start now).clock := by

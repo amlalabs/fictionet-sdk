@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestNearMax
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,6 +43,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersWakeStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## `wake_step` theorem -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -50,8 +53,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h) :
-    let r := tcpHostForm config.receive_bytes key
+    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   intro r

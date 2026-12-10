@@ -3,6 +3,9 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -13,6 +16,8 @@ open TcpLayerTopRowsInvPlus
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Array U8 32#usize}
@@ -29,9 +34,9 @@ handoff, using the ordinary listener's prepared row and history. -/
 theorem handoff_final_witness
     (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : TcpTopRel mem laws config key stepped l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key stepped cs l)
+    (before : TcpTopRel mem laws config key cookieKey stepped l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey stepped cs l)
     (timing : NotBeforeInv mem laws stepped cs l) (due : DueInv mem laws stepped cs l)
     {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting : Inc Msg}
     {rx : Rx} {more : RecvMore} {agreed : Agreed}
@@ -73,10 +78,10 @@ theorem handoff_final_witness
       (l ++ [.host (.conn (slotRecordId listener next)
         ⟨some priorDonor.pair, none, .entry (.received rx more)⟩)])
       (slotRecordId listener next) initial opened →
-    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after ∧
-      ClockInv mem laws config.receive_bytes key final lf ∧ HostQueueInv mem laws final lf ∧
-      RowsInv mem laws config key final after lf ∧ NotBeforeInv mem laws final after lf ∧
-      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t ∧
+    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
+      ClockInv mem laws config.receive_bytes key cookieKey final lf ∧ HostQueueInv mem laws final lf ∧
+      RowsInv mem laws config key cookieKey final after lf ∧ NotBeforeInv mem laws final after lf ∧
+      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
   intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
@@ -189,6 +194,13 @@ theorem handoff_final_witness
   have finalRowWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
     simpa only [AcceptedHandoff.listener_record_id mem run, last, preparedShape] using rowWf
+  have donorFlag : (TcpLayerTopTimersTickReads.extendMany priorDonor
+      [(TcpLayerTopRecoverable.closeTag rx.t CloseCause.handOff).ev,
+        (TcpLayerTopRecoverable.reportTag rx.t Report.closedNormally).ev]).own.any Ev.isRebuilt =
+      priorDonor.own.any Ev.isRebuilt := by
+    simp [TcpLayerTopTimersTickReads.extendMany, TcpLayerTopRecoverable.closeTag,
+      TcpLayerTopRecoverable.closeEv, TcpLayerTopRecoverable.reportTag, Ev.isRebuilt, List.any_append]
+  rw [donorFlag] at terminal
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
       (preparedShape.symm ▸ clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
@@ -201,9 +213,9 @@ theorem handoff_final_witness
       preparedFlight run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
     AcceptedHandoff.timing_after run timing due closedSlot rfl alignedFrame last changed
-  have timeBefore : (tcpHostForm config.receive_bytes key).latest l = rx.t :=
+  have timeBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = rx.t :=
     before.clock_inv.clock_eq.symm.trans atTime
-  have timeAfter : (tcpHostForm config.receive_bytes key).latest lf = rx.t := by
+  have timeAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest lf = rx.t := by
     rw [← clockFinal.clock_eq, run.host_frame]
     exact atTime
   obtain ⟨_, _, _, _, unmatched, _⟩ := before.kept.allowed
@@ -212,7 +224,7 @@ theorem handoff_final_witness
     donorActive.matched.not_ended openedProto timeBefore.le unmatched frame donorAfter listenerAfter
     (calls ▸ recipient) (calls ▸ clockFinal) (calls ▸ timeAfter.le) (calls ▸ queueFinal)
     afterReads (calls ▸ rowsFinal)
-  have onTime : OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t := by
+  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t := by
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing
@@ -221,7 +233,7 @@ theorem handoff_final_witness
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/
 theorem public_handoff_of_accepted
-    (before : TcpTopRel mem laws config key stepped (l ++ beforeEvents) h)
+    (before : TcpTopRel mem laws config key cookieKey stepped (l ++ beforeEvents) h)
     (publicRun : ∀ result afterHost, Tcp.take_general mem start net bytes syns ce now =
       ok (result, afterHost) → (tcpTakes mem).arrive original now input = ok (.Done, afterHost))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
@@ -234,24 +246,24 @@ theorem public_handoff_of_accepted
     (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rx : Rx) (more : RecvMore)
-    (atTime : rx.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (atTime : rx.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
         (endsToPair accepted.ends).localSocket.address (rx.input more))) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after →
-    ClockInv mem laws config.receive_bytes key final lf →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
+    ClockInv mem laws config.receive_bytes key cookieKey final lf →
     HostQueueInv mem laws final lf →
-    RowsInv mem laws config key final after lf →
+    RowsInv mem laws config key cookieKey final after lf →
     NotBeforeInv mem laws final after lf →
     DueInv mem laws final after lf →
-    (tcpHostForm config.receive_bytes key).At rx.t beforeEvents →
-    OnTime (tcpHostForm config.receive_bytes key) l beforeEvents rx.t rx.t →
-    OnTime (tcpHostForm config.receive_bytes key) (l ++ beforeEvents) events rx.t rx.t →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At rx.t beforeEvents →
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents rx.t rx.t →
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ beforeEvents) events rx.t rx.t →
     (RecordsInv laws original cs → RecordsInv laws final after) →
-    TimeWaitTakenRecords mem laws config key original cs l h now input := by
+    TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
   dsimp only
   intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords
   have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run
@@ -260,11 +272,11 @@ theorem public_handoff_of_accepted
     reads afterClock queue rows notBefore due
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
-  have records : RecordsStep mem laws config key original cs final ((l ++ beforeEvents) ++ events) :=
+  have records : RecordsStep mem laws config key cookieKey original cs final ((l ++ beforeEvents) ++ events) :=
     ⟨after, reads, rows, notBefore, due, carryRecords⟩
-  have atEvents : (tcpHostForm config.receive_bytes key).At rx.t events := handoff_at rx.t rfl
+  have atEvents : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At rx.t events := handoff_at rx.t rfl
   have atAll := at_append atBefore atEvents
-  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key) l (beforeEvents ++ events) rx.t rx.t := by
+  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (beforeEvents ++ events) rx.t rx.t := by
     intro recovery
     rw [← List.append_assoc]
     exact onTime (onTimeBefore recovery)

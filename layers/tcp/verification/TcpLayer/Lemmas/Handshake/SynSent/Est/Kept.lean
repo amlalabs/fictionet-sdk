@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Step
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 /-! # SYN-SENT `<SYN,ACK>`: the log reads the swapped `Agreed` keeps (`TcpLayerTopHandshakeSynSentEstKept`)
 
@@ -269,7 +270,7 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
     or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -346,6 +347,15 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
     rw [synAckInc_proto, synAckInc_agreed, TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp)]
     exact h hft rb k
+  · -- passive_binding_sync: the record's last OPEN stays active
+    have hl' : listens (synAckInc inc a' x m rtt cg urg).log = false := by
+      simpa only [listens, synAckInc_entries, TcpLayerTopHandshakeEstRxTrace.lastCall_estBurst]
+        using hlisten
+    simp only [Fld.holds] at h ⊢
+    exact ⟨fun ht => absurd ht (by rw [hl']; decide), fun _ => h.2 hlisten⟩
+  · -- release_orphaned: the SYN,ACK's entries hold no RELEASE
+    simpa only [Fld.holds, TcpLayerLogReleased.releasedIn_eq_lastCall, synAckInc_entries,
+      TcpLayerTopHandshakeEstRxTrace.lastCall_estBurst] using h
 
 end TcpLayerTopHandshakeSynSentEstKept
 

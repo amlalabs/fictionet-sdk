@@ -1,4 +1,5 @@
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `RowsInv` across a step that keeps every slot (`TcpLayerTopFrameRows`)
 
@@ -19,6 +20,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopFrameRows
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -106,7 +109,7 @@ under the new call log (`ack`). -/
 theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (slot : ∀ i r, SlotSome mem s' i r → SlotSome mem s i r)
@@ -116,12 +119,12 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
     (act : ∀ i r inc, ActiveRowInc mem laws s' cs l' i r inc → ActiveRowInc mem laws s cs l i r inc)
     (own : ∀ nm inc, ActiveRowOwns mem laws s l nm inc → ActiveRowOwns mem laws s' l' nm inc)
     (ack : ∀ nm ∈ names (toHostLog l'), ∀ inc ∈ cs nm, ended inc.proto = true →
-      ((tcpHostForm config.receive_bytes key).Recoverable l
-          ((tcpHostForm config.receive_bytes key).latest l) →
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
         AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
         FinishedAckOkCalls l nm inc.agreed inc.proto) →
-      (tcpHostForm config.receive_bytes key).Recoverable l'
-          ((tcpHostForm config.receive_bytes key).latest l') →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
         AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
         FinishedAckOkCalls l' nm inc.agreed inc.proto)
     (gen : s'.generation = s.generation := by first | rfl | assumption)
@@ -130,7 +133,7 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
       first | rfl | (simp only [List.append_nil] <;> assumption))
     (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)) := by
       intro _ _ _ absent; cases absent) :
-    RowsInv mem laws config key s' cs l' :=
+    RowsInv mem laws config key cookieKey s' cs l' :=
   hRows.keep_of_host_append names_back
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, count.trans hn, hle⟩
       rows := fun i r hs => hRows.rows i r (slot i r hs)

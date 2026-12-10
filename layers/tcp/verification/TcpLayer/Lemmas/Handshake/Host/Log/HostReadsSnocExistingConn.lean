@@ -3,6 +3,8 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.OpensFrame
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -93,10 +95,10 @@ theorem hardIcmpKey_current_snoc_own_extend_le {M : Type}
 
 /-! ## `hostReads_snoc_existing_conn`: extend current live incarnation of `nm ∈ names log` -/
 
-theorem hostReads_snoc_existing_conn {Secret M : Type}
+theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x : Tagged M) (init : List (Inc M)) (inc : Inc M)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [inc])
@@ -122,10 +124,12 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       p ∉ (recordAt cs log nm').tcbs)
     (hact : ∀ t l b r p, x.ev = .entry (.user t (.openActive l b r)) →
       (x.pair = some p ∨ p = inc.pair) →
-      ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs) :
+      ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
-      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x.ev] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, oldHandoffs⟩ := hreads
+      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x.ev] }] else cs n) cookies := by
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, oldHandoffs, cookieOpens⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n
   have hrec_nm := hrecs nm hmem
@@ -216,7 +220,9 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       omega))
     donorFrame prefixFrame
   rw [records] at nextOk
-  refine ⟨?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, newHandoffs⟩⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, newHandoffs,
+    TcpLayerCookie.cookieOpensOk_snoc cookieOpens (fun i _ n _ => hrec_pre i n) (fun _ _ en same => by
+      cases same; exact notRebuilt en)⟩⟩
   -- 1. RecReads
   · intro n hn
     rw [names_append] at hn
@@ -300,6 +306,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       exact evOk_congr (hheld_pre i).symm (fun n _ => (hrec_pre i n).symm)
         (fun n _ _ => (hrec_pre i n).symm) (fun n _ => (hts_pre i n).symm)
         (fun n _ _ => (hts_pre i n).symm) (fun n _ _ => (hcurrent_pre i n).symm)
+        (TcpLayerCookie.kept_eq_of_current (fun n _ => hcurrent_pre i n)).symm
         (hev_all i e hi)
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -314,7 +321,9 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
         (fun n _ _ => by simpa using (hrec_pre log.length n).symm)
         (fun n _ => by simpa using (hts_pre log.length n).symm)
         (fun n _ _ => by simpa using (hts_pre log.length n).symm)
-        (fun n _ _ => by simpa using (hcurrent_pre log.length n).symm) hev
+        (fun n _ _ => by simpa using (hcurrent_pre log.length n).symm)
+        (by simpa using (TcpLayerCookie.kept_eq_of_current
+          (fun n _ => hcurrent_pre log.length n)).symm) hev
   -- 3. IncHostOpenOk
   · refine ⟨?_, ?_⟩
     · intro i n y hi hpass j hji y' hj

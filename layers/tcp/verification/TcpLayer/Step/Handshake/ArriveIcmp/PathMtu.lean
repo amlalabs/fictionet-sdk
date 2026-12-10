@@ -47,6 +47,9 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 2b: a matched TooBig lowering congestion.mss on an established row -/
 
@@ -71,6 +74,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmp
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-! ## Case 2b: Matched `TooBig` `path_mtu` lowering `congestion.mss` on an established row -/
@@ -83,7 +88,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row : conn.Conn Bf Rn) (pmss smss cmss : U64) (ow : Bool)
     (v6 : Bool) (msg : fictionet_interface_datagrams.IcmpMessage)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
@@ -124,8 +129,9 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
             incarnation.congestion := { row.congestion with mss := cmss },
             incarnation.send_cold := { row.send_cold with path_mss := pmss } })
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   let row' : conn.Conn Bf Rn :=
     { row with
       owes := ow,
@@ -133,7 +139,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       incarnation.congestion := { row.congestion with mss := cmss },
       incarnation.send_cold := { row.send_cold with path_mss := pmss } }
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ie : IcmpError Msg := tcpErroredOf e
   let nm : Nat := slotRecordId at_ row
@@ -240,7 +246,12 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [smssCap_snoc_icmp]; exact hcap) hsmss_le pmtu
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'⟩
+    refine ⟨net, hnet, fun z hz => ?_, by
+      rw [hinc'_ent]
+      exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_append (by
+        intro e he
+        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he
+        rcases he with rfl | rfl <;> rfl)).symm⟩
     rw [List.mem_append, List.mem_cons, List.mem_singleton] at hz
     rcases hz with h0 | rfl | rfl
     · exact hev_ok z h0
@@ -324,7 +335,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       have hp2 : proj (entries (inc.carried ++ (inc.own ++ [x1.ev, x2.ev]))) = proj (entries (inc.carried ++ inc.own)) := hinc'_proto
       simp [hp2, hl2, ha2]
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs' := by
+      (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact hostReads_append2_existing_conn hreads nm x1 x2 init inc hrm.in_names hcs_nm
       (fun hend => by rw [hinc'_proto, hrm.not_ended] at hend; cases hend)
@@ -449,11 +460,25 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
     case no_pending_obl =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .no_pending_obl
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-      exact by rw [hinc'_ent]; exact hno'
+      exact by rw [hinc'_ent]; exact (by exact_flag hno')
     case listening_eq =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_ent, listening_append2_icmp_cong]; exact hrm.listening_eq
+    case passive_binding_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .passive_binding_sync
+      have hl : HostForm.listens inc'.log = HostForm.listens inc.log := by
+        show HostForm.listens (inc.carried ++ (inc.own ++ [x1.ev, x2.ev])) = _
+        rw [← List.append_assoc]; exact listens_append2_icmp_cong _ t ie cv
+      dsimp only [TcpLayerTopFrame.Fld.holds]
+      rw [haw_eq, hl]
+      exact hrm.passive_binding_sync
+    case release_orphaned =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .release_orphaned
+      dsimp only [TcpLayerTopFrame.Fld.holds]
+      rw [TcpLayerLogReleased.releasedIn_of_entries_noUser hinc'_ent
+        (by intro e he t c h; subst h; simp at he)]
+      exact hrm.release_orphaned
     case listen_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
       exact fun hlis => by rw [hlis] at hft; exact False.elim hft
@@ -783,6 +808,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq]; exact a4, a5, by rw [hsub_ne n hne]; exact a6⟩
+      passive_binding_sync := by rw [haw_eq]; exact hm.passive_binding_sync
       syn_recv_listen_carried := fun hs hp => by
         obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp
         exact ⟨a1, a2, a3, a4, by rw [haw_eq]; exact a5, a6, a7⟩ }
@@ -793,11 +819,12 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq] at a4; exact a4, a5, by rw [hsub_ne n hne] at a6; exact a6⟩
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [haw_eq] at h'; exact h'
       syn_recv_listen_carried := fun hs hp => by
         obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp
         exact ⟨a1, a2, a3, a4, by rw [haw_eq] at a5; exact a5, a6, a7⟩ }
-  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
-    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+    refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
     · clock_rest
@@ -978,7 +1005,7 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [show cs' (slotRecordId j r) = cs (slotRecordId j r) by
         simp [cs', hslot_ne_nm j r different old.1]] at chosen
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
     (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
         rw [hnames_iff] at hmem
         exact hmem)
@@ -1262,10 +1289,10 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hdue.pending_reset_tracked j rj hsj hnr
       pending_report_pullable := fun j rj c0 ha hnp => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact False.elim (hnp (by rw [hinc'_ent]; exact hno'))
+        · exact False.elim (hnp (by rw [hinc'_ent]; exact (by exact_flag hno')))
         · obtain ⟨hp1, hp2⟩ := hdue.pending_report_pullable j rj c0 ha0 hnp
           exact ⟨hp1, hrep_owed_true hp2⟩ }
-  have hRel' : TcpTopRel mem laws config key s' (l ++ es) (h ++ xs) :=
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by

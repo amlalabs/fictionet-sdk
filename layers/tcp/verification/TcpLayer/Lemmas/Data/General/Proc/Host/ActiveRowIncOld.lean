@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Close.Reports
 import TcpLayer.Lemmas.Data.General.UrgentReport
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,6 +31,8 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataGeneralGo
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The fields set and preserved when the row reports urgent data. -/
 structure UrgentSet (before after : conn.Reports) (n : Nat) : Prop where
@@ -56,6 +59,8 @@ theorem UrgentSet.of_reports {before after : conn.Reports} {n : Nat}
 end TcpLayerTopDataGeneralGo
 
 namespace TcpLayerTopDataGeneralProcHost
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj)
 
@@ -103,7 +108,7 @@ theorem activeRowInc_old
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
     (hgl : (cs (slotRecordId i r0)).getLast? = some inc0) :

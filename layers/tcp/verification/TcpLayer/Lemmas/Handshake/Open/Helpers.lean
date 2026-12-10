@@ -435,8 +435,7 @@ theorem open_active_next_rtt_config {B E : Type}
       obtain rfl := ok_inj hsettle
       obtain ⟨_, _, hseat', -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
       rw [hseat'] at hseat
-      obtain rfl := ok_inj hseat
-      rfl
+      exact (congrArg (fun row : conn.Conn B E => row.next_rtt_config) (ok_inj hseat)).symm
 
 theorem open_passive_next_rtt_config {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

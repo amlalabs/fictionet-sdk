@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -33,6 +34,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +51,8 @@ open TcpLayerTopHandshakeArriveBase TcpLayerTopCloseArriveCommon
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTwLeaves
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): TIME-WAIT leaves of `CloseArrivalLeaves`
 
@@ -72,7 +77,7 @@ theorem due_control
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h) (state : row.state = .TimeWait)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (state : row.state = .TimeWait)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -84,7 +89,7 @@ theorem due_control
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -133,7 +138,9 @@ theorem due_control
 
 
 /-- Dispatch the listener found after TIME-WAIT expires using its flags, receive
-options and available reset-ring space. -/
+options and available reset-ring space, when the confirm hook left the host as
+it was (`quiet`); a confirmation it seats (RFC 4987 §3.6) is the caller's
+other case (`TcpLayerCookieListenSplit.confirm_cases`). -/
 theorem dispatch_listener_after_timeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {start clocked after : Tcp M Bf Rn Rw Ow} {P : Prop}
@@ -165,7 +172,9 @@ theorem dispatch_listener_after_timeout
     (onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded →
-      after.owed_len.val < ((owedLaw laws).view after.owed).length → P) : P := by
+      after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
+    (quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after) :
+    P := by
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
@@ -203,10 +212,9 @@ theorem dispatch_listener_after_timeout
       obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
       rw [readRow] at readAgain
       obtain rfl := Result.ok_injective readAgain
-      have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
-        start net bytes sy ce now clock decoded seg i index clocked after
-        listener back ends present echo step decode segment keepSeg stamps findStepped tick found
-        mutate (by rw [show listener.incarnation.state = .Listen from listening]; exact conn.State.noConfusion)
+      have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
+        step decode segment keepSeg (.moved findStepped tick found) quiet stamps mutate
+        (by rw [show listener.incarnation.state = .Listen from listening]; exact conn.State.noConfusion)
         readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
       exact onOffered noRst offered.1 take

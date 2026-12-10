@@ -82,6 +82,8 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +106,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClasses
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -117,11 +123,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -214,7 +220,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
           (fun n => Entry.report c.now.val (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) X m (rttOf c sg.stamps ack tv) none optCong emit)
+      (entries inc.log) X m (rttOf c sg.stamps ack tv) none optCong emit (inc.own.any Ev.isRebuilt))
     (hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
@@ -330,7 +336,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -382,7 +388,9 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   rw [← burstEs_split] at t_ts t_rto t_ls t_rt t_rs t_karn t_est
   unfold Out
   refine ⟨hrs, hstep, hreact, ?_, (fun _ => t_est), hloss⟩
-  exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X) H.reads hRows H.nb
+  exact TcpLayerTopCloseArriveClosingGoSyn.close_go_procRowOk_reads (x := X)
+    (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest _ _ _ _ _ _ _ _ _ _ _
+      (fun e he => (hrs e he).1)) H.reads hRows H.nb
     H.due H.slot
     H.cs_nm H.match0 H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd rfl rfl rfl rfl rfl hq0.symm H.go
     H.run hes0 hs_le hr_names

@@ -37,6 +37,7 @@ import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.Tcp.ConnectConflicts
 import TcpLayer.Effect.Tcp.OwedMatchesEnds
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeOpen: the complete CallObl for OpenActive -/
 
@@ -59,6 +60,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## Complete `CallObl` for `TcpHostCall.OpenActive` -/
@@ -71,9 +74,9 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key s l h) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
-  let r := tcpHostForm config.receive_bytes key
+    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
+    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨onet, hnet⟩ := network_of_spec la ra
   cases onet with
@@ -191,7 +194,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hoa, bind_ok]
                       simp only [bind_ok, uncurry_apply_pair]
                       rfl)
-                  have hRel_comb : TcpTopRel mem laws config key s'' (l ++ [ev_fl, ev])
+                  have hRel_comb : TcpTopRel mem laws config key cookieKey s'' (l ++ [ev_fl, ev])
                       (h ++ [.above (.call (.OpenActive row la lp ra rp, data)),
                              .up (.answer (.Named { row := row, generation := g }, []))]) := by
                     simpa [List.append_assoc] using hRel''

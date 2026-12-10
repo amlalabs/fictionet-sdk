@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,6 +41,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataTake
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `omega` after reading the row-field abbreviations of `TcpLayerScoreboard`
 (`c.recv` for `c.incarnation.recv`, ...) as the fields they name. -/
@@ -708,7 +711,7 @@ theorem openRowWf_of_slot
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
     (state : IsOpenDataState row.incarnation.state) : OpenRowWf (bufLaw laws) (runsLaw laws) row := by
   have recvRing := (rows.slot_wf i row slot).recv_ring
   have sendRing := (rows.slot_wf i row slot).send_ring

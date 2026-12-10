@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Extend
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerUser (prefixes_snoc forall_snoc)
@@ -42,10 +43,10 @@ private theorem proto_extend_ct (c : Inc Message) (t : Nat) :
 /-- Lifting `HostReads` across `.wire (.closed t .timeout)` via
 `TcpLayerTopRecoverable.hostReads_close`, given the extended log's endpoint
 rules read with the host observations of `c` before the close. -/
-theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
+theorem hostReads_snoc_conn_closed_timeout {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat}
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -53,11 +54,11 @@ theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
     (hlast_ok : ∀ net, network c.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed
         (entries (c.carried ++ c.own) ++ [.wire (.closed t .timeout)]) c.start.isReopened
-        (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
+        (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) (cookie := c.own.any Ev.isRebuilt))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let tag : Tagged Message := ⟨none, none, closeEv t .timeout⟩
     HostReads cfgOf secret tolPpm cfg (L ++ [.conn nm tag])
-      (csSnoc cs nm pre c (closeEv t .timeout)) := by
+      (csSnoc cs nm pre c (closeEv t .timeout)) cookies := by
   intro tag
   set c' := extendLast c (closeEv t .timeout) with hc'
   have hRec := hR.1 nm hnm
@@ -67,8 +68,10 @@ theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
     unfold Conn.log c' extendLast closeEv
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_append]; rfl
   have htr' : EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c'.log)
-      c.start.isReopened (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) := by
-    rw [hent']; exact hlast_ok net hnet
+      c.start.isReopened (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)
+      (cookie := c'.own.any Ev.isRebuilt) := by
+    rw [hent']
+    exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry c.own _).symm
   have before : c'.Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) := by
     refine ⟨net, hnet, fun ev hev => ?_, htr'⟩

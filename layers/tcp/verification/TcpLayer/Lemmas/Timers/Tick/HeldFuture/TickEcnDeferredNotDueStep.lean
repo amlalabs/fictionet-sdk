@@ -61,6 +61,9 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,6 +87,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickHeldFuture
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # Release an ECN pacing hold while the first handoff is still deferred
 
 The native tick clears the hold and restores the first-handoff deadline. The
@@ -104,14 +109,14 @@ theorem no_timeWait_of_rowReads_deferred {Bf Rn : Type} {row : conn.Conn Bf Rn} 
   cases hnone
 
 private def holdReleaseKept : List Obs :=
-  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
    .pfx, .karnF, .pathRoom, .ackAllowance, .settingsRead, .newest]
 
 private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.ecnHoldReleased t]) inc.start.isReopened) :
+      (entries inc.log ++ [.ecnHoldReleased t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let release : Entry Msg := .ecnHoldReleased t
     let events := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair release]
     ∀ o ∈ holdReleaseKept, o.Kept nm l inc (l ++ events) [Ev.entry release] := by
@@ -174,20 +179,23 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · unfold connectionLive
       rw [hany_eq Entry.openCall rfl, hproj_eq]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨?_, ?_, ?_, ?_⟩
     · unfold listening
       rw [hlast_eq, hproj_eq]
     · rw [appendOwn_log]
-      apply TcpLayerTopTimersTickReads.listens_append_noOpen
+      apply TcpLayerTopTimersTickReads.listens_append_noOpen (hnoR := fun _ he _ _ h => by
+        subst h; simp at he)
       intro event member
       obtain rfl := List.mem_singleton.mp member
       rfl
     · exact hany_eq Entry.closeCall rfl
     · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, hlast_eq, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, hlast_eq]
   case syns => simp
   case stateFlags => simp
   case snd => simp
@@ -266,7 +274,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       inRecovery inc.agreed (entries inc.log) = false ∧
       (lossEpisode inc.agreed (entries inc.log)).1 = none)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.ecnHoldReleased now]) inc.start.isReopened) :
+      (entries inc.log ++ [.ecnHoldReleased now]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let release : Entry Msg := .ecnHoldReleased now
     let out := { row with
       incarnation.ecn.timer_hold := false,
@@ -423,6 +431,8 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     exact fun four' rb k => by rw [agb, protoEq]; exact hrm.invalid_ack_sync four' rb k
 
 section HeldFutureSlotAndRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -742,6 +752,8 @@ end HeldFutureSlotAndRecords
 
 section HeldFutureCore
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -755,7 +767,7 @@ theorem tick_ecn_deferred_not_due_step
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
     (notDue : ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧

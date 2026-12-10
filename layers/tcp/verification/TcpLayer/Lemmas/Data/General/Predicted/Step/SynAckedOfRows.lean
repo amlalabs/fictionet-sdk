@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.Fall
 import TcpLayer.Lemmas.Data.General.Predicted.General
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,10 +35,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralPredictedStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralPredictedFall TcpLayerTopDataGeneralPredicted
   TcpLayerTopDataGeneralPredictedGeneral
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -112,7 +117,7 @@ theorem syn_acked_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c) :
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c) :
     c.state = .Established → c.send.una ≠ c.send.iss := by
   intro hst e
   have hft : HasFourTuple c.state := by rw [hst]; trivial

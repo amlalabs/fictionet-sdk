@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -552,7 +554,7 @@ theorem rmi_ecn_hold_clear_expired_markerCovers {Bf Rn : Type} {row : conn.Conn 
 send). Not kept: congestion, CUBIC, ECN, Karn and stall observers, the stream closures and the
 listen observers; the expiry step proves the fields reading them. -/
 def timerExpiryKept : List TcpLayerTopFrame.Obs :=
-  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
+  [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .pathRoom, .ackAllowance,
    .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt]
 
@@ -560,7 +562,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
     (noRetry : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired t]) inc.start.isReopened) :
+      (entries inc.log ++ [.timerExpired t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ timerExpiryKept, o.Kept nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired t)⟩)])
       [Ev.entry (.timerExpired t)] := by
@@ -608,7 +610,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       unfold connectionLive
       rw [hopen, hproj]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -620,6 +622,8 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     · rw [List.any_append]; simp [Entry.closeCall]
     · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, hlc_call, and_self]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, htr, hlc_call]
   case syns => simp
   case stateFlags => simp
   case snd => simp

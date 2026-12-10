@@ -34,6 +34,9 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Effect.Tcp.SynIgnored
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
@@ -70,6 +73,8 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataTakeFastHost
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
 open TcpLayerAcceptable (ok_of_spec)
@@ -232,6 +237,10 @@ theorem take_general_open_run
     cases found with
     | untaken find => cases ok_inj (hfind.symm.trans find)
     | closed find => cases ok_inj (hfind.symm.trans find)
+    | cookie find => cases ok_inj (hfind.symm.trans find)
+    | goneCookie find tick =>
+      cases ok_inj (hfind.symm.trans find)
+      cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
     | gone find tick =>
       cases ok_inj (hfind.symm.trans find)
       cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
@@ -241,9 +250,12 @@ theorem take_general_open_run
     | moved find tick =>
       cases ok_inj (hfind.symm.trans find)
       cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
-    | row find tick atRow =>
+    | row find tick confirm atRow =>
       cases ok_inj (hfind.symm.trans find)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
+      obtain rfl := ok_inj ((TcpLayerCookieQuiet.open_cookie_listener_quiet mem (by obtain ⟨_, _, _, r⟩ := hslot2; exact r)
+        (TcpLayerCookieQuiet.quiet_of_state (by
+          rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion))).symm.trans confirm)
       cases atRow with
       | refused handoff _ _ wouldReset =>
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (selectedHandoff.symm.trans handoff))
@@ -420,7 +432,7 @@ structure FastRow {mem : memory.Memory M Bf Rn Rw Ow}
 theorem fastRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
     (hest : row.state = .Established) : FastRow laws row := by
   have hft : HasFourTuple row.state := by rw [hest]; trivial

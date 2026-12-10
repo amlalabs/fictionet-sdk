@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerTcp.Groups.ring_wrap
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal

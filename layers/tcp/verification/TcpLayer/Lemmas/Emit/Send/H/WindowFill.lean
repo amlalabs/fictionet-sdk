@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the window clause of `SendRules` for the emitted segment
 
@@ -34,6 +35,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHWindowFill
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -43,7 +46,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 theorem window_of_ctx
-    (_C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (_C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     if (emitTx s' row inc hd out' seg).seg.header.flags.syn = true then
       (emitTx s' row inc hd out' seg).seg.header.window.toNat =
         min (emitTx s' row inc hd out' seg).loc.rcvWnd 65535

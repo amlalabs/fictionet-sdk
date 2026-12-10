@@ -14,7 +14,7 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{DhcpSource, DnsSource, IsnKey, PortSource, Stream};
+use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource, Stream};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
 use fictionet_layer_link::Sources;
 use fictionet_stack::Routing;
@@ -46,6 +46,11 @@ pub struct Config {
     pub receive_limit: usize,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
+    /// The secret key of TCP's SYN cookies (RFC 4987 section 3.6), separate
+    /// from [`Config::isn_key`]. `None` (the default): no cookies, and a SYN
+    /// to a port with no socket in LISTEN is reset. See
+    /// [`Config::with_cookie_key`].
+    pub cookie_key: Option<CookieKey>,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
     /// The sources of Neighbor Discovery's random times (RFC 4861) and of
@@ -101,11 +106,31 @@ impl Config {
             hardware_addr,
             receive_limit: usize::MAX,
             isn_key,
+            cookie_key: None,
             ports,
             link_sources,
             dhcp,
             dns,
         }
+    }
+
+    /// Turns on TCP SYN cookies with `key`, drawn from the platform's
+    /// randomness separately from every other source.
+    ///
+    /// A port then stays open between `listen` calls: a SYN that finds no
+    /// socket in LISTEN, on a port and address where a connection a socket
+    /// accepted is still open (TIME-WAIT included), gets a SYN,ACK with a
+    /// cookie, window 0 and only an MSS option, and takes no socket. The
+    /// client's next segment after a socket listens is seated in it; until
+    /// then the client's segments are dropped without a reply. A cookie is
+    /// good for 60 to 120 s. A SYN for a pair in TIME-WAIT gets no cookie.
+    /// A client that waits for the server to speak first is seated only if
+    /// a socket is in LISTEN when its ACK arrives. The module docs of
+    /// [`crate::iface`] list every limit.
+    #[must_use]
+    pub const fn with_cookie_key(mut self, key: CookieKey) -> Self {
+        self.cookie_key = Some(key);
+        self
     }
 }
 
@@ -548,6 +573,8 @@ pub struct Context {
     /// The secret key of TCP's ISNs (RFC 6528 section 3), from
     /// [`Config::isn_key`].
     pub(crate) tcp_key: [u8; 32],
+    /// The secret key of TCP's SYN cookies, from [`Config::cookie_key`].
+    pub(crate) cookie_key: Option<[u8; 32]>,
     /// The `ChaCha20` keystream of ephemeral ports (RFC 6056), from
     /// [`Config::ports`].
     pub(crate) ports: Stream,
@@ -566,7 +593,7 @@ pub struct Context {
     pub(crate) dhcp_stream: Stream,
 }
 
-/// The ISN key and the keystreams are secret: debug output leaves them out.
+/// Debug output omits the secret keys and keystreams.
 impl core::fmt::Debug for Context {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Context")

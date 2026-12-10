@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Frame.ButKarn
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
@@ -512,7 +513,7 @@ acknowledged: the log's send state sets the acknowledged-SYN latch and takes
 the window from the segment, as the row does (`hwnd'`). -/
 theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {aw wv : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val) (hui : c.send.una = c.send.iss)
     (hcyc : 4294967296 ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
@@ -680,7 +681,7 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [h2]
     exact Nat.mod_eq_of_lt hw_lt
   rw [hackv] at hrange hadv'
-  exact snd_sync_syn_acked (aw := sg.ack.val) (wv := sg.window.val) hm hft hes hiss_max hui hU
+  exact snd_sync_syn_acked (aw := sg.ack.val) (wv := sg.window.val) hm.butKarn hft hes hiss_max hui hU
     env.una_le_max env.flight_le env.max_window_le hshift hact (by rw [hxseg]; exact hack)
     (by rw [hxseg]; exact hsyn) (by rw [hxseg]; exact hseg.ack) haw hxwin hrange.1 hrange.2 hadv'
     (by rw [hsend]; exact h2iss) (by rw [hsend]; exact h2max)
@@ -725,7 +726,7 @@ theorem close_go_ack_allowance (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hm hft hnss (cwndOnly_proj hes)
+  exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hm.butKarn hft hnss (cwndOnly_proj hes)
     (proto_procInc inc x m es) rfl hact (by rw [k.recv]; omega)
 
 #print axioms close_go_ack_allowance

@@ -87,8 +87,8 @@ theorem listenCarried_sublist {M : Type} (a : Agreed) (l : List (Ev M)) :
 /-- `EndpointTraceUntimed` contains `OpenOk`. -/
 theorem openOk_of_trace {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)}
-    {reopened : Bool} {offer : Nat → List (Option Bool)} {handed : Bool}
-    (h : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed) : OpenOk net tr :=
+    {reopened : Bool} {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (h : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie) : OpenOk net tr :=
   h.open_ok
 
 /-- A passive SYN-RECEIVED row's log meets `OpenOk` under `net` only if `net`'s

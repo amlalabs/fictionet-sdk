@@ -127,21 +127,20 @@ theorem openedActively_false_of_listenClean {M : Type} {bound : conn.Bound} {tr 
 /-- A checked listener prefix can be interpreted with a different local
 configuration, network and agreement when its empty protocol trace is
 valid there and the endpoint timestamp policy still matches. -/
-theorem endpointTraceUntimed_and_noPending_of_listen_prefix
-    {OldSecret Secret M : Type}
+theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secret M : Type}
     (oldCfgOf : OldSecret → LocalConfig) (oldSecret : OldSecret)
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (oldNet net : TcpProtoSpec.Network) (oldAgreed a : Agreed)
     (cfg : EndpointConfig) (bound : conn.Bound) (tr : List (Entry M))
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false staleOffer handedOff)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie₀ cookie : Bool}
+    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false staleOffer handedOff cookie₀)
     (emptyProto : proj tr = [])
     (clean : ∀ e ∈ tr, ListenEntryOk bound e)
     (valid : ValidTraceUntimed cfgOf secret net 0 a [])
     (timestamps : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
     (localBound : ∀ address, boundToAddr bound = some address → net.localAddress = address) :
-    EndpointTraceUntimed cfgOf secret net 0 cfg a tr false ∧
-    NoPendingEndpointObligations cfg a tr false := by
+    EndpointTraceUntimed cfgOf secret net 0 cfg a tr false (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a tr false (cookie := cookie) := by
   have allowedAt : ∀ (i : Nat) (e : Entry M), tr[i]? = some e → ListenEntryOk bound e :=
     fun _ e present => clean e (List.mem_of_getElem? present)
   have allowedPrefix : ∀ pe ∈ prefixes tr, ListenEntryOk bound pe.2 := by
@@ -370,7 +369,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
         fun i x m present => absurd present (noReceived i x m)⟩
     · intro i x m present; exact absurd present (noReceived i x m)
     · refine ⟨?_, fun i t present => absurd present (noWire i (.closed t .orphanExpired))⟩
-      intro _ _ pe member
+      intro _ _ _ pe member
       have allowed := allowedPrefix pe member
       cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
   · exact ⟨fun i x m present => absurd present (noReceived i x m),
@@ -388,13 +387,12 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
 
 #print axioms endpointTraceUntimed_and_noPending_of_listen_prefix
 
-theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
-    (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
     (bound : conn.Bound) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false
-      staleOffer handedOff)
+      staleOffer handedOff cookie)
     (hproj : proj tr = [])
     (hlisten : listening tr = true)
     (hent_ok : ∀ e ∈ tr, ListenEntryOk bound e)
@@ -416,8 +414,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal)
     (challenge : ChallengeArrivalOk (tcpLocalConfigOf receiveBytes key) tcpEndpointConfig a' tr rx) :
     EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net' 0 tcpEndpointConfig a'
-      (tr ++ [.received rx more]) false ∧
-    NoPendingEndpointObligations tcpEndpointConfig a' (tr ++ [.received rx more]) false := by
+      (tr ++ [.received rx more]) false (cookie := cookie) ∧
+    NoPendingEndpointObligations tcpEndpointConfig a' (tr ++ [.received rx more]) false (cookie := cookie) := by
   let tr' : List (Entry Msg) := tr ++ [.received rx more]
   have hproj' : proj tr' = [.received rx] := by
     dsimp only [tr']; rw [proj_append_entry, hproj, List.nil_append]; rfl
@@ -754,7 +752,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
         obtain ⟨rfl, rfl⟩ := Entry.received.inj same
         exact challenge
     · refine ⟨?_, fun i t present => absurd present (hno_wire i (.closed t .orphanExpired))⟩
-      intro _ _ pe member
+      intro _ _ _ pe member
       rcases hpe_cases pe member with ⟨_, allowed⟩ | rfl
       · cases event : pe.2 <;> simp [event, ListenEntryOk] at allowed ⊢
       · trivial

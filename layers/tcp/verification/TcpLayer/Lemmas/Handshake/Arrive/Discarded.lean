@@ -39,6 +39,7 @@ import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Lemmas.Calls.TakeFastAckStateBadSum
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -61,6 +62,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDiscarded
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Complete `ArriveObl` for ALL `segment.decode = ok (.Err decErr)` arrivals -/
@@ -75,7 +78,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns)
     (decErr : fictionet_proto_tcp.segment.DecodeError)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr))
     (hclk : Tcp.step_clock mem s now = ok (eff, { s with clock := eff })) :
     ∃ s_out : Tcp M Bf Rn Rw Ow,
@@ -209,7 +212,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, (fun j => by
             rw [hrow_b j]; by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm
-            · simp [hja, s1]), rfl⟩
+            · simp [hja, s1]), rfl, rfl, rfl⟩
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
           exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
@@ -592,9 +595,9 @@ theorem arrive_transport_discarded {mem : memory.Memory M Bf Rn Rw Ow}
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
+      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr))
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -608,10 +611,10 @@ theorem arrive_transport_discarded {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) hrec_raw
   obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_event
@@ -628,7 +631,7 @@ theorem arrive_transport_discarded {mem : memory.Memory M Bf Rn Rw Ow}
       TcpRowsEquiv mem s0 s1 →
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Dropped, s0) →
-      ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := fun s0 heq htk =>
+      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := fun s0 heq htk =>
     ⟨.Done, s0, htake_arr .Dropped s0 htk, trivial,
       Or.inl ⟨[.host he], tcpTopRel_of_rowsEquiv heq hRel1, hAt, hOT,
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.AuxRfc.EndpointTraceUntimedAndNoPendingSnocAux
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,6 +85,11 @@ theorem entry_time_mem {M : Type} : ∀ (lg : List (Ev M)) (y : Entry M), y ∈ 
   | .reset t s e :: rest, y, h => by
     rcases List.mem_cons.1 h with rfl | h
     · exact ⟨.reset t s e, List.mem_cons_self, rfl⟩
+    · obtain ⟨ev, hev, ht⟩ := entry_time_mem rest y h
+      exact ⟨ev, List.mem_cons_of_mem _ hev, ht⟩
+  | .rebuilt e :: rest, y, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact ⟨.rebuilt y, List.mem_cons_self, rfl⟩
     · obtain ⟨ev, hev, ht⟩ := entry_time_mem rest y h
       exact ⟨ev, List.mem_cons_of_mem _ hev, ht⟩
 
@@ -200,12 +206,12 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
       row.timers.retransmit.val < seq.FAR.val)
     {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handedOff)
+      inc.start.isReopened offer handedOff (inc.own.any Ev.isRebuilt))
     (ht : ∀ y ∈ entries inc.log, y.time ≤ now.val) :
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened offer handedOff ∧
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened offer handedOff (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened := by
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   obtain ⟨h1, h2, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened now.val .timerExpired htr hrm.no_pending_obl ht
@@ -231,7 +237,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig offer handedOff ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened := by
+      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   obtain ⟨htr', hno'⟩ :=
     ecn_release_trace hrm hft hntw hiss huna noRetryPosition hret htr (entries_time_le ht)
@@ -243,7 +249,8 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     · rw [List.mem_singleton] at he
       subst he
       trivial
-  · rw [entries_extendLast]; exact htr'
+  · rw [entries_extendLast]
+    exact htr'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   · rw [entries_extendLast]; exact hno'
 
 /-- Record release of the ECN hold while the first handoff is still deferred. -/
@@ -252,13 +259,13 @@ theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {s
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (timeOrder : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ now.val)
     (deadline : EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val) :
     let released := extendLast inc (.entry (.ecnHoldReleased now.val))
     released.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries released.log) inc.start.isReopened := by
+      (entries released.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   dsimp only
   obtain ⟨net, hnet, own, trace⟩ := hok
   refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
@@ -269,8 +276,10 @@ theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {s
     · obtain rfl := List.mem_singleton.mp new
       trivial
   · rw [entries_extendLast]
-    refine TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice
-      (Or.inr (Or.inr ⟨now.val, rfl⟩)) trace pending (entries_time_le timeOrder) ?_
+    refine TcpProtoSpec.EndpointTraceUntimed.cookie_eq
+      (TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice
+        (Or.inr (Or.inr ⟨now.val, rfl⟩)) trace pending (entries_time_le timeOrder) ?_)
+      (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
     intro t same i x m _ received processed ece mayMark reduced c recorded oneSmss noExpiry
     simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at same
     subst t

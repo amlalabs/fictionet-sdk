@@ -106,6 +106,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # FIN-WAIT-2 text that reaches a retained FIN (`TcpLayerTopDataArriveOtherGoKeptFinWait2`)
 
@@ -167,6 +168,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWait2
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -196,15 +199,15 @@ theorem fw2_kept_join_procRowOk
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -236,7 +239,7 @@ theorem fw2_kept_join_procRowOk
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hbts : bts = tcpOcts bytes.val)
     (hfw2 : c.state = .FinWait2) (htext : KeptJoinTextFw laws c arv sg)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hurg_ok : ∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
       phase inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none)]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -257,7 +260,7 @@ theorem fw2_kept_join_procRowOk
              decide (v < uOff)) = true →
         ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) :
+      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false (inc.own.any Ev.isRebuilt)) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
@@ -266,7 +269,7 @@ theorem fw2_kept_join_procRowOk
     c'.state = .TimeWait ∧
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs ∧
-    ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   subst hbts
@@ -625,7 +628,7 @@ receive, from `kept_quiet_adv_reaction_ok`, `fw2_kept_join_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in TIME-WAIT. -/
 theorem otherGoKeptJoinFw2_kept :
-    OtherGoKeptStepOf @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
+    OtherGoKeptStepOf cookieKey @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -698,7 +701,7 @@ theorem otherGoKeptJoinFw2_kept :
     have hready : established inc.agreed (inc.proto ++ [.received x]) = true :=
       TcpLayerTopCloseArriveClosingGoTiming.established_snoc_rx inc.agreed inc.proto x hsyn hestL
     exact TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
-      (x := x) hmatch0 hft (by rw [hfw2]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
+      (x := x) hmatch0.butKarn hft (by rw [hfw2]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
       hrfin hseg (phase_synchronized_of_established hready) rfl (fun ht => (hrepU.1 ht).2)
   have hsome : ∀ n, u = some n → TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n := by
     intro n hn0
@@ -745,9 +748,10 @@ theorem otherGoKeptJoinFw2_kept :
 
 
 /-- `otherGoKeptJoinFw2_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw2 : OtherGoKeptJoinFw2Step :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw2_kept
+theorem otherGoKeptJoinFw2 : (OtherGoKeptJoinFw2Step cookieKey) :=
+  (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw2_kept)
 
 #print axioms otherGoKeptJoinFw2
 
 end TcpLayerTopDataArriveOtherGoKeptFinWait2
+

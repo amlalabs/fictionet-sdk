@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.HostStatus
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.Tcp.OwedMatchesEnds
 import TcpLayer.Effect.Tcp.OwedMatchesEndsLoop
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,6 +42,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSpecs
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
@@ -461,7 +464,7 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
 theorem nonDecreasing_snoc_ev {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
     (hnd : NonDecreasing l) (ht : ev.time = some t)
-    (hle : (tcpHostForm receiveBytes key).latest l ≤ t) :
+    (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t) :
     NonDecreasing (l ++ [ev]) := by
   unfold NonDecreasing at hnd ⊢
   rw [List.pairwise_append]
@@ -474,7 +477,7 @@ theorem nonDecreasing_snoc_ev {receiveBytes : Usize} {key : Std.Array U8 32#usiz
 
 theorem latest_append_snoc {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) :
-    (tcpHostForm receiveBytes key).latest l ≤ (tcpHostForm receiveBytes key).latest (l ++ [ev]) := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) := by
   induction l with
   | nil => simp [Rfc.latest, tcpHostForm, HostCalls.form]
   | cons x xs ih =>
@@ -530,12 +533,12 @@ theorem incLive_mono {M : Type} {P Q : Inc M → Prop} (himp : ∀ c, P c → Q 
 /-- Check unmatched ICMP events in a prefix and in its appended suffix. -/
 theorem unmatchedIcmpOk_append_iff {pre post : List (CallsEv Msg)}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} :
-    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) ↔
-      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig pre ∧
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) (tcpCookieTags cookieKey) ↔
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig pre (tcpCookieTags cookieKey) ∧
       ∀ i t e, post[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
         ∀ pair, icmpQuotedPair e = some pair →
           ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
-            (toHostLog (pre ++ post.take i)) cs →
+            (toHostLog (pre ++ post.take i)) cs (tcpCookieTags cookieKey) →
             pair ∉ (held cs (toHostLog (pre ++ post.take i))).tcbs := by
   constructor
   · intro all
@@ -573,9 +576,9 @@ theorem unmatchedIcmpOk_insert_empty_host {pre post : List (CallsEv Msg)}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} (ev : CallsEv Msg)
     (empty : toHostLog [ev] = []) :
     UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
-        ((pre ++ [ev]) ++ post) ↔
-      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) ∧
-      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ [ev]) := by
+        ((pre ++ [ev]) ++ post) (tcpCookieTags cookieKey) ↔
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ post) (tcpCookieTags cookieKey) ∧
+      UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (pre ++ [ev]) (tcpCookieTags cookieKey) := by
   have same (i : Nat) :
       toHostLog ((pre ++ [ev]) ++ post.take i) = toHostLog (pre ++ post.take i) := by
     simp only [toHostLog_append, empty, List.append_nil]

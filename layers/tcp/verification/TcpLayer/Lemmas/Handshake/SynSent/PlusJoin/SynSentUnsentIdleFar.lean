@@ -56,6 +56,8 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,6 +79,8 @@ open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Section 1: Unsent `SYN-SENT` row & log facts and `controlOnly` bridges -/
 
@@ -101,7 +105,7 @@ theorem unsent_synSent_send_eqs
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent) (unsent : row.send.max.val ≤ row.send.iss.val) :
     row.send.max = row.send.iss ∧ row.send.una = row.send.iss ∧
@@ -408,7 +412,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
         0#u64 0#u64 arrive.RST = ok tos ∧
       arrive.reset_for sg = ok (.ResetAck reply) ∧
       item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = rowSeat.hop_limit ∧
-      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧
+      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧ item.syn_mss = 0#u16 ∧
       item.seq = 0#u32 ∧ item.ack = reply ∧ item.flags = (arrive.RST ||| arrive.ACK) := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   let replyRow : conn.Conn Bf Rn := { rowSeat with now := clock, owes := true }
@@ -443,7 +447,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
     advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
   have nonempty : arrive.Reply.ResetAck reply ≠ .None := by intro eq; cases eq
   obtain ⟨after, owe, _, _, _, _, _, _, _, _, _, _, cap, _, added⟩ :=
-    TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3 capPos capBound startBound room
+    TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3 capPos capBound startBound room
       ends (.ResetAck reply) tos rowSeat.hop_limit present 0#u32 ecr
   obtain ⟨len, older, item, itemRead, itemFields⟩ := added nonempty
   obtain ⟨framed, framedOwe, frame, _⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec
@@ -741,8 +745,8 @@ theorem synSent_unsent_idle_far
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (nb : NotBeforeInv mem laws s cs l)
     (atRow : SlotSome mem s slot row)
     (state : row.state = .SynSent) (empty : row.send.una = row.send.max) :

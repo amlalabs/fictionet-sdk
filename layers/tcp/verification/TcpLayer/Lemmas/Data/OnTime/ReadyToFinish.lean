@@ -172,12 +172,14 @@ def ReadyToFinish {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Sec
     (∀ time passive, Entry.wire (.closed time (.hardIcmp passive)) ∉ suf) ∧
     (∀ time, Entry.wire (.closed time .handOff) ∉ suf) ∧
     (∀ tx m, .sent tx m ∈ suf → tx.seg.header.flags.rst = true ∧ tx.seg.isSyn = false) ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ suf) c.start.isReopened offer handed
+      (c.own.any Ev.isRebuilt) ∧
     AckDeadlinesOkCalls l nm c.agreed (proj (entries c.log ++ suf)) ∧
     owedReplies c.agreed (proj (entries c.log ++ suf)) = [] ∧
     pendingAbort c.agreed (proj (entries c.log ++ suf)) = false ∧
     FinishedAckOkCalls l nm c.agreed (proj (entries c.log ++ suf)) ∧
-    NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened ∧
+    NoPendingEndpointObligations cfg c.agreed (entries c.log ++ suf) c.start.isReopened
+      (c.own.any Ev.isRebuilt) ∧
     ended (proj (entries c.log ++ suf)) = true ∧
     (proj (entries c.log ++ suf)).getLast? = some (.closed t cause) ∧
     cause ≠ .toListenTimeout ∧ (∀ passive, cause ≠ .hardIcmp passive) ∧

@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_Network
+public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Bound
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,5 +41,93 @@ def bound_to_peer
     | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
     | fictionet_proto_tcp.segment.Network.V6 _ destination =>
       ok (a = destination)
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::persistent_listener_slot]: loop 0:
+    Source: 'layers/tcp/src/lib.rs' -/
+@[rust_loop]
+def Tcp.persistent_listener_slot_loop
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (destination_port : Std.U16)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let i ←
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+      self.rows
+  if «at» < i
+  then
+    let o ←
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+        self.rows «at»
+    match o with
+    | none =>
+      let at1 ← «at» + 1#usize
+      Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+        destination_port at1
+    | some row =>
+      match row.listener_port with
+      | none =>
+        let at1 ← «at» + 1#usize
+        Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+          destination_port at1
+      | some port =>
+        if port = destination_port
+        then
+          if row.orphaned
+          then
+            let at1 ← «at» + 1#usize
+            Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+              destination_port at1
+          else
+            let b ←
+              match row.incarnation.state with
+              | conn.State.Closed => ok true
+              | conn.State.Listen => ok false
+              | conn.State.SynSent => ok false
+              | conn.State.SynReceived => ok false
+              | conn.State.Established => ok false
+              | conn.State.FinWait1 => ok false
+              | conn.State.FinWait2 => ok false
+              | conn.State.CloseWait => ok false
+              | conn.State.Closing => ok false
+              | conn.State.LastAck => ok false
+              | conn.State.TimeWait => ok false
+            if b
+            then
+              let at1 ← «at» + 1#usize
+              Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+                destination_port at1
+            else
+              let b1 ← bound_to_peer row.bound network
+              if b1
+              then ok (some «at»)
+              else
+                let at1 ← «at» + 1#usize
+                Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+                  destination_port at1
+        else
+          let at1 ← «at» + 1#usize
+          Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+            destination_port at1
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::persistent_listener_slot]:
+    Source: 'layers/tcp/src/lib.rs' -/
+@[reducible]
+def Tcp.persistent_listener_slot
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (destination_port : Std.U16)
+  :
+  Result (Option Std.Usize)
+  := do
+  Tcp.persistent_listener_slot_loop memoryMemoryInst self network
+    destination_port 0#usize
 
 end fictionet_layer_tcp

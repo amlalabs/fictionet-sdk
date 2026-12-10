@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A non-processing arrival that keeps SND.NXT
 
@@ -16,6 +17,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveRfcCore
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
@@ -29,9 +32,9 @@ theorem arrive_nonProcess_step_rel_of_tcb
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -45,7 +48,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -155,15 +158,17 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption)
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
     (hflight : row'.flight = row.flight := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t nm ev
@@ -180,7 +185,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'
       (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned)
-      (hdrop_ack := hdrop_ack) (hflight := hflight)
+      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport) (hflight := hflight)
   exact ⟨rel, atTime, onTime⟩
 
 end TcpLayerTopDataArriveRfcCore

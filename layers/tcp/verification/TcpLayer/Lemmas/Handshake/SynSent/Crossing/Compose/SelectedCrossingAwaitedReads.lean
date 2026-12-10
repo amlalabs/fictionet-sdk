@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,6 +64,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingCompose
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- What the crossing branch leaves of the agreement and of the receive side,
 against the SYN-SENT row (RFC 9293 section 3.7.1: our MSS for the network

@@ -1,6 +1,8 @@
 import RfcFormTcpHost
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.OpensFrame
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -32,8 +34,10 @@ theorem rtt_cleared_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
     cases tracked
     rw [empty]
     simp
+  obtain ⟨k, atK⟩ := List.mem_iff_getElem?.mp present
   exact linked_no_rtt_cleared none incs reads.2.1 (fun _ impossible => by cases impossible)
-    own carried inc present (rtt_cleared_mem_of_entries wireClose)
+    own carried inc present
+    (rtt_cleared_mem_of_entries (TcpProtoSpec.HostCalls.Uniq.rebuilt_rttCleared_not_mem reads atK) wireClose)
 
 #print axioms rtt_cleared_origin
 
@@ -47,8 +51,9 @@ theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (Host
     (hcurrent : ∀ n x, e = .conn n x →
       (current (cs1 n) (subLog n pre).length).map hardIcmpKey =
         (current (cs2 n) (subLog n pre).length).map hardIcmpKey)
-    {dropSynFin : Bool} :
-    EvOk cs1 pre e dropSynFin → EvOk cs2 pre e dropSynFin := by
+    (hkept : kept cs1 pre = kept cs2 pre)
+    {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
+    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
   intro hev
   cases e with
   | conn n x =>
@@ -89,6 +94,7 @@ theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (Host
       cases xp with
       | none => exact hev
       | some p => unfold Holds at hev ⊢; rwa [← hr]
+    | rebuilt _ => exact hev
   | closed t a r =>
     unfold EvOk at hev ⊢
     rwa [← hheld]
@@ -118,13 +124,21 @@ theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (Host
     rwa [← hheld]
   | discarded t src dst s e' => exact hev
   | refused t l la why => exact hev
+  | cookie t a r =>
+    unfold EvOk at hev ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev
+    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h8⟩
+  | cookieHeld t a =>
+    unfold EvOk at hev ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev
+    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
 
 /-! ## `hostReads_snoc_fresh_conn`: append `.conn nm x` for fresh `nm ∉ names log` -/
 
-theorem hostReads_snoc_fresh_conn {Secret M : Type}
+theorem hostReads_snoc_fresh_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x : Tagged M) (inc : Inc M)
     (hfresh : nm ∉ names log)
     (hstart : inc.start = .fresh) (hcar : inc.carried = []) (hown : inc.own = [x.ev])
@@ -140,10 +154,12 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
       (x.pair = some p ∨ p = inc.pair) →
       ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
-    (notHandoff : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff))) :
+    (notHandoff : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (hnorb : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
-      (fun n => if n = nm then [inc] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, handoffs⟩ := hreads
+      (fun n => if n = nm then [inc] else cs n) cookies := by
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, handoffs, cookieOpens⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n = nm then [inc] else cs n
   have hrec_ne : ∀ pre n, n ≠ nm → recordAt cs' pre n = recordAt cs pre n := by
     intro pre n hne; simp [recordAt, cs', hne]
@@ -204,7 +220,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
         obtain ⟨net, hnet, hev, htr⟩ := hok
         have offers := htr.timestampOfferOk
         refine ⟨net, hnet, hev, (htr.replace_timestampOfferOk ⟨offers.1, ?_⟩).replace_isnClockDrivenOk
-          (fun _ => htr.isnClockDrivenOk rfl)⟩
+          (fun _ ck => htr.isnClockDrivenOk rfl ck)⟩
         intro i rx msg hi hcond
         have ilen := (List.getElem?_eq_some_iff.mp hi).1
         have bound : (entries c.log).length ≤ 1 := by
@@ -243,6 +259,9 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
         have hn_mem : n ∈ names log := mem_names_of_getElem?_conn hi
         have hne : n ≠ nm := fun he => hfresh (he ▸ hn_mem)
         simp [cs', hne]
+      · exact (TcpLayerCookie.kept_eq_of_current (cs' := cs') (cs := cs) (fun n named => by
+          have hne : n ≠ nm := fun he => hfresh (he ▸ mem_names_take named)
+          simp [cs', hne])).symm
       · exact hev_all i e hi
     · have heq : i = log.length := by
         have hlen := (List.getElem?_eq_some_iff.mp hi).1
@@ -377,7 +396,10 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
         (fun hend hns => by rw [hend_ns hend] at hns; cases hns)
   -- 8. Pairwise timestamps and completed handoffs
   · refine ⟨?_, TcpLayerTopFrameToListen.handOffsOk_append_same handoffs complete
-        notHandoffEvent other (fun k _ => hheld_pre k)⟩
+        notHandoffEvent other (fun k _ => hheld_pre k),
+      TcpLayerCookie.cookieOpensOk_snoc cookieOpens
+        (fun i _ n named => hrec_ne (log.take i) n (fun he => hfresh (he ▸ mem_names_take named)))
+        (fun _ _ en same => by cases same; exact hnorb en)⟩
     rw [List.pairwise_append]
     refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩
     rw [List.mem_singleton] at hb; subst hb

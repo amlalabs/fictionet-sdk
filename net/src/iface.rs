@@ -20,7 +20,8 @@
 //!   [`fictionet_stack::Stack`] and [`fictionet_stack::facade`].
 //! - There is no `random_seed`. Each use of randomness has its own secret
 //!   32-octet source in [`Config`]. The sources cover TCP initial sequence numbers
-//!   ([`Config::isn_key`], RFC 6528), TCP ephemeral ports ([`Config::ports`],
+//!   ([`Config::isn_key`], RFC 6528), TCP SYN cookies ([`Config::cookie_key`]),
+//!   TCP ephemeral ports ([`Config::ports`],
 //!   RFC 6056), Neighbor Discovery timers and DAD nonces
 //!   ([`Config::link_sources`], RFC 4861 and RFC 7527), the `DHCPv4` client
 //!   ([`Config::dhcp`]), and DNS ([`Config::dns`]). The stack reads nothing
@@ -30,6 +31,26 @@
 //!   one user sends on the wire (DHCP transaction ids, ephemeral ports)
 //!   tells an observer nothing about another's secret, such as the ISN
 //!   key.
+//! - With [`Config::with_cookie_key`], a port stays open between `listen`
+//!   calls. A SYN that finds no socket in LISTEN, on a port and address
+//!   where a connection a socket accepted is still open (TIME-WAIT
+//!   included), is answered with a SYN cookie (RFC 4987 section 3.6) and
+//!   takes no socket. The cookie SYN,ACK offers window 0 and only an MSS
+//!   option. The client's next segment after a socket listens on the port
+//!   is seated in that socket; until then it is dropped without a reply.
+//!   A connection keeps the port until it is closed (2 MSL after TIME-WAIT,
+//!   a reset or `abort`), its socket is removed from the set, or its socket
+//!   connects out. Without the key a client that arrives while no socket
+//!   listens is reset, as in smoltcp. Limits: a client that waits for the
+//!   server to speak first (SMTP, SSH) is never seated unless a socket is in
+//!   LISTEN when its ACK arrives; a cookie is good for 60 to 120 s; a SYN
+//!   for a pair in TIME-WAIT gets no cookie; once the port's last accepted
+//!   connection is closed, a waiting client's next segment is reset unless a
+//!   socket listens; a client that sends more than one segment into window
+//!   0 has the later ones reset; and a copy of a client's ACK that arrives
+//!   within the cookie's life, after its connection ended, while a socket
+//!   listens, opens the connection again. `rfc/tcp/DEVIATIONS.md` has the
+//!   details.
 
 #![deny(
     clippy::indexing_slicing,
@@ -72,7 +93,9 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 /// The entropy sources [`Config::new`] takes, one per consumer of
 /// randomness.
-pub use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+pub use fictionet_core::{
+    CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource,
+};
 pub use fictionet_layer_link::Sources as LinkSources;
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult,
@@ -150,6 +173,7 @@ impl Interface {
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
+                cookie_key: config.cookie_key.map(CookieKey::into_key),
                 ports: config.ports.into_stream(),
                 due: false,
                 #[cfg(feature = "socket-dns")]
@@ -428,7 +452,7 @@ impl Interface {
         sockets.device_ip_mtu = self.inner.device_ip_mtu;
         sockets.sync_udp_sockets();
         if !sockets.tcp.keyed() {
-            sockets.tcp.key(self.inner.tcp_key);
+            sockets.tcp.key(self.inner.tcp_key, self.inner.cookie_key);
         }
         sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_aux());
         sockets.link_resolved_cold();

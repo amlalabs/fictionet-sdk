@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -262,7 +263,7 @@ theorem mem_deferredBackoffEntries {B E : Type} {row : conn.Conn B E} {now : U64
 Its endpoint log contains the expiry and any advice or report newly queued by it. -/
 theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} {net : Network} {now : U64}
+    {inc : Inc Msg} {net : Network} {now : U64} 
     (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (notTw : row.state ≠ .TimeWait) (window : row.send.window ≠ 0#u64)
     (position : earliestRtoPosition inc.agreed (entries inc.log) =
@@ -272,13 +273,14 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
         (UInt32.ofNat row.send.una.val)) U8.max)
     (cond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired)
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (fun _ => []) false (inc.own.any Ev.isRebuilt))
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
     let history := entries inc.log ++ deferredBackoffEntries row now
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened
+      (fun _ => []) false (inc.own.any Ev.isRebuilt) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
   dsimp only [deferredBackoffEntries]
   refine TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0 tcpEndpointConfig
@@ -320,7 +322,7 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     let after := Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
-      after.start.isReopened ∧ after.proto = inc.proto := by
+      after.start.isReopened (after.own.any Ev.isRebuilt) ∧ after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, netEq, own, trace⟩ := valid
   obtain ⟨trace', noPending, _⟩ := ecn_deferred_backoff_trace matched four notTw window position count
@@ -341,9 +343,10 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     · obtain ⟨e, member, rfl⟩ := List.mem_map.1 inserted
       rcases mem_deferredBackoffEntries member with rfl | rfl | rfl <;> trivial
   · rw [log]
-    exact trace'
+    exact trace'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
   · rw [log]
-    exact noPending
+    exact (by exact_flag noPending)
   · change proj (entries (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).log) =
       inc.proto
     rw [log]
@@ -355,11 +358,11 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
 other records unchanged. The timer and report events stay on that record.
 The extended log meets the connection's rules under the host readings of
 `inc` before the tick (`valid`). -/
-theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem host_reads_deferred_backoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {pre : List (Inc Msg)} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {nm : Nat} {now : U64}
-    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ now.val)
     (live : ended inc.proto = false)
@@ -372,7 +375,7 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
     let es := deferredBackoffEntries row now
     HostReads cfgOf secret 0 tcpEndpointConfig
       (toHostLog (l ++ es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) := by
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) cookies := by
   dsimp only
   rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
   refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl

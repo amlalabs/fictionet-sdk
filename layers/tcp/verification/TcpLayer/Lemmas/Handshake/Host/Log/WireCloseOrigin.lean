@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import RfcFormTcpHeldRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 
@@ -29,19 +30,10 @@ namespace TcpLayerTopHandshakeHostLog
 -/
 
 private theorem wire_close_mem_of_entries {M : Type} {t : Nat}
-    {events : List (Ev M)} (member : Entry.wire (.closeRequested t) ∈ entries events) :
-    Ev.entry (.wire (.closeRequested t)) ∈ events := by
-  induction events with
-  | nil => simp [entries] at member
-  | cons event rest ih =>
-    cases event with
-    | entry e =>
-      simp only [entries, List.mem_cons] at member ⊢
-      exact member.imp (congrArg Ev.entry) ih
-    | dropped _ _ _ => exact List.mem_cons_of_mem _ (ih member)
-    | reset _ _ _ =>
-      simp [entries] at member
-      exact List.mem_cons_of_mem _ (ih member)
+    {events : List (Ev M)} (noRebuilt : Ev.rebuilt (.wire (.closeRequested t)) ∉ events)
+    (member : Entry.wire (.closeRequested t) ∈ entries events) :
+    Ev.entry (.wire (.closeRequested t)) ∈ events :=
+  TcpProtoSpec.HostCalls.Uniq.entry_mem (fun _ _ _ h => by cases h) noRebuilt member
 
 private theorem linked_no_wire_close {M : Type} {t : Nat} :
     ∀ (previous : Option (Conn M)) (incs : List (Inc M)),
@@ -120,25 +112,18 @@ theorem wire_close_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
     cases tracked
     rw [empty]
     simp
+  obtain ⟨k, atK⟩ := List.mem_iff_getElem?.mp present
   exact linked_no_wire_close none incs reads.2.1 (fun _ impossible => by cases impossible)
-    own carried inc present (wire_close_mem_of_entries wireClose)
+    own carried inc present
+    (wire_close_mem_of_entries (TcpProtoSpec.HostCalls.Uniq.rebuilt_wire_not_mem reads atK) wireClose)
 
 #print axioms wire_close_origin
 
 theorem rtt_cleared_mem_of_entries {M : Type} {t : Nat}
-    {events : List (Ev M)} (member : Entry.rttCleared t ∈ entries events) :
-    Ev.entry (.rttCleared t) ∈ events := by
-  induction events with
-  | nil => simp [entries] at member
-  | cons event rest ih =>
-    cases event with
-    | entry e =>
-      simp only [entries, List.mem_cons] at member ⊢
-      exact member.imp (congrArg Ev.entry) ih
-    | dropped _ _ _ => exact List.mem_cons_of_mem _ (ih member)
-    | reset _ _ _ =>
-      simp [entries] at member
-      exact List.mem_cons_of_mem _ (ih member)
+    {events : List (Ev M)} (noRebuilt : Ev.rebuilt (.rttCleared t) ∉ events)
+    (member : Entry.rttCleared t ∈ entries events) :
+    Ev.entry (.rttCleared t) ∈ events :=
+  TcpProtoSpec.HostCalls.Uniq.entry_mem (fun _ _ _ h => by cases h) noRebuilt member
 
 theorem linked_no_rtt_cleared {M : Type} {t : Nat} :
     ∀ (previous : Option (Conn M)) (incs : List (Inc M)),

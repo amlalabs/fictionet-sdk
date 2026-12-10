@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the PeerFinOpenFields bundle, sent_before and the send buffer -/
 
@@ -76,7 +77,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Infrastructure
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -103,9 +108,9 @@ structure PeerFinOpenFields {Bf Rn : Type}
 private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {net : Network} {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {ack : U64} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hiss_max : c.send.iss.val < c.send.max.val)
@@ -183,8 +188,8 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -260,9 +265,9 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
-  exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hmatch0 hft hes hiss_max env.iss_le_una
+  exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hmatch0.butKarn hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' hmax' huna' hlen',
-    TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hmatch0 hft hes hiss_max env.iss_le_una
+    TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hmatch0.butKarn hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' hfin' huna' hlen' hbytes,
     peerFin_sent_before_go htr env hmatch0 hft hiss_max hsmb hfinpos hrange.2 hiss' hmax'
       huna' hlen' hes hsnd, by rw [htk.congestion]; exact hrepair⟩

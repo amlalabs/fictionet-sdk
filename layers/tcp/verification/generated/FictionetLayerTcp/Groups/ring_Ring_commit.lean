@@ -11,8 +11,8 @@ public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
 public import FictionetLayerTcp.Groups.user_Conn_send_refusal

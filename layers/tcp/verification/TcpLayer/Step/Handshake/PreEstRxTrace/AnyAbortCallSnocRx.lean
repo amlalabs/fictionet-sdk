@@ -45,12 +45,11 @@ theorem no_adv_of_snd_len_lt {a : Agreed} {p : List Event} {x : Rx}
   · simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
     right; omega
 
-theorem endpointTraceUntimed_preEst_rx_resetClose
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_preEst_rx_resetClose {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
@@ -67,8 +66,8 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     (hact : x.d.action = .reset)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
     let tr' : List (Entry M) := tr ++ [.received x m, .report x.t (resetReport a (proj tr))]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -92,12 +91,11 @@ theorem endpointTraceUntimed_preEst_rx_resetClose
     fun _ _ _ _ _ => Or.inr (Or.inr hend),
     fun _ _ _ _ _ _ _ => Or.inr hend⟩
 
-theorem endpointTraceUntimed_preEst_rx_toListen
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_preEst_rx_toListen {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
@@ -114,8 +112,8 @@ theorem endpointTraceUntimed_preEst_rx_toListen
     (hact : x.d.action = .toListen)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
     let tr' : List (Entry M) := tr ++ [.received x m]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧

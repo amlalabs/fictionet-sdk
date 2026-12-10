@@ -35,18 +35,17 @@ namespace TcpLayerTopHandshakeArriveIcmp
 in-flight error it keeps without a report) preserves `EndpointTraceUntimed` and
 `NoPendingEndpointObligations`, given the RFC 1191 reaction rule for this entry
 and that a soft in-flight error owes no report (reports off). -/
-theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (err : IcmpError M)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hquiet : err.soft = true → err.seqInFlight a (proj tr) = true → reportsOn cfg tr = false)
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [Entry.icmp t err])) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.icmp t err]) reopened staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a (tr ++ [Entry.icmp t err]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.icmp t err]) reopened staleOffer handedOff cookie ∧
+    NoPendingEndpointObligations cfg a (tr ++ [Entry.icmp t err]) reopened (cookie := cookie) := by
   let e : Entry M := .icmp t err
   let tr' : List (Entry M) := tr ++ [e]
   have hproj' : proj tr' = proj tr := proj_snoc_icmp tr t err
@@ -124,7 +123,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
         rwa [take_snoc_le tr e (by omega)]
       · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi
@@ -133,7 +132,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       rw [take_snoc_le tr e (by omega)] at honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_icmp tr t err hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     -- R1Ok
@@ -709,7 +708,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_icmp tr t err hilt],
         by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
@@ -717,7 +716,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
       rw [take_snoc_le tr e (by omega)] at honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_icmp tr t err hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i ti hi hexp

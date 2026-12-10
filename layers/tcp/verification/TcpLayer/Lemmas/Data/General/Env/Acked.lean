@@ -2,6 +2,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Data.Send.AckedStreamOffsetEqUna
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The acknowledged count of an open row's log
 
@@ -24,6 +25,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralEnvTrace
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -38,9 +41,9 @@ theorem acked_of_match {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
-    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handedOff)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handedOff cookie)
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_max : row.send.una.val ≤ row.send.max.val)
@@ -81,8 +84,8 @@ theorem acked_of_match {Bf Rn : Type}
 
 /-- **Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged.** -/
 theorem acked_of_slot
-    (hRows : RowsInv mem laws config key s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)

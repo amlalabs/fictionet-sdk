@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,6 +41,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): shared helpers for `call_close` and `call_abort`
 
@@ -141,7 +144,7 @@ theorem finishedAckOkCalls_of_ended {Secret : Type}
 directly from `RfcFormTcpUniq.ackDeadlinesOkCalls_of_recoverable` + `finishedAckOkCalls_of_ended`. -/
 theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l' : List (CallsEv Msg)} {cs' : Nat → List (Inc Msg)} {nm : Nat} {c : Inc Msg}
-    (hR' : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l') cs')
+    (hR' : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     (hreop' : Uniq.AllReopenClean (cs' nm))
     (hls' : Uniq.AllListenStartClean (cs' nm))
     (hws' : TcpProtoSpec.crossingSyns c.proto = false →
@@ -150,8 +153,8 @@ theorem closed_inc_ack_of_recoverable {receiveBytes : Usize} {key : Std.Array U8
       (∀ s1 ∈ TcpProtoSpec.peerSyns c.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns c.proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
     (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta →
-      ta ≤ (tcpHostForm receiveBytes key).latest l')
-    (hrec' : (tcpHostForm receiveBytes key).Recoverable l' ((tcpHostForm receiveBytes key).latest l'))
+      ta ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l')
+    (hrec' : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable l' ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l'))
     (hnm : nm ∈ names (toHostLog l')) (hc : c ∈ cs' nm) (hend : ended c.proto = true) :
     AckDeadlinesOkCalls l' nm c.agreed c.proto ∧ FinishedAckOkCalls l' nm c.agreed c.proto := by
   have hack : AckDeadlinesOkCalls l' nm c.agreed c.proto :=
@@ -342,6 +345,8 @@ theorem sndState_init_of_ourSyns_nil (a : Agreed) (p : List Event)
 
 section other_slots
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -438,7 +443,9 @@ theorem stateOf_end_tcbs_empty {M : Type} (pre : List (Inc M)) (c : Inc M)
 
 private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
-    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
+    (hnoR : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     listens (TcpLayerTopRecoverable.extendLast c e).log = listens c.log ∧
     activeOpen (TcpLayerTopRecoverable.extendLast c e).log = activeOpen c.log := by
   have hlog : (TcpLayerTopRecoverable.extendLast c e).log = c.log ++ [e] := by
@@ -468,6 +475,7 @@ private theorem listens_extendLast_nonOpen {M : Type} (c : Inc M) (e : Ev M)
       | _ => rfl
     | dropped _ _ _ => simp [entries]
     | reset _ _ _ => unfold lastCall; simp [entries]
+    | rebuilt en => exact absurd rfl (hnoR en)
   rw [hlog]
   refine ⟨?_, ?_⟩
   · unfold listens; rw [hlc]
@@ -489,7 +497,9 @@ theorem stateOf_same_phase_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (hne' : ended (TcpLayerTopRecoverable.extendLast c e).proto = false)
     (hne : ended c.proto = false)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
-    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
+    (hnoR : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs := by
@@ -507,7 +517,7 @@ theorem stateOf_same_phase_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
   have hcur0 : current (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) =
       some (c, c.log) :=
     TcpLayerTopRecoverable.current_last c pre
-  obtain ⟨hl_eq, ha_eq⟩ := listens_extendLast_nonOpen c e hno hnp
+  obtain ⟨hl_eq, ha_eq⟩ := listens_extendLast_nonOpen c e hno hnp hnoR
   intro p hp
   unfold stateOf at hp ⊢
   rw [hcur1] at hp; rw [hcur0]
@@ -526,11 +536,13 @@ theorem stateOf_same_proto_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (hproto : (TcpLayerTopRecoverable.extendLast c e).proto = c.proto)
     (hne : ended c.proto = false)
     (hno : ∀ t l b r, e ≠ .entry (.user t (.openActive l b r)))
-    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l))) :
+    (hnp : ∀ t l, e ≠ .entry (.user t (.openPassive l)))
+    (hnoR : ∀ en, e ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c e])
       (TcpLayerTopRecoverable.total pre + c.own.length + 1) aw).tcbs →
     p ∈ (stateOf (pre ++ [c]) (TcpLayerTopRecoverable.total pre + c.own.length) aw).tcbs :=
-  stateOf_same_phase_tcbs pre c e aw (by rw [hproto]) (by rw [hproto]; exact hne) hne hno hnp
+  stateOf_same_phase_tcbs pre c e aw (by rw [hproto]) (by rw [hproto]; exact hne) hne hno hnp hnoR
 
 theorem stateOf_snoc_abortRst_tcbs {M : Type} (pre : List (Inc M)) (c : Inc M)
     (tx : Tx) (more : SendMore) (aw : Option (Lookup.Awaits AddressesRoutes.Address))

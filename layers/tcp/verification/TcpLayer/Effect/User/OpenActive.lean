@@ -9,7 +9,8 @@ import TcpLayer.Effect.Conn.DeviceMss
 OPEN answers the refusal and leaves the row as it was. Otherwise the row's
 settings are reset, it takes the connection's ends, the checksum base of its
 four-tuple (`pseudo_const` of the network plus both ports) and the network's
-largest segment, and starts sending (`start_sending`); then it enters SYN-SENT
+largest segment, drops the port of any earlier passive OPEN
+(`listener_port = none`), and starts sending (`start_sending`); then it enters SYN-SENT
 with `receive_mss = device_mss(network, mtu)` and `send_mss = min(default, receive_mss)`,
 a fresh congestion state (`Congestion::opened`), an empty receive side at
 `CYCLE`, no reports and cleared reopen state, and its cold mask refreshed
@@ -44,14 +45,14 @@ def defaultMssPair (network : fictionet_proto_tcp.segment.Network) : U64 × U64 
 
 /-- The row `start_sending` gets: the reset row with the connection's ends, the
 checksum base and largest segment of its four-tuple, opened actively, owing
-a pull, no recovery exit, at `now` and in `generation`. -/
+a pull, no recovery exit, no listener port, at `now` and in `generation`. -/
 abbrev activeRow (reset : conn.Conn B E) (ends : conn.Ends) (baseSum : U64) (maxLen : Usize)
     (now generation : U64) :
     conn.Conn B E :=
   { reset with
     incarnation := { reset.incarnation with
       ends, tx_base_sum := baseSum, tx_max_len := maxLen, opened := .Active }
-    recovery_exit := none, owes := true, now, generation }
+    recovery_exit := none, owes := true, now, listener_port := none, generation }
 
 /-- The row `refresh_cold_mask` gets: the started row in SYN-SENT with the
 chosen MSS pair, the congestion state `cg`, an empty receive side at

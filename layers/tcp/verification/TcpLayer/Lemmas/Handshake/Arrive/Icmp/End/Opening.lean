@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the trace, batch entries and IncReopens of a hard ICMP error on an opening row -/
 
@@ -58,6 +59,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-- The ended opening trace includes the new ICMP report exactly when the
@@ -74,7 +77,7 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
       row.state = .SynReceived)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ t)
     (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (mtu : IcmpPathMtuOk (cfgOf secret) inc.agreed
@@ -84,8 +87,8 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
       | .On => [.report t (.icmp ie.ipv6 ie.type ie.code)]
       | .Off => []
     let tr := entries inc.log ++ tail
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       ended (proj tr) = true ∧ owedReplies inc.agreed (proj tr) = [] ∧
       pendingAbort inc.agreed (proj tr) = false := by
   have state : row.state = .SynSent ∨ row.state = .SynReceived := opening.imp_left And.left
@@ -274,8 +277,8 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (tuple : HasFourTuple row.state)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)

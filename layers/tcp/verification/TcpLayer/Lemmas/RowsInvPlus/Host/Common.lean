@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `RowsInvPlus` / `TcpTopInvPlus` over the 9 non-data host & lifecycle steps
 
@@ -98,9 +99,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 1: Shared same-host-log, refused-call, and fresh-slot lifts -/
 
 section Common
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -135,33 +140,33 @@ theorem finishedAckOkCalls_mono_local {l l' : List (CallsEv Msg)} {nm : Nat}
 
 /-- The carried row facts for a specific reconstruction of the host log. -/
 def RowsWitnessAt (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg)) : Prop :=
-  HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
-  RowsInvPlus mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l
+  HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+  RowsInvPlus mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l
 
 theorem plus_of_rowsWitness {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key s l h)
-    (witness : RowsWitnessAt mem laws config key s l cs) :
-    TcpTopInvPlus mem laws config key s l h :=
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
+    TcpTopInvPlus mem laws config key cookieKey s l h :=
   ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, witness⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
 
 theorem rowsWitnessAt_of_same_rows_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (witness : RowsWitnessAt mem laws config key s l cs)
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hslot_iff : ∀ i r, SlotSome mem s' i r ↔ SlotSome mem s i r)
     (hsame : toHostLog l' = toHostLog l)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hsub : ∀ t0 nm, CallsEv.deferred t0 nm ∈ l → CallsEv.deferred t0 nm ∈ l')
-    (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l') →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l))
+    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    RowsWitnessAt mem laws config key s' l' cs := by
+    RowsWitnessAt mem laws config key cookieKey s' l' cs := by
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   have hact_back : ∀ i row inc, ActiveRowInc mem laws s' cs l' i row inc →
       ActiveRowInc mem laws s cs l i row inc := by
@@ -258,20 +263,20 @@ does not move the host clock back, keeps deferred markers and pulls back
 by reusing the old witness `cs`. -/
 theorem tcpTopInvPlus_of_same_rows_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {h h' : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key s l h)
-    (hRel' : TcpTopRel mem laws config key s' l' h')
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' l' h')
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hslot_iff : ∀ i r, SlotSome mem s' i r ↔ SlotSome mem s i r)
     (hsame : toHostLog l' = toHostLog l)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hsub : ∀ t0 nm, CallsEv.deferred t0 nm ∈ l → CallsEv.deferred t0 nm ∈ l')
-    (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l') →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l))
+    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    TcpTopInvPlus mem laws config key s' l' h' := by
+    TcpTopInvPlus mem laws config key cookieKey s' l' h' := by
   obtain ⟨cs, witness⟩ := H.witness
   exact plus_of_rowsWitness hRel'
     (rowsWitnessAt_of_same_rows_same_hostLog (cs := cs) witness hcnt hslot_iff hsame hclk hsub hrecBack)
@@ -292,13 +297,13 @@ theorem callOblPlus_of_refused_rowsEquiv
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :
-    CallOblPlus mem laws config key s l h now (c, data) := by
-  let t := (tcpHostForm config.receive_bytes key).clock l now
+    CallOblPlus mem laws config key cookieKey s l h now (c, data) := by
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
   let ev : CallsEv Msg := .hostRefused t ask err
   have hup_ev : List.Forall₂ tcpReading.up
@@ -318,14 +323,14 @@ theorem callOblPlus_of_refused_rowsEquiv
   have hsame : toHostLog (l ++ [ev]) = toHostLog l := by rw [toHostLog_append]; simp [toHostLog, ev]
   have hclk : s.clock.val ≤ s'.clock.val := by
     rw [heq.2.2.2.2.2.2.2.2.2.2.2.1]; change s.clock.val ≤ eff.val; omega
-  have hlatle : (tcpHostForm config.receive_bytes key).latest l ≤
-      (tcpHostForm config.receive_bytes key).latest (l ++ [ev]) := by
+  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
   have hneu : TcpLayerTopCloseLog.Neutral ev := ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-  have hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l ++ [ev])
-        ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) :=
+  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
       (fun _ _ h0 => nomatch h0) hlatle
   refine ⟨(.Refused te, []), s', [ev], hcall, ?_, hAt, hOT⟩
@@ -341,17 +346,19 @@ end Common
 
 section StatusSet
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem closed_ack_of_recoverable_latest_local
     {l' : List (CallsEv Msg)} {cs' : Nat → List (Inc Msg)} {nm : Nat} {c : Inc Msg}
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs')
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     (hreop : Uniq.AllReopenClean (cs' nm)) (hls : Uniq.AllListenStartClean (cs' nm))
     (hws : Uniq.SynsWsConsistent c.proto)
-    (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta → ta ≤ (tcpHostForm config.receive_bytes key).latest l')
-    (hrec' : (tcpHostForm config.receive_bytes key).Recoverable l'
-      ((tcpHostForm config.receive_bytes key).latest l'))
+    (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta → ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
+    (hrec' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l'))
     (hnm : nm ∈ names (toHostLog l')) (hc : c ∈ cs' nm) (hend : ended c.proto = true) :
     AckDeadlinesOkCalls l' nm c.agreed c.proto ∧ FinishedAckOkCalls l' nm c.agreed c.proto := by
   have hack := Uniq.ackDeadlinesOkCalls_of_recoverable hR' ht' hrec' hnm hreop hls hc hws

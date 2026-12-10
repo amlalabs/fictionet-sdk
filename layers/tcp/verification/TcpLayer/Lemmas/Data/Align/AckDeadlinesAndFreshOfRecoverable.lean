@@ -8,6 +8,8 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Align.AcksRxOfTx
 import TcpLayer.Lemmas.Data.Align.RecReadsPrefixProtoAlign
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.OwnRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopDataAgreedIndep TcpLayerTopDataRfc
@@ -24,12 +26,12 @@ for any record `nm ∈ names (toHostLog l)` whose last incarnation `last_l` in `
 (`ended last_l.proto = false`) with all protocol event times `≤ t`, extracts BOTH:
 1. `AckDeadlinesOkCalls l nm last_l.agreed last_l.proto`, AND
 2. `hfresh` at time `t` (with `D := AckDeferredBelow l nm`). -/
-theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
+theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])
     (hend : ended last_l.proto = false)
@@ -60,7 +62,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     intro x hx
     obtain ⟨p, htag⟩ := htags x hx
     have hmem_ext : ∀ xs : List (CallsEv Message), x ∈ subLog nm (toHostLog xs) →
-        (∀ e ∈ xs, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e) →
+        (∀ e ∈ xs, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e) →
         (∀ e ∈ xs, ∀ te, e.time = some te → t ≤ te) →
         x.ev.below = [] ∧ ∀ te, x.ev.time = some te → t ≤ te := by
       intro xs
@@ -98,6 +100,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
                         | _ => simp [hxe, Ev.below] at hbl
                       | dropped _ _ _ => rfl
                       | reset _ _ _ => rfl
+                      | rebuilt _ => simp [hxe, Ev.below] at hbl
                     have hp_some : x.pair = some p := htag.2.1 haddr
                     rw [hp_some] at h1; simp at h1
                   | _ => simp at h1
@@ -108,6 +111,8 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
           | ignored _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | discarded _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
           | refused _ _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above, HostEv.above] at h1
+          | cookie _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
+          | cookieHeld _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below, HostEv.below] at h1
         | queueReport n t0 rep =>
           simp only [toHostLog, subLog] at h
           by_cases hn : n = nm
@@ -129,6 +134,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
             · exact ih hr hown_r hfrom_r
           · simp only [hn, ↓reduceIte] at h; exact ih h hown_r hfrom_r
         | closedOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | cookieOwe _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | listenOwe _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | connRstOwe _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | abortOwe _ _ _ _ _ | release _ _ _ =>
@@ -159,7 +165,10 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
           simp only [toHostLog] at h; exact ih h hown_r hfrom_r
     exact hmem_ext ext hx hown hfrom
   rcases recReads_prefix_proto_align hrec_l hrec_fin hcs hend hreop_clean hlisten_clean
-      (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2) with
+      (fun x hx => (htag_ext x hx).1) (fun x hx => (htag_ext x hx).2)
+      (TcpLayerCookie.no_rebuilt_of_quiet_suffix
+        (by have opens := hreads_fin.2.cookieOpensOk; rwa [toHostLog_append] at opens)
+        (fun x hx => (htag_ext x hx).1)) with
     hnil | ⟨c₂, rest₂, suf, ⟨pfx₂, hpfx₂⟩, hns, hpeq, hc₂_sp, hsuf⟩
   · rw [hnil]
     exact ⟨fun i _ _ _ hi => by simp at hi, fun i _ hi => by simp at hi⟩
@@ -329,12 +338,12 @@ theorem finishedAckOkCalls_of_ended_ackDeadlines {Secret : Type}
     · exact Or.inl ⟨k, tx, hik, hk, Or.inl htk, hacks⟩
     · exact Or.inr ⟨j, e_last, hij, hj, Or.inr hdef, hend_j⟩
 
-theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
+theorem closed_inc_ackDeadlines_and_finished_of_recoverable {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hinc : inc ∈ cs_l nm)
     (hend : ended inc.proto = true)

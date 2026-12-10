@@ -66,12 +66,11 @@ theorem tickKind_proj {M : Type} (tr : List (Entry M)) (t : Nat) (k : TickKind) 
       | .rtoOnly | .rtoR1Off | .rtoR1On => proj tr := by
   cases k <;> simp [TickKind.suffix, proj, List.filterMap_append, Entry.event?, List.filterMap]
 
-private theorem endpointTraceUntimed_and_noPending_tick
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+private theorem endpointTraceUntimed_and_noPending_tick {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TickKind)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hnab : (kind = .userTimeoutClose ∨ kind = .r2Close) → tr.any Entry.abortCall = false)
@@ -95,8 +94,8 @@ private theorem endpointTraceUntimed_and_noPending_tick
       ∃ y, outstanding (sndState a (proj tr)) y = true ∧
         reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
         probesAnswered a (proj tr) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M t) reopened ∧
-    NoPendingEndpointObligations cfg a (tr ++ kind.suffix M t) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M t) reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a (tr ++ kind.suffix M t) reopened (cookie := cookie) := by
   let suf := kind.suffix M t
   let tr' := tr ++ suf
   obtain ⟨e0, tail, hsuf_eq, hnr0⟩ := tickKind_suffix_head (M := M) t kind
@@ -219,7 +218,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       · right
         exact ⟨by rwa [take_append_le tr suf (by omega)], hticks⟩
     -- RttPerRttOk
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -227,7 +226,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       rw [take_append_le tr suf (by omega)] at honce
       rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
     -- R1Ok
@@ -1085,7 +1084,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
           fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
     · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
-    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false cookie net (cfgOf secret) a q reopened) hIsn.1
         (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member)))), hIsn.2.append ?_⟩
       cases kind <;> simp [suf, TickKind.suffix]
   -- NoPendingEndpointObligations
@@ -1195,7 +1194,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [hre_eq i hilt], by rwa [getElem?_append_lt hklt], hpc, h1, h2, h3, h4⟩
     -- 10. RTT per RTT
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.2.1 x m)
       have hilt : i < tr.length := by omega
       rw [getElem?_append_lt hilt] at hi; rw [getElem?_append_lt hjlt] at hj
@@ -1203,7 +1202,7 @@ private theorem endpointTraceUntimed_and_noPending_tick
       rw [take_append_le tr suf (by omega)] at honce
       rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
     -- 11. userTimeout timerExpired
@@ -1321,12 +1320,11 @@ private theorem endpointTraceUntimed_and_noPending_tick
 
 /-! ## Public tick trace preservation theorems -/
 
-theorem endpointTraceUntimed_tick_userTimeoutClose
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_tick_userTimeoutClose {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hnab : tr.any Entry.abortCall = false)
@@ -1342,8 +1340,8 @@ theorem endpointTraceUntimed_tick_userTimeoutClose
     (hst : stalledSince a tr y = some f)
     (hle : f + ms ≤ t) :
     let tr' : List (Entry M) := tr ++ [.wire (.closed t .timeout), .report t .userTimeout]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -1370,12 +1368,11 @@ theorem endpointTraceUntimed_tick_userTimeoutClose
     fun _ _ _ _ _ => Or.inr (Or.inr hend),
     fun _ _ _ _ _ _ _ => Or.inr hend⟩
 
-theorem endpointTraceUntimed_tick_r2Close
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_tick_r2Close {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hnab : tr.any Entry.abortCall = false)
@@ -1392,8 +1389,8 @@ theorem endpointTraceUntimed_tick_r2Close
     (hreach : r2ReachedAtTimeout a tr y t r2 = true)
     (hsyn : awaitingSynAck a (proj tr) = true → ∀ f, ordinaryRtoStallSince a tr y = some f → f + 180000 ≤ t) :
     let tr' : List (Entry M) := tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -1420,31 +1417,29 @@ theorem endpointTraceUntimed_tick_r2Close
     fun _ _ _ _ _ => Or.inr (Or.inr hend),
     fun _ _ _ _ _ _ _ => Or.inr hend⟩
 
-theorem endpointTraceUntimed_tick_rtoOnly
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_tick_rtoOnly {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
     (hnr2 : ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.timerExpired t]) reopened :=
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a (tr ++ [.timerExpired t]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_tick cfgOf secret net tolPpm cfg a tr reopened t
     .rtoOnly htr hno ht hnest (fun h => by rcases h with h | h <;> cases h)
     (by rw [tickKind_proj]; exact htr.2.2.2.2.1)
     (fun h => by cases h) (fun h => by cases h) (fun _ => ⟨hutf, hnr2⟩) (fun h => by cases h)
 
-theorem endpointTraceUntimed_tick_rtoR1Off
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_tick_rtoR1Off {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
@@ -1452,20 +1447,19 @@ theorem endpointTraceUntimed_tick_rtoR1Off
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.timerExpired t, .negativeAdvice t]) reopened ∧
+      (tr ++ [.timerExpired t, .negativeAdvice t]) reopened (cookie := cookie) ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.timerExpired t, .negativeAdvice t]) reopened :=
+      (tr ++ [.timerExpired t, .negativeAdvice t]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_tick cfgOf secret net tolPpm cfg a tr reopened t
     .rtoR1Off htr hno ht hnest (fun h => by rcases h with h | h <;> cases h)
     (by rw [tickKind_proj]; exact htr.2.2.2.2.1)
     (fun h => by cases h) (fun h => by cases h) (fun _ => ⟨hutf, hnr2⟩) (fun h => by cases h)
 
-theorem endpointTraceUntimed_tick_rtoR1On
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_tick_rtoR1On {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnest : established a (proj tr) = false)
     (hutf : userTimeoutExpiredAt a tr t = false)
@@ -1476,9 +1470,9 @@ theorem endpointTraceUntimed_tick_rtoR1On
       reached a (tr ++ [.timerExpired t]) y t (thresholds cfg a tr y).1 = true ∧
       probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission]) reopened ∧
+      (tr ++ [.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission]) reopened (cookie := cookie) ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission]) reopened :=
+      (tr ++ [.timerExpired t, .negativeAdvice t, .report t .excessiveRetransmission]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_tick cfgOf secret net tolPpm cfg a tr reopened t
     .rtoR1On htr hno ht hnest (fun h => by rcases h with h | h <;> cases h)
     (by rw [tickKind_proj]; exact htr.2.2.2.2.1)

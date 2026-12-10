@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Recoverable.Step
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
@@ -26,12 +27,12 @@ variable {Message : Type}
 
 /-- Append a congestion-window reduction to the existing record, given the extended
 log's endpoint rules read with the host observations of `last` before the event. -/
-theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
+theorem hostReads_snoc_conn_cwndReduced {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -48,13 +49,13 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.wire (.cwndReduced t))⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry (.wire (.cwndReduced t))⟩
   have reads := hhr.1 nm hmem
@@ -75,8 +76,9 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
     · change EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ (last.own ++ [.entry (.wire (.cwndReduced t))])))
         last.start.isReopened (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last)
+        ((last.own ++ [Ev.entry (.wire (.cwndReduced t))]).any Ev.isRebuilt)
       rw [← List.append_assoc, entries_snoc_entry]
-      exact hlast_ok net hnet
+      exact (hlast_ok net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have noReceive : ∀ rx more, Entry.received rx more ∉ entries [tag.ev] := by
     intro rx more
     simp [tag, entries]

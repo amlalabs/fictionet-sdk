@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: SYN-RECEIVED from a taken outcome -/
 
@@ -92,6 +93,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The taken outcomes of `synRecv_of_outcome` over the carried relation
@@ -110,11 +113,11 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (H : TcpTopInvPlus mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRowsPlus : RowsInvPlus mem laws config key s cs l)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -161,8 +164,8 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
-    (hprocTaken : SynRecvProcArmTakenPlus) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    (hprocTaken : (SynRecvProcArmTakenPlus cookieKey)) :
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hRows := hRowsPlus.1
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
@@ -214,7 +217,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair act ceHon rs.queued none
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation)
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation) (hs'_ck := F.cookies2)
       (ordinary := ordinary) (hdrop_ack := fun drop _ _ flag => silent drop flag)
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
@@ -290,7 +293,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .reset false rs.queued none
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_gen := F.generation)
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_gen := F.generation) (hs'_ck := F.cookies2)
       (x := openRx { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none)
       (m := segIn.ip)
@@ -346,14 +349,14 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     let s3' : Tcp M Bf Rn Rw Ow := { s3 with reports_owed := c1'.reports.pending || s3.reports_owed }
     obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
       hcap4, _, hsome4⟩ :=
-      TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3'
+      TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3'
         (by show 0 < ((owedLaw laws).view s2.owed).length; rw [F.owed]; exact hclk.owed_cap_pos)
         (by show ((owedLaw laws).view s2.owed).length ≤ Usize.max / 2; rw [F.owed]; exact hclk.owed_cap_ok)
         (by show s2.owed_start.val < ((owedLaw laws).view s2.owed).length; rw [F.owed, F.owed_start]; exact hclk.owed_start_lt)
         (by show s2.owed_len.val < ((owedLaw laws).view s2.owed).length; rw [F.owed, F.owed_len]; exact hroom)
         ends (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present
         (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
-    obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hiseq, hiack, hifl⟩ :=
+    obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hitem_mss, hiseq, hiack, hifl⟩ :=
       hsome4 (fun h0 => by cases h0)
     have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
       fun h0 => by cases h0.2
@@ -392,7 +395,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hlen3] at hlen4
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       .replyRst false rs.queued none
-    have hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now := F.clock_eq.symm
+    have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
     have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
       rw [hbelow_eq, ← hpair, show x.input segIn.ip = segIn from
@@ -430,11 +433,11 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       rw [h0]; exact (hm.ecn_sync hft).2.2.2.1
     have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
-      (t := (tcpHostForm config.receive_bytes key).clock l now)
+      (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetI hfits.1 hfits.2.1 rfl rfl rfl
       F.clock_eq.symm
     have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst_ts item x segIn.ip
-      ((tcpHostForm config.receive_bytes key).clock l now) present ecr
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) present ecr
       (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
       hm hft hnetI (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
       (by show seg.header.ack = UInt32.ofNat item.seq.val; rw [hseg_hdr, hiseq, F.sg_fields.2.1])
@@ -443,6 +446,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
     obtain ⟨hrel4, hat4, hon4⟩ := TcpLayerTopHandshakeSynRecvRstArm.arrive_replyRst_synRecv_step_rel
       (s' := s4) (x := x) (m := segIn.ip)
+      (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
       (stamp := TcpLayerTopHandshakeSynRecvArmRstItem.rstStamp present ecr)
       (more := TcpLayerTopHandshakeSynRecvArmRstItem.rstMore inc x segIn.ip)
       (item := item) (b := .Upward (.Transport proto dg))

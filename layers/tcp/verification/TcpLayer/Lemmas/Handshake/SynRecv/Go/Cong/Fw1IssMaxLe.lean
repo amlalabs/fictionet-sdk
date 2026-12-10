@@ -40,6 +40,8 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,6 +53,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvGoCong
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopFrame (Fld rowMatchesInc_field)
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -115,6 +119,8 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   ssthresh_le : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val
 
 section AckStage
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGoAdvCong (CcKeep open_ack_step)
 open TcpLayerTopDataGeneralGoAdvCongCc (CubicShape cc_step_mss prevAfter_zero)
@@ -284,7 +290,7 @@ theorem iss_max_le_of_no_text {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hft : HasFourTuple c.state) (hlen : c.send_buffer.len = 0#usize)
     (hui : c.send.una = c.send.iss) :
     c.send.max.val ≤ c.send.iss.val + 2 := by
@@ -306,7 +312,7 @@ theorem fw1_iss_max_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hfw1 : c.state = .FinWait1) (hui : c.send.una = c.send.iss) :
     c.send.max.val ≤ c.send.iss.val + 2 := by
@@ -365,8 +371,12 @@ theorem synRecv_go_cong_sync
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {b : Bool}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
+    (hrto : HasFourTuple c.state → c.send.iss.val < c.send.max.val →
+      ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+        rp = UInt32.ofNat (c.congestion.recover.val + 1) ∧
+        c.send.una.val ≤ c.congestion.recover.val ∧
+        c.congestion.recover.val + 1 ≤ c.send.max.val)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hmss_eq : c.congestion.mss = c.agreed.send_mss)
     (hprev0 : c.send_cold.prev_loss_end = 0#u64)
@@ -513,7 +523,7 @@ theorem synRecv_go_cong_sync
       c'.congestion.recover.val + 1 ≤ c'.send.max.val := by
     intro rp h
     obtain ⟨hold, hnle⟩ := hrpOld rp h
-    obtain ⟨hrp', hle, hle2⟩ := hrec.rto_sync hft hiss_lt rp hold
+    obtain ⟨hrp', hle, hle2⟩ := hrto hft hiss_lt rp hold
     have hmx := congrArg UScalar.val hk_max
     have hlt : c'.send.una.val < c.congestion.recover.val + 1 := by
       by_contra hge
@@ -530,7 +540,7 @@ theorem synRecv_go_cong_sync
       dupAcks inc.agreed ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) :=
     TcpLayerTopDataGeneralGoAdvCong.dupAcks_append_neutral _ _ _ hwsN
   -- the old row's send MSS bound
-  have hagr_old := (rowMatchesInc_field hm .agreed_sync)
+  have hagr_old := (hm .agreed_sync (by decide))
   simp only [Fld.holds] at hagr_old
   have hsm := (hagr_old hft hnss).1
   have hmss' : c'.congestion.mss = c'.agreed.send_mss := by

@@ -52,9 +52,9 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (he : IsNonWireReactEntry e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (htime : ∀ y ∈ tr, y.time ≤ e.time)
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
@@ -181,7 +181,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
         (∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
           (c = .hardIcmp true ∨ c = .toListenTimeout) ∧
           0 < queued a (tr.take j) ∧ queued a (tr.take j) ≤ n)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened staleOffer handedOff cookie := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isNonWireReact_event?_none he)
   have hreact : e.isReaction = true := isNonWireReact_isReaction he
   rcases htr with
@@ -282,7 +282,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
       · have : (tr ++ [e]).length ≤ k := by simp; omega
         rw [List.getElem?_eq_none this] at hk; cases hk
   -- 10. RttPerRttOk (discharged cleanly via reactionEnd_snoc_reaction_lt!)
-  · intro i j s n x m hij hre hi hj hss hso hocc hno_ret
+  · intro i j s n x m hij hre hi hj hck hss hso hocc hno_ret
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_received he x m)
     obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hltj hreact hre
     have hlti : i < tr.length := by omega
@@ -291,7 +291,7 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hno_ret' := (rttSamplingPossible_append a tr _ i j hltj).mp hno_ret
-    obtain ⟨k, hik, hkre, t, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hss hso hocc hno_ret'
+    obtain ⟨k, hik, hkre, t, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hck hss hso hocc hno_ret'
     exact ⟨k, hik, by rw [hre_eq]; exact hkre, t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1

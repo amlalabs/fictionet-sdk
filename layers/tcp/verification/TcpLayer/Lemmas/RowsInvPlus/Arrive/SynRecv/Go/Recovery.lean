@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The loss-recovery record of the processed SYN-RECEIVED row (route 1)
 
@@ -119,6 +120,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
 open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
@@ -127,11 +130,10 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow)
 comment). -/
 theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
@@ -408,7 +410,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
 
 
 /-- **The loss-recovery record of the processed SYN-RECEIVED row.** -/
-theorem goRowRecovery : GoRowRecovery := by
+theorem goRowRecovery : (GoRowRecovery cookieKey) := by
   unfold GoRowRecovery
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
@@ -580,7 +582,7 @@ theorem goRowRecovery : GoRowRecovery := by
       · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
           intro h <;> cases h
     by_cases act2 : c'.karn.active = true
-    · intro _ _ _ _ _ _ _ _ _ _
+    · intro _ _ _ _ _ _ _ _ _ _ _
       exact ⟨act2, fun y h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (by omega)⟩
     · have cleared : c'.karn.active = false := by simpa using act2
       have stampsEq : c'.agreed.stamps = row.agreed.stamps := by rw [k.agreed]
@@ -594,7 +596,7 @@ theorem goRowRecovery : GoRowRecovery := by
         rcases hsettled with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩
         · exact Or.inl ⟨t, r, rfl⟩
         · exact Or.inr (Or.inl ⟨t, y, rfl⟩)
-      · exact TcpLayerTopRowRecovery.karnUnsampled_of_old_idle oldRec.karn_unsampled
+      · exact TcpLayerTopRowRecovery.karnUnsampled_of_old_idle (flag := hout.own_rebuilt) oldRec.karn_unsampled
           (fun _ => hft) stampsEq (fun _ _ => by simpa using act) hag (by rw [hlog]) nosend
   · refine TcpLayerTopRowRecovery.lastSendLe_of_same oldRec.last_send_sync (fun _ => hft) lastN ?_
     rw [hlog', TcpLayerTopRowRecovery.lastTextSendAt_append_reaction _ _ react]

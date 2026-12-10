@@ -27,7 +27,8 @@ an early `CLOSE` in `LISTEN` (`Phase.start`) or `SYN-SENT` (`Phase.synSent`):
 Wait: `hno_pre` is `NoPendingEndpointObligations` on the *pre-call* prefix `pre`
 (so intermediate steps 1 & 2 work even while the pending early-CLOSE obligation
 for `pre.length` is being discharged!). -/
-private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) : Prop :=
+private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
+    (cookie : Bool := false) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
   (∀ i ti cl, tr[i]? = some (.wire (.closed ti cl)) → (cl = .finished ∨ cl = .timeWaitDone ∨ cl = .handOff) →
     i + 1 < tr.length) ∧
@@ -67,7 +68,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
-  PendingRttSamplesOk a tr ∧
+  PendingRttSamplesOkWith cookie a tr ∧
   (∀ i ti, tr[i]? = some (.timerExpired ti) → userTimeoutExpiredAt a (tr.take i) ti = true →
     i + 2 < tr.length) ∧
   (∀ i ti, tr[i]? = some (.wire (.closed ti .timeout)) →
@@ -77,14 +78,14 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
         ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
           inResponse tr j i = true ∧ inResponse tr j k = true))
 
-private theorem endpoint_snoc_close_early_core
+private theorem endpoint_snoc_close_early_core 
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .user t .close ∨ e = .wire (.closed t .userClose) ∨ e = .report t .closing)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
-    (hno_other : NoPendingOther cfg a tr)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
+    (hno_other : NoPendingOther cfg a tr cookie)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
     (hre_pres : ∀ j < tr.length, (∀ t0, tr[j]? ≠ some (.wire (.closed t0 .userClose))) →
@@ -113,7 +114,7 @@ private theorem endpoint_snoc_close_early_core
           (phase a (proj (tr.take i)) = .start ∨ phase a (proj (tr.take i)) = .synSent) →
           i + 1 < tr.length ∧ (0 < queued a (tr.take i) → i + 2 < tr.length)))
     (hno_abort : e = .wire (.closed t .userClose) → tr.any Entry.abortCall = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie := by
   set tr' := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl | rfl <;> rfl
   have htxs_eq : txs (proj tr') = txs (proj tr) := by
@@ -212,14 +213,14 @@ private theorem endpoint_snoc_close_early_core
         by rwa [take_snoc_le tr e (by omega)]⟩
     · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
   -- RttPerRttOk
-  · intro i j s n x m hij _ hi hj hss honce hout hsampling
+  · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss honce
     rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)], tk, r,
       by rwa [getElem?_snoc_lt hklt]⟩
@@ -842,7 +843,7 @@ private theorem endpoint_snoc_close_early_core
   · exact ⟨hIsn.1.snoc_nonSend hne_sent,
       hIsn.2.snoc (by rcases he_kind with rfl | rfl | rfl <;> intro _ same <;> cases same)⟩
 
-private theorem noPending_other_snoc {M : Type}
+private theorem noPending_other_snoc {cookie : Bool} {M : Type}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {e : Entry M}
     (hre_pres : ∀ j < tr.length, (∀ t0, tr[j]? ≠ some (.wire (.closed t0 .userClose))) →
       reactionEnd (tr ++ [e]) j = reactionEnd tr j)
@@ -852,8 +853,8 @@ private theorem noPending_other_snoc {M : Type}
     (hne_loss : ∀ ti y, e ≠ .lossDetected ti y)
     (hne_cl_to : ∀ ti, e ≠ .wire (.closed ti .timeout))
     (hne_cl_fin : ∀ ti c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed ti c))
-    (hno : NoPendingOther cfg a tr) :
-    NoPendingOther cfg a (tr ++ [e]) := by
+    (hno : NoPendingOther cfg a tr cookie) :
+    NoPendingOther cfg a (tr ++ [e]) cookie := by
   set tr' := tr ++ [e]
   obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoR2, hNoLoss1, hNoRepairs,
     hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩ := hno
@@ -912,14 +913,14 @@ private theorem noPending_other_snoc {M : Type}
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, tk, cv, pc, hik, by rwa [hre_pres i hilt (fun _ h => by rw [hi] at h; cases h)],
       by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-  · intro i j s n x m hij hi hj hss honce hout hsampling
+  · intro i j s n x m hij hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
     have hilt : i < tr.length := by omega
     rw [getElem?_snoc_lt hilt] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss honce
     rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [hre_pres j hjlt (fun _ h => by rw [hj] at h; cases h)], tk, r,
       by rwa [getElem?_snoc_lt hklt]⟩
@@ -956,9 +957,9 @@ theorem endpoint_close_early_steps {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hne : ended (proj tr) = false)
     (hnrst : awaitingRstClose (proj tr) = false)
@@ -972,14 +973,14 @@ theorem endpoint_close_early_steps {Secret M : Type}
     let tr1 := tr ++ [Entry.user t .close]
     let tr2 := tr1 ++ [Entry.wire (.closed t .userClose)]
     let tr3 := tr2 ++ [Entry.report t .closing]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed ∧
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed ∧
-    (queued a tr = 0 → NoPendingEndpointObligations cfg a tr2 reopened) ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed cookie ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed cookie ∧
+    (queued a tr = 0 → NoPendingEndpointObligations cfg a tr2 reopened (cookie := cookie)) ∧
     (0 < queued a tr →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed ∧
-      NoPendingEndpointObligations cfg a tr3 reopened) := by
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie ∧
+      NoPendingEndpointObligations cfg a tr3 reopened (cookie := cookie)) := by
   intro tr1 tr2 tr3
-  have hno_other0 : NoPendingOther cfg a tr :=
+  have hno_other0 : NoPendingOther cfg a tr cookie :=
     ⟨hno.1, hno.2.1, hno.2.2.1, hno.2.2.2.1, hno.2.2.2.2.2.1, hno.2.2.2.2.2.2.1,
       hno.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.2.1,
       hno.2.2.2.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.2.2.2⟩
@@ -1003,7 +1004,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
     exact TcpLayerTopCloseUserRfc.validTraceUntimed_snoc_closeRequested cfgOf secret net tolPpm a
       (proj tr) t hvalid0 hproto_le hne hnrst hnpab
       (fun ⟨h, _⟩ => by rw [hnla] at h; cases h) (fun ⟨h, _⟩ => by rw [hntw] at h; cases h)
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed :=
+  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed cookie :=
     endpoint_snoc_close_early_core cfgOf secret net tolPpm cfg a tr reopened t (.user t .close)
       (Or.inl rfl) htr hno_other0 htime hvalid1
       hre1
@@ -1121,7 +1122,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
       reactionEnd tr2 j = reactionEnd tr1 j := fun j hj _ =>
     reactionEnd_snoc_nonReaction tr1 (.wire (.closed t .userClose)) rfl hj
   -- Step 2: tr2 = tr1 ++ [.wire (.closed t .userClose)]
-  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed :=
+  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed cookie :=
     endpoint_snoc_close_early_core cfgOf secret net tolPpm cfg a tr1 reopened t
       (.wire (.closed t .userClose)) (Or.inr (Or.inl rfl)) htr1 hno_other1 htime1 hvalid2
       hre2
@@ -1181,7 +1182,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
         subst hjeq
         exact hne_uc t (by simp [tr2])
       exact reactionEnd_snoc_of_last_nonReaction tr1 (.wire (.closed t .userClose)) (.report t .closing) rfl hj1
-    have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed :=
+    have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie :=
       endpoint_snoc_close_early_core cfgOf secret net tolPpm cfg a tr2 reopened t
         (.report t .closing) (Or.inr (Or.inr rfl)) htr2 hno_other2 htime2
         (by rw [proj_snoc_report]; exact hvalid2)

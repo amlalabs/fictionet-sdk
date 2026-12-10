@@ -226,7 +226,7 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
       swap
       · intro i t hi
         match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
-      intro _ _ pe hpe
+      intro _ _ _ pe hpe
       simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
   refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩

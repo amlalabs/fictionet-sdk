@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.RouteFree
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,12 +47,16 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs AdvReactionRest adv_reaction_ok_open)
 
 section Cap
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The receive reactions for the Go inputs (`TcpLayerTopDataGeneralGoReactInputs`)
 
@@ -223,12 +228,12 @@ theorem routes_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc) :
-    returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none :=
-  TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hR hmatch0.in_names inc
+    returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none := by
+  exact TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hR hmatch0.in_names inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
 
 #print axioms routes_of_rel
@@ -236,6 +241,8 @@ theorem routes_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
 end Cap
 
 section Repair
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGoAdvCong
 open TcpLayerTopDataGeneralGoSameAckCong (get_at_arrival get_after_arrival index_split)
@@ -505,6 +512,7 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (honce : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
@@ -513,7 +521,7 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
     AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
-      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ := by
+      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ (inc.own.any Ev.isRebuilt) := by
   exact ⟨hrtt,
     record_repair_open (optRtt := optRtt) (optUrg := optUrg) hm hft hestL hnotw hcub hopen.toShape hU hN hle
       hspan, honce⟩
@@ -523,6 +531,8 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
 end Repair
 
 section Reactions
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The receive reactions -/
 
@@ -545,12 +555,11 @@ variable {B E : Type}
 /-- An unestablished log with no pending endpoint obligations has no
 `lossDetected` entry. The first loss would require a congestion record in the
 old log. -/
-theorem noLoss_before_establishment
-    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
+theorem noLoss_before_establishment {cookie : Bool}    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     (records : CongestionRecordsOk lcfg p net a tr)
     (unestablished : established a (proj tr) = false)
-    (pending : NoPendingEndpointObligations cfg a tr reopened) :
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     ∀ e ∈ tr, ∀ t y, e ≠ Entry.lossDetected t y := by
   classical
   intro e member t y equal
@@ -582,12 +591,11 @@ theorem noLoss_before_establishment
 
 /-- An unestablished log with no pending endpoint obligations has no loss
 episode (`noLoss_before_establishment`). -/
-theorem lossEpisode_none_before_establishment
-    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
+theorem lossEpisode_none_before_establishment {cookie : Bool}    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     (records : CongestionRecordsOk lcfg p net a tr)
     (unestablished : established a (proj tr) = false)
-    (pending : NoPendingEndpointObligations cfg a tr reopened) :
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     (lossEpisode a tr).1 = none :=
   lossEpisode_none_append a [] tr rfl
     (noLoss_before_establishment records unestablished pending)
@@ -595,7 +603,7 @@ theorem lossEpisode_none_before_establishment
 /-- The ACK that first establishes the connection has no congestion growth
 to charge to preceding transmissions. Its initial congestion record and
 Karn witness are the readbacks of the handshake edge. -/
-theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
+theorem adv_reaction_ok_initial {cookie : Bool} {M : Type} (lcfg : LocalConfig) (net : Network)
     {p : RtoProfile} {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {cv : CongestionVars}
     (oldRecords : CongestionRecordsOk lcfg p net a tr)
@@ -605,12 +613,13 @@ theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
     (notRepair : repairs a tr x = false)
     (rttWitness : ∀ r, optRtt = some r → ReceiveRttWitness a tr x r)
     (rttObligation : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r) :
-    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false := by
+    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false cookie := by
   have noCong := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
     oldRecords notEstablished
   let suffix : List (Entry M) := Entry.received x m :: headEs x.t optRtt optUrg
@@ -687,10 +696,10 @@ theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
 
 /-- A receive's reactions may add `cwndReduced` for a fresh processed ECN-Echo: the same
 record with `emitCwndRed = true`, the post-arrival state allowing a window-reduction event. -/
-theorem adv_reaction_initial_ecn_cut {M : Type} {lcfg : LocalConfig} {net : Network}
+theorem adv_reaction_initial_ecn_cut {cookie : Bool} {M : Type} {lcfg : LocalConfig} {net : Network}
     {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars}
-    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg optCong false)
+    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg optCong false cookie)
     (canReduce :
       let p := proj tr ++ [Event.received x]
       ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort a p = false ∧
@@ -698,7 +707,7 @@ theorem adv_reaction_initial_ecn_cut {M : Type} {lcfg : LocalConfig} {net : Netw
     (ece : x.seg.header.flags.ece = true)
     (mayMark : ecnMayMark (proj tr) = true)
     (firstCut : reducedThisWindow a tr = false) :
-    AdvReactionOk lcfg net a tr x m optRtt optUrg optCong true := by
+    AdvReactionOk lcfg net a tr x m optRtt optUrg optCong true cookie := by
   obtain ⟨avoidance, repairs, rtt, congestion, _, repairRecord, sample⟩ := initial
   refine ⟨avoidance, repairs, rtt, congestion, fun _ => ?_, repairRecord, sample⟩
   obtain ⟨live, noReset, noAbort, noLastAck⟩ := canReduce
@@ -727,10 +736,10 @@ theorem adv_reaction_ok_open_all {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrest : ∀ q (optUrg : Option Nat), AdvReactionRest inc.agreed (entries inc.log) (xOf q) m
-      optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
+      optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ (inc.own.any Ev.isRebuilt)) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk lcfg net inc.agreed (entries inc.log) (xOf q) m optRtt optUrg
-        (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false :=
+        (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false (inc.own.any Ev.isRebuilt) :=
   fun q optUrg => adv_reaction_ok_open lcfg net hm hft hestL hnf (hnew q) hcubic_off hopen.toShape
     (hcap q optUrg) hU hN hle hspan (hrest q optUrg)
 

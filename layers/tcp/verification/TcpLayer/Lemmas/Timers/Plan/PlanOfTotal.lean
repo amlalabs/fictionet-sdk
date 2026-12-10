@@ -37,6 +37,7 @@ import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Flight.HasRetry
 import TcpLayer.Lemmas.Flight.Query
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,7 +54,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersPlan
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PlanTotal
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -240,7 +245,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem plan_held_buffer_positive (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     (held : planOf mem row = ok output.Planned.Held) :
     0 < row.send_buffer.len.val := by
@@ -271,7 +276,7 @@ theorem plan_held_buffer_positive (mem : memory.Memory M Bf Rn Rw Ow)
 theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ p, planOf mem row = ok p := by
   have hwf := hRows.slot_wf i row hslot
@@ -424,6 +429,8 @@ theorem planOf_total (mem : memory.Memory M Bf Rn Rw Ow)
 end PlanTotal
 
 section AckNotNothing
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

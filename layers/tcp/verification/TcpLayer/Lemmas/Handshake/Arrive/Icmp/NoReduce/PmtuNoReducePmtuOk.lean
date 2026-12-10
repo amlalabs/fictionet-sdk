@@ -534,7 +534,8 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
     (hcpos : cmss.val < row.congestion.mss.val → 0 < cmss.val)
     (unaLeMax : row.send.una.val ≤ row.send.max.val)
     (unchanged : established inc.agreed inc.proto = true →
-      cmss = row.congestion.mss ∧ cwnd = row.congestion.cwnd) :
+      cmss = row.congestion.mss ∧ cwnd = row.congestion.cwnd)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have hproto : inc'.proto = inc.proto := by
@@ -564,7 +565,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) (by rw [hshape])
       (by rw [hshape]) hag hlog quiet (by rw [hshape]; exact id) (by rw [hshape])
-      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (by rw [hshape]; exact id)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old (by rw [hshape]; exact id)
         (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) (by rw [hshape]) hag hlog
         (fun _ _ => nofun))
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (by rw [hshape]; exact id)

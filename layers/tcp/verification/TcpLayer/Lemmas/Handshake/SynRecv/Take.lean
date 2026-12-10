@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cookie.OverflowRst
 import TcpLayer.Effect.Arrive.ResetFor
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -28,6 +29,8 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -319,7 +322,8 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hstate : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
@@ -354,6 +358,10 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s2 at_ row2 sg
       decoded.options.mss selected notSynSent]
     simp only [hstate, Bool.and_false]
+  -- A SYN-RECEIVED row seats no cookie connection, whatever the key (RFC 4987 §3.6).
+  have quiet : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg sy now1 0#u32 = ok s2 :=
+    TcpLayerCookieQuiet.open_cookie_listener_quiet mem selected
+      (TcpLayerCookieQuiet.quiet_of_state (by rw [hstate]; nofun))
   have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := by
     intro r s' atRow
@@ -361,8 +369,8 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     cases closed
     · have same : initial = at_ := hselect
       subst same
-      exact .row hfind htick atRow
-    · exact .moved hfind htick hselect atRow
+      exact .row hfind htick quiet atRow
+    · exact .moved hfind htick hselect quiet atRow
   exact take_of_reach mem laws reach hmarks hmut (by rw [hstate]; nofun) hends hrw
     (fun _ => noOpeningReset)
 
@@ -391,7 +399,8 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hst2 : row2.incarnation.state = .SynReceived)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
+    :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
@@ -473,6 +482,7 @@ theorem take_general_after_tick_no_match_eq
       Tcp.take_general mem ticked net bytes syns ce eff := by
   refine TcpLayerTakeGeneral.take_general_after_tick_no_match_eq mem s clocked ticked net bytes syns ce
     now eff decoded seg slot _ _ clock clockTicked decode segment keep selected tick noMatch
+    (fun _ h => TcpLayerCookie.cookie_overflow_none mem h)
     ((owedLaw laws).as_ref ticked.owed) (TcpLayerHas.has_eq seg.flags arrive.RST) ?_
   rcases guard with hRst | hSpace
   · exact Or.inl hRst
@@ -480,51 +490,10 @@ theorem take_general_after_tick_no_match_eq
 
 #print axioms take_general_after_tick_no_match_eq
 
-/-- When the tick closes the selected row, a second lookup with no match takes
-the closed-port path in the actual arrival. Both outcomes retain the tick's
-writeback. The closed outcome also applies the exact reset queue operation. -/
-theorem take_general_after_tick_no_match_spec
-    (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (s clocked ticked : Tcp M Bf Rn Rw Ow)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (syns : Syns) (ce : Bool) (now eff : U64)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (slot : Usize) (present : Bool) (echo : U32)
-    (clock : Tcp.step_clock mem s now = ok (eff, clocked))
-    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
-    (keep : syn_ignored seg.flags syns net = ok false)
-    (stamps : StampMarks seg present echo)
-    (selected : Tcp.find_for mem clocked net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some slot))
-    (tick : Tcp.tick_row_for_take mem clocked slot eff = ok (true, ticked))
-    (noMatch : Tcp.find_for mem ticked net decoded.fields.source_port
-      decoded.fields.destination_port = ok none) :
-    (ticked.owed_len = Slice.len ((owedLaw laws).view ticked.owed) →
-      ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      Tcp.take_general mem s net bytes syns ce now = ok (.Untaken, ticked)) ∧
-    (ticked.owed_len ≠ Slice.len ((owedLaw laws).view ticked.owed) ∨
-      ((seg.flags &&& arrive.RST) != 0#u8) = true →
-      ∀ (ends : conn.Ends) (reply : arrive.Reply) (after : Tcp M Bf Rn Rw Ow),
-        ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
-        arrive.reset_for seg = ok reply →
-        Tcp.owe_with_ts mem ticked ends reply 0#u8 none present 0#u32 echo = ok after →
-        Tcp.take_general mem s net bytes syns ce now = ok (.Closed, after)) := by
-  obtain ⟨rfl, rfl⟩ := stampMarks_eq stamps
-  have view := (owedLaw laws).as_ref ticked.owed
-  refine ⟨fun full rst => TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
-    (.gone selected tick noMatch view (TcpLayerHas.has_eq seg.flags arrive.RST) full rst)), ?_⟩
-  intro refuse ends reply after endsEq replyEq owe
-  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
-    (.goneClosed selected tick noMatch view (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsEq replyEq owe))
-  rintro ⟨full, rst⟩
-  rcases refuse with space | set
-  · exact space full
-  · rw [rst] at set
-    cases set
-
 /-- A reset after expiry takes the closed-port path regardless of ring
-space. It queues nothing and preserves the underlying queue view. -/
+space, at any cookie key: `cookie_overflow` answers nothing to a reset
+(`cookie_overflow_none_of_rst`). It queues nothing and preserves the
+underlying queue view. -/
 theorem take_general_after_tick_no_match_rst_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
@@ -545,23 +514,25 @@ theorem take_general_after_tick_no_match_rst_spec
     ∃ owed', (owedLaw laws).view owed' = (owedLaw laws).view ticked.owed ∧
       Tcp.take_general mem s net bytes syns ce now = ok (.Closed, { ticked with owed := owed' }) := by
   obtain ⟨present, echo, stamp⟩ := stampMarks_exists seg
+  obtain ⟨rfl, rfl⟩ := stampMarks_eq stamp
   obtain ⟨ends, endsRun⟩ : ∃ ends,
       ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends := by
     cases net <;> exact ⟨_, rfl⟩
   have resetRun : arrive.reset_for seg = ok .None :=
     TcpEffect.reset_for_rst (bne_iff_ne.mp rst)
-  obtain ⟨back, mutate, unchanged⟩ := (owedLaw laws).as_mut ticked.owed
-  refine ⟨back ((owedLaw laws).view ticked.owed), unchanged _ rfl, ?_⟩
-  apply (take_general_after_tick_no_match_spec mem laws s clocked ticked net bytes syns ce now eff
-    decoded seg slot present echo clock decode segment keep stamp selected tick noMatch).2
-    (Or.inr rst) ends .None _ endsRun resetRun
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
-  rw [mutate, bind_ok]
-  simp only [uncurry_apply_pair]
-  split <;> rfl
+  obtain ⟨_, counted, -⟩ := (TcpLayerFindFor.find_for_effect ticked net _ _ none).mp noMatch
+  have quiet := TcpLayerCookieCongr.cookie_overflow_none_of_rst laws.rows counted net decoded seg eff
+    0#u32 rst
+  refine ⟨ticked.owed, rfl, ?_⟩
+  refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment keep
+    (.goneClosed selected tick noMatch quiet ((owedLaw laws).as_ref ticked.owed)
+      (TcpLayerHas.has_eq seg.flags arrive.RST) ?_ endsRun resetRun
+      ((TcpEffect.owe_with_ts_effect mem ticked ends _ _ _ _ _ _ ticked).mpr (.none rfl))))
+  rintro ⟨-, clear⟩
+  rw [rst] at clear
+  cases clear
 
 #print axioms take_general_after_tick_no_match_rst_spec
-#print axioms take_general_after_tick_no_match_spec
 #print axioms find_after_tick_spec
 
 end TcpLayerTopHandshakeSynRecvTake

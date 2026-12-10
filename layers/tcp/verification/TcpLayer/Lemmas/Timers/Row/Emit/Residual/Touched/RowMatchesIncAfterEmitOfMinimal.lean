@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -111,7 +112,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section TouchedFields
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -125,13 +130,13 @@ fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agre
 `path_room`, `in_names`, `not_ended`, `not_awaiting_rst`, `not_pending_abort`,
 `no_abort_call`, `no_pending_obl`). -/
 theorem rowMatchesInc_after_emit_of_minimal
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -174,7 +179,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff)
+      staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
@@ -1107,7 +1112,8 @@ theorem rowMatchesInc_after_emit_of_minimal
         hrm0.stream_closed
     -- Unconditionally untouched fields (contradict `htf`):
     case in_names | not_ended | not_awaiting_rst | not_pending_abort | no_abort_call
-       | no_pending_obl | settings_reads | settings_sync | path_room =>
+       | no_pending_obl | settings_reads | settings_sync | path_room | passive_binding_sync
+       | release_orphaned =>
       cases htf
     -- Unconditionally discharged touched fields:
     case no_owed_rst =>

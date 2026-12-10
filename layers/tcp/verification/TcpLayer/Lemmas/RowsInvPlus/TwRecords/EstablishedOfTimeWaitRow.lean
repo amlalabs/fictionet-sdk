@@ -59,6 +59,7 @@ import TcpLayer.Effect.Conn.EcnStateOff
 import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -74,7 +75,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusClose
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PureLogHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -84,8 +89,8 @@ theorem established_of_timeWait_row
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = .TimeWait) :
@@ -112,6 +117,8 @@ theorem established_of_timeWait_row
 end PureLogHelpers
 
 section TwStay
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 

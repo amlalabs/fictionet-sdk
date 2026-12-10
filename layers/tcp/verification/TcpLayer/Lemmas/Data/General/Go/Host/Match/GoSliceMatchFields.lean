@@ -48,6 +48,8 @@ import TcpLayer.Lemmas.Data.General.Go.Text.Urg
 import TcpLayer.Lemmas.Data.General.Go.Urgent
 import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.Proc.Evs
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.RetransObs.RetransObsSnocReceived
 import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
@@ -56,6 +58,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
@@ -63,6 +66,8 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,6 +81,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -106,7 +113,7 @@ theorem go_slice_match_fields
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hslot : SlotSome mem s at_ c)
@@ -281,6 +288,9 @@ theorem go_slice_match_fields
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes
   have finalInvalidAckAt := storageFrame.invalid_ack_at
+  -- the run keeps the row's listener port and bound address (only OPEN, the SYN-cookie seat and
+  -- `reset_closed_in_place` write them)
+  obtain ⟨finalListenerPort, finalBound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
   obtain ⟨owner, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail hentries
@@ -352,7 +362,7 @@ theorem go_slice_match_fields
     rw [hid, hinc']
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
-        t_fin_eq finalSettings owner finalRepair finalProbeAt finalInvalidAckAt) goSliceKept hlog htouched
+        t_fin_eq finalSettings owner finalRepair finalProbeAt finalInvalidAckAt finalListenerPort) goSliceKept hlog htouched
   by_cases hr : f = .no_owed_rst
   · subst f
     change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto
@@ -804,11 +814,44 @@ theorem go_slice_match_fields
   by_cases same : f = .orphan_release
   · subst f
     exact release
+  -- the row keeps its listener port and its bound address, the record its OPEN: the passive
+  -- binding of the row is the old one (`passive_binding_sync`)
+  by_cases hpbs : f = .passive_binding_sync
+  · subst f
+    have hid : slotRecordId at_ c' = slotRecordId at_ c := by
+      unfold slotRecordId
+      rw [t_gen]
+    have hlistens : listens inc'.log = listens inc.log := by
+      rw [hinc']
+      show listens (inc.carried ++ (inc.own ++ [Entry.received x m].map Ev.entry)) = _
+      rw [← List.append_assoc]
+      exact TcpLayerTopDataArriveRfcCore.listens_snoc_rx _ x m
+    have haw : awaitsAt (slotRecordId at_ c) (toHostLog l') =
+        awaitsAt (slotRecordId at_ c) (toHostLog l) := by
+      rw [hl', toHostLog_append]
+      exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open _ _ _ rfl
+    show (listens inc'.log = true → ∃ p, c'.listener_port = some p ∧
+        awaitsAt (slotRecordId at_ c') (toHostLog l') =
+          some ⟨boundToAddr c'.bound, UInt16.ofNat p.val, none⟩) ∧
+      (listens inc'.log = false → c'.listener_port = none)
+    rw [hid, haw, hlistens, finalListenerPort, finalBound]
+    exact hmatch0.passive_binding_sync
+  -- the received segment is no RELEASE and the row keeps its released flag
+  by_cases hro : f = .release_orphaned
+  · subst f
+    have hrel : releasedIn inc'.log = releasedIn inc.log := by
+      rw [hinc']
+      show releasedIn (inc.carried ++ (inc.own ++ [Entry.received x m].map Ev.entry)) = _
+      rw [← List.append_assoc]
+      exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+    show releasedIn inc'.log = true → c'.orphaned = true
+    rw [hrel, owner]
+    exact hmatch0.release_orphaned
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro).elim
 
 #print axioms go_slice_match_fields
 

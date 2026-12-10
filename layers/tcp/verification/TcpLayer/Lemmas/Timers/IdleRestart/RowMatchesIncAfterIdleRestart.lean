@@ -45,6 +45,9 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,7 +62,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersIdleRestart
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PlannerState
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -69,7 +76,7 @@ theorem established_of_open_state
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {plan : output.Plan}
-    (hold : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row)
+    (hold : SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed i row)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hp : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -129,27 +136,31 @@ end TcpLayerTopTimersIdleRestart
 
 namespace TcpLayerTopTimersIdleRestart
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopFrame
 
 section EndpointTracePreservation
 
+variable {cookieKey : Option TcpCookieKey}
+
 theorem hostReads_append_idleRestart
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+{cookies : Option TcpProtoSpec.Cookie.Tag}    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {pre : List (Inc Msg)}
     {inc : Inc Msg} {nm : Nat} {t : Nat} (cv : CongestionVars)
-    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (live : ended inc.proto = false)
     (hstep : IdleRestartStepOk tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv)
-    (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened) :
+    (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt)) :
     let eIdle : Entry Msg := .idleRestart t cv
     let inc' := Inc.appendOwn inc [Ev.entry eIdle]
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ esIdle))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]) cookies ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
     inc'.proto = inc.proto := by
   dsimp only
   have hmem : inc ∈ cs nm := by rw [last]; simp
@@ -180,10 +191,10 @@ theorem hostReads_append_idleRestart
       rcases List.mem_append.mp hev with h1 | h2
       · exact hown ev h1
       · obtain rfl := List.mem_singleton.mp h2; trivial
-    · rw [hlog]; exact htrace'
+    · rw [hlog]; exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have hreads' : HostReads cfgOf secret 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)]))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.idleRestart t cv)]) := by
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.idleRestart t cv)]) cookies := by
     rw [toHostLog_append]
     have hcl : toHostLog [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)] =
         ([Entry.idleRestart t cv].map (TcpLayerTopTimersTickReads.tickTag inc.pair)).map (HostEv.conn nm) :=
@@ -201,17 +212,19 @@ theorem hostReads_append_idleRestart
     · intro u member
       have impossible := List.mem_singleton.mp member
       cases impossible
-  exact ⟨hreads', by rw [hlog]; exact hno', hproto⟩
+  exact ⟨hreads', by rw [hlog]; exact (by exact_flag hno'), hproto⟩
 
 end EndpointTracePreservation
 
 section ReceiptAndPlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (cv : CongestionVars)
     (started : phase inc.agreed inc.proto ≠ .start)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.idleRestart t cv]) inc.start.isReopened) :
+      (entries inc.log ++ [.idleRestart t cv]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let eIdle : Entry Msg := .idleRestart t cv
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     ∀ o ∈ idleRestartKept, o.Kept nm l inc (l ++ esIdle) [Ev.entry eIdle] := by
@@ -288,7 +301,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · unfold connectionLive
       rw [hany_eq Entry.openCall rfl, hproj_eq]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨?_, ?_, ?_, ?_⟩
@@ -300,6 +313,8 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · simp only [es, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
         ttlNow, openedPassively, settingsNow, Settings.read_append,
         Settings.read_of_noSettings _ _ hnoSet, hlast_eq, and_self, trivial]
+  case released =>
+    simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hentries, hlast_eq]
   case syns => simp
   case stateFlags => simp
   case snd => simp
@@ -396,12 +411,11 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rowMatchesInc_after_idleRestart
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (four : HasFourTuple row.state) (noTw : row.state ≠ .TimeWait)
@@ -413,7 +427,7 @@ theorem rowMatchesInc_after_idleRestart
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.idleRestart now.val
         ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩])
-      inc.start.isReopened) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let cv : CongestionVars := ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val,
       restarted.congestion.mss.val⟩
     let nm := slotRecordId i row

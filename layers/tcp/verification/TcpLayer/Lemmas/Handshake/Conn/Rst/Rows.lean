@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Frame.Host.Ordinary
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Slots
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`): `RowsInv` after a bad ACK and its queued reset
 
@@ -27,6 +28,8 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeConnRstRows
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- A log that has not ended does not hand its record back to LISTEN. -/
 theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
     nextStart c.toConn ≠ .listen :=
@@ -40,12 +43,12 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs')
-    (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev])) :
-    RowsInv mem laws config key s' cs' (l ++ [ev]) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev])) :
+    RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
   have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] tq at_ row
       { row with now := row.now, owes := ow } init inc inc2 :=
     { slot := H.slot, at_row := H.at_row, count := H.count, other := H.other,

@@ -412,8 +412,8 @@ private theorem written_eq_of_no_send {M : Type} (tr : List (Entry M)) (k : Nat)
 theorem written_le_sentNew_of_endpoint {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    {offer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
+    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff cookie)
     {fs : UInt32} (hof : ourFinSeq (proj tr) = some fs) :
     written tr ≤ sentNew a tr := by
   have hSendAfter := het.send_after_close
@@ -650,6 +650,8 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   cold_limited : (r1.cold_mask.val &&& conn.COLD_LIMITED.val) = (r0.cold_mask.val &&& conn.COLD_LIMITED.val)
   next_rtt_config : r1.next_rtt_config = r0.next_rtt_config
   orphaned : r1.orphaned = r0.orphaned
+  listener_port : r1.listener_port = r0.listener_port := by
+    first | rfl | assumption
   /-- The flight table: no TIME-WAIT step writes it. -/
   flight : r1.flight = r0.flight
 

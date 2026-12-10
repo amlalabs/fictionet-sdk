@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowEmitRecordsR1: the R1 row facts across a row emit
 
@@ -71,7 +72,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowEmitRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Emit
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -82,7 +87,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- **The R1 row facts across the emit.** -/
-theorem emit_r1 (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_r1 (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     TcpLayerTopRowRecovery.R1Row row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =

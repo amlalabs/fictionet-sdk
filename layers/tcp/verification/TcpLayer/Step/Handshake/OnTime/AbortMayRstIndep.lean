@@ -307,6 +307,7 @@ theorem swapCallsEv_own {Secret M : Type}
   | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
   | deferred _ _ | queueReport _ _ _ | negativeAdvice _ _ _ | pullReport _ _ _ => exact ⟨rfl, rfl⟩
   | closedOwe _ _ _ _ => cases hb
+  | cookieOwe _ _ _ _ => cases hb
   | listenOwe _ _ _ _ _ => cases hb
   | connRstOwe _ _ _ _ _ _ _ => cases hb
   | unsentReply _ _ _ _ _ => cases hb
@@ -407,6 +408,7 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
     | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
     | deferred _ _ | pullReport _ _ _ | clockTick _ => exact ih hrest_own hb
     | closedOwe _ _ _ _ => cases he_own.1
+    | cookieOwe _ _ _ _ => cases he_own.1
     | listenOwe _ _ _ _ _ => cases he_own.1
     | connRstOwe _ _ _ _ _ _ _ => cases he_own.1
     | unsentReply _ _ _ _ _ => cases he_own.1

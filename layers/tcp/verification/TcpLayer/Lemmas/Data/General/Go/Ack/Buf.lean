@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Go.Log
 import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Frame.ButKarn
 
 /-! # The send buffer after an ACK (`TcpLayerTopDataGeneralGoAckBuf`)
 
@@ -249,7 +250,7 @@ ACK; SND.UNA moves to it when `U < A`, and `advance_una_inner` then consumes
 `min (min A finAt - textStart) len` octets of the buffer. -/
 theorem written_eq_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {A : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val)
     (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
@@ -318,7 +319,7 @@ private theorem buf_core (s : List UInt8) (off off' L L' d : Nat) (f f' : Nat �
 consumed octets (`ring_consume`), and without an advance it is unchanged. -/
 theorem send_buf_bytes_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {A : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val)
     (hiss_una : c.send.iss.val ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)

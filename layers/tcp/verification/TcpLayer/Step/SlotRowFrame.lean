@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Clause frame for the per-row clauses of `SlotInv` and `RowsInv`
 
@@ -53,6 +54,8 @@ open TcpLayerTopFrame (Part)
 open TcpLayerTopFrameHostDue (TPart)
 
 namespace TcpLayerTopSlotRowFrame
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- A row field read by a clause: a `Part` of `RowMatchesInc`, a `TPart` of the
 timer clauses, or one neither lists. -/
@@ -298,7 +301,7 @@ theorem SClause.ofSlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row) (c : SClause) :
+    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row) (c : SClause) :
     c.holds config row := by
   cases c
   case liveNoReset => exact h.live_no_reset
@@ -320,7 +323,7 @@ theorem SClause.ofRowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (h : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row) (c : SClause)
+    (h : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row) (c : SClause)
     (hc : c.inRows = true) : c.holds config row := by
   cases c
   case liveNoReset => exact h.live_no_reset i row slot

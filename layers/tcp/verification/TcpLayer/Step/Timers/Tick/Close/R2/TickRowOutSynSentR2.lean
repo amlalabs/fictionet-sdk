@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +51,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseR2
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -59,11 +64,11 @@ theorem tick_row_out_r2_with_reads
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l)
     (oldDue : DueInv mem laws s cs l)
-    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row)
     (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
@@ -75,13 +80,13 @@ theorem tick_row_out_r2_with_reads
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
-      ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-        (tcpHostForm config.receive_bytes key).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+      ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+        (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
         ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-        RowsInv mem laws config key (s') cs' (l ++ es) ∧
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
@@ -93,7 +98,7 @@ theorem tick_row_out_r2_with_reads
 theorem tick_row_out_r2
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row)
     (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
@@ -105,7 +110,7 @@ theorem tick_row_out_r2
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s'  := by
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := rel.witness
   exact (tick_row_out_r2_with_reads hR hRows oldNotBefore oldDue rel clock slot wake notIdle retransmit outstanding reached retry direct tick).1
 
@@ -115,7 +120,7 @@ theorem tick_row_out_r2
 theorem tick_row_out_syn_r2
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row)
     (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
@@ -130,7 +135,7 @@ theorem tick_row_out_syn_r2
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' := by
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   have limit := inv.retrans_limits_wf
@@ -143,7 +148,7 @@ theorem tick_row_out_syn_r2
 theorem tick_row_out_syn_sent_r2
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (clock : s.clock = now)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
     (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (notIdle : ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
@@ -155,7 +160,7 @@ theorem tick_row_out_syn_sent_r2
     (counted : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val)
     (retry : R2RetryMatches laws l at_ row now)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' := by
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   have live : HasFourTuple row.state := by rw [state]; trivial

@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: pull with the same host log -/
 
@@ -47,7 +48,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Pull
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -55,15 +60,15 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem pull_of_same_hostLog
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h h' : List LayerEv}
     {now : U64} {p}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hpull : (tcpTakes mem).pull s now = ok (p, s'))
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h')
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h')
     (hsame : toHostLog (l ++ es) = toHostLog l)
-    (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l)) :
-    TcpTopInvPlus mem laws config key s' (l ++ es) h' := by
+    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)) :
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h' := by
   have hspec : (tcpTakes mem).pull s now = _ := TcpLayerTopClosePull.takes_pull_spec mem s now
   rw [hpull] at hspec
   cases hro : s.reports_owed
@@ -162,7 +167,7 @@ theorem pull_of_same_hostLog
         · subst hji; subst hr'
           exact lastRecords_with_owes_cold_reports r0.owes r0.cold_mask rs (hRec j r0 hslotI) id rfl
         · exact hRec j r' hsl0
-      have hRel'' : TcpTopRel mem laws config key s1' (l ++ es) h' := hRel'
+      have hRel'' : TcpTopRel mem laws config key cookieKey s1' (l ++ es) h' := hRel'
       refine ⟨hRel''.kept, hRel''.clock_inv, hRel''.host_queue, ⟨cs, ?_, ⟨?_, hRec'⟩, ?_, ?_⟩,
         hRel''.no_wire_close, hRel''.no_rtt_cleared, hRel''.open_first⟩
       · rw [hsame]; exact hR

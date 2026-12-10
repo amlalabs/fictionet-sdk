@@ -15,6 +15,8 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std
 open Machines Machines.Calls
@@ -27,6 +29,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataHostBurst
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {Message : Type}
 
 theorem inc_ok_snoc_entry {Secret : Type}
@@ -37,7 +41,8 @@ theorem inc_ok_snoc_entry {Secret : Type}
     (hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net)
     (htr' : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened offer handed) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened offer handed
+        (last.own.any Ev.isRebuilt)) :
     ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg offer handed := by
   rcases hok with ⟨net, hnet, hown, _⟩
   refine ⟨net, hnet, ?_, ?_⟩
@@ -47,7 +52,7 @@ theorem inc_ok_snoc_entry {Secret : Type}
     · exact hown ev hev
     · exact hev_ok net hnet
   · simp only [Inc.toConn, Conn.log, ← List.append_assoc, entries_snoc_entry]
-    exact htr' net hnet
+    exact (htr' net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
 
 /-! ## `CallsEv` queue, report, timestamp, and `Kept` helpers for internal burst events -/
 
@@ -145,10 +150,10 @@ theorem internalConnEvs_no_active_open {nm t : Nat} {es : List (CallsEv Msg)}
 
 theorem internalConnEv_iface_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
-    (tcpHostForm receiveBytes key).below e = [] ∧
-    (tcpHostForm receiveBytes key).above e = [] ∧
-    (tcpHostForm receiveBytes key).up e = [] ∧
-    (tcpHostForm receiveBytes key).down e = [] := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).below e = [] ∧
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).above e = [] ∧
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).up e = [] ∧
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).down e = [] := by
   rcases he with ⟨en, rfl, _, hkind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
   · rcases hkind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
       simp [tcpHostForm, HostCalls.form, CallsEv.below, CallsEv.above, CallsEv.up, CallsEv.down,
@@ -166,14 +171,14 @@ theorem internalConnEv_owedStep {nm t : Nat} {e : CallsEv Msg} (st : OwedState)
 theorem internalConnEv_flatMap_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {es : List (CallsEv Msg)}
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e) :
-    es.flatMap (tcpHostForm receiveBytes key).below = [] ∧
-    es.flatMap (tcpHostForm receiveBytes key).above = [] ∧
-    es.flatMap (tcpHostForm receiveBytes key).up = [] ∧
-    es.flatMap (tcpHostForm receiveBytes key).down = [] := by
+    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).below = [] ∧
+    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).above = [] ∧
+    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).up = [] ∧
+    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).down = [] := by
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons a rest ih =>
-    have ha := internalConnEv_iface_empty (receiveBytes := receiveBytes) (key := key)
+    have ha := internalConnEv_iface_empty (receiveBytes := receiveBytes) (key := key) (cookieKey := cookieKey)
       (hes a List.mem_cons_self)
     have hr := ih (fun e he => hes e (List.mem_cons_of_mem _ he))
     exact ⟨by simp [ha.1, hr.1], by simp [ha.2.1, hr.2.1],

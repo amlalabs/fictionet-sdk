@@ -27,6 +27,7 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.User.OpenPassiveRefusal
 import TcpLayer.Effect.Tcp.HostOpenPassive
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,6 +47,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -59,12 +62,12 @@ theorem call_open_passive_fresh
     (now : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data : Slice U8) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
-    CallObl mem laws config key s l h now (.OpenPassive at_ lp bound, data) := by
-  let r := tcpHostForm config.receive_bytes key
+    CallObl mem laws config key cookieKey s l h now (.OpenPassive at_ lp bound, data) := by
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, found⟩ := hslot

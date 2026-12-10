@@ -27,8 +27,8 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hptime : ∀ last, (proj tr).getLast? = some last → last.time ≤ t)
     (hev : EventOk net (cfgOf secret) a (proj tr, .cwndReduced t))
@@ -61,7 +61,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
           x.d.action = .process ∧ x.seg.header.flags.ece = true ∧
           ecnMayMark (proj (tr.take j)) = true ∧
           reducedThisWindow a (tr.take j) = false))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.cwndReduced t)]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.cwndReduced t)]) reopened offer handed cookie := by
   let e : Entry Message := .wire (.cwndReduced t)
   have hreact : e.isReaction = true := rfl
   have hproj : proj (tr ++ [e]) = proj tr ++ [.cwndReduced t] := proj_snoc_cwndReduced tr t
@@ -139,7 +139,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
   -- 10. RttPerRttOk
-  · intro i j s n x m hij hre hi hj hss hso hocc hno_ret
+  · intro i j s n x m hij hre hi hj hck hss hso hocc hno_ret
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (cwr_ne_received t x m)
     obtain ⟨hre_eq, hre_lt⟩ := reactionEnd_snoc_reaction_lt hltj hreact hre
     have hlti : i < tr.length := by omega
@@ -148,7 +148,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hno_ret' := (rttSamplingPossible_append a tr _ i j hltj).mp hno_ret
-    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hss hso hocc hno_ret'
+    obtain ⟨k, hik, hkre, t0, r, hk⟩ := hRttPerRtt i j s n x m hij hre_lt hi hj' hck hss hso hocc hno_ret'
     exact ⟨k, hik, by rw [hre_eq]; exact hkre, t0, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr (.wire (.cwndReduced t)) (cwr_ne_sent t) hR1

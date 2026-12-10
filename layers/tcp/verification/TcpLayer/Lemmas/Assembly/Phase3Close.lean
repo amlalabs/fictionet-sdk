@@ -14,6 +14,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,6 +26,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopAssembly
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Frozen 4-phase interfaces and top assembly (`tcp_meets_rfc_of_phases`)
 
@@ -56,12 +59,12 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The `arrive` obligation of `MeetsRfc` at one specific `(s, l, h, now, b)`. -/
 def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let m := tcpTakes mem
-  let r := tcpHostForm config.receive_bytes key
-  let Rel := TcpTopRel mem laws config key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let Rel := TcpTopRel mem laws config key cookieKey
   ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands tcpBack b a ∧
     ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -76,12 +79,12 @@ def ArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The `call` obligation of `MeetsRfc` at one specific `(s, l, h, now, q)`. -/
 def CallObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (q : HostQ) : Prop :=
   let api := tcpHostApi mem
-  let r := tcpHostForm config.receive_bytes key
-  let Rel := TcpTopRel mem laws config key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let Rel := TcpTopRel mem laws config key cookieKey
   ∃ x s' es, api.call s now q = ok (x, s') ∧
     Rel s' (l ++ es) (h ++ [.above (.call q), .up (.answer x)]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
@@ -139,47 +142,47 @@ Synchronized non-FIN arrivals (`IsPhase2Arrival`: fast RX path + slow RX path,
 window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` and `Receive` in `host_call`. -/
 structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) : Prop where
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
   arrive_data : ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key s l h →
+    TcpTopRel mem laws config key cookieKey s l h →
     IsPhase2Arrival mem s b →
-    ArriveObl mem laws config key s l h now b
+    ArriveObl mem laws config key cookieKey s l h now b
   call_send : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
       (urgent : Bool) (data : Slice U8),
-    TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.SendWritten nm count urgent, data)
+    TcpTopRel mem laws config key cookieKey s l h →
+    CallObl mem laws config key cookieKey s l h now (.SendWritten nm count urgent, data)
   call_receive : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
       (data : Slice U8),
-    TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.ReceiveRead nm count, data)
+    TcpTopRel mem laws config key cookieKey s l h →
+    CallObl mem laws config key cookieKey s l h now (.ReceiveRead nm count, data)
 
 /-- **Phase 3 (`Close`):**
 Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close`,
 `Release` and `Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
 structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) : Prop where
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
   arrive_close_fin : ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key s l h →
+    TcpTopRel mem laws config key cookieKey s l h →
     IsPhase3Arrival mem s b →
-    ArriveObl mem laws config key s l h now b
+    ArriveObl mem laws config key cookieKey s l h now b
   call_close : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (data : Slice U8),
-    TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Close nm, data)
+    TcpTopRel mem laws config key cookieKey s l h →
+    CallObl mem laws config key cookieKey s l h now (.Close nm, data)
   call_release : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (data : Slice U8),
-    TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Release nm, data)
+    TcpTopRel mem laws config key cookieKey s l h →
+    CallObl mem laws config key cookieKey s l h now (.Release nm, data)
   call_abort : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (data : Slice U8),
-    TcpTopRel mem laws config key s l h →
-    CallObl mem laws config key s l h now (.Abort nm, data)
+    TcpTopRel mem laws config key cookieKey s l h →
+    CallObl mem laws config key cookieKey s l h now (.Abort nm, data)
   pull_step : ∀ {s l h} (now : U64),
-    TcpTopRel mem laws config key s l h →
+    TcpTopRel mem laws config key cookieKey s l h →
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    let Rel := TcpTopRel mem laws config key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey
     ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       ∀ x, p = .Up x → ∀ why, (fun _ _ => True) why x → ∃ s'' es', m.refused s' now why = ok s'' ∧
@@ -191,6 +194,8 @@ end TcpLayerTopAssembly
 
 namespace TcpLayerTopHandshakeSynSentDue
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopAssembly
 
 variable {M Bf Rn Rw Ow : Type}
@@ -198,13 +203,13 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The taken (`Or.inl`) branch of `ArriveObl` for a `.Done` arrival: the
 segment is accepted into the host history (`.below b`) rather than left offered. -/
 def TakenArriveObl (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let m := tcpTakes mem
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   ∃ s' es, m.arrive s now b = ok (.Done, s') ∧
-    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
 theorem TakenArriveObl.toArriveObl
@@ -212,8 +217,8 @@ theorem TakenArriveObl.toArriveObl
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    (taken : TakenArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
+    (taken : TakenArriveObl mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨after, es, arrive, rel, atTime, onTime⟩ := taken
   exact ⟨.Done, after, arrive, trivial,
     Or.inl ⟨es, rel, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
@@ -221,6 +226,8 @@ theorem TakenArriveObl.toArriveObl
 end TcpLayerTopHandshakeSynSentDue
 
 namespace TcpLayerTopDataArriveDueKeep
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopAssembly
 

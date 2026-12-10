@@ -25,6 +25,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Message : Type}
 
 /-! ## Connection logs -/
@@ -38,7 +40,7 @@ theorem entries_append (a b : List (Ev Message)) : entries (a ++ b) = entries a 
 theorem subLog_length_last {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)} {inc : Inc Message}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
     (last : cs nm = pre ++ [inc]) :
     (subLog nm log).length = total pre + inc.own.length := by
   have events := congrArg List.length (reads.1 nm named).ownEvents
@@ -302,15 +304,17 @@ theorem evOk_congr {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv 
     (hts : ∀ n, tsForNewAt cs₁ P n = tsForNewAt cs₂ P n)
     (hc : ∀ n, (current (cs₁ n) (subLog n P).length).map key =
       (current (cs₂ n) (subLog n P).length).map key) (e : HostEv Message)
-    {dropSynFin : Bool} :
-    EvOk cs₁ P e dropSynFin ↔ EvOk cs₂ P e dropSynFin := by
+    {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
+    EvOk cs₁ P e dropSynFin ck ↔ EvOk cs₂ P e dropSynFin ck := by
   have hf := funext h
   have hheld : held cs₁ P = held cs₂ P := by unfold held; rw [hf]
+  have hkept : kept cs₁ P = kept cs₂ P :=
+    TcpLayerCookie.kept_eq_of_current (cs := cs₂) (cs' := cs₁) (fun n _ => hc n)
   exact ⟨TcpLayerTopHandshakeHostLog.evOk_congr hheld
       (fun n _ => h n) (fun n _ _ => h n)
-      (fun n _ => hts n) (fun n _ _ => hts n) (fun n _ _ => hc n),
+      (fun n _ => hts n) (fun n _ _ => hts n) (fun n _ _ => hc n) hkept,
     TcpLayerTopHandshakeHostLog.evOk_congr hheld.symm
       (fun n _ => (h n).symm) (fun n _ _ => (h n).symm)
-      (fun n _ => (hts n).symm) (fun n _ _ => (hts n).symm) (fun n _ _ => (hc n).symm)⟩
+      (fun n _ => (hts n).symm) (fun n _ _ => (hts n).symm) (fun n _ _ => (hc n).symm) hkept.symm⟩
 
 end TcpLayerTopRecoverable

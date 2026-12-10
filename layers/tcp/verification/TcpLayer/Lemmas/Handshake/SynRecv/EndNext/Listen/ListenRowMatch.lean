@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp
@@ -163,7 +164,7 @@ theorem listenRow_match_of {Bf Rn : Type}
   case not_pending_abort => rw [hproto]; rfl
   case no_owed_rst =>
     rw [hproto]; intro o ho; simp [owedReplies, withPrefix, withPrefixAux] at ho
-  case no_pending_obl => rw [hlog, hd_agreed, hd_start]; exact hnp
+  case no_pending_obl => rw [hlog, hd_agreed, hd_start]; exact (by exact_flag hnp)
   case sent_le_now => intro t _; rw [hproto]; rfl
   case phase_eq => rw [hproto, hd_agreed]; rfl
   case listening_eq => rw [hlog]; exact hlistening
@@ -213,6 +214,29 @@ theorem listenRow_match_of {Bf Rn : Type}
       (match row.opened with | .Passive => true | .Active => false)
     rw [hop]
     exact hlistens
+  case passive_binding_sync =>
+    -- The row keeps its listener port and bound address (`listen_again` writes
+    -- neither); the record still awaits what its passive OPEN awaited.
+    have hpas : listens inc.log = true := by
+      obtain ⟨-, -, -, -, -, -, -, -, -, opened⟩ := hss
+      show openedPassively (entries inc.log) = true
+      rw [opened, hop]
+    obtain ⟨p, hp, hawait_l⟩ := hm.passive_binding_sync.1 hpas
+    obtain ⟨-, -, -, -, hawait_srl, -⟩ := hm.syn_recv_listen_carried hst hop
+    rw [hawait_l] at hawait_srl
+    have hport : UInt16.ofNat p.val = UInt16.ofNat row.ends.local_port.val := by
+      have h := congrArg (Option.map (·.port)) hawait_srl
+      simpa using h
+    refine ⟨fun _ => ⟨p, hp, ?_⟩, fun hf => ?_⟩
+    · rw [hawait, hport]; rfl
+    · rw [hlog, hlistens] at hf; cases hf
+  case release_orphaned =>
+    -- The carried LISTEN log holds no RELEASE: its user calls are the passive OPEN, STATUS,
+    -- empty RECEIVEs and settings.
+    intro h
+    rw [hlog, TcpLayerLogReleased.releasedIn_false_of_noRelease
+      (fun e he t h => by have hok := hall e he; subst h; simp [UserCall.isSetting] at hok)] at h
+    cases h
 
 /-- The LISTEN row matches the next log: its LISTEN log as it was before the
 SYN, with the listener settings made since. -/

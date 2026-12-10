@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the next connection log
 
@@ -51,6 +52,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvToListen
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## What the next log carries -/
 
@@ -225,18 +228,25 @@ theorem handoff_listenCarried {M : Type} {log : List (HostEv M)} {cs : Nat → L
   obtain ⟨live, start, openLog⟩ := handoff_startPrefix handed
   have carriedOpen : listens (listenCarried c.agreed c.log) = true := by
     unfold listenCarried
-    rw [TcpLayerTopTimersTickReads.listens_append_noOpen]
+    rw [TcpLayerTopTimersTickReads.listens_append_noOpen _ _ (fun event member => ?_)
+      (fun event member t c same => ?_)]
     · exact openLog
-    · intro event member
-      have setting := (List.mem_filter.mp member).2
+    · have setting := (List.mem_filter.mp member).2
       have setting' : event.setting = true := by
         cases event with
         | entry entry => cases entry <;> exact setting
+        | rebuilt entry => cases entry <;> exact setting
         | _ => exact setting
       cases opened : event.isOpen
       · rfl
       · rw [Uniq.not_setting_of_isOpen opened] at setting'
         cases setting'
+    · subst same
+      have setting : (Ev.entry (.user t c) : Ev M).setting = true := (List.mem_filter.mp member).2
+      cases opened : (Ev.entry (.user t c) : Ev M).isOpen
+      · rfl
+      · rw [Uniq.not_setting_of_isOpen opened] at setting
+        cases setting
   refine ⟨carriedOpen, ?_⟩
   have before : Uniq.isStartPhase (proj (entries (startPrefix c.agreed c.log))) = true := by
     rw [← Uniq.phase_eq_start_iff, start]
@@ -252,7 +262,7 @@ theorem handoff_row_listens {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (active : ActiveRowInc mem laws s cs l i row inc) (floor : row.reopen.from_tw = true) :
     listens (listenCarried inc.agreed inc.log) = true ∧
       listening (entries (listenCarried inc.agreed inc.log)) = true :=

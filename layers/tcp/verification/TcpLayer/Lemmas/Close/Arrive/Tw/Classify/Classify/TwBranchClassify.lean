@@ -56,6 +56,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -74,6 +75,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {offers : Bool}
 
 variable {M Bf Rn Rw Ow : Type}
@@ -91,8 +94,8 @@ theorem tw_branch_classify
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {segSpec : TcpProtoSpec.Segment} {now1 : U64} {offers : Bool}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)

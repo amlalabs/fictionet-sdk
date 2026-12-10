@@ -66,6 +66,10 @@ import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Sack.Newest.Fin
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Frame.BindingKept
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
+import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -105,7 +109,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Infrastructure
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -122,14 +130,14 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hrel : TcpTopRel mem laws config key s l h_ev)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h_ev)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -182,7 +190,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed)
+      (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m ::
@@ -239,7 +247,9 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     -- the congestion closures of the log with the arrival and its reaction
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -285,7 +295,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
       (proj es) hws
   obtain ⟨g_settings, g_abort, g_closecall, g_mss, -, -, -⟩ :=
-    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0
+    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0.butKarn
       (fun e he => by
         rcases List.mem_cons.mp he with h | h
         · exact Or.inl ⟨x, m, h⟩
@@ -316,7 +326,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
@@ -324,7 +334,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (by rw [hcs_nm]; simp)
     have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
         inc.agreed (entries inc.log) x := by constructor <;> intro h <;> cases h
-    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (x := x) hR hmatch0.in_names hmem
+    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := cookieKey) (x := x) hR hmatch0.in_names hmem
       ⟨hdst, hsrc⟩
     have hlocal := hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
     obtain ⟨htr_b, hnpo_b⟩ := go_slice_trace_open_compatible config.receive_bytes key net
@@ -334,7 +344,9 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have htr_full := hstep htr_b hnpo_b
     change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (procInc inc (Entry.received x m :: es)).log) inc.start.isReopened
-    rw [procInc_entries]
+        ((procInc inc (Entry.received x m :: es)).own.any Ev.isRebuilt)
+    rw [procInc_entries, show ((procInc inc (Entry.received x m :: es)).own.any Ev.isRebuilt) =
+      inc.own.any Ev.isRebuilt by cookie_flag]
     simpa only [es, x, openRx, List.cons_append, List.append_assoc] using htr_full.2
   -- Send-buffer & `sent_before` fields
   obtain ⟨wf1, wf2, sb, hrepair⟩ := peerFin_send_buf_and_sent_before hR hRows hslot hst hcs_nm hmatch0
@@ -398,6 +410,15 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [htk.retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sackLen hgo
   have owner := htk.orphaned.trans (TcpLayerTopOpenGoRowRecords.ack_go_release_frame env hgo).1
+  obtain ⟨ackPort, ackBound⟩ := TcpLayerOuter.ack_with_keeps_binding hgo
+  have hLport : c'.listener_port = c.listener_port := htk.listener_port.trans ackPort
+  have hBound : c'.bound = c.bound := htk.bound.trans ackBound
+  have hnu : ∀ e ∈ Entry.received x m :: es, ∀ t c0, e ≠ Entry.user t c0 := by
+    intro e he t c0 same
+    subst same
+    rcases List.mem_cons.mp he with h | h
+    · cases h
+    · rcases hes _ h with ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, _, h⟩ | ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
   have hInvAck : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
     have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
       rw [UScalarTy.Usize_numBits_eq]
@@ -422,7 +443,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     all_goals first
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hInvAck, hnow', hfin', hiss', hmax', hagr', hends', hnag',
-          hop', htos', hhop', hkam', hutm', hset', owner, Nat.le_refl, and_self]
+          hop', htos', hhop', hkam', hutm', hset', owner, hLport, Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
@@ -445,6 +466,12 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
+    case passive_binding_sync =>
+      exact TcpLayerTopFrame.passive_binding_sync_kept hmatch0.passive_binding_sync
+        (procInc_entries inc _) hnu hLport hBound hawaits
+    case release_orphaned =>
+      exact TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := slotRecordId at_ c)
+        hmatch0.release_orphaned (procInc_entries inc _) hnu owner
     case orphan_release =>
       intro _ _ hasFin released
       have notTw : c.state ≠ .TimeWait := by
@@ -533,7 +560,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       rw [hproto, hagreed]; exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ hws
     case no_abort_call => exact g_abort
     case syn_ack_ts_stamps =>
-      exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft
+      exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0.syn_ack_ts_stamps hft
         (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> intro h <;> cases h)
         (by rw [hagr'])
         (by
@@ -742,7 +769,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     case urgent_sync => exact openF.urgent_sync
     case alive_sync => exact openF.alive_sync
     case ack_allowance_sync =>
-      exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hmatch0 hft hnss hws
+      exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hmatch0.butKarn hft hnss hws
         hproto rfl rfl hunack_le
     case ack_timer_unacked =>
       intro _ _ hne
@@ -782,14 +809,14 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hrel : TcpTopRel mem laws config key s l h_ev)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h_ev)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -842,7 +869,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed)
+      (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m ::
@@ -902,14 +929,16 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     -- the congestion closures of the log with the arrival and its reaction
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (hawaits := hawaits) (hunack_le := hunack'.2)
     (hack_arm := peerFin_ackArm_of_tw htw_ack' fun htw hne => by
       rcases htimer_ack' htw with hsame | hpos
       · rw [hsame] at hne
@@ -926,14 +955,14 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hrel : TcpTopRel mem laws config key s l h_ev)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h_ev)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -986,7 +1015,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
              decide (v < uOff)) = true →
         ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed)
+      (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp) m ::
@@ -1045,14 +1074,16 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     -- the congestion closures of the log with the arrival and its reaction
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
-      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es)) :
+      StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (hawaits := hawaits) (hunack_le := hunack'.2)
     (hack_arm := fun hne => by
       rcases hack_timer' hne with hsame | hpos
       · rw [hsame] at hne

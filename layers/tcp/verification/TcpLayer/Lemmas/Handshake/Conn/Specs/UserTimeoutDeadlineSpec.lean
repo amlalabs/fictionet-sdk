@@ -113,6 +113,7 @@ structure PassiveOpenInitialized {B E : Type} (row row' : conn.Conn B E)
   keep_alive_owed : row'.keep_alive_owed = conn.KeepAlive.No
   reopen_from_tw : row'.reopen.from_tw = false
   rtt_config : row'.rtt_config = row.rtt_config
+  listener_port : row'.listener_port = some port
   /-- `listen_again` clears the flight table. -/
   flight : row'.flight = TcpEffect.flightCleared row.flight
 
@@ -469,7 +470,7 @@ theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       simp only [hrst]
       obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at_ row back hmut row
-      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl⟩, rfl⟩
+      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl⟩, rfl⟩
       rw [hrow' j]
       by_cases hja : j = at_
       · subst hja; simp [ho]

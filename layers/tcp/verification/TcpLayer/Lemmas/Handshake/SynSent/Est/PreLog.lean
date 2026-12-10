@@ -84,7 +84,7 @@ private theorem mem_prefixes_of_getElem? {α : Type} {xs : List α} {k : Nat} {x
 section
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
 
 /-- No octet is received before a processed arrival. -/
 theorem rcvdData_zero_of_noProc (a : Agreed) {p : List Event} (hnp : NoProc p) :
@@ -103,7 +103,7 @@ theorem rcvdData_zero_of_noProc (a : Agreed) {p : List Event} (hnp : NoProc p) :
 
 /-- RECEIVE returns nothing before a processed arrival. -/
 theorem receivedStream_nil_of_noProc
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hnp : NoProc (proj tr)) : receivedStream tr = [] := by
   have hrd : ReceiveDataOk a tr :=
     htr.receive_data
@@ -113,7 +113,7 @@ theorem receivedStream_nil_of_noProc
 
 /-- No congestion record before establishment. -/
 theorem congestionNow_none_of_noProc
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hnp : NoProc (proj tr)) : congestionNow tr = none := by
   have h := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
     htr.congestion_records
@@ -122,7 +122,7 @@ theorem congestionNow_none_of_noProc
 
 /-- No congestion record in any prefix before establishment. -/
 theorem congestionNow_take_none_of_noProc
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hnp : NoProc (proj tr)) : ∀ j, congestionNow (tr.take j) = none :=
   TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
     htr.congestion_records
@@ -132,7 +132,7 @@ theorem congestionNow_take_none_of_noProc
 RFC 6675 section 4): the first one would need three duplicate ACKs, a SACK
 agreement or a running loss episode. -/
 theorem no_lossDetected_of_noProc
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hnp : NoProc (proj tr)) : ∀ e ∈ tr, ∀ ti y, e ≠ Entry.lossDetected ti y := by
   classical
   have hld : LossDetectedOk a tr :=
@@ -201,12 +201,12 @@ theorem synSent_ourFinSeq_none {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff) :
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff cookie) :
     ourFinSeq inc.proto = none := by
   have h4t : HasFourTuple c.state := by rw [hst]; trivial
   obtain ⟨hst_iss, hst_una, hst_nxt, hst_syn, -⟩ := hm.snd_sync h4t hsent
@@ -426,13 +426,13 @@ theorem synSent_recover_iss {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {reopened : Bool}
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (matched : RowMatchesInc lwB lwE l nm c inc) (recovery : TcpLayerTopRowRecovery.RowRecovery c inc)
     (state : c.state = .SynSent) (sent : c.send.iss.val < c.send.max.val)
     (maxOne : c.send.max.val ≤ c.send.iss.val + 1) (una : c.send.una = c.send.iss)
     (quiet : NoProc inc.proto)
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff) :
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff cookie) :
     c.congestion.recover = c.send.iss := by
   have four : HasFourTuple c.state := by rw [state]; trivial
   apply UScalar.eq_of_val_eq

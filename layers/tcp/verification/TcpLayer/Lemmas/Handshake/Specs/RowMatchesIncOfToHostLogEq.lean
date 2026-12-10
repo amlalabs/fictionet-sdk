@@ -294,7 +294,7 @@ theorem connect_conflicts_spec {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hcnt] at hn; obtain rfl := ok_inj hn
     exact ⟨j, hj, hne, r, hr, hft, heq⟩
 
-theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem owe_with_ts_spec_full {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
     (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
@@ -322,26 +322,24 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
           ((owedLaw laws).view s'.owed).val[atIdx]? = some item ∧
           item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = hop ∧
           item.ts_present = ts_present ∧ item.ts_val = ts_val ∧ item.ts_ecr = ts_ecr ∧
+          item.syn_mss = 0#u16 ∧
           (match reply with
            | .None => False
            | .Advise => False
            | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
            | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises_false quiet, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
-  rw [hmut, bind_ok]
-  simp only [uncurry]
-  have hnot_full : ¬ (s.owed_len >= Slice.len ((owedLaw laws).view s.owed)) := by
-    intro hge; have : (Slice.len ((owedLaw laws).view s.owed)).val ≤ s.owed_len.val := hge
-    rw [Slice.len_val] at this; omega
-  simp only [hnot_full, ↓reduceIte]
+  have hroom : s.owed_len < Slice.len ((owedLaw laws).view s.owed) := by
+    have : s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val := by
+      rw [Slice.len_val]; exact hlen
+    exact this
   have hcap_len : (Slice.len ((owedLaw laws).view s.owed)).val = ((owedLaw laws).view s.owed).length :=
     Slice.len_val _
   cases reply with
   | None =>
-    dsimp only
-    refine ⟨{ s with owed := back ((owedLaw laws).view s.owed) }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      by rw [hback _ rfl], (fun _ => ⟨rfl, hback _ rfl⟩), (fun h => absurd rfl h)⟩
+    refine ⟨s, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr s).mpr
+        (.none rfl), rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, (fun _ => ⟨rfl, rfl⟩), (fun h => absurd rfl h)⟩
   | Advise => exact absurd rfl quiet
   | Reset sq =>
     dsimp only
@@ -372,19 +370,22 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨at0, rfl, by rw [hat0v, Nat.mod_eq_of_lt (by omega)], hlt'⟩
     obtain ⟨at1, hat1, hat1m, hat1_lt⟩ := hmod
     let item : Owed :=
-      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, tos := tos, hop_limit := hop,
+      { ends := ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16, tos := tos, hop_limit := hop,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
       (by rw [usize_max_eq]; simp; omega))
-    rw [hat0, bind_ok, hat1, bind_ok, hp1, bind_ok, hlen1, bind_ok]
     have hplen : p1.length = ((owedLaw laws).view s.owed).length := by simp [Slice.length, hp1v]
     have hv : (owedLaw laws).view (back p1) = p1 := hback p1 hplen
     have hvp : ((owedLaw laws).view (back p1)).val = ((owedLaw laws).view s.owed).val.set at1.val item := by
       rw [hv, hp1v]; simp [Slice.set, Slice.setAtNat]
-    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back p1, owed_len := len1 },
+      (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+        (.reset (r := (true, _)) rfl
+          (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hp1 hlen1)),
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
-    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
       have hne : (s.owed_start.val + k) % ((owedLaw laws).view s.owed).length ≠ at1.val := by
         rw [hat1m]; exact mod_add_ne hstart hk hlen
@@ -419,25 +420,90 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨at0, rfl, by rw [hat0v, Nat.mod_eq_of_lt (by omega)], hlt'⟩
     obtain ⟨at1, hat1, hat1m, hat1_lt⟩ := hmod
     let item : Owed :=
-      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, tos := tos, hop_limit := hop,
+      { ends := ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16, tos := tos, hop_limit := hop,
         ts_present := ts_present, ts_val := ts_val, ts_ecr := ts_ecr }
     obtain ⟨p1, hp1, hp1v⟩ := ok_of_spec (Slice.update_spec ((owedLaw laws).view s.owed) at1 item hat1_lt)
     obtain ⟨len1, hlen1, hlen1v⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize)
       (by rw [usize_max_eq]; simp; omega))
-    simp only [lift, bind_ok]
-    rw [hat0, bind_ok, hat1, bind_ok, hp1, bind_ok, hlen1, bind_ok]
     have hplen : p1.length = ((owedLaw laws).view s.owed).length := by simp [Slice.length, hp1v]
     have hv : (owedLaw laws).view (back p1) = p1 := hback p1 hplen
     have hvp : ((owedLaw laws).view (back p1)).val = ((owedLaw laws).view s.owed).val.set at1.val item := by
       rw [hv, hp1v]; simp [Slice.set, Slice.setAtNat]
-    refine ⟨{ s with owed := back p1, owed_len := len1 }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    refine ⟨{ s with owed := back p1, owed_len := len1 },
+      (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+        (.resetAck (r := (true, _)) rfl
+          (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hp1 hlen1)),
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by rw [hv, hplen], (fun h => by cases h), fun _ => ?_⟩
-    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨by simpa using hlen1v, ?_, item, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
     · intro k hk
       have hne : (s.owed_start.val + k) % ((owedLaw laws).view s.owed).length ≠ at1.val := by
         rw [hat1m]; exact mod_add_ne hstart hk hlen
       simp only [hvp, List.getElem?_set_ne (Ne.symm hne)]
     · rw [← hat1m, hvp, List.getElem?_set_self (by simpa [Slice.length] using hat1_lt)]
+
+theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
+    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (ends : conn.Ends) (reply : arrive.Reply) (tos : U8) (hop : Option U8)
+    (ts_present : Bool) (ts_val ts_ecr : U32)
+    (quiet : reply ≠ .Advise := by nofun) :
+    ∃ s', Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s' ∧
+      s'.rows = s.rows ∧ s'.key = s.key ∧ s'.turn = s.turn ∧
+      s'.prepared = s.prepared ∧ s'.built = s.built ∧
+      s'.reports_owed = s.reports_owed ∧ s'.advice_owed = s.advice_owed ∧
+      s'.deferred_mask = s.deferred_mask ∧
+      s'.deferred_at = s.deferred_at ∧ s'.owed_start = s.owed_start ∧
+      ((owedLaw laws).view s'.owed).length = ((owedLaw laws).view s.owed).length ∧
+      (reply = .None → s'.owed_len = s.owed_len ∧ (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed) ∧
+      (reply ≠ .None →
+        s'.owed_len.val = s.owed_len.val + 1 ∧
+        let cap := ((owedLaw laws).view s.owed).length
+        let atIdx := (s.owed_start.val + s.owed_len.val) % cap
+        (∀ k, k < s.owed_len.val →
+          ((owedLaw laws).view s'.owed).val[(s.owed_start.val + k) % cap]? =
+            ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % cap]?) ∧
+        ∃ item : Owed,
+          ((owedLaw laws).view s'.owed).val[atIdx]? = some item ∧
+          item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = hop ∧
+          item.ts_present = ts_present ∧ item.ts_val = ts_val ∧ item.ts_ecr = ts_ecr ∧
+          (match reply with
+           | .None => False
+           | .Advise => False
+           | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
+           | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
+  obtain ⟨s', run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hnone, hsome⟩ :=
+    owe_with_ts_spec_full laws s hcap_pos hcap_ok hstart hlen ends reply tos hop ts_present ts_val ts_ecr quiet
+  refine ⟨s', run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, hnone, fun hr => ?_⟩
+  obtain ⟨hgrow, hkeep, item, hread, e1, e2, e3, e4, e5, e6, -, arm⟩ := hsome hr
+  exact ⟨hgrow, hkeep, item, hread, e1, e2, e3, e4, e5, e6, arm⟩
+
+/-- The slot `owe_with_ts` writes holds an item with no MSS option (`syn_mss` is 0). -/
+theorem owe_with_ts_item_syn_mss {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    (hcap_pos : 0 < ((owedLaw laws).view s.owed).length)
+    (hcap_ok : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
+    (hstart : s.owed_start.val < ((owedLaw laws).view s.owed).length)
+    (hlen : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    {ends : conn.Ends} {reply : arrive.Reply} {tos : U8} {hop : Option U8}
+    {ts_present : Bool} {ts_val ts_ecr : U32}
+    (run : Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok s')
+    (hr : reply ≠ .None) {item : Owed}
+    (read : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
+      ((owedLaw laws).view s.owed).length]? = some item)
+    (quiet : reply ≠ .Advise := by nofun) :
+    item.syn_mss = 0#u16 := by
+  obtain ⟨s2, run2, -, -, -, -, -, -, -, -, -, -, -, -, hsome⟩ :=
+    owe_with_ts_spec_full laws s hcap_pos hcap_ok hstart hlen ends reply tos hop ts_present ts_val ts_ecr quiet
+  rw [run] at run2
+  cases ok_inj run2
+  obtain ⟨-, -, item2, read2, -, -, -, -, -, -, mss, -⟩ := hsome hr
+  rw [read] at read2
+  cases Option.some.inj read2
+  exact mss
 
 theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -450,6 +516,7 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
   { h with
     in_names := by rw [heq]; exact h.in_names
     listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs
+    passive_binding_sync := by rw [heq]; exact h.passive_binding_sync
     syn_recv_listen_carried := fun h1 h2 => by
       rw [heq]; exact h.syn_recv_listen_carried h1 h2 }
 

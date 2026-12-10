@@ -615,34 +615,48 @@ structure QueueMatch {mem : memory.Memory M Bf Rn Rw Ow}
       bs = owedBytes o ∧
       a.destination = localAddrOf o.ends.network ∧
       a.source = remoteAddrOf o.ends.network
+  /-- Every queued item is a reset: it carries no MSS option (a closed port owes no cookie). -/
+  syn_mss : ∀ (k : Nat), k < q.length → ∀ o : Owed,
+    (lw.view s.owed).val[(s.owed_start.val + k) % cap]? = some o → o.syn_mss = 0#u16
+
+/-- The frame of `QueueMatch`: it reads only the owed ring, its start and its length. -/
+theorem QueueMatch.frame {mem : memory.Memory M Bf Rn Rw Ow}
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
+    {cap : Nat} {s s' : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
+    (hq : QueueMatch lw cap s q) (owed : s'.owed = s.owed) (start : s'.owed_start = s.owed_start)
+    (len : s'.owed_len = s.owed_len) : QueueMatch lw cap s' q := by
+  cases s'
+  dsimp only at owed start len
+  subst owed start len
+  exact ⟨hq.cap_eq, hq.cap_pos, hq.cap_add, hq.start_lt, hq.len_le, hq.q_len, hq.entry, hq.syn_mss⟩
+
+/-- The head of a matched queue is a reset item: no MSS option. -/
+theorem QueueMatch.head_syn_mss {mem : memory.Memory M Bf Rn Rw Ow}
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
+    {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
+    (hq : QueueMatch lw cap s q) (hpos : 0 < q.length) {o : Owed}
+    (ho : Slice.index_usize (lw.view s.owed) s.owed_start = ok o) : o.syn_mss = 0#u16 := by
+  have hlt : s.owed_start.val < (lw.view s.owed).length := by rw [hq.cap_eq]; exact hq.start_lt
+  obtain ⟨o', ho', hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hlt)
+  rw [ho] at ho'
+  obtain rfl := TcpLayerArrive.ok_inj ho'
+  apply hq.syn_mss 0 hpos
+  rw [Nat.add_zero, Nat.mod_eq_of_lt hq.start_lt, hov]
+  exact List.getElem?_eq_getElem _
 
 theorem owe_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     {cap : Nat} {s : Tcp M Bf Rn Rw Ow} {q : List TcpProtoSpec.HostCalls.QueuedReply}
-    (hq : QueueMatch lw cap s q) (hlt : s.owed_len.val < cap) (ends : conn.Ends)
+    (hq : QueueMatch lw cap s q) (_hlt : s.owed_len.val < cap) (ends : conn.Ends)
     (ts_present : Bool) (ts_val ts_ecr : U32) :
     ∃ s', Tcp.owe_with_ts mem s ends .None 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
       QueueMatch lw cap s' q ∧ s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
-  rw [hmut, bind_ok]
-  simp only [uncurry]
-  have hnot : ¬ (s.owed_len >= Slice.len (lw.view s.owed)) := by
-    intro hge; have : (Slice.len (lw.view s.owed)).val ≤ s.owed_len.val := hge
-    rw [Slice.len_val, hq.cap_eq] at this; omega
-  simp only [hnot, ↓reduceIte]
-  refine ⟨{ s with owed := back (lw.view s.owed) }, rfl, ?_, rfl, rfl, rfl⟩
-  have hv : lw.view (back (lw.view s.owed)) = lw.view s.owed := hback _ rfl
-  exact
-    { cap_eq := by rw [hv]; exact hq.cap_eq
-      cap_pos := hq.cap_pos
-      cap_add := hq.cap_add
-      start_lt := hq.start_lt
-      len_le := hq.len_le
-      q_len := hq.q_len
-      entry := fun k hk => by simp only [hv]; exact hq.entry k hk }
+  exact ⟨s, (TcpEffect.owe_with_ts_effect mem s ends .None 0#u8 none ts_present ts_val ts_ecr s).mpr
+    (.none rfl), hq, rfl, rfl, rfl⟩
 
 theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -709,7 +723,12 @@ theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
           rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
         have he := hq.entry (k + 1) hk1
         simp only [List.getElem_cons_succ, ← hmodk] at he
-        exact he }
+        exact he
+      syn_mss := fun k hk o got => by
+        have hk1 : k + 1 < (.reply a r bs :: rest).length := by simp; omega
+        have hmodk : (a1.val + k) % cap = (s.owed_start.val + (k + 1)) % cap := by
+          rw [ha1m, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc, Nat.add_comm 1 k]
+        exact hq.syn_mss (k + 1) hk1 o (by rw [← hmodk]; exact got) }
   split
   · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm seq.FAR, rfl, rfl, rfl⟩
   · exact ⟨o, _, rfl, h01, h02, h03, h04, hqm s.deferred_at, rfl, rfl, rfl⟩

@@ -38,6 +38,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.StatusSetFrame
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: the observers and RowMatchesInc after a STATUS or setting entry -/
 
@@ -52,7 +54,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section StatusSet
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -124,16 +130,16 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
   | false => simp [his]
 
 theorem rmi_snoc_status_or_setting
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s i row)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
     (owned : row.orphaned = false)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t uc]) inc.start.isReopened)
+      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hset_new : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc.log ++ [.user t uc]) row')
     (hreads_new : TcpLayerTopHandshakeStatusSet.SettingsReads (entries inc.log ++ [.user t uc]) row')
     (hinc_time_le : ∀ e ∈ entries inc.log, e.time ≤ t) :
@@ -210,6 +216,15 @@ theorem rmi_snoc_status_or_setting
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact by rw [hent, hlis, hst]; exact hrm.listening_eq
+  case passive_binding_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .passive_binding_sync
+    have hl : listens inc'.log = listens inc.log := by
+      show listens (inc.carried ++ (inc.own ++ [.entry (.user t uc)])) = _
+      rw [← List.append_assoc]
+      exact TcpLayerTopHandshakeStatusSet.listens_snoc_status_or_setting _ t uc huc
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    rw [haw, hl, hpres.listener_port, hpres.bound]
+    exact hrm.passive_binding_sync
   case listen_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
     exact fun hli => by
@@ -299,6 +314,18 @@ theorem rmi_snoc_status_or_setting
               exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
                 cfgOf secret net0 0 tcpEndpointConfig a0 (entries (listenCarried inc.agreed inc.log)) false t uc
                 het0 hno0 (fun e he => hinc_time_le e (Uniq.mem_entries_listenCarried he)) (Or.inl huc) (fun h => absurd h hne_stat)⟩
+  case release_orphaned =>
+    -- a STATUS or a setting is no RELEASE, and the row keeps its released flag
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .release_orphaned
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    rw [TcpLayerLogReleased.releasedIn_of_entries_noRelease hent (by
+      intro e he t0 h
+      simp only [List.mem_singleton] at he
+      subst he
+      cases h
+      simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc),
+      hpres.orphaned]
+    exact hrm.release_orphaned
   case live_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .live_sync
     exact fun hft => by

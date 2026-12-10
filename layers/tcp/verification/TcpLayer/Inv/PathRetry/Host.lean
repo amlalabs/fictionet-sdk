@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The flight table of every seated row, read from the host invariant
 
@@ -17,6 +18,8 @@ set_option autoImplicit false
 
 namespace TcpLayerPathRetry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -30,7 +33,7 @@ theorem RecordsInv.retry {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 
 /-- The path retry of a live row against its last log, from `RowsInvPlus`. -/
 theorem RowsInvPlus.retry {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} (rows : RowsInvPlus mem laws config key s cs l)
+    {l : List (CallsEv Msg)} (rows : RowsInvPlus mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) :

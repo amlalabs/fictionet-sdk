@@ -363,7 +363,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       quiet (hquiet' hest hr hece hon)
     have h3 : cv.cwnd = c.congestion.cwnd.val := by rw [hcv, h2]
     omega
-  refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_ecn_sync_row hm hft hntw hestL hact hsyn
+  refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_ecn_sync_row hm.butKarn hft hntw hestL hact hsyn
     env.snd_una huna'' hxt (TcpLayerTopDataGeneralGoAdvEcnRow.headEs_advQuiet t optRtt optUrg cv)
     hagr' huna hspan hmax hfin sent hece hoff ?_ hhold hmono hrto' hfloor hiss' hsyn'
     (fun _ => peerFin_iss_lt_dataEnd env hm hst hfiniss hfinmax)
@@ -521,7 +521,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
           TcpLayerTopDataProcBurst.optCwnd (pinEntryRed c c2 sg) t) := by
     simp
   rw [hsplit, hrto0] at hrto'
-  refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_entry_ecn_sync_row hm hft hntw hestL hact
+  refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_entry_ecn_sync_row hm.butKarn hft hntw hestL hact
     hsyn hxt hes0 hagr' hmax sent hece hoff ?_ hhold hmono hrto' hfloor hiss' hsyn' ?_
   rotate_left
   · -- the marker covers the data end and ISS + 1: the entry's marker is SND.MAX

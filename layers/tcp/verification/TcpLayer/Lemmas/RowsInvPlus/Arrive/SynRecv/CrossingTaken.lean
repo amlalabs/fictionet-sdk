@@ -74,6 +74,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Retry
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The marked crossing SYN,ACK over the carried relation
 
@@ -109,6 +110,8 @@ open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Spec facts of the crossing log -/
 
@@ -360,7 +363,7 @@ end Records
 /-! ## The carried arm -/
 
 /-- **The marked crossing SYN,ACK over the carried relation** (see the module comment). -/
-theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus := by
+theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) := by
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
@@ -462,6 +465,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
   have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none) (hs'_gen := F.generation)
+      (hs'_ck := F.cookies2)
       (handoffIssued := Or.inr fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft hsent)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)

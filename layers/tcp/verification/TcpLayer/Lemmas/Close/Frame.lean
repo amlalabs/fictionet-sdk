@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 3 (close): the invariant across a step that only moves clocks
 
@@ -44,6 +45,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseFrame
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `r'` is the row `r` with its clock moved forward, to at most `c`. -/
 def Bumped {Bf Rn : Type} (c : Nat) (r r' : conn.Conn Bf Rn) : Prop :=
@@ -69,6 +72,7 @@ structure Step (mem : memory.Memory M Bf Rn Rw Ow)
   reports_owed : s'.reports_owed = s.reports_owed
   advice_owed : s'.advice_owed = s.advice_owed
   generation : s'.generation = s.generation := by first | rfl | assumption
+  cookies : s'.cookies = s.cookies := by first | rfl | assumption
   clock_le : s.clock.val ≤ s'.clock.val
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
@@ -89,6 +93,8 @@ structure LogStep (l l' : List (CallsEv Msg)) :
   nd : NonDecreasing l'
 
 section rows
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s s' : Tcp M Bf Rn Rw Ow}
@@ -111,6 +117,8 @@ end rows
 
 section rmi
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -125,6 +133,7 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
     sent_le_now := fun t ht => by
       rw [h.sent_le_now t (Nat.le_trans hx ht), h.sent_le_now x.val hx]
     listen_sync := by rw [hl]; exact h.listen_sync
+    passive_binding_sync := by rw [hl]; exact h.passive_binding_sync
     syn_recv_listen_carried := by rw [hl]; exact h.syn_recv_listen_carried
     ka_owed_rxs_due := fun live owed flight probes rx member =>
       (h.ka_owed_rxs_due live owed flight probes rx member).trans hx
@@ -139,6 +148,8 @@ theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {in
 end rmi
 
 section frame
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   (laws : TcpStorageLaws mem) (config : memory.Config)
@@ -171,7 +182,7 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
 variable {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
 
 theorem activeRowInc_back {key : Std.Array U8 32#usize}
-    (hrows : RowsInv mem laws config key s cs l) (hs : Step mem s s')
+    (hrows : RowsInv mem laws config key cookieKey s cs l) (hs : Step mem s s')
     {i : Usize} {r' : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ActiveRowInc mem laws s' cs l' i r' inc) :
     ∃ r x, r' = { r with now := x } ∧ r.now.val ≤ x.val ∧ ActiveRowInc mem laws s cs l i r inc := by
@@ -194,25 +205,26 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees; the witness `cs` reads the grown log. -/
 theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hs : Step mem s s')
     (hl : LogStep l l')
-    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
+    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
-    TcpTopRel mem laws config key s' l' h' ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs ∧
-      RowsInv mem laws config key s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
+    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
+    TcpTopRel mem laws config key cookieKey s' l' h' ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
       DueInv mem laws s' cs l' := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  have postClock : ClockInv mem laws config.receive_bytes key s' l' := by
-    refine hc.frame [.log, .clock, .rows] ?_ ?_
+  have postClock : ClockInv mem laws config.receive_bytes key cookieKey s' l' := by
+    refine hc.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hs.key
+      case cookies => exact hs.cookies
       case clockLe => exact hs.clock_le
       case owed => exact hs.owed
       case owedLen => exact hs.owed_len
@@ -244,7 +256,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         rw [stepped.1]
         exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l') cs := hl.host.symm ▸ hreads
+      (toHostLog l') cs (tcpCookieTags cookieKey) := hl.host.symm ▸ hreads
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
        no_wire_close := hl.host.symm ▸ hrel.no_wire_close
@@ -495,12 +507,12 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees. -/
 theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s')
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) (hs : Step mem s s')
     (hl : LogStep l l')
-    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
+    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
-    TcpTopRel mem laws config key s' l' h' := by
+    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
+    TcpTopRel mem laws config key cookieKey s' l' h' := by
   obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hfar hk).1
 

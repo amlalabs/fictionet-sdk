@@ -45,6 +45,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PrepareRowOrigin
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- Any segment produced by `plan_row` with `flags = 1#u8` satisfies `FinOk` and
 `PlanTextSpan` on the resulting row `after`, given `SND.UNA ≤ SND.NXT` and `finAt` on `after`. -/
@@ -275,6 +280,8 @@ theorem plan_row_fin_span {B E : Type}
 end PrepareRowOrigin
 
 section WriteSentEmitTotal
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `output.Conn.write` is unconditionally total on a prepared row whose buffer satisfies
 `RingWf` and whose plan satisfies `PlanTextSpan`. -/
@@ -607,6 +614,8 @@ end WriteSentEmitTotal
 
 section HostBurstAndAssembly
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `ChangedPairs` when the updated row keeps `ends`, `bound`, `HasFourTuple`, and non-`Listen`
@@ -619,7 +628,7 @@ theorem changedPairs_of_fourTuple
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hcore : SentCorePreserved row row')
     (hft : HasFourTuple row.state) :
     ChangedPairs mem s' at_ row' where
@@ -645,17 +654,17 @@ def AuxTraceChainOk {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret :
 theorem endpointTrace_snoc_aux_list {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (cfg : EndpointConfig)
     (a : Agreed) (reopened : Bool) (t : Nat)
-    {offer : Nat → List (Option Bool)} {handed : Bool} :
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool} :
     ∀ (tr : List (Entry M)) (aux : List TimerAuxEntry),
-      EndpointTraceUntimed cfgOf secret net 0 cfg a tr reopened offer handed →
-      NoPendingEndpointObligations cfg a tr reopened →
+      EndpointTraceUntimed cfgOf secret net 0 cfg a tr reopened offer handed cookie →
+      NoPendingEndpointObligations cfg a tr reopened (cookie := cookie) →
       NotInRxOrLossReaction tr →
       (∀ y ∈ tr, y.time ≤ t) →
       AuxTraceChainOk cfgOf secret net cfg a tr t aux →
       EndpointTraceUntimed cfgOf secret net 0 cfg a
-        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened offer handed ∧
+        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened offer handed cookie ∧
       NoPendingEndpointObligations cfg a
-        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened
+        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened (cookie := cookie)
   | tr, [], htr, hno, _, _, _ => by simpa using ⟨htr, hno⟩
   | tr, k :: ks, htr, hno, hbar, ht, ⟨hvu, hcond, hrec, hrest⟩ => by
     obtain ⟨htr1, hno1, hbar1⟩ := endpointTraceUntimed_and_noPending_snoc_aux

@@ -1,0 +1,204 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
+import TcpLayer.Lemmas.PeerWsOffered
+import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
+
+/-!
+# The seated row's match: the agreement and the handshake segments
+
+A cookie connection agrees on MSS only (RFC 4987 §3.6; DEVIATIONS 3): the
+rebuilt <SYN> carries the cookie's MSS and no other option, the rebuilt
+<SYN,ACK> this side's MSS and no other. So no window scaling, no SACK, no
+Timestamps, no ECN; one SYN of ours, a <SYN,ACK> with no Window Scale; no
+crossing. These are the fields of `RowMatchesInc` that read the agreement and
+the handshake's SYNs, against the seated log.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv TcpLayerTopFrame
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace TcpLayerCookieSeatedPremises
+
+variable {M Bf Rn Rw Ow : Type}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
+  {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
+
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+
+theorem Seat.r_ws (h : SEAT) : r.seg.wsValues = [] := by
+  rw [h.op.synSeg]; simp [Segment.wsValues, TcpLayerCookieTrace.rebuiltSyn_options]
+
+theorem Seat.r_sack (h : SEAT) : r.seg.hasSackPermitted = false := by
+  rw [h.op.synSeg]; simp [Segment.hasSackPermitted, TcpLayerCookieTrace.rebuiltSyn_options]
+
+theorem Seat.s_ws (h : SEAT) : s.seg.wsValues = [] := by
+  rw [h.op.synAckSeg]; simp [Segment.wsValues, TcpLayerCookieTrace.rebuiltSynAck_options]
+
+theorem Seat.ourSyns (h : SEAT) : ourSyns (seatInc inc p a r rm s sm).proto = [s.seg] := by
+  rw [h.op.proto]; exact ourSyns_rs h.op.shape
+
+theorem Seat.peerSyns (h : SEAT) : peerSyns (seatInc inc p a r rm s sm).proto = [r.seg] := by
+  rw [h.op.proto]; exact peerSyns_rs h.op.shape
+
+theorem Seat.peerSyn (h : SEAT) : peerSyn (seatInc inc p a r rm s sm).proto = some r := by
+  rw [h.op.proto]; exact TcpLayerCookieTrace.peerSyn_rs h.op.shape
+
+theorem Seat.established (h : SEAT) :
+    established (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto = false := by
+  rw [h.op.proto]; exact TcpLayerCookieTrace.established_rs _ h.op.shape
+
+theorem Seat.crossing (h : SEAT) : crossingSyns (seatInc inc p a r rm s sm).proto = false := by
+  rw [h.op.proto]; exact crossingSyns_rs h.op.shape
+
+theorem seat_agreed_scaling_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_scaling_sync := by
+  intro _ _
+  show (accepted.agreed.scaling = conn.Scaling.On ↔ _) ∧ (accepted.agreed.scaling = conn.Scaling.On → _) ∧
+    (accepted.agreed.stamps = conn.Stamps.On → _)
+  rw [h.peerSyns, h.acc.scaling, h.acc.stamps, TcpLayerTopPeerWsOffered.peerWsOffered_singleton, h.r_ws]
+  exact ⟨by simp, nofun, nofun⟩
+
+theorem seat_agreed_sack_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_sack_sync := by
+  intro _ _ _
+  show (accepted.agreed.sack = conn.Sack.On ↔ _) ∧ (accepted.agreed.sack = conn.Sack.On → _)
+  rw [h.peerSyn, h.acc.sack]
+  exact ⟨by simp [h.r_sack], nofun⟩
+
+theorem seat_repair_sack_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .repair_sack_sync :=
+  fun _ hr => h.acc.repair hr
+
+theorem seat_agreed_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .agreed_sync := by
+  intro _ _
+  have hsm := h.acc.sendMss
+  rw [h.acc.stamps] at hsm
+  show accepted.agreed.send_mss.val ≤ min a.sendMss
+      (match accepted.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      (match accepted.agreed.stamps with | .On => 12 | .Off => 0) ∧
+    a.rcvShift = accepted.agreed.receive_shift.val ∧ a.sndShift = accepted.agreed.send_shift.val ∧
+    a.tsOk = (match accepted.agreed.stamps with | .On => true | .Off => false) ∧
+    a.pawsEnabled = true ∧ (established a (seatInc inc p a r rm s sm).proto = true → _)
+  rw [h.acc.stamps, h.acc.facts.ends_eq, h.op.agreedMss, h.op.agreedRcv, h.op.agreedSnd, h.op.agreedTs,
+    h.op.agreedPaws, h.acc.receiveShift, h.acc.sendShift]
+  exact ⟨hsm, rfl, rfl, rfl, rfl, fun he => by
+    have := h.established; change established a _ = false at this
+    rw [this] at he; cases he⟩
+
+theorem seat_our_syns_ws (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .our_syns_ws := by
+  intro _ s1 h1 s2 h2
+  rw [h.ourSyns, List.mem_singleton] at h1 h2
+  rw [h1, h2]
+
+theorem seat_ts_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ts_sync := by
+  intro _ hon
+  change accepted.agreed.stamps = _ at hon
+  rw [h.acc.stamps] at hon; cases hon
+
+theorem seat_cong_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .cong_sync := by
+  intro _ he
+  rw [h.established] at he; cases he
+
+theorem seat_cubic_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .cubic_sync := by
+  intro _ _ active
+  change accepted.cc.cubic.epoch_active = true at active
+  rw [h.acc.epoch] at active; cases active
+
+theorem seat_owed_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .owed_sync := by
+  intro _ q hq
+  change q ∈ owedReplies a (seatInc inc p a r rm s sm).proto at hq
+  rw [h.op.proto, owedReplies_rs a h.op.shape] at hq
+  cases hq
+
+theorem seat_syn_unacked_syn_acks (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_unacked_syn_acks := by
+  intro _ _ _ _ s1 hs1
+  rw [h.ourSyns, List.mem_singleton] at hs1
+  subst hs1
+  refine ⟨TcpLayerCookieTrace.s_isSynAck h.op.shape, ?_⟩
+  show s.seg.wsValues.isEmpty = true ↔ accepted.agreed.scaling = conn.Scaling.Off
+  rw [h.s_ws, h.acc.scaling]
+  simp
+
+theorem seat_syn_ack_ts_stamps (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_ts_stamps := by
+  intro _ s1 hs1
+  rw [h.ourSyns] at hs1
+  simp [TcpLayerCookieTrace.s_isSynAck h.op.shape] at hs1
+  subst hs1
+  refine ⟨(fun hs => nomatch h.state.symm.trans hs), ?_⟩
+  show (!s.seg.tsValues.isEmpty) = (match accepted.agreed.stamps with | .On => true | .Off => false)
+  rw [h.op.shape.s_ts, h.acc.stamps]
+  rfl
+
+theorem seat_syn_ack_ts_offer (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_ts_offer := by
+  intro _ _ _ hnil
+  rw [h.ourSyns] at hnil
+  cases hnil
+
+theorem seat_crossing_offers (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .crossing_offers := by
+  intro _ _ hcr
+  rw [h.crossing] at hcr; cases hcr
+
+theorem seat_syn_recv_crossing_offer (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_crossing_offer := by
+  intro _ _ hany
+  rw [h.ourSyns] at hany
+  simp [TcpLayerCookieTrace.s_isInitialSyn h.op.shape] at hany
+
+theorem seat_receive_mss_ok (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .receive_mss_ok := by
+  intro _
+  show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network 0#u32
+  rw [h.acc.facts.ends_eq]; exact h.acc.receiveMss
+
+theorem seat_syn_probe_unanswered (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_probe_unanswered :=
+  fun _ _ => h.acc.probeAnswered
+
+theorem seat_probe_at_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .probe_at_sync :=
+  TcpLayerTopFrame.probeAt_far h.acc.probeAt
+
+theorem seat_syn_ack_peer_sync (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_ack_peer_sync :=
+  fun _ _ _ => ⟨r, h.peerSyn, h.rnext_u32⟩
+
+theorem seat_ecn_setup_syn_ack (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ecn_setup_syn_ack := by
+  intro _ hon
+  change accepted.agreed.ecn = _ at hon
+  rw [h.ecnOff] at hon; cases hon
+
+theorem seat_unsent_syn_no_syns (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .unsent_syn_no_syns := by
+  intro _ heq
+  change sent.val = start.val at heq
+  have := h.sentVal; omega
+
+theorem seat_retrans_timer_ge_lastSend (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_timer_ge_lastSend := by
+  intro _ hne
+  exact absurd (show accepted.timers.retransmit = seq.FAR from h.acc.facts.timers.1) hne
+
+theorem seat_last_send_rto (h : SEAT) :
+    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .last_send_rto := by
+  intro _ he
+  rw [h.established] at he; cases he
+
+end TcpLayerCookieSeatedPremises

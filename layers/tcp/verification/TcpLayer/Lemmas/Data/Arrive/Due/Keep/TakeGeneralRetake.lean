@@ -43,6 +43,8 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.MatchesPeer
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -394,22 +396,35 @@ variable {M Bf Rn Rw Ow : Type}
 /-! ## The take on the ticked host -/
 
 /-- `owe_with_ts` reads and writes only the owed ring. -/
-theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (_laws : TcpStorageLaws mem)
     (T : Tcp M Bf Rn Rw Ow) (R : Rw) (ends : conn.Ends) (reply : arrive.Reply) (tos : U8)
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
-  cases advises : TcpEffect.Tcp.replyAdvises reply
-  case true =>
-    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise,
-      TcpEffect.Tcp.owe_with_ts_advise, bind_ok]
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨back, hmut, -⟩ := (owedLaw laws).as_mut T.owed
-  simp only [hmut, bind_ok, uncurry_apply_pair]
-  by_cases hfull : T.owed_len >= Slice.len ((owedLaw laws).view T.owed)
-  · simp only [hfull, ↓reduceIte, bind_ok]
-  · simp only [hfull, ↓reduceIte, bind_ok]
-    cases reply <;> simp only [Std.bind_assoc, bind_assoc_eq, bind_ok, bind_tc_ok]
+  rw [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.owe_with_ts_eq]
+  cases reply with
+  | None => simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
+  | Advise => simp only [TcpEffect.Tcp.replyAdvises, ↓reduceIte, Std.bind_ok]
+  | Reset sq =>
+    simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
+    rw [TcpEffect.queue_owed_rows]
+    simp only [Std.bind_assoc, Std.bind_ok]
+    congr 1
+    funext x
+    obtain ⟨b, t⟩ := x
+    show ok ({ t with rows := R } : Tcp M Bf Rn Rw Ow) =
+      Std.bind (ok t) (fun s => ok ({ s with rows := R } : Tcp M Bf Rn Rw Ow))
+    rw [Std.bind_ok]
+  | ResetAck ak =>
+    simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte, lift, Std.bind_ok]
+    rw [TcpEffect.queue_owed_rows]
+    simp only [Std.bind_assoc, Std.bind_ok]
+    congr 1
+    funext x
+    obtain ⟨b, t⟩ := x
+    show ok ({ t with rows := R } : Tcp M Bf Rn Rw Ow) =
+      Std.bind (ok t) (fun s => ok ({ s with rows := R } : Tcp M Bf Rn Rw Ow))
+    rw [Std.bind_ok]
 
 #print axioms owe_with_ts_rows
 
@@ -522,10 +537,17 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     | moved find tick =>
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick; simp at tick
-    | row find tick atRow =>
+    | cookie find => rw [hfind] at find; simp at find
+    | goneCookie find tick =>
+      rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
+      rw [htick] at tick; simp at tick
+    | row find tick confirm atRow =>
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick
       obtain ⟨-, rfl⟩ := Prod.mk.inj (inj tick)
+      rw [TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread
+        (TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_open hst2))] at confirm
+      obtain rfl := inj confirm
       have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
         decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
         row2 hread (open_ne hst2).2.1

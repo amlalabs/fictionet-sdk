@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,6 +35,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvDue
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Named post-tick continuations of a due sent `SYN-RECEIVED` arrival — collecting the
@@ -41,21 +44,21 @@ observer reads and open arms that the four post-tick branches read on the ticked
 host `after`. -/
 structure SynRecvDueInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop where
   /-- Phase 4 `TickRecordInputs` for any due sent `SYN-RECEIVED` row of `s` at `effNow s now`. -/
   tickInputs : ∀ (cs : Nat → List (Inc Msg)) (slot : Usize) (row : conn.Conn Bf Rn),
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l →
     SlotSome mem s slot row → row.state = .SynReceived →
     TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs slot row (effNow s now)
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-    TcpTopRel mem laws config key after l' h →
+    TcpTopRel mem laws config key cookieKey after l' h →
     0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now)
   /-- `awaited` arm (`crossing = .Awaited`, taken) on a ticked `SYN-RECEIVED` row. -/
   awaitedTaken : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-    TcpTopRel mem laws config key after l' h →
+    TcpTopRel mem laws config key cookieKey after l' h →
     after.clock = effNow s now →
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -74,13 +77,13 @@ structure SynRecvDueInputs
         ok (some slot) →
       SlotSome mem after slot current → current.state = .SynReceived →
       current.incarnation.send_cold.crossing = .Awaited →
-      TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+      TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- `synRecv_dispatch`'s `CrossingOffers` premise on a ticked `SYN-RECEIVED` row. -/
   hco : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},
-    TcpTopRel mem laws config key after l' h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' →
-    RowsInv mem laws config key after cs' l' →
+    TcpTopRel mem laws config key cookieKey after l' h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey after cs' l' →
     SlotSome mem after slot current → current.state = .SynReceived →
     (cs' (slotRecordId slot current)).getLast? = some inc →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
@@ -88,7 +91,7 @@ structure SynRecvDueInputs
   /-- `synRecv_dispatch`'s `hnc` premise on a ticked `SYN-RECEIVED` row. -/
   hnc : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     {slot : Usize} {current : conn.Conn Bf Rn} {inc : Inc Msg},
-    TcpTopRel mem laws config key after l' h →
+    TcpTopRel mem laws config key cookieKey after l' h →
     SlotSome mem after slot current → current.state = .SynReceived →
     current.incarnation.send_cold.crossing ≠ .Awaited →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
@@ -96,7 +99,7 @@ structure SynRecvDueInputs
   /-- `synRecv_dispatch`'s challenge-ACK observer facts on a ticked `SYN-RECEIVED` row. -/
   hchallenge : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {inc : Inc Msg},
-    TcpTopRel mem laws config key after l' h →
+    TcpTopRel mem laws config key cookieKey after l' h →
     SlotSome mem after slot current → current.state = .SynReceived →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
     current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -105,11 +108,11 @@ structure SynRecvDueInputs
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
       current.incarnation.challenge.window_ms.val
   /-- Open `Outcome.process` arm (taken) for a ticked quiet `SYN-RECEIVED` row. -/
-  hprocTaken : SynRecvProcArmTaken
+  hprocTaken : (SynRecvProcArmTaken cookieKey)
   /-- The selected row still has only its SYN,ACK in flight after the tick. -/
   sendMax : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     {slot : Usize} {current : conn.Conn Bf Rn},
-    TcpTopRel mem laws config key after l' h →
+    TcpTopRel mem laws config key cookieKey after l' h →
     SlotSome mem after slot current → current.state = .SynReceived →
     current.send.max.val ≤ current.send.iss.val + 1
 

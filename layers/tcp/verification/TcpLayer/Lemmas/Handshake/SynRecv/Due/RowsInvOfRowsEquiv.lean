@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cookie.OpenCookieListenerEquiv
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -34,6 +35,9 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,6 +53,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvDue
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -62,7 +68,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived)
     (last : (cs (slotRecordId slot row)).getLast? = some inc)
@@ -80,7 +86,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     (control : (∃ pos, earliestRtoPosition inc.agreed (entries inc.log) = some pos) ∨
       ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
@@ -148,9 +154,9 @@ theorem synRecv_controlOnly_of_rto_or_ack
 theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key s cs l) :
-    RowsInv mem laws config key s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen⟩ := heq
+    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey s cs l) :
+    RowsInv mem laws config key cookieKey s0 cs l := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -267,12 +273,16 @@ theorem take_general_obsEq_of_open_tick
     cases found with
     | untaken find => cases Result.ok_injective (hfind0.symm.trans find)
     | closed find => cases Result.ok_injective (hfind0.symm.trans find)
-    | row find tick atRow =>
+    | cookie find => cases Result.ok_injective (hfind0.symm.trans find)
+    | row find tick confirm atRow =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       obtain rfl := (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).2
-      obtain ⟨final_s0, atRow0, equiv⟩ := TcpLayerTakeGeneral.atRow_of_rowsEquiv laws hobsA atRow
+      -- The confirm hook on hosts with the same rows: the same answer, at any key.
+      obtain ⟨confirmed, confirmA, equivConfirm⟩ :=
+        TcpLayerCookieCongr.open_cookie_listener_of_rowsEquiv laws hobsA confirm
+      obtain ⟨final_s0, atRow0, equiv⟩ := TcpLayerTakeGeneral.atRow_of_rowsEquiv laws equivConfirm atRow
       exact ⟨final_s0, TcpLayerTakeGeneral.of_run mem
-        (.kept hs0_clk hdec hseg hign (.row hfind_s0 htick_s0 atRow0)), equiv⟩
+        (.kept hs0_clk hdec hseg hign (.row hfind_s0 htick_s0 confirmA atRow0)), equiv⟩
     | gone find tick =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
@@ -280,6 +290,9 @@ theorem take_general_obsEq_of_open_tick
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
     | moved find tick =>
+      obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
+      cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
+    | goneCookie find tick =>
       obtain rfl := Option.some.inj (Result.ok_injective (hfind0.symm.trans find))
       cases (Prod.mk.inj (Result.ok_injective (htick1.symm.trans tick))).1
 

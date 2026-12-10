@@ -53,13 +53,13 @@ variable {Message : Type}
 theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
     (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (h : NoProc (proj tr))
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff cookie := by
   have oldIss := H.isnClockDrivenOk
   have oldOffers := H.timestampOfferOk
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19,
@@ -143,10 +143,10 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
       invalidAckPaced_agreed (cfgOf secret) a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i) t
     simpa only [ChallengeThrottleOk, challengeAnswered, phases, paced,
       TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using h44.2.2.1
-  · intro formula fresh pe member
+  · intro formula ck fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_pe1 h member
-    have was := oldIss formula fresh (pre, entry) member
+    have was := oldIss formula ck fresh (pre, entry) member
     cases entry <;> first | trivial |
       simpa only [IsnFormulaOk, sndState_agreed_noProc a a' _ hn] using was
   · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'
@@ -157,10 +157,10 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     rw [TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc a a' cfg.rto
       (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take hp _)]
 
-theorem noPendingEndpointObligations_agreed_noProc (cfg : EndpointConfig) (a a' : Agreed)
+theorem noPendingEndpointObligations_agreed_noProc {cookie : Bool}(cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : NoProc (proj tr))
-    (H : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a' tr reopened :=
+    (H : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) :=
   noPendingEndpointObligations_noProc cfg a a' reopened h H
 
 /-- A log whose every event is allowed and in which no peer SYN was processed has
@@ -192,15 +192,15 @@ theorem noProc_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
 theorem endpointTraceUntimed_agreed_of_peerSyn_none {Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (HN : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (HN : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff ∧
-      NoPendingEndpointObligations cfg a' tr reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff cookie ∧
+      NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) := by
   have h : NoProc (proj tr) := noProc_of_peerSyn_none H.events_ok hps
   exact ⟨endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm cfg a a' reopened h H hclk,
     noPendingEndpointObligations_agreed_noProc cfg a a' reopened h HN⟩

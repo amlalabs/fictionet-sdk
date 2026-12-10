@@ -1,3 +1,5 @@
+import TcpLayer.Step.Handshake.Arrive.Cookie.ListenSeatedWith
+import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -35,6 +37,9 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,13 +54,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeListenBackpressure
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The new native reset guard justifies backpressure only for the listener
 selected by the RFC dispatch and with the offer read from that record. -/
-theorem listener_syn_reset_controlOnly {Message Secret : Type}
+theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag} {Message Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
@@ -68,13 +75,13 @@ theorem listener_syn_reset_controlOnly {Message Secret : Type}
     (options : TcpSegmentRfc.Rep d.options incoming.seg.options)
     (flags : incoming.seg.header.flags = Flags.ofNat sg.flags.val)
     (guard : Tcp.listen_syn_would_owe_reset mem host slot sg d.options.mss = ok true)
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (hold : Holds cs (toHostLog log) nm (.listen listener))
     (dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener))
     (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
     (localAddress : incoming.s.ip.localAddress = incoming.destination)
     (accepted : incoming.Accepted) (initial : incoming.seg.isInitialSyn = true) :
-    (HostCalls.form Message cfgOf secret tolPpm cfg).controlOnly log
+    (HostCalls.form Message cfgOf secret tolPpm cfg cookies).controlOnly log
       (.host (.segment incoming.source incoming.destination incoming.s)) := by
   have evaluation := TcpLayerTier1.listen_syn_would_owe_reset_decoded mem host slot row d incoming.seg
     sg _ selected state offer stamps options flags
@@ -103,7 +110,11 @@ private theorem listener_would_reset
     (by rw [TcpLayerArrive.has_ack, ack]))
 
 /-- A LISTEN row that needs to send a reset and has a full reset ring keeps
-the transport offer blocked. The row clock still advances before refusal. -/
+the transport offer blocked. The row clock still advances before refusal. At
+any key: the confirm hook runs on the row before the ring is read, so a
+confirming <ACK> it seats (RFC 4987 §3.6) is taken
+(`listen_seated_taken_of_datagram`, from what the step reads of the datagram,
+which the <ACK> case names). -/
 theorem arrive_listen_reset_full_of_guard_with
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -113,7 +124,7 @@ theorem arrive_listen_reset_full_of_guard_with
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key host log events)
+    (rel : TcpTopRel mem laws config key cookieKey host log events)
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -126,22 +137,28 @@ theorem arrive_listen_reset_full_of_guard_with
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (reason :
       ((Flags.ofNat decoded.fields.flags.val).rst = false ∧
-        (Flags.ofNat decoded.fields.flags.val).ack = true) ∨
+        (Flags.ofNat decoded.fields.flags.val).ack = true ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        syns_of dg = ok sy ∧
+        (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
-        (tcpHostForm config.receive_bytes key).controlOnly log
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
-    (hrows : RowsInv mem laws config key host cs log)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey host cs log)
     (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
-    TcpLayerTopArriveOver.ArriveOblOver mem config key
-      (TcpLayerTopArriveOver.RowBumpAt mem laws config key host cs) host log events now
-      (.Upward (.Transport proto dg)) := by
+    TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
+      (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
+        TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey host cs s' l')
+      host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -224,14 +241,40 @@ theorem arrive_listen_reset_full_of_guard_with
   obtain ⟨sg, segRead, _, _, flags, _, _, _, _, _⟩ :=
     seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
+  -- The confirm hook on the listener: a confirming <ACK> it seats, or the host as it was.
+  obtain quietRun | ⟨seated, addresses, data, synsRead, unicast⟩ :
+      cookie.Tcp.open_cookie_listener mem next slot net decoded sg sy eff 0#u32 = ok next ∨
+        (TcpLayerCookieListenSplit.SeatedRun mem next slot net decoded sg sy eff ∧
+          fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+          syns_of dg = ok sy ∧
+          (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+            (netSwap (netOf net)).localGroup) = false) := by
+    rcases reason with ⟨-, -, addresses, data, synsRead, unicast⟩ | cold
+    · exact (TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := sg)
+        (syns := sy) (eff := eff) update.at_row).imp id
+        fun seated => ⟨seated, addresses, data, synsRead, unicast⟩
+    · obtain ⟨guard, -⟩ := cold sg segRead
+      have opening := ok_inj ((TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg
+        decoded.options.mss rowRun state).symm.trans guard)
+      have synSet : (Flags.ofNat sg.flags.val).syn = true := by
+        cases synBit : (Flags.ofNat sg.flags.val).syn
+        · rw [synBit] at opening; simp at opening
+        · rfl
+      exact Or.inl (TcpLayerCookieQuiet.open_cookie_listener_quiet mem update.at_row
+        (TcpLayerCookieQuiet.quiet_of_syn synSet))
+  rotate_left
+  · exact (TcpLayerCookieListenSplit.listen_seated_taken_of_datagram rel addresses network data synsRead
+      decode segRead segAdmitted unicast clock equiv find selected state tick seated
+      (fun r final run => finish r final (takeEq.trans run)) hreads hrows hnb hdue).over
   obtain ⟨legacy, readLegacy, cold, control⟩ :
       ∃ legacy,
         Tcp.row_would_owe_reset mem next slot sg = ok legacy ∧
         (legacy = false →
           Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true) ∧
-        (tcpHostForm config.receive_bytes key).controlOnly log
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
           (tcpReading.below (downs events) (.record (.Upward (.Transport proto dg)))) := by
-    rcases reason with ⟨rst, ack⟩ | cold
+    rcases reason with ⟨rst, ack, -⟩ | cold
     · have originalReset := listener_would_reset mem host slot row sg rowRun state
         (by rw [flags]; exact rst) (by rw [flags]; exact ack)
       have willReset := listener_would_reset mem next slot stepped sg update.at_row state
@@ -274,12 +317,14 @@ theorem arrive_listen_reset_full_of_guard_with
     cases same
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
-  have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
-    eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
-    (TcpEffect.rowSynOffer stepped sg) none handoff
-    ((owedLaw laws).as_ref next.owed) fullNext legacy readLegacy cold
+  have taken : Tcp.take_general mem start net bytes sy ce eff = ok (.Untaken, next) := by
+    refine TcpLayerTakeGeneral.of_run mem (.kept clockStart decode segRead segAdmitted
+      (.row startFind tick quietRun ?_))
+    cases legacy with
+    | true => exact .refused handoff ((owedLaw laws).as_ref next.owed) fullNext readLegacy
+    | false => exact .refusedSyn handoff ((owedLaw laws).as_ref next.owed) fullNext readLegacy (cold rfl)
   have arrive := finish .Untaken next (takeEq.trans taken)
-  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock log now)
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ := step_noop_event_with
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ impossible => by simp [event] at impossible)
@@ -294,8 +339,9 @@ theorem arrive_listen_reset_full_of_guard_with
       startDue startSelected update rfl rfl rowLe (by rw [startClock])
   have owe := prepare (by rw [full]; exact rel.clock_inv.owed_cap_pos)
   exact ⟨.Done, next, arrive, trivial, Or.inr ⟨rfl, owe, control, [event],
-    ⟨nextRel, reads1, nextRowsInv, nextNb, nextDue, update.count.trans startCount, slot, row, eff,
-      selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
+    TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump
+      ⟨nextRel, reads1, nextRowsInv, nextNb, nextDue, update.count.trans startCount, slot, row, eff,
+        selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
 
@@ -308,7 +354,7 @@ theorem arrive_listen_reset_full_of_guard
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key host log events)
+    (rel : TcpTopRel mem laws config key cookieKey host log events)
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -321,24 +367,30 @@ theorem arrive_listen_reset_full_of_guard
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (reason :
       ((Flags.ofNat decoded.fields.flags.val).rst = false ∧
-        (Flags.ofNat decoded.fields.flags.val).ack = true) ∨
+        (Flags.ofNat decoded.fields.flags.val).ack = true ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        syns_of dg = ok sy ∧
+        (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
-        (tcpHostForm config.receive_bytes key).controlOnly log
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
-  exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
+  exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
     (arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish
       hreads hrows hnb hdue)
 
 #print axioms arrive_listen_reset_full_of_guard_with
 
-/-- The ordinary LISTEN ACK leaves the offer blocked when its reset ring is full. -/
+/-- The ordinary LISTEN ACK leaves the offer blocked when its reset ring is full,
+unless the confirm hook seats it (RFC 4987 §3.6): then it is taken. -/
 theorem arrive_listen_reset_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -348,7 +400,7 @@ theorem arrive_listen_reset_full
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns)
     (ce : Bool) (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key host log events)
+    (rel : TcpTopRel mem laws config key cookieKey host log events)
     (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -358,6 +410,11 @@ theorem arrive_listen_reset_full
     (full : host.owed_len.val = ((owedLaw laws).view host.owed).length)
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = true)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (synsRead : syns_of dg = ok sy)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (netOf net)).localGroup) = false)
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
@@ -365,10 +422,10 @@ theorem arrive_listen_reset_full
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveObl mem laws config key host log events now (.Upward (.Transport proto dg)) :=
+    ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
   arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
     rel prepare network decode admitted find selected state full inputBytes below
-    (Or.inl ⟨rst, ack⟩) finish
+    (Or.inl ⟨rst, ack, addresses, data, synsRead, unicast⟩) finish
 
 #print axioms arrive_listen_reset_full_of_guard
 #print axioms arrive_listen_reset_full

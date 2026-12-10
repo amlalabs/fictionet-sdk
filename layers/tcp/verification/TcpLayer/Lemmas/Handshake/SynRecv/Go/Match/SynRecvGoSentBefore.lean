@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Frame.ButKarn
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -32,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -167,11 +169,11 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (h : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened) :
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds]
   rw [procInc_entries]
-  exact h
+  exact (by exact_flag h)
 
 #print axioms synRecv_go_no_pending_obl
 
@@ -230,7 +232,7 @@ theorem synRecv_go_settings_reads {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {b : Bool} (k : SynRecvGoKeep c c' sg b) (hm : RowMatchesInc lwB lwE l nm c inc)
+    {b : Bool} (k : SynRecvGoKeep c c' sg b) (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
     (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.settings_reads.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hset : ∀ e ∈ es, e.setting = false := by
@@ -377,15 +379,16 @@ theorem synRecv_go_last_send_rto {bR : core.convert.AsRef B (Slice U8)} {bM : co
 one active after the ACK was active before and not covered (`hkarn`, from
 `TcpLayerTopCloseArriveAckSyncSpec.accept_ack_advancing_karn_spec` through
 `synRecv_go_tail_rows`), but the old row's marker ends at most at SND.MAX = ISS + 1
-(`RowMatchesInc.karn_sync`, `RowReads.synrecv_max`), which the ACK covers. -/
+(`hkarn0`: `RowMatchesInc.karnSeqLe` of a matched row; `RowReads.synrecv_max`), which the
+ACK covers. -/
 theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc inc' : Inc Msg}
+    {l' : List (CallsEv Msg)} {nm' : Nat} {c c' : conn.Conn B E} {inc' : Inc Msg}
     {sg : arrive.Seg}
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hui : c.send.una = c.send.iss)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hkarn0 : c.karn.active = true → c.karn.seq.val ≤ c.send.max.val)
     (hkarn : c'.karn.active = true → c.karn.active = true ∧ c'.send.una.val < c.karn.seq.val) :
     Fld.karn_sync.holds lwB lwE l' nm' c' inc' := by
   obtain ⟨heq, hu1, hmax1⟩ := synRecv_go_una_max k hui hsynmax
@@ -393,7 +396,7 @@ theorem synRecv_go_karn_sync {bR : core.convert.AsRef B (Slice U8)} {bM : core.c
     cases h : c'.karn.active
     · rfl
     · obtain ⟨act0, hlt⟩ := hkarn h
-      obtain ⟨-, hle, -⟩ := (hm.karn_sync hft).1 act0
+      have hle := hkarn0 act0
       omega
   have hmu := congrArg UScalar.val heq
   dsimp only [Fld.holds]
@@ -421,10 +424,10 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hes : ∀ e ∈ es, ReactEntry e)
     (hlen : c'.send_buffer.len.val = c.send_buffer.len.val)

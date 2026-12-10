@@ -22,6 +22,7 @@ import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.After
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,7 +38,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersReset
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Helpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4: `step_clock`, `deferred`, `offer_reset`, and `Prepared.Reset` `emit`/`unsent`
 
@@ -93,23 +98,23 @@ variable {M Bf Rn Rw Ow : Type}
 theorem calls_time_le_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (hClk : ClockInv mem laws receiveBytes key s l) :
+    (hClk : ClockInv mem laws receiveBytes key cookieKey s l) :
     ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ s.clock.val := by
   intro e he ta hta
   rw [hClk.clock_eq]
-  exact latest_ge_of_mem (tcpHostForm receiveBytes key) he hta
+  exact latest_ge_of_mem (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) he hta
 
 theorem effNow_eq_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} (now : U64)
-    (hClk : ClockInv mem laws receiveBytes key s l) :
-    (effNow s now).val = (tcpHostForm receiveBytes key).clock l now := by
+    (hClk : ClockInv mem laws receiveBytes key cookieKey s l) :
+    (effNow s now).val = (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
   rw [effNow_val, hClk.clock_eq]
   rfl
 
 theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
-    (hKept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
     (hbelow : ev.below = [])
     (habove : ev.above = [])
@@ -118,7 +123,7 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
     (howed : ∃ ost', owedState (l ++ [ev]) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ [ev]) = some prs')
     (hnd : NonDecreasing (l ++ [ev])) :
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) h := by
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev]) h := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
       simp only [toHostLog_append, hhost, List.append_nil]
@@ -161,7 +166,7 @@ private theorem forall2_append {α β : Type} {R : α → β → Prop} {l₁ l�
 theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8} {d : Down}
-    (hKept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
     (hbelow : ev.below = [])
     (habove : ev.above = [])
@@ -171,7 +176,7 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
     (howed : ∃ ost', owedState (l ++ [ev]) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ [ev]) = some prs')
     (hnd : NonDecreasing (l ++ [ev])) :
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev]) (h ++ [.down (.unit rq octets)]) := by
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev]) (h ++ [.down (.unit rq octets)]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
       simp only [toHostLog_append, hhost, List.append_nil]
@@ -212,7 +217,7 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
 theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {f : Nr} {d : Down}
-    (hKept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
     (hbelow : ev.below = [.sendError (tcpIpRefusalOf f)])
     (habove : ev.above = [])
@@ -222,7 +227,7 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     (howed : ∃ ost', owedState (l ++ [ev]) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ [ev]) = some prs')
     (hnd : NonDecreasing (l ++ [ev])) :
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.down (.request rq), .unsent f]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · have hostEq : toHostLog (l ++ [ev]) = toHostLog l := by
@@ -267,14 +272,14 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
 
 theorem recoverable_back_of_own {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
-    (hown : (tcpHostForm receiveBytes key).Own ev)
+    (hown : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Own ev)
     (hev_t : ev.time = some t)
-    (hle : (tcpHostForm receiveBytes key).latest l ≤ t)
-    (hrec : (tcpHostForm receiveBytes key).Recoverable (l ++ [ev])
-      ((tcpHostForm receiveBytes key).latest (l ++ [ev]))) :
-    (tcpHostForm receiveBytes key).Recoverable l ((tcpHostForm receiveBytes key).latest l) := by
+    (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (hrec : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
+      ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]))) :
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l) := by
   obtain ⟨ext, hex_own, hex_from, hex_fin⟩ := hrec
-  have hlat : (tcpHostForm receiveBytes key).latest (l ++ [ev]) = t := by
+  have hlat : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) = t := by
     rw [latest_append, latest_singleton _ _ t hev_t]; omega
   refine ⟨ev :: ext, ?_, ?_, ?_⟩
   · intro e he
@@ -304,6 +309,8 @@ theorem nonDecreasing_swap_same_time {l ext : List (CallsEv Msg)} {e1 e2 : Calls
 end Helpers
 
 section Deferred
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -414,6 +421,8 @@ end Deferred
 
 section OfferReset
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -490,10 +499,6 @@ theorem find_aborts_of_mem_nodup (nm : Nat) (e : QueuedReply) :
       simp only [hb]
       exact find_aborts_of_mem_nodup nm e rest hnd.2 hrest
 
-/-- Wire header length of a queued `Owed` reset (`32` with Timestamps, `20` without). -/
-def owedHdrLen (o : Owed) : Usize :=
-  if o.ts_present then 32#usize else fictionet_proto_tcp.segment.FIXED_LEN
-
 theorem owe_with_reset_exact
     (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_present : Bool) (ts_val ts_ecr : U32)
@@ -507,6 +512,7 @@ theorem owe_with_reset_exact
       s2.key = s.key ∧ s2.reports_owed = s.reports_owed ∧ s2.advice_owed = s.advice_owed ∧
       s2.deferred_mask = s.deferred_mask ∧ s2.deferred_at = s.deferred_at ∧
       s2.owed_start = s.owed_start ∧
+      s2.cookies = s.cookies ∧ s2.cookie_sent_at = s.cookie_sent_at ∧
       s2.owed_len.val = s.owed_len.val + 1 ∧
       ((owedLaw laws).view s2.owed).length = cap ∧
       ∀ j, j < cap →
@@ -556,12 +562,13 @@ theorem owe_with_reset_exact
     ok_of_spec (UScalar.add_spec (x := s.owed_len) (y := 1#usize) (by scalar_tac))
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
   let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
-  have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
-    simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
-    rw [hmut, bind_ok]
-    dsimp only [item, abortResetOwed] at hupd
-    simp only [uncurry_apply_pair, hnge, ↓reduceIte, hat, bind_ok, hat1, hupd, hi, s2]
-  refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
+  have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 :=
+    (TcpEffect.owe_with_ts_effect mem s ends _ tos hop ts_present ts_val ts_ecr _).mpr
+      (.reset (r := (true, s2)) rfl
+        (.queued hmut (show s.owed_len < Slice.len ((owedLaw laws).view s.owed) from
+          (show s.owed_len.val < (Slice.len ((owedLaw laws).view s.owed)).val by
+            have := hnge; simp only [ge_iff_le, not_le] at this; exact this)) hat (by unfold TcpEffect.wrapAt; exact hat1) hupd hi))
+  refine ⟨s2, howe, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hiv', ?_, ?_⟩
   · change ((owedLaw laws).view (back places1)).length = cap
     rw [hback places1 hlen1]; exact hlen1
   · intro j hj
@@ -579,6 +586,8 @@ theorem owe_with_reset_exact
 end OfferReset
 
 section EmitUnsentReset
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

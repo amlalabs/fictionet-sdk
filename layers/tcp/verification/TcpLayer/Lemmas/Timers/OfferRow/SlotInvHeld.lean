@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,6 +56,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `seat_syn_iss` (plus bumping `now` to `eff`) preserves `RowMatchesInc` via
 `TcpLayerTopFrame.rowMatchesInc_row_step` when the unsent SYN row has clean
@@ -382,8 +385,8 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {persist wake : U64}
-    (rows : RowsInv mem laws config key s cs l)
-    (h : SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i row)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (h : SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed i row)
     (slot : SlotSome mem s i row)
     (noReset : row.reset = .None)
     (held : TcpLayerTopTimersWake.planOf mem row = ok .Held)
@@ -404,7 +407,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
-    SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed i
+    SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed i
       { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } := by
   let after : conn.Conn Bf Rn :=
     { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
@@ -562,6 +565,8 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
 
 section OfferDischarge
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- When every event in `prior` occurred at `r.clock l now`, asking at either
@@ -569,13 +574,13 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 theorem r_clock_append_of_at
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
-    (now asked : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now asked : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (hAsked : asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now)
-    (priorAt : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock l now) prior) :
-    (tcpHostForm config.receive_bytes key).clock (l ++ prior) asked =
-      (tcpHostForm config.receive_bytes key).clock l now := by
-  set r := tcpHostForm config.receive_bytes key
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) prior) :
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prior) asked =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  set r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   obtain ⟨hlo, hhi⟩ := latest_append_le r (r.clock l now) l prior priorAt
   have hEff : (effNow s now).val = r.clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv

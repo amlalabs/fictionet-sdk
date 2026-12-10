@@ -110,13 +110,12 @@ private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
   simp only [decide_eq_true_eq] at hdlt hlt
   omega
 
-theorem noPendingEndpointObligations_snoc_replyRst
-    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
+theorem noPendingEndpointObligations_snoc_replyRst {cookie : Bool}    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (h : x.d.action = .replyRst)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hne : x.d.action ≠ .process := by rw [h]; decide
   have hne_rst : x.d.action ≠ .reset := by rw [h]; decide
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
@@ -193,7 +192,7 @@ theorem noPendingEndpointObligations_snoc_replyRst
     have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr i hlt)
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt hnr]; exact hkr,
       by rw [getElem?_snoc_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
-  · intro i j s n x' m' hij hi hj hss hso hout sample
+  · intro i j s n x' m' hij hi hj hck hss hso hout sample
     obtain ⟨hlen, _⟩ := List.getElem?_eq_some_iff.mp hj
     have hlej : j ≤ tr.length := by simp at hlen; omega
     rcases Nat.lt_or_eq_of_le hlej with hltj | heqj
@@ -203,7 +202,7 @@ theorem noPendingEndpointObligations_snoc_replyRst
       rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_of_le (by omega)] at hout
       have oldSample := (rttSamplingPossible_append a tr [.received x m] i j hltj).mp sample
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout oldSample
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hout oldSample
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr _ j hltj hnr]; exact hkr,
         t, r, by rw [getElem?_snoc_lt hkl]; exact hk⟩

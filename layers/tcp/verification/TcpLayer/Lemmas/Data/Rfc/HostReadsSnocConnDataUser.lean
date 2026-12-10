@@ -93,13 +93,13 @@ theorem stateOf_append_last_snoc_end (init : List (Inc Message)) (last : Inc Mes
 /-- Appending `.conn nm ⟨none, none, .entry e⟩` (where `e` is an `IsDataUserEntry`,
 `nm` already appears in `log`, and `cs nm = init ++ [last]`) preserves `HostReads`,
 given the extended log read with the host observations of `last` before the call. -/
-theorem hostReads_snoc_conn_dataUser {Secret : Type}
+theorem hostReads_snoc_conn_dataUser {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsDataUserEntry e)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
@@ -110,7 +110,7 @@ theorem hostReads_snoc_conn_dataUser {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry e⟩
   obtain ⟨_, _, _, reopens, lastStart, _, _, _, _⟩ := hreads.1 nm hmem

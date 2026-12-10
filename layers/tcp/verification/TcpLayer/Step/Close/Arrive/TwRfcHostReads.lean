@@ -34,10 +34,10 @@ open TcpLayerTopRecoverable TcpProtoSpec.Lookup in
 (staying in `csSnoc`, whether `ended` stays `false` or flips to `true` via `.reset`). The
 event meets the host's arrival rules after `L` (`hevok`), and the extended log meets the
 connection's rules with the host's observations after the event (`hok`). -/
-theorem hostReads_snoc_conn_received {Secret Message : Type}
+theorem hostReads_snoc_conn_received {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (x : Tagged Message)
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -58,9 +58,11 @@ theorem hostReads_snoc_conn_received {Secret Message : Type}
         (TcpLayerTopRecoverable.extendLast c x.ev))
       (hostHandedOff (L ++ [HostEv.conn nm x]) (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) nm
         (TcpLayerTopRecoverable.extendLast c x.ev)))
-    (hre : IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c x.ev])) :
+    (hre : IncReopens cfgOf secret tolPpm (pre ++ [TcpLayerTopRecoverable.extendLast c x.ev]))
+    (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
+      intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
-      (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) := by
+      (TcpLayerTopRecoverable.csSnoc cs nm pre c x.ev) cookies := by
   have hlen : (subLog nm L).length = total pre + c.own.length := by
     have flattened := congrArg List.length (hR.1 nm hnm).ownEvents
     rw [hcs] at flattened
@@ -87,7 +89,7 @@ theorem hostReads_snoc_conn_received {Secret Message : Type}
     (fun t0 la same => by rw [same] at hcall; simp [Ev.openCall] at hcall)
     (fun a member ta tb hta htb => by rw [hxt] at htb; cases htb; exact ht a member ta hta)
     unique
-    (fun t0 l b r p same _ => by rw [same] at hcall; simp [Ev.openCall] at hcall)
+    (fun t0 l b r p same _ => by rw [same] at hcall; simp [Ev.openCall] at hcall) notRebuilt
 
 #print axioms hostReads_snoc_conn_received
 

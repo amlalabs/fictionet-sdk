@@ -220,11 +220,11 @@ theorem isDataUserEntry_not_close {e : Entry Message} (h : IsDataUserEntry e)
   rcases h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> intro h0 <;> cases h0
 
 /-- Appending any `IsDataUserEntry` entry preserves `NoPendingEndpointObligations`. -/
-theorem noPending_snoc_dataUser {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_dataUser {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsDataUserEntry e)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   have hnr := isDataUserEntry_isReaction_false he
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -283,7 +283,7 @@ theorem noPending_snoc_dataUser {cfg : EndpointConfig} {a : Agreed}
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr e i hlt hnr]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, hcw, hss, hcw2, hss2⟩
-  · intro i j s n x m hij hi hj hss hso hocc hsampling
+  · intro i j s n x m hij hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (isDataUserEntry_not_received he x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -291,7 +291,7 @@ theorem noPending_snoc_dataUser {cfg : EndpointConfig} {a : Agreed}
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso hocc
     rw [take_snoc_of_le (by omega)] at hocc
     have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
-    obtain ⟨k, hik, hkre, t, r, hk⟩ := h10 i j s n x m hij hi hj' hss hso hocc hsamp
+    obtain ⟨k, hik, hkre, t, r, hk⟩ := h10 i j s n x m hij hi hj' hck hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t, r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩

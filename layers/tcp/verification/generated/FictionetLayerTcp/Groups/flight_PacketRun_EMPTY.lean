@@ -106,6 +106,7 @@ def conn.Conn.with_flight_arena
       changed := false,
       now := 0#u64,
       bound := conn.Bound.Any,
+      listener_port := none,
       reset := conn.Reset.None,
       generation := 0#u64,
       reports := conn.Reports.EMPTY,

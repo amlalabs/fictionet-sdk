@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Step.Close.Arrive.Open.FinRfc.StalledSinceSnocReaction
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseRow`): row facts for the closing ticks
 
@@ -59,7 +60,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -68,7 +73,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 facts. -/
 theorem tick_premises {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hft : HasFourTuple row.state) :
     (HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val) ∧
     row.send.una.val ≤ row.send.max.val ∧
@@ -420,6 +425,8 @@ theorem runsInv_cleared {E : Type}
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -428,7 +435,7 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
     {clk now : U64} {ro ao : Bool} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {reports : conn.Reports}
     (reset : conn.Reset)
-    (hold : SlotInv laws config key cs l clk ro ao at_ row)
+    (hold : SlotInv laws config key cookieKey cs l clk ro ao at_ row)
     (live : HasFourTuple row.state)
     (rowEq : row1 = TcpLayerTopCloseSpec.closedRow (TcpEffect.discardedRow
       { row with now := if row.now.val < now.val then now else row.now, reports := reports, reset := reset }
@@ -437,7 +444,7 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
       { row.early with len := 0#usize, dropped := 0#u64 }
       { row.sacked with len := 0#usize, dropped := 0#u64 }))
     (clock : row1.now.val ≤ clk.val) :
-    SlotInv laws config key cs' l' clk (row1.reports.pending || ro)
+    SlotInv laws config key cookieKey cs' l' clk (row1.reports.pending || ro)
       (row1.retrans.negative_advice_owed || ao) at_ row1 := by
   unfold TcpLayerTopCloseSpec.closedRow TcpEffect.discardedRow at rowEq
   have mask := hold.cold_mask_sound

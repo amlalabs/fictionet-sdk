@@ -2,6 +2,8 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Host.ReadsFinish
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -11,6 +13,8 @@ open TcpLayerTopRecoverable TcpLayerTopInv TcpLayerTopCloseArriveReopen
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The wire close queues a normal report and the original SYN starts the
 listener's incarnation. -/
@@ -88,25 +92,25 @@ def handoff_slot_frame (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg))
 
 /-- Append the donor's report after the recipient SYN while the donor's own
 record still ends in its handoff close. -/
-theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_handoff_normal_report {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {paired : Nat → List (Inc Msg)}
     {donor listener : Nat} {pre : List (Inc Msg)} {previous : Inc Msg}
     (rx : Rx) (more : RecvMore)
     (reads : HostReads cfgOf secret tolPpm cfg
       (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
-        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired)
+        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (named : donor ∈ names (toHostLog l))
     (record : paired donor = pre ++ [extendLast previous (closeEv rx.t .handOff)])
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ rx.t)
-    (quiet : NoPendingEndpointObligations cfg previous.agreed (entries previous.log) previous.start.isReopened)
+    (quiet : NoPendingEndpointObligations cfg previous.agreed (entries previous.log) previous.start.isReopened (cookie := previous.own.any Ev.isRebuilt))
     (past : ∀ x ∈ entries previous.log, x.time ≤ rx.t) :
     let closed := extendLast previous (closeEv rx.t .handOff)
     let reported := extendLast closed (.entry (.report rx.t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ handoffEvents donor listener previous.pair rx more))
-      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) ∧
-    NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened := by
+      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) cookies ∧
+    NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened (cookie := reported.own.any Ev.isRebuilt) := by
   dsimp only
   rw [toHostLog_append, handoffEvents_log]
   have adjacent := TcpLayerTopFrameToListen.handOffsComplete_append_pair complete donor listener
@@ -123,7 +127,7 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at pair
       rcases pair with rfl | rfl <;> exact (Option.some.inj actual).symm.le
   obtain ⟨full, done⟩ := hostReads_snoc_report_closedNormally reads seen (.inr (.inr rfl))
-    record upToReport quiet past adjacent
+    record upToReport (by exact_flag quiet) past adjacent
   exact ⟨by simpa only [List.append_assoc, List.cons_append, List.nil_append] using full, done⟩
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
@@ -139,7 +143,7 @@ normal close report. The accepted listener is ready without a deferred mark. -/
 theorem handoff_host_queue
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config tcpKey host cs l)
+    (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
     (before : HostQueueInv mem laws host l)
     (donorSlot : SlotSome mem host donor previous)
     (listenerSlot : SlotSome mem host listener next)

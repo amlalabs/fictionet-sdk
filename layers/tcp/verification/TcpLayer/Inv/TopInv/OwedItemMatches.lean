@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import RfcFormTcpCalls
 import TcpProtoSpec.WireRoundTrip
+import TcpLayer.Lemmas.Queue.OwedOptions
 
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp
@@ -27,9 +28,9 @@ structure OwedReplyMatches (o : Owed) (ends : conn.Ends)
   window : seg.header.window = 0
   urgent : seg.header.urgent = 0
   payload : seg.data = []
-  options : seg.options = (if o.ts_present then
-      [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
-    else [])
+  /-- The options `write_reset` writes: Timestamps, or the MSS option of a
+  cookie <SYN,ACK> (`Owed::syn_mss` not zero), or none (`owedOptions`). -/
+  options : seg.options = owedOptions o
   bytes : bs = TcpProtoSpec.WireRoundTrip.encode net seg
   encodes : Encodes net seg bs
 
@@ -57,6 +58,8 @@ structure OwedConnMatches (o : Owed) (ends : conn.Ends)
   dont_fragment : dontFragment = true
   ect : ectMarked = ((o.tos.val % 4 == 2) || (o.tos.val % 4 == 1))
   encodes : Encodes net seg bs
+  /-- A connection-level reset carries no MSS option (`Owed::syn_mss` is 0). -/
+  reset_item : o.syn_mss = 0#u16 := by first | rfl | assumption
 
 /-- Row's `Owed` entry matches a queued `HostCalls.QueuedReply` entry. -/
 def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=

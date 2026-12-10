@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row.Ok.CrossingProbeAt
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnAgree
+import TcpLayer.Lemmas.Frame.Outer.AliveConnHeard
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,6 +62,12 @@ theorem crossing_hrow {B E : Type}
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
+  have heardKeeps : TcpLayerOuter.Has row.bound row.listener_port c1 := by
+    refine (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ ?_).run _ hheard
+    exact ⟨rfl, rfl⟩
+  have agreeKeeps : TcpLayerOuter.Has row.bound row.listener_port c2 := by
+    refine (TcpLayerOuter.arrive_Conn_agree_out bR bM eR eM _ _ _ _ _ _ ?_).run _ hagree
+    exact ⟨heardKeeps.1, heardKeeps.2⟩
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
@@ -89,6 +97,7 @@ theorem crossing_hrow {B E : Type}
     subst e
     cases p <;> first
       | exact absurd (by decide) hp
+      | (show _ = row.listener_port; exact agreeKeeps.2)
       | (simp only [Part.Same, conn.Conn.state, conn.Conn.ends, conn.Conn.agreed, conn.Conn.ecn,
           conn.Conn.send, conn.Conn.recv, conn.Conn.send_cold, conn.Conn.recv_cold,
           conn.Conn.orphaned, conn.Conn.settings,
@@ -104,6 +113,7 @@ theorem crossing_hrow {B E : Type}
     subst e
     cases p <;> first
       | exact absurd (by decide) hp
+      | (show _ = row.listener_port; exact agreeKeeps.2)
       | (simp only [Part.Same, conn.Conn.state, conn.Conn.ends, conn.Conn.agreed, conn.Conn.ecn,
           conn.Conn.send, conn.Conn.recv, conn.Conn.send_cold, conn.Conn.recv_cold,
           conn.Conn.orphaned, conn.Conn.settings,

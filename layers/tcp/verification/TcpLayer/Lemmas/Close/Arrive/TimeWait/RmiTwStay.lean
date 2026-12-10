@@ -43,6 +43,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -65,8 +67,7 @@ namespace TcpLayerTopCloseArriveTimeWait
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rmi_tw_stay
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
     {x : Rx} {m : RecvMore} {rs : ReceiveState}
@@ -88,10 +89,12 @@ theorem rmi_tw_stay
     (hstay : TwStayRel row c' now1 inc x)
     (hopen : TwStayOpen row c' inc x)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m]) inc.start.isReopened)
+      (entries inc.log ++ [.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hnm_in' : slotRecordId i c' ∈ names (toHostLog l'))
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
-    (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824) :
+    (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
+    (hawaits : awaitsAt (slotRecordId i row) (toHostLog l') =
+      awaitsAt (slotRecordId i row) (toHostLog l)) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)) with hinc'_def
@@ -141,7 +144,7 @@ theorem rmi_tw_stay
         | exact absurd (by decide) hp
         | (show row.now.val ≤ c'.now.val; rw [hstay.now]; exact hnow_le)
         | (simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstay.state, htw,
-            hstay.ends, hstay.bound, hstay.orphaned, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
+            hstay.ends, hstay.bound, hstay.listener_port, hstay.orphaned, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
             hstay.reopen_from_tw, hstay.send_iss, hstay.send_una, hstay.send_next, hstay.send_max,
             hstay.send_fin, hstay.send_wl1, hstay.send_wl2, hstay.send_window, hstay.nagle,
             hstay.retrans, hstay.user_timeout_ms, hstay.keep_alive_ms, hstay.tos, hstay.hop_limit,
@@ -189,7 +192,7 @@ theorem rmi_tw_stay
   case no_pending_obl =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_pending_obl
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    exact by rw [hag', hent']; exact hno'
+    exact by rw [hag', hent']; exact (by exact_flag hno')
   case sent_le_now =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_le_now
     exact fun t ht => by
@@ -692,7 +695,7 @@ theorem rmi_tw_stay
         have := congrArg UScalar.val h; omega
   case syn_ack_ts_stamps =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_ts_stamps
-    exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hrmi h4t (by rw [hstay.state]; intro h; cases h) (by rw [hstay.agreed]) (by rw [hproto', ourSyns_snoc_received_tw])
+    exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hrmi.syn_ack_ts_stamps h4t (by rw [hstay.state]; intro h; cases h) (by rw [hstay.agreed]) (by rw [hproto', ourSyns_snoc_received_tw])
   case syn_ack_ts_offer =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_ts_offer
     exact fun _ h _ _ _ _ => by
@@ -763,4 +766,19 @@ theorem rmi_tw_stay
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .invalid_ack_sync
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     exact fun _ rb k => by rw [hag', hproto']; exact hstay.invalid_ack_sync rb k
+  case passive_binding_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .passive_binding_sync
+    dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+    have hl : listens inc'.log = listens inc.log := by
+      unfold listens
+      rw [hent', TcpLayerTopDataGeneralGoAdvCong.lastCall_append_noUser _ _ _
+        (by intro e he t c h; subst h; simp at he)]
+    rw [hl, hawaits, hstay.listener_port, hstay.bound]
+    exact hrmi.passive_binding_sync
+  case release_orphaned =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .release_orphaned
+    dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+    rw [TcpLayerLogReleased.releasedIn_of_entries_noUser hent'
+      (by intro e he t c h; subst h; simp at he), hstay.orphaned]
+    exact hrmi.release_orphaned
 end TcpLayerTopCloseArriveTimeWait

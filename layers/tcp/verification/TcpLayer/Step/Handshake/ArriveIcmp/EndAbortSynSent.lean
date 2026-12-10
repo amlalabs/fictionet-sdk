@@ -40,6 +40,8 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: case 5: a hard ICMP error in SYN-SENT in flight (user.Conn.abort) -/
 
@@ -65,6 +67,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-! ## Case 5: Hard ICMP in `SynSent`, in-flight (`user.Conn.abort`) -/
@@ -77,7 +81,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row : conn.Conn Bf Rn) (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (quoted_seq : U32) (pos : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
@@ -107,12 +111,13 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         if j = at_ then ok (some (synSentAbortedRow row rs))
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e)) := by
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   let row2 : conn.Conn Bf Rn :=
     synSentAbortedRow row rs
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ie : IcmpError Msg := tcpErroredOf e
   let nm : Nat := slotRecordId at_ row
@@ -212,7 +217,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       hhard_ie hinf hrm.not_ended hrm.not_awaiting_rst hphase_ss hnla hntw pmtu
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact htrace'⟩
+    refine ⟨net, hnet, fun z hz => ?_, by rw [hinc'_ent]; exact_flag htrace'⟩
     rw [List.mem_append, List.mem_cons, List.mem_singleton] at hz
     rcases hz with h0 | rfl | rfl
     · exact hev_ok z h0
@@ -296,7 +301,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       exact hgo (entries r0.log) last hlast_mem
     obtain ⟨e0, he0, ht0⟩ := hmem_e
     rw [← ht0]; exact hent_r0 e0 he0
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' := by
+  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine hostReads_append2_existing_conn hreads nm x1 x2 init inc hrm.in_names hcs_nm
       (fun _ => by
@@ -359,7 +364,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
   have hrep_eq : pendingReports (l ++ es) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
   have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ es) := by
+      (l ++ es) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
     intro ev member time error eq
     subst ev
@@ -417,6 +422,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) n rj c0 := fun n rj c0 hne hm =>
     { hm with
       in_names := (hnames_iff n).mpr hm.in_names
+      passive_binding_sync := by rw [haw_eq]; exact hm.passive_binding_sync
       syn_recv_listen_carried := by
         intro hs hp
         dsimp only
@@ -429,6 +435,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n rj c0 := fun n rj c0 hne hm =>
     { hm with
       in_names := (hnames_iff n).mp hm.in_names
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [haw_eq] at h'; exact h'
       syn_recv_listen_carried := by
         intro hs hp
         have carried := hm.syn_recv_listen_carried hs hp
@@ -447,8 +454,8 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [cs', hne_id, ↓reduceIte] at hlast
       exact ⟨hja, hsj, hne, hlast, hrm_other_back _ _ _ hne_id hm0⟩
   have hcm_bits := cold_mask_clear_deferred_bits row.cold_mask
-  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
-    refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+    refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
     · clock_rest
@@ -585,7 +592,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
     rw [show cs' (slotRecordId j r) = cs (slotRecordId j r) by
       simp [cs', hslot_ne_nm j r different old.1]] at chosen
     exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
     (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
         rw [hnames_iff] at hmem
         exact hmem)
@@ -726,7 +733,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
           refine ⟨hend_inc', ⟨net, hnet,
               by rw [show inc'.proto = proj (entries inc'.log) from rfl, hinc'_ent]; exact howed',
               by rw [show inc'.proto = proj (entries inc'.log) from rfl, hinc'_ent]; exact hpab',
-              fun _ => hend_inc', by rw [hinc'_ent]; exact hno',
+              fun _ => hend_inc', by rw [hinc'_ent]; exact (by exact_flag hno'),
               fun _ => Or.inr hend_inc', fun _ => hend_inc',
               by rw [hinc'_ent]; exact hret', by rw [hinc'_ent]; exact hact'⟩, fun hrec' => ?_⟩
           rw [hlat_eq] at hrec'
@@ -876,7 +883,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨hp1, hp2⟩ := hdue.pending_report_pullable j rj c0 (hact_other j rj c0 ha).2 hnp
         refine ⟨hp1, ?_⟩
         rw [hf_ro]; cases row.reports.pending <;> simp [hp2] }
-  have hRel' : TcpTopRel mem laws config key s' (l ++ es) (h ++ xs) :=
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by

@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Fields of the advancing ACK's processed row (`TcpLayerTopDataGeneralGoProcFields`)
 
@@ -80,9 +81,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoProcFields
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## `kept_fin_backed` -/
 
 section Kept
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGo (goStep_slice_recv)
 open TcpLayerSackInv (boardOf RunsInv)
@@ -103,7 +108,7 @@ theorem adv_kept_fin_backed {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
@@ -165,7 +170,7 @@ theorem adv_early_fin_below_edge {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
@@ -237,6 +242,8 @@ end Kept
 /-! ## `owed_sync` -/
 
 section Owed
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerSackInv (RunsInv)
 

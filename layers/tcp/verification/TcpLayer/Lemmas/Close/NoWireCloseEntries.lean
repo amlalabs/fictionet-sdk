@@ -1,6 +1,7 @@
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Recoverable.Host.Lists
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # No incarnation log holds a CLOSE entered as a wire event
 
@@ -25,11 +26,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopNoWireClose
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
+
 /-- Every connection log of a named record holds no CLOSE in the wire form. -/
 theorem no_wire_close_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
     (noWire : NoWireClose (toHostLog l)) {nm : Nat} (named : nm ∈ names (toHostLog l))
     {inc : Inc Msg} (present : inc ∈ cs nm) :
     ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log := by
@@ -51,8 +56,8 @@ theorem _root_.TcpLayerTopInv.TcpTopRel.no_wire_close_entries
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
     (matched : RowMatchesInc lwB lwE l nm row inc) (present : inc ∈ cs nm) :
     ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log :=
   no_wire_close_of_hostReads reads rel.no_wire_close matched.in_names present

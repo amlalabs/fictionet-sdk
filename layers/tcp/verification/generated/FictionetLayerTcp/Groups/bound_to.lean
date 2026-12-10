@@ -13,11 +13,11 @@ public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.quoted_ends_loop
 public import FictionetLayerTcp.Groups.network_of

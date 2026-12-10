@@ -221,15 +221,9 @@ theorem tcp_owe_none_exact
     (ts_present : Bool) (ts_val ts_ecr : U32) :
     ∃ s', Tcp.owe_with_ts mem s ends .None tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed } ∧
-      (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte]
-  obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
-  simp only [hmut, bind_ok, uncurry_apply_pair]
-  by_cases hfull : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
-  · simp only [hfull, ↓reduceIte]
-    exact ⟨_, rfl, rfl, hback _ rfl⟩
-  · simp only [hfull, ↓reduceIte]
-    exact ⟨_, rfl, rfl, hback _ rfl⟩
+      (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed :=
+  ⟨s, (TcpEffect.owe_with_ts_effect mem s ends _ tos hop_limit ts_present ts_val ts_ecr s).mpr
+    (.none rfl), rfl, rfl⟩
 
 theorem tcp_owe_push_exact
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -260,16 +254,12 @@ theorem tcp_owe_push_exact
           ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % cap]?) ∧
       ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
         ((owedLaw laws).view s.owed).length]? = some o := by
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, TcpEffect.Tcp.replyAdvises_false quiet, Bool.false_eq_true,
-    ↓reduceIte]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
-  simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed
   set cap := places.length
   have hnot : ¬ (s.owed_len >= Slice.len places) := by
     intro hge; have : (Slice.len places).val ≤ s.owed_len.val := hge
     rw [Slice.len_val] at this; omega
-  simp only [hnot, ↓reduceIte]
   have hus_eq : UScalar.max .Usize = Usize.max := by
     rw [Usize.max_def]; simp only [UScalar.max]
     rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, Usize.numBits, h]
@@ -325,24 +315,34 @@ theorem tcp_owe_push_exact
   | Advise => exact absurd rfl quiet
   | Reset sq =>
     let o : Owed :=
-      { ends, seq := sq, ack := 0#u32, flags := arrive.RST,
+      { ends, seq := sq, ack := 0#u32, flags := arrive.RST, syn_mss := 0#u16,
         tos, hop_limit, ts_present, ts_val, ts_ecr }
     obtain ⟨pl1, hpl1, -⟩ := ok_of_spec (Slice.update_spec places at1 o hat1_lt)
     have hfin := finish o pl1 hpl1
     dsimp only [o] at hpl1
-    simp only [hat0, hat1, hpl1, hlen1, bind_ok]
-    exact ⟨{ s with owed := back pl1, owed_len := len1 }, o, rfl, rfl,
+    exact ⟨{ s with owed := back pl1, owed_len := len1 }, o,
+      (TcpEffect.owe_with_ts_effect mem s ends _ tos hop_limit ts_present ts_val ts_ecr _).mpr
+        (.reset (r := (true, _)) rfl
+          (.queued hmut (show s.owed_len < Slice.len places from
+            (show s.owed_len.val < (Slice.len places).val by
+              have := hnot; simp only [ge_iff_le, not_le] at this; exact this)) hat0 (by unfold TcpEffect.wrapAt; exact hat1) hpl1 hlen1)),
+      rfl,
       by dsimp only; rw [hlen1v, h1v], hfin.1,
       rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
   | ResetAck ak =>
     let o : Owed :=
-      { ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK,
+      { ends, seq := 0#u32, ack := ak, flags := arrive.RST ||| arrive.ACK, syn_mss := 0#u16,
         tos, hop_limit, ts_present, ts_val, ts_ecr }
     obtain ⟨pl1, hpl1, -⟩ := ok_of_spec (Slice.update_spec places at1 o hat1_lt)
     have hfin := finish o pl1 hpl1
     dsimp only [o] at hpl1
-    simp only [lift, hat0, hat1, hpl1, hlen1, bind_ok]
-    exact ⟨{ s with owed := back pl1, owed_len := len1 }, o, rfl, rfl,
+    exact ⟨{ s with owed := back pl1, owed_len := len1 }, o,
+      (TcpEffect.owe_with_ts_effect mem s ends _ tos hop_limit ts_present ts_val ts_ecr _).mpr
+        (.resetAck (r := (true, _)) rfl
+          (.queued hmut (show s.owed_len < Slice.len places from
+            (show s.owed_len.val < (Slice.len places).val by
+              have := hnot; simp only [ge_iff_le, not_le] at this; exact this)) hat0 (by unfold TcpEffect.wrapAt; exact hat1) hpl1 hlen1)),
+      rfl,
       by dsimp only; rw [hlen1v, h1v], hfin.1,
       rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl⟩, hfin.2.1, hfin.2.2⟩
 

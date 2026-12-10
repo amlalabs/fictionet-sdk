@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -29,6 +30,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvBeforeSend
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- Before the local SYN is sent, an ACK outside the native range is dropped
 with an ACK owed. An ACK inside the range produces the native reset reply. -/
@@ -81,7 +84,7 @@ theorem syn_received_slot_ack_partition
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)}
     {log : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key s cs log) (selected : SlotSome mem s slot row)
+    (rows : RowsInv mem laws config key cookieKey s cs log) (selected : SlotSome mem s slot row)
     (state : row.incarnation.state = .SynReceived) (now : U64) (segment : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) :
     row.incarnation.send.iss.val < row.incarnation.send.max.val ∨

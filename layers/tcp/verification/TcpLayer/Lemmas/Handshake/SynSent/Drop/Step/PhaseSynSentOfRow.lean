@@ -30,6 +30,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -169,6 +170,7 @@ theorem take_general_synSent_quiet_front_of_lookup
       now clock decoded sg i s2 stepped back2 ends wouldReset present ecr hclock hdec hseg hign
       hmarks hfind htick emut2 (by change row.state ≠ .TimeWait; rw [hst]; exact conn.State.noConfusion) hends (resetWhenFull s2 hrow2)
       (openingWhenFull s2 hrow2)
+      (TcpLayerCookieQuiet.quiet_of_state (by change row.state ≠ .Listen; rw [hst]; exact conn.State.noConfusion))
   · intro j other
     rw [eread, ite_eq_right other]
 
@@ -566,7 +568,7 @@ theorem take_general_synSent_ack_reply_reset
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
         0#u64 0#u64 arrive.RST = ok tos ∧
       item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = row.hop_limit ∧
-      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧
+      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧ item.syn_mss = 0#u16 ∧
       item.seq = sg.ack ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   let replyRow : conn.Conn Bf Rn := { stepped with owes := true }
@@ -635,7 +637,7 @@ theorem take_general_synSent_ack_reply_reset
     advice_owed := row.retrans.negative_advice_owed || s.advice_owed }
   have nonempty : arrive.Reply.Reset sg.ack ≠ .None := by intro eq; cases eq
   obtain ⟨after, owe, _, _, _, _, _, _, _, _, _, _, cap, _, added⟩ :=
-    TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3 capPos capBound startBound room
+    TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3 capPos capBound startBound room
       ends (.Reset sg.ack) tos row.hop_limit present 0#u32 ecr
   obtain ⟨len, older, item, itemRead, itemFields⟩ := added nonempty
   obtain ⟨framed, framedOwe, frame, _⟩ := TcpLayerTopDataTake.tcp_owe_with_ts_spec
@@ -733,7 +735,7 @@ theorem take_general_synSent_reply_reset
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
         0#u64 0#u64 arrive.RST = ok tos ∧
       item.ends = ends ∧ item.tos = tos ∧ item.hop_limit = row.hop_limit ∧
-      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧
+      item.ts_present = present ∧ item.ts_val = 0#u32 ∧ item.ts_ecr = ecr ∧ item.syn_mss = 0#u16 ∧
       item.seq = sg.ack ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST :=
   take_general_synSent_ack_reply_reset mem laws s net bytes sy ce now
     hdec hseg hign hfind hslot hst hnow oldClock hwake htw huna ackSet noRst badAck

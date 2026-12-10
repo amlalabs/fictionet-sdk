@@ -30,6 +30,10 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Effect.Tcp.QueueOwed
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.OpenListenUntakenOfConfirm
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +108,8 @@ theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.1.symm, h.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
-    h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm,
+    h.cookies.symm, h.cookie_sent_at.symm⟩
 
 theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
@@ -115,7 +120,7 @@ theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     TcpRowsEquiv mem { a with rows := rA } { b with rows := rB } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookie_sent_at⟩
 
 theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
@@ -140,61 +145,33 @@ theorem owe_with_ts_equiv
     ∃ a', Tcp.owe_with_ts mem a ends reply tos hop ts_p ts_v ts_e = ok a' ∧
       TcpRowsEquiv mem a' b' := by
   obtain ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩ := hobs
-  cases advises : TcpEffect.Tcp.replyAdvises reply
-  case true =>
-    rw [TcpEffect.Tcp.replyAdvises_true advises, TcpEffect.Tcp.owe_with_ts_advise] at howe ⊢
-    obtain rfl := ok_inj howe
-    exact ⟨_, rfl, ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, rfl, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
-  simp only [TcpEffect.Tcp.owe_with_ts_eq, advises, Bool.false_eq_true, ↓reduceIte] at howe ⊢
-  obtain ⟨⟨places, back⟩, hasm, howe⟩ := bind_ok_inv howe
-  rw [hoved, hasm, bind_ok]; simp only [uncurry_apply_pair] at howe ⊢
-  have hfull_iff : a.owed_len >= Slice.len places ↔ b.owed_len >= Slice.len places := by rw [hlen]
-  by_cases hfull : b.owed_len >= Slice.len places
-  · have hfullA : a.owed_len >= Slice.len places := hfull_iff.mpr hfull
-    simp only [hfull, ↓reduceIte] at howe
-    simp only [hfullA, ↓reduceIte]
-    obtain rfl := ok_inj howe
-    exact ⟨{ a with owed := back places }, rfl,
-      ⟨rfl, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
-  · have hfullA : ¬ (a.owed_len >= Slice.len places) := mt hfull_iff.mp hfull
-    simp only [hfull, ↓reduceIte] at howe
-    simp only [hfullA, ↓reduceIte]
-    cases reply with
-    | None =>
-      dsimp only at howe ⊢
-      obtain rfl := ok_inj howe
-      exact ⟨{ a with owed := back places }, rfl,
+  have queue : ∀ {o : Owed} {r : Bool × Tcp M Bf Rn Rw Ow}, TcpEffect.QueueOwedRun mem b o r →
+      ∃ r' : Bool × Tcp M Bf Rn Rw Ow, TcpEffect.QueueOwedRun mem a o r' ∧
+        TcpRowsEquiv mem r'.2 r.2 := by
+    intro o r run
+    cases run with
+    | full asMut noRoom =>
+      exact ⟨_, .full (by rw [hoved]; exact asMut) (by rw [hlen]; exact noRoom),
         ⟨rfl, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
-    | Advise =>
-      dsimp only at howe ⊢
-      obtain rfl := ok_inj howe
-      exact ⟨{ a with owed := back places }, rfl,
-        ⟨rfl, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
-    | Reset seq =>
-      dsimp only at howe ⊢
-      obtain ⟨at0, hat0, howe⟩ := bind_ok_inv howe
-      obtain ⟨at1, hat1, howe⟩ := bind_ok_inv howe
-      obtain ⟨places1, hpl1, howe⟩ := bind_ok_inv howe
-      obtain ⟨len1, hlen1, howe⟩ := bind_ok_inv howe
-      obtain rfl := ok_inj howe
-      have hat0' : a.owed_start + a.owed_len = ok at0 := by rw [hstart, hlen]; exact hat0
-      have hlen1' : a.owed_len + 1#usize = ok len1 := by rw [hlen]; exact hlen1
-      rw [hat0', bind_ok, hat1, bind_ok, hpl1, bind_ok, hlen1', bind_ok]
-      exact ⟨{ a with owed := back places1, owed_len := len1 }, rfl,
+    | queued asMut room sum wrap write grow =>
+      exact ⟨_, .queued (by rw [hoved]; exact asMut) (by rw [hlen]; exact room)
+          (by rw [hstart, hlen]; exact sum) wrap write (by rw [hlen]; exact grow),
         ⟨rfl, hstart, rfl, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
-    | ResetAck ack =>
-      dsimp only at howe ⊢
-      obtain ⟨fl, hfl, howe⟩ := bind_ok_inv howe
-      obtain ⟨at0, hat0, howe⟩ := bind_ok_inv howe
-      obtain ⟨at1, hat1, howe⟩ := bind_ok_inv howe
-      obtain ⟨places1, hpl1, howe⟩ := bind_ok_inv howe
-      obtain ⟨len1, hlen1, howe⟩ := bind_ok_inv howe
-      obtain rfl := ok_inj howe
-      have hat0' : a.owed_start + a.owed_len = ok at0 := by rw [hstart, hlen]; exact hat0
-      have hlen1' : a.owed_len + 1#usize = ok len1 := by rw [hlen]; exact hlen1
-      rw [hfl, bind_ok, hat0', bind_ok, hat1, bind_ok, hpl1, bind_ok, hlen1', bind_ok]
-      exact ⟨{ a with owed := back places1, owed_len := len1 }, rfl,
-        ⟨rfl, hstart, rfl, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
+  cases (TcpEffect.owe_with_ts_effect mem b ends reply tos hop ts_p ts_v ts_e b').mp howe with
+  | none reply_eq =>
+    exact ⟨a, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e a).mpr
+      (.none reply_eq), ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
+  | advise reply_eq =>
+    exact ⟨_, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e _).mpr
+      (.advise reply_eq), ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, rfl, hdm, hda, hclk, hcnt, hrow, hgen⟩⟩
+  | reset reply_eq q =>
+    obtain ⟨r', q', equiv⟩ := queue q
+    exact ⟨r'.2, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e r'.2).mpr
+      (.reset reply_eq q'), equiv⟩
+  | resetAck reply_eq q =>
+    obtain ⟨r', q', equiv⟩ := queue q
+    exact ⟨r'.2, (TcpEffect.owe_with_ts_effect mem a ends reply tos hop ts_p ts_v ts_e r'.2).mpr
+      (.resetAck reply_eq q'), equiv⟩
 
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet
 at `eff` (`¬ (wake ≤ eff ∧ wake < FAR)` and `¬ (eff = FAR ∧ tw_at_far = true)`). -/
@@ -211,7 +188,7 @@ theorem tick_row_for_take_quiet_of_open
     (hadv : current.retrans.negative_advice_owed = true → after.advice_owed = true) :
     ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after := by
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0⟩ := hobs
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0, hck0, hcsa0⟩ := hobs
   obtain ⟨_, _, _, hread⟩ := hslot
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 after0.rows slot
   have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after0.rows slot = ok (some current) :=
@@ -247,7 +224,7 @@ theorem tick_row_for_take_quiet_of_open
     cases ha : current.retrans.negative_advice_owed
     · rfl
     · rw [hadv ha]; rfl
-  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0⟩
+  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0, hck0, hcsa0⟩
   change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some current)) j = _
   rw [hrow j]
   split
@@ -302,19 +279,12 @@ theorem take_general_open_listen_untaken
     (hfull : after.owed_len = Slice.len ((owedLaw laws).view after.owed))
     (hwr : Tcp.row_would_owe_reset mem after slot sg = ok wr)
     (how : Tcp.listen_syn_would_owe_reset mem after slot sg decoded.options.mss = ok ow)
-    (hor : (wr || ow) = true) :
-    Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) := by
-  have view := (owedLaw laws).as_ref after.owed
-  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem after slot net
-    decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
-    current hrow hnotTw
-  refine TcpLayerTakeGeneral.of_run mem (.kept hs0_clk hdec hseg hign (.row hfind htick ?_))
-  cases wr with
-  | true => exact .refused handoff view hfull hwr
-  | false =>
-    simp only [Bool.false_or] at hor
-    subst hor
-    exact .refusedSyn handoff view hfull hwr how
+    (hor : (wr || ow) = true)
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s0 current sg := by confirm_quiet) :
+    Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) :=
+  take_general_open_listen_untaken_of_confirm hs0_clk hdec hseg hign hfind htick hrow hnotTw hfull
+    hwr how hor
+    (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow (quiet.after_tick mem hs0_clk htick))
 
 end TcpLayerTopHandshakeSynRecvDue
 

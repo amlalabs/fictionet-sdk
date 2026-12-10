@@ -115,6 +115,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -157,6 +158,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitAdv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -172,16 +175,16 @@ theorem fw1_kept_adv_procRowOk
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -214,7 +217,7 @@ theorem fw1_kept_adv_procRowOk
     (hbts : bts = tcpOcts bytes.val)
     (hslice : KeptJoinFw1QuietSlice laws c c2 c' arv sg ack)
     (hadv : c.send.una.val < ack.val)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hurg_ok : ∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
       phase inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv))]) = .synchronized ∧
       (peerFinSeq inc.agreed inc.proto).isNone = true ∧
@@ -238,7 +241,7 @@ theorem fw1_kept_adv_procRowOk
       (entries inc.log)
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv))
       m (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-      (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
+      (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt))
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m ::
@@ -254,7 +257,7 @@ theorem fw1_kept_adv_procRowOk
     let rest := advRest (slotRecordId at_ c) x.t optRtt u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg)
       (pinReaction c c2 c' ack sg c.now.val)
     (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
-    ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   subst hbts
@@ -376,7 +379,7 @@ theorem fw1_kept_adv_procRowOk
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -469,12 +472,12 @@ theorem fw1_kept_adv_procRowOk
           env.flight_le
       | None =>
         have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-          htr0 hmatch0 hft (Or.inl hf) env.iss_le_una env.una_le_max env.flight_le
+          htr0 hmatch0.butKarn hft (Or.inl hf) env.iss_le_una env.una_le_max env.flight_le
           (by rw [hf] at hsmb; simpa using hsmb)
         rwa [hts] at h
       | Queued =>
         have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-          htr0 hmatch0 hft (Or.inr hf) env.iss_le_una env.una_le_max env.flight_le
+          htr0 hmatch0.butKarn hft (Or.inr hf) env.iss_le_una env.una_le_max env.flight_le
           (by rw [hf] at hsmb; simpa using hsmb)
         rwa [hts] at h
     exact TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync_of_offset hmatch0 hft hold_off
@@ -871,7 +874,7 @@ entry: `adv_entry_reaction_ok_any`; fast recovery: `adv_fast_reaction_ok_any`; a
 `fw1_kept_adv_procRowOk` and `other_go_procOut_of_procRowOk`: no queued position, the urgent
 report `urgentReport c c' sg` (RFC 9293 section 3.10.7.4, sixth check), the row in CLOSING or
 TIME-WAIT. -/
-theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
+theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf cookieKey
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
         c.send.una.val < ack.val)
@@ -916,7 +919,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -957,7 +960,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
   have hpins := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val))
   have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) x m (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)
-      (pinCwndRed c c2 ack sg) := by
+      (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
     by_cases hent : advEntered c c2 ack
     · obtain ⟨hcg, hcr, -⟩ := hpins.2.2.1 hent
       rw [hcg hadv, hcr]
@@ -1002,7 +1005,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
              decide (v < uOff)) = true ∧
         n = uOff - (receivedStream (entries inc.log)).length := by
     exact (TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
-      (x := x) hmatch0 hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
+      (x := x) hmatch0.butKarn hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
       hrfin hseg (phase_synchronized_of_established hready) rfl (fun ht => (hrepU.1 ht).2)).1
   have hurg_new : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized →
       (peerFinSeq inc.agreed inc.proto).isNone = true →
@@ -1014,7 +1017,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf
              decide (v < uOff)) = true →
         ∃ n, u = some n ∧ n = uOff - (receivedStream (entries inc.log)).length := by
     exact (TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
-      (x := x) hmatch0 hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
+      (x := x) hmatch0.butKarn hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
       hrfin hseg (phase_synchronized_of_established hready) rfl (fun ht => (hrepU.1 ht).2)).2
   have hsome : ∀ n, u = some n → TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n := by
     intro n hn0

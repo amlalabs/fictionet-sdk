@@ -77,6 +77,7 @@ public import FictionetCore.Groups.entropy_Stream_random_below_loop_body
 public import FictionetCore.Groups.entropy_Stream_fork
 public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetCore.Groups.entropy_IsnKey
+public import FictionetCore.Groups.entropy_CookieKey
 public import FictionetCore.Groups.entropy_PortSource
 public import FictionetCore.Groups.entropy_UdpPortSource
 public import FictionetCore.Groups.entropy_NdSource

@@ -42,6 +42,7 @@ import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.ResendWaits
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,7 +61,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PrepareRowOrigin
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -321,6 +326,8 @@ end PrepareRowOrigin
 
 section WriteSentEmitTotal
 
+variable {cookieKey : Option TcpCookieKey}
+
 theorem finish_write_total {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -503,6 +510,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
   orphaned_eq := h2.orphaned_eq.trans h1.orphaned_eq
   ends_eq := h2.ends_eq.trans h1.ends_eq
   bound_eq := h2.bound_eq.trans h1.bound_eq
+  listener_port_eq := h2.listener_port_eq.trans h1.listener_port_eq
   reset_eq := h2.reset_eq.trans h1.reset_eq
   reports_eq := h2.reports_eq.trans h1.reports_eq
   now_eq := h2.now_eq.trans h1.now_eq
@@ -593,6 +601,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | ends => exact h.ends_eq
   | recvColdInvalidAck => exact congrArg conn.RecvCold.invalid_ack_at h.recv_cold_eq
   | bound => exact h.bound_eq
+  | listenerPort => exact h.listener_port_eq
   | orphaned => exact h.orphaned_eq
   | now => simp only [Part.Same]; rw [h.now_eq]
   | opened => exact h.opened_eq
@@ -644,24 +653,26 @@ end WriteSentEmitTotal
 
 section HostBurstAndAssembly
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- `Kept` preservation across `emitCallsEvs`, appending `[.down (.unit rq octets)]` to `h`. -/
 theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {nm : Nat} {pair : Lookup.Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {aux : List TimerAuxEntry} {cs' : Nat → List (Inc Msg)}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8}
-    (hKept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (haux : ∀ k ∈ aux, (∃ c, k = .congestion c) ∨ k = .cwndReduced)
     (hxt : tx.t = t)
     (hR' : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ emitCallsEvs nm pair t tx more aux)) cs')
+      (toHostLog (l ++ emitCallsEvs nm pair t tx more aux)) cs' (tcpCookieTags cookieKey))
     (hrd : tcpReading.down (.unit rq octets)
       (.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)))
     (howed : ∃ ost', owedState (l ++ emitCallsEvs nm pair t tx more aux) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ emitCallsEvs nm pair t tx more aux) = some prs')
     (hnd : NonDecreasing (l ++ emitCallsEvs nm pair t tx more aux)) :
-    Kept (tcpHostForm receiveBytes key) tcpReading
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading
       (l ++ emitCallsEvs nm pair t tx more aux) (h ++ [.down (.unit rq octets)]) := by
   obtain ⟨hb_nil, ha_nil, hu_nil, hd_one, _, _, _, _⟩ :=
     emitCallsEvs_projections nm pair t tx more aux haux hxt

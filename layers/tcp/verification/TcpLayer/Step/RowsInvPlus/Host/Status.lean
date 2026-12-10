@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: call_status over TcpTopInvPlus -/
 
@@ -44,7 +45,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section StatusSet
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -52,8 +57,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem call_status_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (H : TcpTopInvPlus mem laws config key s l h) :
-    CallOblPlus mem laws config key s l h now (.Status nm, data) := by
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    CallOblPlus mem laws config key cookieKey s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
@@ -83,7 +88,7 @@ theorem call_status_plus
         rw [hs1, hans, bind_ok])
     have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
     have hstep_stat := TcpLayerTopHandshakeStatusSet.rowStepOk_of_clock
-      (t := (tcpHostForm config.receive_bytes key).clock l now) hRows.1 hNB hslot
+      (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) hRows.1 hNB hslot
       (Nat.le_refl row.now.val)
     obtain ⟨hPlus', hAt, hOT⟩ := step_status_or_setting_conn_plus (s' := s1)
       (xs := [.above (.call (.Status nm, data)), .up (.answer (.Status status, []))])

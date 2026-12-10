@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Advice.Rel
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The passive SYN retry past R1
 
@@ -28,6 +29,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvArmOtherRetry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **The passive SYN retry past R1**: the take, the relation after the arrival and the negative
@@ -43,11 +46,11 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -83,7 +86,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false)
     (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
     let nm := slotRecordId at_ row
@@ -96,14 +99,14 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
     (∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s'.flows } s') ∧
-    TcpTopRel mem laws config key s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At t [ev, adv] ∧
     OnTime r l [ev, adv] t t ∧
     ∃ cs', (∀ n, cs' n = if n = nm then
         init ++ [{ inc1 with own := inc1.own ++ [.entry (.negativeAdvice t)] }] else cs n) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev, adv])) cs' ∧
-      RowsInv mem laws config key s' cs' (l ++ [ev, adv]) ∧
+        (toHostLog (l ++ [ev, adv])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev, adv]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev, adv]) ∧ DueInv mem laws s' cs' (l ++ [ev, adv]) := by
   intro r x nm t ev adv row' s' inc1
   have hrow : row' = TcpLayerTopAdviceEntry.advised (rewoundRow row eff) :=

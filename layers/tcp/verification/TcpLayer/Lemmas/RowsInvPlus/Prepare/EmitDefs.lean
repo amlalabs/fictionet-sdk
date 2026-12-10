@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the row-emit residual structures and the four-tuple facts -/
 
@@ -59,7 +60,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowEmitAndUnsentPlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -68,14 +73,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 discharged automatically! -/
 structure RowEmitPlusStepResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) : Prop
     extends TcpLayerTopTimersRowEmitInputs.RowEmitStepResidual
-      mem laws config key s' s'' cs l at_ row row' init inc hd out' seg where
+      mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg where
   recovery_after :
     let loc := TcpLayerTopTimersRowEmitInputs.emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
     let tx : Tx :=
@@ -105,7 +110,7 @@ structure RowEmitPlusStepResidual
 
 /-- Host-wide `RowEmitPlusResidual` bundle over `RowsInvPlus` / `TcpTopInvPlus`. -/
 structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
   step :
     ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
@@ -114,8 +119,8 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       {out out' : Slice U8} {seg : TcpProtoSpec.Segment},
       let nm := slotRecordId at_ row
       let net := TcpLayerTopTimersRowEmit.rowNet row.ends.network
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInvPlus mem laws config key s' cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInvPlus mem laws config key cookieKey s' cs l →
       NotBeforeInv mem laws s' cs l →
       DueInv mem laws s' cs l →
       SlotSome mem s' at_ row →
@@ -151,12 +156,12 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h) →
       (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
       (∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) →
-      RowEmitPlusStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
+      RowEmitPlusStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg
 
 private theorem activeOpen_of_open_not_listens_emit_local (l : List (Ev Msg))
     (hany : (entries l).any Entry.openCall = true) (hnl : listens l = false) :

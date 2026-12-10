@@ -611,6 +611,11 @@ theorem entries_time_le_of_ev_time_le {M : Type} {t : Nat} :
       rcases hy with rfl | hrest
       · exact hxs (.reset tx _ _) List.mem_cons_self tx rfl
       · exact ih (fun ev hev => hxs ev (List.mem_cons_of_mem _ hev)) hrest
+    | rebuilt e =>
+      simp only [entries, List.mem_cons] at hy
+      rcases hy with rfl | hrest
+      · exact hxs (.rebuilt y) List.mem_cons_self y.time rfl
+      · exact ih (fun ev hev => hxs ev (List.mem_cons_of_mem _ hev)) hrest
 
 end EndpointTracePreservation
 
@@ -718,7 +723,7 @@ theorem idleRestart_xsame {B E : Type} {row restarted : conn.Conn B E}
   cases p <;> (dsimp only [TcpLayerTopRowReads.XPart.Same]; rw [hframe.eq])
 
 def idleRestartKept : List Obs :=
-  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns,
+  [.closures, .names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns,
    .stateFlags, .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall,
    .pfx, .ecnF, .karnF, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch,
    .newest]

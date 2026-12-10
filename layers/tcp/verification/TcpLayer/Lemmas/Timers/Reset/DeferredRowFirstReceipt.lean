@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,7 +49,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersReset
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Deferred
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -57,8 +63,8 @@ retry position, clock and count in the last host incarnation. -/
 theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc mem laws s cs l at_ row inc)
     (last : cs (slotRecordId at_ row) = pre ++ [inc])
     (selected : s.prepared = .Row at_)
@@ -81,10 +87,10 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     ∃ s' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s' ∧
       SlotSome mem s' at_ (deferRow armed) ∧ s'.clock = tick ∧
-      Kept (tcpHostForm config.receive_bytes key) tcpReading afterLog h ∧
+      Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading afterLog h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog afterLog)
-        (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened ∧
+        (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) (tcpCookieTags cookieKey) ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
       ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by
@@ -105,10 +111,10 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     unfold mid
     rw [toHostLog_append]
     exact List.append_nil _
-  have retained' : TcpTopRel mem laws config key s' mid h := retained
+  have retained' : TcpTopRel mem laws config key cookieKey s' mid h := retained
   have names : nm ∈ names (toHostLog mid) := by rw [sameHost]; exact matched.in_names
   have reads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog mid) cs := by rw [sameHost]; exact reads
+      (toHostLog mid) cs (tcpCookieTags cookieKey) := by rw [sameHost]; exact reads
   have calls : ∀ ev ∈ mid, ∀ t, ev.time = some t → t ≤ tick.val := by
     rw [← nowEq]
     exact calls_time_le_clock retained'.clock_inv
@@ -134,7 +140,8 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
   have history : entries (extendMany inc [.entry entry]).log = entries inc.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
   change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-    (entries (extendMany inc [.entry entry]).log) inc.start.isReopened at pending
+    (entries (extendMany inc [.entry entry]).log) inc.start.isReopened
+    ((extendMany inc [.entry entry]).own.any Ev.isRebuilt) at pending
   rw [history] at pending
   obtain ⟨position, clock, count, _⟩ :=
     TcpLayerTopTimersRtoRfc.arm_deferred_first_trace_count _ _ _ _ row armed s.built.plan tick
@@ -144,7 +151,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
   have synKept : decide (armed.incarnation.send.una = armed.incarnation.send.iss) = syn := by
     rw [send]
   simp only [synKept] at position clock count
-  refine ⟨s', armed, run, written, nowEq, ?_, ?_, pending, position, clock, count⟩
+  refine ⟨s', armed, run, written, nowEq, ?_, ?_, (by exact_flag pending), position, clock, count⟩
   · rw [sameEvent]
     simpa only [mid, callback, List.append_assoc, List.cons_append, List.nil_append] using kept
   · rw [sameEvent]

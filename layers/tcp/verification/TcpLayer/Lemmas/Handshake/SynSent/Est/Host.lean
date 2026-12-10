@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
 import TcpLayer.Lemmas.Handshake.SynSent.SynTrace
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the log side and the host's reading
 
@@ -60,6 +61,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The endpoint log -/
 
 /-- The SYN-SENT log `tr`, read under `a` and meeting the endpoint rules with
@@ -73,9 +76,9 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a a' : Agreed)
     (tr : List (Entry Msg)) (reopened : Bool) (x : Rx) (m : RecvMore)
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
@@ -114,6 +117,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
         ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hrtt_none : rtt = none →
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+        (cookie = false ∨ s.seg.header.flags.syn = false) →
         streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
         RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
         ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
@@ -133,8 +137,8 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
       (match rcvUpOffset a' (proj tr) with
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened staleOffer handedOff cookie ∧
+    NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened (cookie := cookie) := by
   have hnp : NoProc (proj tr) :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.events_ok hps
   obtain ⟨htr', hno'⟩ :=
@@ -173,7 +177,7 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -192,10 +196,11 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
-        (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)) :
+        (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
+        (inc.own.any Ev.isRebuilt)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m :: rest))
-      (Function.update cs nm (init ++ [synAckInc inc a' x m rtt cg urg])) := by
+      (Function.update cs nm (init ++ [synAckInc inc a' x m rtt cg urg])) (tcpCookieTags cookieKey) := by
   have hsw := TcpLayerTopHandshakeHostReadsSwap.hostReads_agreed_swap a' hR hnm hcs hstart hnp
     (fun net hnet => by
       obtain ⟨-, -, -, -, ⟨-, -, -, -, -, -, -, h8, -⟩, -⟩ := htr net hnet
@@ -206,7 +211,7 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     unfold TcpLayerTopHandshakeHostReadsSwap.swapCs; simp
   have hph' : phase a' inc.proto ≠ .start := by
     rw [← phase_agreed inc.agreed a' hnp]; exact hph
-  have step := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (inc := { inc with agreed := a' })
+  have step := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (cookieKey := cookieKey) (inc := { inc with agreed := a' })
     (es := estTail Msg x.t rtt cg urg) hsw hnm hcsn hend hph' htime hact
     (estTail_react x.t rtt cg urg) hrest hfits
     (by rw [TcpLayerTopHandshakeHostReadsSwap.held_swap a' hcs hnp]; exact hdispatch)
@@ -232,8 +237,8 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
             have member := List.mem_of_getElem? got
             have reaction := (estTail_react x.t rtt cg urg _ member).1
             simp [TcpLayerTopDataGeneralGoReads.ReactEntry] at reaction)
-      exact offered.replace_isnClockDrivenOk (fun _ => h.isnClockDrivenOk
-        (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc hnp)))
+      exact offered.replace_isnClockDrivenOk (fun _ ck => h.isnClockDrivenOk
+        (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc hnp) ck))
   have hinc : TcpLayerTopDataGeneralGoLog.procInc { inc with agreed := a' }
       (Entry.received x m :: estTail Msg x.t rtt cg urg) = synAckInc inc a' x m rtt cg urg := by
     unfold TcpLayerTopDataGeneralGoLog.procInc synAckInc

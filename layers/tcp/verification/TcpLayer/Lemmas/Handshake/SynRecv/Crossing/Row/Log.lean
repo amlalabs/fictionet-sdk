@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Handshake.PreEstRxTrace.ValidTraceUntimedSnocRx
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Sack.Newest
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: the record's log after it
 
@@ -186,7 +188,7 @@ end
 
 /-- The groups of log observers the crossing SYN,ACK keeps under `a'`. -/
 def crossingKept : List Obs :=
-  [.names, .awaits, .live, .obl, .bytesSent, .phase, .calls, .stateFlags, .snd, .streams,
+  [.names, .awaits, .live, .obl, .bytesSent, .phase, .calls, .released, .stateFlags, .snd, .streams,
     .rcv, .sentAcks, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .settingsRead, .newest]
 
 section
@@ -211,7 +213,7 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
   intro o ho
   simp only [crossingKept, List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · -- names
     intro n hn
     simp only [toHostLog_append, names_append]
@@ -238,12 +240,13 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     intro h
     show NoPendingEndpointObligations tcpEndpointConfig a' (entries (crossingInc inc a' x m).log)
       inc.start.isReopened
+        ((crossingInc inc a' x m).own.any Ev.isRebuilt)
     rw [hent]
     have hS' : sndState a' (proj (entries inc.log)) = sndState inc.agreed inc.proto :=
       (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ hS).symm
     refine noPendingEndpointObligations_snoc_nonProcessReply _ a' _ _ x m hnp
       (by rw [hS']; exact F.flt) ?_
-    exact TcpLayerTopAgreedSame.noPendingEndpointObligations_agreed_same _ _ _ _ F.same_entries h
+    exact TcpLayerTopAgreedSame.noPendingEndpointObligations_agreed_same _ _ _ _ F.same_entries (by exact_flag h)
   · -- bytesSent
     simp only [Obs.KeptTo, keptOf]
     intro t
@@ -259,6 +262,10 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     exact ⟨hobs.2.2.2.2.2.2.2.2.2.1, rfl, hobs.2.2.2.2.2.2.2.2.2.2.1, hobs.1, hobs.2.1, hobs.2.2.1,
       hobs.2.2.2.1, hobs.2.2.2.2.1, hobs.2.2.2.2.2.1, hobs.2.2.2.2.2.2.1, hobs.2.2.2.2.2.2.2.1,
       hobs.2.2.2.2.2.2.2.2.1⟩
+  · -- released
+    simp only [Obs.KeptTo, keptOf]
+    rw [hlog]
+    exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
   · -- stateFlags
     simp only [Obs.KeptTo, keptOf]
     have hst := state_flags_snoc_nonProcess_gen a' inc.proto x hne (fun rs h => by

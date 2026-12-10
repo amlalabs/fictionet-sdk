@@ -100,6 +100,7 @@ def user.Conn.open_passive
               },
             recovery_exit := none,
             bound,
+            listener_port := (some port),
             generation
         }
     ok (core.result.Result.Ok (), self3)

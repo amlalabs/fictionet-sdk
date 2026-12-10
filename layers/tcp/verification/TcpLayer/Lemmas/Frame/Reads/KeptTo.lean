@@ -63,7 +63,7 @@ inductive Part where
   | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
-  | probeAt | resend | recvColdLast | recvColdInvalidAck
+  | probeAt | resend | recvColdLast | recvColdInvalidAck | listenerPort
   deriving DecidableEq, Repr
 
 /-- The parts of the row field `f` reads. -/
@@ -90,6 +90,8 @@ def Fld.rowReads : Fld → List Part
   | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .invalid_ack_sync => [.state, .recvColdInvalidAck]
+  | .passive_binding_sync => [.listenerPort, .bound]
+  | .release_orphaned => [.orphaned]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
   | .agreed_sync | .receive_mss_ok => [.state, .agreed, .ends]
@@ -304,6 +306,8 @@ inductive Obs where
   | probeLatch
   | newest
   | invalidAckAt
+  /-- Whether the log released its name (RELEASE). -/
+  | released
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -328,8 +332,9 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       connectionLive a' (entries inc'.log) r' = true)
   | .owed => owedReplies a' inc'.proto = owedReplies inc.agreed inc.proto
   | .obl =>
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened →
-      NoPendingEndpointObligations tcpEndpointConfig a' (entries inc'.log) r'
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+        (inc.own.any Ev.isRebuilt) →
+      NoPendingEndpointObligations tcpEndpointConfig a' (entries inc'.log) r' (inc'.own.any Ev.isRebuilt)
   | .bytesSent => ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t
   | .phase => phase a' inc'.proto = phase inc.agreed inc.proto
   | .calls =>
@@ -345,6 +350,7 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     diffservNow tcpEndpointConfig (entries inc'.log) = diffservNow tcpEndpointConfig (entries inc.log) ∧
     ttlNow tcpEndpointConfig (entries inc'.log) = ttlNow tcpEndpointConfig (entries inc.log) ∧
     openedPassively (entries inc'.log) = openedPassively (entries inc.log)
+  | .released => releasedIn inc'.log = releasedIn inc.log
   | .syns =>
     ourSyns inc'.proto = ourSyns inc.proto ∧
     peerSyns inc'.proto = peerSyns inc.proto ∧
@@ -500,6 +506,8 @@ def Fld.logReads : Fld → List Obs
   | .orphan_release => [.pfx]
   | .ka_owed_rxs_due => [.rxProc]
   | .invalid_ack_sync => [.invalidAckAt]
+  | .passive_binding_sync => [.awaits, .calls]
+  | .release_orphaned => [.released]
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
 the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1

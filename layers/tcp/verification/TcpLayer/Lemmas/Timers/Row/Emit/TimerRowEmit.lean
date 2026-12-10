@@ -48,6 +48,8 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Generation.Emit
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,7 +74,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 section HostBurstAndAssembly
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -90,7 +96,7 @@ variable {M Bf Rn Rw Ow : Type}
   `notBefore_after`, and `due_after`. -/
 structure RowEmitInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
   step_of_prepared :
     ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
@@ -101,8 +107,8 @@ structure RowEmitInputs
       let net := rowNet row.ends.network
       let t := s'.clock.val
       let more := rowSendMore row inc.pair
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s' cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s' cs l →
       NotBeforeInv mem laws s' cs l →
       DueInv mem laws s' cs l →
       SlotSome mem s' at_ row →
@@ -138,7 +144,7 @@ structure RowEmitInputs
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h) →
       (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
@@ -179,7 +185,7 @@ structure RowEmitInputs
         (∀ f : Fld, f.Touched emitChangedParts keptObs = true →
           f.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2) ∧
         (RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 →
-          ChangedRows mem laws config key s'' cs' (l ++ evs) at_ row' inc2 ∧
+          ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
           ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
           ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2)
 
@@ -191,26 +197,26 @@ the concrete `prepare` + `emit` execution, wire segment decoding, frame theorems
 theorem timer_row_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (inputs : RowEmitInputs mem laws config key)
+    (inputs : RowEmitInputs mem laws config key cookieKey)
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (out : Slice U8) (hout : out.length = hd.len.val) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-      TcpTopRel mem laws config key s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨s'', out', row, row', hemit, hout'_len, hslot, hslot'', hcnt_eq, hother_eq,
     hwr, hsent, hcore, hs''_clk, hs''_key, hs''_owed, hs''_os, hs''_ol, hs''_dm, hs''_da,
-    hs''_ro, hs''_ao, _, hs''_turn⟩ :=
+    hs''_ro, hs''_ao, _, hs''_ck, hs''_turn⟩ :=
     emit_row_exec_spec now hd at_ out rel prep selected rel' hout
   have ⟨_, _, _, hr0_at⟩ := hslot0
   have ⟨_, _, _, hr_at⟩ := hslot
@@ -300,7 +306,12 @@ theorem timer_row_emit
         · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
           rcases haux_kinds k hk with ⟨c, rfl⟩ | rfl <;> trivial
     · rw [entries_appendOwn_emit]
-      exact htr_final
+      refine htr_final.cookie_eq (TcpLayerCookie.any_isRebuilt_append (own := inc.own) ?_).symm
+      intro e m
+      rcases List.mem_cons.mp m with rfl | m
+      · rfl
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp m
+        rfl
   let ext : List Event := Event.sent tx :: (aux.map (TimerAuxEntry.toEntry (M := Msg) t)).filterMap Entry.event?
   have hproto_ext : inc2.proto = inc.proto ++ ext := by
     show proj (entries inc2.log) = proj (entries inc.log) ++ ext
@@ -415,7 +426,7 @@ theorem timer_row_emit
     rw [← floorEq, Option.some.inj newIss]
     exact above
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog ((l ++ es) ++ evs)) cs' := by
+      (toHostLog ((l ++ es) ++ evs)) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, toHostLog_emitCallsEvs]
     have htags_time : ∀ x ∈ emitTags inc.pair t tx more aux, x.ev.time = some t := by
       intro x hx
@@ -454,7 +465,9 @@ theorem timer_row_emit
     have hext_eq : TcpLayerTopTimersTickReads.extendMany inc ((emitTags inc.pair t tx more aux).map (·.ev)) = inc2 := by
       rw [hsfx_map, extendMany_eq_appendOwn]
     have hnot_ended2 : ended inc2.toConn.proto = false := hrm'.not_ended
-    have hhr := TcpLayerTopTimersTickReads.hostReads_append_entries hR hrm0.in_names hcs_nm
+    have hhr := TcpLayerTopTimersTickReads.hostReads_append_entries (notRebuilt := fun x hx en h => by
+        simp only [emitTags, List.mem_cons, List.mem_map] at hx
+        rcases hx with rfl | ⟨k, _, rfl⟩ <;> simp [emitSentTag, emitAuxTag] at h) hR hrm0.in_names hcs_nm
       (emitTags inc.pair t tx more aux) hci.host_time_le htags_time htags_pair htags_open htags_evok
       (fun hend => by rw [hext_eq, hnot_ended2] at hend; cases hend)
       (by
@@ -507,10 +520,10 @@ theorem timer_row_emit
   have hnd' : NonDecreasing ((l ++ es) ++ evs) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hevs_time
-  have hlat' : (tcpHostForm config.receive_bytes key).latest ((l ++ es) ++ evs) = t :=
+  have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest ((l ++ es) ++ evs) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hevs_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key s'' ((l ++ es) ++ evs) := by
-    refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
+  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey s'' ((l ++ es) ++ evs) := by
+    refine hci.frame [.log, .clock, .turn, .count, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs''_clk]
     · clock_rest
@@ -624,7 +637,7 @@ theorem timer_row_emit
     cases flagEq
     cases floorEq
     rfl
-  have hRows'' : RowsInv mem laws config key s'' cs' ((l ++ es) ++ evs) :=
+  have hRows'' : RowsInv mem laws config key cookieKey s'' cs' ((l ++ es) ++ evs) :=
     rowsInv_after_handoff hStep hR hRows hR' hClk'' hC_rows hPairs
       liveBefore retainedReopen missingIssReopen ordinary
   have hNB'' : NotBeforeInv mem laws s'' cs' ((l ++ es) ++ evs) :=
@@ -730,7 +743,7 @@ theorem timer_row_emit
                 by unfold rowPendingReports at hr ⊢; rw [← hcore.reports_eq]; exact hr⟩
             · exact ⟨j, r0, hs_old, hidr, hr⟩ }
   -- Prove `Kept` and `TcpTopRel`.
-  have hKept'' : Kept (tcpHostForm config.receive_bytes key) tcpReading
+  have hKept'' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading
       ((l ++ es) ++ evs) (h ++ [.down (.unit hd.requested out'.val)]) :=
     kept_append_emit_burst rel'.kept haux_kinds rfl hR' hrd_down ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd'
   have noActiveOpen : NoActiveOpen (toHostLog evs) := by
@@ -741,15 +754,15 @@ theorem timer_row_emit
     · cases equal
     · obtain ⟨kind, present, rfl⟩ := List.mem_map.mp member
       rcases haux_kinds kind present with ⟨c, rfl⟩ | rfl <;> cases equal
-  have hRel'' : TcpTopRel mem laws config key s'' ((l ++ es) ++ evs)
+  have hRel'' : TcpTopRel mem laws config key cookieKey s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR', hRows'', hNB'', hDue''⟩,
       rel'.no_wire_close.appendCalls hevs_nwc, rel'.no_rtt_cleared.appendCalls hevs_nrc, rel'.open_first.appendCalls noActiveOpen⟩
   -- Prove `r.At` and `OnTime`.
-  have hclk_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now = t := by
+  have hclk_form : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
-  have hAt : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) evs := by
+  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) evs := by
     rw [hclk_form]
     exact TcpLayerTopTimersTickShared.at_of_time_list _ hevs_time
   -- Extract protocol extension `inc2.proto = inc.proto ++ ext` with no `.received` events at `t`.
@@ -764,9 +777,9 @@ theorem timer_row_emit
     unfold evs emitCallsEvs at he
     obtain ⟨_, _, hc⟩ := List.mem_map.mp he
     cases hc
-  have hOnTime : OnTime (tcpHostForm config.receive_bytes key) (l ++ es) evs
-      ((tcpHostForm config.receive_bytes key).clock (l ++ es) now)
-      ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) := by
+  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) evs
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
     rw [hclk_form]
     apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step hci hR hRows hClk'' hQ'' hR' hRows''
       (le_refl t) (by rw [hs''_clk]) (active_before hStep hlive0) hStep.cs_nm hStep.cs'_nm

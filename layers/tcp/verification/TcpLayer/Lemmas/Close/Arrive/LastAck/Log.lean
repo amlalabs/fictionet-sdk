@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendi
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 3 (close): the log of a LAST-ACK arrival that acknowledges our FIN
 
@@ -130,11 +131,11 @@ theorem nextStart_reactExtend {M : Type} (c : Inc M) (rs : List (Entry M))
 
 theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {c : Inc M} {rs : List (Entry M)}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed _cookie : Bool}
     (hc : c.Ok cfgOf secret tolPpm cfg offer handed)
     (htr : ∀ net, network c.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg c.agreed (entries c.log ++ rs) c.start.isReopened
-        offer handed)
+        offer handed (c.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, IsAckReact e) :
     (reactExtend c rs).Ok cfgOf secret tolPpm cfg offer handed := by
   obtain ⟨net, hnet, hown, -⟩ := hc
@@ -145,17 +146,18 @@ theorem reactExtend_ok {Secret M : Type} {cfgOf : Secret → LocalConfig} {secre
     · exact hown ev h0
     · rcases hrs e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   · rw [entries_reactExtend]
-    exact htr net hnet
+    exact (htr net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_append (own := c.own)
+      (es := rs.map Ev.entry) (fun _ m => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
 
 /-! ## `HostReads` across the reaction entries -/
 
 /-- Appending the reaction entries `rs` of record `nm`, each at time `t`, to
 its last connection log keeps the host reading, given that the extended log is
 a correct endpoint log under the host readings before the entries. -/
-theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_reacts {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {nm : Nat} {pre : List (Inc M)} {t : Nat} :
     ∀ (rs : List (Entry M)) {L : List (HostEv M)} {cs : Nat → List (Inc M)} {c : Inc M},
-    HostReads cfgOf secret tolPpm cfg L cs → nm ∈ names L → cs nm = pre ++ [c] →
+    HostReads cfgOf secret tolPpm cfg L cs cookies → nm ∈ names L → cs nm = pre ++ [c] →
     nextStart c.toConn ≠ .listen →
     (∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t) →
     (∀ e ∈ rs, IsAckReact e ∧ e.time = t) →
@@ -163,7 +165,7 @@ theorem hostReads_reacts {Secret M : Type} {cfgOf : Secret → LocalConfig} {sec
     (reactExtend c rs).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c) →
     HostReads cfgOf secret tolPpm cfg (L ++ rs.map (fun e => HostEv.conn nm (reactTag e)))
-      (fun n => if n = nm then pre ++ [reactExtend c rs] else cs n) := by
+      (fun n => if n = nm then pre ++ [reactExtend c rs] else cs n) cookies := by
   intro rs L cs c hR hnm hcs hnl hL hrs complete hok
   have react : ∀ e ∈ rs, IsAckReact e := fun e he => (hrs e he).1
   have appended := TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hR hnm hcs
@@ -210,9 +212,9 @@ endpoint log correct and leave no obligation pending. -/
 theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry M)} {reopened : Bool} {t : Nat}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hend : ended (proj tr) = false)
@@ -221,11 +223,11 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     (hla : lastAck a (proj tr) = true)
     (hfa : ourFinAcked a (proj tr) = true)
     (htw : timeWait a (proj tr) = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened offer handed ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .finished)]) reopened offer handed cookie ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed ∧
+      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened (cookie := cookie) := by
   have hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .finished)])) := by
     rw [TcpLayerTopHandshakeReclaim.proj_snoc_closed]
     apply TcpLayerTopRecoverable.validTraceUntimed_snoc_closed net a (proj tr) t .finished htr.2.2.2.2.1

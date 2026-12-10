@@ -27,9 +27,9 @@ theorem ackedStreamOffset_eq_una {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
-    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handedOff)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handedOff cookie)
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_max : row.send.iss.val < row.send.max.val)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
@@ -49,11 +49,11 @@ theorem ackedStreamOffset_eq_una {Bf Rn : Type}
   · have hts : textStart row = row.send.una.val := by unfold textStart; omega
     cases hf : row.send.fin with
     | None =>
-      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inl hf)
+      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm.butKarn hft (Or.inl hf)
         hiss_una huna_max hdiff (by rw [hf] at hsmb; simpa using hsmb)
       rwa [hts] at h
     | Queued =>
-      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inr hf)
+      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm.butKarn hft (Or.inr hf)
         hiss_una huna_max hdiff (by rw [hf] at hsmb; simpa using hsmb)
       rwa [hts] at h
     | Sent at' =>

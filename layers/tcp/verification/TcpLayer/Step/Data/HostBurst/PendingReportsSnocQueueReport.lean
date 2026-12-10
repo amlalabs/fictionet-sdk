@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Data.Rfc.Loss.Host.HostReadsSnocConnCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.Loss.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.React.HostReadsSnocConnNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.React.RecReadsSnocLastNonWireReact
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std
 open Machines Machines.Calls
@@ -32,6 +34,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataHostBurst
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Message : Type}
 
@@ -66,25 +70,25 @@ theorem reopenOkUntimed_snoc_cwndReduced_opened {Secret : Type}
     fun iss h => hisn iss (by rw [sndState_snoc_cwndReduced] at h; exact h),
     fun h => by rcases h with ⟨z, hz, _⟩ | ⟨t0, hz⟩ <;> simp at hz, hstamps⟩
 
-theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
+theorem hostReads_snoc_conn_nonWireReact_of_trace {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsNonWireReactEntry e)
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt))
     (hno_listen : nextStart last.toConn ≠ .listen)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   have hok_last : last.Ok cfgOf secret tolPpm cfg
@@ -141,11 +145,11 @@ private theorem pairsLinked_get_last_reopened
       simp only [List.cons_append, PairsLinked] at hpl
       exact ih hpl.2 hprev'
 
-theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
+theorem hostReads_snoc_conn_cwndReduced_of_open {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -154,13 +158,13 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
         (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened
-        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) (cookie := last.own.any Ev.isRebuilt))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.wire (.cwndReduced t))⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   refine hostReads_snoc_conn_cwndReduced hhr hmem hcs_nm hend htime ?_
@@ -179,7 +183,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
 theorem internalConnEv_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {es : List (CallsEv Msg)}
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e) :
-    (tcpHostForm receiveBytes key).At t es := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t es := by
   intro e he te hte
   have ht := internalConnEv_time (hes e he)
   simp only [tcpHostForm, HostCalls.form, ht, Option.some.injEq] at hte
@@ -187,10 +191,10 @@ theorem internalConnEv_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
 
 theorem kept_append_internal_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {nm t : Nat}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e)
-    (hallowed : (tcpHostForm receiveBytes key).Allowed (l ++ es)) :
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ es) h := by
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ es)) :
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h := by
   obtain ⟨hb, ha, hu, hd⟩ := internalConnEv_flatMap_empty (receiveBytes := receiveBytes) (key := key) hes
   have hstep := kept_step (hs := []) hk hallowed
     (by rw [hb]; rfl) (by rw [ha]; rfl)

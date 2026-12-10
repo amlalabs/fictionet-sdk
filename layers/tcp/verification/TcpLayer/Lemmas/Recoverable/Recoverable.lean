@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.FinishOne
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRecoverable: the master Recoverable theorem from the relation -/
 
@@ -32,9 +34,13 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Message : Type}
 
 section FinishRecords
+
+variable {cookieKey : Option TcpCookieKey}
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -80,9 +86,9 @@ theorem incFinishedCalls_append_right {Secret : Type} {cfgOf : Secret → LocalC
 
 theorem hostChallengeThrottleOk_without_host_limit
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {cfg : EndpointConfig} {l : List (CallsEv Msg)}
+    {cfg : EndpointConfig} {l : List (CallsEv Msg)} {cookies : Option Cookie.Tag}
     (limit : (cfgOf secret).hostChallengeLimit = none) :
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg l := by
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies := by
   intro cs reads i nm tag r more atTag event throttled
   have member := List.mem_of_getElem? atTag
   have inNames : nm ∈ names (toHostLog l) := by
@@ -110,9 +116,9 @@ theorem hostChallengeThrottleOk_without_host_limit
 
 theorem unmatchedIcmpOk_of_recoverable
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {cfg : EndpointConfig} {l : List (CallsEv Msg)} {t : Nat}
-    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t) :
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg l := by
+    {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
+    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t) :
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies := by
   obtain ⟨ext, -, -, -, -, -, -, safe, -⟩ := h
   intro i t e atEvent protocol pair quote reading reads
   have before := (List.getElem?_eq_some_iff.mp atEvent).1
@@ -131,10 +137,10 @@ and no missed `needsAck` deadline by `t` on any active row is `Recoverable l t`!
 theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (ht : s.clock.val ≤ t)
     (hack_all : ∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm,
       AckDeadlinesOkCalls l nm c.agreed c.proto)
@@ -147,15 +153,15 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) ∧
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l) :
-    (tcpHostForm config.receive_bytes key).Recoverable l t := by
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
   classical
   -- Step 1: Drain all owed resets and pending reports via `drainAll t ost prs`.
   obtain ⟨ost, host, -⟩ := hQ.owed_match
   obtain ⟨prs, hprs, -⟩ := hQ.pending_reports_match
   let dr := drainAll (Message := Msg) t ost prs
   let l1 := l ++ dr
-  have hlat_l : (tcpHostForm config.receive_bytes key).latest l ≤ t := by
+  have hlat_l : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t := by
     rw [← hClk.clock_eq]; exact ht
   have hhost1 : toHostLog l1 = toHostLog l := by
     simp [l1, dr, toHostLog_append, drainAll_toHostLog]
@@ -182,10 +188,10 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
   have hnd1 : NonDecreasing l1 :=
     nonDecreasing_append_const (cfgOf := tcpLocalConfigOf config.receive_bytes) (secret := key)
       (tolPpm := 0) (cfg := tcpEndpointConfig) hClk.non_decreasing hlat_l (drainAll_time t ost prs)
-  have hlat1 : (tcpHostForm config.receive_bytes key).latest l1 ≤ t := by
+  have hlat1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l1 ≤ t := by
     have hgo : ∀ (xs : List (CallsEv Msg)),
         (∀ e ∈ xs, ∀ ta, e.time = some ta → ta ≤ t) →
-        (tcpHostForm config.receive_bytes key).latest xs ≤ t := by
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest xs ≤ t := by
       intro xs
       induction xs with
       | nil => intro _; exact Nat.zero_le _
@@ -273,7 +279,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       nm ∈ names (toHostLog l) → ∀ c ∈ cs nm, ¬ ActiveRowOwns mem laws s l nm c →
       (∀ c' ∈ cs nm, AckDeadlinesOkCalls l' nm c'.agreed c'.proto) →
       (∀ r, AckDeferredBelow l nm r → AckDeferredBelow l' nm r) →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) →
       nm ∈ names (toHostLog l') → c ∈ cs' nm → finishedOn l' cs' nm c := by
     intro l' cs' nm hnm c hc hna hack' hdef_mono reads named member
     have hcl := hRows.closed_inc_ended nm hnm c hc hna
@@ -287,7 +293,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       rcases h0 i r hi hneeds with ⟨k, tx, hik, hk, htime, hacks⟩ | ⟨k, e, hik, hk, htime, hend⟩
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id (hdef_mono r), hacks⟩
       · exact Or.inr ⟨k, e, hik, hk, htime.imp id (hdef_mono r), hend⟩
-    exact ⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩
+    exact ⟨net, hnet, trace, hack' c hc, how_c, hpab_c, hfinAck, htw_c, hno_c, hcl_c, hab_c,
+      hret_c, hact_c⟩
   -- Step 3: Induct over `todo ⊆ liveNms` (with `todo.Nodup`), finishing each active record in turn!
   have hstep_all : ∀ (todo done : List Nat), todo.Nodup →
       (∀ nm ∈ todo, nm ∈ liveNms) →
@@ -295,20 +302,20 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ nm, nm ∈ todo → nm ∉ done) →
       ∀ (l_cur : List (CallsEv Msg)) (cs_cur : Nat → List (Inc Msg)),
         (∀ nm r, AckDeferredBelow l nm r → AckDeferredBelow l_cur nm r) →
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l_cur) cs_cur →
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l_cur) cs_cur (tcpCookieTags cookieKey) →
         TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l_cur) →
         owedState l_cur = some OwedState.empty →
         pendingReports l_cur = some [] →
         NonDecreasing l_cur →
         (∀ e ∈ toHostLog l_cur, ∀ ta, e.time = some ta → ta ≤ t) →
-        (tcpHostForm config.receive_bytes key).latest l_cur ≤ t →
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l_cur ≤ t →
         (∀ n, n ∈ names (toHostLog l_cur) ↔ n ∈ names (toHostLog l)) →
         (∀ n, n ∉ done → cs_cur n = cs n) →
         (∀ n ∈ done, (∀ c ∈ cs_cur n, AckDeadlinesOkCalls l_cur n c.agreed c.proto) ∧
           ∀ c ∈ cs_cur n, finishedOn l_cur cs_cur n c) →
         ∃ (ext : List (CallsEv Msg)) (cs_fin : Nat → List (Inc Msg)),
-          (∀ e ∈ ext, (tcpHostForm config.receive_bytes key).Own e ∧ e.time = some t) ∧
-          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l_cur ++ ext)) cs_fin ∧
+          (∀ e ∈ ext, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e ∧ e.time = some t) ∧
+          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l_cur ++ ext)) cs_fin (tcpCookieTags cookieKey) ∧
           owedState (l_cur ++ ext) = some OwedState.empty ∧
           pendingReports (l_cur ++ ext) = some [] ∧
           NonDecreasing (l_cur ++ ext) ∧
@@ -484,7 +491,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨dr ++ ext_live, ?_, ?_, ?_⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · exact drainAll_own t ost prs e h1
+    · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes) (secret := key) (tolPpm := 0)
+        (cfg := tcpEndpointConfig) t ost prs e h1
     · exact (hext_own e h2).1
   · intro e he ta hta
     change e.time = some ta at hta
@@ -494,12 +502,13 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
   · have hle_eq : l ++ (dr ++ ext_live) = l1 ++ ext_live := (List.append_assoc l dr ext_live).symm
     rw [hle_eq]
     have safe : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (l ++ (dr ++ ext_live)) := by
+        (l ++ (dr ++ ext_live)) (tcpCookieTags cookieKey) := by
       apply unmatchedIcmpOk_append icmp
       intro e mem when feedback eq
-      have owned : (tcpHostForm config.receive_bytes key).Own e := by
+      have owned : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e := by
         rcases List.mem_append.mp mem with drained | generated
-        · exact drainAll_own t ost prs e drained
+        · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes) (secret := key) (tolPpm := 0)
+            (cfg := tcpEndpointConfig) t ost prs e drained
         · exact (hext_own e generated).1
       subst e
       cases owned.1
@@ -554,6 +563,8 @@ end FinishRecords
 /-! ## `RfcFormTcpUniq`-powered `OnTime` & `Recoverable` step lemmas for Phases 1–4 -/
 
 section OnTimeHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 open Aeneas Aeneas.Std Result
 

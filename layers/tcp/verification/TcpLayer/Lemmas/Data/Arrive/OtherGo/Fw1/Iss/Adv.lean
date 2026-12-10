@@ -103,6 +103,8 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # FIN-WAIT-1 at SND.UNA = ISS, the ACK of our SYN (`TcpLayerTopDataArriveOtherGoFw1IssAdv`)
 
@@ -143,10 +145,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFw1IssAdv
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, or of our SYN and FIN**
 (`Fw1IssAdvSlice`): the row is `AdvKept` through `IssAdv`; the peer's FIN is not taken
 (`takesText_recv_fin`); then the advancing producer `est_adv_procOut_gen`. -/
-theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
+theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -381,7 +385,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg (some cv) false := by
+        m (rttOf c sg.stamps ack tv) optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
     intro q optUrg
     obtain ⟨-, hrtt⟩ := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config)
       (key := key) hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
@@ -394,7 +398,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -469,7 +473,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
           rw [hseg.window, UInt16.toNat_ofNat']
           have hb : sg.window.val < 65536 := sg.window.hBounds
           exact (Nat.mod_eq_of_lt hb).symm
-        exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0 hrec.1 hft hnss
+        exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft hnss
           hcong0.mss_eq hcong0.prev_loss_zero noLoss noCong hui
           (by have := env.flight_le; omega) rfl hack hnew (by rw [k_una]; exact huna')
           (by rw [k_una]; exact hadv) (by rw [k_una, k_max]; exact hhi) k_max (t_agr.trans ackKept.agreed_kept)
@@ -563,7 +567,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
         (l' := l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
           advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg (some cv) false [])
         (nm' := slotRecordId at_ c') (x := (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))) (m := m) (t := c.now.val)
-        hmatch0 hft hnest (hafter q).2 hes2 hes2_rtt began cfg obs htvx hnative
+        hmatch0.butKarn hft hnest (hafter q).2 hes2 hes2_rtt began cfg obs htvx hnative
         (hNB.rtt_min_floor at_ c hslot).2 hrb.w_rtt_contained
       rw [← hsplitB] at hrtoE
       -- the RTO range of the processed row (`begin_data_rto_range`, then the sample)
@@ -622,7 +626,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
           have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
             intro ev hev te hte
             have h1 := hrel.clock_inv.host_time_le ev hev te hte
-            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
               rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
             rw [hnow]; omega
           exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

@@ -8,6 +8,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeHostLog
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 theorem awaitsAt_snoc_active {M : Type} (nm : Nat) (l : List (HostEv M)) (x : Tagged M)
     (port : UInt16) (remote : Lookup.Socket AddressesRoutes.Address)
     (ho : x.ev.isOpen = true) (hop : x.opens = some (.active port remote)) :
@@ -77,7 +79,7 @@ unchanged by `swapHostEv a b`. -/
 theorem map_swapHostEv_eq_of_fresh {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {pre : List (HostEv M)} {cs : Nat → List (Inc M)} (a b : Nat)
-    (hreads : HostReads cfgOf secret tolPpm cfg pre cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg pre cs cookies)
     (ha : a ∉ names pre) (hb : b ∉ names pre) :
     pre.map (swapHostEv a b) = pre := by
   have heq : ∀ (i : Nat) (e : HostEv M), pre[i]? = some e → swapHostEv a b e = e := by

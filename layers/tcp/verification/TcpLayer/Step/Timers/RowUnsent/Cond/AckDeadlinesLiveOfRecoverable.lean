@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,7 +36,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowUnsentCond
 
+variable {cookieKey : Option TcpCookieKey}
+
 section UnsentCondAndTimerRowUnsent
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -48,17 +53,17 @@ theorem ackDeadlinesLive_of_recoverable
     {init : List (Inc Msg)} {l es : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {tx : Tx} {more : SendMore} {f : Nr}
-    (hci : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hci : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs)
-    (hRows : RowsInv mem laws config key s' cs (l ++ es))
+      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s' cs (l ++ es))
     (hslot : SlotSome mem s' at_ row)
     (hlive : HasFourTuple row.state)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc)
     (htx_t : tx.t = s'.clock.val)
     (hclk'' : s''.clock = s'.clock)
-    (hrec : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es) s'.clock.val) :
+    (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es) s'.clock.val) :
     let ev : CallsEv Msg :=
       CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpIpRefusalOf f)
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]

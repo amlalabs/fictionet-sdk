@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -68,6 +69,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # `SYN-SENT` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynSentDuePlus`)
 
@@ -113,8 +116,8 @@ theorem recordsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem rowsInvPlus_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInvPlus mem laws config key s cs l) :
-    RowsInvPlus mem laws config key s0 cs l :=
+    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInvPlus mem laws config key cookieKey s cs l) :
+    RowsInvPlus mem laws config key cookieKey s0 cs l :=
   ⟨rowsInv_of_rowsEquiv heq hrows.1, recordsInv_of_rowsEquiv heq hrows.2⟩
 
 /-! ## Section 2: `LastRecords` across a `SYN-SENT` calm tick -/

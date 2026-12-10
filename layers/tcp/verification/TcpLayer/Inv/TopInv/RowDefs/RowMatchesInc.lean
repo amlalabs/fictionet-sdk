@@ -30,7 +30,7 @@ structure RowMatchesInc {Bf Rn : Type}
   no_abort_call     : (entries inc.log).any TcpProtoSpec.Entry.abortCall = false
   no_owed_rst       : ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc.agreed inc.proto
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-    (entries inc.log) inc.start.isReopened
+    (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt)
   sent_le_now       : ∀ t, row.now.val ≤ t → bytesSent inc.proto t = bytesSent inc.proto row.now.val
   pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
   phase_eq          : phase inc.agreed inc.proto = rowPhase row
@@ -593,6 +593,16 @@ structure RowMatchesInc {Bf Rn : Type}
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
+  /-- The row's listener port and bound address follow the record's last OPEN: after a
+  passive OPEN the record awaits on the row's `listener_port` at its `bound` address; after
+  an active OPEN the row has no listener port (`open_active_with_mtu` clears it). -/
+  passive_binding_sync :
+    (listens inc.log = true → ∃ p, row.listener_port = some p ∧
+      awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
+    (listens inc.log = false → row.listener_port = none)
+  /-- A record whose connection log has released its name (RELEASE) is on a released row:
+  only RELEASE sets `orphaned` (`release_application`), and only an OPEN clears it. -/
+  release_orphaned : releasedIn inc.log = true → row.orphaned = true
 
 section
 
@@ -712,13 +722,14 @@ theorem syn_ack_ts_stamps_of_same {Bf Rn : Type}
   exact hm.syn_ack_ts_stamps hft s hf
 
 /-- `syn_ack_ts_stamps` for a row past SYN-SENT with the old row's Timestamps agreement after a
-step that sends no SYN. -/
+step that sends no SYN, from the old row's `syn_ack_ts_stamps` (`hm`). -/
 theorem syn_ack_ts_stamps_of_live {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : HasFourTuple c.state →
+      ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
+        c.state ≠ .SynSent ∧
+        (!s.tsValues.isEmpty) = (match c.agreed.stamps with | .On => true | .Off => false))
+    (hft : HasFourTuple c.state)
     (hns : row.state ≠ .SynSent) (hag : row.agreed.stamps = c.agreed.stamps)
     (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
     HasFourTuple row.state →
@@ -728,7 +739,7 @@ theorem syn_ack_ts_stamps_of_live {Bf Rn : Type}
   intro _ s hf
   rw [hsyns] at hf
   rw [hag]
-  exact ⟨hns, (hm.syn_ack_ts_stamps hft s hf).2⟩
+  exact ⟨hns, (hm hft s hf).2⟩
 
 /-- `syn_ack_ts_stamps` holds while we have sent no SYN. -/
 theorem syn_ack_ts_stamps_of_nil {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc' : Inc Msg}

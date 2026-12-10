@@ -139,24 +139,25 @@ private theorem isReaction_ne_loss {e : Entry Message} (h : e.isReaction = true)
 
 /-- `PendingRttSamplesOk` after appending `[.received x m] ++ rs` (every entry
 in `rs` a reaction), given the RTT obligation of `x` itself (`hrtt_new`). -/
-private theorem pendingRtt_snoc_process_react
+private theorem pendingRtt_snoc_process_react {cookie : Bool}
     {a : Agreed} {tr : List (Entry Message)} {x : Rx} {m : RecvMore} {rs : List (Entry Message)}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (h10 : PendingRttSamplesOk a tr)
+    (h10 : PendingRttSamplesOkWith cookie a tr)
     (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
       RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
       ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
-    PendingRttSamplesOk a (tr ++ (.received x m :: rs)) := by
+    PendingRttSamplesOkWith cookie a (tr ++ (.received x m :: rs)) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.received x m :: rs)[k]? = tr[k]? :=
     fun hk => List.getElem?_append_left hk
   have htake_le : ∀ {k}, k ≤ tr.length → (tr ++ Entry.received x m :: rs).take k = tr.take k :=
     fun hk => List.take_append_of_le_length hk
-  intro i j s n x' m' hij hi hj hss hso hocc sampling
+  intro i j s n x' m' hij hi hj hck hss hso hocc sampling
   by_cases hltj : j < tr.length
   · have hlti : i < tr.length := by omega
     rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
@@ -165,7 +166,7 @@ private theorem pendingRtt_snoc_process_react
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have oldSampling :=
       (rttSamplingPossible_append a tr (Entry.received x m :: rs) i j hltj).mp sampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hocc oldSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
       by rw [hget_lt (by omega)]; exact hk⟩
@@ -200,7 +201,7 @@ private theorem pendingRtt_snoc_process_react
         rw [List.append_assoc, List.singleton_append]
       rw [split] at hiff
       exact hiff.mp sampling
-    rcases hrtt_new i s n hij hi hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
+    rcases hrtt_new i s n hij hi hck hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
     · refine ⟨k, hik, ?_, t', r, ?_⟩
       · rw [reactionEnd_at_head_of_all_react hreact]; omega
       · rw [hget_lt hklt]; exact hk
@@ -213,11 +214,11 @@ private theorem pendingRtt_snoc_process_react
 `isReaction = true`), parameterized ONLY by the 3 potential reaction obligations
 of `x` itself (`hurg_new`, `hrep_new`, `hrtt_new`). -/
 theorem noPendingEndpointObligations_snoc_process_react
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+{cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {x : Rx} {m : RecvMore} {rs : List (Entry Message)}
     (hact : x.d.action = .process)
     (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hurg_new :
       let p := proj tr
       phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
@@ -230,13 +231,14 @@ theorem noPendingEndpointObligations_snoc_process_react
     (hrep_new : repairs a tr x = true →
       ∃ k' t' c, k' < rs.length ∧ rs[k']? = some (.congestion t' c) ∧ c.cwnd ≤ c.ssthresh)
     (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
       RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
       ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
-    NoPendingEndpointObligations cfg a (tr ++ (.received x m :: rs)) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ (.received x m :: rs)) reopened (cookie := cookie) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; decide
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
@@ -374,11 +376,10 @@ theorem noPendingEndpointObligations_snoc_process_react
 `[.lossDetected t y] ++ rs` (every entry in `rs` has `isReaction = true`),
 parameterized ONLY by the 2 `LossRecoveryOk` obligations (Clause 1 & Clause 6)
 at `i = tr.length`. -/
-theorem noPendingEndpointObligations_snoc_lossDetected_react
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem noPendingEndpointObligations_snoc_lossDetected_react {cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {t : Nat} {y : UInt32} {rs : List (Entry Message)}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hloss1_new : (lossEpisode a tr).1 = none →
       ∃ k' t' c, k' < rs.length ∧ rs[k']? = some (.congestion t' c) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss)
@@ -392,7 +393,7 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn tr then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a p) c.smss) :
-    NoPendingEndpointObligations cfg a (tr ++ (.lossDetected t y :: rs)) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ (.lossDetected t y :: rs)) reopened (cookie := cookie) := by
   have hnr : (Entry.lossDetected t y : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.lossDetected t y :: rs)[k]? = tr[k]? :=
@@ -493,7 +494,7 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
       · rw [reactionEnd_at_head_of_all_react hreact]; omega
       · rw [getElem?_append_tail]; exact hk'
   · -- 10. RttPerRttOk
-    intro i j s n x' m' hij hi hj hss hso hocc sampling
+    intro i j s n x' m' hij hi hj hck hss hso hocc sampling
     have hltj := lt_tr_of_not_head_not_rs hj (by intro h; cases h)
       (fun e he => isReaction_ne_received (hreact e he) x' m')
     have hlti : i < tr.length := by omega
@@ -502,7 +503,7 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have oldSampling := (rttSamplingPossible_append a tr (Entry.lossDetected t y :: rs) i j hltj).mp sampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hocc oldSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
       by rw [hget_lt (by omega)]; exact hk⟩
@@ -533,16 +534,15 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
 non-closing timeout burst `tr ++ [.timerExpired t] ++ rs`, where every entry in
 `rs` is a reaction entry or `.negativeAdvice _` (and neither R2 nor userTimeout
 triggered at `t`). -/
-theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem noPendingEndpointObligations_snoc_timerExpired_nonClose {cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {t : Nat} {rs : List (Entry Message)}
     (hrs : ∀ e ∈ rs, e.isReaction = true ∨ ∃ t', e = .negativeAdvice t')
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_r2 : ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = false → False)
     (hno_ut : userTimeoutExpiredAt a tr t = false) :
-    NoPendingEndpointObligations cfg a (tr ++ (.timerExpired t :: rs)) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ (.timerExpired t :: rs)) reopened (cookie := cookie) := by
   have hnr : (Entry.timerExpired t : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.timerExpired t :: rs)[k]? = tr[k]? :=
@@ -637,7 +637,7 @@ theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_append_of_lt hlt hnr]; exact hkre,
       by rw [hget_lt (by omega)]; exact hk, hpc, ha, hb, hc, hd⟩
-  · intro i j s n x' m' hij hi hj hss hso hocc sampling
+  · intro i j s n x' m' hij hi hj hck hss hso hocc sampling
     have hltj := lt_tr_of_not_head_not_rs hj (by intro h; cases h) (fun e he => hrs_ne_rx e he x' m')
     have hlti : i < tr.length := by omega
     rw [hget_lt hlti] at hi; rw [hget_lt hltj] at hj
@@ -645,7 +645,7 @@ theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have oldSampling := (rttSamplingPossible_append a tr (Entry.timerExpired t :: rs) i j hltj).mp sampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hocc oldSampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hocc oldSampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_append_of_lt hltj hnr]; exact hkre, t', r,
       by rw [hget_lt (by omega)]; exact hk⟩

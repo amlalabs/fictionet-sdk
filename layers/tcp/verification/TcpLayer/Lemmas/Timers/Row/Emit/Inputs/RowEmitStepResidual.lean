@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,7 +56,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ResidualAndAssembly
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Section 4: Minimal `RowEmitResidual` & End-to-End `RowEmitInputs` / `TcpTopInvPlus` Producers -/
 
@@ -73,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type}
   proved unconditionally by `emit_obs_kept_base`). -/
 structure RowEmitStepResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
@@ -161,7 +166,7 @@ structure RowEmitStepResidual
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 →
-      ChangedRows mem laws config key s'' cs' (l ++ evs) at_ row' inc2 ∧
+      ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
       ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
       ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2
 

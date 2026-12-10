@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the observers after a lowerDeferred entry -/
 
@@ -253,15 +255,14 @@ private theorem cubic_sync_snoc_lowerDeferred {row : conn.Conn Bf Rn} {inc : Inc
 open TcpLayerTopFrame in
 /-- `RowMatchesInc` preservation across appending `.lowerDeferred t y syn` on an unchanged
 four-tuple idle row (`marked.send.una = marked.send.max`), proved via `rowMatchesInc_frame` + `frame_rest`. -/
-theorem rmi_snoc_lowerDeferred
-    {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
+theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
     (t : Nat) (y : UInt32) (syn : Bool)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (four : HasFourTuple marked.state)
     (issUna : marked.send.iss.val ≤ marked.send.una.val)
     (unaMax : marked.send.una = marked.send.max)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.lowerDeferred t y syn]) inc.start.isReopened) :
+      (entries inc.log ++ [.lowerDeferred t y syn]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let entry : Entry Msg := .lowerDeferred t y syn
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry entry⟩)
     let inc2 := TcpLayerTopFrame.Inc.appendOwn inc [.entry entry]
@@ -302,14 +303,14 @@ theorem rmi_snoc_lowerDeferred
   refine rowMatchesInc_frame hm
     (fun _ => ⟨issUna, by rw [unaMax], by rw [unaMax]; simp⟩)
     [] (fun p _ => p.same_refl marked)
-    [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags,
+    [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .released, .syns, .stateFlags,
      .snd, .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .karnF, .pathRoom,
      .ackAllowance, .settingsRead, .ackSince, .probeLatch, .newest]
     ?_ ?_
   · intro o ho
     simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho
     rcases ho with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · intro n hn; rw [toHostLog_append]; exact TcpLayerTopTimersTickLogParts.names_subset_append _ _ hn
     · exact haw
     · dsimp only [Obs.Kept, keptOf]
@@ -323,7 +324,7 @@ theorem rmi_snoc_lowerDeferred
       unfold connectionLive at hc ⊢
       rwa [hopen, hproj']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
-    · dsimp only [Obs.Kept, keptOf]; intro _; rw [htr']; exact pending
+    · dsimp only [Obs.Kept, keptOf]; intro _; rw [htr']; exact (by exact_flag pending)
     · dsimp only [Obs.Kept, keptOf]; intro _; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]
@@ -339,6 +340,8 @@ theorem rmi_snoc_lowerDeferred
         by simp [diffservNow, hlc_call],
         by simp [ttlNow, hlc_call],
         by simp [openedPassively, hlc_call]⟩
+    · dsimp only [Obs.Kept, keptOf]
+      simp only [TcpLayerLogReleased.releasedIn_eq_lastCall, hlc_call]
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, rfl, rfl⟩
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact ⟨rfl, rfl, fun _ => rfl, rfl⟩

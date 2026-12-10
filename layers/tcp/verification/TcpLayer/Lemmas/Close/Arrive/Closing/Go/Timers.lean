@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Timer clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoTimers`)
 
@@ -91,6 +92,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoTimers
 
+variable {cookieKey : Option TcpCookieKey}
+
 private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
   cases b
   · exact h0 rfl
@@ -134,7 +137,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment}
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)

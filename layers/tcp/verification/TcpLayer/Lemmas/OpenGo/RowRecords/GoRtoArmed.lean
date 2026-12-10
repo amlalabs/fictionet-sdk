@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -97,7 +98,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopOpenGoRowRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Go
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -111,9 +116,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {rest : List (CallsEv Msg)} {urg : Option Nat}
 
 variable
-  (hrel : TcpTopRel mem laws config key s l h)
-  (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-  (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+  (hrel : TcpTopRel mem laws config key cookieKey s l h)
+  (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+  (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
   (hDue : DueInv mem laws s cs l)
   (hslot : SlotSome mem s at_ c) (hst : IsCloseOrOpenState c.state)
   (hcs : cs (slotRecordId at_ c) = init ++ [inc])
@@ -127,8 +132,8 @@ variable
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
       ok (arrive.Reply.None, c'))
-  (hout : ProcOut mem laws config key s' cs l
-    ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+  (hout : ProcOut mem laws config key cookieKey s' cs l
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
     (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg)
   (x : Rx) (hx : x = openRx c c.now.val bts arv .process ceHon q samp)
   (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
@@ -422,7 +427,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
   have old := hrec.1.karn_unsampled
   by_cases act : c.karn.active = true
   · by_cases act2 : c2.karn.active = true
-    · exact karnUnsampled_frame old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
+    · exact karnUnsampled_frame (flag := hout.own_rebuilt) old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
         (Nat.le_of_eq (by rw [smax])) hagreed hlog nosend
     · intro f off
       have off' : c'.agreed.stamps = .Off := by rw [k.agreed]; exact off
@@ -522,7 +527,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
           (go_four hout) estNew (by rw [k.cong]; exact fast2) hagreed hlog noEp
         exact karnUnsampled_of_settle (row' := c2) (inc := inc) (es := .received x m :: es) hlog
           nosend ⟨_, List.mem_cons_of_mem _ hmem, Or.inr (Or.inl ⟨t, y, rfl⟩)⟩ f off
-  · exact karnUnsampled_of_old_idle old (fun _ => hst.four) stamps
+  · exact karnUnsampled_of_old_idle (flag := hout.own_rebuilt) old (fun _ => hst.four) stamps
       (fun _ _ => by simpa using act) hagreed hlog nosend
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrun x hx es hlog hes in

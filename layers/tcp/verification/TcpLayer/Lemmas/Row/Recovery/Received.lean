@@ -362,8 +362,9 @@ theorem karnUnsampled_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (karn : row.karn.active = true → row'.karn = row.karn)
     (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnUnsampled row' inc' := by
-  intro f off i s n his hss hsoi hlen hne
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) : KarnUnsampled row' inc' := by
+  intro f off i s n his hck hss hsoi hlen hne
   rw [stamps] at off
   rw [log] at his hss hsoi hne
   rw [agreed] at hss hsoi hne
@@ -371,7 +372,7 @@ theorem karnUnsampled_frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   rw [List.getElem?_append_left hilt] at his
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
   rw [sentOnce_append_iff hes hilt] at hsoi
-  obtain ⟨act, hy⟩ := old (four f) off i s n his hss hsoi hlen (fun e => hne (e.append es))
+  obtain ⟨act, hy⟩ := old (four f) off i s n his (by rw [flag]; exact hck) hss hsoi hlen (fun e => hne (e.append es))
   have hk := karn act
   refine ⟨by rw [hk]; exact act, fun y hy1 hy2 hyocc hlt => ?_⟩
   rw [hk] at hlt ⊢
@@ -395,9 +396,10 @@ theorem sentOnce_of_append {a : Agreed} {tr es : List (Entry Msg)}
 /-- Karn's clause for explicit marker and send values (`KarnUnsampled` without the row):
 the form a saved incarnation carries. -/
 def KarnUnsampledAt (a : Agreed) (tr : List (Entry Msg)) (stamps : conn.Stamps) (active : Bool)
-    (kseq una smax : Nat) : Prop :=
+    (kseq una smax : Nat) (cookie : Bool) : Prop :=
   stamps = .Off →
     ∀ i s n, tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true →
       sentOnce a tr i s →
       0 < s.seg.segLen →
@@ -410,19 +412,19 @@ def KarnUnsampledAt (a : Agreed) (tr : List (Entry Msg)) (stamps : conn.Stamps) 
 theorem KarnUnsampled.at {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : KarnUnsampled row inc) (four : HasFourTuple row.state) :
     KarnUnsampledAt inc.agreed (entries inc.log) row.agreed.stamps row.karn.active
-      row.karn.seq.val row.send.una.val row.send.max.val :=
+      row.karn.seq.val row.send.una.val row.send.max.val (inc.own.any Ev.isRebuilt) :=
   h four
 
 /-- **The frame on explicit values.** Appending entries whose sends are resets keeps the
 clause, with the marker kept while active, SND.UNA not lower and SND.MAX not higher. -/
 theorem KarnUnsampledAt.append {a : Agreed} {tr es : List (Entry Msg)} {stamps : conn.Stamps}
     {active active' : Bool} {kseq kseq' una una' smax smax' : Nat}
-    (old : KarnUnsampledAt a tr stamps active kseq una smax)
+    {cookie : Bool} (old : KarnUnsampledAt a tr stamps active kseq una smax cookie)
     (karn : active = true → active' = true ∧ kseq' = kseq)
     (hu : una ≤ una') (hm : smax' ≤ smax)
     (hes : ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.header.flags.rst = true) :
-    KarnUnsampledAt a (tr ++ es) stamps active' kseq' una' smax' := by
-  intro off i s n his hss hsoi hlen hne
+    KarnUnsampledAt a (tr ++ es) stamps active' kseq' una' smax' cookie := by
+  intro off i s n his hck hss hsoi hlen hne
   have hilt : i < tr.length := by
     by_contra hge
     rw [List.getElem?_append_right (by omega)] at his
@@ -430,7 +432,7 @@ theorem KarnUnsampledAt.append {a : Agreed} {tr es : List (Entry Msg)} {stamps :
     simp [streamSend, hrst] at hss
   rw [List.getElem?_append_left hilt] at his
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  obtain ⟨act, hy⟩ := old off i s n his hss (sentOnce_of_append hilt hsoi) hlen
+  obtain ⟨act, hy⟩ := old off i s n his hck hss (sentOnce_of_append hilt hsoi) hlen
     (fun e => hne (e.append es))
   obtain ⟨act', hk⟩ := karn act
   refine ⟨act', fun y hy1 hy2 hyocc hlt => ?_⟩
@@ -439,7 +441,7 @@ theorem KarnUnsampledAt.append {a : Agreed} {tr es : List (Entry Msg)} {stamps :
 
 theorem karnUnsampled_of_at {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : HasFourTuple row.state → KarnUnsampledAt inc.agreed (entries inc.log) row.agreed.stamps
-      row.karn.active row.karn.seq.val row.send.una.val row.send.max.val) :
+      row.karn.active row.karn.seq.val row.send.una.val row.send.max.val (inc.own.any Ev.isRebuilt)) :
     KarnUnsampled row inc :=
   h
 
@@ -451,13 +453,14 @@ theorem karnUnsampled_frame_rst {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc
     (karn : row.karn.active = true → row'.karn = row.karn)
     (una : row.send.una.val ≤ row'.send.una.val) (smax : row'.send.max.val ≤ row.send.max.val)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (hes : ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.header.flags.rst = true) :
+    (hes : ∀ e ∈ es, ∀ z m, e = .sent z m → z.seg.header.flags.rst = true)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     KarnUnsampled row' inc' := by
   intro f
   have h := KarnUnsampledAt.append (es := es) (active' := row'.karn.active)
     (kseq' := row'.karn.seq.val) (una' := row'.send.una.val) (smax' := row'.send.max.val)
     (old.at (four f)) (fun act => by rw [karn act]; exact ⟨act, rfl⟩) una smax hes
-  rw [← stamps, ← agreed, ← log] at h
+  rw [← stamps, ← agreed, ← log, flag] at h
   exact h
 
 /-- **An idle marker before the step.** With the old marker idle, every send of the old log
@@ -469,8 +472,9 @@ theorem karnUnsampled_of_old_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
     (stamps : row'.agreed.stamps = row.agreed.stamps)
     (idle : HasFourTuple row.state → row.agreed.stamps = .Off → row.karn.active = false)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ es)
-    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m) : KarnUnsampled row' inc' := by
-  intro f off i s n his hss hsoi hlen hne
+    (hes : ∀ e ∈ es, ∀ z m, e ≠ .sent z m)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) : KarnUnsampled row' inc' := by
+  intro f off i s n his hck hss hsoi hlen hne
   rw [stamps] at off
   rw [log] at his hss hsoi hne
   rw [agreed] at hss hsoi hne
@@ -478,7 +482,7 @@ theorem karnUnsampled_of_old_idle {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {i
   rw [List.getElem?_append_left hilt] at his
   rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
   rw [sentOnce_append_iff hes hilt] at hsoi
-  have act := (old (four f) off i s n his hss hsoi hlen (fun e => hne (e.append es))).1
+  have act := (old (four f) off i s n his (by rw [flag]; exact hck) hss hsoi hlen (fun e => hne (e.append es))).1
   rw [idle (four f) off] at act
   cases act
 
@@ -506,8 +510,9 @@ theorem karnUnsampled_snoc_empty {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed)
     (log : entries inc'.log = entries inc.log ++ [.sent tx more])
-    (empty : tx.seg.segLen = 0) : KarnUnsampled row' inc' := by
-  intro f off i s n his hss hsoi hlen hne
+    (empty : tx.seg.segLen = 0)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) : KarnUnsampled row' inc' := by
+  intro f off i s n his hck hss hsoi hlen hne
   rw [stamps] at off
   rw [log] at his hss hsoi hne
   rw [agreed] at hss hsoi hne
@@ -517,7 +522,7 @@ theorem karnUnsampled_snoc_empty {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
   rcases Nat.lt_or_ge i (entries inc.log).length with hilt | hige
   · rw [List.getElem?_append_left hilt] at his
     rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-    obtain ⟨act, hy⟩ := old (four f) off i s n his hss (sentOnce_of_snoc hilt hsoi) hlen
+    obtain ⟨act, hy⟩ := old (four f) off i s n his (by rw [flag]; exact hck) hss (sentOnce_of_snoc hilt hsoi) hlen
       (fun e => hne (e.append _))
     refine ⟨by rw [karn]; exact act, fun y hy1 hy2 hyocc hlt' => ?_⟩
     rw [karn] at hlt' ⊢

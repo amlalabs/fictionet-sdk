@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the non-advancing ACK bundle: AdvReactionOk, RTO, Karn and urgent fields -/
 
@@ -92,7 +93,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PerSlice
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -115,7 +120,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val) :
     let x := openRx c c.now.val bts arv .process ceHon q none
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      x m none none none false := by
+      x m none none none false (inc.own.any Ev.isRebuilt) := by
   intro x
   have hss0 := hmatch0.snd_sync hft hiss_max
   have hiss_some : (sndState inc.agreed inc.proto).iss.isSome = true := by rw [hss0.1]; rfl
@@ -166,7 +171,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
       have h2 := (Bool.and_eq_true_iff.mp hrep).2
       rw [hnew_f] at h2
       cases h2
-  · intro _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
+  · intro _ _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
 
 /-- `peerFin_nonAdv_advReactionOk` with any urgent report in the burst: the clauses on the
 congestion record and the window reduction read none of it. -/
@@ -185,9 +190,9 @@ theorem peerFin_nonAdv_advReactionOk_urg {l : List (CallsEv Msg)} {nm : Nat}
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val)
     (u : Option Nat) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      (openRx c c.now.val bts arv .process ceHon q none) m none u none false := by
+      (openRx c c.now.val bts arv .process ceHon q none) m none u none false (inc.own.any Ev.isRebuilt) := by
   have h0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) (openRx c c.now.val bts arv .process ceHon q none) m none none none false :=
+      (entries inc.log) (openRx c c.now.val bts arv .process ceHon q none) m none none none false (inc.own.any Ev.isRebuilt) :=
     peerFin_nonAdv_advReactionOk hmatch0 env hft hiss_max hseg hack hgo hlift hnadv
   obtain ⟨h1, h2, h3, -, -, h6, h7⟩ := h0
   refine ⟨h1, h2, h3, ?_, ?_, h6, h7⟩
@@ -311,7 +316,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {es : List (Entry Msg)} {ceHon : Bool}
-    (_hRows : RowsInv mem laws config key s cs l) (_hslot : SlotSome mem s at_ c)
+    (_hRows : RowsInv mem laws config key cookieKey s cs l) (_hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -548,7 +553,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {es : List (Entry Msg)} {ceHon : Bool}
-    (_hRows : RowsInv mem laws config key s cs l) (_hslot : SlotSome mem s at_ c)
+    (_hRows : RowsInv mem laws config key cookieKey s cs l) (_hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)

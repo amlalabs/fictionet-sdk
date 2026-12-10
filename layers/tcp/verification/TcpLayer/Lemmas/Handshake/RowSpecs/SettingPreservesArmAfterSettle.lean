@@ -239,7 +239,7 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
   (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
-  s0.generation = s.generation
+  s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookie_sent_at = s.cookie_sent_at
 
 theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.owed = s.owed := h.1
@@ -264,7 +264,15 @@ theorem TcpRowsEquiv.with_reports {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tc
 
 theorem TcpRowsEquiv.generation {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.generation = s.generation :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem TcpRowsEquiv.cookies {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.cookies = s.cookies :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem TcpRowsEquiv.cookie_sent_at {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.cookie_sent_at = s.cookie_sent_at :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) (j : Usize) :
@@ -274,7 +282,7 @@ theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn
 
 theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl⟩
 
 theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}
@@ -412,6 +420,8 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   last_keep_alive : c'.last_keep_alive = c.last_keep_alive
   next_rtt_config : c'.next_rtt_config = c.next_rtt_config
   orphaned : c'.orphaned = c.orphaned
+  /-- A status or setting call keeps the listener port (`open_passive` alone sets it). -/
+  listener_port : c'.listener_port = c.listener_port := by first | rfl | assumption
   /-- A setting keeps the flight table. -/
   flight : c'.flight = c.flight := by rfl
 
@@ -440,6 +450,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   generation := h23.generation.trans h12.generation
   ends := h23.ends.trans h12.ends
   bound := h23.bound.trans h12.bound
+  listener_port := h23.listener_port.trans h12.listener_port
   opened := h23.opened.trans h12.opened
   reopen := h23.reopen.trans h12.reopen
   send := h23.send.trans h12.send

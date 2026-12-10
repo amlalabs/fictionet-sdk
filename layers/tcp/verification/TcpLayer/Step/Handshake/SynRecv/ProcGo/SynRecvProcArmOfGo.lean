@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,8 +51,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvProcGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- `SynRecvProcArm` from its `Go` half (see the module comment). -/
-theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
+theorem synRecvProcArm_of_go (go : (SynRecvGoStep cookieKey)) : (SynRecvProcArm cookieKey) := by
   unfold SynRecvProcArm
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
@@ -72,7 +75,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
     obtain ⟨_, hb, _, _, _, _⟩ := synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft
       hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
-      (hss := Or.inl (by rw [hsr]; intro h0; cases h0)) (hs'_gen := F.generation)
+      (hss := Or.inl (by rw [hsr]; intro h0; cases h0)) (hs'_gen := F.generation) (hs'_ck := F.cookies2)
         (handoffIssued := Or.inr fun _ =>
           TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack hRows hslot hsr hm h2 h3)
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout

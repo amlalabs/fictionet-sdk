@@ -221,13 +221,13 @@ theorem sndState_iss_none_of_ourSyns_nil_rst (a : Agreed) (p : List Event)
     | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ =>
       exact hi
 
-theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
+theorem noPendingEndpointObligations_snoc_reset_report {cookie : Bool} {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (t_rep : Nat) (r_rep : Report) (hrst : x.d.action = .reset)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m, .report t_rep r_rep]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m, .report t_rep r_rep]) reopened (cookie := cookie) := by
   have hne : x.d.action ≠ .process := by rw [hrst]; decide
   have hlt_of_ne : ∀ {k : Nat} {e0 : Entry Message},
       (tr ++ [Entry.received x m, Entry.report t_rep r_rep])[k]? = some e0 →
@@ -342,7 +342,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hlt]; exact hkr,
       by rw [getElem?_snoc_two_lt hkl]; exact hk, hpc, h1', h2', h3', h4'⟩
   · -- 10. Karn RTT sample
-    intro i j s n x' m' hij hi hj hss hso hout hsample
+    intro i j s n x' m' hij hi hj hck hss hso hout hsample
     have hlen := (List.getElem?_eq_some_iff.mp hj).1; simp at hlen
     by_cases hltj : j < tr.length
     · rw [getElem?_snoc_two_lt (by omega)] at hi
@@ -351,7 +351,7 @@ theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
       rw [take_snoc_two_le (Nat.le_of_lt hltj)] at hso hout
       rw [take_snoc_two_le (by omega)] at hout
       have sampled := (rttSamplingPossible_append a tr [_, _] i j hltj).mp hsample
-      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hss hso hout sampled
+      obtain ⟨k, hik, hkr, t, r, hk⟩ := h10 i j s n x' m' hij hi hj hck hss hso hout sampled
       have hkl : k < tr.length := Nat.lt_of_lt_of_le hkr (reactionEnd_le_length tr j hltj)
       exact ⟨k, hik, by rw [reactionEnd_snoc_two tr x m t_rep r_rep hltj]; exact hkr,
         t, r, by rw [getElem?_snoc_two_lt hkl]; exact hk⟩

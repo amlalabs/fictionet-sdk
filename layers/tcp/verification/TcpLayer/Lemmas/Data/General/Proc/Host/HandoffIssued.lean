@@ -1,4 +1,5 @@
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The ISS of a row that holds a TIME-WAIT hand-off's sequence floor
 
@@ -27,6 +28,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralProcHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A row past its first SYN (`ISS < SND.MAX`) has issued the ISS of its record. -/
@@ -49,7 +52,7 @@ theorem iss_issued_of_synReceived_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat} {ack : U64}
     (hslot : SlotSome mem s i row) (hsr : row.state = .SynReceived)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
@@ -67,7 +70,7 @@ theorem handoffIssued_of_state
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state)
     (hcs : cs (slotRecordId i row) = init ++ [inc])

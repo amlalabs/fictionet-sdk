@@ -26,9 +26,9 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {y : UInt32}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hloss_ok :
       let st := sndState a (proj tr)
@@ -41,7 +41,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
          | some (j, .received x _) => acksNew a (proj (tr.take j)) x = true
          | _ => false)) ∧
       ((lossEpisode a tr).1 = none → rtoRecoveryPoint a tr = none)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.lossDetected t y]) reopened offer handed := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.lossDetected t y]) reopened offer handed cookie := by
   let e : Entry Message := .lossDetected t y
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e rfl
   have hnr : e.isReaction = false := rfl
@@ -112,7 +112,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
           hdt, by rw [take_snoc_of_le (by omega)]; exact hok⟩
       · right
         exact ⟨by rw [take_snoc_of_le (by omega)]; exact hts, hticks⟩
-  · intro i j s n x m hij _ hi hj hss hso hocc hsampling
+  · intro i j s n x m hij _ hi hj hck hss hso hocc hsampling
     obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ld_ne_received t y x m)
     have hlti : i < tr.length := by omega
     rw [getElem?_snoc_lt hlti] at hi
@@ -120,7 +120,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have hsamp := (rttSamplingPossible_append a tr [e] i j hltj).mp hsampling
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hss hso hocc hsamp
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hck hss hso hocc hsamp
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩

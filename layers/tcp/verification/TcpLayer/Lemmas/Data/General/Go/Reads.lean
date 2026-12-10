@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.Rfc.Loss.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The host's reading after a `.process` arrival (`TcpLayerTopDataGeneralGoReads`)
 
@@ -56,6 +58,8 @@ open TcpLayerTopDataGeneralGoReadsReopens (incReopens_extendOwn_live)
 set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoReads
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- A reaction a `.process` arrival logs after its `.received` entry: an RTT
 sample, a report, a congestion step, a `cwndReduced`, a loss detection. -/
@@ -143,7 +147,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hend : ended inc.proto = false)
@@ -161,10 +165,10 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm inc)
-        (hostHandedOff (toHostLog l) cs nm inc)) :
+        (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
-      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) := by
+      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) := by
   let y0 : Tagged Msg := ⟨some inc.pair, none, .entry (.received x m)⟩
   have hxs_ev : (y0 :: es.map reactTag).map Tagged.ev = (Entry.received x m :: es).map Ev.entry := by
     simp [y0, reactTag, List.map_map, Function.comp_def]
@@ -197,7 +201,12 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     rw [this]; simp [total]
   obtain ⟨net, hnet, hown, -⟩ := hR9 inc (List.mem_append_right _ (List.mem_singleton_self _))
   rw [hlog, hinc']
-  refine hostReads_append_live hR hnm hcs (t := x.t) (List.cons_ne_nil _ _) htime ?_ ?_ ?_ ?_
+  refine hostReads_append_live (notRebuilt := fun y hy en h => by
+      rcases List.mem_cons.mp hy with rfl | hy
+      · simp [y0] at h
+      · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
+        simp [reactTag] at h)
+    hR hnm hcs (t := x.t) (List.cons_ne_nil _ _) htime ?_ ?_ ?_ ?_
     ?_ ?_ ?_ complete ?_ ?_ ?_
   · -- times
     intro y hy
@@ -293,7 +302,8 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
           · trivial
           · rcases hre with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
       · rw [procInc_entries]
-        exact htr net hnet
+        exact (htr net hnet).cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
     have reads := hR.1 nm hnm
     have handed := incOk_replace_handedOff_extendLast (suf := suffix) (tail' := [])
       hcs updated (by simp) reads.ownEvents rfl rfl rfl rfl reads.incOk before complete

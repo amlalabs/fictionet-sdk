@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row clauses of the processed CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoRow`)
 
@@ -66,6 +67,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoRow
+
+variable {cookieKey : Option TcpCookieKey}
 
 private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b = true → P) : P := by
   cases b
@@ -151,7 +154,7 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {seg : Segment}
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
@@ -337,6 +340,8 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     rcases hst' with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
 
 section CloseWait
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}

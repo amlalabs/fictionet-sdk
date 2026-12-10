@@ -21,11 +21,11 @@ variable {Message : Type}
 /-- Read a non-stale received packet using the host observations of the
 updated log. Historical observations are transported through the shared
 current-record read frame. -/
-theorem incOk_snoc_received_non_stale {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem incOk_snoc_received_non_stale {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (named : nm ∈ names log) (records : cs nm = init ++ [last])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (notStale : isTwSynDrop last.agreed last.proto x = false)
@@ -94,12 +94,12 @@ theorem incOk_snoc_received_non_stale {Secret : Type} {cfgOf : Secret → LocalC
   simpa only [entryPrefix, notStale, Bool.false_eq_true, ↓reduceIte] using accepted
 
 /-- Append a received packet to the existing TCB selected by native dispatch. -/
-theorem hostReads_snoc_conn_received_of_tcb {Secret : Type}
+theorem hostReads_snoc_conn_received_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -123,7 +123,7 @@ theorem hostReads_snoc_conn_received_of_tcb {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.received x m)] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨some last.pair, none, .entry (.received x m)⟩
   have proto : ({ last with own := last.own ++ [tag.ev] } : Inc Message).proto =

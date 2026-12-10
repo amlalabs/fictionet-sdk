@@ -68,6 +68,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -116,7 +117,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section DischargedSubObligations
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -129,7 +134,7 @@ a CLOSE in SYN-RECEIVED left keeps SYN-RECEIVED's congestion state, outside fast
 theorem takesText_iss_lt_una_of_fast {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hrec : RowRecords (runsLaw laws) c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
@@ -335,6 +340,7 @@ theorem adv_cubic_reaction_ok_frame
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).1))
     (honce : ∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧
@@ -347,7 +353,7 @@ theorem adv_cubic_reaction_ok_frame
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      false := by
+      false (inc.own.any Ev.isRebuilt) := by
   have hcub : cubicOn (entries inc.log) = true := by
     have h := hmatch0.settings_sync.2.1
     rw [hcub_alg] at h
@@ -409,6 +415,7 @@ theorem adv_cubic_reaction_ok_core
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).1))
     (honce : ∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧
@@ -421,7 +428,7 @@ theorem adv_cubic_reaction_ok_core
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      false := by
+      false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hms, hss, hre⟩ := ccAck_frame hcc
   exact adv_cubic_reaction_ok_frame hmatch0 env hft hiu hestL hcub_alg hnf hms
     hss hre hnew hcap hrtt hcw_bound honce
@@ -744,6 +751,8 @@ end DischargedSubObligations
 
 #print axioms record_repair_cubic
 section RunVerdict
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

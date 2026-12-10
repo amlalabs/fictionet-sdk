@@ -87,7 +87,7 @@ with the step's field equations from the context. -/
 macro "deferred_tw " h:term : tactic => `(tactic| first
   | exact $h
   | exact TcpLayerTopInv.DeferredTwLive.frame $h (by first | rfl | assumption)
-      (by first | rfl | assumption) (by first | rfl | assumption))
+      (by first | rfl | assumption) rfl)
 
 /-- The lifted sequence positions for the previous loss window. Its end is
 within 2^31 of SND.UNA: it is SND.MAX, or one loss flight past SND.MAX at a

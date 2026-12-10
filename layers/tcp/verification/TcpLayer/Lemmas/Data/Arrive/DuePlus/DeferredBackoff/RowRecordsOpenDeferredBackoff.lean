@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,7 +91,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OpenDueTickPlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -101,7 +106,7 @@ theorem rowRecords_open_deferred_backoff
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     {rtt' : fictionet_core.rtt.Tcp} {deadline : U64}
-    (hS : SlotInv laws config key cs l now
+    (hS : SlotInv laws config key cookieKey cs l now
       (row.reports.pending || s.reports_owed) (row.retrans.negative_advice_owed || s.advice_owed) at_ row)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (old : RowRecords (runsLaw laws) row inc)

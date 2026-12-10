@@ -545,7 +545,8 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (iwRow : TcpLayerTopRowIwCount.IwCount row inc' → TcpLayerTopRowIwCount.IwCount row' inc' := by iw_row)
     (ltRow : TcpLayerTopRowIwCount.LtCredit row inc' → TcpLayerTopRowIwCount.LtCredit row' inc' := by lt_row)
     (ackSource : row.state = .SynReceived → row'.ack_owed = true → row.ack_owed = true :=
-      by intro _ flag; exact flag) :
+      by intro _ flag; exact flag)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords lwE row' inc' := by
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
@@ -565,7 +566,7 @@ theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old state
       sendCold.crossing
       (by rw [hproto]) (by rw [hproto]; exact id))
-    (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (fun four => state ▸ four)
+    (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old (fun four => state ▸ four)
       (by rw [agreedRow]) karn (by rw [send]) (by rw [send]) agreed log (not_sent_of_dataUser he))
     (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun four => state ▸ four) rtt
       (by rw [agreed, log,

@@ -31,6 +31,9 @@ import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,6 +52,8 @@ open TcpLayerStepClock (effNow)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentCompose
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj)
 
@@ -104,7 +109,7 @@ theorem take_general_syn_sent_unsent_ack_full
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem stepped slot net d.fields.source_port
     d.fields.destination_port sg d.options.mss 0#u32 row selected notTimeWait
-  exact TcpLayerTier1.take_general_reset_queue_full mem tcp start stepped net bytes sy ce
+  exact TcpLayerTier1.take_general_reset_queue_full (row := row) (read := selected) mem tcp start stepped net bytes sy ce
     now effective slot d sg ring clock decode segment admitted find tick
     (TcpEffect.rowSynOffer row sg) none handoff readRing full true owesReset
     (fun impossible => by cases impossible)
@@ -118,7 +123,7 @@ theorem synSent_unsent_ack_controlOnly
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
@@ -134,7 +139,7 @@ theorem synSent_unsent_ack_controlOnly
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -242,26 +247,26 @@ private theorem downs_append_offered {h : List LayerEv} {b : Bl} :
 
 theorem silent_own_of_offered {rb : Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {b : Bl}
-    (h1 : Kept (tcpHostForm rb key) tcpReading l h)
-    (h2 : Kept (tcpHostForm rb key) tcpReading (l ++ es) (h ++ [.offered b])) :
-    (∀ e ∈ es, (tcpHostForm rb key).Own e) ∧
-    (∀ e ∈ es, (tcpHostForm rb key).down e = []) := by
-  have hbel : es.flatMap (tcpHostForm rb key).below = [] := by
+    (h1 : Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading l h)
+    (h2 : Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading (l ++ es) (h ++ [.offered b])) :
+    (∀ e ∈ es, (tcpHostForm rb key (tcpCookieTags cookieKey)).Own e) ∧
+    (∀ e ∈ es, (tcpHostForm rb key (tcpCookieTags cookieKey)).down e = []) := by
+  have hbel : es.flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).below = [] := by
     have h1b := h1.below
     have h2b := h2.below
     rw [List.flatMap_append, tookBelow_append_offered, ← h1b] at h2b
     exact List.append_cancel_left (by simpa only [List.append_nil] using h2b)
-  have hab : es.flatMap (tcpHostForm rb key).above = [] := by
+  have hab : es.flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).above = [] := by
     have h1a := h1.above
     have h2a := h2.above
     rw [List.flatMap_append, tookAbove_append_offered, ← h1a] at h2a
     exact List.append_cancel_left (by simpa only [List.append_nil] using h2a)
-  have hdn : es.flatMap (tcpHostForm rb key).down = [] := by
+  have hdn : es.flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).down = [] := by
     have hl1 := h1.down.length_eq
     have hl2 := h2.down.length_eq
     rw [downs_append_offered] at hl2
-    have hlen : ((l ++ es).flatMap (tcpHostForm rb key).down).length =
-        (l.flatMap (tcpHostForm rb key).down).length := hl2.symm.trans hl1
+    have hlen : ((l ++ es).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).down).length =
+        (l.flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).down).length := hl2.symm.trans hl1
     rw [List.flatMap_append, List.length_append] at hlen
     exact List.eq_nil_of_length_eq_zero (by omega)
   refine ⟨fun e he => ⟨?_, ?_⟩, fun e he => ?_⟩
@@ -275,35 +280,31 @@ theorem listenCarried_proj_eq {Message : Type} {a : Agreed} {l : List (Ev Messag
   unfold listenCarried
   rw [TcpProtoSpec.HostCalls.Uniq.entries_append, TcpProtoSpec.HostCalls.Uniq.proj_append,
     hclean, List.nil_append]
-  have hgo : ∀ xs : List (Ev Message),
-      proj (entries (xs.filter fun
-        | .entry (.user _ c) => isListenerSetting c
-        | _ => false)) = [] := by
-    intro xs
+  have hgo : ∀ (p : Ev Message → Bool), (∀ x, p x = true → proj (entries [x]) = []) →
+      ∀ xs : List (Ev Message), proj (entries (xs.filter p)) = [] := by
+    intro p hp xs
     induction xs with
     | nil => rfl
     | cons x rest ih =>
-      cases x with
-      | entry e =>
-        cases e with
-        | user t c =>
-          by_cases hc : isListenerSetting c = true
-          · have hcons : proj (entries (Ev.entry (Entry.user t c) ::
-                rest.filter fun | .entry (.user _ c) => isListenerSetting c | _ => false)) =
-                proj (entries (rest.filter fun
-                  | .entry (.user _ c) => isListenerSetting c | _ => false)) := by
-              cases c <;> simp only [isListenerSetting] at hc <;> first | exact Bool.noConfusion hc | rfl
-            simp only [List.filter_cons, hc, ↓reduceIte, hcons]
-            exact ih
-          · simp only [List.filter_cons, hc, Bool.false_eq_true, ↓reduceIte]
-            exact ih
-        | _ =>
-          simp only [List.filter_cons]
-          exact ih
-      | _ =>
-        simp only [List.filter_cons]
-        exact ih
-  exact hgo _
+      rw [List.filter_cons]
+      split
+      · rename_i hx
+        rw [show x :: rest.filter p = [x] ++ rest.filter p from rfl,
+          TcpProtoSpec.HostCalls.Uniq.entries_append, TcpProtoSpec.HostCalls.Uniq.proj_append,
+          hp x hx, ih]
+        rfl
+      · exact ih
+  exact hgo _ (fun x hx => by
+    cases x with
+    | entry e =>
+      cases e with
+      | user t c => cases c <;> first | rfl | (simp [isListenerSetting, UserCall.isSetting] at hx)
+      | _ => first | rfl | (simp at hx)
+    | rebuilt e =>
+      cases e with
+      | user t c => cases c <;> first | rfl | (simp [isListenerSetting, UserCall.isSetting] at hx)
+      | _ => first | rfl | (simp at hx)
+    | _ => simp at hx) _
 
 theorem linked_suffix {Message : Type} {b : Option (Conn Message)}
     {xs ys : List (Conn Message)} (h : Linked b (xs ++ ys)) :

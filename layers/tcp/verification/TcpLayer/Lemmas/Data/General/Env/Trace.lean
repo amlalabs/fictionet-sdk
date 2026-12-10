@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The log facts of an open row (`TcpLayerTopDataGeneralEnvTrace`)
 
@@ -64,6 +65,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralEnvTrace
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -80,7 +83,7 @@ private theorem open_of {row : conn.Conn Bf Rn}
 /-- The record's last log meets `ValidTraceUntimed`, has our SYN in it and
 the peer's SYN processed. -/
 private theorem slot_trace
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -98,8 +101,8 @@ private theorem slot_trace
     TcpLayerTopDataGeneralEnv.peerSyn_of_sync _ _ hph⟩
 
 theorem iss_lt_max_of_slot
-    (hRows : RowsInv mem laws config key s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
@@ -114,7 +117,7 @@ theorem iss_lt_max_of_slot
   exact hsyns (hm.unsent_syn_no_syns hft (by omega)).1
 
 theorem lr_le_of_slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -160,8 +163,8 @@ theorem eff_wnd_of_slot
 /-- `ts_now` and `rcv_shift`, given `CrossingOffers` for the case the
 invariant leaves open. -/
 theorem ts_now_rcv_shift_of_slot_of_crossingOffers
-    (hRows : RowsInv mem laws config key s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
@@ -250,7 +253,7 @@ acknowledged: the connection is then established, so a crossed handshake has
 settled its options (`agreed_sync`) and `AgreedOk` fixes the shift
 (`TcpLayerTopDataGeneralEnvTraceSyn.agreed_shifts_and_tsOk_of_settled`). -/
 theorem snd_shift_of_slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc)
@@ -279,8 +282,8 @@ theorem snd_shift_of_slot
 /-- The log facts of an open row, from the invariant and the endpoint trace,
 given `CrossingOffers` for the one case the invariant leaves open. -/
 theorem envTrace_of_slot_of_crossingOffers
-    (hRows : RowsInv mem laws config key s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)

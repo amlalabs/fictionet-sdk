@@ -130,9 +130,9 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {cv : CongestionVars}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed)
+      (entries inc.log) inc.start.isReopened offer handed cookie)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
@@ -142,6 +142,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hlost : synLost inc.proto = true → cv.cwnd ≤ cv.smss)
     (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (rttObligation : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧
@@ -151,7 +152,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
-      (entries inc.log) x m optRtt optUrg (some cv) false := by
+      (entries inc.log) x m optRtt optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
   have records := htr.congestion_records
   have noLoss := TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment records hnest
     hm.no_pending_obl
@@ -225,9 +226,9 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed)
+      (entries inc.log) inc.start.isReopened offer handed cookie)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
@@ -241,6 +242,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hmay : eceCut c sg → ecnMayMark inc.proto = true)
     (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (rttObligation : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧
@@ -253,7 +255,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
       (entries inc.log) x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      (decide (eceCut c sg)) := by
+      (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have quiet := synRecv_adv_reaction_none rb key net (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
     htr hm hnest hest' hsynx hroute hcap hiw hlost rttWitness rttObligation
@@ -290,9 +292,9 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed)
+      (entries inc.log) inc.start.isReopened offer handed cookie)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (reads : TcpLayerTopRowReads.RowReads c inc) (hp : TcpLayerTopRowPath.RowPathCong c inc)
     (hroutes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
@@ -308,6 +310,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hroute : x.arrival.returnRoute = none)
     (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (rttObligation : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧
@@ -320,7 +323,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
       (entries inc.log) x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      (decide (eceCut c sg)) := by
+      (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have first := synRecv_first_window reads hst nat
   have hcap0 := synRecv_smss_le_cap hm hp hroutes hst hph (reads.syn_recv_fresh hst) rb key net hnet
   have hmss : c'.congestion.mss.val = c.congestion.mss.val := congrArg UScalar.val nat.mss

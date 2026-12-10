@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cookie.QuietOfFlags
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -52,6 +53,10 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Frame.Outer.ArriveConnListenAgain
+import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,6 +78,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: a listener's reply to a SYN with a zero MSS, and the listener kept -/
@@ -292,19 +299,21 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     accepted, restored, offset, mask, acceptedRun, restoreRun, restoredShape, clearDeferred, enqueue⟩
 
 /-- With room for a reply, the ordinary selector keeps the listening slot
-through its quiet tick and enters the native receive path. -/
+through its quiet tick and enters the native receive path. The segment is a
+<SYN>, which the confirm hook never seats (RFC 4987 §3.6), at any key. -/
 theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key host log events)
+    (rel : TcpTopRel mem laws config key cookieKey host log events)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
-    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length) :
+    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
+    (syn : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true) :
     ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
@@ -352,7 +361,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   let clocked : Tcp M Bf Rn Rw Ow := { start with rows := first (some stepped) }
   obtain ⟨postCount, postRows⟩ := laws.rows.2.1 start.rows slot row first writeFirst stepped
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_, rfl⟩
     · intro j different
       exact (postRows j).trans (ite_eq_right different)
     · exact (postRows slot).trans (ite_eq_left rfl)
@@ -412,6 +421,31 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     segRead (by rwa [flags]) stamps (by rwa [sameClock]) (by rwa [sameClock]) writeSecond
     (by change row.state ≠ .TimeWait; rw [state]; exact conn.State.noConfusion) endsRead
     (fun full => (notFull full).elim) (fun full => (notFull full).elim)
+    (TcpLayerCookieQuiet.quiet_of_syn (by rw [flags]; exact syn))
+
+/-- The listener restored after a zero-MSS accept keeps the LISTEN row's listener port:
+`accept_syn` and `listen_again` keep the row's binding. -/
+theorem listener_keeps_port {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row accepted restored listener : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sp : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
+    {offset : U32} {mask : U8}
+    (accepts : user.Conn.accept_syn bR bM eR eM { row with now := eff } mss ws sp sg ends eff =
+      ok accepted)
+    (restore : arrive.Conn.listen_again bR bM eR eM
+      { accepted with incarnation.send_cold := { accepted.send_cold with
+          ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
+    (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
+    listener.listener_port = row.listener_port := by
+  have kept : TcpLayerOuter.Has row.bound row.listener_port accepted := by
+    refine (TcpLayerOuter.user_Conn_accept_syn_out _ _ _ _ _ _ _ _ _ _ _ ?_).run _ accepts
+    exact ⟨rfl, rfl⟩
+  have again : TcpLayerOuter.Has row.bound row.listener_port restored := by
+    refine (TcpLayerOuter.arrive_Conn_listen_again_out _ _ _ _ _ ?_).run _ restore
+    exact ⟨kept.1, kept.2⟩
+  rw [shape]
+  exact again.2
 
 /-- A rejected SYN can replace the listener's native row while the
 application record, listening address, and settings stay the same. -/
@@ -423,6 +457,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
     (matched : RowMatchesInc lwB lwE history nm old inc)
     (oldListen : old.state = .Listen) (listening : row.state = .Listen)
     (sameBound : row.bound = old.bound) (samePort : row.ends.local_port = old.ends.local_port)
+    (sameListener : row.listener_port = old.listener_port)
     (sameSettings : row.settings = old.settings) (sameOpen : row.opened = old.opened)
     (sameProbe : row.retrans.probe_at = old.retrans.probe_at) :
     RowMatchesInc lwB lwE history nm row inc := by
@@ -437,6 +472,12 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
   all_goals dsimp only [TcpLayerTopFrame.Fld.holds]
   case in_names => exact matched.in_names
   case not_ended => exact matched.not_ended
+  case passive_binding_sync =>
+    show (listens inc.log = true → ∃ p, row.listener_port = some p ∧
+        awaitsAt nm (toHostLog history) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
+      (listens inc.log = false → row.listener_port = none)
+    rw [sameListener, sameBound]
+    exact matched.passive_binding_sync
   case not_awaiting_rst => exact matched.not_awaiting_rst
   case not_pending_abort => exact matched.not_pending_abort
   case no_abort_call => exact matched.no_abort_call
@@ -462,6 +503,11 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
   case probe_at_sync =>
     exact TcpLayerTopFrame.probeAt_far
       (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
+  case release_orphaned =>
+    intro h
+    rw [TcpLayerLogReleased.releasedIn_false_of_noRelease
+      (fun e he t h => by have hok := clean.2.2.2.2.1 e he; subst h; simp [UserCall.isSetting] at hok)] at h
+    cases h
 
 /-- The row from rejecting the provisional SYN meets the listener slot
 invariant for the original application record. -/
@@ -471,7 +517,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
-    (rows : RowsInv mem laws config key host cs log) (notBefore : NotBeforeInv mem laws host cs log)
+    (rows : RowsInv mem laws config key cookieKey host cs log) (notBefore : NotBeforeInv mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port)
     (accepts : user.Conn.accept_syn
@@ -509,7 +555,8 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have newState : listener.state = .Listen := by rw [shape, layout]
   have newGen : listener.generation = row.generation := by rw [shape, layout]; exact generation
   have sameOwner : slotRecordId slot listener = slotRecordId slot row := by simp [slotRecordId, newGen]
-  have matched := rowMatchesInc_listener_replacement oldMatches listening newState
+  have matched := rowMatchesInc_listener_replacement
+    (sameListener := listener_keeps_port accepts restore shape) oldMatches listening newState
     (by rw [shape, layout]; exact bound)
     (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
     (by rw [shape, layout]; exact keepSettings)
@@ -547,7 +594,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
-    (rows : RowsInv mem laws config key host cs log) (notBefore : NotBeforeInv mem laws host cs log)
+    (rows : RowsInv mem laws config key cookieKey host cs log) (notBefore : NotBeforeInv mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
     (accepts : user.Conn.accept_syn
@@ -561,9 +608,9 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener)
-    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs log host.clock
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot row) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cs log host.clock
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -609,7 +656,8 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, latest, matched⟩ := this
     rw [owner] at latest matched
     exact ⟨by rw [listening]; exact conn.State.noConfusion, latest,
-      rowMatchesInc_listener_replacement matched state listening
+      rowMatchesInc_listener_replacement
+        (sameListener := (listener_keeps_port accepts restore shape).symm) matched state listening
         (by rw [shape, layout]; exact bound.symm) newPort.symm
         (by rw [shape, layout]; exact settings.symm)
         (by rw [shape, layout]; exact opened.symm)
@@ -733,7 +781,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
-    (rel : TcpTopRel mem laws config key host log events)
+    (rel : TcpTopRel mem laws config key cookieKey host log events)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
     (accepts : user.Conn.accept_syn
@@ -749,7 +797,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
     (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
-    TcpTopRel mem laws config key next log events := by
+    TcpTopRel mem laws config key cookieKey next log events := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -795,7 +843,8 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   · change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at h
     rw [shape] at h
     exact (h clear).elim
-  · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
+  · exact rowMatchesInc_listener_replacement
+      (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
       (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts

@@ -42,6 +42,10 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
+import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
+import TcpLayer.Lemmas.Log.ReleasedIn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -242,10 +246,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         have hok1 := hok_old e h1
         cases e with
         | entry x => cases x <;> first | exact trivial | exact hok1
+        | rebuilt x => cases x <;> first | exact trivial | exact hok1
         | dropped _ _ _ => simp [Ev.addressed] at hna
         | reset _ _ _ => simp [Ev.addressed] at hna
       · rw [List.mem_singleton] at h2; subst h2; trivial
-    · rw [hlog', hreop_f']; exact htr'
+    · rw [hlog', hreop_f']; exact_flag htr'
   have hseg_data_lt : seg.data.length < 65536 := by
     have hmax := hrec_raw.2.1
     have hmax_le : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
@@ -398,7 +403,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun reset impossible => by
         rw [hproto', replies] at impossible
         simp only [List.mem_cons, List.not_mem_nil, or_false, reduceCtorEq] at impossible
-  case no_pending_obl => rw [hlog', hreop_f']; exact hnop'
+  case no_pending_obl => rw [hlog', hreop_f']; exact (by exact_flag hnop')
   case sent_le_now =>
     exact fun time _ => by rw [hproto', hbytes0, hbytes0]
   case pair_eq =>
@@ -409,6 +414,35 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         simp [phase, established, sndState, withPrefix, withPrefixAux, sndStep, SndState.init,
           peerSyn, ourSyns, ourFinSeq, rxs, txs, Event.rx?, Event.tx?, rx, Rx.taken, Rx.seg,
           Segment.isSyn, harr_arr.1, hsyn, hrst]
+  case release_orphaned =>
+    -- the LISTEN log released no name, and the received SYN is no RELEASE
+    intro h
+    have hl : releasedIn inc'.log = releasedIn inc.log := by
+      show releasedIn (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
+      rw [← List.append_assoc]
+      exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
+    rw [hl, TcpLayerLogReleased.releasedIn_false_of_noRelease
+      (fun e he t h => by have hok := (hrm.listen_sync hlis).2.2.2.2.1 e he; subst h; simp [UserCall.isSetting] at hok)] at h
+    cases h
+  case passive_binding_sync =>
+    -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
+    -- nor closes the record
+    have hHas : TcpLayerOuter.Has row.bound row.listener_port row' := by
+      refine (TcpLayerOuter.user_Conn_accept_syn_out _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
+      exact ⟨rfl, rfl⟩
+    have hlistens : listens inc'.log = listens inc.log := by
+      show listens (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
+      rw [← List.append_assoc]
+      exact TcpLayerTopDataArriveRfcCore.listens_snoc_rx _ rx more
+    have haw : awaitsAt nm (toHostLog (l ++ [.host he])) = awaitsAt nm (toHostLog l) := by
+      rw [toHostLog_append]
+      exact TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open _ _ _ rfl
+    show (listens inc'.log = true → ∃ p, row'.listener_port = some p ∧
+        awaitsAt nm (toHostLog (l ++ [.host he])) =
+          some ⟨boundToAddr row'.bound, UInt16.ofNat p.val, none⟩) ∧
+      (listens inc'.log = false → row'.listener_port = none)
+    rw [haw, hlistens, hHas.1, hHas.2]
+    exact hrm.passive_binding_sync
   case listening_eq =>
         rw [h1_st, hlog']
         unfold listening

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnListenSlot`): the slot facts of the row back in LISTEN
 
@@ -48,7 +49,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnListenSlot
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -64,7 +69,7 @@ theorem listenRow_timers (X : conn.Conn Bf Rn) (rs : conn.ReopenState) :
 theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
     {rs : conn.ReopenState} {d : Inc Msg} (mask : U8)
-    (h0 : SlotInv laws config key cs l clk ro ao i row)
+    (h0 : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
     (hrs : rs.from_tw = false)
     (hgen : X.generation = row.generation)
@@ -86,9 +91,9 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d)
     (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
     (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
-    SlotInv laws config key cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
+    SlotInv laws config key cookieKey cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
   let listener := { listenRow X rs with incarnation.cold_mask := mask }
-  change SlotInv laws config key cs' l' clk' ro' ao' i listener
+  change SlotInv laws config key cookieKey cs' l' clk' ro' ao' i listener
   change ColdMaskSound listener at hcold
   change RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) listener d at hm
   have hid : slotRecordId i listener = slotRecordId i row := by
@@ -228,7 +233,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
 theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
     {rs : conn.ReopenState} {d : Inc Msg}
-    (h0 : SlotInv laws config key cs l clk ro ao i row)
+    (h0 : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
     (hrs : rs.from_tw = false)
     (hgen : X.generation = row.generation)
@@ -250,7 +255,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d)
     (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
     (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
-    SlotInv laws config key cs' l' clk' ro' ao' i (listenRow X rs) := by
+    SlotInv laws config key cookieKey cs' l' clk' ro' ao' i (listenRow X rs) := by
   have same : ({ listenRow X rs with incarnation.cold_mask := (listenRow X rs).cold_mask } :
       conn.Conn Bf Rn) = listenRow X rs := by
     generalize listenRow X rs = row'

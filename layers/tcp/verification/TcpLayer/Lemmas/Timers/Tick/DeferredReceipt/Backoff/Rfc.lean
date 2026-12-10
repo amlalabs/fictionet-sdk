@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the backoff entries and rto_sync of a deferred handoff -/
 
@@ -124,7 +125,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     let after := Inc.appendOwn inc (es.map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
-      after.start.isReopened ∧
+      after.start.isReopened (after.own.any Ev.isRebuilt) ∧
     after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, hnet, hown, htr⟩ := hok
@@ -190,8 +191,9 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     · exact hown ev h1
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp h2
       rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
-  · rw [hlog]; exact htr'
-  · rw [hlog]; exact hno'
+  · rw [hlog]; exact htr'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
+  · rw [hlog]; exact (by exact_flag hno')
   · change proj (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log) =
       inc.proto
     rw [hlog]
@@ -208,7 +210,7 @@ theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handed)
+      inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrto : row.rtt.rto.val = min 60000 (2 * r.rtt.rto.val))
     (hsyn : row.rtt.short_syn_timeout = (r.rtt.short_syn_timeout || decide (r.send.una = r.send.iss)))
     (na rep : Bool) :

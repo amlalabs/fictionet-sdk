@@ -101,8 +101,8 @@ theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
     (msg : fictionet_interface_datagrams.IcmpMessage) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row 0#u32 total ihl = ok after)
     (cut : after.congestion.mss.val < row.congestion.mss.val)
-    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened)
-    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened)
+    (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
+    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
     (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
@@ -121,8 +121,8 @@ theorem legacy_reduction_trace_of_cut {Bf Rn : Type}
       icmp.plateau_below (legacyPathMtuInput row total ihl) = ok reported ∧
       PathMtuWrite row after reported.val 20 (rowOptions row) ∧
       let appended := entries inc.log ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (reported.val - 20))]
-      EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened ∧
-      NoPendingEndpointObligations cfg inc.agreed appended reopened :=
+      EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed appended reopened (cookie := inc.own.any Ev.isRebuilt) ∧
+      NoPendingEndpointObligations cfg inc.agreed appended reopened (cookie := inc.own.any Ev.isRebuilt) :=
   legacy_reduction_trace_of_path_update rb key matched path four liveRow networkRead ipv4Row t e msg
     total ihl run (Or.inl ⟨establishedRow, cut⟩) before pending time message bounds reading ipv4 protocol
     flight header totalRead live reset abort fin tw

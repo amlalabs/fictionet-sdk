@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
 import TcpLayer.Lemmas.Handshake.SynSent.Recv
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: a reset with an acceptable ACK
 
@@ -53,6 +54,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentResetStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A reset with an acceptable ACK on a SYN-SENT row whose SYN was sent: the
@@ -67,9 +70,9 @@ theorem synSent_reset_step_rel
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -96,7 +99,7 @@ theorem synSent_reset_step_rel
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -123,13 +126,14 @@ theorem synSent_reset_step_rel
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnow' : n'.val ≤ s'.clock.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t .aborted
-    TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -146,7 +150,7 @@ theorem synSent_reset_step_rel
     { row with now := n', owes := true } hns
   rw [hreset] at hres
   obtain rfl := Result.ok_injective hres
-  refine TcpLayerTopDataArriveRst.arrive_reset_step_rel
+  refine TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_ck := hs'_ck)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0)
     (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro h0; cases h0)
     hcs_nm hmatch0 hrst hxt hb hfits hretRoute hdispatch hchallenge

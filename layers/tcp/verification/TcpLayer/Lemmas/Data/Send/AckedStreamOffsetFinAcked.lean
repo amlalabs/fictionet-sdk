@@ -26,9 +26,9 @@ theorem ackedStreamOffset_eq_of_finAcked {B E : Type}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {last : Inc Msg} {net : Network}
-    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      last.agreed (entries last.log) last.start.isReopened offer handedOff)
+      last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
     (hm : RowMatchesInc lwB lwE l nm row last)
     (hft : HasFourTuple row.state) {at' : U64} (hfin : row.send.fin = .Sent at')
     (hacked : at'.val < row.send.una.val)

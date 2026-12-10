@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.Rfc.HostRx.HostReadsSnocConnReceived
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Host.ReadsSwap
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # `HostReads` when a record's live log is read under an `Agreed` that reads it the same
 
@@ -137,6 +138,25 @@ theorem hardIcmpCloseOk_swap (hcs : cs nm = init ++ [L]) (hsame : Same L.agreed 
     simp only [hn, ↓reduceIte]
     exact hcur
 
+theorem kept_swap (hcs : cs nm = init ++ [L]) (pre : List (HostEv Message)) :
+    kept (swapCs cs nm init L a') pre = kept cs pre := by
+  unfold kept
+  apply List.flatMap_congr
+  intro n _
+  unfold keptAt swapCs
+  by_cases hn : n = nm
+  · subst hn
+    simp only [↓reduceIte, hcs]
+    rcases current_swap init L a' (subLog n pre).length with h | ⟨h1, h2⟩
+    · rw [h]
+    · rw [h1, h2]
+      cases awaitsAt n pre with
+      | none => rfl
+      | some w =>
+        dsimp only
+        rw [TcpLayerTopDataAgreedIndep.phase_agreed_indep a' L.agreed]
+  · simp only [hn, ↓reduceIte]
+
 end Readings
 
 /-! ## `HostReads` with the last log swapped -/
@@ -144,13 +164,13 @@ end Readings
 /-- `HostReads` with the last log of record `nm` read under `a'`, for a last
 log that is neither reopened nor resumed, which `last.agreed` and `a'` read
 the same and whose every prefix allows `a'`. -/
-theorem hostReads_agreed_swap_same {Secret : Type}
+theorem hostReads_agreed_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message}
     (a' : Agreed)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hcs_nm : cs nm = init ++ [last])
     (named : nm ∈ names log) (live : ended last.proto = false)
     (hreo : last.start ≠ .reopened) (hres : last.start.isResumed = false)
@@ -160,7 +180,7 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     (hclk : ∀ net, network last.pair = some net → a'.tsOk = true →
       (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs) :
-    HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
+    HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') cookies := by
   have hrec := recordAt_swap a' hcs_nm
   have hheld := held_swap a' hcs_nm
   have hts := tsForNewAt_swap (L := last) a' hcs_nm
@@ -286,8 +306,8 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     have trace := TcpLayerTopAgreedSame.endpointTraceUntimed_agreed_same cfgOf secret net tolPpm cfg
       last.agreed a' _ hsame (hag net hnet) htr (hclk net hnet)
     have reading := trace.congr_staleOffer (fun i _ _ _ _ => (sameOffer i).symm)
-    refine ⟨net, hnet, hev, reading.replace_isnClockDrivenOk fun notHanded => ?_⟩
-    apply reading.isnClockDrivenOk
+    refine ⟨net, hnet, hev, reading.replace_isnClockDrivenOk fun notHanded ck => ?_⟩
+    refine reading.isnClockDrivenOk ?_ ck
     cases old : hostHandedOff log cs nm last
     · rfl
     · rw [carryHanded old] at notHanded
@@ -301,7 +321,8 @@ theorem hostReads_agreed_swap_same {Secret : Type}
     (fun i _ n _ => ⟨by rw [hrec], hts _ n⟩)
   rw [List.append_nil] at swappedOK
   obtain ⟨hrecs, hevok, ⟨hopen1, hopen2⟩, huniq, hact, htol, hpw⟩ := hreads
-  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw.1, handoffOK⟩
+  refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw.1, handoffOK,
+    TcpLayerCookie.cookieOpensOk_congr hpw.2.2 (fun i _ n _ => hrec _ n)⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm
@@ -354,7 +375,8 @@ theorem hostReads_agreed_swap_same {Secret : Type}
   -- EvOk
   · intro i e hi
     exact evOk_of_readings (hheld _).symm (fun n => (hrec _ n).symm) (fun n => (hts _ n).symm)
-      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hsame hh) (hevok i e hi)
+      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hsame hh) (kept_swap a' hcs_nm _).symm
+      (hevok i e hi)
   -- IncHostOpenOk: refusals
   · intro i t l la hi
     obtain ⟨n, hn, c, evs, hcur, hend', hp1, hp2, hdisj⟩ := hopen2 i t l la hi
@@ -418,13 +440,13 @@ theorem hostReads_agreed_swap_same {Secret : Type}
 /-- The record `nm` takes a received segment into its last log, and that log is
 read under `a'`: `hostReads_agreed_swap_same`, then
 `TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received`. -/
-theorem hostReads_snoc_conn_received_swap_same {Secret : Type}
+theorem hostReads_snoc_conn_received_swap_same {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
     (a' : Agreed)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hreo : last.start ≠ .reopened) (hres : last.start.isResumed = false)
@@ -449,7 +471,7 @@ theorem hostReads_snoc_conn_received_swap_same {Secret : Type}
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
       (fun n => if n = nm then
-        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
+        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) cookies := by
   have hsw := hostReads_agreed_swap_same a' hreads hcs_nm hmem hend hreo hres hsame hag
     (fun _ _ => TcpLayerTopHandshakeHostReadsSwap.tsClockClause_of_ok_snoc_received last a' x m hlast_ok)
   have hcsn : swapCs cs nm init last a' nm = init ++ [{ last with agreed := a' }] := by

@@ -16,6 +16,9 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesI
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,6 +28,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveReopen
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M B E R O : Type}
 variable (mem : memory.Memory M B E R O)
@@ -37,6 +42,9 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     (ce : Bool) (clock : U64) (previous next closed prepared accepted : conn.Conn B E) : Prop where
   native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock (.Row listener) final
   distinct : listener ≠ donor
+  donor_before : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor =
+    ok (some previous)
+  donor_tw : previous.incarnation.state = .TimeWait
   listener_find : Tcp.find_for_with true mem host net decoded.fields.source_port
     decoded.fields.destination_port = ok (some listener)
   donor_fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -205,6 +213,8 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   refine ⟨closed, receiver, final, {
     native := ?_
     distinct := distinct
+    donor_before := donorRead
+    donor_tw := donorState
     listener_find := selected
     donor_fresh := fresh
     listener_room := fitting
@@ -338,9 +348,9 @@ theorem accepted_handoff_of_selected
     {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    (rows : RowsInv mem laws config key host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (timing : ClockInv mem laws config.receive_bytes key host l)
+    (rows : RowsInv mem laws config key cookieKey host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (timing : ClockInv mem laws config.receive_bytes key cookieKey host l)
     (atClock : host.clock = clock)
     (network : network_of src dst = ok (some net))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
@@ -407,8 +417,8 @@ theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
     {donor : Usize} {previous : conn.Conn B E}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    (rows : RowsInv mem laws config key host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key cookieKey host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait) :
     ∃ offers recipient,
@@ -454,7 +464,10 @@ theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R 
     (acceptedRun : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted) :
     Tcp.take_general mem host net bytes syns ce now = ok (.Row listener, final) :=
-  TcpLayerTakeGeneral.take_general_of_live_row mem clockRead decode segment keep findDonor tick acceptedRun.native
+  TcpLayerTakeGeneral.take_general_of_live_row mem clockRead decode segment keep findDonor tick
+    (TcpLayerCookieQuiet.open_cookie_listener_quiet mem acceptedRun.donor_before
+      (TcpLayerCookieQuiet.quiet_of_state (by rw [acceptedRun.donor_tw]; nofun)))
+    acceptedRun.native
 
 /-- The actual recipient keeps the protocol and listener history of the
 listener row prepared by its ordinary SYN receipt. -/
@@ -472,6 +485,8 @@ theorem AcceptedHandoff.listener_match {laws : TcpStorageLaws mem}
 
 section Rows
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpProtoSpec.HostCalls
 
 variable {host final : Tcp M B E R O} {donor listener : Usize}
@@ -487,10 +502,10 @@ expiry, with the report already owed by the host. -/
 theorem AcceptedHandoff.donor_slot_inv
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l
+    (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l
       host.clock host.reports_owed host.advice_owed donor previous)
     (timeWait : previous.state = .TimeWait) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key after lf
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed := by
   have hEnd := run.donor_end
   rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq] at hEnd
@@ -648,7 +663,7 @@ theorem HandoffSlotFrame.other_records {donorId listenerId : Nat} {close receive
 theorem AcceptedHandoff.slot_wf_other
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config key host cs l)
+    (rows : RowsInv mem laws config key cookieKey host cs l)
     {close receive report : Tagged Msg}
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive report)
@@ -694,7 +709,7 @@ tuples retain their original slots. -/
 theorem AcceptedHandoff.unique_tcb
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config key host cs l)
+    (rows : RowsInv mem laws config key cookieKey host cs l)
     (donorSlot : SlotSome mem host donor previous)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
     {i j : Usize} {first second : conn.Conn B E} (distinct : i ≠ j)

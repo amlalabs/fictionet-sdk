@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,9 +43,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstReact
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts)
 
 section RttOn
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -109,6 +114,7 @@ theorem synAck_rtt_on
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
@@ -179,7 +185,7 @@ theorem synAck_rtt_on
       refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
         fun _ hoff => by rw [hon] at hoff; cases hoff⟩
       dsimp only
-      intro _ _ _ _ _ _ _ hposs _
+      intro _ _ _ _ _ _ _ _ hposs _
       have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
           entries inc.log ++ [Entry.received x m] :=
         List.take_of_length_le (by simp)
@@ -208,9 +214,9 @@ theorem synAck_rtt
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff)
+      inc.start.isReopened staleOffer handedOff cookie)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact after)
@@ -249,6 +255,7 @@ theorem synAck_rtt
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
@@ -264,6 +271,8 @@ end RttOn
 
 section BareRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact)
@@ -277,8 +286,8 @@ last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 from `RowPathCong`). -/
 theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
-    SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
-  intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
+    SynAckBareReact mem laws config key cookieKey (fun r inc => RowRecords (runsLaw laws) r inc) := by
+  intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
   obtain ⟨rtt, hobs, hsome, hnone, hsel⟩ :=
@@ -314,8 +323,8 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
 
 /-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
-theorem synAckReactOk : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk :=
-  synAck_bare_react
+theorem synAckReactOk : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) :=
+  synAck_bare_react (cookieKey := cookieKey)
 
 end BareRecords
 

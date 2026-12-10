@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Flight.New
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,7 +64,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ConcreteWitnessHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickResidual`): discharge of `TickRecordResidual` and `DeferredHostInputs`
 
@@ -217,6 +222,7 @@ private def sampleConn
     changed := false
     now := 0#u64
     bound := conn.Bound.Any
+    listener_port := none
     reset := conn.Reset.None
     generation := 1#u64
     orphaned := false
@@ -232,6 +238,8 @@ end ConcreteWitnessHelpers
 
 section TickRecordSection
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Guarded `SynRetryMatches` discharge:** once `HasFourTuple r.state ∧ r.send.una.val < r.send.max.val`
@@ -241,7 +249,7 @@ theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {r : conn.Conn Bf Rn}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s i r)
     (hguard : HasFourTuple r.state ∧ r.send.una.val < r.send.max.val) :
     SynRetryMatches (cs := cs) i r :=
@@ -250,6 +258,8 @@ theorem synRetryMatches_of_rowsInvPlus_rtoR2Hit
 end TickRecordSection
 
 section TickRecordCounterexamples
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Section 2: Formal counterexamples for `TickRecordResidual` (`zwp_probe_since`, unguarded `RtoR2Hit`, `resent_range`, `deferred_probe_none`) -/
 

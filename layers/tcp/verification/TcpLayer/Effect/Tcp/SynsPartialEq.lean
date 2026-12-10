@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Syns
+import FictionetLayerTcp.Groups.Syns_Insts_CoreCmpPartialEqSyns_eq
 
 /-! The translated Syns eq call. -/
 

@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Stream.Push
 import TcpLayer.Lemmas.Timers.Row.Emit.Stream.SendData
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: `SendSequenceOk` for the segment a row emits
 
@@ -52,6 +53,8 @@ open TcpLayerTopEmitSendIncTrace (inc_trace)
 set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHSeqOk
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -93,7 +96,7 @@ theorem add_ofNat_mod (a b : Nat) :
 log's retransmission queue keeps sits at ISS + 1 + m for a stream position m below `sentNew`,
 and its value is octet m of what the application gave SEND (`SendDataOk`). -/
 theorem stream_values
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     {s : UInt32} (hiss : (sndState inc.agreed inc.proto).iss = some s) :
     ∃ U, TcpProtoSpec.SendStream.HasIss (fun m v => (sendStream (entries inc.log))[m]? = some v)
       inc.agreed inc.proto s (sentNew inc.agreed (entries inc.log)) U := by
@@ -190,7 +193,7 @@ theorem row_data_stream {B E : Type}
 
 /-- The same for the segment the row emits. -/
 theorem data_stream
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (htext : 0 < s'.built.plan.text.val) :
     ∀ i < seg.data.length,
       (sendStream (entries inc.log))[(sendStream (entries inc.log)).length -
@@ -229,7 +232,9 @@ theorem retrans_index (iss una max seq i N F U m kU len buflen : Nat)
 
 section Ctx
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- What a positive text gives: our SYN is acknowledged, the text starts at or past SND.UNA
@@ -561,7 +566,7 @@ end Ctx
 
 /-- **`SendSequenceOk` for the segment a row emits** (RFC 9293 sections 3.1, 3.4, 3.6). -/
 theorem seqOk_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     SendSequenceOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg := by
   show SendSequenceOk inc.agreed inc.proto seg
   unfold SendSequenceOk

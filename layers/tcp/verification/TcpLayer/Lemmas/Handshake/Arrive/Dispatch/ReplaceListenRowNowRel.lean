@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,6 +47,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -70,6 +73,7 @@ private theorem rowMatchesInc_of_log_agree {Bf Rn : Type}
   { h with
     in_names := by rw [hn]; exact h.in_names
     listen_sync := fun hst => by rw [ha, hs]; exact h.listen_sync hst
+    passive_binding_sync := by rw [ha]; exact h.passive_binding_sync
     syn_recv_listen_carried := fun h1 h2 => by
       rw [ha]; exact h.syn_recv_listen_carried h1 h2 }
 
@@ -105,9 +109,10 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption) :
-    TcpTopRel mem laws config key s0 l h := by
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
+    TcpTopRel mem laws config key cookieKey s0 l h := by
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := fun i r => by
     simp only [SlotSome, hcnt, hrow]
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
@@ -123,7 +128,7 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
       no_rtt_cleared := hRel.no_rtt_cleared
       open_first := hRel.open_first
       clock_inv := by
-        refine hRel.clock_inv.frame [.owed, .rows] ?_ ?_
+        refine hRel.clock_inv.frame [.owed, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [hclk])
         · clock_rest
@@ -191,7 +196,8 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
     (item : Owed)
     (hnet : HostForm.network arr.pair = some net_r)
     (hitem_net : endsToPair item.ends = arr.pair)
-    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none) :
+    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none)
+    (hitem_mss : item.syn_mss = 0#u16 := by first | rfl | assumption) :
     ∃ (r : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes),
       HostForm.ReplyOk arr (some (r, bs)) ∧
       OwedItemMatches item (.reply arr r bs) ∧
@@ -275,7 +281,7 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
       destination := hsrc.symm, source := hdst.symm, zero_tos := (by simp [hitem_tos])
       no_hop_limit := hitem_hop, source_port := ?_, destination_port := ?_, sequence := ?_
       acknowledgment := ?_, flags := ?_, window := rfl, urgent := rfl, payload := rfl
-      options := rfl, bytes := ?_, encodes := ?_
+      options := (by rw [owedOptions_reset hitem_mss]; rfl), bytes := ?_, encodes := ?_
     }
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hsp]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hdp]
@@ -322,9 +328,10 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j)
     (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ = ok (some { row with now := eff }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
-    (hR : TcpTopRel mem laws config key s_b l' h')
-    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption) :
-    TcpTopRel mem laws config key s_a l' h' := by
+    (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
+    (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
+    TcpTopRel mem laws config key cookieKey s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
   have listen2 : row2.state = .Listen := hlis
   have noPair : ¬ HasFourTuple row2.state := by rw [listen2]; exact id
@@ -370,7 +377,7 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       no_rtt_cleared := hR.no_rtt_cleared
       open_first := hR.open_first
       clock_inv := by
-        refine hR.clock_inv.frame [.clock, .rows] ?_ ?_
+        refine hR.clock_inv.frame [.clock, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => exact Nat.le_of_eq (by rw [h_ca, h_cb])
         · clock_rest

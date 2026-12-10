@@ -29,6 +29,7 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveSynSent
+import TcpLayer.Lemmas.Cookie.NoKeyTactic
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 

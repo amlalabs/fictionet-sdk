@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,6 +45,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwListener
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): the listener found after the TIME-WAIT timeout takes the segment
 
@@ -67,8 +70,8 @@ theorem listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {index : Usize} {row : conn.Conn Bf Rn}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (selected : SlotSome mem s index row) (listens : row.state = .Listen)
     (networkEq : network_of src dst = ok (some net))
     (takes : ListenerTakes mem s row net decoded.fields.source_port decoded.fields.destination_port) :
@@ -154,14 +157,14 @@ theorem finish_after_listener {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s final : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, final))
-    (related : TcpTopRel mem laws config key final (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
-    (atTime : (tcpHostForm config.receive_bytes key).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val) :
-    ArriveObl mem laws config key s l h now b := by
+    (related : TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
+    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   refine ⟨.Done, final, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩
   · simpa only [← List.append_assoc] using related
   · rw [← clockBefore]

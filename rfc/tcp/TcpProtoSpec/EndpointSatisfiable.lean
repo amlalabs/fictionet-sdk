@@ -761,14 +761,14 @@ congestion window, the application interface and the IP fields meet theirs. -/
 theorem wit_valid :
     EndpointTrace exWireCfgOf 0 exNet 0 ecfg agreed wit :=
   ⟨wit_shape, wit_times, ecfg_valid, rfl, wit_proto_valid, wit_rttClear, wit_retransmitTiming,
-   wit_timeoutResend, wit_rttSamples, wit_rttPerRtt, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
+   wit_timeoutResend, wit_rttSamples, wit_rttPerRtt.withCookie false, wit_r1, wit_r2, wit_timeoutClose, wit_keepAlive,
    wit_congestion, wit_caPerRtt, wit_cwndBound, wit_eceTimer, wit_ecnResponse, wit_cwndReduced,
    wit_closeReport, wit_urgentReport, wit_sendUrgent, wit_windowUpdateBacked, wit_userCallsState,
    wit_open, wit_push, ⟨wit_icmp, fun i _ _ h => by wit_at i h⟩, wit_ipFields, wit_lossRecovery, wit_localAddress, wit_returnRoute,
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
    wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer, wit_challengeThrottle,
-   (fun _ => wit_isnClockDriven), fun i _ close => by wit_at i close⟩
+   (fun _ _ => wit_isnClockDriven), fun i _ close => by wit_at i close⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,
@@ -793,7 +793,7 @@ theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
     wit_at i h
     all_goals obtain ⟨rfl, rfl⟩ := h
     all_goals exact absurd hrep (by decide +kernel)
-  · intro i j s n x m hij hs hx _ _ _ _
+  · intro i j s n x m hij hs hx _ _ _ _ _
     wit_at i hs <;> wit_at j hx
     all_goals obtain ⟨rfl, rfl⟩ := hs
     all_goals obtain ⟨rfl, rfl⟩ := hx

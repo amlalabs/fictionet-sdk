@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.NeedsFullHeader
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the URG clauses of `SendRules`
 
@@ -56,6 +57,8 @@ open TcpLayerTopEmitSendUrgWire (write_urgent)
 set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendUrgClause
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -87,14 +90,14 @@ def urgGuard {B E : Type} (row : conn.Conn B E) (pl : output.Plan) : Bool :=
 
 /-- The urgent field `write` puts on the wire. -/
 theorem urgent_field_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     seg.header.urgent.toNat = if urgGuard row s'.built.plan then
       min (row.incarnation.send_cold.urgent.val - s'.built.plan.seq.val) 65535 else 0 :=
   write_urgent _ _ _ _ row s'.built hd.len out out' seg C.ready C.hspan C.hwr C.hencs
 
 /-- The URG bit `write` puts on the wire is the guard. -/
 theorem urg_bit_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     seg.header.flags.urg = urgGuard row s'.built.plan := by
   obtain ⟨b5, b6, b7⟩ := TcpLayerTopEmitSendPlanNoHigh.high_bits C
   obtain ⟨_, _, _, _, _, _, _, hurg⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row
@@ -104,7 +107,7 @@ theorem urg_bit_of_ctx
 /-- The emitted text is under 65535 octets: header and text fit the 65535-octet segment, and the
 header is at least 20 octets. -/
 theorem text_lt_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     s'.built.plan.text.val < 65535 := by
   obtain ⟨_, htot, hmax, hfast, hfull⟩ := TcpLayerTopTimersBurstHost.build_header_and_len _ _ _ _ row
     s'.built.plan s'.built C.ready.cold_tx_sound C.ready.tx_ok C.ready.built_ok
@@ -141,7 +144,7 @@ theorem text_lt_of_ctx
 /-- Under the urgent guard the segment is past ISS: a non-SYN segment at SND.UNA = ISS is not
 planned while urgent octets are queued. -/
 theorem seq_past_iss_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hg : urgGuard row s'.built.plan = true) :
     row.incarnation.send.iss.val + 1 ≤ s'.built.plan.seq.val := by
   have hg' := hg
@@ -214,7 +217,7 @@ theorem seq_past_iss_of_ctx
 
 /-- `emitSendLocal`'s `sndUp` for the emitted segment. -/
 theorem sndUp_eq_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).loc.sndUp =
       if urgGuard row s'.built.plan then
         if row.incarnation.send_cold.urgent.val -
@@ -228,7 +231,7 @@ theorem sndUp_eq_of_ctx
   simp only [hs, Bool.and_assoc, Bool.decide_and]
 
 theorem urgFlag_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).seg.header.flags.rst = false →
       ((emitTx s' row inc hd out' seg).seg.header.flags.urg = true ↔
         ∃ up, (emitTx s' row inc hd out' seg).loc.sndUp = some up ∧
@@ -251,7 +254,7 @@ theorem urgFlag_of_ctx
     · exact ⟨_, rfl, lt32_ofNat_true (by omega) (by omega)⟩
 
 theorem urgPointer_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ (up : UInt32),
       (emitTx s' row inc hd out' seg).loc.sndUp = some up →
         lt32 (emitTx s' row inc hd out' seg).seg.header.seq up = true →

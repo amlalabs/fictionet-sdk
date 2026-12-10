@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRoundEmit: the open recovery rounds across a row emit
 
@@ -88,6 +89,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRoundEmit
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopRoundPlan (FastPlanKind plan_fast_kind)
 
@@ -152,6 +155,8 @@ theorem PartialRounds.mono {a : Agreed} {tr : List (Entry Msg)} {n b una : Nat}
   exact ⟨c1, r, fun h' => f (hf h'), fun h' => ny (hny h')⟩
 
 section Emit
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -408,6 +413,8 @@ end Emit
 
 section RowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersRowEmitResidual (FastRow)
@@ -424,7 +431,7 @@ theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {seg : Segment} {tx : Tx} {end1 : U64}
-    (C : TcpLayerTopRowEmitRecords.EmitRecCtx mem laws config key s' s'' cs l at_ row row'
+    (C : TcpLayerTopRowEmitRecords.EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row'
       init inc hd out out' seg tx more end1)
     (recovery : RowRecovery row inc) (rounds : SpecRound row inc) :
     SpecRound row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by

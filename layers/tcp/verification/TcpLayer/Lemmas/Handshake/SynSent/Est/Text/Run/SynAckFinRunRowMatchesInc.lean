@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -197,7 +198,7 @@ theorem synAck_nine {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR 
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hno : NoPendingEndpointObligations tcpEndpointConfig a'
       (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg)
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hest : established a' (inc.proto ++ [.received x]) = true)
     (hacks : acksNew a' inc.proto x = true)
     -- the processed `<SYN,ACK>`
@@ -218,7 +219,7 @@ theorem synAck_nine {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR 
   intro f hf
   simp only [synAckNine, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact synAck_no_pending_obl hno
+  · exact synAck_no_pending_obl (by exact_flag hno)
   · exact synAck_agreed_scaling_sync h hnp hact hsyn hws hts
   · exact synAck_agreed_sack_sync h hnp hact hsyn hsp
       (fun s hs => (hm.syn_sent_syns hst s hs).2.2.2.2.2)

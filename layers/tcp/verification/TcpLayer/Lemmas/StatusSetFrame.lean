@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A STATUS or setting call through the frame (`TcpLayerTopStatusSetFrame`)
 
@@ -127,7 +128,7 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
     (kind : IsStatusOrSetting uc ∨ uc = .release)
     (host : toHostLog es = [.conn nm ⟨none, none, .entry (.user t uc)⟩])
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t uc]) inc.start.isReopened) :
+      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ statusSetKept, o.Kept nm l inc (l ++ es) [Ev.entry (.user t uc)] := by
   have hnc : uc ≠ .close := kind.elim ne_close_of_isStatusOrSetting (by rintro rfl impossible; cases impossible)
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.user t uc)]).log =
@@ -206,7 +207,7 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
     · rcases kind with setting | rfl
       · rw [connectionLive_snoc_status_or_setting _ _ _ t uc setting]; exact h
       · simpa [connectionLive, List.any_append, Entry.openCall, hproj] using h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case syns => simp
   case stateFlags => simp
@@ -244,7 +245,7 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
 /-- Releasing a name leaves the tracked calls and setting reads unchanged. -/
 theorem release_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t .release]) inc.start.isReopened) :
+      (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ .calls :: .settingsRead :: statusSetKept,
       o.Kept nm l inc (l ++ [.release t nm false]) [.entry (.user t .release)] := by
   intro o member
@@ -315,7 +316,7 @@ theorem statusSet_parts_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {t : Na
     | (simp only [Part.Same, hpres.state, hpres.ends, hpres.bound, hpres.agreed, hpres.send,
         hpres.timer_ack, hpres.recv, hpres.recv_cold, hpres.opened, hpres.congestion,
         hstep.probe_ans_eq, hpres.reopen, hpres.ack_owed, hpres.last_ack_sent, hpres.send_buffer,
-        hpres.recv_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early,
+        hpres.recv_buffer, hpres.timer_retx, hpres.rtt, hpres.retrans_probe_at, hpres.early, hpres.listener_port,
         hpres.ts_recent, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, and_self])
 
 end TcpLayerTopStatusSetFrame

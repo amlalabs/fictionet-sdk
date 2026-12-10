@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopStreamR2: R2 is not reached at a stream send
 
@@ -66,6 +67,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamR2
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -98,7 +101,7 @@ theorem reached_r2_of_count (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) (n
 /-- The native gate denying the pending SYN reads the same position, timeout
 count, and stall clock as the endpoint log. -/
 theorem syn_retry_threshold_of_denial {nm : Nat}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (recovery : RowRecovery row inc)
     (matchRow : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (syn : row.send.una = row.send.iss) (flight : row.send.una.val < row.send.max.val)
@@ -149,7 +152,7 @@ theorem syn_retry_threshold_of_denial {nm : Nat}
 /-- A bare ACK serving a later debt at the SYN cursor came from the checked
 retransmission gate on the prepared native row. -/
 theorem row_retry_ack_threshold {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (recovery : RowRecovery row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -190,7 +193,7 @@ theorem row_retry_ack_threshold {nm : Nat} {x : Tx}
 
 /-- **`EmitStreamOblResidual.r2_new` at the emit**, from the row's facts. -/
 theorem row_r2_new {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (h : RowRecovery row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

@@ -10,6 +10,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT unsent timestamp echo bridge
 
@@ -28,6 +29,8 @@ open TcpLayerTopHandshakeSynSentAgreedBase (NoProc noProc_append_left peerSyn_no
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentUnsentEcho
+
+variable {cookieKey : Option TcpCookieKey}
 
 private theorem ourSyns_empty_of_find_none {p : List Event}
     (h : (txs p).find? (fun t => t.seg.isSyn) = none) :
@@ -338,8 +341,8 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s at_ row)
     (list : cs (slotRecordId at_ row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -488,8 +491,8 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx} {clock : U64}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s at_ row)
     (list : cs (slotRecordId at_ row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)

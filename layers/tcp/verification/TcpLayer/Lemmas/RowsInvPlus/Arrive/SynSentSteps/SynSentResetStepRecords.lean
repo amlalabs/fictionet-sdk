@@ -62,6 +62,8 @@ import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,7 +98,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -107,9 +113,9 @@ theorem synSent_drop_step_records
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -131,7 +137,7 @@ theorem synSent_drop_step_records
         x.d.action = .dropSilent
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -154,17 +160,18 @@ theorem synSent_drop_step_records
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := true }))
     (hnow' : n'.val ≤ s'.clock.val) (hnow_ge : row.now.val ≤ n'.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
-    RecordsStep mem laws config key s cs s' (l ++ [ev]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
   intro r t nm ev
-  obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (s' := s') (n' := n')
+  obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (n' := n')
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 openTcb hdrop hrec hecho hts hverd hinv hqd hrtt
     hactok hce hiw hxt hb hfits hretRoute hdispatch hchallenge hs'_clk hs'_owed hs'_start hs'_len
     hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hnow' hnow_ge
@@ -176,11 +183,11 @@ theorem synSent_drop_step_records
   have hnc : crossingSynAck inc.proto x = false :=
     TcpLayerTopHandshakeSynSentDropSpec.crossingSynAck_false_of_peerSyn_none hps x
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -269,7 +276,7 @@ theorem synSent_drop_step_records
     (fun _ _ hr => by rw [hdrop] at hr; cases hr) hflt
   have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc'.toConn.log = _ from hent']; exact htr'⟩
+    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc'.toConn.log = _ from hent']; exact_flag htr'⟩
     simp only [inc', List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
@@ -279,7 +286,7 @@ theorem synSent_drop_step_records
     TcpLayerTopHandshakeSynRecvEndedLog.incReopens_snoc_end inc inc' init
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1) hnres rfl hnreop
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm
       hmatch0.not_ended openTcb
@@ -400,9 +407,9 @@ theorem synSent_reset_step_records
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -426,7 +433,7 @@ theorem synSent_reset_step_records
         x.d.action = .dropSilent
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -448,18 +455,19 @@ theorem synSent_reset_step_records
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnow' : n'.val ≤ s'.clock.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t .aborted
-    TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t ∧
-    RecordsStep mem laws config key s cs s' (l ++ [ev1, ev2]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
   intro r t nm ev1 ev2
-  obtain ⟨hrel', hat', hot'⟩ := synSent_reset_step_rel (s' := s')
+  obtain ⟨hrel', hat', hot'⟩ := synSent_reset_step_rel (hs'_ck := hs'_ck) (s' := s')
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0 hreset hrst hrec hecho hts hverd hinv
     hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch hchallenge hs'_clk hs'_owed hs'_start
     hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hnow'
@@ -482,11 +490,11 @@ theorem synSent_reset_step_records
   rw [hreset] at hres
   obtain rfl := Result.ok_injective hres
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -581,7 +589,7 @@ theorem synSent_reset_step_records
     hloc_net hretRoute hmatch0.no_abort_call hne hflt
   have hinc1_ok : inc1.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc1.toConn.log = _ from hent1]; exact htr1⟩
+    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc1.toConn.log = _ from hent1]; exact_flag htr1⟩
     simp only [inc1, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
@@ -593,7 +601,7 @@ theorem synSent_reset_step_records
   have contextual1 := TcpLayerTopDataRfcHostRx.incOk_snoc_received_non_stale hR hmatch0.in_names hcs_nm
     hRows.handOffs_complete (by simp [isTwSynDrop, hntw]) hinc1_ok
   have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 :=
+      (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 (tcpCookieTags cookieKey) :=
     TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm
       hmatch0.not_ended hph
       (fun ev0 hev0 te hte => Nat.le_trans (hrel.clock_inv.host_time_le ev0 hev0 te hte)
@@ -608,14 +616,14 @@ theorem synSent_reset_step_records
   obtain rfl := Option.some.inj readNet
   change EndpointTraceUntimed _ _ _ _ _ inc1.agreed (entries inc1.log) inc1.start.isReopened
     (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
-    (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) at trace1
+    (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace1
   rw [hent1] at trace1
   have hrep_ph : Report.aborted = resetReport inc.agreed inc.proto := by
     unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl
   have htr2 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed ((entries inc.log ++ [.received x m]) ++ [.report t .aborted]) inc.start.isReopened
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
-      (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) := by
+      (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) := by
     refine TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
       (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) trace1
       (fun y hy => by
@@ -671,7 +679,7 @@ theorem synSent_reset_step_records
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1)
       (hostHandedOff (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) cs1 nm inc1) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc2.toConn.log = _ from hent2]; exact htr2⟩
+    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [show entries inc2.toConn.log = _ from hent2]; exact_flag htr2⟩
     simp only [inc2, inc1, List.mem_append, List.mem_singleton] at he0
     rcases he0 with (he0 | rfl) | rfl
     · exact hown_ok e0 he0
@@ -680,7 +688,7 @@ theorem synSent_reset_step_records
   have hcs2_fun : (fun n => if n = nm then init ++ [inc2] else cs1 n) = cs2 := by
     funext n; by_cases hn : n = nm <;> simp [cs2, cs1, hn]
   have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev1, ev2])) cs2 := by
+      (toHostLog (l ++ [ev1, ev2])) cs2 (tcpCookieTags cookieKey) := by
     have hlog_eq : toHostLog (l ++ [ev1, ev2]) =
         (toHostLog l ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩]) ++
         [.conn nm ⟨none, none, .entry (.report t .aborted)⟩] := by
@@ -751,7 +759,7 @@ theorem synSent_reset_step_records
     · exact hRows.listen_start_clean _ hnm_l inc0 (TcpLayerTopFrameHost.mem_init Hstep hp) hnl
     · exact False.elim (hnoListen2 hnl)
     · exact hRows.listen_start_clean _ hnm_l inc0 hold hnl
-  have hchangedRows : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs2
+  have hchangedRows : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs2
       (l ++ [ev1, ev2]) at_ rowReset inc2 := by
     refine
       { cold_mask_sound := hsound
@@ -789,7 +797,7 @@ theorem synSent_reset_step_records
     · refine ⟨hend2, ⟨net, hnet,
         by rw [hproto2]; exact TcpLayerTopDataArriveRst.owedReplies_snoc_reset inc.agreed inc.proto x hrst,
         by rw [hproto2]; exact TcpLayerTopDataArriveRfcCore.pendingAbort_snoc_rx inc.agreed inc.proto x,
-        fun _ => hend2, by rw [show entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] from by rw [hent2]; simp]; exact hno2,
+        fun _ => hend2, by rw [show entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] from by rw [hent2]; simp]; exact (by exact_flag hno2),
         fun _ => Or.inr hend2, fun _ => hend2,
         fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩,
         TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hrel'.clock_inv hR2

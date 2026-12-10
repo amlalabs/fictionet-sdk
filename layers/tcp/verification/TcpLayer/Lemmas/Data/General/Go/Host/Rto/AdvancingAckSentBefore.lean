@@ -411,9 +411,9 @@ theorem advancing_ack_send_fields {B E : Type}
     simp only [advancing, ↓reduceIte]
     exact una
   dsimp only [Fld.holds]
-  exact ⟨written_eq_go matched four reaction syn env.iss_le_una env.una_le_max maxFar
+  exact ⟨written_eq_go matched.butKarn four reaction syn env.iss_le_una env.una_le_max maxFar
       sendBound finPosition inFlight iss maxSeq una' length',
-    send_buf_bytes_go matched four reaction syn env.iss_le_una env.una_le_max maxFar
+    send_buf_bytes_go matched.butKarn four reaction syn env.iss_le_una env.una_le_max maxFar
       sendBound finPosition inFlight iss fin una' length' bytes'⟩
 
 #print axioms advancing_ack_send_fields
@@ -432,7 +432,7 @@ theorem advancing_ack_sent_before {B E : Type}
     {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
     (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)

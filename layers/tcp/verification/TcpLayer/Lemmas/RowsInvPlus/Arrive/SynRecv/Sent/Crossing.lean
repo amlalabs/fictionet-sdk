@@ -268,10 +268,10 @@ theorem rowRecovery_crossing
     (fun d => d.of_origin rfl rfl rfl rfl rfl rfl d.syn_prefix_sync rfl) id id rfl
     (fun g => g.of_same id Iff.rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (fun _ _ he => ⟨he, id⟩))
-  intro h hf hoff i s n his hss hso hlen hne
+  intro h hf hoff i s n his hck hss hso hlen hne
   obtain ⟨hst, -, -, hk, -, -⟩ := RF.ts_keep
   obtain ⟨a, b⟩ := h hf (by change k.st = .Off at hoff; rw [hst] at hoff; exact hoff)
-    i s n his hss hso hlen hne
+    i s n his hck hss hso hlen hne
   exact ⟨by change k.kact = true; rw [hk]; exact a, b⟩
 
 /-- **The path and SACK records across the crossing SYN,ACK.** The row keeps its learned

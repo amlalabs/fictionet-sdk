@@ -34,6 +34,9 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Log.ReleasedKept
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopTimersRowEmitResidual: the observers an emit keeps (Obs.Kept) -/
 
@@ -134,7 +137,7 @@ theorem emitRepeatChangedParts_same {B E : Type}
 on a live row with `emitSendLocal` and `tx.seg.header.flags.rst = false`. -/
 def emitAllKeptObs : List Obs :=
   [.names, .awaits, .rxProc, .pfx, .pathRoom,
-   .live, .obl, .calls, .rcv, .listenLog, .settingsRead, .closures, .newest, .invalidAckAt]
+   .live, .obl, .calls, .released, .rcv, .listenLog, .settingsRead, .closures, .newest, .invalidAckAt]
 
 private theorem awaitingRstClose_snoc_sent (p : List Event) (tx : Tx) :
     awaitingRstClose (p ++ [.sent tx]) = false := by
@@ -258,7 +261,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Extended `Obs.Kept` proof** for all 11 observer groups in `emitAllKeptObs` across
 `emitCallsEvs ... emitAuxNil` and `[.entry (.sent tx more)]`. -/
 theorem emit_obs_kept_all
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {planSeq : U64} {tx : Tx} {more : SendMore}
@@ -269,7 +272,7 @@ theorem emit_obs_kept_all
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff)
+      staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
@@ -343,9 +346,9 @@ theorem emit_obs_kept_all
     have hvu'' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
         (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) := by
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvu'
-    exact (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
+    exact_flag (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      tx more htr0 hno0 ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
+      tx more htr0 (by exact_flag hno0) ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
       hne hrm0.no_abort_call hvu'' hobl
       (fun hsyn hpassive => hsyn_ack_ts hsyn (by
         change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false
@@ -381,6 +384,7 @@ theorem emit_obs_kept_all
     | true =>
       have hne_s : (ourSyns inc.proto ++ [tx.seg]).isEmpty = false := by cases ourSyns inc.proto <;> rfl
       simp [hsyn, hne_s, hlist0]
+  case released => released_kept
   case rcv =>
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hproto]
     refine ⟨hrcv_eq, by unfold peerFinSeq; rw [hrcv_eq], ?_, ?_, ?_, ?_, ?_⟩

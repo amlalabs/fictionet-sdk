@@ -48,6 +48,7 @@ import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,6 +68,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! # TcpLayerTopHandshakeOpen: the fresh passive OPEN on a CLOSED slot without a reset -/
@@ -81,7 +84,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     (now eff : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
     (data : Slice U8) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
     (hcb : bound_of bound = ok cb)
@@ -90,7 +93,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       s_in.generation + 1#u64 = ok g ∧
@@ -100,14 +103,14 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row lp cb g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopRel mem laws config key { s_in with rows := back (some row'), generation := g } (l ++ [ev])
+      TcpTopRel mem laws config key cookieKey { s_in with rows := back (some row'), generation := g } (l ++ [ev])
         (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
   have hgen_in : s_in.generation = s.generation := heq_in.generation
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, _⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck, -⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -120,7 +123,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨rfl, hr'_st, hr'_lp, hr'_rp, hr'_bnd, hr'_op, hr'_gen, hr'_owes, hr'_now, hr'_nag, hr'_idl,
       hr'_ad, hr'_ka, hr'_ut, hr'_kaa, hr'_uta, hr'_ret, hr'_tos, hr'_hl, hr'_ch, hr'_ecn, hr'_cc,
       hr'_ts, hr'_rst, hr'_rep, hr'_tm, hr'_ack, hr'_sfin, hr'_rfin, hr'_sbs, hr'_sbst, hr'_sbl,
-      hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg, hr'_flight⟩ := hop_cl hcl
+      hr'_rbs, hr'_rbst, hr'_rbl, hr'_er, hr'_el, hr'_sck, hr'_cd, hr'_kow, hr'_ftw, hr'_rcfg, hr'_lport, hr'_flight⟩ := hop_cl hcl
   obtain ⟨hcms', hr'_suna, hr'_smax, hr'_rnxt, hr'_redg, hr'_twf, hr'_ag, hr'_set⟩ :=
     open_passive_cold_mask_sound _ _ _ _ row row' lp cb (.Ok ()) hcl hop
   let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
@@ -164,7 +167,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [hRel.clock_inv.clock_eq]; exact Nat.le_max_right _ _)
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then [inc] else cs n
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine hostReads_snoc_fresh_conn hreads nm tg inc hfresh rfl rfl rfl
       (fun h => by rw [hinc_proto] at h; cases h)
@@ -309,6 +312,17 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
+    case passive_binding_sync =>
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      have hli : listens inc.log = true := by
+        simp only [listens, hinc_log, lastCall]; rfl
+      refine ⟨fun _ => ⟨lp, hr'_lport, ?_⟩, fun hf => absurd (hli.symm.trans hf) (by decide)⟩
+      rw [hthl, awaitsAt_snoc_passive nm (toHostLog l) tg aw rfl rfl]
+      simp [aw, hr'_bnd, hba_eq, la]
+    case release_orphaned =>
+      dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+      intro h
+      simp [releasedIn, hinc_log] at h
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
@@ -317,6 +331,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         exact ⟨a1, a2, a3, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)]; exact a4, a5,
           by rw [hthl, subLog_snoc_ne (Ne.symm hne)]; exact a6⟩
+      passive_binding_sync := by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)]; exact hm.passive_binding_sync
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)]; exact b5, b6, b7⟩ }
@@ -330,6 +345,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         exact ⟨a1, a2, a3, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at a4; exact a4, a5,
           by rw [hthl, subLog_snoc_ne (Ne.symm hne)] at a6; exact a6⟩
+      passive_binding_sync := by have h' := hm.passive_binding_sync; rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at h'; exact h'
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at b5; exact b5, b6, b7⟩ }
@@ -365,7 +381,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
       · exact Or.inl ⟨rfl, hr'_ftw⟩
       · exact Or.inr oldActive)
-  have assembled : RowsInv mem laws config key s' cs' (l ++ [ev]) ∧
+  have assembled : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧ DueInv mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · refine
@@ -634,7 +650,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · exact False.elim (hnp hrm_new.no_pending_obl)
             · dsimp only [s']; rw [hi_rep]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
-  have hRel' : TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := by
@@ -647,7 +663,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
           rw [hthl]
           exact hRel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))
         clock_inv := by
-          refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
+          refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
           · clock_same
             case clockLe => dsimp only [s']; rw [hi_clk]; exact hclk_le
           · clock_rest

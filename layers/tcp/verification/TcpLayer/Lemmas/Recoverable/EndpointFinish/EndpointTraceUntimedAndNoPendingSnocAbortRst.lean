@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.EndpointTraceUntimedAndNoPendingSnocRec
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.AbortSeg
 import TcpLayer.Lemmas.Recoverable.Extend
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
@@ -52,15 +53,15 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 preserves `EndpointTraceUntimed` (and leaves only the single `hNoClosed` obligation
 at `tr.length`, immediately discharged by `.report t .closedNormally`). -/
 theorem endpointTraceUntimed_snoc_closed_normal
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+   {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t cause)]))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie := by
   let e : Entry Message := .wire (.closed t cause)
   let tr' := tr ++ [e]
   have hnr : e.isReaction = false := rfl
@@ -137,13 +138,13 @@ theorem endpointTraceUntimed_snoc_closed_normal
         by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
         by rwa [take_snoc_le tr e (by omega)]⟩
     · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
-  · intro i j s n x m hij _ hi hj hss honce hout hsampling
+  · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
     have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
     rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
     rw [take_snoc_le tr e (by omega)] at hss honce
     rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
@@ -609,13 +610,13 @@ theorem endpointTraceUntimed_snoc_closed_normal
       hIsn.2.snoc (by rcases hc with rfl | rfl | rfl <;> simp [e])⟩
 
 private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (rep : Report) (hc : cause ≠ .timeout)
     (normal : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff → rep = .closedNormally)
     (noQuench : ∀ code, rep ≠ .icmp false 4 code)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (sound : ∀ i u r, i = tr.length + 1 →
       let grown := tr ++ [.wire (.closed t cause)] ++ [.report t rep]
@@ -631,9 +632,9 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       | _ => False)
     (kind : rep = .closedNormally ∨ ∃ v6 typ code, rep = .icmp v6 typ code) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened staleOffer handedOff ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened := by
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened (cookie := cookie) := by
   set tr1 := tr ++ [.wire (.closed t cause)] with htr1_def
   let rpt : Entry Message := .report t rep
   let tr2 := tr1 ++ [rpt]
@@ -761,7 +762,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
           by rwa [take_snoc_le tr1 rpt (by omega)], by rwa [take_snoc_le tr1 rpt (by omega)], hr,
           by rwa [take_snoc_le tr1 rpt (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)], hticks⟩
-    · intro i j s n x m hij _ hi hj hss honce hout hsampling
+    · intro i j s n x m hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       have hjlt0 := hne_last (.received x m) (by simp) j hj
@@ -774,7 +775,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t cause)] i j hjlt0).mp
         (by simpa only [htr1_def] using
           (rttSamplingPossible_append a tr1 [rpt] i j hjlt).mp hsampling)
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
@@ -1368,7 +1369,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       rw [hre_eq i hilt0, hre1_tr i hilt0]
       exact ⟨k, tk, cv, pc, hik, hkre, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk,
         hpc, h1, h2, h3, h4⟩
-    · intro i j s n x m hij hi hj hss honce hout hsampling
+    · intro i j s n x m hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x m).symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       have hjlt0 := hne_last (.received x m) (by simp) j hj
@@ -1379,7 +1380,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t cause)] i j hjlt0).mp
         (by simpa only [htr1_def] using
           (rttSamplingPossible_append a tr1 [rpt] i j hjlt).mp hsampling)
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
@@ -1411,16 +1412,16 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
 (where `cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff`) preserves `EndpointTraceUntimed`
 AND restores full `NoPendingEndpointObligations`! -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened staleOffer handedOff ∧
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened (cookie := cookie) := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a tr reopened t cause
     .closedNormally (by rcases hc with rfl | rfl | rfl <;> (intro h; cases h))
     (fun _ => rfl) (fun _ h => by cases h) htr hno ht ?_ (Or.inl rfl)
@@ -1437,20 +1438,20 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
 /-- The report queued by a hard ICMP handler is in the response to the same
 quoted error that closed the opening incarnation. -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (ie : IcmpError Message) (passive : Bool)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed)
-    (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened)
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed cookie)
+    (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hquench : ie.sourceQuench = false) (hflight : ie.seqInFlight a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
-        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed ∧
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
-        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened (cookie := cookie) := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a (tr ++ [.icmp t ie])
     reopened t (.hardIcmp passive) (.icmp ie.ipv6 ie.type ie.code)
     (by intro h; cases h) (by rintro (h | h | h) <;> cases h) ?_ htr hno ?_ ?_
@@ -1504,9 +1505,9 @@ after `.reclaimed t` preserves `EndpointTraceUntimed` and `NoPendingEndpointObli
 theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (net : Network) (pair : Pair Address) (hnet : network pair = some net)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat) (j_recl : Nat)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hrecl_lt : j_recl < tr.length)
     (hrecl_at : tr[j_recl]? = some (.reclaimed t))
@@ -1517,8 +1518,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       (∀ y n, Entry.received y n ∈ tr → n.localAddress = pair.localSocket.address)) :
     let tx := abortTx net pair (sndState a (proj tr)).nxt t
     let m := abortMore cfg tr pair
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff cookie ∧
+    NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened (cookie := cookie) := by
   let tx := abortTx net pair (sndState a (proj tr)).nxt t
   let m := abortMore cfg tr pair
   let e : Entry Message := .sent tx m
@@ -1619,13 +1620,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
           by rwa [take_snoc_le tr e (by omega)], by rwa [take_snoc_le tr e (by omega)], hr,
           by rwa [take_snoc_le tr e (by omega)]⟩
       · exact Or.inr ⟨by rwa [take_snoc_le tr e (by omega)], hticks⟩
-    · intro i j s n x n' hij _ hi hj hss honce hout hsampling
+    · intro i j s n x n' hij _ hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x n').symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i j x n z n' y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
@@ -2254,10 +2255,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       simp only [Segment.isSynAck, hsyn_false, Bool.false_and]
     · exact hChallenge.snoc_nonReceive hne_recv
     · refine ⟨?_, hIsn.2.snoc (fun _ same => nomatch same)⟩
-      intro handed fresh pe hpe
+      intro handed ck fresh pe hpe
       rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with old | rfl
-      · exact hIsn.1 handed fresh pe old
+      · exact hIsn.1 handed ck fresh pe old
       · intro hs
         rw [hsyn_false] at hs
         cases hs
@@ -2320,13 +2321,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, tk, cv, pc, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hilt],
         by rwa [getElem?_snoc_lt hklt], hpc, h1, h2, h3, h4⟩
-    · intro i j s n x n' hij hi hj hss honce hout hsampling
+    · intro i j s n x n' hij hi hj hck hss honce hout hsampling
       have hjlt := lt_of_getElem?_snoc_ne hj (hne_recv x n').symm
       rw [getElem?_snoc_lt (by omega)] at hi; rw [getElem?_snoc_lt hjlt] at hj
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i ti hi hexp

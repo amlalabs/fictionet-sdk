@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,14 +49,18 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowTwLive
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Main
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The walk.** The row `choose_len` prepares is live at `effNow s now`. -/
 theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
     (hprep : s1.prepared = Prepared.Row ridx) :
@@ -71,7 +76,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     have hst_rows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
     have relSt := (TcpLayerTopTimersReset.step_clock_rel now rel).1
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
-    have hs2_fields : (∃ l2 h2, TcpTopRel mem laws config key s2 l2 h2) ∧ s2.clock = effNow s now ∧
+    have hs2_fields : (∃ l2 h2, TcpTopRel mem laws config key cookieKey s2 l2 h2) ∧ s2.clock = effNow s now ∧
         (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
@@ -120,16 +125,9 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
           obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          cases hts : o1.ts_present with
-          | false =>
-            simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            cases hprep
-          | true =>
-            simp only [hts, ↓reduceIte] at hcl
-            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-            cases hprep
+          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+          cases hprep
         | some p =>
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain rfl := Prepared.Row.inj hprep
@@ -148,16 +146,9 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-        cases hts : o1.ts_present with
-        | false =>
-          simp only [hts, Bool.false_eq_true, ↓reduceIte] at hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          cases hprep
-        | true =>
-          simp only [hts, ↓reduceIte] at hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          cases hprep
+        obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+        cases hprep
     · simp only [how, ↓reduceIte, hs2_cnt, bind_ok] at hcl
       split at hcl
       · rename_i hpos
@@ -194,7 +185,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_) :
     effNow s' now = s'.clock ∧ ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c := by
