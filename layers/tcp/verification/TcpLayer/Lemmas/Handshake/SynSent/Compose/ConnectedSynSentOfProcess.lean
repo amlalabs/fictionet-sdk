@@ -583,7 +583,7 @@ theorem arrive_synSent_zeroMss_full_reset
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare`. -/
-theorem arrive_synSent_zeroMss_bare_taken
+theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -626,7 +626,7 @@ theorem arrive_synSent_zeroMss_bare_taken
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
-theorem arrive_synSent_zeroMss_synAck_taken
+theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -726,8 +726,6 @@ theorem arrive_synSent_crossing_taken [noCookie : NoCookieKey cookieKey]
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  have startNoKey : start.cookies = none :=
-    (equiv.cookies).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :)
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -773,7 +771,6 @@ theorem arrive_synSent_crossing_taken [noCookie : NoCookieKey cookieKey]
     exact room0
   obtain ⟨afterRow, rowsFinal, hArrRow, htg, hcnt, hatRow, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing
-      (noKey := startNoKey)
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
       startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit (by rw [flags]; exact noAck)
@@ -864,8 +861,6 @@ private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
-  have startNoKey : start.cookies = none :=
-    (equiv.cookies).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :)
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -969,7 +964,6 @@ private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows j := by
     by_cases htex : Textual sg = true
     · exact TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text
-        (noKey := startNoKey)
         mem laws (bufLaw laws) (runsLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
@@ -977,7 +971,6 @@ private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded rfin0 early0
         far hwfRing textBound hfit htex
     · exact TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare
-        (noKey := startNoKey)
         mem laws (bufLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
