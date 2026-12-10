@@ -58,9 +58,9 @@ theorem peerMss_of_rep (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
   have hmss := hrep.mss
   have hvals : seg.mssValues = seg.options.filterMap TcpSegmentRfc.mssOf := by
     unfold Segment.mssValues
-    congr 1; funext o; cases o <;> rfl
+    congr 1
   unfold Cookie.peerMss
-  rw [hvals]
+  rw [hvals, List.headD_eq_head?_getD]
   rw [TcpEffect.ends_of_eq] at hends
   cases net with
   | V4 a b =>
@@ -183,7 +183,8 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
       rw [← hplaces, Slice.len_val] at this
       exact this
   obtain ⟨s2', hq', hshape, hlen, hcap, hent⟩ := queue_owed_exact (laws := laws) after item hcap_ok hstart hroom
-  obtain rfl : s2' = s2 := (Prod.mk.inj (Library.ok_inj (hq'.symm.trans hqueue))).2
+  have es2 : s2 = s2' := (Prod.mk.inj (Library.ok_inj (hq'.symm.trans hqueue))).2.symm
+  subst es2
   -- The SynAckOk of the reply.
   have hpeer := peerMss_of_rep net _ _ ends hends decoded arr.seg hrep
   obtain ⟨hlocp, hremp⟩ : ends.local_port = decoded.fields.destination_port ∧
@@ -196,7 +197,8 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hclock_eq]
     exact cookie_synAckOk { key := k } ends sg (peerMssOf net decoded) adv eff sequence arr.seg _
       hsyn hfl hseq (by rw [hsrc, hremp]) (by rw [hdst, hlocp]) hpeer hissue hadv
-      (by show adv.val + 20 ≤ 1480; omega)
+      (by have h' : adv.val ≤ 1460 := hadv_le
+          show adv.val + 20 ≤ 1480; omega)
   have heff : eff.val = max after.clock.val (callTime now) := by
     rw [hclk]; exact (Nat.max_eq_left hnow).symm
   let t := form.clock l now
