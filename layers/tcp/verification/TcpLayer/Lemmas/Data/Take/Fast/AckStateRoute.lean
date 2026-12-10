@@ -158,7 +158,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [hidl, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.and_true, Bool.and_false,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk
   all_goals try (exact fall' _ (by rw [← e, ← hidl]) htk)
-  all_goals (rw [← e, ← hidl] at htk; clear e)
+  all_goals rw [← e, ← hidl] at htk
   all_goals (
   have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   split at htk
@@ -249,7 +249,9 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have hsegq : seg.seq = seq_wire := by rw [hseg_eq]
   have hsegk : seg.ack = ack_wire := by rw [hseg_eq]
   have htz : ¬ seg.text > 0#usize := by
-    rw [hsegt]; intro h; have := (uscalar_lt_iff _ _).mp h; rw [htxv, Slice.len_val] at this; simp at this
+    rw [hsegt]; intro h
+    have h1 : 0 < tx.val := by have := (uscalar_lt_iff _ _).mp h; simpa using this
+    have h3 : (Slice.len bytes).val = bytes.length := Slice.len_val bytes
     omega
   have hflg' : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
       arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK := by rw [hsegf]; exact hflg
@@ -272,7 +274,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
       · simp only [h, ↓reduceIte]; exact Nat.le_of_lt h
       · simp only [h, ↓reduceIte]; exact Nat.le_refl _
     · exact hpaws_r
-  have hwinseg : seg.window > 0#u16 := by rw [hsegw]; exact hwin
+  have hwinseg : seg.window > 0#u16 := by rw [hseg_eq]; exact hwin
   obtain ⟨c1, off, z, y, st, w, hopen, hoff, hz, hy, hw⟩ :=
     TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state_steps _ _ _ _
       { row with now := if now1 > row.now then now1 else row.now } X seg bytes ack rep
@@ -293,7 +295,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))
       exact Or.inr ⟨⟨hdrop, rfl⟩, trivial⟩
   have hrep : rep = .None := by
-    rcases hres with ⟨-, -, -, hgen'⟩ | ⟨-, hgen'⟩ <;>
+    rcases hres with ⟨_, _, _, hgen'⟩ | ⟨_, hgen'⟩ <;>
       exact (Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))).1
   obtain ⟨harr, rows2, hsg', hcnt2, hrow2, hother2⟩ := hpost hrep
   have htail := TcpLayerTopDataTakeFastAckStateTail.take_fast_ack_state_tail mem
@@ -307,8 +309,11 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     net (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ (Arrived.Row at_)
   refine ⟨s3, ?_, ?_⟩
   · rw [← htk, harr]
-    refine TcpLayerTopDataTakeFastRow.bind_ok_of _ (by convert htail using 30) ?_
-    rw [hk_some, hs3, bind_ok]
+    refine TcpLayerTopDataTakeFastRow.bind_ok_of _ (by
+      convert htail using 30
+      all_goals first | rfl | (rw [e]; rfl)) ?_
+    rw [hk_some]
+    exact TcpLayerTopDataTakeFastRow.bind_ok_of s3 hs3 rfl
   · obtain ⟨hcA, hrA⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 X
     obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows at_ row back hmut row
     have hobsX := TcpLayerTopDataTakeFast.obs_rows mem s1 at_ row X (back2 (some X)) rows2 (hcA.trans hc1)
