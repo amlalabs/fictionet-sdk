@@ -29,7 +29,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Counted
 
-universe u
+universe u v
 
 unseal C
 attribute [local implicit_reducible] C
@@ -117,10 +117,10 @@ theorem Bounded.fill {T : Type u} (i : core.clone.Clone T) (s : Slice T) (v : T)
     Bounded (Counted.fill i s v) (1 + s.length) :=
   Bounded.costed _ _
 
-theorem Bounded.bind {α β : Type u} {m : C α} {k : α → C β} {K₁ K₂ : Nat}
-    (hm : Bounded m K₁) (hk : ∀ a, Bounded (k a) K₂) : Bounded (m >>= k) (K₁ + K₂) := by
+theorem Bounded.bind {α : Type u} {β : Type v} {m : C α} {k : α → C β} {K₁ K₂ : Nat}
+    (hm : Bounded m K₁) (hk : ∀ a, Bounded (k a) K₂) : Bounded (C.bind m k) (K₁ + K₂) := by
   intro r c h
-  simp only [C.run, Bind.bind, C.bind] at h
+  simp only [C.run, C.bind] at h
   obtain ⟨p, hp, h'⟩ := bind_ok_inv h
   obtain ⟨q, hq, e⟩ := bind_ok_inv h'
   simp only [ok.injEq, Prod.mk.injEq] at e
@@ -128,55 +128,55 @@ theorem Bounded.bind {α β : Type u} {m : C α} {k : α → C β} {K₁ K₂ : 
   have h₂ := hk p.1 q.1 q.2 hq
   omega
 
-theorem Bounded.bind_le {α β : Type u} {m : C α} {k : α → C β} {K₁ K₂ K : Nat}
+theorem Bounded.bind_le {α : Type u} {β : Type v} {m : C α} {k : α → C β} {K₁ K₂ K : Nat}
     (hm : Bounded m K₁) (hk : ∀ a, Bounded (k a) K₂) (hle : K₁ + K₂ ≤ K) :
-    Bounded (m >>= k) K :=
+    Bounded (C.bind m k) K :=
   (Bounded.bind hm hk).mono hle
 
 /-- A lifted action whose result is known. -/
-theorem Bounded.lift_known {α β : Type u} {m : Result α} {v : α} {k : α → C β} {K : Nat}
-    (h : m = ok v) (hk : Bounded (k v) K) : Bounded (Counted.lift m >>= k) K := by
+theorem Bounded.lift_known {α : Type u} {β : Type v} {m : Result α} {v : α} {k : α → C β} {K : Nat}
+    (h : m = ok v) (hk : Bounded (k v) K) : Bounded (C.bind (Counted.lift m) k) K := by
   intro r c hr
-  simp only [C.run, Bind.bind, C.bind, Counted.lift, h, bind_ok] at hr
+  simp only [C.run, C.bind, Counted.lift, h, bind_ok] at hr
   obtain ⟨q, hq, e⟩ := bind_ok_inv hr
   simp only [ok.injEq, Prod.mk.injEq] at e
   have := hk q.1 q.2 hq
   omega
 
-theorem Bounded.monadLift_known {α β : Type u} {m : Result α} {v : α} {k : α → C β} {K : Nat}
-    (h : m = ok v) (hk : Bounded (k v) K) : Bounded ((MonadLift.monadLift m : C α) >>= k) K :=
+theorem Bounded.monadLift_known {α : Type u} {β : Type v} {m : Result α} {v : α} {k : α → C β} {K : Nat}
+    (h : m = ok v) (hk : Bounded (k v) K) : Bounded (C.bind (MonadLift.monadLift m : C α) k) K :=
   Bounded.lift_known h hk
 
 /-- A caller callback whose result is known. -/
-theorem Bounded.storage_known {α β : Type u} {m : Result α} {v : α} {k : α → C β} {K : Nat}
-    (h : m = ok v) (hk : Bounded (k v) K) : Bounded (Counted.storage m >>= k) (1 + K) := by
+theorem Bounded.storage_known {α : Type u} {β : Type v} {m : Result α} {v : α} {k : α → C β} {K : Nat}
+    (h : m = ok v) (hk : Bounded (k v) K) : Bounded (C.bind (Counted.storage m) k) (1 + K) := by
   intro r c hr
-  simp only [C.run, Bind.bind, C.bind, Counted.storage, Counted.costed, h, bind_ok] at hr
+  simp only [C.run, C.bind, Counted.storage, Counted.costed, h, bind_ok] at hr
   obtain ⟨q, hq, e⟩ := bind_ok_inv hr
   simp only [ok.injEq, Prod.mk.injEq] at e
   have := hk q.1 q.2 hq
   omega
 
-theorem Bounded.storage_known_le {α β : Type u} {m : Result α} {v : α} {k : α → C β} {K K' : Nat}
-    (h : m = ok v) (hk : Bounded (k v) K) (hle : 1 + K ≤ K') : Bounded (Counted.storage m >>= k) K' :=
+theorem Bounded.storage_known_le {α : Type u} {β : Type v} {m : Result α} {v : α} {k : α → C β} {K K' : Nat}
+    (h : m = ok v) (hk : Bounded (k v) K) (hle : 1 + K ≤ K') : Bounded (C.bind (Counted.storage m) k) K' :=
   (Bounded.storage_known h hk).mono hle
 
-theorem Bounded.liftT_known {α β : Type u} {m : Result α} {v : α} {k : α → C β} {K : Nat}
-    (h : m = ok v) (hk : Bounded (k v) K) : Bounded ((MonadLiftT.monadLift m : C α) >>= k) K :=
+theorem Bounded.liftT_known {α : Type u} {β : Type v} {m : Result α} {v : α} {k : α → C β} {K : Nat}
+    (h : m = ok v) (hk : Bounded (k v) K) : Bounded (C.bind (MonadLiftT.monadLift m : C α) k) K :=
   Bounded.lift_known h hk
 
 /-- A caller callback whose result is known, under a given bound. -/
-theorem Bounded.storage_known_sub {α β : Type u} {m : Result α} {v : α} {k : α → C β} {K : Nat}
+theorem Bounded.storage_known_sub {α : Type u} {β : Type v} {m : Result α} {v : α} {k : α → C β} {K : Nat}
     (h : m = ok v) (hk : Bounded (k v) (K - 1)) (h1 : 1 ≤ K) :
-    Bounded (Counted.storage m >>= k) K :=
+    Bounded (C.bind (Counted.storage m) k) K :=
   (Bounded.storage_known h hk).mono (by omega)
 
 /-- A bind whose second part is bounded knowing the first part's run. -/
-theorem Bounded.bind_dep {α β : Type u} {m : C α} {k : α → C β} {K₁ K₂ : Nat}
+theorem Bounded.bind_dep {α : Type u} {β : Type v} {m : C α} {k : α → C β} {K₁ K₂ : Nat}
     (hm : Bounded m K₁) (hk : ∀ a c, m.run = ok (a, c) → Bounded (k a) K₂) :
-    Bounded (m >>= k) (K₁ + K₂) := by
+    Bounded (C.bind m k) (K₁ + K₂) := by
   intro r c h
-  simp only [C.run, Bind.bind, C.bind] at h
+  simp only [C.run, C.bind] at h
   obtain ⟨p, hp, h'⟩ := bind_ok_inv h
   obtain ⟨q, hq, e⟩ := bind_ok_inv h'
   simp only [ok.injEq, Prod.mk.injEq] at e
@@ -186,16 +186,16 @@ theorem Bounded.bind_dep {α β : Type u} {m : C α} {k : α → C β} {K₁ K�
 
 /-- The same under a given bound `K`: the second part gets what the first
 leaves of `K`. -/
-theorem Bounded.bind_sub {α β : Type u} {m : C α} {k : α → C β} {K₁ K : Nat}
+theorem Bounded.bind_sub {α : Type u} {β : Type v} {m : C α} {k : α → C β} {K₁ K : Nat}
     (hm : Bounded m K₁) (hk : ∀ a c, m.run = ok (a, c) → Bounded (k a) (K - K₁))
-    (h1 : K₁ ≤ K) : Bounded (m >>= k) K :=
+    (h1 : K₁ ≤ K) : Bounded (C.bind m k) K :=
   (Bounded.bind_dep hm hk).mono (by omega)
 
 /-- A lifted action costs nothing: the rest is bounded knowing its result. -/
-theorem Bounded.bind_lift {α β : Type u} {m : Result α} {k : α → C β} {K : Nat}
-    (hk : ∀ a, m = ok a → Bounded (k a) K) : Bounded (Counted.lift m >>= k) K := by
+theorem Bounded.bind_lift {α : Type u} {β : Type v} {m : Result α} {k : α → C β} {K : Nat}
+    (hk : ∀ a, m = ok a → Bounded (k a) K) : Bounded (C.bind (Counted.lift m) k) K := by
   intro r c hr
-  simp only [C.run, Bind.bind, C.bind, Counted.lift] at hr
+  simp only [C.run, C.bind, Counted.lift] at hr
   obtain ⟨p, hp, h'⟩ := bind_ok_inv hr
   obtain ⟨a, ha, e⟩ := bind_ok_inv hp
   simp only [ok.injEq] at e
@@ -205,21 +205,21 @@ theorem Bounded.bind_lift {α β : Type u} {m : Result α} {k : α → C β} {K 
   have := hk a ha q.1 q.2 hq
   omega
 
-theorem Bounded.bind_monadLift {α β : Type u} {m : Result α} {k : α → C β} {K : Nat}
+theorem Bounded.bind_monadLift {α : Type u} {β : Type v} {m : Result α} {k : α → C β} {K : Nat}
     (hk : ∀ a, m = ok a → Bounded (k a) K) :
-    Bounded ((MonadLift.monadLift m : C α) >>= k) K :=
+    Bounded (C.bind (MonadLift.monadLift m : C α) k) K :=
   Bounded.bind_lift hk
 
-theorem Bounded.bind_liftT {α β : Type u} {m : Result α} {k : α → C β} {K : Nat}
+theorem Bounded.bind_liftT {α : Type u} {β : Type v} {m : Result α} {k : α → C β} {K : Nat}
     (hk : ∀ a, m = ok a → Bounded (k a) K) :
-    Bounded ((MonadLiftT.monadLift m : C α) >>= k) K :=
+    Bounded (C.bind (MonadLiftT.monadLift m : C α) k) K :=
   Bounded.bind_lift hk
 
 /-- A callback costs one: the rest is bounded knowing its result. -/
-theorem Bounded.bind_storage {α β : Type u} {m : Result α} {k : α → C β} {K : Nat}
-    (hk : ∀ a, m = ok a → Bounded (k a) K) : Bounded (Counted.storage m >>= k) (1 + K) := by
+theorem Bounded.bind_storage {α : Type u} {β : Type v} {m : Result α} {k : α → C β} {K : Nat}
+    (hk : ∀ a, m = ok a → Bounded (k a) K) : Bounded (C.bind (Counted.storage m) k) (1 + K) := by
   intro r c hr
-  simp only [C.run, Bind.bind, C.bind, Counted.storage, Counted.costed] at hr
+  simp only [C.run, C.bind, Counted.storage, Counted.costed] at hr
   obtain ⟨p, hp, h'⟩ := bind_ok_inv hr
   obtain ⟨a, ha, e⟩ := bind_ok_inv hp
   simp only [ok.injEq] at e
@@ -229,23 +229,23 @@ theorem Bounded.bind_storage {α β : Type u} {m : Result α} {k : α → C β} 
   have := hk a ha q.1 q.2 hq
   omega
 
-theorem Bounded.bind_storage_sub {α β : Type u} {m : Result α} {k : α → C β} {K : Nat}
+theorem Bounded.bind_storage_sub {α : Type u} {β : Type v} {m : Result α} {k : α → C β} {K : Nat}
     (hk : ∀ a, m = ok a → Bounded (k a) (K - 1)) (h1 : 1 ≤ K) :
-    Bounded (Counted.storage m >>= k) K :=
+    Bounded (C.bind (Counted.storage m) k) K :=
   (Bounded.bind_storage hk).mono (by omega)
 
 /-- A step costs one. -/
-theorem Bounded.bind_tick {β : Type u} {k : PUnit.{u+1} → C β} {K : Nat}
-    (hk : Bounded (k PUnit.unit) K) : Bounded (Counted.tick >>= k) (1 + K) := by
+theorem Bounded.bind_tick {β : Type u} {k : PUnit.{v+1} → C β} {K : Nat}
+    (hk : Bounded (k PUnit.unit) K) : Bounded (C.bind Counted.tick k) (1 + K) := by
   intro r c hr
-  simp only [C.run, Bind.bind, C.bind, Counted.tick, bind_ok] at hr
+  simp only [C.run, C.bind, Counted.tick, bind_ok] at hr
   obtain ⟨q, hq, e⟩ := bind_ok_inv hr
   simp only [ok.injEq, Prod.mk.injEq] at e
   have := hk q.1 q.2 hq
   omega
 
-theorem Bounded.bind_tick_sub {β : Type u} {k : PUnit.{u+1} → C β} {K : Nat}
-    (hk : Bounded (k PUnit.unit) (K - 1)) (h1 : 1 ≤ K) : Bounded (Counted.tick >>= k) K :=
+theorem Bounded.bind_tick_sub {β : Type u} {k : PUnit.{v+1} → C β} {K : Nat}
+    (hk : Bounded (k PUnit.unit) (K - 1)) (h1 : 1 ≤ K) : Bounded (C.bind Counted.tick k) K :=
   (Bounded.bind_tick hk).mono (by omega)
 
 theorem Bounded.ite {α : Type u} {p : Prop} [Decidable p] {a b : C α} {K₁ K₂ : Nat}
@@ -277,10 +277,10 @@ theorem Bounded.dite_same {α : Type u} {p : Prop} [Decidable p] {a : p → C α
 
 /-! ## Runs of binds -/
 
-theorem run_bind_inv {α β : Type u} {m : C α} {k : α → C β} {r : β} {c : Nat}
-    (h : (m >>= k).run = ok (r, c)) :
+theorem run_bind_inv {α : Type u} {β : Type v} {m : C α} {k : α → C β} {r : β} {c : Nat}
+    (h : (C.bind m k).run = ok (r, c)) :
     ∃ a c₁ c₂, m.run = ok (a, c₁) ∧ (k a).run = ok (r, c₂) ∧ c = c₁ + c₂ := by
-  simp only [C.run, Bind.bind, C.bind] at h
+  simp only [C.run, C.bind] at h
   obtain ⟨p, hp, h'⟩ := bind_ok_inv h
   obtain ⟨q, hq, e⟩ := bind_ok_inv h'
   simp only [ok.injEq, Prod.mk.injEq] at e
@@ -319,7 +319,7 @@ theorem mul_step {a b n : Nat} (R : Nat) (h : b = a + 1) (hlt : a < n) :
   rw [this, Nat.add_mul, Nat.one_mul]
 
 /-- `pure x >>= k` is `k x`. -/
-theorem c_pure_bind {α β : Type u} (x : α) (k : α → C β) : (Pure.pure x >>= k) = k x := by
+theorem c_pure_bind {α : Type u} {β : Type v} (x : α) (k : α → C β) : (C.bind (Pure.pure x) k) = k x := by
   show (Std.bind (Result.ok (x, 0)) fun p => Std.bind (k p.1) fun q => Result.ok (q.1, p.2 + q.2) :
     Result (β × Nat)) = k x
   simp only [bind_ok, Nat.zero_add, Prod.mk.eta]
@@ -568,9 +568,10 @@ elab "bound_bind" : tactic => withMainContext do
   let g ← getMainGoal
   let tgt ← instantiateMVars (← g.getType)
   let some (t, K) := boundedParts? tgt | throwError "bound_bind: not a Bounded goal"
-  unless t.isAppOfArity ``Bind.bind 6 do throwError "bound_bind: not a bind"
+  let m ← if t.isAppOfArity ``C.bind 4 then pure (t.getArg! 2)
+    else if t.isAppOfArity ``Bind.bind 6 then pure (t.getArg! 4)
+    else throwError "bound_bind: not a bind"
   let isOpen ← boundIsOpen K
-  let m := t.getArg! 4
   -- The action's kind, and the action a hypothesis `x = ok v` may know.
   let kind : Option (String × Expr) :=
     if m.isAppOfArity ``Counted.lift 2 then some ("lift", m.getArg! 1)
@@ -650,7 +651,7 @@ elab "bound_leaf" : tactic => withMainContext do
   -- The kit's leaves, each tried only on its own action (a try at another
   -- would unfold the twin to match it).
   let head := t.getAppFn.constName?
-  if !isOpen && head == some ``Pure.pure then
+  if !isOpen && (head == some ``Pure.pure || head == some ``C.pure) then
     let s ← saveState
     try
       let gs ← propGoals (← g.apply (← mkConstWithFreshMVarLevels ``Counted.Bounded.pure_le))
@@ -658,7 +659,8 @@ elab "bound_leaf" : tactic => withMainContext do
       return
     catch _ => s.restore
   let kit : List (Name × Name) :=
-    [(``Pure.pure, ``Counted.Bounded.pure), (``Counted.lift, ``Counted.Bounded.lift),
+    [(``Pure.pure, ``Counted.Bounded.pure), (``C.pure, ``Counted.Bounded.pure),
+      (``Counted.lift, ``Counted.Bounded.lift),
       (``MonadLift.monadLift, ``Counted.Bounded.monadLift),
       (``MonadLiftT.monadLift, ``Counted.Bounded.liftT), (``liftM, ``Counted.Bounded.liftT),
       (``Counted.storage, ``Counted.Bounded.storage), (``Counted.tick, ``Counted.Bounded.tick),
@@ -826,8 +828,9 @@ elab "bound_bind_match" : tactic => withMainContext do
   let g ← getMainGoal
   let tgt ← instantiateMVars (← g.getType)
   let some (t, _) := boundedParts? tgt | throwError "bound_bind_match: not a Bounded goal"
-  unless t.isAppOfArity ``Bind.bind 6 do throwError "bound_bind_match: not a bind"
-  let m := t.getArg! 4
+  let m ← if t.isAppOfArity ``C.bind 4 then pure (t.getArg! 2)
+    else if t.isAppOfArity ``Bind.bind 6 then pure (t.getArg! 4)
+    else throwError "bound_bind_match: not a bind"
   let env ← getEnv
   let some info := isMatcherAppCore? env m | throwError "bound_bind_match: not a match"
   let d := m.getAppArgs[info.getFirstDiscrPos]!
@@ -836,7 +839,7 @@ elab "bound_bind_match" : tactic => withMainContext do
   let mut out := []
   for sg in gs.toList do
     setGoals [sg.mvarId]
-    try evalTactic (← `(tactic| simp only [Counted.c_bind_assoc, Counted.c_pure_bind]))
+    try evalTactic (← `(tactic| simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind]))
     catch _ => pure ()
     out := out ++ (← getGoals)
   replaceMainGoal out
@@ -914,7 +917,7 @@ elab "bound_back_len" : tactic => withMainContext do
 /-- One step of the walk. -/
 macro "bound_step" : tactic => `(tactic| first
   | bound_pair
-  | (simp only [Counted.c_bind_assoc, Counted.c_pure_bind])
+  | (simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind])
   | bound_bind
   | bound_ite
   | bound_leaf
@@ -968,7 +971,7 @@ macro "bound_prep" : tactic =>
 /-- `bound_step`, casing first on the variable a bound `match` reads. -/
 macro "bound_step_split" : tactic => `(tactic| first
   | bound_bind_match
-  | (simp only [Counted.c_bind_ite, Counted.c_pure_bind, Counted.c_bind_assoc])
+  | (simp only [Counted.c_bind_std, Counted.c_bind_ite, Counted.c_pure_bind, Counted.c_bind_assoc])
   | bound_step)
 
 /-- `bound_walk` with `bound_step_split`. -/
@@ -1096,5 +1099,14 @@ elab "counted_work " id:ident bs:bracketedBinder* : command => do
       throwError "counted_work: {twin}: metavariables left in {ty}"
     addDecl (Declaration.thmDecl (TheoremVal.mk
       (ConstantVal.mk (twin ++ `work) info.levelParams ty) proof [twin ++ `work]))
+
+-- Two differently sized universe levels still keep each callback's cost.
+example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
+    Bounded (C.bind (Counted.storage m) (fun _ => Counted.storage n)) 2 := by
+  bound_done
+
+example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
+    Bounded (C.bind (Counted.storage n) (fun _ => Counted.storage m)) 2 := by
+  bound_done
 
 end Counted
