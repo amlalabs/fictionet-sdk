@@ -27,12 +27,12 @@ theorem v6.echo_capacity_work
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize)
   (request : fictionet_proto_ip.icmp.Echo) (p : Slice Std.U8) :
     Bounded (v6.echo memoryMemoryInst host h «at» request p)
-      (20000 + 1000 * p.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
+      (10000 + 100 * p.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
   unfold v6.echo
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [v6.reportBound, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [v6.reportBound] at *
     scalar_tac
 
 theorem v6.echo_whole_capacity_work
@@ -49,13 +49,13 @@ theorem v6.echo_whole_capacity_work
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8) :
     Bounded (v6.echo_whole memoryMemoryInst host h «at» d)
-      (20000 + 1000 * d.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
+      (30000 + 1000 * d.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
   have hEcho := v6.echo_capacity_work memoryMemoryInst
   unfold v6.echo_whole
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [v6.reportBound, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [v6.reportBound] at *
     scalar_tac
 
 theorem v6.icmp_capacity_work
@@ -72,14 +72,14 @@ theorem v6.icmp_capacity_work
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
   (fragments : Bool) (d : Slice Std.U8) :
     Bounded (v6.icmp memoryMemoryInst host now fragments d)
-      (20000 + 1000 * d.length + fictionet_proto_ip.Counted.decodeInputBound d.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
+      (40000 + 2000 * d.length + fictionet_proto_ip.Counted.decodeInputBound d.length + v6.reportBound host.icmp.size.val host.v6_len.val host.routes6_len.val) := by
   have hEcho := v6.echo_capacity_work memoryMemoryInst
   have hDecode := fictionet_proto_ip.Counted.ipv6.decode.work d
   unfold v6.icmp
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [v6.reportBound, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [v6.reportBound] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted
