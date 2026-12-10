@@ -29,7 +29,7 @@ theorem icmp.Icmp.slot_back_size
   all_goals
     have he := (Counted.run_pure_value_ok h).1
     simp only [Prod.mk.injEq] at he
-    rw [← he.2]
+    rw [he.2]
     intro y
     cases y <;> rfl
 
