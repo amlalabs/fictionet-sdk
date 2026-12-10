@@ -140,8 +140,7 @@ theorem take_general_open_after_kept_tick_row
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s2 with
           rows := rows_final
@@ -189,8 +188,7 @@ theorem take_general_open_after_kept_tick_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state = .Closed) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s2 with
           rows := rows_final

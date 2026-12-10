@@ -623,7 +623,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
       decoded.fields.destination_port = ok (some at_))
     {arr : Arrived} {A' : Tcp M Bf Rn Rw Ow}
     (h1 : Tcp.take_general mem s1 net bytes sy ce now1 = ok (arr, A'))
-    (noKey0 : s0.cookies = none := by cookie_none) (noKey1 : s1.cookies = none := by cookie_none) :
+ (noKey1 : s1.cookies = none := by cookie_none) :
     ∃ A, Tcp.take_general mem s0 net bytes sy ce now0 = ok (arr, A) ∧ TcpObsEq mem A A' := by
   have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow) = s1 := by
     rw [← hclk1]
