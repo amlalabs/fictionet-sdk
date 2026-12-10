@@ -490,6 +490,7 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     (ht : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (sel : ¬ KarnSelected c ack) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend a' (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce a' (entries inc.log) i s →
       RttSamplingPossible a' (entries inc.log ++ [.received x m]) i (entries inc.log).length →

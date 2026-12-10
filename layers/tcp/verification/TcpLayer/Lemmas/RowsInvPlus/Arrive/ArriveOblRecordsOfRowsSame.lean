@@ -685,9 +685,10 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc' :=
-  ⟨rowRecovery_synSent_drop eff ow h.1 hact hag hlog,
+  ⟨rowRecovery_synSent_drop (flag := flag) eff ow h.1 hact hag hlog,
    rowReads_synSent_drop eff ow h.2.1 hss hle hact hag hlog,
    h.2.2.1.of_append (TcpLayerTopRowPath.RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),

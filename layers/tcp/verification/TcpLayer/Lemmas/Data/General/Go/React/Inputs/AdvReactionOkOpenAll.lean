@@ -514,6 +514,7 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (honce : ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
