@@ -15,7 +15,7 @@ public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.cookie_EPOCH_MS
 public import FictionetLayerTcp.Groups.cookie_CookieCodec_encode
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.CookieSent
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.ends_of
@@ -47,20 +47,16 @@ def cookie.Tcp.cookie_of
   (ends : conn.Ends) (seg : arrive.Seg) (now : Std.U64) :
   Result (Option Std.U16)
   := do
-  let b ←
-    match self.cookie_sent with
-    | CookieSent.Never => ok true
-    | CookieSent.Sent => ok false
-  if b
-  then ok none
-  else
+  match self.cookie_sent_at with
+  | none => ok none
+  | some sent_at =>
     let i ← lift (arrive.SYN ||| arrive.ACK)
     let i1 ← lift (i ||| arrive.RST)
     let i2 ← lift (seg.flags &&& i1)
     if i2 != arrive.ACK
     then ok none
     else
-      let i3 ← lift (core.num.U64.saturating_sub now self.cookie_sent_at)
+      let i3 ← lift (core.num.U64.saturating_sub now sent_at)
       let i4 ← 2#u64 * cookie.EPOCH_MS
       if i3 >= i4
       then ok none

@@ -7,7 +7,7 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.CookieSent
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.Lookup
@@ -121,33 +121,25 @@ def Tcp.take_with_mtu
   Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
-  let i := Slice.len bytes
-  if i >= fictionet_proto_tcp.segment.FIXED_LEN
-  then
-    let i1 ← Slice.index_usize bytes 13#usize
-    let i2 ← lift (i1 &&& arrive.SYN)
-    if i2 = 0#u8
+  if mtu = 0#u32
+  then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+  else
+    let i := Slice.len bytes
+    if i >= fictionet_proto_tcp.segment.FIXED_LEN
     then
-      let (cs, b) ←
-        match self.cookie_sent with
-        | CookieSent.Never => ok (CookieSent.Never, true)
-        | CookieSent.Sent => ok (CookieSent.Sent, false)
-      if b
+      let i1 ← Slice.index_usize bytes 13#usize
+      let i2 ← lift (i1 &&& arrive.SYN)
+      if i2 = 0#u8
       then
-        Tcp.take_with_ce memoryMemoryInst { self with cookie_sent := cs }
-          network bytes syns ce now
-      else
-        Tcp.take_cookie_ack memoryMemoryInst { self with cookie_sent := cs }
-          network bytes syns ce now mtu
-    else
-      if mtu = 0#u32
-      then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+        let b := core.option.Option.is_none self.cookie_sent_at
+        if b
+        then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+        else
+          Tcp.take_cookie_ack memoryMemoryInst self network bytes syns ce now
+            mtu
       else
         Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
           now mtu
-  else
-    if mtu = 0#u32
-    then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
     else
       Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce now
         mtu

@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

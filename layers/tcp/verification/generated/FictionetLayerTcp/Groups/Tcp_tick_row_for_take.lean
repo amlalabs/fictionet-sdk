@@ -16,7 +16,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_reset_tsval
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tos
 public import FictionetLayerTcp.Groups.conn_Conn_end_time_wait
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.CookieSent
+public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of

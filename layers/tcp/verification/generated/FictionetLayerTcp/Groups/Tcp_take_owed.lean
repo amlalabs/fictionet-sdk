@@ -6,7 +6,6 @@ public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.Owed_wire_len
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.after
@@ -109,13 +108,7 @@ def Tcp.write_reset
   if written
   then
     if owed.syn_mss != 0#u16
-    then
-      ok
-        ({
-           self2
-             with
-             cookie_sent := CookieSent.Sent, cookie_sent_at := self2.clock
-         }, out1)
+    then ok ({ self2 with cookie_sent_at := (some self2.clock) }, out1)
     else ok (self2, out1)
   else ok (self2, out1)
 

@@ -5,7 +5,7 @@ public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpReport
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.CookieSent
+public import FictionetLayerTcp.Groups.Prepared
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
