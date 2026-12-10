@@ -311,7 +311,7 @@ theorem step_same_state_user_conn {cookie : Bool}[noCookie : NoCookieKey cookieK
       let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
       let next := { inc with own := inc.own ++ [.entry (.user t uc)] }
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened (cookie := cookie) →
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t (slotRecordId i row) false])
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))

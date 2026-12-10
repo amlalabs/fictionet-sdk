@@ -432,7 +432,7 @@ theorem advancing_ack_sent_before {cookie : Bool} {B E : Type}
     {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
     (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)

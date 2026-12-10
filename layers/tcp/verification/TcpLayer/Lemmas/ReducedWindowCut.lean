@@ -93,7 +93,7 @@ new data, the SYN and the FIN past the acknowledged offset
 theorem sentNew_le_of_trace {cookie : Bool} {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hism : row.send.iss.val < row.send.max.val)
     (huna_le : row.send.una.val ≤ row.send.max.val)

@@ -337,7 +337,7 @@ theorem emit_new_count
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
     newOctets inc.agreed inc.proto tx.seg =
@@ -433,7 +433,7 @@ theorem emit_eceTim_new
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
     let tr := entries inc.log

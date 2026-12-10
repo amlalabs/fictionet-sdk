@@ -272,7 +272,7 @@ theorem emit_obs_kept_all
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff (cookie := cookie))
+      staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))

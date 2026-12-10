@@ -128,7 +128,7 @@ theorem quietUser_log_kept {cookie : Bool}(nm : Nat) (l : List (CallsEv Msg)) (i
     (kind : IsStatusOrSetting uc ∨ uc = .release)
     (host : toHostLog es = [.conn nm ⟨none, none, .entry (.user t uc)⟩])
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := cookie)) :
+      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ statusSetKept, o.Kept nm l inc (l ++ es) [Ev.entry (.user t uc)] := by
   have hnc : uc ≠ .close := kind.elim ne_close_of_isStatusOrSetting (by rintro rfl impossible; cases impossible)
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.user t uc)]).log =

@@ -153,7 +153,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProt
     (hnla : lastAck inc.agreed inc.proto = false)
     (hntw : timeWait inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
-    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hopen : phase inc.agreed inc.proto ≠ .start ∨
       listens inc.log = false ∧ activeOpen inc.log = true)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -202,7 +202,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProt
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
-    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   intro inc1 tx inc2
   have hne : x.d.action ≠ .process := by rw [hact]; decide

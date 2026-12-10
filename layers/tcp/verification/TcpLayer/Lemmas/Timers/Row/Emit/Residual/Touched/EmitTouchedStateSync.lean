@@ -356,7 +356,7 @@ theorem emit_touched_state_sync
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff (cookie := cookie))
+      staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (f_iss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (f_una_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (f_nxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)

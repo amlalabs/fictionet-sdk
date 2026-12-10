@@ -139,7 +139,7 @@ theorem rmi_snoc_status_or_setting
     (hnow_ge : row.now.val ≤ row'.now.val)
     (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := cookie))
+      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hset_new : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc.log ++ [.user t uc]) row')
     (hreads_new : TcpLayerTopHandshakeStatusSet.SettingsReads (entries inc.log ++ [.user t uc]) row')
     (hinc_time_le : ∀ e ∈ entries inc.log, e.time ≤ t) :

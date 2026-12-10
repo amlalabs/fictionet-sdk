@@ -104,13 +104,13 @@ theorem hostReads_handoff_normal_report {cookie : Bool} {cookies : Option TcpPro
     (named : donor ∈ names (toHostLog l))
     (record : paired donor = pre ++ [extendLast previous (closeEv rx.t .handOff)])
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ rx.t)
-    (quiet : NoPendingEndpointObligations cfg previous.agreed (entries previous.log) previous.start.isReopened (cookie := cookie))
+    (quiet : NoPendingEndpointObligations cfg previous.agreed (entries previous.log) previous.start.isReopened (cookie := previous.own.any Ev.isRebuilt))
     (past : ∀ x ∈ entries previous.log, x.time ≤ rx.t) :
     let closed := extendLast previous (closeEv rx.t .handOff)
     let reported := extendLast closed (.entry (.report rx.t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ handoffEvents donor listener previous.pair rx more))
       (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) cookies ∧
-    NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened (cookie := cookie) := by
+    NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened (cookie := reported.own.any Ev.isRebuilt) := by
   dsimp only
   rw [toHostLog_append, handoffEvents_log]
   have adjacent := TcpLayerTopFrameToListen.handOffsComplete_append_pair complete donor listener

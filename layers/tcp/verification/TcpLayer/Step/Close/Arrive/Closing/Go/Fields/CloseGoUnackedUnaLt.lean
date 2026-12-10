@@ -55,7 +55,7 @@ conclusion of `TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open`). -/
 theorem pending_report_pullable_of_clear {cookie : Bool}{inc : Inc Msg} {x : Rx} {m : RecvMore}
     {es : List (Entry Msg)} {P : Prop}
     (clear : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := cookie)) :
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ¬ NoPendingEndpointObligations tcpEndpointConfig
         (procInc inc (Entry.received x m :: es)).agreed
         (entries (procInc inc (Entry.received x m :: es)).log)

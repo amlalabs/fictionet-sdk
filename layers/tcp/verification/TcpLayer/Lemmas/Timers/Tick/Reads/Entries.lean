@@ -526,7 +526,7 @@ theorem hostReads_append_firstDeferred {cookie : Bool} {cookies : Option TcpProt
     (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
-    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := cookie))
+    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
     (empty : earliestOutstanding c.agreed c.proto = none)
     (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
@@ -535,7 +535,7 @@ theorem hostReads_append_firstDeferred {cookie : Bool} {cookies : Option TcpProt
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
       (csAppend cs nm pre c [.entry entry]) cookies ∧
-    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened (cookie := after.own.any Ev.isRebuilt) ∧
     after.proto = c.proto := by
   dsimp only
   have member : c ∈ cs nm := by rw [last]; exact List.mem_append_right _ (by simp)

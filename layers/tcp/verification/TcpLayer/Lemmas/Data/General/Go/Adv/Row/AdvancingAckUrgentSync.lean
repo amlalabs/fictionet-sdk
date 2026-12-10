@@ -164,7 +164,7 @@ theorem advancing_ack_urgent_sync {cookie : Bool} {Bf Rn : Type}
     {net : Network} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hft : HasFourTuple c.state)
     (hfin : c.send.fin = .None ∨ c.send.fin = .Queued)
