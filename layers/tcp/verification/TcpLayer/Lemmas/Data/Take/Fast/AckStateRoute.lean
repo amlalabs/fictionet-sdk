@@ -145,7 +145,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have hrw := ackStateRow_of_slot hRows hslot0 hst
   rw [TcpEffect.Tcp.take_fast_ack_state_eq] at htk
   have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
-    rw [fictionet_proto_tcp.segment.FIXED_LEN_eq]
+    unfold fictionet_proto_tcp.segment.FIXED_LEN
     intro h; have := (uscalar_lt_iff _ _).mp h; have := (uscalar_le_iff _ _).mp hge20; omega
   obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.incarnation.recv.next = ok w := ⟨_, TcpEffect.wire_eq _⟩
   simp only [hnl, ↓reduceIte, hseqw, hackw, hw3, hi3, hi4, hw4, hhlen, hlift, bind_ok, hmut2,
