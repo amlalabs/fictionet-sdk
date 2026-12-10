@@ -65,7 +65,7 @@ theorem assemble.add_at_len (rows : Slice assemble.Run) (len : Std.Usize) (start
        subst he
        bound_sat
        dsimp only
-       scalar_tac)
+       first | scalar_tac | exact Nat.le_succ_of_le hsat)
 
 theorem assemble.Runs.add_at_len {E : Type _}
     (i1 : core.convert.AsRef E (Slice assemble.Run)) (i2 : core.convert.AsMut E (Slice
