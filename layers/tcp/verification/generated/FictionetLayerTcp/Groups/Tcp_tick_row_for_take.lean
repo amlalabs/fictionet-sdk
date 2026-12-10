@@ -20,9 +20,8 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
-public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.Syns
-public import FictionetLayerTcp.Groups.syn_source_unspecified
+public import FictionetLayerTcp.Groups.syn_ignored
 public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
@@ -226,7 +225,7 @@ def Tcp.take_general_looked
           | some at2 =>
             let self2 ←
               cookie.Tcp.open_cookie_listener memoryMemoryInst self1 at2
-                network decoded { seg with stamps := o } now mtu
+                network decoded { seg with stamps := o } syns now mtu
             let (tw_offers, handed) ←
               Tcp.time_wait_handoff memoryMemoryInst self2 at2 network
                 decoded.fields.source_port decoded.fields.destination_port
@@ -610,7 +609,7 @@ def Tcp.take_general_looked
         else
           let self2 ←
             cookie.Tcp.open_cookie_listener memoryMemoryInst self1 «at»
-              network decoded { seg with stamps := o } now mtu
+              network decoded { seg with stamps := o } syns now mtu
           let (tw_offers, handed) ←
             Tcp.time_wait_handoff memoryMemoryInst self2 «at» network
               decoded.fields.source_port decoded.fields.destination_port
