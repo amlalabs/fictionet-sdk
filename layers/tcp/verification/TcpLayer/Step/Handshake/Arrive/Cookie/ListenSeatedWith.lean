@@ -23,7 +23,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopRowsInvPlus TcpLayerTopArriveOver
-open TcpLayerTopHandshakeArriveBase
+open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeRowSpecs
 
 set_option autoImplicit false
 
