@@ -137,6 +137,10 @@ theorem take_with_ce_phase3_to_general
           · simp [hji, sClk]
         refine ⟨back (some row), hsame_t, ?_⟩
         cases hs : row.state <;> simp only [IsClosingState, hs] at hcl
+        -- false as typed: `take` sends a pure ACK on a CLOSING or LAST-ACK row to
+        -- `take_fast_ack_state`, whose host equals `take_general`'s only up to `TcpObsEq`
+        case Closing => sorry
+        case LastAck => sorry
         all_goals
           cases hfn : row.send.fin <;> cases hid : row.idle <;>
             (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,

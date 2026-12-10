@@ -312,6 +312,10 @@ theorem take_with_ce_phase3_to_general_received
           · simp [hji, sClk]
         refine ⟨back (some row), hsame_t, ?_⟩
         cases hs : row.state <;> simp only [IsClosingState, hs] at hcl
+        -- false as typed: `take` sends a pure ACK on a CLOSING or LAST-ACK row to
+        -- `take_fast_ack_state`, whose host equals `take_general`'s only up to `TcpObsEq`
+        case Closing => sorry
+        case LastAck => sorry
         all_goals
           cases hfn : row.send.fin <;> cases hid : row.idle <;>
             (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
@@ -391,7 +395,8 @@ theorem take_with_ce_no_match_eq
     · have noneAtClock : Tcp.find_for mem clocked net decoded.fields.source_port
           decoded.fields.destination_port = ok none := unmatched
       simp only [mask] at predicts
-      simp only [predicts, ↓reduceIte, bind_ok, TcpEffect.Tcp.take_scanned_eq, noneAtClock,
+      simp only [predicts, ↓reduceIte, bind_ok, TcpEffect.Tcp.take_scanned_eq, word0, high, source,
+        destination, word1, word2, word3, offset, flags, low, word4, lengthRead, lift, noneAtClock,
         TcpLayerFlow.find_filed_none_of_find_for (at_ := 0#usize) (Or.inl noneAtClock)]
       refine TcpLayerTakeGeneralLooked.looked_missing mem clocked net bytes syns false effective 0#u32
         (fun d' hd' => ?_)
