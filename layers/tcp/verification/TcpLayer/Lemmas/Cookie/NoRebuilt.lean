@@ -218,15 +218,15 @@ macro "cookie_flag" : tactic => `(tactic| first
      intro _ m
      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
      rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)
-  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt, TcpLayerCookie.any_isRebuilt_map_entry]; done)
-  | (simp (config := { zetaDelta := true }) [TcpLayerTopFrame.Inc.appendOwn, List.any_append,
-      TcpLayerCookie.any_isRebuilt_map_entry, Ev.isRebuilt]; done)
-  | (simp (config := { zetaDelta := true }) [TcpLayerTopRecoverable.extendLast, List.any_append,
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopFrame.Inc.appendOwn, List.any_append,
       Ev.isRebuilt]; done)
-  | (simp (config := { zetaDelta := true }) [TcpLayerTopTimersTickReads.extendMany, List.any_append,
-      TcpLayerCookie.any_isRebuilt_map_entry, Ev.isRebuilt]; done)
-  | (simp (config := { zetaDelta := true }) [TcpLayerTopDataGeneralGoLog.procInc, List.any_append,
-      TcpLayerCookie.any_isRebuilt_map_entry, Ev.isRebuilt]; done))
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopRecoverable.extendLast, List.any_append,
+      Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopTimersTickReads.extendMany, List.any_append,
+      Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopDataGeneralGoLog.procInc, List.any_append,
+      Ev.isRebuilt]; done))
 
 /-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:
 `t` without the flag (`withCookie`) or with the flag of a log the goal's extends by entries. -/
