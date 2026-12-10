@@ -552,7 +552,7 @@ theorem arriveObl_of_open_tick_taken
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
+    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -646,7 +646,7 @@ theorem arriveObl_of_open_tick_owed_pos
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
+    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -1159,7 +1159,7 @@ theorem finish_synSent_due_closed_case
         obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
         rw [readRow] at readAgain
         obtain rfl := Result.ok_injective readAgain
-        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl)) mem laws
+        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :)) mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
           (fun tw => by cases listening.symm.trans tw) readEnds
@@ -1224,7 +1224,7 @@ theorem finish_synSent_due_closed_case
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
       · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
+        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))
           mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
         have control := synSent_sent_controlOnly (proto := proto) hRel_s hslot_s hss hsent
@@ -1245,7 +1245,7 @@ theorem finish_synSent_due_closed_case
           hbytes hdec hsy hce hign hunicast unmatched roomAfter hafter_clk heff_clk hRel_after
           hAt hOT (fun r next run => hpublic r next (hrestart.trans run))
     · obtain ⟨owed', view, raw⟩ :=
-        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
+        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))
           mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
@@ -1844,18 +1844,18 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending
     have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
-      (hs'_gen := by rw [frame]) (hs'_ck := by rw [frame])
+      (hs'_gen := by rw [frame (cookieKey := none)]) (hs'_ck := by rw [frame (cookieKey := none)])
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
       rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
       notCrossing clock.symm reading ports returnRoute dispatch challenge receive
-      (rstHeld_ok _ _) rfl ip (by rw [frame]; exact clockAtMax) (by rw [frame]) cap len room
-      older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame]) (by rw [frame])
-      (by rw [frame]; exact reports) (by rw [frame]; exact advice) (by rw [frame]) (by rw [frame])
-      (by rw [frame]; exact count) (fun j ne => by rw [frame]; exact other j ne)
-      nativeClock oldClock (by rw [frame]) (by rw [frame]; exact atRow) (fun _ => rfl)
+      (rstHeld_ok _ _) rfl ip (by rw [frame (cookieKey := none)]; exact clockAtMax) (by rw [frame (cookieKey := none)]) cap len room
+      older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)])
+      (by rw [frame (cookieKey := none)]; exact reports) (by rw [frame (cookieKey := none)]; exact advice) (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)])
+      (by rw [frame (cookieKey := none)]; exact count) (fun j ne => by rw [frame (cookieKey := none)]; exact other j ne)
+      nativeClock oldClock (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)]; exact atRow) (fun _ => rfl)
       (by rw [timeEq]; exact matchedAfter)
     obtain ⟨related, atTime, onTime⟩ := step
     rw [clock] at related atTime onTime

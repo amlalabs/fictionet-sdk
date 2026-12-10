@@ -762,7 +762,7 @@ def TickRecordInputs (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- Selected-record inputs scoped to `cs` and guarded on R2 by `HasFourTuple ∧ una < max`. -/
 def TickRecordInputsCs (_laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (cs : Nat → List (Inc Msg)) (i : Usize)
+    (key : Std.Array U8 32#usize) (_cookieKey : Option TcpCookieKey) (cs : Nat → List (Inc Msg)) (i : Usize)
     (r : conn.Conn Bf Rn) (clk : U64) : Prop :=
   (TickRtoBackoff r clk → ∀ init inc, cs (slotRecordId i r) = init ++ [inc] →
     TimerResentRange r inc ∧ BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r clk) ∧

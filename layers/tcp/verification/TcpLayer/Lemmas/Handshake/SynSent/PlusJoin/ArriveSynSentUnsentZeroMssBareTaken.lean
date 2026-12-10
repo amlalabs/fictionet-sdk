@@ -436,15 +436,15 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     rw [sb.owed_len_eq, sb.owed_eq]; exact room
   obtain ⟨related, atTime, onTime, recStep⟩ := TcpLayerTopRowsInvPlusArriveSynSent.connRst_step_records_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
-    (hs'_gen := by rw [frame]; exact sb.host_generation.symm)
-    (hs'_ck := by rw [frame]; exact sb.host_cookies.symm)
+    (hs'_gen := by rw [frame (cookieKey := none)]; exact sb.host_generation.symm)
+    (hs'_ck := by rw [frame (cookieKey := none)]; exact sb.host_cookies.symm)
     (more := rstMore inc x m) (item := item) (ow := true)
     sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
     openTcb pairNetwork rfl (fun _ _ => tsOfferSeat) stampEcho
     notCrossing clock.symm reading ports returnRoute dispatch challenge receive
     (rstHeld_ok _ _) rfl ip
-    (by rw [frame, sb.clock_eq]; exact clockAtMax)
-    (by rw [frame, sb.owed_start_eq])
+    (by rw [frame (cookieKey := none), sb.clock_eq]; exact clockAtMax)
+    (by rw [frame (cookieKey := none), sb.owed_start_eq])
     (by rw [sb.owed_eq]; exact cap)
     (by rw [sb.owed_len_eq]; exact len)
     roomSeated
@@ -454,12 +454,12 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       exact older k hk)
     (by rw [sb.owed_eq, sb.owed_start_eq, sb.owed_len_eq]; exact queuedItem)
     (by rw [timeEq]; exact itemMatches)
-    (by rw [frame, sb.key_eq]) (by rw [frame, sb.turn_eq])
-    (by rw [frame]; exact reports) (by rw [frame]; exact advice)
-    (by rw [frame, sb.deferred_mask_eq]) (by rw [frame, sb.deferred_at_eq])
-    (by rw [frame, sb.count_eq]; exact count)
-    (fun j ne => by rw [frame]; exact (other j ne).trans (sb.other_eq j ne).symm)
-    nativeClock oldClockSeat (by rw [frame]) (by rw [frame]; exact atRow) (fun _ => rfl)
+    (by rw [frame (cookieKey := none), sb.key_eq]) (by rw [frame (cookieKey := none), sb.turn_eq])
+    (by rw [frame (cookieKey := none)]; exact reports) (by rw [frame (cookieKey := none)]; exact advice)
+    (by rw [frame (cookieKey := none), sb.deferred_mask_eq]) (by rw [frame (cookieKey := none), sb.deferred_at_eq])
+    (by rw [frame (cookieKey := none), sb.count_eq]; exact count)
+    (fun j ne => by rw [frame (cookieKey := none)]; exact (other j ne).trans (sb.other_eq j ne).symm)
+    nativeClock oldClockSeat (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)]; exact atRow) (fun _ => rfl)
     (by rw [timeEq]; exact matchedAfter)
   rw [clock] at related atTime onTime recStep
   obtain ⟨csAfter, readsAfter, rowsAfter, notBeforeAfter, dueAfter, recordsAfter⟩ := recStep

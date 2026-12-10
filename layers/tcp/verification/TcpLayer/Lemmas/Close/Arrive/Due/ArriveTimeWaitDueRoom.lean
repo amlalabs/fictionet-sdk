@@ -265,7 +265,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
   subst noCookieEq
   have noKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl)
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :)
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h

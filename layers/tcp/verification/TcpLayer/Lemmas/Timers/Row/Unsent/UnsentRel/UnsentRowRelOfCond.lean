@@ -504,7 +504,7 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     have hclock_eq2 : s''.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) := by
       have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) =
           (TcpLayerStepClock.effNow s' now).val := by
-        rw [TcpLayerTopTimersReset.latest_append,
+        rw [TcpLayerTopTimersReset.latest_append (cookieKey := none),
           TcpLayerTopTimersReset.latest_singleton _ _ hcond.tx.t (by simp [tcpHostForm, TcpProtoSpec.HostCalls.form, ev, CallsEv.time]),
           hcond.t_eq, ← hci'.clock_eq]
         exact Nat.max_eq_right hclk_le

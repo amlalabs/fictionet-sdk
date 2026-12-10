@@ -197,7 +197,7 @@ theorem idleRestartReceipt_plus
                 rw [hframe.mss]; exact Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt) a,
               by
                 show restarted.incarnation.congestion.recovery ≠ _
-                rw [hframe.recovery]; exact b⟩)
+                rw [hframe.recovery (cookieKey := none)]; exact b⟩)
             (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hframe.state]; exact id))
           (ltRow := fun h => TcpLayerTopRowIwCount.LtCredit.of_same h (by rw [hframe.state]; exact id)
             (by rw [hframe.send_cold]) (TcpLayerTopRowIwCount.LtLogKept.rfl _) (by rw [hframe.state]; exact id))

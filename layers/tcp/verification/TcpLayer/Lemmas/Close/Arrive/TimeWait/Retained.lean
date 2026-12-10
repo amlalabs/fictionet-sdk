@@ -343,9 +343,9 @@ theorem retained_time_wait_taken
     have hdone : receive.finDone = true := hreceiveDone.trans hrecv_fin
     have dropped : isTwSynDrop inc.agreed inc.proto x = true := by
       unfold isTwSynDrop
-      rw [state, hxs, xInitSpec, xRstSpec, silent]
+      rw [state, hxs, xInitSpec, xRstSpec, silent (cookieKey := none)]
       simp
-    have notProcess : x.d.action ≠ .process := by rw [silent]; decide
+    have notProcess : x.d.action ≠ .process := by rw [silent (cookieKey := none)]; decide
     have xNoAck : x.seg.header.flags.ack = false := by rw [hxs]; exact xNoAckSpec
     have noCross : crossingSynAck inc.proto x = false := by
       apply crossingSynAck_false_of_tests
@@ -412,7 +412,7 @@ theorem retained_time_wait_taken
         hrecv_ok.2.2.2.2.1 headTs invSync
     have eceSame : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
       rw [TcpLayerTopCloseArriveTwRfc.eceOn_snoc_received, quietRead.2.1]
-      simp [silent]
+      simp [silent (cookieKey := none)]
     have openFacts : TwStayOpen row c' inc x := by
       refine ⟨fun process _ => (notProcess process).elim, ?_,
         fun process _ _ => (notProcess process).elim, fun process _ => (notProcess process).elim⟩

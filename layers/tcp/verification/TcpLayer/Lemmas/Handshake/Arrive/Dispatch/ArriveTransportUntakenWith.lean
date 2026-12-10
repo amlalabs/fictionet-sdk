@@ -215,7 +215,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
-  have hs0_noKey : s0.cookies = none := hck0.trans (show s.cookies = none from TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl)
+  have hs0_noKey : s0.cookies = none := hck0.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl :)
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -248,7 +248,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       hseg_data_len hseg_txt_lt
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok none := by
     rw [find_for_congr laws.rows (by
-      obtain ⟨_, -, rows, -, -⟩ := hRel.witness
+      obtain ⟨_, -, rows (cookieKey := none), -, -⟩ := hRel.witness
       obtain ⟨n, hn, -⟩ := rows.count_ok
       exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   have howed_len_ne : s0.owed_len ≠ Slice.len ((owedLaw laws).view s0.owed) := by
@@ -518,7 +518,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
-  have hs0_noKey : s0.cookies = none := hck0.trans (show s.cookies = none from TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl)
+  have hs0_noKey : s0.cookies = none := hck0.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl :)
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -541,7 +541,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hrow0_eq at_]; exact hrow_at
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) := by
     rw [find_for_congr laws.rows (by
-      obtain ⟨_, -, rows, -, -⟩ := hRel.witness
+      obtain ⟨_, -, rows (cookieKey := none), -, -⟩ := hRel.witness
       obtain ⟨n, hn, -⟩ := rows.count_ok
       exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   -- `row.timers.wake = FAR` (from `slot_wf` for `Listen`) → `tick_row_for_take` only bumps `row.now := eff`
@@ -1131,7 +1131,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
-  have hs0_noKey : s0.cookies = none := hck0.trans (show s.cookies = none from TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl)
+  have hs0_noKey : s0.cookies = none := hck0.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl :)
   have heq0_full : TcpRowsEquiv mem s0 s1 :=
     ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=

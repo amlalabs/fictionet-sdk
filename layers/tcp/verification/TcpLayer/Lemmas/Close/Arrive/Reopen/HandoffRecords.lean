@@ -81,10 +81,13 @@ theorem handoff_close_donor
     (state : previous.state = .TimeWait)
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous host.clock = false)
     (listening : ∃ bound ∈ (held cs (toHostLog l)).listening, bound.takes inc.pair)
-    {t : Nat} (atTime : host.clock.val = t) :
+    {t : Nat} (atTime : host.clock.val = t)
+    [noCookie : NoCookieKey cookieKey] :
     HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
       (toHostLog l ++ [.conn (slotRecordId donor previous) (closeTag t .handOff)])
       (csSnoc cs (slotRecordId donor previous) pre inc (closeEv t .handOff)) (tcpCookieTags cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have four : HasFourTuple previous.state := by rw [state]; trivial
   have phase := active.matched.state_sync four
   rw [state] at phase
@@ -268,7 +271,7 @@ theorem handoff_reported_receipt
         exact donorAfter
       · rw [ite_eq_right nd]
         exact frame.other_records nd nl
-  rw [frame.log_append, records, AcceptedHandoff.listener_record_id mem run]
+  rw [frame.log_append, records (cookieKey := none), AcceptedHandoff.listener_record_id mem run]
   obtain ⟨receipt, boundary, donorRead, donorLog⟩ := handoff_pair_receipt (agreed := agreed)
     rx more bound reads donorNamed listenerNamed donorRecord listenerRecord different selection quiet listenerEntries
     passive process fresh [(reportTag rx.t .closedNormally).ev]
@@ -411,8 +414,8 @@ theorem handoff_closed_source
     [noCookie : NoCookieKey cookieKey] :
     (n ∈ names (toHostLog l) ∧ inc ∈ cs n ∧ ¬ ActiveRowOwns mem laws host l n inc) ∨
       (n = slotRecordId donor previous ∧ inc = retired) := by
-have noCookieEq := noCookie.eq
-subst noCookieEq
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
 
   have beforeNamed := handoff_old_name frame donorNamed listenerNamed named
   have carry (prior : inc ∈ cs n) (unownedBefore : ¬ ActiveRowOwns mem laws host l n inc) :
@@ -495,8 +498,8 @@ theorem handoff_closed_inc_facts
     (unowned : ¬ ActiveRowOwns mem laws final lf n inc)
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n inc := by
-have noCookieEq := noCookie.eq
-subst noCookieEq
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
 
   rcases handoff_closed_source run reads donorSlot listenerSlot frame donorNamed listenerNamed
       donorBefore listenerBefore donorAfter listenerAfter recipient n named inc member unowned with

@@ -435,7 +435,7 @@ the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
 timestamp offset the configuration gives the connection (`RowsInv`'s
 `ts_offset_sync`), and the log's ports through the arrival. -/
 def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (_cookieKey : Option TcpCookieKey)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
   ∀ {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {a' : Agreed} {x : Rx} {m : RecvMore}

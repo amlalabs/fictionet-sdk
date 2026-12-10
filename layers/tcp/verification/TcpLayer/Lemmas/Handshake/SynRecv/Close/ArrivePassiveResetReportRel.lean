@@ -213,7 +213,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       rw [nextProto]
       simp [Uniq.SynsWsConsistent, ourSyns, peerSyns, txs, rxs, withPrefix, withPrefixAux]
   have latest : form.latest (l ++ es) = x.t := by
-    rw [Machines.Calls.latest_append, ← rel.clock_inv.clock_eq]
+    rw [Machines.Calls.latest_append (cookieKey := none), ← rel.clock_inv.clock_eq]
     change max s.clock.val (max x.t (max x.t 0)) = x.t
     rw [Nat.max_zero, Nat.max_self, Nat.max_eq_right (stampActual.symm ▸ hclock)]
   have tags : toHostLog es = [HostEv.conn nm (tickTag inc.pair (.received x m)),

@@ -211,7 +211,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt_b, (fun j => by
             rw [hrow_b j]; by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm
-            · simp [hja, s1]), rfl, rfl⟩
+            · simp [hja, s1]), rfl, rfl, rfl⟩
         obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
           exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by

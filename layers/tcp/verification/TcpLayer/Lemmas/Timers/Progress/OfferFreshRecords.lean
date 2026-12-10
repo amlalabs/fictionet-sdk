@@ -414,11 +414,14 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       SlotSome mem s' j row →
       ¬ isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
       planOf mem row = ok p →
-      ¬ Hot row p ∧ max s.clock.val (callTime now) < row.timers.wake.val) :
+      ¬ Hot row p ∧ max s.clock.val (callTime now) < row.timers.wake.val)
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok

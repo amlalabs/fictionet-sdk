@@ -559,9 +559,9 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       apply TcpLayerTopTimersTickFrameRe.ReincarnationHistory.of_extension
         (events := (TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
           (passiveReturnAbandon row)).map Ev.entry) (rest := [listenAfter inc]) hR hnm hcs
-      · simp [records, csEnd, endedRecord, TcpLayerTopTimersTickReturnEnded.endIncListen]
+      · simp [records (cookieKey := none), csEnd, endedRecord, TcpLayerTopTimersTickReturnEnded.endIncListen]
       · intro n hn
-        simp [records, csEnd, hn]
+        simp [records (cookieKey := none), csEnd, hn]
       · have ne : TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row) ≠ [] := by
           rw [← splitEq]
           simp
@@ -582,7 +582,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     · rw [toHostLog_append, hhost]; exact hR'
     · intro c hc
       have hc' : c ∈ pre ++ [endedRecord, listenAfter inc] := by
-        simpa [records, endedRecord, csEnd, hnm_def] using hc
+        simpa [records (cookieKey := none), endedRecord, csEnd, hnm_def] using hc
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
       rcases hc' with hc | rfl | rfl
       · left; rw [hcs, List.dropLast_concat]; exact hc
@@ -669,7 +669,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       by_cases same : n = nm
       · subst n
         have casesCurrent : current ∈ pre ++ [endedRecord, listenAfter inc] := by
-          simpa only [records, csEnd, ↓reduceIte] using member
+          simpa only [records (cookieKey := none), csEnd, ↓reduceIte] using member
         simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at casesCurrent
         rcases casesCurrent with old | rfl | rfl
         · left

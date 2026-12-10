@@ -352,7 +352,7 @@ theorem call_abort_tw_expired
       simpa using this
     simpa [es, List.append_assoc] using h3
   have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) = t := by
-    rw [TcpLayerTopCloseLog.latest_append]
+    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]
     have hlat_es : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest es = t := by
       simp [es, tcpHostForm, HostCalls.form, Machines.Rfc.latest, CallsEv.time, HostEv.time,
         x1, e1, Ev.time, Entry.time, Event.time]

@@ -523,7 +523,7 @@ theorem open_data_due_tick_plus
             exact (Nat.lt_irrefl _ (empty ▸ hout))
           have hRecs1 : RecordsInv laws installed records :=
             recordsInv_of_slotUpdate steppedRec hup steppedSlot hoff (fun old => by
-              dsimp only [records]
+              dsimp only [records (cookieKey := none)]
               rw [recordId_of_gen (i := at_) fields.generation_eq, step.cs'_nm]
               rw [hcs_eq] at old
               exact LastRecords.snoc hrowRec1 (fun _ waiting => (notWaiting waiting).elim)

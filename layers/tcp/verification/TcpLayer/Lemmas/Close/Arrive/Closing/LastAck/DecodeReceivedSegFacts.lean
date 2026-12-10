@@ -325,7 +325,7 @@ theorem lastAck_close_take_general_ticked
   subst noCookieEq
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
-  have hs0NoKey : s0.cookies = none := (TcpLayerTopInv.ClockInv.cookies_none_of hrel.clock_inv rfl)
+  have hs0NoKey : s0.cookies = none := (TcpLayerTopInv.ClockInv.cookies_none_of hrel.clock_inv rfl :)
   have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) :=
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have hslot0 : SlotSome mem s0 i row := by

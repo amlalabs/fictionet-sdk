@@ -422,15 +422,15 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl rfl bounds noPending
   obtain ⟨related, atTime, onTime, recStep⟩ := connRst_step_records_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
-    (hs'_gen := by rw [frame]) (hs'_ck := by rw [frame])
+    (hs'_gen := by rw [frame (cookieKey := none)]) (hs'_ck := by rw [frame (cookieKey := none)])
     (more := rstMore inc x m) (item := item) (ow := true)
     baseRel reads rows notBefore due slot state list matched (Or.inl phaseStarted) pairNetwork
     rfl (fun hp _ => absurd hp phaseStarted) stampEcho notCrossing clock.symm reading ports returnRoute dispatch challenge receive
-    (rstHeld_ok _ _) rfl ip (by rw [frame]; exact clockAtMax) (by rw [frame]) cap len room
-    older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame]) (by rw [frame])
-    (by rw [frame]; exact reports) (by rw [frame]; exact advice) (by rw [frame]) (by rw [frame])
-    (by rw [frame]; exact count) (fun j ne => by rw [frame]; exact other j ne)
-    nativeClock oldClock (by rw [frame]) (by rw [frame]; exact atRow) (fun _ => rfl)
+    (rstHeld_ok _ _) rfl ip (by rw [frame (cookieKey := none)]; exact clockAtMax) (by rw [frame (cookieKey := none)]) cap len room
+    older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)])
+    (by rw [frame (cookieKey := none)]; exact reports) (by rw [frame (cookieKey := none)]; exact advice) (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)])
+    (by rw [frame (cookieKey := none)]; exact count) (fun j ne => by rw [frame (cookieKey := none)]; exact other j ne)
+    nativeClock oldClock (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)]; exact atRow) (fun _ => rfl)
     (by rw [timeEq]; exact matchedAfter)
   rw [clock] at related atTime onTime recStep
   exact ⟨at_, after, _, take, related, atTime, onTime, recStep⟩

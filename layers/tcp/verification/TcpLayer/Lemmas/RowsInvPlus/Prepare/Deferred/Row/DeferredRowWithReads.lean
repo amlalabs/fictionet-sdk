@@ -212,7 +212,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       current.state = original.state ∧ current.ends = original.ends ∧ current.bound = original.bound := by
     rcases relation with same | ⟨_, source, target⟩
     · subst current; exact ⟨rfl, rfl, rfl⟩
-    · subst original current; rw [frame]; exact ⟨rfl, rfl, rfl⟩
+    · subst original current; rw [frame (cookieKey := none)]; exact ⟨rfl, rfl, rfl⟩
   have selectedAt (j : Usize) (r0 : conn.Conn Bf Rn)
       (slot : SlotSome mem s j r0) (selected : j = at_) : r0 = row := by
     subst j; obtain ⟨_, _, _, read⟩ := slot
@@ -236,7 +236,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       case non_decreasing => exact hnd
       case clock_eq =>
         change s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])
-        rw [hs1_clk, TcpLayerTopTimersReset.latest_append,
+        rw [hs1_clk, TcpLayerTopTimersReset.latest_append (cookieKey := none),
           TcpLayerTopTimersReset.latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
       case host_time_le =>
@@ -257,7 +257,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
         change r'.now.val ≤ s1.clock.val; rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
+          simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using le_trans (hci.row_now_le j r0 hs0) hclk_le
       case row_ecn_hold_clock =>
         intro j r' hs
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs
@@ -286,7 +286,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rw [hs1_clk]
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
         · exact (hci.row_fresh_isn j r0 hs0).clock_mono hclk_le
-        · rw [frame]
+        · rw [frame (cookieKey := none)]
           exact (hci.row_fresh_isn j r0 hs0).of_frame id rfl rfl rfl rfl rfl hclk_le
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_os : s1.owed_start = s.owed_start := by unfold s1 stepped; split <;> rfl
@@ -308,22 +308,22 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               hslot_fwd j r0 hs0, ?_, ?_, hm⟩
             · split
               · rename_i hit; cases selectedAt j r0 hs0 hit
-                simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid
+                simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid
               · exact hid
             · split
               · rename_i hit; cases selectedAt j r0 hs0 hit
-                simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hrs
+                simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hrs
               · exact hrs,
           fun j r' ends sq tos hop ts_p ts_v ts_e hs' hrs => by
             obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
             rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
             · exact h5 j r0 ends sq tos hop ts_p ts_v ts_e hs0 hrs
-            · simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
-                h5 j r0 ends sq tos hop ts_p ts_v ts_e hs0 (by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hrs)⟩
+            · simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
+                h5 j r0 ends sq tos hop ts_p ts_v ts_e hs0 (by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hrs)⟩
       deferred_rows_sync := fun _ => or_deferred_rows_and_rows_ne_zero_local s.deferred_mask
       deferred_row_logged := fun j r' hs' hst hbit => by
         rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-        · simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, s'', ev, nm] using
+        · simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, s'', ev, nm] using
             List.mem_append_right l (List.mem_singleton_self ev)
         · have h1 := hq.deferred_rows_sync ⟨j, r', hs0, hst, hbit⟩
           have hdm_ne : s.deferred_mask ≠ 0#u8 := fun h0 => by
@@ -355,18 +355,18 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         change s1.reports_owed = false at hr; rw [hs1_ro] at hr
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hq.reports_owed_sound hr j r0 hs0
+          simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hq.reports_owed_sound hr j r0 hs0
       advice_owed_sound := fun ha j r' hs' => by
         change s1.advice_owed = false at ha; rw [hs1_ao] at ha
         obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hq.advice_owed_sound ha j r0 hs0
+          simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hq.advice_owed_sound ha j r0 hs0
       pending_reports_match := by
         obtain ⟨hndp, hp2, hp3⟩ := hprs_rest
         refine ⟨prs, hprs', hndp, fun j r' hs' => by
             obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
             rcases hrel0 with rfl | ⟨_, rfl, rfl⟩ <;>
-              simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack, rowPendingReports] using hp2 j r0 hs0,
+              simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack, rowPendingReports] using hp2 j r0 hs0,
           fun nm' r => by
             rw [hp3 nm' r]
             constructor
@@ -374,18 +374,18 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
               refine ⟨j, if j = at_ then marked else r0, hslot_fwd j r0 hs0, ?_, ?_⟩
               · split
                 · rename_i hit; cases selectedAt j r0 hs0 hit
-                  simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid
+                  simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid
                 · exact hid
               · split
                 · rename_i hit; cases selectedAt j r0 hs0 hit
-                  simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, rowPendingReports] using hr
+                  simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, rowPendingReports] using hr
                 · exact hr
             · rintro ⟨j, r', hs', hid, hr⟩
               obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
               rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
               · exact ⟨j, r0, hs0, hid, hr⟩
-              · exact ⟨j, r0, hs0, by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid,
-                  by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, rowPendingReports] using hr⟩⟩ }
+              · exact ⟨j, r0, hs0, by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid,
+                  by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, rowPendingReports] using hr⟩⟩ }
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags none) := by rw [hsame]; exact hR
   have hact_back : ∀ j r' inc, ActiveRowInc mem laws s'' cs (l ++ [ev]) j r' inc →
@@ -395,9 +395,9 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     obtain ⟨r0, hs0, hrel0⟩ := hslot_back j r' hs'
     rcases hrel0 with rfl | ⟨rfl, rfl, rfl⟩
     · exact ⟨r0, ⟨hs0, hst, hlast, rmi_same_host_local _ _ hsame.symm hm⟩, Or.inl rfl⟩
-    · have live : r0.state ≠ .Closed := by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hst
+    · have live : r0.state ≠ .Closed := by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hst
       have last : (cs (slotRecordId j r0)).getLast? = some inc := by
-        simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hlast
+        simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hlast
       have listening := (hRows.slot_wf j r0 hs0).listener
       have tuple := (hRows.slot_wf j r0 hs0).connected
       have oldMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r0) r0 inc := by
@@ -420,7 +420,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rcases hrel0 with rfl | ⟨_, rfl, rfl⟩
         · exact hRows.rows j r0 hs0
         · refine (hRows.rows j r0 hs0).of_cold ?_ (by
-            simp only [TcpLayerTopFrameRows.RowWarm, frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack])
+            simp only [TcpLayerTopFrameRows.RowWarm, frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack])
           apply deferRow_cold_mask_sound_local
           have old := hRows.cold_mask_sound j r0 hs0
           rcases armFields with rfl | ⟨_, _, _, _, rfl, _, _⟩
@@ -450,14 +450,14 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b,
               rmi_same_host_local _ _ hsame hm, c⟩
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId]
           refine { (hRows.slot_wf j r0 hs0) with
               closed := fun hc => absurd hc hlive
               listener := fun hl => ?_
               connected := fun hf => ?_ }
           · obtain ⟨a, inc, b, hm, c⟩ := hli hl
             refine ⟨by rw [armListen hl]; exact a, inc, b, ?_, c⟩
-            simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
+            simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
               markedMatch _ _ (rmi_same_host_local _ _ hsame hm)
           · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, inc, b, hm, c⟩ := hft hf
@@ -476,7 +476,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
                 · exact a29
             exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
               a19, a20, a21, unaClock, a23, a24, a25, a26, a27, a28, probeClock, inc, b, by
-                simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
+                simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using
                   markedMatch _ _ (rmi_same_host_local _ _ hsame hm), c⟩
       closed_inc_ended := fun nm' hnm' inc hinc hno => by
         rw [hsame] at hnm'
@@ -485,11 +485,11 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           refine ⟨j, if j = at_ then marked else r0, hslot_fwd j r0 hs0, ?_, ?_, ?_⟩
           · split
             · rename_i hit; cases selectedAt j r0 hs0 hit
-              simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hst
+              simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hst
             · exact hst
           · split
             · rename_i hit; cases selectedAt j r0 hs0 hit
-              simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid
+              simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId] using hid
             · exact hid
           · split
             · rename_i hit; cases selectedAt j r0 hs0 hit
@@ -511,13 +511,13 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hRows.reopen_saved_sync j r0 inc ha0 htw
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at htw ⊢
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at htw ⊢
           exact hRows.reopen_saved_sync j r0 inc ha0 htw }
     (fun j r' inc ha => by
       obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
       rcases hr0 with rfl | ⟨_, rfl, rfl⟩
       · exact ⟨r0, ha0, rfl, rfl⟩
-      · exact ⟨r0, ha0, by rw [frame]; rfl, by rw [frame]; rfl⟩)
+      · exact ⟨r0, ha0, by rw [frame (cookieKey := none)]; rfl, by rw [frame (cookieKey := none)]; rfl⟩)
     (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
   have hnb' : NotBeforeInv mem laws s'' cs (l ++ [ev]) :=
     { rto_floor := fun j r' inc ha hne => by
@@ -527,7 +527,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         · rcases armFields with same | ⟨_, oldTimer, deadline, _, shape, when, _⟩
           · simpa only [marked, same, deferRow] using
               hnb.rto_floor j r0 inc ha0 (by simpa only [marked, same, deferRow] using hne)
-          · rw [frame]
+          · rw [frame (cookieKey := none)]
             refine ⟨(effNow s now).val, preparedClock, ?_⟩
             have notListen : r0.state ≠ .Listen := fun listen =>
               hne (by simpa only [marked, armListen listen, deferRow] using oldTimer)
@@ -546,53 +546,53 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.persist_floor j r0 inc ha0 hne
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hne ⊢
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hne ⊢
           exact hnb.persist_floor j r0 inc ha0 hne
       persist_at_una := fun j r' inc ha => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         have wake := (hnb.persist_at_una j r0 inc ha0).clock_mono (after := s1.clock)
           (by rw [hs1_clk]; exact hclk_le)
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [PersistWake, frame, deferRow, conn.Conn.retrans, conn.Conn.timers, persist] using wake
+          simpa only [PersistWake, frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, persist] using wake
       time_wait_exact := fun j r' inc ha htw => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.time_wait_exact j r0 inc ha0 htw
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at htw ⊢
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at htw ⊢
           exact hnb.time_wait_exact j r0 inc ha0 htw
       time_wait_only := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.time_wait_only j r0 hs0 hne
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hne ⊢
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hne ⊢
           exact hnb.time_wait_only j r0 hs0 hne
       user_timeout_valid := fun j r' hs' hcl => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.user_timeout_valid j r0 hs0 hcl
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hcl ⊢
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hcl ⊢
           exact hnb.user_timeout_valid j r0 hs0 hcl
       idle_positive_and_eligible := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.idle_positive_and_eligible j r0 hs0 hne
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hne ⊢
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] at hne ⊢
           exact hnb.idle_positive_and_eligible j r0 hs0 hne
       idle_deadlines_exact := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [KaOwedDue, frame, deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
+          simpa only [KaOwedDue, frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, idle, keepAliveDeadline, userTimeoutDeadline] using hnb.idle_deadlines_exact j r0 hs0
       rtt_min_floor := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;>
-          simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hnb.rtt_min_floor j r0 hs0
+          simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, advice, synR2, persist, timeWait, idle, ack] using hnb.rtt_min_floor j r0 hs0
       timers_wake_eq := fun j r' hs' => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.timers_wake_eq j r0 hs0
         · rcases armFields with same | ⟨_, _, _, _, shape, _, settled⟩
           · simpa only [marked, same, deferRow] using hnb.timers_wake_eq j r0 hs0
-          · simpa only [frame, shape, deferRow] using settled }
+          · simpa only [frame (cookieKey := none), shape, deferRow] using settled }
   have hready_defer : ∀ r0 : conn.Conn Bf Rn, RowReadyOrDeferred (deferRow r0) := fun r0 =>
     Or.inr (deferRow_cold_bit_local r0.cold_mask)
   have hdue' : DueInv mem laws s'' cs (l ++ [ev]) :=
@@ -619,7 +619,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
           · exact Or.inr (Or.inl ⟨hb1, hb2, Or.inl (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef)⟩)
           · exact Or.inr (Or.inl ⟨hb1, hb2, Or.inr (by change rx.t + TcpProtoSpec.ackDelayMs ≤ s1.clock.val; rw [hs1_clk]; omega)⟩)
           · exact Or.inr (Or.inr hc1)
-        · simp only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, ack]
+        · simp only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers, slotRecordId, ack]
           refine ⟨h1, h2, h3, ?_⟩
           rcases hr with ⟨hao, _⟩ | ⟨hb1, _, hdef | hclk⟩ | hc1
           · refine Or.inr (Or.inl ⟨hao, deferRow_cold_bit_local r0.cold_mask, ?_⟩)
@@ -654,7 +654,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rw [hs1_clk]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact ⟨hlt, hr.imp id (fun h => h.imp id (fun hf => hf.clock_mono hclk_le))⟩
-        · exact ⟨by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
+        · exact ⟨by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hlt, Or.inl (hready_defer armed)⟩
       unacked_retransmit_armed := fun j r' inc ha hlt => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change r'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock r' s1.clock ∨
@@ -713,15 +713,15 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hdue.pending_reset_tracked j r0 hs0 hne
         · exact absurd (hRows.live_no_reset j r0 hs0 hlive)
-            (by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hne)
+            (by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hne)
       pending_report_pullable := fun j r' inc ha hnp => by
         obtain ⟨r0, ha0, hr0⟩ := hact_back j r' inc ha
         change r'.reports.pending = true ∧ s1.reports_owed = true
         rw [hs1_ro]
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hdue.pending_report_pullable j r0 inc ha0 hnp
-        · simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hdue.pending_report_pullable j r0 inc ha0
-            (by simpa only [frame, deferRow, conn.Conn.retrans, conn.Conn.timers] using hnp) }
+        · simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hdue.pending_report_pullable j r0 inc ha0
+            (by simpa only [frame (cookieKey := none), deferRow, conn.Conn.retrans, conn.Conn.timers] using hnp) }
   have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
       ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) [ev] := by
     intro e he t' ht'

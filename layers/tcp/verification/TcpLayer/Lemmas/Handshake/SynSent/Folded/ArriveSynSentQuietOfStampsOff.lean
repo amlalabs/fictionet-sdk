@@ -733,18 +733,18 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending
     have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_of_tcb
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
-      (hs'_gen := by rw [frame]) (hs'_ck := by rw [frame])
+      (hs'_gen := by rw [frame (cookieKey := none)]) (hs'_ck := by rw [frame (cookieKey := none)])
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot (Or.inl state) list matched openTcb pairNetwork
       rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))
       notCrossing clock.symm reading ports returnRoute dispatch challenge receive
-      (rstHeld_ok _ _) rfl ip (by rw [frame]; exact clockAtMax) (by rw [frame]) cap len room
-      older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame]) (by rw [frame])
-      (by rw [frame]; exact reports) (by rw [frame]; exact advice) (by rw [frame]) (by rw [frame])
-      (by rw [frame]; exact count) (fun j ne => by rw [frame]; exact other j ne)
-      nativeClock oldClock (by rw [frame]) (by rw [frame]; exact atRow) (fun _ => rfl)
+      (rstHeld_ok _ _) rfl ip (by rw [frame (cookieKey := none)]; exact clockAtMax) (by rw [frame (cookieKey := none)]) cap len room
+      older queuedItem (by rw [timeEq]; exact itemMatches) (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)])
+      (by rw [frame (cookieKey := none)]; exact reports) (by rw [frame (cookieKey := none)]; exact advice) (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)])
+      (by rw [frame (cookieKey := none)]; exact count) (fun j ne => by rw [frame (cookieKey := none)]; exact other j ne)
+      nativeClock oldClock (by rw [frame (cookieKey := none)]) (by rw [frame (cookieKey := none)]; exact atRow) (fun _ => rfl)
       (by rw [timeEq]; exact matchedAfter)
     obtain ⟨related, atTime, onTime⟩ := step
     rw [clock] at related atTime onTime

@@ -349,7 +349,7 @@ theorem deferred_r2_abort_branch
     (by rw [hrowF, rr.reports, rr.retrans, rr.settings]
         cases row.retrans.r1_advised <;> cases row.settings.reports <;> rfl)
     (by rw [hrowF, rr.reports, rr.retrans, rr.settings]
-        dsimp only [fresh]
+        dsimp only [fresh (cookieKey := none)]
         cases row.retrans.r1_advised <;> cases row.settings.reports <;> simp)
   have hprs := closeEvs_prs (row0 := row) (row1 := row1) (l := l)
     (TcpLayerTopTimersTickCloseRel.pendingReportsFrom_closeEntries (slotRecordId at_ row)

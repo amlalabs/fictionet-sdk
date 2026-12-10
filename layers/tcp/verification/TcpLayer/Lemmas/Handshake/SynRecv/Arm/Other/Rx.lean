@@ -268,10 +268,10 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 `crossing_syn_ack` taking its options, meets `ArriveObl`. -/
 def SynRecvCrossingArmWith
     (result : ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow), TcpStorageLaws mem →
-      memory.Config → Std.Array U8 32#usize → Tcp M Bf Rn Rw Ow →
+      memory.Config → Std.Array U8 32#usize → Option TcpCookieKey → Tcp M Bf Rn Rw Ow →
       List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -339,7 +339,7 @@ def SynRecvCrossingArmWith
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
-    result mem laws config key s l h now (.Upward (.Transport proto dg))
+    result mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 abbrev SynRecvCrossingArm : Prop := SynRecvCrossingArmWith (@ArriveObl)
 

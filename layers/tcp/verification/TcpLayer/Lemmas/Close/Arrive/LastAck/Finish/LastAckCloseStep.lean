@@ -281,7 +281,7 @@ theorem lastAck_close_step
     rw [toHostLog_append] at burst
     change HostReads _ _ _ _
       (toHostLog l ++ (HostEv.conn nmId x1 ::
-        toHostLog (rsE.map (fun e => CallsEv.host (HostEv.conn nmId (reactTag e)))))) _ cookies at burst
+        toHostLog (rsE.map (fun e => CallsEv.host (HostEv.conn nmId (reactTag e)))))) _ _ at burst
     rw [restEq] at burst
     simpa [L2, List.append_assoc] using burst
   have hcs2_nm : cs2 nmId = pre ++ [incR] := by simp [cs2]
@@ -430,7 +430,7 @@ theorem lastAck_close_step
     rw [← hClk.clock_eq] at h0; omega
   have hnd' : NonDecreasing l' := nonDecreasing_append_at hClk.non_decreasing hl_le hes_t
   have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by
-    rw [TcpLayerTopCloseLog.latest_append,
+    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none),
       latest_all_at config.receive_bytes key es (by simp [es]) hes_t, ← hClk.clock_eq]
     omega
   have hhost_le3 : ∀ e ∈ L2 ++ [HostEv.conn nmId xc], ∀ ta, e.time = some ta → ta ≤ x.t := by

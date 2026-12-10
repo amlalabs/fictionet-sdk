@@ -605,11 +605,14 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     (hw_ne : w.val ≠ U64.max)
     (hclk_lt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
-      SlotSome mem s' j row → ∃ p, planOf mem row = ok p) :
+      SlotSome mem s' j row → ∃ p, planOf mem row = ok p)
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hmax_lt : max s.clock.val (callTime now) < seq.FAR.val := by
     unfold Machines.Rfc.clock at hclk_lt
     rw [← hRel.clock_inv.clock_eq] at hclk_lt

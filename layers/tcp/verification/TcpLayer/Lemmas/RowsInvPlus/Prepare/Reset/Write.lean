@@ -320,7 +320,7 @@ theorem pop_owed_host_queue_and_clock
       case clock_lt_far => rw [hs''_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far
       case non_decreasing => exact hnd
       case clock_eq =>
-        rw [hs''_clk, TcpLayerTopTimersReset.latest_append,
+        rw [hs''_clk, TcpLayerTopTimersReset.latest_append (cookieKey := none),
           TcpLayerTopTimersReset.latest_singleton _ _ (effNow s now).val hev_time, ← hci.clock_eq]
         omega
       case host_time_le =>

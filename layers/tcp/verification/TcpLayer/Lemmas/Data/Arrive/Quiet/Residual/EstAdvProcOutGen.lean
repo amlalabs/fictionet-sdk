@@ -404,7 +404,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hi := hi0 (TcpEffect.AckInside.of_una_le hadv.le hhi)
   have iss2 : c2.send.iss = c.send.iss := hi.iss_kept
   have una2 : c2.send.una = ack := by
-    rw [hi.una_after]; simp [hadv]
+    rw [hi.una_after (cookieKey := none)]; simp [hadv]
   have max2 : c2.send.max = c.send.max := hi.max_kept
   have hc'una : c'.send.una = ack := by rw [view.2.1]; exact una2
   have hc'im : c'.send.iss.val < c'.send.max.val := by

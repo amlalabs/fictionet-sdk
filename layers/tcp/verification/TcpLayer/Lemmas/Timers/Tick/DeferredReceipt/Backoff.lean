@@ -900,7 +900,7 @@ theorem deferred_backoff_branch
         row.retrans.r1_advised = false → row.settings.reports = .On → rep = true := by
       intro hit fresh on
       rw [← hna1] at hit
-      simp only [rep, hit, fresh, on, Bool.not_false, Bool.and_self]
+      simp only [rep, hit, fresh (cookieKey := none), on, Bool.not_false, Bool.and_self]
     have hadv1 : row1.retrans.r1_advised = true ↔
         row.retrans.r1_advised = true ∨ TcpLayerTopTimersTickRtoShape.RtoR1Due row now := by
       rw [hwf.retrans]

@@ -236,7 +236,7 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key cookieKey s s' cs
       rw [sameHeld, pair]
       refine ⟨.tcb inc.pair, H.dispatch, ?_, fun _ impossible => by cases impossible⟩
       change (recordAt _ (toHostLog l) (slotRecordId at_ row)).tcbs = [inc.pair]
-      rw [records, heldBefore])
+      rw [records (cookieKey := none), heldBefore])
     (by
       intro q member
       rw [oldTcbs]

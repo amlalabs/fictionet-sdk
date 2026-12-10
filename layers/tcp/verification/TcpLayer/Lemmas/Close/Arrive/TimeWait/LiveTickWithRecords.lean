@@ -73,7 +73,7 @@ theorem live_timeWait_tick_with_records
       rel hR hRows hNb hDue
   rw [TcpLayerStepClock.stepped_eq] at clockRel rows1 nb1 due1
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem started { s with clock := eff } :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩
   obtain ⟨startRel, startRows, startNb, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv_with eqStart clockRel rows1 nb1 due1
   have rowLe : row.now.val ≤ eff.val := by

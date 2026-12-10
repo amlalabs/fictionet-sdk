@@ -408,7 +408,7 @@ theorem finish_tw_reset
         exact ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
   have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by
-    rw [TcpLayerTopCloseLog.latest_append]
+    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]
     have hlat_es : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest es = now1.val := by
       simp [es, Machines.Rfc.latest, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
         x1, e1, Ev.time, Entry.time, hxt]

@@ -174,8 +174,11 @@ theorem progress_step_of_prepare_step_plus
     (hprep_plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
-        TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h) :
+        TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
+    [noCookie : NoCookieKey cookieKey] :
     TimerProgressPlus mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerTopTimersBurst.retryBurst mem,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause1 now H.toRel hpull,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,

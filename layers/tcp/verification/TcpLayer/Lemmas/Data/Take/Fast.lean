@@ -610,8 +610,11 @@ theorem generalTake_of_targetsRow
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h) (now : U64)
-    (hTarget : TcpLayerTopAssembly.TargetsRow mem s b i row hasFin) :
+    (hTarget : TcpLayerTopAssembly.TargetsRow mem s b i row hasFin)
+    [noCookie : NoCookieKey cookieKey] :
     GeneralTake mem s b now := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, _, hRows, hNB, _⟩ := hRel.witness
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hdg,
     hdec, hsy, _, _, _, _⟩ := hTarget

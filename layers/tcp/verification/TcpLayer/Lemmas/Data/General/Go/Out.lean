@@ -496,7 +496,7 @@ theorem arrive_process_step_rel_of_out
     (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred hout.reports_none hout.reports_some
     hout.advice (procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
-        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
+        have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := none) (receiveBytes := config.receive_bytes)
           (key := key) l now
         rw [← hrel.clock_inv.clock_eq] at h2
         exact h2) hss) hout.ok issued
