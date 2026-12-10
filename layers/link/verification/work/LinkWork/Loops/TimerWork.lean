@@ -75,7 +75,8 @@ theorem nd.Nd.drop_router_configured_work (self : ArrayNd) (router : U128) :
   apply Bounded.bind_tick
   bound_ite
   · exact Bounded.pure_le _ _
-  · apply Bounded.bind_storage
+  · change Bounded _ (1 + 8)
+    apply Bounded.bind_storage
     intro pair read
     rcases pair with ⟨rows, back⟩
     change Array.Insts.CoreConvertAsMutSlice.as_mut self.dests = ok (rows, back) at read
