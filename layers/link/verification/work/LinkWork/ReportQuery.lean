@@ -29,7 +29,7 @@ theorem owned_success_len_le (self : ArrayNd) :
       simp only [Slice.length, Array.val_to_slice, self.own.property]
       scalar_tac
     rw [ite_eq_right outside] at run
-    cases run
+    simp at run
 
 theorem address_report_work (link : ArrayLink) (address : U128) :
     Bounded (discovery.Link.report Mem link address) 10 := by
