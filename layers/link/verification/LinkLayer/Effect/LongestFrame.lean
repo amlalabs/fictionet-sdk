@@ -111,8 +111,8 @@ theorem decodeAt_eq {M A N O N6 R6 D6 Ow OU : Type}
   have hlv := longest_frame_envelope mem s hl
   unfold decodeAt longestAt
   by_cases hb : Slice.len bytes > ENVELOPE
-  · rw [if_pos hb, hl, Std.bind_ok]
-  · rw [if_neg hb, Std.bind_ok]
+  · rw [ite_eq_left hb, hl, Std.bind_ok]
+  · rw [ite_eq_right hb, Std.bind_ok]
     have hb' : ¬ ENVELOPE.val < bytes.val.length := hb
     exact decode_up_to_within bytes ENVELOPE l (by omega) (by omega)
 
@@ -166,6 +166,6 @@ theorem decodeAt_of_within {M A N O N6 R6 D6 Ow OU : Type}
     show ¬ ENVELOPE.val < bytes.val.length
     omega
   unfold decodeAt longestAt
-  rw [if_neg hb, Std.bind_ok, h]
+  rw [ite_eq_right hb, Std.bind_ok, h]
 
 end LinkEffect
