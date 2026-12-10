@@ -547,7 +547,7 @@ theorem timerResetColdFallback_plus
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
       obtain ⟨hpos, hdef, head, headAt, lenEq⟩ :=
         TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s1 now len count counted
-          H.toRel.clock_inv.clock_lt_far hcl hreset
+          hcl hreset
       obtain ⟨hd', run', limit, emit, unsent, deferred⟩ :=
         prepare_selected_reset_plus now len hcl kept hreset hpos hdef head headAt lenEq
       obtain ⟨hhd, _⟩ := Prod.mk.inj (ok_inj (run.symm.trans run'))

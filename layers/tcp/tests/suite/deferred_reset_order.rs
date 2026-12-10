@@ -135,7 +135,8 @@ fn syn_sent() -> (Host, u32) {
 /// answered with <SEQ=SEG.ACK><CTL=RST>, which the host queues with its
 /// resets. The layer below defers that reset; the peer's SYN crosses at the
 /// same clock and the row goes to SYN-RECEIVED owing its SYN,ACK. The next
-/// segments the host sends: the SYN,ACK first, then the deferred reset.
+/// segments the host sends: the SYN,ACK first, then, once the time moves on,
+/// the deferred reset.
 #[test]
 fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
     let (mut a, iss) = syn_sent();
@@ -168,8 +169,10 @@ fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
     assert!(!row.ack_owed, "the SYN,ACK cleared ack_owed");
     assert_eq!(wire(row.send.next), iss.wrapping_add(1));
     assert_eq!(a.owed_len, 1, "the reset is still queued");
-    // Then the reset: <SEQ=ISS><CTL=RST>.
-    let rest = drain(&mut a, 1);
+    // The reset waits out the time the layer below deferred it at.
+    assert!(drain(&mut a, 1).is_empty());
+    // Then, at the next time, the reset: <SEQ=ISS><CTL=RST>.
+    let rest = drain(&mut a, 2);
     assert_eq!(rest, vec![(F_RST, iss, 0)]);
     assert_eq!(a.owed_len, 0);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);

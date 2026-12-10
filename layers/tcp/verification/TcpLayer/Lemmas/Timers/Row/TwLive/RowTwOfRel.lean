@@ -43,6 +43,7 @@ import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.ColdWalk.ResetRound
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -593,13 +594,17 @@ theorem choose_len_loop0_tw
         exact ih s2 s1 now count start nextAt o hs hnext_lt (by omega) heff2 huv2 hloop ridx hprep
 
 theorem choose_rows_cold_loop_tw
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (eff : U64) :
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (eff : U64)
+    (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hfar : eff.val < seq.FAR.val) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
       count.val - seen.val ≤ fuel →
       (seen.val < count.val → at_.val < count.val) →
       effNow s now = eff →
       UnvisitedTw mem s eff count at_ seen →
+      TcpLayerTopTimersQuiet.UnvisitedQuietWf mem lwE s count at_ seen →
       Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
       ∀ ridx len, o = some (ridx, len) → s1.clock = eff ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
@@ -607,14 +612,14 @@ theorem choose_rows_cold_loop_tw
   intro fuel
   induction fuel with
   | zero =>
-    intro s s1 now count at_ seen o _ _ _ _ hloop ridx len ho
+    intro s s1 now count at_ seen o _ _ _ _ _ hloop ridx len ho
     rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
     simp only [hge, ↓reduceIte] at hloop
     obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
     rw [← hnone] at ho; cases ho
   | succ fuel ih =>
-    intro s s1 now count at_ seen o hfuel hat heff huv hloop ridx len ho
+    intro s s1 now count at_ seen o hfuel hat heff huv hqv hloop ridx len ho
     rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
     by_cases hlt : seen.val < count.val
     · have hlt' : seen < count := hlt
@@ -633,9 +638,46 @@ theorem choose_rows_cold_loop_tw
         | some r =>
           rcases offer_tw_live mem hRows s _ at_ now eff len0 r heff hrow0
               (visit_rowTw mem hlt hat_lt huv r hrow0) hoff with hres | ⟨hpr, hcl2, c, hc, hl⟩
-          · simp only [hres] at hloop
-            obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
-            rw [← hnone] at ho; cases ho
+          · -- The row's abort reset went onto the ring; the walk offers the row once more,
+            -- and that offer answers nothing (`ColdWalk.ResetRound`).
+            have hq := hqv at_ r hat_lt (by unfold cycDist; simp; omega) hrow0
+            have heffFar : (effNow s now).val < seq.FAR.val := by rw [heff]; exact hfar
+            obtain ⟨r', hr', how', hnd', _, _, hoth', _⟩ :=
+              TcpLayerColdWalk.offer_moved_reset mem hRows lwE s s2 at_ now len0 r hrow0 hq heffFar hoff hres
+            have hfr2 := TcpLayerColdWalk.offer_frame mem s at_ _ _ _ hoff
+            have heff2 : effNow ({ s2 with prepared := Prepared.Nothing } : Tcp M Bf Rn Rw Ow) now =
+                effNow s now :=
+              TcpLayerColdWalk.effNow_of_frame hfr2.nothing
+            obtain ⟨back3, _, hoff3, _, hread3⟩ := TcpLayerColdWalk.offer_quiet mem hRows
+              ({ s2 with prepared := Prepared.Nothing } : Tcp M Bf Rn Rw Ow) at_ now r' hr' how'
+              (fun ha => by rw [heff2]; exact hnd' ha)
+            simp only [hres] at hloop
+            rw [hoff3, bind_ok] at hloop; simp only [uncurry_apply_pair] at hloop
+            let s3 : Tcp M Bf Rn Rw Ow :=
+              { ({ s2 with prepared := Prepared.Nothing } : Tcp M Bf Rn Rw Ow) with rows := back3 (some r') }
+            have hother : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s3.rows j =
+                mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
+              fun j hj => (hread3 j).trans (hoth' j hj)
+            have heff3 : effNow s3 now = eff := heff2.trans heff
+            have hclk3 : s.clock.val ≤ s3.clock.val := hfr2.clock_ge
+            obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
+            have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
+            obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
+            have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
+            obtain ⟨hnext, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1v hat1v hother huv
+            obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1v hat1v
+              (s1 := s3) hclk3 hother hqv
+            split at hloop
+            · rename_i heq
+              have hz : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
+              rw [hz] at huv2 hqv2 hnext
+              exact ih s3 s1 now count 0#usize seen1 o (by omega) (fun _ => hnext) heff3 huv2 hqv2
+                hloop ridx len ho
+            · rename_i hne_cnt
+              have hsel : (if at1 = count then (0#usize : Usize) else at1) = at1 := by simp [hne_cnt]
+              rw [hsel] at huv2 hqv2 hnext
+              exact ih s3 s1 now count at1 seen1 o (by omega) (fun _ => hnext) heff3 huv2 hqv2 hloop ridx
+                len ho
           · simp only [hpr] at hloop
             obtain ⟨hsome, rfl⟩ := Prod.mk.inj (ok_inj hloop)
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hsome.trans ho))
@@ -649,18 +691,17 @@ theorem choose_rows_cold_loop_tw
         obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
         have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
         obtain ⟨hnext, huv2⟩ := unvisitedTw_step mem hlt hat_lt hseen1v hat1v hother huv
+        obtain ⟨_, hqv2⟩ := TcpLayerTopTimersQuiet.unvisitedQuietWf_step mem lwE hlt hat_lt hseen1v hat1v
+          hclk1 hother hqv
         split at hloop
         · rename_i heq
-          have huv2' : UnvisitedTw mem s2 eff count 0#usize seen1 := by
-            have : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
-            rw [this] at huv2; exact huv2
-          exact ih s2 s1 now count 0#usize seen1 o (by omega) (fun _ => by
-            have : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
-            rw [this] at hnext; exact hnext) heff2 huv2' hloop ridx len ho
+          have hz : (if at1 = count then (0#usize : Usize) else at1) = 0#usize := by simp [heq]
+          rw [hz] at huv2 hqv2 hnext
+          exact ih s2 s1 now count 0#usize seen1 o (by omega) (fun _ => hnext) heff2 huv2 hqv2 hloop ridx len ho
         · rename_i hne_cnt
           have hsel : (if at1 = count then (0#usize : Usize) else at1) = at1 := by simp [hne_cnt]
-          rw [hsel] at huv2 hnext
-          exact ih s2 s1 now count at1 seen1 o (by omega) (fun _ => hnext) heff2 huv2 hloop ridx len ho
+          rw [hsel] at huv2 hqv2 hnext
+          exact ih s2 s1 now count at1 seen1 o (by omega) (fun _ => hnext) heff2 huv2 hqv2 hloop ridx len ho
     · have hge : ¬ (seen < count) := hlt
       simp only [hge, ↓reduceIte] at hloop
       obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
