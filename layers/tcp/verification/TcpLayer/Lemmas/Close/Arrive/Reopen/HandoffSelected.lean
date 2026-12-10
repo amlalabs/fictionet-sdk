@@ -78,8 +78,7 @@ theorem public_handoff_of_selected_decoded [noCookie : NoCookieKey cookieKey]
     (prefixTime : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (prefixAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
-    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs)
-    (noKey : start.cookies = none := by cookie_none) :
+    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs) :
     TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -192,7 +191,7 @@ theorem public_handoff_of_selected_decoded [noCookie : NoCookieKey cookieKey]
         (endsToPair accepted.ends).localSocket.address (rx.input more)) := by
     rw [receiverPair, donorPair]
     exact below
-  exact public_handoff_of_accepted (noKey := noKey) before publicRun clockRead decode segment keep findDonor tick run
+  exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run
     rx more prefixTime belowRead readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
     prefixAt prefixOnTime onTime (fun initialRecords => recordsAfter (prefixRecords initialRecords))
 
@@ -404,7 +403,7 @@ theorem public_time_wait_handoff_or_donor [noCookie : NoCookieKey cookieKey]
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
-    exact public_handoff_of_selected_decoded (noKey := by cookie_none) atTick readTick rowsTick nbTick dueTick publicRun clockRead
+    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRun clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)

@@ -327,7 +327,7 @@ goes again only at its own position or past SND.NXT, `fin_sent_at_ge`); the peer
 taken in SYN-RECEIVED (`synRecv_recv_fin_false`), ESTABLISHED (`est_recv_fin`) or FIN-WAIT-1,
 and is in CLOSE-WAIT (`RecvFinState`). -/
 theorem emit_touched_state_sync
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+{cookie : Bool}    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -356,7 +356,7 @@ theorem emit_touched_state_sync
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff)
+      staleOffer handedOff (cookie := cookie))
     (f_iss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
     (f_una_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (f_nxt_max : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)

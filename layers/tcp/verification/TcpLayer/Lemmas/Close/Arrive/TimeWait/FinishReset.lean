@@ -199,7 +199,6 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hinc_mem : inc ∈ cs nmId := by rw [hcs_eq]; simp
   obtain ⟨net0, hnet0_p, hev_inc, het_inc⟩ := (hR.1 nmId hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  replace het_inc := het_inc.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)
   have hnet0_eq : net0 = net' := by rw [hnet_pair] at hnet0_p; exact (Option.some.inj hnet0_p).symm
   subst hnet0_eq
   have hhost_eq : toHostLog l' = (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2] := by
@@ -254,7 +253,7 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) := by
     refine ⟨net', hnet_pair, ?_, by
       rw [hinc1_ent]
-      exact het1.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)).symm⟩
+      exact het1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     intro ev hev; simp only [inc1, TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with h0 | rfl; exact hev_inc ev h0; trivial
   -- The received entry under the host readings of the log it extends.
@@ -264,7 +263,8 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened
         (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
-        (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) := by
+        (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
+        (inc.own.any Ev.isRebuilt) := by
     obtain ⟨net1, pairRead, _, trace⟩ := receivedOk
     change network inc.pair = some net1 at pairRead
     rw [hnet_pair] at pairRead
@@ -274,12 +274,13 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
       (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) (inc1.own.any Ev.isRebuilt) at trace
     rw [hinc1_ent] at trace
-    exact trace.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem))
+    exact trace.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)
   have het2' :
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ [.received x m, .report x.t .aborted]) inc.start.isReopened
         (hostStaleOffer (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
-        (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) := by
+        (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1)
+        (inc.own.any Ev.isRebuilt) := by
     have offers := timestampOfferOkWith_snoc (e := (.report x.t .aborted : Entry Msg))
       (fun _ _ same => nomatch same) (fun _ _ same => nomatch same) receivedTrace.timestampOfferOk
     have isn := (isn_of_trace receivedTrace).snoc_nonSend (e := (.report x.t .aborted : Entry Msg))
@@ -291,8 +292,8 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
       (hostHandedOff (toHostLog l ++ [HostEv.conn nmId x1]) cs1 nmId inc1) := by
     refine ⟨net', hnet_pair, ?_, by
       rw [hinc2_ent]
-      exact het2'.cookie_eq (((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
-        (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)).symm⟩
+      exact het2'.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans
+        (TcpLayerCookie.any_isRebuilt_snoc_entry _ _)).symm⟩
     intro ev hev; simp only [inc2, inc1, TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with (h0 | rfl) | rfl; exact hev_inc ev h0; trivial; trivial
   have hxs : x.seg = segSpec := by unfold Rx.seg; rw [hxarr]; rfl

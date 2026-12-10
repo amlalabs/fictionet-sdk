@@ -96,7 +96,7 @@ theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem tcpTopRel_of_owed_view_eq [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hview : (owedLaw laws).view s0.owed = (owedLaw laws).view s.owed)
@@ -113,8 +113,6 @@ theorem tcpTopRel_of_owed_view_eq [noCookie : NoCookieKey cookieKey] {mem : memo
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s0 l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := fun i r => by
     simp only [SlotSome, hcnt, hrow]
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness

@@ -168,7 +168,7 @@ theorem synSent_unsent_deferred_controlOnly
 
 /-- On an unsent `SYN-SENT` row, an incoming bare `<SYN>` leaving effective send MSS `0`
 satisfies `controlOnly` via `synSentSynNeedsReset`. -/
-theorem synSent_unsent_zeroMss_controlOnly [noCookie : NoCookieKey cookieKey]
+theorem synSent_unsent_zeroMss_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -196,8 +196,6 @@ theorem synSent_unsent_zeroMss_controlOnly [noCookie : NoCookieKey cookieKey]
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
   have four : HasFourTuple row.state := by rw [state]; trivial

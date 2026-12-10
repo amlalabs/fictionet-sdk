@@ -594,7 +594,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
 
 /-- The first handoff extends the kept endpoint history without changing the
 layer projections or either host queue. -/
-theorem kept_append_firstDeferred [noCookie : NoCookieKey cookieKey] {receiveBytes : Usize}
+theorem kept_append_firstDeferred {receiveBytes : Usize}
     {key : Array U8 32#usize}
     {l : List (CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
@@ -619,8 +619,6 @@ theorem kept_append_firstDeferred [noCookie : NoCookieKey cookieKey] {receiveByt
       (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened ∧
     after.proto = c.proto := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)

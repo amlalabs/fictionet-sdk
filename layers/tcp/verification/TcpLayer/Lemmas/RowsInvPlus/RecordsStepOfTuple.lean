@@ -168,12 +168,10 @@ def RecordsStep (mem : memory.Memory M Bf Rn Rw Ow)
     DueInv mem laws s' cs' l' ∧ (RecordsInv laws s cs → RecordsInv laws s' cs')
 
 /-- The carried relation after a step that names its witness. -/
-theorem TcpTopInvPlus.of_step [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s' l' h') (step : RecordsStep mem laws config key cookieKey s cs s' l')
     (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key cookieKey s' l' h' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs', reads, rows, notBefore, due, records⟩ := step
   exact ⟨rel.kept, rel.clock_inv, rel.host_queue,
     ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
@@ -544,7 +542,7 @@ theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 
 /-- A records step from the witness tuple of the grown log, given the records
 of every witness the tuple can name. -/
-theorem recordsStep_of_tuple [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {Q : (Nat → List (Inc Msg)) → Prop}
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
@@ -552,8 +550,6 @@ theorem recordsStep_of_tuple [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf
       DueInv mem laws s' cs' l' ∧ Q cs')
     (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs') :
     RecordsStep mem laws config key cookieKey s cs s' l' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs', reads, rows, notBefore, due, q⟩ := H
   exact ⟨cs', reads, rows, notBefore, due, records cs' q⟩
 

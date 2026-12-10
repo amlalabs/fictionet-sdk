@@ -257,10 +257,10 @@ def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) : Prop :=
           ⟨RttProofs.config row.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs)
     -- the log before and after the arrival
     (hnp : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened staleOffer handedOff)
+        (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened staleOffer handedOff cookie)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
@@ -300,7 +300,7 @@ theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := inc.own.any Ev.isRebuilt))
     (hxt : x.t = t)
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
@@ -363,7 +363,7 @@ theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
       cases rtt <;> simp [synAckUrgRest, estTail, reactCall]
     reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
       htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete
-      (fun n hn => (htr n hn).withCookie _)
+      (fun n hn => by exact_flag (htr n hn))
     carried := rfl
     agreed := fun hs => absurd hs
       (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
@@ -1002,10 +1002,10 @@ theorem arrive_synSent_synAck_urgPast [noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) :=
     fun n hn => by
       rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn
-      exact traceNew.cookie_eq (TcpLayerCookie.own_rebuilt_false reads matched.in_names incMember)
+      exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     echoOk accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
@@ -1685,10 +1685,10 @@ theorem arrive_synSent_synAck_urgFinIn [noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key n 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) :=
     fun n hn => by
       rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn
-      exact traceNew.cookie_eq (TcpLayerCookie.own_rebuilt_false reads matched.in_names incMember)
+      exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     echoOk accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc

@@ -414,7 +414,7 @@ private theorem take_falls_to_general_of_syn
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose decoded segment is
 discarded by `syn_ignored = ok true`. Works for ANY `s` (even with `Established`
 rows) because `SYN = true` prevents `Tcp.take` from entering the fast path! -/
-theorem arrive_transport_ignored [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -460,8 +460,6 @@ theorem arrive_transport_ignored [noCookie : NoCookieKey cookieKey] {mem : memor
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=
@@ -567,7 +565,7 @@ theorem arrive_transport_ignored [noCookie : NoCookieKey cookieKey] {mem : memor
     unfold TcpProtoSpec.discardsSyn at h1 ⊢
     simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq,
       hSource] using h1
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let he : HostEv Msg := .ignored t arr
   obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le

@@ -119,8 +119,7 @@ theorem take_general_closing_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hst2 : row2.state = .Closing)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s.cookies = none := by cookie_none) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
@@ -402,8 +401,7 @@ theorem take_general_closing_row
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now

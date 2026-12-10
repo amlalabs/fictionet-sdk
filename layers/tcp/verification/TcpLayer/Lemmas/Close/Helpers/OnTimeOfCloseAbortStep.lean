@@ -45,7 +45,7 @@ slot `nm.row` stays live (`inc'.proto = inc.proto ++ ext` with non-received even
 at time `t`, including `ext = []` or `[.closeRequested t]`) and when slot `nm.row`
 closes (`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at
 time `t` and `ended inc'.proto = true`). -/
-theorem onTime_of_close_abort_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
@@ -79,8 +79,6 @@ theorem onTime_of_close_abort_step [noCookie : NoCookieKey cookieKey] {mem : mem
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro hrec
   set nmId := slotRecordId nmRow r
   obtain ⟨hack_l, hfin_l, hlive_l⟩ :=

@@ -31,12 +31,12 @@ namespace TcpLayerTopCloseArriveTwRfc
 `.report x.t .aborted`: closes the incarnation with `EndpointTraceUntimed`,
 `NoPendingEndpointObligations`, `owedReplies = []`, `pendingAbort = false`, `ended = true`,
 `RetransmittedOnExpiry`, and `ActiveOpenSentOk`! -/
-theorem endpoint_snoc_tw_reset {Secret M : Type}
+theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -60,7 +60,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     let tr2 := tr ++ [.received x m, .report x.t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr2 reopened ∧
     owedReplies a (proj tr2) = [] ∧
     pendingAbort a (proj tr2) = false ∧
@@ -85,7 +85,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
     exact (het.2.2.2.2.1.2.2.2.1 cap hcap).1
   -- Step 1: `tr1 := tr ++ [.received x m]` satisfies `EndpointTraceUntimed`
   set tr1 : List (Entry M) := tr ++ [.received x m]
-  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff :=
+  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie :=
     endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
       hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
       (by simpa [isTwSynDrop, hact_rst] using offer) challenge
@@ -213,7 +213,7 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
         simp [h] at hout
     · omega
   -- Prove `EndpointTraceUntimed` on `tr2 = tr1 ++ [er]`
-  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff := by
+  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie := by
     rw [htr2_eq]
     refine ⟨?_, ?_, hCfgV1, hTsEq1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

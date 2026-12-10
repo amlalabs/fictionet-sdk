@@ -226,6 +226,8 @@ theorem arrive_closed_port_untaken_plus [noCookie : NoCookieKey cookieKey] {s : 
   arriveOblPlus_of_rowsSame H fun _ =>
     arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       H.toRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
+      (hans := TcpLayerCookieCongr.overflowUntaken_of_none (TcpLayerCookieCongr.overflowNone_of_noKey
+        (TcpLayerTopInv.TcpTopInv.cookies_none_of H.toRel NoCookieKey.eq) _ _ _ _))
 
 /-- `arrive_listen_reset_full` at a named witness `cs`. -/
 theorem arrive_listen_reset_full_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -300,7 +302,7 @@ theorem arrive_listen_reset_full_plus [noCookie : NoCookieKey cookieKey] {s : Tc
 
 /-! ## A segment that does not decode -/
 
-theorem arrive_transport_discarded_same_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -357,7 +359,7 @@ theorem arrive_transport_discarded_same_plus [noCookie : NoCookieKey cookieKey] 
 
 /-! ## A decoded group arrival -/
 
-theorem arrive_transport_group_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)

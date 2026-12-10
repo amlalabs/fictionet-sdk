@@ -196,7 +196,6 @@ theorem quiet_cut_step_and_latch_tail [noCookie : NoCookieKey cookieKey]
     show quietReaction c c' c.now.val (decide (eceCut c sg)) = _
     rw [decide_eq_true hcut, TcpLayerTopEceCutReaction.quietReaction_of_ru_ne hru, vcong]
   obtain ⟨net', -, -, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts (seg := arv.segment)
     hmatch0 hrec.2.1 hft (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
     (TcpLayerTopRowReads.ecnMayMarkReady_of_not_synRecv

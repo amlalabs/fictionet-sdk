@@ -256,7 +256,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run [noCooki
       decoded.options.mss steppedRead (by rw [tickedState]; exact conn.State.noConfusion)]
     simp only [tickedState, Bool.and_false]
   have result := TcpLayerTakeGeneralRowQuiet.row_quiet mem clockRead decode segment keep find tick
-    retained ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow
+    retained ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow laws.rows
     ((arrive_row_with_time_wait_reduce
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -45,8 +45,7 @@ theorem take_general_time_wait_donor {M B E R O : Type}
     (notDue : isTimeWaitDue live clock = false)
     (arrived : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst live decoded seg bytes ce offers = ok (.None, after))
-    (noKey : host.cookies = none := by cookie_none) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst live decoded seg bytes ce offers = ok (.None, after)) :
     ∃ final,
       Tcp.take_general mem host net bytes syns ce now = ok (.Row slot, final) ∧
       SlotUpdate mem stepped final slot after := by
@@ -61,7 +60,7 @@ theorem take_general_time_wait_donor {M B E R O : Type}
       read (by rw [rowState']; exact conn.State.noConfusion)]
     simp only [rowState', Bool.and_false]
   have result := TcpLayerTakeGeneralRowQuiet.row_quiet mem clockRead decode segment keep find tickHost
-    handoff ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow
+    handoff ((owedLaw laws).as_ref _) (fun _ => ⟨noReset, noSynReset⟩) changeRow laws.rows
     ((arrive_row_with_time_wait_reduce
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

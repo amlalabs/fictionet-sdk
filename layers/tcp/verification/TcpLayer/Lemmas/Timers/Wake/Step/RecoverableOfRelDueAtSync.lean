@@ -726,7 +726,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `Recoverable l t` from `TcpTopRel` + `Recoverable l (latest l)` when every active row
 either is already deferred at `s.clock` (giving `AckDeferredBelow`) or is quiet for ACKs
 with `t ≤ timers.ack`. -/
-theorem recoverable_of_rel_due_at_sync [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -743,9 +743,7 @@ theorem recoverable_of_rel_due_at_sync [noCookie : NoCookieKey cookieKey] {mem :
           ¬ (row.incarnation.ack_owed = true ∧ row.owes = true)) ∧
        (row.incarnation.timers.ack ≠ seq.FAR → t ≤ row.incarnation.timers.ack.val))) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l s.clock.val := by
+  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk

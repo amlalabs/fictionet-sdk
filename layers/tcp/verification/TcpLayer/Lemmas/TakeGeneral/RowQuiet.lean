@@ -3,6 +3,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # A `take_general` run whose row answers no reply
 
@@ -56,11 +57,12 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row, back))
+    (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
       decoded.fields.source_port decoded.fields.destination_port ce offers eff = ok (.None, row'))
-    (noKey : s.cookies = none := by cookie_none) :
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row sg := by confirm_quiet) :
     Tcp.take_general mem s network bytes syns ce now =
       ok (.Row at_, if row'.reports.pending then
           { s2 with rows := back (some row'), reports_owed := true }
@@ -68,8 +70,8 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
   obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row'
   exact TcpLayerTakeGeneral.take_general_row_eq mem s s1 s2 s2 network bytes syns ce now eff
     decoded sg at_ offers owed row row' back .None tos hop tsVal clock decode seg keep find tick
-    (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
-      (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey clock) tick))
+    (TcpLayerCookieQuiet.open_cookie_listener_quiet mem
+      (TcpLayerCookieQuiet.row_of_row_mut lawful slot) (quiet.after_tick mem clock tick))
     handoff view room slot arrived fields
 
 end TcpLayerTakeGeneralRowQuiet

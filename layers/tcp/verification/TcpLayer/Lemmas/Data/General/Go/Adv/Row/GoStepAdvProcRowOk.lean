@@ -435,7 +435,6 @@ theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Me
   have hsb : Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-    replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
     have h := advancing_ack_sent_before (l' := l') (nm' := slotRecordId at_ c') (x := x) (m := m)
       (bufLaw laws) (runsLaw laws) htr env hmatch0 hest hUnaX hgo hlift hadv frame o_fin (fun hui => by
         have heq : c.send.una = c.send.iss := UScalar.eq_of_val_eq hui
@@ -706,7 +705,6 @@ theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Me
       (slotRecordId at_ c') c' inc' := by
     have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
     obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-    replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
     have hsnd'' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: es)) := by
       have h := hsnd

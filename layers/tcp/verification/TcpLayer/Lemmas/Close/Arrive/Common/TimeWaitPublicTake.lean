@@ -22,7 +22,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT row bypasses prediction. The ordinary take may borrow the row
 before entering the general path, so the proof follows the returned storage. -/
-theorem time_wait_public_take_general [noCookie : NoCookieKey cookieKey]
+theorem time_wait_public_take_general
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -46,8 +46,6 @@ theorem time_wait_public_take_general [noCookie : NoCookieKey cookieKey]
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
@@ -58,7 +56,7 @@ theorem time_wait_public_take_general [noCookie : NoCookieKey cookieKey]
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have started : TcpTopRel mem laws config key none start l h :=
+  have started : TcpTopRel mem laws config key cookieKey start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
