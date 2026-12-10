@@ -38,7 +38,7 @@ fn arrive_row_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) 
 
 /// The coefficients of `arriveRowBound`: the constant, `E`, `R`, `F`, `L`,
 /// `E * L`.
-const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) = (0, 0, 0, 0, 0, 0);
+const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) = (1_000_000, 1000, 1000, 1000, 1000, 100);
 
 /// The sizes of one host's rows.
 #[derive(Clone, Copy, Debug)]
