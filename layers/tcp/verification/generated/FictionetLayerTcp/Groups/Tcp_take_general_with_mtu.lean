@@ -4,11 +4,13 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_RST
+public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.Owed
+public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.Lookup
-public import FictionetLayerTcp.Groups.Arrived
-public import FictionetLayerTcp.Groups.output_Built
-public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
@@ -97,7 +99,23 @@ def Tcp.take_with_mtu
       let i1 ← Slice.index_usize bytes 13#usize
       let i2 ← lift (i1 &&& arrive.SYN)
       if i2 = 0#u8
-      then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+      then
+        let b := core.option.Option.is_none self.cookie_sent_at
+        if b
+        then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+        else
+          let i3 ← lift (arrive.ACK ||| arrive.RST)
+          let i4 ← lift (i1 &&& i3)
+          if i4 != arrive.ACK
+          then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+          else
+            if ce
+            then
+              Tcp.take_general_with_mtu memoryMemoryInst self network bytes
+                syns ce now mtu
+            else
+              Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes
+                syns now mtu
       else
         Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
           now mtu

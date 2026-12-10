@@ -172,9 +172,9 @@ public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
 public import FictionetLayerTcp.Groups.arrive_Conn_paws_rejects_fields
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_crossing_awaited
+public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
 public import FictionetLayerTcp.Groups.arrive_Conn_update_window
 public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
-public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
 public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
@@ -436,6 +436,7 @@ public import FictionetLayerTcp.Groups.Owed_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Owed_Insts_CoreCmpPartialEqOwed_eq
 public import FictionetLayerTcp.Groups.Owed_wire_len
 public import FictionetLayerTcp.Groups.RESETS
+public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.Arrived_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Arrived_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.Arrived_Insts_CoreCmpPartialEqArrived_eq
@@ -480,6 +481,7 @@ public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
@@ -516,6 +518,7 @@ public import FictionetLayerTcp.Groups.output_round_sent
 public import FictionetLayerTcp.Groups.output_Conn_sent_zwp
 public import FictionetLayerTcp.Groups.output_Conn_resent
 public import FictionetLayerTcp.Groups.output_Conn_resend_waits
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.ring_Ring_run_at
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 public import FictionetLayerTcp.Groups.Tcp_take_owed
