@@ -1491,13 +1491,7 @@ impl<M: Memory> Tcp<M> {
     /// It reads the header words again from `bytes`, which `take` checked
     /// (at least 20 octets): passing them would keep them live in `take`.
     #[inline(never)]
-    fn take_scanned(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        now: u64,
-    ) -> Arrived {
+    fn take_scanned(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
         let w0 = be32(bytes, 0);
         let source_port = (w0 >> 16) as u16;
         let destination_port = (w0 & 0xffff) as u16;

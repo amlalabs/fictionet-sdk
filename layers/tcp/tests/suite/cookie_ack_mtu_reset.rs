@@ -64,7 +64,12 @@ fn full_port(keyed: bool) -> Host {
     assert_eq!(host.cookie_ack_mtu, 0, "after set_cookie_key");
     host.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        host.take(&A_TO_B, &to_listener(10000, 100, 0, F_SYN, &[]), Syns::Taken, 0),
+        host.take(
+            &A_TO_B,
+            &to_listener(10000, 100, 0, F_SYN, &[]),
+            Syns::Taken,
+            0
+        ),
         Arrived::Row(0)
     );
     drain(&mut host, 0);
@@ -75,7 +80,8 @@ fn full_port(keyed: bool) -> Host {
 fn take(host: &mut Host, bytes: &[u8], ce: bool, now: u64, mtu: u32) -> Arrived {
     let arrived = host.take_with_mtu(&A_TO_B, bytes, Syns::Taken, ce, now, mtu);
     assert_eq!(
-        host.cookie_ack_mtu, 0,
+        host.cookie_ack_mtu,
+        0,
         "after take_with_mtu at mtu {mtu}, ce {ce}, {} octets",
         bytes.len()
     );
@@ -87,7 +93,13 @@ fn a_confirmed_cookie_is_seated_at_the_device_mtu_and_the_stash_is_cleared() {
     for mtu in [576u32, 1280, 1500] {
         let mut host = full_port(true);
         assert_eq!(
-            take(&mut host, &to_listener(10001, 200, 0, F_SYN, &[]), false, 1, mtu),
+            take(
+                &mut host,
+                &to_listener(10001, 200, 0, F_SYN, &[]),
+                false,
+                1,
+                mtu
+            ),
             Arrived::Cookie
         );
         let [(iss, _)] = drain(&mut host, 1)[..] else {
@@ -132,7 +144,13 @@ fn every_route_leaves_the_stash_at_zero() {
             let mut host = full_port(keyed);
             let mut now = 1u64;
             // A cookie (or, without a key, nothing), then the listener.
-            take(&mut host, &to_listener(10001, 200, 0, F_SYN, &[]), false, now, mtu);
+            take(
+                &mut host,
+                &to_listener(10001, 200, 0, F_SYN, &[]),
+                false,
+                now,
+                mtu,
+            );
             let iss = drain(&mut host, now).first().map_or(0, |s| s.0);
             host.listen(1, 80, Bound::Any).unwrap();
             for round in 0..400u64 {
