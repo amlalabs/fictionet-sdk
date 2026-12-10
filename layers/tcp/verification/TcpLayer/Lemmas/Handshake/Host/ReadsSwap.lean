@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.OpensFrame
 
 /-! # `HostReads` when a record's live log is read under another `Agreed`
 
@@ -185,6 +186,27 @@ theorem hardIcmpCloseOk_swap (hcs : cs nm = init ++ [L]) (hnp : NoProc L.proto)
     simp only [hn, ↓reduceIte]
     exact hcur
 
+theorem kept_swap (hcs : cs nm = init ++ [L]) (hnp : NoProc L.proto)
+    (pre : List (HostEv Message)) :
+    kept (swapCs cs nm init L a') pre = kept cs pre := by
+  unfold kept
+  apply List.flatMap_congr
+  intro n _
+  unfold keptAt swapCs
+  by_cases hn : n = nm
+  · subst hn
+    simp only [↓reduceIte, hcs]
+    rcases current_swap init L a' (subLog n pre).length with h | ⟨h1, h2⟩
+    · rw [h]
+    · rw [h1, h2]
+      cases awaitsAt n pre with
+      | none => rfl
+      | some w =>
+        dsimp only
+        rw [TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed a' L.agreed
+          (noProc_prefix L hnp ((subLog n pre).length - totalOwn init))]
+  · simp only [hn, ↓reduceIte]
+
 end Readings
 
 /-- `EvOk` from the same readings, the hard-ICMP close carried by `hhard`
@@ -196,8 +218,9 @@ theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (Hos
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hhard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive →
-      HardIcmpCloseOk cs2 pre n t passive) {dropSynFin : Bool} :
-    EvOk cs1 pre e dropSynFin → EvOk cs2 pre e dropSynFin := by
+      HardIcmpCloseOk cs2 pre n t passive)
+    (hkept : kept cs1 pre = kept cs2 pre) {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
+    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
   intro hev
   cases e with
   | conn n x =>
@@ -252,8 +275,14 @@ theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (Hos
     rwa [← hheld]
   | discarded t src dst s e' => exact hev
   | refused t l la why => exact hev
-  | cookie t a r => exact (evOk_cookie_none _ _ t a r _ hev).elim
-  | cookieHeld t a => exact (evOk_cookieHeld_none _ _ t a _ hev).elim
+  | cookie t a r =>
+    unfold EvOk at hev ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hev
+    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h8⟩
+  | cookieHeld t a =>
+    unfold EvOk at hev ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hev
+    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
 
 /-! ## The record's log list with the last log swapped -/
 
@@ -375,7 +404,7 @@ theorem hostReads_agreed_swap {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret
     TcpLayerTopFrameHostNoProcAgreed.recReads_other hwhole hmem hcs_nm hcsn hcso hnp hrec hts hne hn
   refine ⟨?_, ?_, ⟨hopen1, ?_⟩, ?_, ?_, ?_, hpw,
     TcpLayerTopFrameHostNoProcAgreed.handOffsOk_swapped hwhole hmem hcs_nm hcsn hcso hnp hrec,
-    TcpLayerCookie.cookieOpensOk_none_congr cookieOpens⟩
+    TcpLayerCookie.cookieOpensOk_congr cookieOpens (fun i _ n _ => hrec _ n)⟩
   -- RecReads of every record
   · intro n hn
     by_cases heq : n = nm
@@ -423,7 +452,8 @@ theorem hostReads_agreed_swap {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret
   -- EvOk
   · intro i e hi
     exact evOk_of_readings (hheld _).symm (fun n => (hrec _ n).symm) (fun n => (hts _ n).symm)
-      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hnp hh) (hevok i e hi)
+      (fun n t p hh => hardIcmpCloseOk_swap a' hcs_nm hnp hh) (kept_swap a' hcs_nm hnp _).symm
+      (hevok i e hi)
   -- IncHostOpenOk: refusals
   · intro i t l la hi
     obtain ⟨n, hn, c, evs, hcur, hend', hp1, hp2, hdisj⟩ := hopen2 i t l la hi

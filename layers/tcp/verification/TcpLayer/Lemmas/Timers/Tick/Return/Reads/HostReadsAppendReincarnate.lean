@@ -34,8 +34,8 @@ section Step
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
-theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+theorem hostReads_append_reincarnate_entries {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair AddressesRoutes.Address} (hp : p = c.pair)
     (E : List (Entry Msg)) (last : Entry Msg)
@@ -65,7 +65,7 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ ((E ++ [last]).map (tickTag p)).map (HostEv.conn nm))
-      (csEnd cs nm pre (endIncWith c E last) [c_new]) := by
+      (csEnd cs nm pre (endIncWith c E last) [c_new]) cookies := by
   refine hostReads_append_reincarnate_entries_of_mid_tcbs hR hnm hcs hp E last ht entryTime
     entryTag entryNoOpen ?_ hpair_new hown_new hnot_end_new hfol hchoice entryOk htcb
     complete ordinary ?_ ?_ hokEnd hok_new hre

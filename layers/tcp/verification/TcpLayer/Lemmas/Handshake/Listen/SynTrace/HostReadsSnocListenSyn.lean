@@ -223,10 +223,13 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
         have sameLog : inc'.carried ++ inc'.own.take ((subLog nm (log.take k)).length - totalOwn init) =
             inc.carried ++ inc.own.take ((subLog nm (log.take k)).length - totalOwn init) := by
           simp [inc', List.take_append_of_le_length enough]
-        simp only [current, sameLog, listen_proto_take_nil inc hproto]
+        simp only [current, sameLog]
+        have e0 := listen_proto_take_nil inc hproto ((subLog nm (log.take k)).length - totalOwn init)
         cases awaitsAt nm (log.take k) with
         | none => rfl
         | some w =>
+          dsimp only
+          rw [e0]
           have start (a : Agreed) : phase a [] = .start := rfl
           simp [start]
     · simp [cs', hn]

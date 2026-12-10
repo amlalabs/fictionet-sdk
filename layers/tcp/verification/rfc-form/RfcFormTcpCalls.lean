@@ -871,18 +871,18 @@ section Bridge
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
-theorem controlOnly_of_listenSynNeedsReset {log : List (CallsEv Message)}
+theorem controlOnly_of_listenSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : listenSynNeedsReset cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
+    (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inl needsReset)))⟩
 
-theorem controlOnly_of_synSentSynNeedsReset {log : List (CallsEv Message)}
+theorem controlOnly_of_synSentSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : synSentSynNeedsReset cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
+    (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inr needsReset)))⟩
 
 /-- Every `Allowed` log of `HostCalls.form` projects directly to an `Allowed`

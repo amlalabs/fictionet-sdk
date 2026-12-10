@@ -289,9 +289,9 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   have hmore_net : more.localAddress = net.localAddress := by rw [hmore_loc, ← hfits.2.2]; exact hloc_net
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened
-      (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) :=
+      (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) (inc.own.any Ev.isRebuilt) :=
     TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess
-      (htr0.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hnm hinc_mem)) hnp hend hntw hchallenge
+      htr0 hnp hend hntw hchallenge
       htime_tr (by rw [show proj (entries inc.log) = inc.proto from rfl]; exact hv1) hloc_net
       hretRoute hnab hne (fun hp hs _ => htsStart hp hs) hflt
   have hnp1 : NoPendingEndpointObligations cfg inc.agreed (entries inc.log ++ [.received x m])
@@ -323,7 +323,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     hipf hlocAddr
   have hok1 : inc1.Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1.withCookie _⟩
+    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact_flag htr1⟩
     simp only [inc1, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown0 e0 he0
@@ -335,7 +335,8 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   have htr1Context :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed
         (entries inc.log ++ [.received x m]) inc.start.isReopened
-        (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1) := by
+        (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1)
+        (inc.own.any Ev.isRebuilt) := by
     obtain ⟨network', found, _, trace⟩ := contextual
     change network inc.pair = some network' at found
     rw [hnet] at found
@@ -344,8 +345,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
       inc.start.isReopened (hostStaleOffer (L ++ [ev1]) cs1 nm inc1)
       (hostHandedOff (L ++ [ev1]) cs1 nm inc1) (inc1.own.any Ev.isRebuilt) at trace
     rw [hent1] at trace
-    exact trace.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry inc.own _).trans
-      (TcpLayerCookie.own_rebuilt_false hR hnm hinc_mem))
+    exact trace.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry inc.own _)
   have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent cfgOf
     secret net tolPpm cfg inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened tx more
     htr1Context hnp1
@@ -375,7 +375,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
   -- The extended logs are correct for their pair.
   have hok2 : inc2.Ok cfgOf secret tolPpm cfg
       (hostStaleOffer (L ++ [ev1]) cs1 nm inc1) (hostHandedOff (L ++ [ev1]) cs1 nm inc1) := by
-    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent2, hent1]; exact hstep2.1.withCookie _⟩
+    refine ⟨net, hnet, fun e0 he0 => ?_, by rw [hent2, hent1]; exact_flag hstep2.1⟩
     simp only [inc2, inc1, extendLast, List.mem_append, List.mem_singleton] at he0
     rcases he0 with (he0 | rfl) | rfl
     · exact hown0 e0 he0
