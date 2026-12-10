@@ -65,8 +65,20 @@ fn ticks(rows: usize, owed: usize) -> u64 {
 }
 
 /// The rank `tcp_no_hangs` states: twice the time left before `FAR` on the
-/// host's clock, and one while the host's own wake has come on its clock.
+/// host's clock, and one while the host's own wake has come on its clock and
+/// is before `FAR - 1`. A wake of `FAR - 1` (`earliest_near_max`) is not
+/// counted: a host whose clock is `FAR - 1` rests with that wake, and no
+/// poll the statement counts (`now < u64::MAX / 2`) reaches it
+/// (`due_rest_at_far_clock_keeps_rank`).
 fn rank(h: &Host) -> u128 {
+    let w = Layer::wake(h);
+    let due = u128::from(w <= h.clock && w < FAR - 1);
+    2 * u128::from(FAR - h.clock) + due
+}
+
+/// The rank as first typed: one while the wake has come on the clock, at
+/// any value.
+fn rank_first(h: &Host) -> u128 {
     let due = u128::from(Layer::wake(h) <= h.clock);
     2 * u128::from(FAR - h.clock) + due
 }
@@ -800,6 +812,77 @@ fn no_hangs_below_defers() {
 #[test]
 fn no_hangs_below_refuses() {
     check(Below::Refuses, 200);
+}
+
+/// `rank` at the clock's last value, `FAR - 1`, polled at a small `now`: a
+/// due rest that keeps the rank. Row 0 enters TIME-WAIT at `FAR - 1000`, so
+/// its 2 MSL deadline saturates at `FAR` and `earliest_near_max` answers
+/// `FAR - 1` for it. Row 1 defers a segment at `FAR - 999`, and a reset
+/// from the peer at `FAR - 1` closes it, leaving the deferral behind the
+/// clock (wake 0). Polled at 5, the layer is due, rests (the deferral
+/// cleared, row 1 closed, row 0 not yet due) and leaves the wake `FAR - 1`:
+/// after `5`, not `u64::MAX`, and on the clock, so `rank_first` is `2 + 1`
+/// before and after: `rank_rest_lt` with the rank as first typed (`w' =
+/// U64.max ∨ rank s' < rank s`) is false here. `rank` falls from 3 to 2.
+#[test]
+fn due_rest_at_far_clock_keeps_rank() {
+    use crate::common::{drain, drain_reports, made_rows, row_send, settle};
+    use fictionet_layer_tcp::State;
+    let mut a = made_rows(2, 4096, 3);
+    let mut b = made_rows(2, 4096, 5);
+    b.listen(0, 80, Bound::Any).unwrap();
+    b.listen(1, 81, Bound::Any).unwrap();
+    for at in 0..2usize {
+        let ends = Ends {
+            network: A_TO_B,
+            local_port: 10000 + at as u16,
+            remote_port: 80 + at as u16,
+        };
+        a.connect(at, ends, 1).unwrap();
+    }
+    settle(&mut a, &mut b, 1);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(a.rows[1].incarnation.state, State::Established);
+    let t = FAR - 1000;
+    let n0 = name_of(&a, 0).unwrap();
+    let _ = a.host_call(t, TcpHostCall::Close { name: n0 });
+    settle(&mut a, &mut b, t);
+    let m0 = name_of(&b, 0).unwrap();
+    let _ = b.host_call(t, TcpHostCall::Close { name: m0 });
+    settle(&mut a, &mut b, t);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    drain_reports(&mut a);
+    drain_reports(&mut b);
+    assert!(row_send(&mut a, 1, &[0x11; 100]).unwrap_or(0) > 0);
+    assert!(prepare(&mut a, t + 1).is_some(), "row 1 offers its text");
+    Layer::deferred(&mut a, t + 1);
+    assert!(a.deferred_mask != 0 && a.deferred_at == t + 1);
+    let m1 = name_of(&b, 1).unwrap();
+    let _ = b.host_call(FAR - 1, TcpHostCall::Abort { name: m1 });
+    for seg in drain(&mut b, FAR - 1) {
+        let _ = a.take(&B_TO_A, &seg, Syns::Taken, FAR - 1);
+    }
+    assert_eq!(a.rows[1].incarnation.state, State::Closed);
+    drain_reports(&mut a);
+    assert_eq!(a.clock, FAR - 1);
+    assert!(a.deferred_mask != 0 && a.deferred_at != a.clock);
+    let now = 5;
+    let wake_before = Layer::wake(&a);
+    let first_before = rank_first(&a);
+    let rank_before = rank(&a);
+    assert!(wake_before <= now, "due at {now}: wake {wake_before}");
+    assert!(prepare(&mut a, now).is_none(), "prepare answers nothing");
+    assert!(matches!(Takes::pull(&mut a, now), Pulled::Nothing), "pull answers nothing");
+    let w = Layer::wake(&a);
+    let first = rank_first(&a);
+    let r = rank(&a);
+    println!(
+        "due at {now} (wake {wake_before}), rested with wake {w}, first rank {first_before} -> {first}, rank {rank_before} -> {r}"
+    );
+    assert!(w > now && w != u64::MAX, "the rest leaves a later wake that is not never");
+    assert_eq!(w, FAR - 1);
+    assert_eq!(first, first_before, "the first rank is kept: 2 * 1 + 1 before and after");
+    assert!(r < rank_before, "the rank falls: the wake FAR - 1 is not counted");
 }
 
 /// A large flight refused one segment at a time: ESTABLISHED with the
