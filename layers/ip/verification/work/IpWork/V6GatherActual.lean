@@ -65,18 +65,22 @@ theorem v6.gather_capacity_work
         intro data hData
         apply Bounded.bind_lift
         intro b hb
-        split
-        · exact Bounded.pure_le _ _
-        · split
-          · exact Bounded.pure_le _ _
-          · split
-            · exact Bounded.pure_le _ _
-            · apply Bounded.bind_lift
+        apply Bounded.ite_same
+        · intro _; exact Bounded.pure_le _ _
+        · intro _
+          apply Bounded.ite_same
+          · intro _; exact Bounded.pure_le _ _
+          · intro _
+            apply Bounded.ite_same
+            · intro _; exact Bounded.pure_le _ _
+            · intro _
+              apply Bounded.bind_lift
               intro i4 hi4
-              split
-              · exact Bounded.pure_le _ _
-              · apply Bounded.bind_sub (K₁ := 0)
-                · split <;> exact Bounded.pure _
+              apply Bounded.ite_same
+              · intro _; exact Bounded.pure_le _ _
+              · intro _
+                apply Bounded.bind_sub (K₁ := 0)
+                · apply Bounded.ite_same <;> intro _ <;> exact Bounded.pure _
                 · intro eff _ _
                   apply Bounded.bind_lift
                   intro stop hStop
@@ -90,9 +94,10 @@ theorem v6.gather_capacity_work
                       rcases slot with ⟨j, r⟩
                       dsimp only at hSlotCount
                       dsimp only
-                      split
-                      · exact Bounded.pure_le _ _
-                      · have hKeepCount := reasm.Reassembly.keep_headers_count memoryMemoryInst
+                      apply Bounded.ite_same
+                      · intro _; exact Bounded.pure_le _ _
+                      · intro _
+                        have hKeepCount := reasm.Reassembly.keep_headers_count memoryMemoryInst
                         have hPlaceCount := reasm.Reassembly.place_count memoryMemoryInst
                         have hMarkCount := reasm.Reassembly.mark_ecn_count memoryMemoryInst
                         have hEndsCount := reasm.Reassembly.ends_count memoryMemoryInst
