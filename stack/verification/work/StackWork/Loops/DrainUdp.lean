@@ -14,13 +14,13 @@ variable {M B P R AD : Type} (mem : memory.Memory M B P R AD)
 private theorem drain_udp_inactive (udp : Udp M B P R AD) (now : U64) :
     Bounded (tx.drain_udp_pulls_loop mem udp now false) 0 := by
   rw [tx.drain_udp_pulls_loop]
-  bound_done
+  exact Bounded.pure udp
 
 private theorem drain_udp_empty (udp : Udp M B P R AD) (now : U64)
     (empty : udp.send_error = none) :
     Bounded (tx.drain_udp_pulls_loop mem udp now true) 1 := by
   rw [tx.drain_udp_pulls_loop]
-  simp only [Bool.true_eq, ↓reduceIte, empty]
+  simp only [↓reduceIte, empty]
   have stop := drain_udp_inactive mem udp now
   bound_done
 
@@ -36,7 +36,7 @@ theorem tx.drain_udp_pulls_loop_ordinary_work (udp : Udp M B P R AD)
     | some reason =>
       have fit := ordinary reason error
       rw [tx.drain_udp_pulls_loop]
-      simp only [Bool.true_eq, ↓reduceIte, error]
+      simp only [↓reduceIte, error]
       unfold fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       simp only [error, fit, ↓reduceIte]
       have stop := drain_udp_empty mem { udp with send_error := none } now rfl
