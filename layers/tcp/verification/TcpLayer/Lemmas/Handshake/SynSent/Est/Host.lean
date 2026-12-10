@@ -213,7 +213,7 @@ theorem synAck_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     unfold TcpLayerTopHandshakeHostReadsSwap.swapCs; simp
   have hph' : phase a' inc.proto ≠ .start := by
     rw [← phase_agreed inc.agreed a' hnp]; exact hph
-  have step := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (inc := { inc with agreed := a' })
+  have step := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (cookieKey := none) (inc := { inc with agreed := a' })
     (es := estTail Msg x.t rtt cg urg) hsw hnm hcsn hend hph' htime hact
     (estTail_react x.t rtt cg urg) hrest hfits
     (by rw [TcpLayerTopHandshakeHostReadsSwap.held_swap a' hcs hnp]; exact hdispatch)
