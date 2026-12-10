@@ -50,4 +50,38 @@ theorem configured_ip_unsent_work (self : StackDriven.IpState) (now : U64)
   fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.work
     configuredIpMem self now why
 
+/-- The related-state preparation composition uses the actual stack storage
+    certificate and its constant unsent certificate. Only the uniform
+    state-dimension budget and the two Link call bounds remain premises. -/
+theorem tx.Stack.prepare_ip_configured_related_work (self : Stack)
+    (config : fictionet_layer_ip.Config)
+    (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
+    (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
+    (half : config.reassembly_timeout_ms.val ≤ U64.max / 2) (P H W : Nat)
+    (prepareBudget : ∀ ip, RelatedIp config e4 e6 g4 g6 ct ip →
+      configured_ip_prepare_bound ip ≤ P)
+    (headerCost : ∀ link request, Bounded
+      (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+        LinkLayerState.Mem link request) H)
+    (wantCost : ∀ link request, Bounded
+      (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+        LinkLayerState.Mem link self.last_now request) W)
+    (holds : RelatedIp config e4 e6 g4 g6 ct self.ip) :
+    Bounded (tx.Stack.prepare_ip self)
+      (1 + ((IpLayerExpire.ipBurst configuredIpMem self.ip + 1) *
+        (1 + P + H + W +
+          fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.cost) +
+        Stack.sync_link_due.cost)) := by
+  unfold tx.Stack.prepare_ip
+  have prepareCost : ∀ ip, RelatedIp config e4 e6 g4 g6 ct ip → Bounded
+      (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+        configuredIpMem ip self.last_now) P :=
+    fun ip rel => (configured_ip_prepare_work ip self.last_now).mono (prepareBudget ip rel)
+  have loop := tx.Stack.prepare_ip_loop_valid_work self.last_now self.link self.ip none false
+    (RelatedIp config e4 e6 g4 g6 ct) (IpLayerExpire.ipBurst configuredIpMem)
+    P H W _ prepareCost headerCost wantCost
+    (fun ip why => configured_ip_unsent_work ip self.last_now why)
+    (related_ip_decreases config e4 e6 g4 g6 ct half self.last_now) holds
+  bound_done
+
 end fictionet_stack.Counted

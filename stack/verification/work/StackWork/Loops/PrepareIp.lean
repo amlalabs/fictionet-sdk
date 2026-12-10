@@ -26,7 +26,7 @@ theorem tx.Stack.prepare_ip_loop_valid_work
     (result : Option tx.IpStep) (done : Bool) (valid : StackDriven.IpState → Prop)
     (rank : StackDriven.IpState → Nat)
     (P H W U : Nat)
-    (prepareCost : ∀ ip, Bounded (prepare ip now) P)
+    (prepareCost : ∀ ip, valid ip → Bounded (prepare ip now) P)
     (headerCost : ∀ link request, Bounded (header link request) H)
     (wantCost : ∀ link request, Bounded (want link now request) W)
     (unsentCost : ∀ ip why, Bounded (unsent ip now why) U)
@@ -51,7 +51,7 @@ theorem tx.Stack.prepare_ip_loop_valid_work
       change Bounded _ ((rank ip + 1) * R)
       rw [eq]
       apply Bounded.bind_tick
-      apply Bounded.bind_dep (prepareCost ip)
+      apply Bounded.bind_dep (prepareCost ip holds)
       intro pair c run
       rcases pair with ⟨o, ip1⟩
       cases o with
@@ -95,7 +95,7 @@ theorem tx.Stack.prepare_ip_loop_work
     Bounded (tx.Stack.prepare_ip_loop now link ip result done)
       ((rank ip + 1) * (1 + P + H + W + U)) :=
   tx.Stack.prepare_ip_loop_valid_work now link ip result done (fun _ => True) rank
-    P H W U prepareCost headerCost wantCost unsentCost
+    P H W U (fun ip _ => prepareCost ip) headerCost wantCost unsentCost
     (fun a h b c f n m _ x y => ⟨trivial, decreases a h b c f n m x y⟩) trivial
 
 theorem tx.Stack.prepare_ip_work (self : Stack) (rank : StackDriven.IpState → Nat)
@@ -115,7 +115,7 @@ theorem tx.Stack.prepare_ip_work (self : Stack) (rank : StackDriven.IpState → 
     P H W U prepareCost headerCost wantCost unsentCost decreases
   bound_done
 
-private abbrev RelatedIp (config : fictionet_layer_ip.Config)
+abbrev RelatedIp (config : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
     (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
     (ip : StackDriven.IpState) : Prop :=
@@ -123,7 +123,7 @@ private abbrev RelatedIp (config : fictionet_layer_ip.Config)
 
 /-- The related successor of a completed prepare and unsent pair retains the
     IP invariant and decreases the already established burst measure. -/
-private theorem related_ip_decreases (config : fictionet_layer_ip.Config)
+theorem related_ip_decreases (config : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
     (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
     (half : config.reassembly_timeout_ms.val ≤ U64.max / 2) (now : U64)
@@ -174,7 +174,7 @@ theorem tx.Stack.prepare_ip_related_loop_work (config : fictionet_layer_ip.Confi
       ((IpLayerExpire.ipBurst ipMem ip + 1) * (1 + P + H + W + U)) :=
   tx.Stack.prepare_ip_loop_valid_work now link ip result done
     (RelatedIp config e4 e6 g4 g6 ct) (IpLayerExpire.ipBurst ipMem)
-    P H W U prepareCost headerCost wantCost unsentCost
+    P H W U (fun ip _ => prepareCost ip) headerCost wantCost unsentCost
     (related_ip_decreases config e4 e6 g4 g6 ct half now) holds
 
 theorem tx.Stack.prepare_ip_related_work (self : Stack) (config : fictionet_layer_ip.Config)
