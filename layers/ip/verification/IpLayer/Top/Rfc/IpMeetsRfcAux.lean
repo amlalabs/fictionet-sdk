@@ -209,10 +209,11 @@ theorem ip_meets_rfc_aux
                   on_time := hon_c,
                   held_then := (fun h => by cases h),
                   refused := (fun _ h => by cases h) }⟩
-            · have hrun2 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+            · have hrun2C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
                   (l ++ [ev, ev2]) q2 := by
                 rw [show l ++ [ev, ev2] = (l ++ [ev]) ++ [ev2] by simp]
-                exact .snoc hrun1 hstep2
+                exact .snoc hrun1C hstep2
+              have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
               have hnot6_2 : ∀ t p0 g0 pos0 fld0, ev2 ≠ .frag6 t p0 g0 pos0 fld0 := by
                 intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel2; cases hbel2
               have hinv6_2 := reasmV6Inv_of_step hstep2 hnot6_2 hinv6_1
@@ -315,7 +316,7 @@ theorem ip_meets_rfc_aux
                 { rel := (fun h => absurd rfl h),
                   at_clock := hat_ev,
                   on_time := (held_v4_onTime mem c e4 e6 g4 g6 hrun (fun k r hm _ => hinv.sound k r hm) hrun1 hhd _ hat_ev),
-                  held_then := (fun _ => heldThen_v4 mem c e4 e6 g4 g6 now hrun1 hinv6_1 hkept' hnow1
+                  held_then := (fun _ => heldThen_v4 mem c e4 e6 g4 g6 now hrun1C hinv6_1 hkept' hnow1
                 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd),
                   refused := (fun _ h => by cases h) }⟩
       | Ipv6 p mc =>
@@ -336,7 +337,7 @@ theorem ip_meets_rfc_aux
           ⟨s1, q0, pre, hpre, hinv1, hinv6_pre, hs4x, ev, q', hstep, hbel, habv, hdwn, htm, hbody⟩
         · right
           refine ⟨rfl, howes_of_fits now hinv hinv6 (hinv.unfinished hrun) hfits, hctrl6, [],
-            ⟨q, { aged := by simpa using hrq.aged, runs := by simpa using hrun, inv := hinv, v6_entries := hinv6, kept := by simpa using kept_offered _ hkept, now_eq := by simpa using hnow_eq }⟩,
+            ⟨q, { aged := by simpa using hrq.aged, runs := by simpa using hrunC, inv := hinv, v6_entries := hinv6, kept := by simpa using kept_offered _ hkept, now_eq := by simpa using hnow_eq }⟩,
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
         · left
@@ -412,10 +413,11 @@ theorem ip_meets_rfc_aux
                   held_then := (fun h => by cases h),
                   refused := (fun _ h => by cases h) }⟩
             · have hagio := hag.silent
-              have hrun2 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+              have hrun2C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
                   (l ++ ([ev] ++ ag ++ [ev2])) q2 := by
                 rw [show l ++ ([ev] ++ ag ++ [ev2]) = ((l ++ [ev]) ++ ag) ++ [ev2] by simp]
-                exact .snoc (runs_append_list hrun1 hag.runs) hstep2
+                exact .snoc (runs_append_list hrun1C hag.runs) hstep2
+              have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
               have hat_ev : r.At (r.clock l now) ([ev] ++ ag ++ [ev2]) := fun x hx t' ht' => by
                   simp only [List.mem_append, List.mem_singleton] at hx
                   rcases hx with (rfl | hx) | rfl
@@ -894,7 +896,7 @@ theorem ip_meets_rfc_aux
     have hnow' := hwt.now_eq
     have hinv' := hwt.inv
     refine ⟨s', [], hwant_ok,
-      ⟨q, { aged := by rw [hnow']; exact hrq.aged, runs := by simpa using hrun, inv := hinv', v6_entries := hinv6, kept := by simpa using hkept, now_eq := by rw [hnow']; simpa using hnow_eq }⟩,
+      ⟨q, { aged := by rw [hnow']; exact hrq.aged, runs := by simpa using hrunC, inv := hinv', v6_entries := hinv6, kept := by simpa using hkept, now_eq := by rw [hnow']; simpa using hnow_eq }⟩,
       (fun _ h => by cases h),
       fun hrec => by simpa using hrec⟩
   · -- `prepare`
