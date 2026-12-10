@@ -6,4 +6,5 @@
 mod counting;
 mod flight;
 mod hosts;
+mod plan;
 mod runs;
