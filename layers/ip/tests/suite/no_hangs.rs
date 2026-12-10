@@ -361,3 +361,52 @@ fn a_layer_below_that_defers_at_every_time_keeps_ip_waking() {
         now = w;
     }
 }
+
+/// IP's clock past `u64::MAX / 2` (a call at the clock's end came) while a
+/// reassembly opened early is due before `u64::MAX / 2`, another opened at
+/// the clock's end saturating its deadline: the poll at the due time frees
+/// the due slot, lowers the rank, and every poll after leaves a wake past
+/// the call.
+#[test]
+fn the_reassembly_rank_falls_when_ips_clock_is_past_half() {
+    let mut ip = built(2);
+    let first = v4(17, 1, 0, true, &[7; 16]);
+    let _ = ip.arrive(
+        10,
+        ToIp::Packet(IpInput::Ipv4 {
+            bytes: &first,
+            link: LinkCast::Unicast,
+        }),
+    );
+    let late = v4(17, 2, 0, true, &[7; 16]);
+    let _ = ip.arrive(
+        u64::MAX - 5,
+        ToIp::Packet(IpInput::Ipv4 {
+            bytes: &late,
+            link: LinkCast::Unicast,
+        }),
+    );
+    assert!(ip.host.now >= u64::MAX / 2, "IP's clock is past half");
+    assert_eq!(used(&ip), 2);
+    let now = 70_000;
+    assert!(ip.wake() <= now, "due by the early reassembly");
+    let r0 = rank(&ip);
+    // The Time Exceeded the early slot owes is offered; the layer below takes it.
+    while let Some(h) = ip.prepare(now) {
+        let mut out = vec![0u8; h.len];
+        ip.emit(now, &mut out);
+    }
+    assert!(matches!(ip.pull(now), Pulled::Nothing));
+    assert_eq!(used(&ip), 1, "the due slot ended, the saturated one kept");
+    assert!(rank(&ip) < r0);
+    for t in [now, now + 1, 1 << 40] {
+        assert!(ip.prepare(t).is_none());
+        let w = ip.wake();
+        assert!(w > t, "wake {w} at {t}");
+        assert!(w >= u64::MAX - 1, "only the clock's end is left: {w}");
+    }
+    // At the clock's end a want armed at once waits until u64::MAX - 1.
+    ip.want(now, &later6());
+    assert!(ip.prepare(now).is_none());
+    assert!(ip.wake() > now);
+}
