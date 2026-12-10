@@ -145,7 +145,7 @@ theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Na
 /-- Helper: on any `CloseWait` duplicate `<FIN>` (`c.recv.fin = true`, accepted or let through by
 the zero-window allowance),
 discharges BOTH `Fld.ts_sync` AND `c.idle = .Off → c'.probes_unanswered = c.probes_unanswered`. -/
-theorem peerFin_closeWait_dup_ts_and_probes [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm' : Nat} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
@@ -179,8 +179,6 @@ theorem peerFin_closeWait_dup_ts_and_probes [noCookie : NoCookieKey cookieKey] {
     Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

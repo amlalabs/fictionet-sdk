@@ -48,14 +48,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The carried relation from the plain one and the row records of its
 witness. -/
-theorem TcpTopInvPlus.ofRel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopRel mem laws config key cookieKey s l h)
     (records : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → RecordsInv laws s cs) :
     TcpTopInvPlus mem laws config key cookieKey s l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
     ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩

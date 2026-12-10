@@ -316,7 +316,7 @@ theorem finish_time_wait_due_after_records
     cases impossible
 
 /-- Compose the timeout and listener records steps with their arrival logs. -/
-private theorem finish_time_wait_due_listener_records [noCookie : NoCookieKey cookieKey]
+private theorem finish_time_wait_due_listener_records
     {s after : Tcp M Bf Rn Rw Ow} {cs middle : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv} {now clock : U64} {b : Bl}
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
@@ -329,8 +329,6 @@ private theorem finish_time_wait_due_listener_records [noCookie : NoCookieKey co
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey after middle final (l ++ events ++ suffix)) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨next, suffix, arrived, related, atTime, onTime, finalRecords⟩ := listenerRun
   obtain ⟨final, reads, rows, notBefore, due, records⟩ := finalRecords
   refine ⟨.Done, next, arrived, trivial, .inl ⟨events ++ suffix,

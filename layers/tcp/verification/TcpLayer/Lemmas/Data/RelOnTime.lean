@@ -102,7 +102,7 @@ theorem inc_proto_time_le_of_host_le {Secret : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem closed_inc_ended_timed_of_rowsInv [noCookie : NoCookieKey cookieKey]
+theorem closed_inc_ended_timed_of_rowsInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -119,10 +119,8 @@ theorem closed_inc_ended_timed_of_rowsInv [noCookie : NoCookieKey cookieKey]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l nm inc.agreed inc.proto := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro hrec
-  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := by
+  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := by
     rw [← hclock.clock_eq]
     exact inc_proto_time_le_of_host_le hreads hclock.host_time_le hnm inc hinc
   exact closed_inc_ackDeadlines_and_finished_of_recoverable hrec hreads hnm hinc hend
@@ -149,7 +147,7 @@ theorem linked_init_ended :
 finishes every live record in `l'` (reusing `hrec` on unchanged live records and
 `hmod_live` on modified live records) and drains all owed resets and pending reports
 at time `t`. -/
-theorem recoverable_of_tcpTopInv_step [noCookie : NoCookieKey cookieKey]
+theorem recoverable_of_tcpTopInv_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -179,11 +177,9 @@ theorem recoverable_of_tcpTopInv_step [noCookie : NoCookieKey cookieKey]
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
     (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l' t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   classical
-  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) :=
+  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     recoverable_of_ge hrec hle_l
   have ht' : s'.clock.val ≤ t := by rw [hclock'.clock_eq]; exact hle'
   have hlive_last : ∀ nm ∈ names (toHostLog l'), ∀ c ∈ cs' nm,

@@ -264,7 +264,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose `segment.decode`
 returns `.Err decErr` and where `(tcpTakes mem).arrive` advances `clock` to `eff`. -/
-theorem arrive_transport_discarded_same_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -291,9 +291,7 @@ theorem arrive_transport_discarded_same_with [noCookie : NoCookieKey cookieKey] 
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let he : HostEv Msg := .discarded t (tcpToAddr srcA) (tcpToAddr dstA) segIn (decodeErrorOf decErr)
   have hrec := received_swap (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) hrec_raw
   obtain ⟨hRel', hAt, hOT, hwit⟩ := step_host_non_conn_event_with
@@ -339,7 +337,7 @@ theorem arrive_transport_discarded_same [noCookie : NoCookieKey cookieKey] {mem 
 
 /-- A decoded group arrival records silent discard, with only the native
 host clock advanced. This holds for every connection phase. -/
-theorem arrive_transport_group_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -370,10 +368,8 @@ theorem arrive_transport_group_with [noCookie : NoCookieKey cookieKey] {mem : me
       (.Upward (.Transport proto dg)) ∧
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now
       (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let event : HostEv Msg := .ignored t arriving
   have accepted : arriving.Accepted :=
     ⟨netSwap (netOf net), pairNet _ _, by rw [inputBytes]; exact received_swap _ _ _ wire⟩

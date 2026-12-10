@@ -361,7 +361,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
       exact ⟨a, d, out', _, hwr, hav, hdv, halt, hlen', henc_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Layer.emit` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
-theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -379,8 +379,6 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   let s1 := stepped s now
@@ -471,7 +469,7 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
     have hnd : NonDecreasing (l ++ [ev]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [ev])
+    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
         (h ++ [.down (.unit rq out'.val)]) :=
       kept_append_down_unit hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
         (by
@@ -514,7 +512,7 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
     have hnd : NonDecreasing (l ++ [ev]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [ev])
+    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
         (h ++ [.down (.unit rq out'.val)]) :=
       kept_append_down_unit hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
         (by

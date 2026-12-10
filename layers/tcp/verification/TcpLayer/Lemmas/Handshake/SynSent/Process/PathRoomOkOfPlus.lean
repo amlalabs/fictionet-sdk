@@ -155,7 +155,7 @@ theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
 the records of the witness, carry `agreed.stamps = Off`. -/
-theorem stampsOff_of_plus [noCookie : NoCookieKey cookieKey]
+theorem stampsOff_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -164,8 +164,6 @@ theorem stampsOff_of_plus [noCookie : NoCookieKey cookieKey]
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val) :
     row.agreed.stamps = .Off := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _, records⟩ := H.witness_records
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
@@ -174,7 +172,7 @@ theorem stampsOff_of_plus [noCookie : NoCookieKey cookieKey]
 
 /-- `SynSentStampsOff` from the records of every witness (`records`): a quiet SYN-SENT
 row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
-theorem synSentStampsOff_of_records [noCookie : NoCookieKey cookieKey]
+theorem synSentStampsOff_of_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey))
     (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -184,8 +182,6 @@ theorem synSentStampsOff_of_records [noCookie : NoCookieKey cookieKey]
       RowsInv mem laws config key cookieKey s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
     SynSentStampsOff mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro base l h cs at_ row rel reads rows slot state sent
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four

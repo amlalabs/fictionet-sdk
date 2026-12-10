@@ -517,7 +517,7 @@ theorem choose_len_of_deferred_owed_of_cold_walk
 `priorAt : r.At (r.clock l now) prior` to each slot offer callback. The real
 preparation keeps the events of that scan even when it falls back to the
 reset queue. -/
-theorem prepare_records_of_deferred_owed_offers_at_prior [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_deferred_owed_offers_at_prior
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -536,12 +536,10 @@ theorem prepare_records_of_deferred_owed_offers_at_prior [noCookie : NoCookieKey
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   let time := r.clock l now
   let Ready (current : Tcp M Bf Rn Rw Ow) : Prop :=
-    ∃ events, TcpTopRel mem laws config key none current (l ++ events) h ∧
+    ∃ events, TcpTopRel mem laws config key cookieKey current (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time
   let clocked := TcpLayerStepClock.stepped s now
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -568,7 +566,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior [noCookie : NoCookieKey
   have finish (len : Usize) (prepared : Prepared)
       (chosen : Tcp.choose_len mem s now = ok (some len, { scanned with prepared := prepared })) :
       ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
-        TcpTopRel mem laws config key none after (l ++ events) h ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         r.At time events ∧ OnTime r l events time time := by
     obtain ⟨header, run, _⟩ := prepare_some_of_choose_len mem now len rel chosen
     obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedRel.witness

@@ -367,7 +367,7 @@ theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
         mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
         step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
-private theorem time_wait_due_control [noCookie : NoCookieKey cookieKey]
+private theorem time_wait_due_control
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -386,8 +386,6 @@ private theorem time_wait_due_control [noCookie : NoCookieKey cookieKey]
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched

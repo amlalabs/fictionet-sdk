@@ -142,13 +142,11 @@ theorem netSwap_eq_untaken (n : TcpProtoSpec.Network) :
 
 /-- Every `SYN-SENT` row under `TcpTopInvPlus` has `12 < row.send_cold.path_mss.val`
 from `RowPathCong.path_floor12`, discharging `PathRoomOk` automatically. -/
-theorem pathRoom_of_rowsInvPlus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key cookieKey s cs l) (records : RecordsInv laws s cs)
     (hslot : SlotSome mem s slot row) (hst : row.state = .SynSent) :
     12 < row.send_cold.path_mss.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have four : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨inc, hlast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot four
   have hpath : RowPathCong row inc := ((records slot row hslot).last inc hlast).2.2.1

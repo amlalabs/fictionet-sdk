@@ -82,7 +82,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The ended log meets its ACK deadlines (`OnTime`'s case of a log no row
 owns after the step). -/
-theorem ended_ack_of_arrival [noCookie : NoCookieKey cookieKey] {l' : List (CallsEv Msg)}
+theorem ended_ack_of_arrival {l' : List (CallsEv Msg)}
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (oldRecord : cs (slotRecordId at_ row) = init ++ [inc])
     (action : x.d.action = .toListen)
@@ -95,10 +95,8 @@ theorem ended_ack_of_arrival [noCookie : NoCookieKey cookieKey] {l' : List (Call
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
     AckDeadlinesOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) ∧
     FinishedAckOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  set t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
-  have hle_l : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤ t :=
+  set t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  have hle_l : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t :=
     TcpLayerTopDataKept.latest_le_clock l now
   have htaken : x.taken = false := by unfold Rx.taken; simp [action]
   have hend_x : ended (inc.proto ++ [.received x]) = true :=

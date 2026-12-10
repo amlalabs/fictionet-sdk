@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Core `controlOnly` builder for any four-tuple row with a witnessed `HostReads`
 and `(earliestRtoPosition ...).isSome = true`. -/
-private theorem fourTuple_deferred_controlOnly_core [noCookie : NoCookieKey cookieKey]
+private theorem fourTuple_deferred_controlOnly_core
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -75,8 +75,6 @@ private theorem fourTuple_deferred_controlOnly_core [noCookie : NoCookieKey cook
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg net bytes decoded seg hb hdata hdec hseg hnoRst
   obtain ⟨proto0, dg0, src0, dst0, net0, bytes0, decoded0, _, hb0, haddr0, hnet0, hdata0,
     hdec0, _, _, hfind0, hslot0, _⟩ := target
