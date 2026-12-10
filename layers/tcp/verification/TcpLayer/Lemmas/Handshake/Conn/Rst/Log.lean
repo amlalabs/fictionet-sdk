@@ -70,13 +70,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeConnRstLog
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 /-- The ports every event of a connection log names, and the arrival's. -/
 private theorem ports_of_log {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) (hnm : nm ∈ names L) (hinc : inc ∈ cs nm)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) (hnm : nm ∈ names L) (hinc : inc ∈ cs nm)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log)
       inc.start.isReopened staleOffer handedOff cookie)
@@ -143,7 +141,7 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
     {more : SendMore} {tsval : UInt32}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
     (hnm : nm ∈ names L) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t)
@@ -201,7 +199,7 @@ theorem connRst_hostReads_rstTx_of_tcb {Secret : Type}
     let log' := L ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩,
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
-    HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
+    HostReads cfgOf secret tolPpm cfg log' records' ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
@@ -524,7 +522,7 @@ theorem connRst_hostReads_rstTx {Secret : Type}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
     {more : SendMore} {tsval : UInt32}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
     (hnm : nm ∈ names L) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t)
@@ -579,7 +577,7 @@ theorem connRst_hostReads_rstTx {Secret : Type}
     let log' := L ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩,
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
-    HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
+    HostReads cfgOf secret tolPpm cfg log' records' ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
@@ -597,7 +595,7 @@ theorem connRst_hostReads_of_tcb {Secret : Type}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
     {more : SendMore}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
     (hnm : nm ∈ names L) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t)
@@ -649,7 +647,7 @@ theorem connRst_hostReads_of_tcb {Secret : Type}
     let log' := L ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩,
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
-    HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
+    HostReads cfgOf secret tolPpm cfg log' records' ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
@@ -665,7 +663,7 @@ theorem connRst_hostReads {Secret : Type}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
     {x : Rx} {m : RecvMore} {t : Nat} {stamp : Option UInt32} {hold : UInt32 → Bool}
     {more : SendMore}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
     (hnm : nm ∈ names L) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ L, ∀ te, ev.time = some te → te ≤ t)
@@ -716,7 +714,7 @@ theorem connRst_hostReads {Secret : Type}
     let log' := L ++ [.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩,
       .conn nm ⟨some inc.pair, none, .entry (.sent tx more)⟩]
     let records' := fun n => if n = nm then init ++ [inc2] else cs n
-    HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
+    HostReads cfgOf secret tolPpm cfg log' records' ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
     NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧

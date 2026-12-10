@@ -503,9 +503,11 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hclock : clock.val = x.t)
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
-    (hseg : arrive.seg_of d len = ok sg) :
+    (hseg : arrive.seg_of d len = ok sg)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+  subst noCookie
   change TcpEffect.echoesUnsentAt row clock.val sg.stamps = _
   rw [hclock]
   exact echoesUnsentAt_eq_synSentUnsentEcho reads rows slot list matched state sent hts hseg

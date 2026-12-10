@@ -37,13 +37,9 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Message : Type}
 
 section FinishRecords
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -63,7 +59,7 @@ in `pre` untouched! -/
 theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (how : owedState l = some OwedState.empty)
     (hpr : pendingReports l = some [])
@@ -88,7 +84,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     ∃ (ext : List (CallsEv Msg)) (c' : Inc Msg),
       (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e ∧ e.time = some t) ∧
       HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
-        (fun n => if n = nm then pre ++ [c'] else cs n) cookies ∧
+        (fun n => if n = nm then pre ++ [c'] else cs n) ∧
       owedState (l ++ ext) = some OwedState.empty ∧
       pendingReports (l ++ ext) = some [] ∧
       NonDecreasing (l ++ ext) ∧
@@ -131,7 +127,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     · rw [hext e h2] at hta; cases hta; exact Nat.le_refl _
   -- Helper for `IncFinishedCalls` on any ended `c'`!
   have hmk_fin : ∀ (l' : List (CallsEv Msg)) (c' : Inc Msg),
-      HostReads cfgOf secret tolPpm cfg (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) cookies →
+      HostReads cfgOf secret tolPpm cfg (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) →
       nm ∈ names (toHostLog l') →
       AckDeadlinesOkCalls l' nm c'.agreed c'.proto →
       FinishedAckOkCalls l' nm c'.agreed c'.proto →
@@ -169,7 +165,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       ∃ (ext : List (CallsEv Msg)) (c' : Inc Msg),
         (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e ∧ e.time = some t) ∧
         HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
-          (fun n => if n = nm then pre ++ [c'] else cs n) cookies ∧
+          (fun n => if n = nm then pre ++ [c'] else cs n) ∧
         owedState (l ++ ext) = some OwedState.empty ∧
         pendingReports (l ++ ext) = some [] ∧
         NonDecreasing (l ++ ext) ∧
@@ -221,7 +217,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     have complete1 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
       (nm := nm) complete notHandoff
     have hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l ++ [HostEv.conn nm (closeTag t cause)])
-        (csSnoc cs nm pre c (closeEv t cause)) cookies :=
+        (csSnoc cs nm pre c (closeEv t cause)) :=
       hostReads_close hR hnm hcs (by rcases hc with rfl | rfl <;> decide)
         (by intro passive; rcases hc with rfl | rfl <;> simp) ht_h complete ordinary hok1 hre1
     have ht_h1 : ∀ e ∈ toHostLog l ++ [HostEv.conn nm (closeTag t cause)], ∀ ta, e.time = some ta → ta ≤ t := by
@@ -248,7 +244,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       simp [← List.append_assoc, entries_append, entries, proj, List.filterMap_append, Entry.event?]
     have ⟨hack1, hfinAck1⟩ := ackDeadlinesOkCalls_and_finishedAck_snoc_closed (cause := cause) hack hno_missed
     have hR2' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
-        (fun n => if n = nm then pre ++ [c2] else cs n) cookies := by
+        (fun n => if n = nm then pre ++ [c2] else cs n) := by
       rw [hhost_ext, ← hcs2_eq]; exact hR2
     refine ⟨ext, c2, ?_, hR2', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro e he

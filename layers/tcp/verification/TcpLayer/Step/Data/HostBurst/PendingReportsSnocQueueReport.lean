@@ -35,8 +35,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataHostBurst
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 variable {Message : Type}
@@ -77,7 +75,7 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsNonWireReactEntry e)
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
@@ -90,7 +88,7 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   have hok_last : last.Ok cfgOf secret tolPpm cfg
@@ -151,7 +149,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -166,7 +164,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   refine hostReads_snoc_conn_cwndReduced hhr hmem hcs_nm hend htime ?_
