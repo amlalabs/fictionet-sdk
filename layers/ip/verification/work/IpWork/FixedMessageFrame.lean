@@ -38,6 +38,7 @@ theorem icmp.seal4_length (out : Slice U8) (out' : Bool × Slice U8) (c : Nat)
   run_walk h
   all_goals
     rw [(Counted.run_pure_ok h).1]
+  all_goals solve_by_elim [icmp.put16_length, Eq.trans]
 
 theorem icmp.seal6_length (source destination : U128) (out : Slice U8)
     (out' : Bool × Slice U8) (c : Nat)
@@ -47,5 +48,6 @@ theorem icmp.seal6_length (source destination : U128) (out : Slice U8)
   run_walk h
   all_goals
     rw [(Counted.run_pure_ok h).1]
+  all_goals solve_by_elim [icmp.put16_length, Eq.trans]
 
 end fictionet_proto_ip.Counted
