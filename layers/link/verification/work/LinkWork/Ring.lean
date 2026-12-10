@@ -51,27 +51,13 @@ theorem Link.pop_owed_len
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-  by_cases zero : offset = 0#usize
-  · simp only [zero, ↓reduceIte] at h
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv_explicit h
-    have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hcount)
-    have heq := (Counted.run_pure_value_ok h).1
-    simp only [Prod.mk.injEq] at heq
-    rw [heq.2]
-    dsimp only
-    scalar_tac
-  · simp only [zero, ↓reduceIte] at h
-    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv_explicit h
-    have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hcount)
-    have heq := (Counted.run_pure_value_ok h).1
-    simp only [Prod.mk.injEq] at heq
-    rw [heq.2]
-    dsimp only
-    scalar_tac
+  obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv_explicit h
+  have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hcount)
+  have heq := (Counted.run_pure_value_ok h).1
+  simp only [Prod.mk.injEq] at heq
+  rw [heq.2]
+  dsimp only
+  scalar_tac
 
 end fictionet_layer_link.Counted
