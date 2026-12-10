@@ -67,7 +67,6 @@ theorem tx.Stack.prepare_ip_loop_work
         | Later =>
           apply Bounded.bind (wantCost link unit.requested)
           intro next
-          change Bounded (tx.Stack.prepare_ip_loop now next ip1 (some tx.IpStep.DrainLink) true) _
           rw [tx.Stack.prepare_ip_loop]
           exact Bounded.pure_le _ _
         | Never why =>
