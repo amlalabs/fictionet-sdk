@@ -365,7 +365,8 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
     (hseq : x.seg.header.ack = UInt32.ofNat o.seq.val) (hak : o.ack = 0#u32)
     (hfl : o.flags = arrive.RST)
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
+    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (rstTx net x.seg t (rstStamp present ecr) held) { rstMore inc x m with diffserv := 0 }) := by
   have hinfo := TcpLayerTopCloseHelpers.network_of_endsToPair (hm.pair_eq hft)
