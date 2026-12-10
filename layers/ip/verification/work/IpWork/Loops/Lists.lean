@@ -60,7 +60,7 @@ theorem multicast.has_group4_loop_rounds_le (groups : Slice U32) (n : Usize)
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
       have IH : ∀ found, Bounded (multicast.has_group4_loop groups n group nxt found)
-          (n.val - nxt.val) := fun found => ih _ (by scalar_tac) found nxt rfl
+          (n.val - nxt.val) := fun found => ih _ (by scalar_tac) nxt found rfl
       clear ih
       bound_done
     · bound_done
@@ -77,7 +77,7 @@ theorem multicast.has_group6_loop_rounds_le (groups : Slice U128) (n : Usize)
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
       have IH : ∀ found, Bounded (multicast.has_group6_loop groups n group nxt found)
-          (n.val - nxt.val) := fun found => ih _ (by scalar_tac) found nxt rfl
+          (n.val - nxt.val) := fun found => ih _ (by scalar_tac) nxt found rfl
       clear ih
       bound_done
     · bound_done
