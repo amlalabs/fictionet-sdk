@@ -68,12 +68,15 @@ theorem reasm.Reassembly.hold_count
     (h : (reasm.Reassembly.hold memoryMemoryInst self «at»).run = ok (out, c)) :
     out.count = self.count := by
   unfold reasm.Reassembly.hold at h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨r, _, _, hOwned, h, -⟩ := Counted.run_bind_inv_explicit h
   run_walk h
   all_goals
     have hc := reasm.Reassembly.recount_count memoryMemoryInst _ h
     rw [hc]
-    have hf := reasm.Reassembly.release_count memoryMemoryInst self _ _ (by assumption)
-    exact hf
+    split at hOwned
+    · exact reasm.Reassembly.release_count memoryMemoryInst self _ _ hOwned
+    · rw [(Counted.run_pure_value_ok hOwned).1]
 
 theorem reasm.Reassembly.abandon_count
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
