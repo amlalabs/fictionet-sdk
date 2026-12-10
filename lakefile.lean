@@ -1641,3 +1641,8 @@ target lemmas : Unit := do
 
 @[default_target] lean_lib FictionetStackCounted where
   srcDir := "stack/verification/counted"
+@[default_target] lean_lib layerLinkWork where
+  srcDir := "layers/link/verification/work"
+  roots := #[`LinkWork]
+  globs := #[.andSubmodules `LinkWork]
+  plugins := #[`@fictionet/FragileLint:shared]

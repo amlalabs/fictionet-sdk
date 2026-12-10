@@ -1,7 +1,7 @@
 import FictionetStackCounted.Stack_configure6_loop
 import StackWork.Loops.AddressWork
 import IpWork.BuildAddrs
-import LinkLayer.Inv.State.Memory
+import LinkWork.ReportQuery
 
 /-! # Composition of the address configuration traversal
 
@@ -44,5 +44,14 @@ theorem Stack.configure6_loop_work
           h cidr
       bound_done_split
     · bound_done
+
+theorem Stack.configure6_loop_configured_work
+    (addrs : Array fictionet_layer_ip.Cidr6 8#usize)
+    (limit : Usize) (link : LinkLayerState.ArrayLink) (host : AddressHost)
+    (at_ : Usize) (hlen : link.nd.own_len.val ≤ 4) :
+    Bounded (Stack.configure6_loop addrs limit link host at_)
+      ((limit.val - at_.val) * 15) :=
+  Stack.configure6_loop_work addrs limit link host at_ 10
+    (fun address => fictionet_layer_link.Counted.address_report_work link address hlen)
 
 end fictionet_stack.Counted
