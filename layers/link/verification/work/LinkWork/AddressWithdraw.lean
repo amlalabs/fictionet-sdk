@@ -99,14 +99,16 @@ theorem Link.withdraw_first_address_decreases (self : ArrayLink) (address : U32)
     (run : (Link.address4 Mem self (.Withdraw address)).run = ok (next, cost)) :
     next.addresses_len.val < self.addresses_len.val := by
   have sliceRead : Slice.index_usize self.addresses.to_slice 0#usize = ok address := by
-    unfold Slice.index_usize
-    unfold Array.index_usize at held
-    rw [Slice.getElem?_Usize_eq, Array.val_to_slice]
-    rw [Array.getElem?_Usize_eq] at held
-    change (match self.addresses.val[(0#usize).val]? with
-      | none => fail Error.arrayOutOfBounds
-      | some x => ok x) = ok address at held ⊢
-    exact held
+    obtain ⟨a, ha, av⟩ := Library.ok_of_spec
+      (Array.index_usize_spec self.addresses 0#usize (by scalar_tac))
+    obtain ⟨b, hb, bv⟩ := Library.ok_of_spec
+      (Slice.index_usize_spec self.addresses.to_slice 0#usize (by
+        simp [Slice.length, Array.val_to_slice, self.addresses.property]))
+    have ab : a = b := by
+      rw [av, bv]
+      simp only [Array.val_to_slice]
+    rw [ha] at held
+    rw [hb, ← ab, Library.ok_inj held]
   have first : fictionet_layer_link.Link.place4 Mem self address = ok 0#usize := by
     unfold fictionet_layer_link.Link.place4
     rw [mem_addrs_ref, bind_ok]
