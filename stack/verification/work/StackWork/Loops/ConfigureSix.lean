@@ -38,7 +38,10 @@ theorem Stack.configure6_loop_work
       clear ih
       have remaining : limit.val - at_.val = (limit.val - nxt.val) + 1 := by scalar_tac
       rw [remaining, Nat.add_mul, Nat.one_mul]
-      have addCost := @fictionet_layer_ip.Counted.Host.add6.work
+      have addCost (h : AddressHost) (cidr : fictionet_layer_ip.Cidr6) :=
+        fictionet_layer_ip.Counted.Host.add6.work
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          h cidr
       bound_done_split
     · bound_done
 
