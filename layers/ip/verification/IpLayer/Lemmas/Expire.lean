@@ -525,6 +525,8 @@ structure IpExpirePost
   reasm_sub : ∀ kr ∈ q1.reasm, kr ∈ q.reasm
   /-- Short of the maximum, the next reassembly wake is after the expiry time. -/
   earliest_after : eff.val < U64.max - 1 → eff.val < s1.reasm.earliest.val
+  /-- At the clock's end, the next reassembly wake is the clock's end or never. -/
+  earliest_late : U64.max - 1 ≤ eff.val → U64.max - 1 ≤ s1.reasm.earliest.val
   /-- When a deadline was due, an active slot is freed. -/
   progress : s.reasm.earliest.val ≤ eff.val → eff.val < U64.max →
     (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
@@ -577,9 +579,40 @@ theorem ip_expire_spec
   refine ⟨s1, q1, es,
       { run := hexp_ok, inv := hinv1, inv6 := hinv6_1, want_wake_eq := hww1, deferred_eq := hloopPost.deferred_eq, icmp_count_eq := hcnt1,
         none_expired := hnil1, now_eq := hcons1, active_slots := hact1, icmp_len_le := hlen1,
-        reasm_sub := hsub1, earliest_after := ?_, progress := ?_, runs := hruns1, io := hio1,
+        reasm_sub := hsub1, earliest_after := ?_, earliest_late := ?_, progress := ?_, runs := hruns1, io := hio1,
         not_due := hndue, grows := hgrow1 }⟩
   · intro hlt_m1
+    obtain ⟨ss1, bs1, hsl1⟩ := hinv1.reasm.wf.memSlices
+    have hss1 := hsl1.slots_ref
+    have hbs1 := hsl1.memory_ref
+    have hcnt1_le := hsl1.count_le
+    have hearl1 := (hinv1.reasm.matchSlices ss1 bs1 hss1 hbs1).1
+    rw [hearl1]
+    apply minWake_gt_of_all _ _ (by omega)
+    intro sl hsl hact
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hsl
+    rw [List.length_take] at hj
+    have hjc : j < s1.reasm.count.val := by omega
+    have hjlen : j < ss1.val.length := by simp only [Slice.length] at hcnt1_le; omega
+    rw [List.getElem_take] at hact ⊢
+    obtain ⟨r_ent, hmem, hmatch⟩ := (hinv1.reasm.matchSlices ss1 bs1 hss1 hbs1).2.1 j hjc hjlen hact
+    have hlt := hscan1 ss1 hss1 j hjc hjlen hact
+    rw [hmatch.firstEq, hmatch.timeoutEq] at hlt
+    have hdl := hmatch.deadlineEq
+    unfold slotWake
+    by_cases hdm : (ss1.val[j]'hjlen).deadline.val < U64.max
+    · have hne : (ss1.val[j]'hjlen).deadline.val ≠ U64.max := by omega
+      simp only [hne, ↓reduceIte]
+      rw [hdl] at hdm ⊢
+      have : (min U64.max (r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss1.val[j]'hjlen).key))) =
+          r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss1.val[j]'hjlen).key) := by
+        rw [Nat.min_def]; split_ifs with h <;> omega
+      rw [this]; omega
+    · have hle : (ss1.val[j]'hjlen).deadline.val ≤ U64.max := by scalar_tac
+      have heq : (ss1.val[j]'hjlen).deadline.val = U64.max := by omega
+      simp only [heq, ↓reduceIte]; omega
+  · intro hlt_m1
+    suffices hs : U64.max - 2 < s1.reasm.earliest.val by omega
     obtain ⟨ss1, bs1, hsl1⟩ := hinv1.reasm.wf.memSlices
     have hss1 := hsl1.slots_ref
     have hbs1 := hsl1.memory_ref

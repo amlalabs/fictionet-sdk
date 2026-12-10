@@ -35,6 +35,35 @@ structure PrepareWantWakePost
   passed : ww ≠ 0#u64 → ww ≠ core.num.U64.MAX → ww.val ≤ max now.val hnow.val →
     ww1 = core.num.U64.MAX
 
+/-- At the clock's end, the want wake is the clock's end or never. -/
+theorem PrepareWantWakePost.late {ww now hnow ww1 : U64} (P : PrepareWantWakePost ww now hnow ww1)
+    (hle : U64.max - 1 ≤ max now.val hnow.val) : U64.max - 1 ≤ ww1.val := by
+  have hrun := P.run
+  have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+  have heff : (if now > hnow then ok now else ok hnow : Result U64) = ok (if now > hnow then now else hnow) := by
+    split_ifs <;> rfl
+  have hev : (if now > hnow then now else hnow).val = max now.val hnow.val := by
+    split_ifs <;> scalar_tac
+  obtain ⟨i1, hi1, hi1v⟩ := Library.ok_of_spec
+    (U64.sub_spec (x := core.num.U64.MAX) (y := 1#u64) (by scalar_tac))
+  have hi1v' : i1.val = U64.max - 1 := by
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    rw [hi1v.1, hmax64, h1]
+  split_ifs at hrun with hne hz hle'
+  · rw [heff, bind_ok, hi1, bind_ok] at hrun
+    split_ifs at hrun with hlt
+    · exfalso; have : (if now > hnow then now else hnow).val < i1.val := hlt; omega
+    · rw [ok.injEq] at hrun; rw [← hrun]; omega
+  · rw [heff, bind_ok] at hrun
+    split_ifs at hrun with hle'
+    · rw [ok.injEq] at hrun; rw [← hrun, hmax64]; omega
+    · rw [ok.injEq] at hrun
+      have : ¬ ww.val ≤ (if now > hnow then now else hnow).val := hle'
+      rw [← hrun]; omega
+  · rw [ok.injEq] at hrun
+    have : ww = core.num.U64.MAX := by simpa [bne] using hne
+    rw [← hrun, this, hmax64]; omega
+
 theorem prepare_want_wake_spec (ww now hnow : U64) :
     ∃ ww1 : U64, PrepareWantWakePost ww now hnow ww1 := by
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
@@ -229,6 +258,8 @@ structure PrepareExpirePost
   /-- Short of the maximum, the next reassembly wake is after the expiry time. -/
   earliest_after : max now.val s1.host.now.val < U64.max - 1 →
     max now.val s1.host.now.val < s2.reasm.earliest.val
+  /-- At the clock's end, the next reassembly wake is the clock's end or never. -/
+  earliest_late : U64.max - 1 ≤ max now.val s1.host.now.val → U64.max - 1 ≤ s2.reasm.earliest.val
   /-- When a deadline was due, an active slot is freed. -/
   progress : s1.reasm.earliest.val ≤ max now.val s1.host.now.val →
     max now.val s1.host.now.val < U64.max →
@@ -280,6 +311,7 @@ theorem prepare_expire_part
             now_eq := fun h => by rw [hcons2 h, heff_val], active_slots := hact2,
             icmp_len_le := hlen2, reasm_sub := hsub2,
             earliest_after := fun hlt => by rw [← heff_val] at hlt ⊢; exact hearl2 hlt,
+            earliest_late := fun hle => by rw [← heff_val] at hle; exact hexpPost.earliest_late hle,
             progress := fun hle hlt hdl => hprog2 (by rw [heff_val]; exact hle) (by rw [heff_val]; exact hlt) hdl,
             runs := hruns2,
             io := (fun e he => by
@@ -295,6 +327,7 @@ theorem prepare_expire_part
             icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
             active_slots := by simp, icmp_len_le := by omega, reasm_sub := fun _ hm => hm,
             earliest_after := fun _ => by rw [← heff_val]; exact hlt_e,
+            earliest_late := fun hle => by rw [← heff_val] at hle; have := hlt_e; omega,
             progress := fun hle _ _ => absurd (by rw [← heff_val] at hle; scalar_tac : s1.reasm.earliest <= eff) hdue,
             runs := .nil rfl, io := (fun _ h => nomatch h),
             not_due := (fun kr hkr => by
@@ -311,6 +344,7 @@ theorem prepare_expire_part
           icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           active_slots := by simp, icmp_len_le := by omega, reasm_sub := fun _ hm => hm,
           earliest_after := fun hlt => by rw [hemax_v]; omega,
+          earliest_late := fun _ => by rw [hemax_v]; omega,
           progress := fun hle hlt _ => by omega, runs := .nil rfl, io := (fun _ h => nomatch h),
           not_due := (fun kr hkr => by
             obtain ⟨_, hlt⟩ := earliest_le_first_timeout mem c e4 e6 g4 g6 s1 q1 hinv1 kr hkr

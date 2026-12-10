@@ -42,6 +42,8 @@ structure PreparePost
   want_weight : wantWeight s'.host.want_wake ≤ wantWeight s.host.want_wake
   /-- The wake-up asked for is after the call's time. -/
   want_gt : max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 → max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val
+  /-- At the clock's end, the wake-up asked for is the clock's end or never. -/
+  want_late : U64.max - 1 ≤ max (min now.val (U64.max - 1)) s.host.now.val → U64.max - 1 ≤ s'.host.want_wake.val
   /-- A wake-up that came due is cleared. -/
   want_clear : s.host.want_wake ≠ 0#u64 → s.host.want_wake ≠ core.num.U64.MAX →
         s.host.want_wake.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
@@ -62,6 +64,9 @@ structure PreparePost
   reasm_sub : ∀ kr ∈ q'.reasm, kr ∈ q.reasm
   earliest_gt : max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 →
         max (min now.val (U64.max - 1)) s.host.now.val < s'.reasm.earliest.val
+  /-- At the clock's end, the next reassembly wake is the clock's end or never. -/
+  earliest_late : U64.max - 1 ≤ max (min now.val (U64.max - 1)) s.host.now.val →
+        U64.max - 1 ≤ s'.reasm.earliest.val
   /-- With a deadline due and the clock in range, a slot is freed. -/
   progress : s.reasm.earliest.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
@@ -323,9 +328,9 @@ theorem ip_prepare_out
     o := o, s' := s2, q' := q2, ag := ag, ds := ds, es := es,
     post := {
       prepare_eq := hprep, inv := hinv2, v6_inv := hinv6_2, want_ne_zero := ?_, want_arm := ?_,
-      want_weight := ?_, want_gt := ?_, want_clear := ?_, count_eq := hcnt_s2,
+      want_weight := ?_, want_gt := ?_, want_late := ?_, want_clear := ?_, count_eq := hcnt_s2,
       deferred_eq := hexpPost.deferred_eq, deferred_none := ho_dead, now_idle := ?_,
-      now_moved := ?_, active_eq := hact2, owed_len_le := ?_, reasm_sub := ?_, earliest_gt := ?_,
+      now_moved := ?_, active_eq := hact2, owed_len_le := ?_, reasm_sub := ?_, earliest_gt := ?_, earliest_late := ?_,
       progress := ?_, runs := ?_, silent := ?_, none_left := ?_,
       none_left_deferred := hleft_deferred,
       owed_nil_none := ?_, none_owed_nil := hnone_nil, front := ?_, not_due := ?_ } }⟩
@@ -334,6 +339,7 @@ theorem ip_prepare_out
   · rw [hww2, hww_h1, hc_ww]; exact hww1_arm
   · rw [hww2, hww_h1, hc_ww]; exact hww1_wt
   · rw [hww2, hww_h1, hc_ww]; exact hww1_gt
+  · rw [hww2, hww_h1, hc_ww]; exact hwakePost.late
   · rw [hww2, hww_h1, hc_ww]; exact hww1_clr
   · intro hag hd he; rw [hnow_nil2 he, hnow_nil1 hd, (hag_nil hag).1]
   · intro hne
@@ -356,6 +362,9 @@ theorem ip_prepare_out
   · intro hlt
     rw [← ht1] at hlt ⊢
     exact hearl2 hlt
+  · intro hle
+    rw [← ht1] at hle
+    exact hexpPost.earliest_late hle
   · intro hle hlt hdl
     exact hprog2 (by rw [ht1]; exact hle) (by rw [ht1]; exact hlt)
       (hdl.imp id (fun hdl kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr)))
