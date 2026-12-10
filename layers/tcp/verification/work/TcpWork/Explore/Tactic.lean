@@ -421,7 +421,7 @@ def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
         let some last := ms.back? | continue
         let lt ← inferType last
         let ht ← inferType (mkFVar h)
-        out := out.push m!"{d.userName}: {← runEq? lt |>.map Option.isSome} {← withReducible (isDefEq lt ht)}"
+        out := out.push m!"{d.userName}: {(← runEq? lt).isSome} {← withReducible (isDefEq lt ht)}"
       return out
     throwError "explore: DEBUG {ng} {ng'} {rs}"
   if (← getEnv).contains (n ++ `keeps) then
