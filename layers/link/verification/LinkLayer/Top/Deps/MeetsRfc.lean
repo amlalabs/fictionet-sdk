@@ -26,7 +26,8 @@ import LinkLayer.Top.Deps.Wrap
 
 /-! # Top-level RFC refinement proof for `Link<Arrays>`
 
-This file: `link_progress_spec`, `link_meets_rfc_inner`, `link_meets_rfc_of_deps`. -/
+This file: `link_progress_spec`, `link_meets_rfc_inner`, `link_rel_of_deps`,
+`link_meets_rfc_of_deps`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerArp
@@ -354,9 +355,10 @@ theorem link_meets_rfc_inner (c : _root_.Link.Calls.Config) (deps : TopDeps c) :
 
 /-! ## Section 5: `#rfc_acceptance`- and `#stack_shape`-clean top-level theorem -/
 
-/-- Top-level `#stack_shape`-clean refinement theorem for `Link.new`, covering both
-`Medium.Ethernet` and `Medium.Ip` pass-through. -/
-theorem link_meets_rfc_of_deps
+/-- The relation `link_meets_rfc_of_deps` gives, with its form: `TopRel`
+(Ethernet, MTU at least 1280), `DisabledV6EthRel` (Ethernet, MTU below 1280)
+or `BareIpRel` (the IP medium). -/
+theorem link_rel_of_deps
     (config : fictionet_layer_link.memory.Config)
     (arenas : arrayArenas!)
     (medium : fictionet_layer_link.Medium)
@@ -383,13 +385,15 @@ theorem link_meets_rfc_of_deps
         _root_.Link.Calls.linkReading
         (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
-        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) := by
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
+      ((∃ c, Rel = TopRel c) ∨ (∃ c, Rel = LinkLayerDisabledV6Eth.DisabledV6EthRel c) ∨
+        (∃ c, Rel = LinkLayerBareIp.BareIpRel c)) := by
   cases medium with
   | Ip =>
     rw [linkTakes_macro_eq, linkApi_macro_eq]
     exact ⟨LinkLayerBareIp.BareIpRel _,
       LinkLayerBareIp.new_ok_bare_ip_rel config arenas address sources deviceMtu s₀ _ start,
-      LinkLayerBareIp.bare_ip_meets_rfc _⟩
+      LinkLayerBareIp.bare_ip_meets_rfc _, Or.inr (Or.inr ⟨_, rfl⟩)⟩
   | Ethernet =>
     have hrouters_eq : max 2
         (_root_.Link.Calls.linkRouterPlaces
@@ -427,10 +431,43 @@ theorem link_meets_rfc_of_deps
           ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start, hfresh₀⟩,
           quiet_of_no_deferral (by rw [hq0_eq]; rfl), nsLate_of_no_deferral (by rw [hq0_eq]; rfl),
           quietNext_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
-        link_meets_rfc_inner _ (hdeps _)⟩
+        link_meets_rfc_inner _ (hdeps _), Or.inl ⟨_, rfl⟩⟩
     · rw [linkTakes_macro_eq, linkApi_macro_eq]
       exact ⟨LinkLayerDisabledV6Eth.DisabledV6EthRel _,
         LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _ hrouters_eq deviceMtu s₀ start (by omega),
-        LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (hdeps _)⟩
+        LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (hdeps _), Or.inr (Or.inl ⟨_, rfl⟩)⟩
+
+/-- Top-level `#stack_shape`-clean refinement theorem for `Link.new`, covering both
+`Medium.Ethernet` and `Medium.Ip` pass-through. -/
+theorem link_meets_rfc_of_deps
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : arrayArenas!)
+    (medium : fictionet_layer_link.Medium)
+    (address : Std.Array Std.U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : Std.U32)
+    (s₀ : arrayLink!)
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀))
+    (hdeps : ∀ c : _root_.Link.Calls.Config, TopDeps c) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      Machines.Calls.MeetsRfc linkTakes! linkApi!
+        (_root_.Link.Calls.rfc
+          (_root_.Link.Calls.linkLayerConfig address sources.nd
+            (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
+            fictionet_layer_link.nd.sample_from
+            fictionet_layer_link.KEEP_MS
+            config.unreachable_ms
+            config.upward_notices
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            (_root_.Link.Calls.linkRouterPlaces
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            deviceMtu))
+        _root_.Link.Calls.linkReading
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+        (fun _ _ => True) (fun _ _ => True) Rel
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
+  let ⟨Rel, h₀, hm, _⟩ := link_rel_of_deps config arenas medium address sources deviceMtu s₀ start hdeps
+  ⟨Rel, h₀, hm⟩
 
 end LinkLayerTop

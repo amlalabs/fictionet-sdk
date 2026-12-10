@@ -34,11 +34,11 @@ theorem silentMeasure_le {s : ArrayLink} {now : U64} (g : NhGround s) :
   omega
 
 /-- After a `deferred` at `now`, no move at `now` is silent. -/
-theorem deferred_ends {s s' : ArrayLink} {now : U64} {n : Nat} (g : NhGround s)
-    (held : heldAt now s = true)
-    (restLater : ∀ {a b : ArrayLink} {w : U64}, NhGround a → Rest linkTakes now a b →
+theorem deferred_ends {G : ArrayLink → Prop} {s s' : ArrayLink} {now : U64} {n : Nat}
+    (g : NhGround s) (held : heldAt now s = true)
+    (restLater : ∀ {a b : ArrayLink} {w : U64}, G a → Rest linkTakes now a b →
       linkTakes.LayerInst.wake b = ok w → now.val < w.val)
-    (run : Silent linkTakes now s n s') : n = 0 := by
+    (gs : G s) (run : Silent linkTakes now s n s') : n = 0 := by
   obtain ⟨c, q, inv, -, -⟩ := id g
   cases run with
   | nil => rfl
@@ -52,15 +52,15 @@ theorem deferred_ends {s s' : ArrayLink} {now : U64} {n : Nat} (g : NhGround s)
       rw [prepare_some_unheld inv e] at held
       cases held
   | rest re ew le _ _ =>
-    have := restLater g re ew
+    have := restLater gs re ew
     omega
 
-theorem silent_le_measure {s s' : ArrayLink} {now : U64} {n : Nat} (g : NhGround s)
-    (keepStep : ∀ {a b : ArrayLink} {sent : Bool}, NhGround a → Step linkTakes now a sent b →
-      NhGround b)
-    (restLater : ∀ {a b : ArrayLink} {w : U64}, NhGround a → Rest linkTakes now a b →
+theorem silent_le_measure {G : ArrayLink → Prop} {s s' : ArrayLink} {now : U64} {n : Nat}
+    (ground : ∀ {a : ArrayLink}, G a → NhGround a)
+    (keepStep : ∀ {a b : ArrayLink} {sent : Bool}, G a → Step linkTakes now a sent b → G b)
+    (restLater : ∀ {a b : ArrayLink} {w : U64}, G a → Rest linkTakes now a b →
       linkTakes.LayerInst.wake b = ok w → now.val < w.val)
-    (run : Silent linkTakes now s n s') : n ≤ silentMeasure now s + 1 := by
+    (g : G s) (run : Silent linkTakes now s n s') : n ≤ silentMeasure now s + 1 := by
   induction run with
   | nil => omega
   | @step a b c m st rest ih =>
@@ -69,26 +69,29 @@ theorem silent_le_measure {s s' : ArrayLink} {now : U64} {n : Nat} (g : NhGround
     | taken e => exact absurd e (LinkLayerTop.pull_ne_taken _ _ _)
     | unsent e u =>
       have := ih gb
-      have := unsent_measure_lt g e u
+      have := unsent_measure_lt (ground g) e u
       omega
     | deferred e d =>
-      have := deferred_ends gb (deferred_held d) restLater rest
+      have := deferred_ends (ground gb) (deferred_held d) restLater gb rest
       omega
   | rest re ew le _ _ _ =>
     have := restLater g re ew
     omega
 
-/-- **The silent moves of the Ethernet link at one time are bounded.** -/
-theorem silent_le {s s' : ArrayLink} {now : U64} {n : Nat} (g : NhGround s)
+/-- **The silent moves of the Ethernet link at one time are bounded**, on
+any states `G` that are `NhGround`, kept by every `Step` at `now`, and on
+which a poll that finds nothing leaves a later wake. -/
+theorem silent_le {G : ArrayLink → Prop} {s s' : ArrayLink} {now : U64} {n : Nat}
+    (ground : ∀ {a : ArrayLink}, G a → NhGround a)
     (early : now.val < U64.max / 2)
-    (keepStep : ∀ {a b : ArrayLink} {sent : Bool}, NhGround a → Step linkTakes now a sent b → NhGround b)
-    (restLater : ∀ {a b : ArrayLink} {w : U64}, NhGround a → Rest linkTakes now a b →
+    (keepStep : ∀ {a b : ArrayLink} {sent : Bool}, G a → Step linkTakes now a sent b → G b)
+    (restLater : ∀ {a b : ArrayLink} {w : U64}, G a → Rest linkTakes now a b →
       linkTakes.LayerInst.wake b = ok w → now.val < w.val)
-    (run : Silent linkTakes now s n s') : n ≤ silentTicks := by
+    (g : G s) (run : Silent linkTakes now s n s') : n ≤ silentTicks := by
   -- the bound holds at every time; `early` is the shape `NoHangs.silent` asks
   have _atAnyTime := early
-  have := silent_le_measure g keepStep restLater run
-  have := silentMeasure_le (now := now) g
+  have := silent_le_measure ground keepStep restLater g run
+  have := silentMeasure_le (now := now) (ground g)
   unfold silentTicks
   omega
 

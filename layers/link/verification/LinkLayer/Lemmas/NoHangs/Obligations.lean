@@ -12,11 +12,9 @@ them the same way.
 * `RankStep`, `RankRest`: no silent move of a due link raises `nhRank`.
 * `RankWake`: a due link that rests with a later wake has no wake left or a
   lower `nhRank`.
-* `SilentLe ticks`: at most `ticks` silent moves in a row, given that the
-  moves keep `NhGround` and every poll that finds nothing leaves a later
-  wake.
-* `StepKeepsGround`: every `Step` from an `NhGround` state reaches one
-  (`SilentLe`'s first premise). -/
+* `SilentLe ticks`: at most `ticks` silent moves in a row from a state of
+  any set `G` of `NhGround` states that every `Step` keeps and on which
+  every poll that finds nothing leaves a later wake. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState Machines Machines.Calls
@@ -50,18 +48,15 @@ def RankWake : Prop :=
     Rest linkTakes now s s' → linkTakes.LayerInst.wake s' = ok w' → now.val < w'.val →
     w'.val = U64.max ∨ nhRank s' < nhRank s
 
-/-- At most `ticks` silent moves in a row, given moves that keep `NhGround`
-and polls that find nothing leaving a later wake. -/
+/-- At most `ticks` silent moves in a row from a state of any set `G` of
+`NhGround` states that every `Step` keeps and on which a poll that finds
+nothing leaves a later wake. -/
 def SilentLe (ticks : Nat) : Prop :=
-  ∀ {s s' : ArrayLink} {now : U64} {n : Nat}, NhGround s → now.val < U64.max / 2 →
-    (∀ {a b : ArrayLink} {sent : Bool}, NhGround a → Step linkTakes now a sent b → NhGround b) →
-    (∀ {a b : ArrayLink} {w : U64}, NhGround a → Rest linkTakes now a b →
+  ∀ {G : ArrayLink → Prop} {s s' : ArrayLink} {now : U64} {n : Nat},
+    (∀ {a : ArrayLink}, G a → NhGround a) → now.val < U64.max / 2 →
+    (∀ {a b : ArrayLink} {sent : Bool}, G a → Step linkTakes now a sent b → G b) →
+    (∀ {a b : ArrayLink} {w : U64}, G a → Rest linkTakes now a b →
       linkTakes.LayerInst.wake b = ok w → now.val < w.val) →
-    Silent linkTakes now s n s' → n ≤ ticks
-
-/-- Every `Step` from an `NhGround` state reaches one. -/
-def StepKeepsGround : Prop :=
-  ∀ {now : U64} {a b : ArrayLink} {sent : Bool}, NhGround a → Step linkTakes now a sent b →
-    NhGround b
+    G s → Silent linkTakes now s n s' → n ≤ ticks
 
 end LinkNoHangs
