@@ -175,7 +175,10 @@ def stackIpConfig (mtu : Usize) (loopback : Bool) : fictionet_layer_ip.Config :=
     reassembly_timeout_ms := 60000#u64
     any_ip := false, loopback }
 
-private theorem link_new_initial_fields
+/-- What `Link::new` leaves in the parts the configured start reads: no
+IPv4 address or broadcast, no neighbour row in use, no IPv6 address or
+router, nothing owed up, the clock at 0 and no ARP timer. -/
+theorem link_new_initial_fields
     (arenas : ArrayLinkArenas) (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources)
     (deviceMtu : U32) (link : ArrayLink)
@@ -376,7 +379,8 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
   cases link
   simp_all
 
-private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
+/-- With every router place empty, `default_router` answers none (0). -/
+theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
     fictionet_layer_link.memory.Arrays
     (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
@@ -494,7 +498,7 @@ private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
   rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
   exact hany_zero 2 0#usize out rfl hok
 
-private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
+theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     (hnew : fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
       ok (some ip)) :
     ip.host.v4_len = 0#usize ∧

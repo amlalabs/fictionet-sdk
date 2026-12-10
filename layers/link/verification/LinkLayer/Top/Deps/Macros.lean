@@ -1,4 +1,5 @@
 import LinkLayer.Effect.New
+import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -543,10 +544,6 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
       down := by
         simp only [Machines.Calls.downs, Machines.Rfc.madeDown, List.filterMap_append, List.flatMap_append]
         exact forall₂_append hkept.down hd }
-
-/-- The 5 Router Solicitation scheduling fields of `ArrayNd`. -/
-def rsFields (n : ArrayNd) : U8 × U64 × U64 × U64 × When :=
-  (n.solicitations, n.solicit_at, n.enabled_at, n.rs_delay, n.last_rs)
 
 /-- Exact `solicit_at` invariant matching `discovery.rs`: whenever Router Solicitation is
 scheduled (`solicit_at ≠ U64.MAX`), `solicit_at` equals `activeAt (enabled_at + rs_delay)`
