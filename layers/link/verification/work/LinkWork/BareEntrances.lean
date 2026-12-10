@@ -1,5 +1,6 @@
 import LinkWork.HeaderWork
 import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
+import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 
 /-! # Work of the bare-medium public send views -/
 
@@ -38,6 +39,15 @@ theorem Link.wrap_bare_work (self : ArrayLink) (now : U64)
     (bare : self.medium = Medium.Ip) :
     Bounded (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem self now request out) 1 := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+  rw [bare]
+  simp only [Counted.c_pure_bind_value, ↓reduceIte]
+  apply (Bounded.bind_tick (K := 0))
+  exact Bounded.pure _
+
+theorem Link.want_bare_work (self : ArrayLink) (now : U64)
+    (request : fictionet_interface_packets.Frame U32) (bare : self.medium = Medium.Ip) :
+    Bounded (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem self now request) 1 := by
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
   rw [bare]
   simp only [Counted.c_pure_bind_value, ↓reduceIte]
   apply (Bounded.bind_tick (K := 0))

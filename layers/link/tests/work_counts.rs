@@ -308,6 +308,7 @@ fn configured_bare_wrap_preserves_the_unit_at_two_sizes() {
     };
     for size in [4, 12] {
         let mut link = make_link(size);
+        assert_eq!(count(|| link.want(0, &request)), ((), 0, 0));
         let mut unit = [7; 64];
         assert_eq!(count(|| link.wrap(0, &request, &mut unit)), ((), 0, 0));
         assert_eq!(unit, [7; 64]);
