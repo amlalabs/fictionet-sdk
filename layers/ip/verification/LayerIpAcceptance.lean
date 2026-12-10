@@ -8,6 +8,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
+import IpLayer.Lemmas.Reassembles
 import IpLayer.Effect.New
 
 /-! # RFC acceptance: the IP layer
@@ -356,7 +357,13 @@ theorem ip_starts_net_default :
   have hchk : (decide (hostLimits.slots = 0#usize) || decide ((1284#usize : Usize) < hostCfg.mtu)) = false := by
     unfold hostLimits hostCfg; decide
   have hadd1284' : need.data_max + 20#usize = ok 1284#usize := hadd1284
-  simp only [hgt576, ↓reduceIte, bind_ok, hlay, hhdr20, hadd1284', hchk, Bool.false_eq_true]
+  have hre : memory.reassembles hostLimits hostCfg.mtu = ok true := by
+    have hemtu : memory.emtu_r hostCfg.mtu = ok hostCfg.mtu := by
+      rw [IpLayerReassembles.emtu_r_eq]; simp only [hgt576, ↓reduceIte]
+    rw [IpLayerReassembles.reassembles_of_layout hlay (by rw [hhdr20]; exact hadd1284') hemtu,
+      IpLayerReassembles.reassembles_bool, hchk]
+    rfl
+  simp only [hre, bind_ok, ↓reduceIte]
   simp only [hmb_ok, hany_f, Bool.false_eq_true, ↓reduceIte, host_addrs_valid, bind_ok]
   -- Evaluate `Ip.new`
   have hnew : ∃ ip0, Ip.new testMem hostCfg hostLimits hostArenas = ok (some ip0) ∧

@@ -111,7 +111,7 @@ theorem StepForgetFacts.step {cfg : HostConfig} {ch : Choices} {q : State} {now 
 /-- The facts of a `maxSizes` step (RFC 1122 3.3.1.2, 3.4), by name. -/
 structure StepMaxSizesFacts (cfg : HostConfig) (q : State) (k : PathKey) (mmsR mmsS : Nat)
     (q' : State) : Prop where
-  max_sizes : MaxSizesWithPmtu4 cfg q.paths q.pmtu4 k mmsR mmsS
+  max_sizes : MaxSizesWithPmtu4 { cfg with emtu4 := emtu4Of cfg q.reassembly_data4 } q.paths q.pmtu4 k mmsR mmsS
   state_eq : q' = q
 
 /-- `Step` on `.maxSizes`, read by name. -/

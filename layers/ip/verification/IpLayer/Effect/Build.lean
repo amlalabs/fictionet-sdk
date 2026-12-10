@@ -1,6 +1,7 @@
 import FictionetLayerIp
 import CodecMeaning
 import Table
+import IpLayer.Lemmas.Reassembles
 
 /-! # `Ip::build`, the one place proofs read it
 
@@ -576,7 +577,8 @@ private theorem is_empty_eq (s : Slice Cidr6) :
     simpa [Slice.len] using hv
 
 private theorem emtu_r_eq (mtu : Usize) :
-    (if mtu > 576#usize then ok mtu else ok 576#usize) = ok (buildEmtuR mtu) := by
+    memory.emtu_r mtu = ok (buildEmtuR mtu) := by
+  rw [IpLayerReassembles.emtu_r_eq]
   unfold buildEmtuR
   by_cases h : mtu > 576#usize <;> simp [h]
 
@@ -661,16 +663,17 @@ theorem ip_build_to_run
           have hmbHi : limits.message_bytes ≤ LENGTH_MAX := by
             have : ¬ (LENGTH_MAX.val < limits.message_bytes.val) := hc4.2
             show limits.message_bytes.val ≤ LENGTH_MAX.val; omega
-          rw [emtu_r_eq, Std.bind_ok] at h
-          obtain ⟨layout, hlay, h⟩ := CodecMeaning.bind_eq_ok h
-          obtain ⟨dataPlusHdr, hdp, h⟩ := CodecMeaning.bind_eq_ok h
+          obtain ⟨b1, hre, h⟩ := CodecMeaning.bind_eq_ok h
+          obtain ⟨layout, dataPlusHdr, e, hlay, hdp, hem, rfl⟩ := IpLayerReassembles.reassembles_inv hre
+          obtain rfl : e = buildEmtuR config.mtu := Result.ok_injective (hem.symm.trans (emtu_r_eq _))
+          rw [IpLayerReassembles.reassembles_bool] at h
           cases hc5 : ((limits.slots = 0#usize) || (dataPlusHdr < buildEmtuR config.mtu)) with
           | true =>
-            simp only [hc5, ↓reduceIte, ok.injEq] at h; subst h
+            simp only [hc5, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h
             exact .badReasm hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe
               hmbLo hmbHi hlay hdp hc5
           | false =>
-            simp only [hc5, Bool.false_eq_true, ↓reduceIte] at h
+            simp only [hc5, Bool.not_false, ↓reduceIte] at h
             simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc5
             have hslotsPos : limits.slots ≠ 0#usize := hc5.1
             have hdataFits : buildEmtuR config.mtu ≤ dataPlusHdr := by
@@ -794,8 +797,10 @@ private theorem build_after_checks
   rw [hc.halfUsizeCall, Std.bind_ok]
   simp only [hc.messagesPos, h4, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   simp only [h5, h6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-  rw [emtu_r_eq, Std.bind_ok, hc.layoutCall, Std.bind_ok, hc.dataPlusHdrCall, Std.bind_ok]
-  simp only [hc.slotsPos, h7, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hc.notAnyIp]
+  rw [IpLayerReassembles.reassembles_of_layout hc.layoutCall hc.dataPlusHdrCall (emtu_r_eq _), Std.bind_ok,
+    IpLayerReassembles.reassembles_bool]
+  simp only [hc.slotsPos, h7, decide_false, Bool.or_false, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
+    hc.notAnyIp]
   rfl
 
 theorem ip_build_of_run
@@ -902,8 +907,9 @@ theorem ip_build_of_run
     rw [hhalfU, Std.bind_ok]
     simp only [hmsgPos, h4, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     simp only [h5, h6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [emtu_r_eq, Std.bind_ok, hlay, Std.bind_ok, hdp, Std.bind_ok]
-    simp only [hbad, ↓reduceIte]
+    rw [IpLayerReassembles.reassembles_of_layout hlay hdp (emtu_r_eq _), Std.bind_ok,
+      IpLayerReassembles.reassembles_bool]
+    simp only [hbad, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   | @anyIp halfU64 halfU dp layout hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits hany =>
     have h1 : ¬ (config.reassembly_timeout_ms > halfU64) := by
       have : config.reassembly_timeout_ms.val ≤ halfU64.val := htoLe; scalar_tac
@@ -933,8 +939,9 @@ theorem ip_build_of_run
     rw [hhalfU, Std.bind_ok]
     simp only [hmsgPos, h4, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     simp only [h5, h6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [emtu_r_eq, Std.bind_ok, hlay, Std.bind_ok, hdp, Std.bind_ok]
-    simp only [hslotsPos, h7, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    rw [IpLayerReassembles.reassembles_of_layout hlay hdp (emtu_r_eq _), Std.bind_ok,
+      IpLayerReassembles.reassembles_bool]
+    simp only [hslotsPos, h7, decide_false, Bool.or_false, Bool.not_false, ↓reduceIte]
     simp only [hany, ↓reduceIte]
   | badAddrs hc hvalid =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]

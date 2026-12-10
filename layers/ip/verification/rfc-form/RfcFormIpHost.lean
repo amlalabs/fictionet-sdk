@@ -884,6 +884,15 @@ def BeyondReassemblyData4 (cfg : HostConfig) (arena : Option Nat) (payload : Nat
   | none => limit4 cfg < 20 + payload
   | some capacity => capacity < payload
 
+/-- EMTU_R (RFC 1122 3.3.2) of a host whose reassembly slot backs `arena`
+octets of payload: the data a slot reassembles, or the payload the link
+carries whole when that is more, plus the 20-octet header. A configuration
+without a concrete arena supplies EMTU_R itself. -/
+def emtu4Of (cfg : HostConfig) (arena : Option Nat) : Nat :=
+  match arena with
+  | none => cfg.emtu4
+  | some capacity => max capacity (cfg.mtu4 - 20) + 20
+
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
   We designate the largest datagram size that can be reassembled
@@ -1281,7 +1290,9 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       q' = { q with owed := q.owed.filter (fun f => decide (f.nextHop ≠ nh)) }
   | .raise now k pmtu, q' => ∃ paths, PmtuRaised (q.cfg6 cfg) q.paths now k pmtu paths ∧ q' = { q with paths := paths }
   | .forget now k, q' => ∃ paths, PathForgotten cfg q.paths now k paths ∧ q' = { q with paths := paths }
-  | .maxSizes k mmsR mmsS, q' => MaxSizesWithPmtu4 cfg q.paths q.pmtu4 k mmsR mmsS ∧ q' = q
+  | .maxSizes k mmsR mmsS, q' =>
+      MaxSizesWithPmtu4 { cfg with emtu4 := emtu4Of cfg q.reassembly_data4 } q.paths q.pmtu4 k mmsR mmsS ∧
+        q' = q
   | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
   | .pathTooBig now r, q' =>
