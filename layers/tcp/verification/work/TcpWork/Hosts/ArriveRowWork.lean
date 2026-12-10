@@ -4,6 +4,7 @@ import FictionetLayerTcpCounted.output_shift_for_loop
 import FictionetLayerTcpCounted.user_Conn_seat_iss
 import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
 import FictionetLayerTcpCounted.conn_Conn_end_time_wait
+import FictionetLayerTcpCounted.Match
 import CoreProofs.Lemmas.CountedBound
 
 /-! # The row-level work an arrival takes as given

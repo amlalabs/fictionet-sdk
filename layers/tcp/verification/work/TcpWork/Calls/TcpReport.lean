@@ -28,6 +28,10 @@ theorem Tcp.report.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory
     Bounded (Tcp.report memoryMemoryInst self e) (200 + n.val * 4 + F * 18) := by
   have quoted := quoted_ends.work
   have icmp := icmp.Conn.icmp_error_with_quote.work
+    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
   unfold Tcp.report
   bound_done
 
