@@ -103,7 +103,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The record's last log after a closing tick.** -/
-theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
+theorem close_record [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
     {pre : List (Inc Msg)} {inc : Inc Msg} {E : List (Entry Msg)} {cause : CloseCause}
     {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -148,6 +148,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       (∀ s1 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
         ∀ s2 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hent : entries (extendMany inc (E.map Ev.entry)).log = entries inc.log ++ E := by
     rw [extendMany_log, TcpLayerTopRecoverable.entries_append, entries_map_entry]
   have hproto : (extendMany inc (E.map Ev.entry)).proto = inc.proto ++ [.closed t cause] := by
@@ -209,7 +211,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   · rw [hent]
     exact hact
   · intro hrec
-    have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+    have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
     have hrec0 := recoverable_back_list (E.map (closeEv nm p)) l hown_es hframe.2.2.2.2.1
       (le_of_eq hlat) hrec

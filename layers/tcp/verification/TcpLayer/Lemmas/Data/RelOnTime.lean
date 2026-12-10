@@ -102,7 +102,7 @@ theorem inc_proto_time_le_of_host_le {Secret : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem closed_inc_ended_timed_of_rowsInv
+theorem closed_inc_ended_timed_of_rowsInv [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -119,8 +119,10 @@ theorem closed_inc_ended_timed_of_rowsInv
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l nm inc.agreed inc.proto := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
-  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := by
+  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := by
     rw [← hclock.clock_eq]
     exact inc_proto_time_le_of_host_le hreads hclock.host_time_le hnm inc hinc
   exact closed_inc_ackDeadlines_and_finished_of_recoverable hrec hreads hnm hinc hend
