@@ -1,6 +1,6 @@
 module
 
-public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.RESETS
 public import StorageLaws
 
